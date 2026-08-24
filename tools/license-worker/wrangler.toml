@@ -1,0 +1,13 @@
+name = "evergreen-license-relay"
+main = "worker.js"
+compatibility_date = "2026-08-24"
+
+# La cle Base44 ne va JAMAIS ici, ni dans aucun fichier commite : elle se
+# pose comme secret chiffre via
+#
+#   npx wrangler secret put BASE44_API_KEY
+#
+# (ou dans le dashboard Cloudflare : Workers > evergreen-license-relay >
+# Settings > Variables > Encrypt). Un secret pose ainsi n'est plus jamais
+# lisible, meme par toi, une fois enregistre — seul le Worker peut s'en
+# servir a l'execution.

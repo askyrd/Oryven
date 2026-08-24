@@ -736,6 +736,20 @@ ipcMain.handle("game-launch", async (_e, versionId) => {
       } catch (err) { return { ok: false, error: "Session expiree : " + err.message }; }
     }
     sess = liveSession;
+
+    /* --- Licence EverGreen : uniquement en mode connecte ---
+       Le hors-ligne (pseudo libre, sans identite Microsoft verifiee) reste
+       volontairement hors de ce controle : il n'y a rien de fiable a y
+       verifier, et c'est deja le mode qu'on utilise pour tester sans
+       dependre du relais. */
+    const lic = await auth.checkLicense(sess.uuid, sess.name);
+    if (!lic.licensed) {
+      return {
+        ok: false,
+        error: lic.error ||
+          "Ce compte Microsoft n'a pas de licence EverGreen. Contacte un administrateur pour en obtenir une.",
+      };
+    }
   } else {
     sess = { name: cfg.account.name, uuid: cfg.account.uuid, accessToken: "0", type: "legacy" };
   }
@@ -854,8 +868,31 @@ ipcMain.handle("security-audit", () => {
   const extra = String(cfg.extraJvm || "").split(/\s+/).filter(Boolean);
   const screened = gameLauncher.screenJvmArgs(extra);
 
+  /* Les fusibles ne se lisent pas depuis l'application : ils sont graves
+     dans l'executable, et le code qui tourne a l'interieur n'a aucun moyen
+     fiable de verifier son propre binaire — un binaire modifie mentirait
+     de toute facon. Le tableau distingue donc simplement la livraison
+     (fusibles graves par tools/build-exe.js) du mode developpement, ou ils
+     sont absents et ou c'est normal.
+
+     Annoncer « actif » en dur serait pire que ne rien dire : cela
+     rassurerait a l'identique sur une version construite sans
+     durcissement. */
+  const packaged = app.isPackaged;
+
   return {
     checks: [
+      { k: "Version d'Electron", ok: true, v: process.versions.electron },
+      { k: "Durcissement de l'executable",
+        ok: packaged,
+        v: packaged
+          ? "fusibles graves (Node brut, --inspect et NODE_OPTIONS fermes)"
+          : "mode developpement — fusibles absents, normal hors livraison" },
+      { k: "Integrite de l'archive",
+        ok: packaged,
+        v: packaged
+          ? "app.asar verifie au demarrage"
+          : "sans objet hors livraison" },
       { k: "Isolation du contexte", ok: wc.contextIsolation !== false, v: wc.contextIsolation !== false ? "activee" : "desactivee" },
       { k: "Integration Node dans l'interface", ok: !wc.nodeIntegration, v: wc.nodeIntegration ? "activee (risque)" : "desactivee" },
       { k: "Balise webview", ok: !wc.webviewTag, v: wc.webviewTag ? "autorisee" : "interdite" },

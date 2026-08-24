@@ -33,6 +33,7 @@
 const fs = require("fs");
 const path = require("path");
 const { packager } = require("@electron/packager");
+const { flipFuses, FuseVersion, FuseV1Options } = require("@electron/fuses");
 
 const ROOT = path.resolve(__dirname, "..");
 const OUT = path.join(ROOT, "dist");
@@ -105,6 +106,75 @@ function verify(appDir) {
   console.log("  verification : les modules charges au demarrage sont presents");
 }
 
+/**
+ * Desactive dans l'executable les capacites d'Electron dont le launcher ne
+ * se sert pas, et qui servent surtout a le detourner.
+ *
+ * ------------------------------------------------------------------------
+ * Pourquoi c'est necessaire
+ * ------------------------------------------------------------------------
+ *
+ * Sans ces « fusibles », contourner la verification de licence ne demandait
+ * meme pas de modifier un fichier :
+ *
+ *   ELECTRON_RUN_AS_NODE=1 "EverGreen Client.exe"
+ *       donnait un interpreteur Node complet, avec le runtime livre ;
+ *
+ *   "EverGreen Client.exe" --inspect=9229
+ *       ouvrait un port de debogage sur le PROCESSUS PRINCIPAL — celui qui
+ *       porte la verification. On s'y attache avec les outils de Chrome et
+ *       l'on remplace checkLicense() en memoire, sans toucher au disque,
+ *       donc sans laisser la moindre trace ;
+ *
+ *   et l'archive app.asar n'etant pas verifiee, il suffisait de l'extraire,
+ *   de supprimer le test de licence, et de la reconstruire.
+ *
+ * Un fusible se grave dans le binaire : le rallumer demande de modifier
+ * l'executable lui-meme, ce qui casse alors la validation d'integrite.
+ *
+ * ------------------------------------------------------------------------
+ * Ce que cela ne fait PAS
+ * ------------------------------------------------------------------------
+ *
+ * Cela ne rend pas le launcher incassable — aucun logiciel qui tourne sur
+ * la machine de quelqu'un d'autre ne l'est. Cela fait passer le
+ * contournement de « renommer une variable d'environnement » a « modifier
+ * un binaire compile et defaire un controle d'empreinte ». La garantie de
+ * fond reste ailleurs : la decision d'autoriser ou non n'est jamais prise
+ * en local, elle vient du relais a chaque lancement.
+ */
+async function durcir(exe) {
+  await flipFuses(exe, {
+    version: FuseVersion.V1,
+    resetAdHocDarwinSignature: false,
+
+    // Interdit ELECTRON_RUN_AS_NODE : plus d'interpreteur Node offert.
+    [FuseV1Options.RunAsNode]: false,
+
+    // Ferme --inspect / --inspect-brk sur le processus principal.
+    [FuseV1Options.EnableNodeCliInspectArguments]: false,
+
+    // Meme raison pour NODE_OPTIONS, qui permet d'injecter --require.
+    [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
+
+    // Le binaire refuse de demarrer si app.asar ne correspond plus a
+    // l'empreinte gravee a la construction.
+    [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,
+
+    // Empeche de contourner l'archive en deposant un dossier « app » a
+    // cote, qui serait charge en priorite et echapperait au controle.
+    [FuseV1Options.OnlyLoadAppFromAsar]: true,
+
+    // Chiffre les cookies au repos. Sans objet aujourd'hui (l'interface
+    // n'en pose aucun), mais gratuit et deja en place si cela change.
+    [FuseV1Options.EnableCookieEncryption]: true,
+  });
+
+  console.log("  durcissement : fusibles Electron graves");
+  console.log("    RunAsNode, --inspect, NODE_OPTIONS : desactives");
+  console.log("    integrite d'app.asar + chargement depuis l'archive : exiges");
+}
+
 (async () => {
   if (!fs.existsSync(ICON)) {
     console.error("Icone absente : " + ICON);
@@ -142,6 +212,10 @@ function verify(appDir) {
       ? "  executable : " + exe
       : "  ATTENTION : executable introuvable dans ce dossier");
     verify(p);
+
+    /* Apres verify() : le durcissement grave l'empreinte de l'archive, il
+       vaut mieux avoir confirme d'abord que cette archive est complete. */
+    if (fs.existsSync(exe)) await durcir(exe);
   }
 })().catch((e) => {
   console.error("\nEchec de l'empaquetage : " + e.message);

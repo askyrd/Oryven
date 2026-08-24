@@ -17,3 +17,6 @@ npm-debug.log*
 Thumbs.db
 .DS_Store
 desktop.ini
+
+# Installeurs telecharges, sans rapport avec le projet
+Claude Setup*.exe

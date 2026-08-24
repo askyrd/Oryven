@@ -345,4 +345,39 @@ async function refresh(clientId, refreshToken) {
   });
 }
 
-module.exports = { login, refresh };
+/* ------------------------------------------------------------------ */
+/* Licence EverGreen                                                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Adresse du relais de licence (Cloudflare Worker).
+ *
+ * Le launcher ne parle jamais a Base44 directement : la cle de service qui
+ * lit la table des licences n'existe que cote relais, jamais dans ce
+ * fichier ni dans quoi que ce soit livre au joueur. Voir
+ * tools/license-worker/worker.js pour le detail de ce que fait ce relais.
+ */
+const LICENSE_RELAY_URL = "https://evergreen-license-relay.asevergreenstudio.workers.dev/check-license";
+
+/**
+ * Verifie la licence EverGreen d'un compte Microsoft, par UUID Minecraft.
+ *
+ * Volontairement strict par defaut : une erreur reseau ou un relais
+ * injoignable renvoie licensed=false, pas un passage en silence. C'est le
+ * sens de « sans la licence personne ne peut jouer en ligne » — si on ne
+ * peut pas verifier, on ne peut pas non plus garantir que la licence est
+ * valide.
+ */
+async function checkLicense(uuid, pseudo) {
+  try {
+    const res = await postJson(LICENSE_RELAY_URL, { uuid, pseudo });
+    if (res.status !== 200 || !res.body || res.body.ok !== true) {
+      return { ok: false, licensed: false, error: "Verification de licence indisponible." };
+    }
+    return { ok: true, licensed: !!res.body.licensed, licence: res.body.licence || null };
+  } catch (e) {
+    return { ok: false, licensed: false, error: "Verification de licence indisponible : " + e.message };
+  }
+}
+
+module.exports = { login, refresh, checkLicense };
