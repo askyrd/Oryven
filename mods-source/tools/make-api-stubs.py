@@ -1,0 +1,668 @@
+#!/usr/bin/env python3
+"""
+Genere des declarations minimales de l'API Minecraft/Fabric.
+
+------------------------------------------------------------------------
+A quoi cela sert, et surtout a quoi cela ne sert pas
+------------------------------------------------------------------------
+
+Les depots Fabric et Maven sont inaccessibles depuis cet environnement : les
+vraies classes de Minecraft ne peuvent pas etre telechargees. Ce fichier
+reconstruit donc leur SURFACE — noms, signatures, types de retour — a partir
+de la documentation de l'API, sans aucun corps de methode.
+
+Compiler les mods contre ces declarations attrape :
+  - toute erreur de syntaxe ;
+  - tout appel a une methode absente de nos propres classes ;
+  - tout nombre d'arguments errone ;
+  - toute incompatibilite de type, y compris dans les generiques ;
+  - toute exception verifiee non traitee ;
+  - toute redefinition qui ne correspond a rien.
+
+Cela n'attrape PAS le cas ou une signature ci-dessous differe de la vraie
+signature de Minecraft. Si je me trompe ici, le code compilera contre mon
+erreur et echouera contre le vrai jeu.
+
+L'interet reste net : chaque hypothese sur l'API devient explicite et
+verifiable, au lieu d'etre enfouie dans quarante fichiers. Ce fichier est la
+liste exacte de ce qu'il faut confronter au premier vrai build.
+"""
+
+import os
+import shutil
+
+OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                   "build", "apistubs")
+
+HEADER = ("// Declaration generee — surface d'API seulement, aucun comportement.\n"
+          "// Voir tools/make-api-stubs.py. NE PAS empaqueter dans le jar.\n\n")
+
+# ---------------------------------------------------------------------------
+# (paquet, nom, corps)
+# ---------------------------------------------------------------------------
+
+STUBS = [
+
+# --- Gson (fourni par Minecraft) ---
+("com.google.gson", "JsonElement", """
+public class JsonElement {
+    public JsonObject getAsJsonObject() { return null; }
+    public JsonArray getAsJsonArray() { return null; }
+    public String getAsString() { return ""; }
+    public int getAsInt() { return 0; }
+    public boolean getAsBoolean() { return false; }
+    public boolean isJsonObject() { return false; }
+    public boolean isJsonArray() { return false; }
+}"""),
+
+("com.google.gson", "JsonArray", """
+public class JsonArray extends JsonElement {
+    public int size() { return 0; }
+    public JsonElement get(int i) { return null; }
+}"""),
+
+("com.google.gson", "JsonObject", """
+public class JsonObject extends JsonElement {
+    public boolean has(String key) { return false; }
+    public JsonElement get(String key) { return null; }
+    public JsonObject getAsJsonObject(String key) { return null; }
+    public JsonArray getAsJsonArray(String key) { return null; }
+    public java.util.Set<String> keySet() { return null; }
+}"""),
+
+("com.google.gson", "JsonParser", """
+public class JsonParser {
+    public static JsonElement parseString(String s) { return null; }
+}"""),
+
+# --- SLF4J ---
+("org.slf4j", "Logger", """
+public interface Logger {
+    void info(String msg);
+    void info(String fmt, Object a);
+    void info(String fmt, Object a, Object b);
+    void warn(String msg);
+    void warn(String fmt, Object a);
+    void warn(String fmt, Object a, Object b);
+    void error(String msg);
+    void error(String fmt, Object a);
+    void error(String fmt, Object a, Object b);
+    void error(String fmt, Object a, Object b, Object c);
+}"""),
+
+("org.slf4j", "LoggerFactory", """
+public class LoggerFactory {
+    public static Logger getLogger(String name) { return null; }
+}"""),
+
+# --- LWJGL ---
+("org.lwjgl.glfw", "GLFW", """
+public class GLFW {
+    public static final int GLFW_KEY_UNKNOWN = -1;
+    public static final int GLFW_KEY_C = 67;
+    public static final int GLFW_KEY_LEFT_ALT = 342;
+}"""),
+
+# --- Mixin ---
+("org.spongepowered.asm.mixin", "Mixin", """
+@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
+@java.lang.annotation.Target(java.lang.annotation.ElementType.TYPE)
+public @interface Mixin { Class<?>[] value() default {}; }"""),
+
+("org.spongepowered.asm.mixin.gen", "Accessor", """
+@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
+@java.lang.annotation.Target(java.lang.annotation.ElementType.METHOD)
+public @interface Accessor { String value() default ""; }"""),
+
+("org.spongepowered.asm.mixin.injection", "At", """
+@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
+public @interface At { String value(); }"""),
+
+("org.spongepowered.asm.mixin.injection", "Inject", """
+@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
+@java.lang.annotation.Target(java.lang.annotation.ElementType.METHOD)
+public @interface Inject { String method(); At[] at(); boolean cancellable() default false; }"""),
+
+("org.spongepowered.asm.mixin.injection", "ModifyVariable", """
+@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
+@java.lang.annotation.Target(java.lang.annotation.ElementType.METHOD)
+public @interface ModifyVariable { String method(); At at(); boolean argsOnly() default false; }"""),
+
+("org.spongepowered.asm.mixin.injection.callback", "CallbackInfo", """
+public class CallbackInfo { public void cancel() {} }"""),
+
+("org.spongepowered.asm.mixin.injection.callback", "CallbackInfoReturnable", """
+public class CallbackInfoReturnable<T> extends CallbackInfo {
+    public T getReturnValue() { return null; }
+    public void setReturnValue(T value) {}
+}"""),
+
+# --- Fabric ---
+("net.fabricmc.api", "ClientModInitializer", """
+public interface ClientModInitializer { void onInitializeClient(); }"""),
+
+("net.fabricmc.fabric.api.client.event.lifecycle.v1", "ClientTickEvents", """
+public class ClientTickEvents {
+    public interface EndTick { void onEndTick(net.minecraft.client.MinecraftClient client); }
+    public static final Event<EndTick> END_CLIENT_TICK = null;
+    public static class Event<T> { public void register(T listener) {} }
+}"""),
+
+("net.fabricmc.fabric.api.client.item.v1", "ItemTooltipCallback", """
+public interface ItemTooltipCallback {
+    void getTooltip(net.minecraft.item.ItemStack stack,
+                    net.minecraft.item.Item.TooltipContext context,
+                    net.minecraft.item.tooltip.TooltipType type,
+                    java.util.List<net.minecraft.text.Text> lines);
+    Event EVENT = null;
+    class Event { public void register(ItemTooltipCallback cb) {} }
+}"""),
+
+("net.fabricmc.fabric.api.client.rendering.v1", "HudRenderCallback", """
+public interface HudRenderCallback {
+    void onHudRender(net.minecraft.client.gui.DrawContext context,
+                     net.minecraft.client.render.RenderTickCounter tickCounter);
+    Event EVENT = null;
+    class Event { public void register(HudRenderCallback cb) {} }
+}"""),
+
+("net.fabricmc.fabric.api.client.keybinding.v1", "KeyBindingHelper", """
+public class KeyBindingHelper {
+    public static net.minecraft.client.option.KeyBinding registerKeyBinding(
+        net.minecraft.client.option.KeyBinding b) { return b; }
+}"""),
+
+# --- Minecraft : texte ---
+("net.minecraft.text", "Text", """
+public interface Text {
+    String getString();
+    static MutableText literal(String s) { return null; }
+}"""),
+
+("net.minecraft.text", "MutableText", """
+public interface MutableText extends Text {
+    MutableText formatted(net.minecraft.util.Formatting f);
+    MutableText append(Text t);
+}"""),
+
+("net.minecraft.util", "Formatting", """
+public enum Formatting {
+    GRAY, DARK_GRAY, GREEN, YELLOW, RED, WHITE, BLUE, GOLD;
+}"""),
+
+("net.minecraft.util.math", "MathHelper", """
+public class MathHelper {
+    public static float wrapDegrees(float d) { return d; }
+    public static float clamp(float v, float lo, float hi) { return v; }
+    public static double clamp(double v, double lo, double hi) { return v; }
+    public static int clamp(int v, int lo, int hi) { return v; }
+}"""),
+
+("net.minecraft.util.math", "Vec3d", """
+public class Vec3d {
+    public double x, y, z;
+    public double distanceTo(Vec3d o) { return 0; }
+    public double horizontalLengthSquared() { return 0; }
+}"""),
+
+("net.minecraft.util.math", "Direction", "public enum Direction { NORTH, SOUTH, EAST, WEST, UP, DOWN }"),
+
+("net.minecraft.util.math", "Box", """
+public class Box { public Box expand(double d) { return this; } }"""),
+
+("net.minecraft.util.math", "BlockPos", "public class BlockPos {}"),
+
+("net.minecraft.util", "Identifier", """
+public class Identifier {
+    public String toString() { return ""; }
+    public static Identifier of(String namespace, String path) { return null; }
+}"""),
+
+# --- Minecraft : registres ---
+("net.minecraft.registry", "Registries", """
+public class Registries {
+    public static final Registry<net.minecraft.item.Item> ITEM = null;
+    public static class Registry<T> { public net.minecraft.util.Identifier getId(T v) { return null; } }
+}"""),
+
+("net.minecraft.registry.entry", "RegistryEntry", """
+public interface RegistryEntry<T> { T value(); }"""),
+
+# --- Minecraft : objets ---
+("net.minecraft.item", "Item", """
+public class Item {
+    public net.minecraft.text.Text getName() { return null; }
+    /* Depuis 1.20.5 le contexte d'infobulle est imbrique dans Item. */
+    public interface TooltipContext {}
+}"""),
+
+("net.minecraft.item", "ItemStack", """
+public class ItemStack {
+    public boolean isEmpty() { return true; }
+    public int getCount() { return 0; }
+    public int getDamage() { return 0; }
+    public int getMaxDamage() { return 0; }
+    public boolean isDamageable() { return false; }
+    public Item getItem() { return null; }
+    public net.minecraft.text.Text getName() { return null; }
+}"""),
+
+# --- Minecraft : entites ---
+("net.minecraft.entity", "Entity", """
+public class Entity {
+    public int getId() { return 0; }
+    public java.util.UUID getUuid() { return null; }
+    public boolean isAlive() { return true; }
+    public boolean isRemoved() { return false; }
+    public double getX() { return 0; }
+    public double getY() { return 0; }
+    public double getZ() { return 0; }
+    public int getBlockX() { return 0; }
+    public int getBlockY() { return 0; }
+    public int getBlockZ() { return 0; }
+    public float getYaw() { return 0; }
+    public float getPitch() { return 0; }
+    public net.minecraft.util.math.Vec3d getPos() { return null; }
+    public net.minecraft.util.math.Vec3d getEyePos() { return null; }
+    public net.minecraft.util.math.BlockPos getBlockPos() { return null; }
+    public net.minecraft.util.math.Box getBoundingBox() { return null; }
+    public float distanceTo(Entity e) { return 0; }
+    public boolean isSpectator() { return false; }
+    public boolean isSprinting() { return false; }
+    public boolean isOnGround() { return true; }
+    public net.minecraft.util.math.Vec3d getVelocity() { return null; }
+    public boolean isSneaking() { return false; }
+    public void setSprinting(boolean b) {}
+    public void setSneaking(boolean b) {}
+}"""),
+
+("net.minecraft.entity", "ItemEntity", """
+public class ItemEntity extends Entity {
+    public net.minecraft.item.ItemStack getStack() { return null; }
+    public int getItemAge() { return 0; }
+}"""),
+
+("net.minecraft.entity", "EquipmentSlot", """
+public enum EquipmentSlot { HEAD, CHEST, LEGS, FEET, MAINHAND, OFFHAND }"""),
+
+("net.minecraft.entity", "LivingEntity", """
+public class LivingEntity extends Entity {
+    public float getHealth() { return 0; }
+    public float getMaxHealth() { return 0; }
+    public net.minecraft.item.ItemStack getEquippedStack(EquipmentSlot s) { return null; }
+    public java.util.Collection<net.minecraft.entity.effect.StatusEffectInstance> getStatusEffects() { return null; }
+    public float getAttackCooldownProgress(float f) { return 0; }
+}"""),
+
+("net.minecraft.entity.effect", "StatusEffect", """
+public class StatusEffect { public net.minecraft.text.Text getName() { return null; } }"""),
+
+("net.minecraft.entity.effect", "StatusEffectInstance", """
+public class StatusEffectInstance {
+    public net.minecraft.registry.entry.RegistryEntry<StatusEffect> getEffectType() { return null; }
+    public int getDuration() { return 0; }
+    public int getAmplifier() { return 0; }
+    public boolean isInfinite() { return false; }
+}"""),
+
+("net.minecraft.entity.player", "PlayerEntity", """
+public class PlayerEntity extends net.minecraft.entity.LivingEntity {
+    public com.mojang.authlib.GameProfile getGameProfile() { return null; }
+    public net.minecraft.item.ItemStack getMainHandStack() { return null; }
+    public net.minecraft.entity.player.PlayerInventory getInventory() { return null; }
+}"""),
+
+("net.minecraft.entity.player", "PlayerInventory", """
+public class PlayerInventory { public int size() { return 0; } }"""),
+
+("com.mojang.authlib", "GameProfile", """
+public class GameProfile {
+    public String getName() { return ""; }
+    public java.util.UUID getId() { return null; }
+}"""),
+
+("net.minecraft.entity.boss", "BossBar", """
+public class BossBar {
+    public enum Color { PINK, BLUE, RED, GREEN, YELLOW, PURPLE, WHITE }
+    public float getPercent() { return 0; }
+    public Color getColor() { return Color.WHITE; }
+    public net.minecraft.text.Text getName() { return null; }
+}"""),
+
+# --- Minecraft : monde ---
+("net.minecraft.world", "LightType", "public enum LightType { BLOCK, SKY }"),
+
+("net.minecraft.world", "World", """
+public class World {
+    public int getLightLevel(LightType t, net.minecraft.util.math.BlockPos p) { return 0; }
+    public <T extends net.minecraft.entity.Entity> java.util.List<T> getEntitiesByClass(
+        Class<T> cls, net.minecraft.util.math.Box box, java.util.function.Predicate<? super T> f) { return null; }
+}"""),
+
+("net.minecraft.client.world", "ClientWorld", """
+public class ClientWorld extends net.minecraft.world.World {
+    public java.util.List<net.minecraft.client.network.AbstractClientPlayerEntity> getPlayers() { return null; }
+    public Iterable<net.minecraft.entity.Entity> getEntities() { return null; }
+    public void addParticle(net.minecraft.particle.ParticleEffect effect,
+                            double x, double y, double z,
+                            double vx, double vy, double vz) {}
+}"""),
+
+# --- Minecraft : client ---
+("net.minecraft.client.util", "InputUtil", """
+public class InputUtil { public enum Type { KEYSYM, MOUSE, SCANCODE } }"""),
+
+("net.minecraft.client.option", "KeyBinding", """
+public class KeyBinding {
+    public KeyBinding(String id, net.minecraft.client.util.InputUtil.Type type, int code, String category) {}
+    public boolean isPressed() { return false; }
+}"""),
+
+("net.minecraft.client.option", "Perspective", """
+public enum Perspective { FIRST_PERSON, THIRD_PERSON_BACK, THIRD_PERSON_FRONT }"""),
+
+("net.minecraft.client.option", "GameOptions", """
+public class GameOptions {
+    public net.minecraft.client.option.KeyBinding forwardKey;
+    public net.minecraft.client.option.KeyBinding backKey;
+    public net.minecraft.client.option.KeyBinding leftKey;
+    public net.minecraft.client.option.KeyBinding rightKey;
+    public net.minecraft.client.option.KeyBinding attackKey;
+    public boolean hudHidden;
+    public Perspective getPerspective() { return Perspective.FIRST_PERSON; }
+    public void setPerspective(Perspective p) {}
+}"""),
+
+("net.minecraft.client.font", "TextRenderer", """
+public class TextRenderer {
+    public int getWidth(String text) { return 0; }
+    public static final int fontHeight = 9;
+}"""),
+
+("net.minecraft.client.gui", "DrawContext", """
+public class DrawContext {
+    public int getScaledWindowWidth() { return 0; }
+    public int getScaledWindowHeight() { return 0; }
+    public void fill(int x1, int y1, int x2, int y2, int colour) {}
+    public void fillGradient(int x1, int y1, int x2, int y2, int top, int bottom) {}
+    public int drawCenteredTextWithShadow(net.minecraft.client.font.TextRenderer r,
+        String text, int centerX, int y, int colour) { return 0; }
+    public void drawTexture(net.minecraft.util.Identifier tex, int x, int y,
+        int u, int v, int w, int h) {}
+    public void enableScissor(int x1, int y1, int x2, int y2) {}
+    public void disableScissor() {}
+    public int drawText(net.minecraft.client.font.TextRenderer r, String text,
+                        int x, int y, int colour, boolean shadow) { return 0; }
+}"""),
+
+("net.minecraft.client.render", "RenderTickCounter", "public class RenderTickCounter {}"),
+("net.minecraft.client.render", "Camera", "public class Camera {}"),
+("net.minecraft.client.render", "GameRenderer", "public class GameRenderer {}"),
+
+("net.minecraft.item.tooltip", "TooltipType", "public interface TooltipType {}"),
+
+("net.minecraft.client.gui.hud", "ClientBossBar", """
+public class ClientBossBar extends net.minecraft.entity.boss.BossBar {}"""),
+
+("net.minecraft.client.gui.hud", "BossBarHud", "public class BossBarHud {}"),
+
+("net.minecraft.client.gui.hud", "ChatHud", "public class ChatHud {}"),
+
+("net.minecraft.client.gui.hud", "InGameHud", """
+public class InGameHud {
+    public net.minecraft.client.gui.hud.BossBarHud getBossBarHud() { return null; }
+}"""),
+
+("net.minecraft.client.network", "PlayerListEntry", """
+public class PlayerListEntry {
+    public int getLatency() { return 0; }
+    public com.mojang.authlib.GameProfile getProfile() { return null; }
+}"""),
+
+("com.mojang.authlib", "GameProfileId", "public class GameProfileId {}"),
+
+("net.minecraft.client.network", "ClientPlayNetworkHandler", """
+public class ClientPlayNetworkHandler {
+    public net.minecraft.network.ClientConnection getConnection() { return null; }
+    public java.util.Collection<PlayerListEntry> getPlayerList() { return null; }
+    public PlayerListEntry getPlayerListEntry(java.util.UUID uuid) { return null; }
+    public PlayerListEntry getPlayerListEntry(String profileName) { return null; }
+    public void sendChatMessage(String message) {}
+    public void sendChatCommand(String command) {}
+}"""),
+
+("net.minecraft.network", "ClientConnection", """
+public class ClientConnection {}"""),
+
+("net.minecraft.client.util", "SkinTextures", """
+public record SkinTextures(net.minecraft.util.Identifier texture,
+                           String textureUrl,
+                           net.minecraft.util.Identifier capeTexture,
+                           net.minecraft.util.Identifier elytraTexture,
+                           Model model,
+                           boolean secure) {
+    public enum Model { SLIM, WIDE }
+}"""),
+
+("net.minecraft.client.network", "AbstractClientPlayerEntity", """
+public class AbstractClientPlayerEntity extends net.minecraft.entity.player.PlayerEntity {
+    public net.minecraft.client.util.SkinTextures getSkinTextures() { return null; }
+}"""),
+
+("net.minecraft.client.network", "ClientPlayerEntity", """
+public class ClientPlayerEntity extends AbstractClientPlayerEntity {
+    public ClientPlayNetworkHandler networkHandler;
+}"""),
+
+("net.minecraft.client.gui.screen", "Screen", """
+public class Screen {
+    public int width;
+    public int height;
+    protected net.minecraft.client.MinecraftClient client;
+    protected net.minecraft.client.font.TextRenderer textRenderer;
+    public Screen(net.minecraft.text.Text title) {}
+    public net.minecraft.text.Text getTitle() { return null; }
+    protected void init() {}
+    public void render(net.minecraft.client.gui.DrawContext ctx, int mouseX, int mouseY, float delta) {}
+    public void renderBackground(net.minecraft.client.gui.DrawContext ctx, int mouseX, int mouseY, float delta) {}
+    public boolean mouseClicked(double mouseX, double mouseY, int button) { return false; }
+    public boolean shouldCloseOnEsc() { return true; }
+    public void close() {}
+    public boolean shouldPause() { return true; }
+    public void tick() {}
+}"""),
+
+("net.minecraft.client.gui.screen", "TitleScreen", """
+public class TitleScreen extends Screen {
+    public TitleScreen() { super(null); }
+}"""),
+
+("net.minecraft.client.gui.screen.world", "SelectWorldScreen", """
+public class SelectWorldScreen extends net.minecraft.client.gui.screen.Screen {
+    public SelectWorldScreen(net.minecraft.client.gui.screen.Screen parent) { super(null); }
+}"""),
+
+("net.minecraft.client.gui.screen.multiplayer", "MultiplayerScreen", """
+public class MultiplayerScreen extends net.minecraft.client.gui.screen.Screen {
+    public MultiplayerScreen(net.minecraft.client.gui.screen.Screen parent) { super(null); }
+}"""),
+
+("net.minecraft.client.gui.screen.option", "OptionsScreen", """
+public class OptionsScreen extends net.minecraft.client.gui.screen.Screen {
+    public OptionsScreen(net.minecraft.client.gui.screen.Screen parent,
+                         net.minecraft.client.option.GameOptions options) { super(null); }
+}"""),
+
+("net.minecraft.client.gui.widget", "ClickableWidget", """
+public abstract class ClickableWidget {
+    public int getX() { return 0; }
+    public int getY() { return 0; }
+    public int getWidth() { return 0; }
+    public int getHeight() { return 0; }
+    public void setX(int x) {}
+    public void setY(int y) {}
+    public void setWidth(int w) {}
+    public net.minecraft.text.Text getMessage() { return null; }
+    public void setMessage(net.minecraft.text.Text t) {}
+    public boolean visible;
+}"""),
+
+("net.minecraft.client.gui.widget", "ButtonWidget", """
+public class ButtonWidget extends ClickableWidget {}"""),
+
+("net.fabricmc.fabric.api.client.screen.v1", "Screens", """
+public class Screens {
+    public static java.util.List<net.minecraft.client.gui.widget.ClickableWidget> getButtons(
+        net.minecraft.client.gui.screen.Screen screen) { return null; }
+}"""),
+
+("net.fabricmc.fabric.api.client.screen.v1", "ScreenEvents", """
+public class ScreenEvents {
+    public interface AfterInit {
+        void afterInit(net.minecraft.client.MinecraftClient client,
+                       net.minecraft.client.gui.screen.Screen screen,
+                       int scaledWidth, int scaledHeight);
+    }
+    public interface BeforeRender {
+        void beforeRender(net.minecraft.client.gui.screen.Screen screen,
+                          net.minecraft.client.gui.DrawContext context,
+                          int mouseX, int mouseY, float tickDelta);
+    }
+    public static final Event<AfterInit> AFTER_INIT = null;
+    public static Event<BeforeRender> beforeRender(
+        net.minecraft.client.gui.screen.Screen screen) { return null; }
+    public static class Event<T> { public void register(T listener) {} }
+}"""),
+
+("net.minecraft.client", "Mouse", "public class Mouse {}"),
+
+("net.minecraft.client.gui.hud", "PlayerListHud", "public class PlayerListHud {}"),
+
+# --- Textures et particules, pour le rendu des cosmetiques ---
+("net.minecraft.client.texture", "NativeImage", """
+public class NativeImage {
+    public static NativeImage read(java.io.InputStream in) throws java.io.IOException { return null; }
+}"""),
+
+("net.minecraft.client.texture", "NativeImageBackedTexture", """
+public class NativeImageBackedTexture {
+    public NativeImageBackedTexture(NativeImage image) {}
+    public void upload() {}
+}"""),
+
+("net.minecraft.client.texture", "TextureManager", """
+public class TextureManager {
+    public void registerTexture(net.minecraft.util.Identifier id, Object texture) {}
+    public void destroyTexture(net.minecraft.util.Identifier id) {}
+}"""),
+
+("net.minecraft.particle", "ParticleEffect", "public interface ParticleEffect {}"),
+
+("net.minecraft.particle", "ParticleTypes", """
+public class ParticleTypes {
+    public static final ParticleEffect FLAME = null;
+    public static final ParticleEffect SOUL_FIRE_FLAME = null;
+    public static final ParticleEffect SNOWFLAKE = null;
+    public static final ParticleEffect END_ROD = null;
+    public static final ParticleEffect HAPPY_VILLAGER = null;
+    public static final ParticleEffect ELECTRIC_SPARK = null;
+    public static final ParticleEffect CHERRY_LEAVES = null;
+    public static final ParticleEffect ENCHANT = null;
+    public static final ParticleEffect PORTAL = null;
+    public static final ParticleEffect CRIT = null;
+    public static final ParticleEffect BUBBLE = null;
+    public static final ParticleEffect SMOKE = null;
+    public static final ParticleEffect COMPOSTER = null;
+    public static final ParticleEffect GLOW = null;
+    public static final ParticleEffect WAX_ON = null;
+    public static final ParticleEffect DRIPPING_LAVA = null;
+}"""),
+
+# --- Reseau : reception des messages de plugin ---
+("net.minecraft.network", "PacketByteBuf", """
+public class PacketByteBuf {
+    public byte[] readByteArray() { return new byte[0]; }
+    public void writeByteArray(byte[] b) {}
+    public int readableBytes() { return 0; }
+}"""),
+
+("net.minecraft.network", "RegistryByteBuf", "public class RegistryByteBuf extends PacketByteBuf {}"),
+
+("net.minecraft.network.codec", "PacketCodec", """
+public interface PacketCodec<B, V> {
+    static <B, V> PacketCodec<B, V> of(
+        java.util.function.BiConsumer<V, B> encoder,
+        java.util.function.Function<B, V> decoder) { return null; }
+}"""),
+
+("net.minecraft.network.packet", "CustomPayload", """
+public interface CustomPayload {
+    Id<? extends CustomPayload> getId();
+    class Id<T extends CustomPayload> {
+        public Id(net.minecraft.util.Identifier id) {}
+    }
+}"""),
+
+("net.fabricmc.fabric.api.networking.v1", "PayloadTypeRegistry", """
+public class PayloadTypeRegistry<B> {
+    public static PayloadTypeRegistry<net.minecraft.network.RegistryByteBuf> playS2C() { return null; }
+    public <T extends net.minecraft.network.packet.CustomPayload> void register(
+        net.minecraft.network.packet.CustomPayload.Id<T> id,
+        net.minecraft.network.codec.PacketCodec<B, T> codec) {}
+}"""),
+
+("net.fabricmc.fabric.api.client.networking.v1", "ClientPlayNetworking", """
+public class ClientPlayNetworking {
+    public interface PlayPayloadHandler<T extends net.minecraft.network.packet.CustomPayload> {
+        void receive(T payload, Context context);
+    }
+    public interface Context {
+        net.minecraft.client.MinecraftClient client();
+    }
+    public static <T extends net.minecraft.network.packet.CustomPayload> void registerGlobalReceiver(
+        net.minecraft.network.packet.CustomPayload.Id<T> id, PlayPayloadHandler<T> handler) {}
+}"""),
+
+("net.minecraft.client.network", "ServerInfo", """
+public class ServerInfo {
+    public String address;
+    public String name;
+}"""),
+
+("net.minecraft.client", "MinecraftClient", """
+public class MinecraftClient {
+    public net.minecraft.client.network.ClientPlayerEntity player;
+    public net.minecraft.client.world.ClientWorld world;
+    public net.minecraft.client.option.GameOptions options;
+    public net.minecraft.client.font.TextRenderer textRenderer;
+    public net.minecraft.client.gui.hud.InGameHud inGameHud;
+    public net.minecraft.client.gui.screen.Screen currentScreen;
+    public net.minecraft.entity.Entity targetedEntity;
+    public static MinecraftClient getInstance() { return null; }
+    public int getCurrentFps() { return 0; }
+    public net.minecraft.client.network.ClientPlayNetworkHandler getNetworkHandler() { return null; }
+    public net.minecraft.client.network.ServerInfo getCurrentServerEntry() { return null; }
+    public net.minecraft.client.texture.TextureManager getTextureManager() { return null; }
+    public void setScreen(net.minecraft.client.gui.screen.Screen screen) {}
+    public void scheduleStop() {}
+    public String getGameVersion() { return ""; }
+    public java.io.File runDirectory;
+}"""),
+]
+
+
+def main():
+    if os.path.isdir(OUT):
+        shutil.rmtree(OUT)
+
+    for pkg, name, body in STUBS:
+        d = os.path.join(OUT, *pkg.split("."))
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, name + ".java"), "w", encoding="utf-8") as f:
+            f.write(HEADER + "package " + pkg + ";\n" + body.strip() + "\n")
+
+    print(f"{len(STUBS)} declarations ecrites dans {OUT}")
+
+
+if __name__ == "__main__":
+    main()

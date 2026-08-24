@@ -1,0 +1,218 @@
+"use strict";
+
+/**
+ * CosmeticInstaller — passe les cosmetiques equipes au jeu.
+ *
+ * ------------------------------------------------------------------------
+ * Le probleme resolu
+ * ------------------------------------------------------------------------
+ *
+ * La boutique vit dans le launcher, le rendu dans Minecraft. Deux processus
+ * distincts, lances a des moments differents. Le mod doit donc pouvoir
+ * apprendre, au demarrage du jeu, ce que le joueur a equipe.
+ *
+ * Le mod lit deja `config.json` pour savoir quels mods activer. On pourrait
+ * y ajouter les cosmetiques, mais deux raisons l'en dissuadent : ce fichier
+ * contient le compte et le jeton, qu'il vaut mieux ne pas donner a lire au
+ * jeu ; et les textures doivent de toute facon etre ecrites quelque part
+ * que le jeu peut atteindre.
+ *
+ * On ecrit donc un dossier dedie dans le repertoire de jeu :
+ *
+ *     <gameDir>/evergreen/
+ *         equipped.json      ce qui est equipe, par emplacement
+ *         capes/<style>.png  la texture de la cape equipee
+ *
+ * ------------------------------------------------------------------------
+ * Consequence de ce choix
+ * ------------------------------------------------------------------------
+ *
+ * Le contenu cosmetique est decouple du jar du mod. Ajouter des capes ne
+ * demande pas de reconstruire le mod : le launcher ecrit de nouvelles
+ * textures, le mod les lit. C'est le seul moyen de faire evoluer la
+ * boutique sans republier un jar a chaque fois.
+ */
+
+const fs = require("fs");
+const path = require("path");
+
+/**
+ * Emplacements dont le rendu en jeu est reellement implemente.
+ *
+ * Les autres categories restent achetables et s'affichent dans le Locker,
+ * mais rien ne les dessine en jeu. Les ecrire ici ferait croire au mod
+ * qu'il doit les rendre, et il resterait silencieux — l'utilisateur
+ * conclurait a une panne. Mieux vaut que le launcher sache ce qui est
+ * effectivement rendu, et le dise.
+ */
+const RENDERABLE_SLOTS = new Set([
+  "cape",      // texture appliquee au joueur
+  "aura",      // particules autour du joueur
+  "trail",     // particules en deplacement
+  "footstep",  // particules aux pieds
+  "kill",      // particules a l'elimination
+  "crosshair", // dessin HUD
+]);
+
+class CosmeticInstaller {
+  /**
+   * @param {string} gameDir       dossier .minecraft
+   * @param {string} assetsDir     dossier assets/cosmetics du launcher
+   * @param {object} cosmetics     CosmeticManager
+   * @param {object} logger
+   */
+  /**
+   * @param {object} currency  CurrencyManager, facultatif — sert seulement a
+   *                           afficher le solde dans le menu en jeu, qui ne
+   *                           permet aucun achat.
+   */
+  constructor(gameDir, assetsDir, cosmetics, logger = console, currency = null) {
+    this.gameDir = gameDir;
+    this.assetsDir = assetsDir;
+    this.cosmetics = cosmetics;
+    this.log = logger;
+    this.currency = currency;
+  }
+
+  get outDir() {
+    return path.join(this.gameDir, "evergreen");
+  }
+
+  /** Emplacements rendus en jeu, pour l'interface. */
+  static renderableSlots() {
+    return [...RENDERABLE_SLOTS];
+  }
+
+  static isRenderable(slot) {
+    return RENDERABLE_SLOTS.has(slot);
+  }
+
+  /**
+   * Ecrit l'etat courant dans le dossier de jeu.
+   *
+   * Appele juste avant le lancement : le joueur peut avoir change
+   * d'equipement depuis la derniere partie, et un fichier perime afficherait
+   * l'ancienne cape.
+   */
+  write() {
+    const equipped = this.cosmetics.equippedAll();
+    const out = {
+      version: 1,
+      slots: {},
+      notRendered: [],
+      // Solde affiche a titre indicatif dans le menu en jeu. Il n'y est pas
+      // modifiable : la boutique vit dans le launcher, et rejouer l'achat en
+      // jeu n'apporterait rien.
+      coins: this.currency ? this.currency.balance : 0,
+    };
+
+    for (const [slot, id] of Object.entries(equipped)) {
+      if (!id) continue;
+
+      const item = this.cosmetics.get(id);
+      if (!item) continue;   // piece disparue du catalogue
+
+      if (!RENDERABLE_SLOTS.has(slot)) {
+        // On le consigne quand meme : cela permet a l'interface d'expliquer
+        // pourquoi une piece equipee ne se voit pas en jeu.
+        out.notRendered.push({ slot, id, name: item.name });
+        continue;
+      }
+
+      out.slots[slot] = {
+        id: item.id,
+        style: item.style,
+        name: item.name,
+        colors: item.colors,
+      };
+    }
+
+    try {
+      fs.mkdirSync(this.outDir, { recursive: true });
+
+      // Ecriture atomique : le jeu peut lire ce fichier au demarrage pendant
+      // que le launcher l'ecrit. Un fichier a demi ecrit serait illisible et
+      // le mod repartirait sans cosmetiques.
+      const target = path.join(this.outDir, "equipped.json");
+      const tmp = target + ".tmp";
+      fs.writeFileSync(tmp, JSON.stringify(out, null, 2));
+      fs.renameSync(tmp, target);
+
+      const copied = this._copyTextures(out.slots);
+
+      this.log.info(
+        `Cosmetiques transmis au jeu : ${Object.keys(out.slots).length} rendu(s), `
+        + `${out.notRendered.length} non rendu(s), ${copied} texture(s) copiee(s).`);
+
+      return { ok: true, rendered: Object.keys(out.slots), notRendered: out.notRendered };
+
+    } catch (e) {
+      // Un echec ici ne doit pas empecher de jouer : on perd les
+      // cosmetiques, pas la partie.
+      this.log.error("Cosmetiques non transmis — la partie se lance sans.", e);
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  }
+
+  /**
+   * Copie les textures necessaires.
+   *
+   * Seule celle qui est equipee est copiee, pas les seize : le dossier de
+   * jeu n'a pas a accumuler des textures inutilisees, et la copie est
+   * refaite a chaque lancement de toute facon.
+   */
+  _copyTextures(slots) {
+    let copied = 0;
+
+    const cape = slots.cape;
+    if (!cape) {
+      // Nettoyage : sans cette suppression, retirer sa cape dans le launcher
+      // la laisserait affichee en jeu, la texture restant sur le disque.
+      try {
+        fs.rmSync(path.join(this.outDir, "capes"), { recursive: true, force: true });
+      } catch { /* absence normale */ }
+      return 0;
+    }
+
+    const src = path.join(this.assetsDir, "capes", cape.style + ".png");
+    if (!fs.existsSync(src)) {
+      this.log.warn("Texture de cape absente : " + path.basename(src));
+      return 0;
+    }
+
+    const destDir = path.join(this.outDir, "capes");
+    fs.mkdirSync(destDir, { recursive: true });
+
+    // Nom fixe cote jeu : le mod n'a pas a connaitre les styles, il charge
+    // toujours le meme fichier. Ajouter un style ne demande donc aucun
+    // changement dans le mod.
+    fs.copyFileSync(src, path.join(destDir, "active.png"));
+    copied++;
+
+    return copied;
+  }
+
+  /** Etat, pour l'interface. */
+  status() {
+    const equipped = this.cosmetics.equippedAll();
+    const rendered = [];
+    const notRendered = [];
+
+    for (const [slot, id] of Object.entries(equipped)) {
+      if (!id) continue;
+      const item = this.cosmetics.get(id);
+      if (!item) continue;
+      (RENDERABLE_SLOTS.has(slot) ? rendered : notRendered)
+        .push({ slot, id, name: item.name, category: item.categoryName });
+    }
+
+    return {
+      rendered,
+      notRendered,
+      renderableSlots: [...RENDERABLE_SLOTS],
+      outDir: this.outDir,
+    };
+  }
+}
+
+module.exports = { CosmeticInstaller, RENDERABLE_SLOTS };

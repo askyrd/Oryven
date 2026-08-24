@@ -1,0 +1,1722 @@
+/* ==========================================================================
+   EverGreen — interface.
+   Aucun acces a Node : tout passe par le pont "eg" defini dans preload.js.
+   Tout contenu venant du reseau est insere via textContent, jamais innerHTML.
+   ========================================================================== */
+
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined && text !== null) n.textContent = String(text);
+  return n;
+}
+
+let cfg = {};
+let info = {};
+let allVersions = [];
+let picked = null;
+let running = false;
+let verifUri = "https://microsoft.com/link";
+
+/* -------------------------------------------------------------------------
+   Donnees de reference
+   ------------------------------------------------------------------------- */
+
+const ERA = [
+  { k:"1.8",  n:"Bountiful Update",  d:"02/09/2014", c:["#7a8f3c","#3f5a1e"], f:["Bannieres personnalisables","Pierres polies (granite, diorite, andesite)","Elder Guardian","Version historique du PvP competitif"] },
+  { k:"1.9",  n:"Combat Update",     d:"29/02/2016", c:["#7b5ea8","#3d2c5c"], f:["Refonte du combat (barre d'attaque)","Boucliers","Elytres","Fleches a effets"] },
+  { k:"1.10", n:"Frostburn Update",  d:"08/06/2016", c:["#5b8fb0","#274a63"], f:["Ours polaires","Blocs de magma et d'os","Husk et Stray","Fossiles"] },
+  { k:"1.11", n:"Exploration Update",d:"14/11/2016", c:["#b08a4a","#5f4522"], f:["Manoirs des bois","Cartes au tresor","Lamas et totems d'immortalite","Shulker boxes"] },
+  { k:"1.12", n:"World of Color",    d:"07/06/2017", c:["#c26a9c","#6a2f4e"], f:["Nouvelle palette de couleurs","Livre de recettes","Perroquets","Beton et terre cuite glacee"] },
+  { k:"1.13", n:"Update Aquatic",    d:"18/07/2018", c:["#3d8fa8","#1b4a5c"], f:["Refonte des oceans","Noyes, dauphins, tortues","Coraux et varech","Trident"] },
+  { k:"1.14", n:"Village & Pillage", d:"23/04/2019", c:["#8a9a4a","#455224"], f:["Refonte des villages","Pillards et raids","Metiers des villageois","Metier a tisser, table de cartographie"] },
+  { k:"1.15", n:"Buzzy Bees",        d:"10/12/2019", c:["#d1a52e","#6d5313"], f:["Abeilles, ruches et nids","Miel et blocs de miel","Optimisations de performances"] },
+  { k:"1.16", n:"Nether Update",     d:"23/06/2020", c:["#b4472e","#5c1f13"], f:["Refonte du Nether (5 biomes)","Netherite","Piglins, hoglins, striders","Bastions et debris antiques"] },
+  { k:"1.17", n:"Caves & Cliffs I",  d:"08/06/2021", c:["#4f8fa8","#234a5c"], f:["Amethystes et geodes","Cuivre et oxydation","Axolotls, chevres, luciolles","Paratonnerre"] },
+  { k:"1.18", n:"Caves & Cliffs II", d:"30/11/2021", c:["#5d7a4a","#2c3c22"], f:["Generation du monde revue","Hauteur etendue (-64 a 320)","Grottes luxuriantes et profondes","Nouveaux biomes de montagne"] },
+  { k:"1.19", n:"The Wild Update",   d:"07/06/2022", c:["#3f7a5c","#1c3a2b"], f:["Deep Dark et cites antiques","Warden","Mangroves","Allays et grenouilles"] },
+  { k:"1.20", n:"Trails & Tales",    d:"07/06/2023", c:["#a8763c","#54391a"], f:["Archeologie et pinceau","Cerisiers en fleurs","Chameaux et sniffers","Panneaux suspendus"] },
+  { k:"1.21", n:"Tricky Trials",     d:"13/06/2024", c:["#5c6ea8","#2a3358"], f:["Trial chambers","Breeze et bogged","Masse (arme lourde)","Cuivre taille et tuff"] },
+];
+
+const NEWS = [
+  { d: "30/07/2026", t: "Interface refondue : rail de navigation permanent, tableau d'etat du client, lancement en une action." },
+  { d: "30/07/2026", t: "Lancement reel du jeu : telechargement officiel Mojang, verification SHA-1 de chaque fichier, detection automatique de Java." },
+  { d: "30/07/2026", t: "Ecran Mods : 36 modules de confort et d'affichage. Aucun mod de triche." },
+  { d: "29/07/2026", t: "Fenetre redimensionnable, plein ecran par F11, taille memorisee entre les sessions." },
+];
+
+const MOD_CATALOG = [
+  { cat: "Navigation", note: "Se reperer dans le monde", items: [
+    { id: "waypoints",   n: "Waypoints",     star: true, d: "Marquer base, farms, coffres" },
+    { id: "coords",      n: "Coordinates",   d: "Coordonnees, biome et direction" },
+    { id: "directionhud", n: "Direction HUD", d: "Boussole et angle de vue" },
+    { id: "coordshud",   n: "Bloc vise",     d: "Coordonnees du bloc en entiers" },
+    { id: "lightlevel",  n: "Light Level",   d: "Niveau de lumiere au sol" },
+  ]},
+  { cat: "PvP", note: "Compteurs et retours visuels", items: [
+    { id: "combo",       n: "Combo Counter", star: true, d: "Coups consecutifs" },
+    { id: "cps",         n: "CPS Counter",   d: "Clics par seconde" },
+    { id: "reach",       n: "Reach Display", d: "Distance de tes coups" },
+    { id: "keystrokes",  n: "Keystrokes",    d: "Touches WASD et clics" },
+    { id: "crosshair",   n: "Crosshair",     d: "Viseur personnalise" },
+    { id: "potionfx",    n: "Potion Effects",d: "Effets actifs" },
+    { id: "armorstatus", n: "Armor Status",  d: "Durabilite de l'armure" },
+    { id: "itemcounter", n: "Item Counter",  d: "Blocs, fleches, nourriture" },
+  ]},
+  { cat: "Affichage", note: "Informations a l'ecran", items: [
+    { id: "fps",         n: "FPS",           d: "Images par seconde" },
+    { id: "ping",        n: "Ping",          d: "Latence vers le serveur" },
+    { id: "clock",       n: "Clock",         d: "Heure locale" },
+    { id: "playtime",    n: "Playtime",      d: "Temps de session" },
+    { id: "memory",      n: "Memory Usage",  d: "RAM utilisee" },
+    { id: "scoreboard",  n: "Scoreboard",    d: "Tableau de scores" },
+    { id: "bossbar",     n: "Barres de boss",      d: "Barre de boss" },
+    { id: "tabeditor",   n: "Resume connectes",    d: "Liste des joueurs" },
+    { id: "itemphysics", n: "Objets au sol",  d: "Compte les objets et leur temps avant disparition" },
+  ]},
+  { cat: "Jouabilite", note: "Confort de jeu", items: [
+    { id: "togglesprint",n: "Toggle Sprint", star: true, d: "Course permanente" },
+    { id: "togglesneak", n: "Toggle Sneak",  d: "Accroupissement permanent" },
+    { id: "freelook",    n: "Freelook",      star: true, d: "Regarder sans tourner" },
+    { id: "zoom",        n: "Zoom",          star: true, d: "Zoom optique, touche maintenue" },
+    { id: "autotext",    n: "Macros texte",  star: true, d: "8 messages sur touche, anti-spam integre" },
+    { id: "hitcolor",    n: "Hit Color",     d: "Couleur des degats" },
+    { id: "hitdelay",    n: "Hit Delay",     d: "Delai entre les coups" },
+    { id: "damagetint",  n: "Damage Tint",   d: "Teinte a l'impact" },
+    { id: "motionblur",  n: "Effet de vitesse", d: "Vignette liee a la vitesse de rotation" },
+  ]},
+  { cat: "Interface", note: "Inventaire et chat", items: [
+    { id: "invhud",      n: "Inventory HUD", d: "Inventaire a l'ecran" },
+    { id: "potionhud",   n: "Potion HUD",    d: "Potions a l'ecran" },
+    { id: "tooltip",     n: "Item Tooltip",  d: "Infobulles enrichies" },
+    { id: "chat",        n: "Chat",          d: "Chat ameliore" },
+    { id: "tabbadge",    n: "Repere EverGreen", star: true, d: "Losange vert devant les joueurs EverGreen dans le TAB" },
+    { id: "titlescreen", n: "Menu EverGreen",  star: true, d: "Habille le menu principal de Minecraft aux couleurs du launcher" },
+    { id: "cosmeticcape", n: "Cape EverGreen", star: true, d: "Affiche en jeu la cape equipee dans la boutique" },
+    { id: "cosmeticfx",  n: "Effets cosmetiques", star: true, d: "Aura, trainee et empreintes equipees dans la boutique" },
+    { id: "cosmeticcrosshair", n: "Viseur cosmetique", d: "Ornement de viseur equipe dans la boutique" },
+    { id: "cosmetickill", n: "Effet d'elimination", d: "Gerbe de particules quand une creature meurt pres de toi" },
+    { id: "nametag",     n: "Joueurs proches",       d: "Etiquettes des joueurs" },
+  ]},
+  { cat: "Utilitaires", note: "Captures et enregistrement", items: [
+    { id: "screenshot",  n: "Screenshot Uploader", d: "Envoi rapide des captures" },
+    { id: "replay",      n: "Replay Mod",          d: "Enregistrement de parties" },
+  ]},
+];
+
+/* Mods toujours actifs, non desactivables.
+   
+   Doit rester aligne sur ALWAYS_ON dans ModManager.java — un test le
+   verifie. Ce sont les modules qui constituent l'identite du client :
+   proposer de les eteindre n'avait pas de sens, et un oubli se traduisait
+   par « rien ne marche » sans explication. */
+const ALWAYS_ON = new Set([
+  "titlescreen", "tabbadge", "cosmeticcape",
+  "cosmeticfx", "cosmeticcrosshair", "cosmetickill", "nametag",
+]);
+
+const RECOMMENDED = ["waypoints","coords","fps","ping","clock","togglesprint","zoom","freelook","crosshair","armorstatus","keystrokes","cps"];
+
+const eraOf = (v) => ERA.find((e) => e.k === v) || null;
+const majorOf = (id) => { const m = String(id).match(/^(\d+\.\d+)/); return m ? m[1] : String(id); };
+
+/* -------------------------------------------------------------------------
+   Navigation
+   ------------------------------------------------------------------------- */
+
+function go(id) {
+  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.id === id));
+  document.querySelectorAll(".nav").forEach((n) => n.classList.toggle("on", n.dataset.go === id));
+  const v = $(id);
+  if (v) v.scrollTop = 0;
+  if (id === "security") loadAudit();
+  if (id === "servers") renderServers();
+  if (id === "options") { renderJava(); renderApiState(); }
+  if (id === "shop") { initShop().then(renderShop); ensureLockerViewer(); }
+  if (id === "shaders") renderShaders();
+  if (id === "mods") renderFabric();
+}
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-go]");
+  if (t) go(t.dataset.go);
+});
+
+/* Commandes de fenetre */
+$("wMin").addEventListener("click", () => eg.winMin());
+$("wMax").addEventListener("click", () => eg.winMax());
+$("wCls").addEventListener("click", () => eg.winClose());
+eg.onWinState((s) => { $("wMaxIc").textContent = s && s.maximized ? "\u2750" : "\u25A1"; });
+
+/* -------------------------------------------------------------------------
+   Fond
+   ------------------------------------------------------------------------- */
+
+/**
+ * Parallaxe au pointeur.
+ *
+ * L'image est desormais posee par le CSS et ne transite plus par le pont IPC.
+ * Elle etait encodee en base64 et envoyee au rendu : un JPEG de six
+ * megaoctets devenait une chaine de huit, conservee en memoire pendant toute
+ * la session sans aucun benefice.
+ *
+ * Le deplacement est applique dans un requestAnimationFrame et non dans le
+ * gestionnaire d'evenement : la souris emet bien plus d'evenements que
+ * l'ecran n'affiche d'images, et ecrire le style a chaque evenement fait
+ * travailler le moteur de rendu pour des images qui ne seront jamais vues.
+ */
+function startPointerParallax() {
+  // matchMedia manque dans certains environnements embarques. Son absence ne
+  // doit pas interrompre le demarrage de l'interface pour une animation
+  // decorative : on considere alors qu'aucune preference n'est exprimee.
+  const mq = typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-reduced-motion: reduce)")
+    : null;
+  if (mq && mq.matches) return;
+
+  const layer = $("bgPhoto");
+  if (!layer) return;
+
+  const AMP = 14;
+  let tx = 0, ty = 0, cx = 0, cy = 0, queued = false;
+
+  const frame = () => {
+    queued = false;
+    /* Interpolation : le plan rattrape la cible au lieu de la suivre
+       instantanement. Sans ce lissage, le fond saute avec la souris. */
+    cx += (tx - cx) * 0.06;
+    cy += (ty - cy) * 0.06;
+
+    layer.style.setProperty("--px", (cx * AMP).toFixed(2) + "px");
+    layer.style.setProperty("--py", (cy * AMP).toFixed(2) + "px");
+
+    if (Math.abs(tx - cx) > 0.001 || Math.abs(ty - cy) > 0.001) {
+      queued = true;
+      requestAnimationFrame(frame);
+    }
+  };
+
+  window.addEventListener("pointermove", (e) => {
+    tx = (e.clientX / window.innerWidth  - 0.5) * -2;
+    ty = (e.clientY / window.innerHeight - 0.5) * -2;
+    if (!queued) { queued = true; requestAnimationFrame(frame); }
+  }, { passive: true });
+}
+
+/* -------------------------------------------------------------------------
+   Compte
+   ------------------------------------------------------------------------- */
+
+function renderAccount() {
+  const a = cfg.account;
+  const horsLigne = (cfg.authMode || "offline") !== "msa";
+  if (a && a.name) {
+    $("acctName").textContent = a.name;
+    // En hors-ligne, la carte sert a changer de pseudo : on le dit, sinon
+    // rien n'indique que c'est modifiable.
+    $("acctState").textContent = a.mode === "msa"
+      ? "Compte Microsoft"
+      : "Hors-ligne — clic pour changer";
+  } else {
+    $("acctName").textContent = horsLigne ? "Pseudo non defini" : "Non connecte";
+    $("acctState").textContent = horsLigne
+      ? "Clic pour choisir ton pseudo"
+      : "Connexion requise";
+  }
+  $("heroEyebrow").textContent = a && a.name ? "Session de " + a.name : "Aucune session";
+}
+
+const ov = $("ov");
+function openSheet() {
+  ov.classList.add("on");
+  $("mBody").hidden = true;
+  $("mDone").hidden = true;
+  $("mOffline").hidden = true;
+  $("mSub").textContent = "Preparation de la connexion...";
+  setSheetStatus("", "");
+}
+
+/**
+ * Feuille de choix du pseudo hors-ligne.
+ *
+ * Le pseudo determine l'UUID hors-ligne : deux joueurs avec le meme pseudo
+ * sont le meme joueur pour un serveur en mode offline. C'est ce qui permet
+ * de retrouver son inventaire d'une session a l'autre sur une survie.
+ */
+function openPseudoSheet() {
+  ov.classList.add("on");
+  $("mBody").hidden = true;
+  $("mDone").hidden = true;
+  $("mOffline").hidden = false;
+  $("mEyebrow").textContent = "Compte";
+  $("mTitle").textContent = "Choisis ton pseudo";
+  $("mSub").textContent =
+    "Mode hors-ligne : ce pseudo sera le tien en jeu et sur les serveurs.";
+  setSheetStatus("", "");
+
+  const champ = $("mPseudo");
+  champ.value = (cfg.account && cfg.account.name) || "";
+  setTimeout(() => champ.focus(), 30);
+}
+
+/** Valide la saisie et enregistre le pseudo. Retourne true si accepte. */
+async function validerPseudo() {
+  const nom = $("mPseudo").value.trim();
+  const r = await eg.authLogin({ name: nom });
+
+  if (!r || !r.ok) {
+    setSheetStatus((r && r.error) || "Pseudo refuse.", "bad");
+    $("mPseudo").focus();
+    return false;
+  }
+
+  cfg = await eg.cfgGet();
+  renderAccount();
+  refreshLaunch();
+  renderBoard();
+
+  $("mOffline").hidden = true;
+  $("mDone").hidden = false;
+  $("mTitle").textContent = "Pseudo enregistre";
+  $("mSub").textContent = "Tu joueras sous le pseudo " + cfg.account.name + ".";
+  setSheetStatus("Pret a jouer.", "good");
+  pushLog("Pseudo hors-ligne : " + cfg.account.name, "sys");
+  return true;
+}
+function closeSheet() { ov.classList.remove("on"); }
+
+function setSheetStatus(text, cls) {
+  const n = $("mStatus");
+  n.textContent = text;
+  n.className = "sheet-status" + (cls ? " " + cls : "");
+}
+
+eg.onAuthCode((dc) => {
+  verifUri = dc.verificationUri || verifUri;
+  $("mCode").textContent = dc.userCode;
+  $("mUrl").textContent = verifUri.replace(/^https?:\/\//, "");
+  $("mSub").textContent = "Ouvre la page et saisis ce code pour autoriser EverGreen.";
+  $("mBody").hidden = false;
+  setSheetStatus("En attente de ta validation dans le navigateur...", "");
+});
+
+eg.onAuthTick((t) => {
+  const m = Math.floor(t.left / 60);
+  const s = String(t.left % 60).padStart(2, "0");
+  setSheetStatus("En attente de validation. Le code expire dans " + m + ":" + s, "");
+});
+
+$("mCopy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText($("mCode").textContent);
+    $("mCopy").textContent = "Copie";
+    setTimeout(() => { $("mCopy").textContent = "Copier"; }, 1400);
+  } catch {
+    setSheetStatus("Copie impossible. Note le code a la main.", "warn");
+  }
+});
+
+$("mOpen").addEventListener("click", () => eg.openExternal(verifUri));
+$("mCancel").addEventListener("click", () => { eg.authCancel(); closeSheet(); });
+$("mClose").addEventListener("click", closeSheet);
+ov.addEventListener("click", (e) => { if (e.target === ov) closeSheet(); });
+
+$("mPseudoOk").addEventListener("click", () => { validerPseudo(); });
+$("mPseudo").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); validerPseudo(); }
+});
+
+$("acct").addEventListener("click", async () => {
+  // Hors-ligne : la carte sert a choisir OU changer le pseudo. Pas de
+  // deconnexion — il n'y a aucune session a fermer, et effacer le compte
+  // ferait juste reapparaitre la meme feuille au demarrage suivant.
+  if ((cfg.authMode || "offline") !== "msa") {
+    openPseudoSheet();
+    return;
+  }
+
+  if (cfg.account && cfg.account.name) {
+    await eg.authLogout();
+    cfg = await eg.cfgGet();
+    renderAccount();
+    refreshLaunch();
+    renderBoard();
+    return;
+  }
+
+  openSheet();
+  try {
+    const r = await eg.authLogin();
+    if (r.ok) {
+      cfg = await eg.cfgGet();
+      renderAccount();
+      refreshLaunch();
+      renderBoard();
+      $("mBody").hidden = true;
+      $("mDone").hidden = false;
+      $("mTitle").textContent = "Compte connecte";
+      $("mSub").textContent = "Connecte en tant que " + cfg.account.name + ".";
+      setSheetStatus("Session active.", "good");
+    } else {
+      setSheetStatus(r.error || "Connexion impossible.", "bad");
+    }
+  } catch (err) {
+    setSheetStatus(String(err && err.message ? err.message : err), "bad");
+  }
+});
+
+/* -------------------------------------------------------------------------
+   Actualites
+   ------------------------------------------------------------------------- */
+
+function renderNews() {
+  const box = $("news");
+  box.textContent = "";
+  NEWS.forEach((n) => {
+    const row = el("div", "news-item");
+    row.appendChild(el("span", "news-date", n.d));
+    row.appendChild(el("p", "news-text", n.t));
+    box.appendChild(row);
+  });
+}
+
+/* -------------------------------------------------------------------------
+   Tableau d'etat — element signature de l'interface.
+   Uniquement des donnees locales reelles : rien d'invente, rien de distant.
+   ------------------------------------------------------------------------- */
+
+/**
+ * Nombre de mods reellement actifs en jeu.
+ *
+ * Les mods permanents comptent, meme absents de la configuration : ils
+ * tournent quoi qu'il arrive. Ne compter que `cfg.mods` afficherait
+ * « 0 actif » alors que sept modules fonctionnent — exactement le genre
+ * d'ecart qui fait conclure a une panne.
+ */
+function modCount() {
+  const fromConfig = Object.keys(cfg.mods || {})
+    .filter((k) => cfg.mods[k] && !ALWAYS_ON.has(k)).length;
+  return fromConfig + ALWAYS_ON.size;
+}
+
+/** Nombre total de mods au catalogue, calcule plutot que code en dur. */
+function totalMods() {
+  return MOD_CATALOG.reduce((n, g) => n + g.items.length, 0);
+}
+
+function renderBoard() {
+  const box = $("board");
+  box.textContent = "";
+
+  const rows = [
+    { k: "Version", v: picked || "aucune", s: picked ? "good" : "warn" },
+    { k: "Compte",  v: cfg.account && cfg.account.name ? cfg.account.name : "non connecte",
+                    s: cfg.account && cfg.account.name ? "good" : "warn" },
+    { k: "Mode",    v: (cfg.authMode === "msa" ? "Microsoft" : "hors-ligne") },
+    { k: "Mods actifs", v: modCount() + " / " + totalMods(), s: "good" },
+    { k: "Memoire", v: (cfg.ramMax || "4G").replace("G", " Go") },
+    { k: "Java",    v: cfg.javaPath ? "chemin impose"
+                        : (cfg.autoJava === false ? "systeme seulement" : "installe au besoin"),
+                    s: cfg.javaPath ? "warn" : "good" },
+    { k: "Jeton",   v: cfg.encryptionAvailable ? "chiffre par l'OS" : "non conserve",
+                    s: cfg.encryptionAvailable ? "good" : "warn" },
+    { k: "Client",  v: "v" + (info.version || "?") },
+  ];
+
+  rows.forEach((r) => {
+    const row = el("div", "board-row");
+    row.appendChild(el("span", "board-key", r.k));
+    row.appendChild(el("span", "board-val" + (r.s ? " " + r.s : ""), r.v));
+    box.appendChild(row);
+  });
+}
+
+/* -------------------------------------------------------------------------
+   Versions
+   ------------------------------------------------------------------------- */
+
+function buildVersionGrid() {
+  const grid = $("verGrid");
+  grid.textContent = "";
+
+  const majors = [];
+  allVersions.forEach((id) => {
+    const m = majorOf(id);
+    if (!majors.some((x) => x.m === m)) majors.push({ m, latest: id });
+  });
+
+  majors.forEach((entry) => {
+    const era = eraOf(entry.m);
+    const tile = el("button", "vertile" + (majorOf(picked || "") === entry.m ? " on" : ""));
+    tile.dataset.major = entry.m;
+    tile.dataset.id = entry.latest;
+
+    const wash = el("div", "vertile-wash");
+    if (era) {
+      wash.style.background = "linear-gradient(150deg," + era.c[0] + "," + era.c[1] + ")";
+    } else {
+      wash.style.background = "linear-gradient(150deg,#3a4a44,#1d2724)";
+    }
+    tile.appendChild(wash);
+    tile.appendChild(el("span", "vertile-num", entry.m));
+    tile.appendChild(el("span", "vertile-sub", entry.latest));
+
+    tile.addEventListener("click", () => selectVersion(entry.latest));
+    grid.appendChild(tile);
+  });
+}
+
+function renderVersionInfo() {
+  const box = $("verInfo");
+  box.textContent = "";
+  if (!picked) {
+    box.appendChild(el("p", "vi-empty", "Choisis une version dans la grille pour voir ce qu'elle apporte."));
+    return;
+  }
+
+  const era = eraOf(majorOf(picked));
+  box.appendChild(el("h3", null, era ? era.n : "Minecraft " + majorOf(picked)));
+  box.appendChild(el("p", "vi-date", era ? "Sortie le " + era.d + " \u2014 " + picked : picked));
+
+  if (era) {
+    const ul = el("ul");
+    era.f.forEach((f) => ul.appendChild(el("li", null, f)));
+    box.appendChild(ul);
+  } else {
+    box.appendChild(el("p", "vi-empty",
+      "Cette version est plus recente que les notes embarquees dans le launcher. Le detail des changements est publie sur minecraft.net."));
+  }
+
+  const b = el("button", "btn solid", "Jouer en " + picked);
+  b.addEventListener("click", () => { go("home"); });
+  box.appendChild(b);
+}
+
+async function selectVersion(id) {
+  picked = id;
+  await eg.cfgSet({ lastVersion: id });
+  buildVersionGrid();
+  renderVersionInfo();
+  refreshLaunch();
+  renderBoard();
+}
+
+/**
+ * Client verrouille sur la 1.8.9.
+ *
+ * Les mods EverGreen sont compiles et remappes contre les mappings de cette
+ * seule version (voir FabricInstaller.MODS_VERSION) : proposer tout le
+ * catalogue Mojang, comme avant, remettrait a l'utilisateur des versions ou
+ * les mods ne se chargeraient pas — ou pire, ou un mixin echoue au demarrage
+ * du jeu plutot qu'a l'affichage d'un simple badge « incompatible ».
+ * versionsList() reste appele, ne serait-ce que pour verifier que Mojang
+ * repond, mais son resultat n'est plus utilise pour peupler le choix.
+ */
+const LOCKED_VERSION = "1.8.9";
+
+async function loadVersions() {
+  await eg.versionsList();
+
+  allVersions = [LOCKED_VERSION];
+  picked = LOCKED_VERSION;
+  if (cfg.lastVersion !== LOCKED_VERSION) await eg.cfgSet({ lastVersion: LOCKED_VERSION });
+
+  buildVersionGrid();
+  renderVersionInfo();
+  refreshLaunch();
+  renderBoard();
+}
+
+/* -------------------------------------------------------------------------
+   Lancement
+   ------------------------------------------------------------------------- */
+
+function refreshLaunch() {
+  const era = picked ? eraOf(majorOf(picked)) : null;
+  $("vcNum").textContent = picked ? majorOf(picked) : "--";
+  $("vcName").textContent = picked
+    ? (era ? era.n + " \u00b7 " + picked : picked)
+    : "Choisir une version";
+
+  const btn = $("launchBtn");
+  const hasAccount = !!(cfg.account && cfg.account.name);
+
+  if (running) {
+    btn.disabled = true;
+    $("launchSub").textContent = "Partie en cours";
+  } else if (!picked) {
+    btn.disabled = true;
+    $("launchSub").textContent = "Selectionne une version";
+  } else if (!hasAccount) {
+    btn.disabled = true;
+    $("launchSub").textContent = "Connecte un compte pour jouer";
+  } else {
+    btn.disabled = false;
+    $("launchSub").textContent = "Pret \u00b7 " + picked;
+  }
+}
+
+$("verChip").addEventListener("click", () => go("versions"));
+
+$("launchBtn").addEventListener("click", async () => {
+  if (!picked || running) return;
+
+  running = true;
+  refreshLaunch();
+  $("prog").hidden = false;
+  $("killBtn").hidden = false;
+  setProgress(0, "Preparation...");
+  pushLog("Lancement de Minecraft " + picked, "sys");
+
+  const r = await eg.gameLaunch(picked);
+  if (!r || !r.ok) {
+    running = false;
+    refreshLaunch();
+    $("killBtn").hidden = true;
+    setProgress(0, r && r.error ? r.error : "Lancement impossible.");
+    pushLog(r && r.error ? r.error : "Lancement impossible.", "err");
+  }
+});
+
+$("killBtn").addEventListener("click", async () => {
+  await eg.gameKill();
+  pushLog("Arret force demande.", "sys");
+});
+
+function setProgress(pct, label) {
+  $("progFill").style.width = Math.max(0, Math.min(100, pct)) + "%";
+  $("progLabel").textContent = label || "";
+}
+
+eg.onGameProgress((p) => {
+  setProgress(p.pct || 0, p.label || "");
+  if (p.label) pushLog(p.label, "sys");
+});
+
+eg.onGameLog((line) => pushLog(line, /error|exception|severe/i.test(line) ? "err" : ""));
+
+eg.onGameExit((e) => {
+  running = false;
+  refreshLaunch();
+  $("killBtn").hidden = true;
+  const code = e && typeof e.code === "number" ? e.code : "?";
+  setProgress(0, code === 0 ? "Partie terminee." : "Le jeu s'est ferme (code " + code + ").");
+  pushLog("Fin de la partie. Code de sortie : " + code, code === 0 ? "sys" : "err");
+});
+
+/* -------------------------------------------------------------------------
+   Journal
+   ------------------------------------------------------------------------- */
+
+const LOG_MAX = 500;
+
+function pushLog(line, kind) {
+  const box = $("console");
+  const row = el("div", "log" + (kind ? " " + kind : ""));
+  const t = new Date();
+  const stamp = String(t.getHours()).padStart(2, "0") + ":" +
+                String(t.getMinutes()).padStart(2, "0") + ":" +
+                String(t.getSeconds()).padStart(2, "0");
+  row.appendChild(el("span", "log-t", stamp));
+  row.appendChild(el("span", "log-m", line));
+  box.appendChild(row);
+  while (box.childElementCount > LOG_MAX) box.removeChild(box.firstChild);
+  box.scrollTop = box.scrollHeight;
+}
+
+$("logClear").addEventListener("click", () => { $("console").textContent = ""; });
+
+/* -------------------------------------------------------------------------
+   Mods
+   ------------------------------------------------------------------------- */
+
+function renderMods() {
+  const box = $("modBody");
+  box.textContent = "";
+
+  MOD_CATALOG.forEach((group) => {
+    const sec = el("div", "modgroup");
+
+    const head = el("div", "modgroup-head");
+    head.appendChild(el("h4", null, group.cat));
+    head.appendChild(el("span", null, group.note));
+    sec.appendChild(head);
+
+    const grid = el("div", "modgrid");
+    group.items.forEach((m) => {
+      const permanent = ALWAYS_ON.has(m.id);
+      const on = permanent || !!(cfg.mods && cfg.mods[m.id]);
+
+      const card = el("button", "mod" + (on ? " on" : "") + (permanent ? " locked" : ""));
+      card.appendChild(el("span", "mod-box"));
+
+      const body = el("span");
+      const name = el("span", "mod-name");
+      name.appendChild(el("span", null, m.n));
+      if (m.star) name.appendChild(el("span", "mod-star", "\u25C6"));
+      body.appendChild(name);
+      body.appendChild(el("span", "mod-desc", m.d));
+      if (permanent) body.appendChild(el("span", "mod-lock", "Toujours actif"));
+      card.appendChild(body);
+
+      if (permanent) {
+        // Ni clic ni bascule : le mod est actif quoi qu'il arrive cote jeu.
+        // Laisser la carte cliquable donnerait une bascule sans effet, ce
+        // qui est pire qu'une carte inerte.
+        card.disabled = true;
+      } else {
+        card.addEventListener("click", async () => {
+          cfg.mods = cfg.mods || {};
+          cfg.mods[m.id] = !cfg.mods[m.id];
+          card.classList.toggle("on", cfg.mods[m.id]);
+          await eg.cfgSet({ mods: cfg.mods });
+          updateTally();
+          renderBoard();
+        });
+      }
+
+      grid.appendChild(card);
+    });
+
+    sec.appendChild(grid);
+    box.appendChild(sec);
+  });
+
+  updateTally();
+}
+
+function updateTally() {
+  $("modTally").textContent = modCount() + " actif" + (modCount() > 1 ? "s" : "");
+}
+
+$("modReco").addEventListener("click", async () => {
+  cfg.mods = cfg.mods || {};
+  RECOMMENDED.forEach((k) => { cfg.mods[k] = true; });
+  await eg.cfgSet({ mods: cfg.mods });
+  renderMods();
+  renderBoard();
+});
+
+$("modOff").addEventListener("click", async () => {
+  cfg.mods = {};
+  await eg.cfgSet({ mods: cfg.mods });
+  renderMods();
+  renderBoard();
+});
+
+/* -------------------------------------------------------------------------
+   Serveurs
+   ------------------------------------------------------------------------- */
+
+function serverRow(addr, res) {
+  const row = el("div", "srv");
+
+  const left = el("div");
+  left.appendChild(el("div", "srv-addr", addr));
+  left.appendChild(el("div", "srv-motd", res && res.ok ? (res.motd || "\u2014") : (res ? res.error : "Mesure...")));
+  row.appendChild(left);
+
+  const mid = el("div");
+  if (res && res.ok) {
+    const ms = res.ping;
+    const cls = ms < 60 ? "good" : ms < 160 ? "mid" : "bad";
+    mid.appendChild(el("div", "srv-stat " + cls, ms + " ms"));
+    if (res.online !== null && res.max !== null) {
+      mid.appendChild(el("div", "srv-players", res.online + " / " + res.max + " joueurs"));
+    }
+  } else {
+    mid.appendChild(el("div", "srv-stat" + (res ? " bad" : ""), res ? "hors ligne" : "\u2026"));
+  }
+  row.appendChild(mid);
+
+  const del = el("button", "srv-del", "\u00d7");
+  del.title = "Retirer";
+  del.addEventListener("click", async () => {
+    cfg.servers = (cfg.servers || []).filter((s) => s !== addr);
+    await eg.cfgSet({ servers: cfg.servers });
+    renderServers();
+  });
+  row.appendChild(del);
+
+  return row;
+}
+
+async function renderServers() {
+  const box = $("srvList");
+  box.textContent = "";
+  const list = cfg.servers || [];
+
+  if (!list.length) {
+    const e = el("div", "empty");
+    e.appendChild(el("h3", null, "Aucun serveur"));
+    e.appendChild(el("p", null, "Ajoute une adresse ci-dessus. La latence est mesuree depuis ta machine, sans intermediaire."));
+    box.appendChild(e);
+    return;
+  }
+
+  const rows = list.map((addr) => {
+    const r = serverRow(addr, null);
+    box.appendChild(r);
+    return { addr, node: r };
+  });
+
+  for (const item of rows) {
+    try {
+      const res = await eg.serverPing(item.addr);
+      const fresh = serverRow(item.addr, res);
+      if (item.node.parentNode) item.node.replaceWith(fresh);
+    } catch { /* laisse l'etat en attente */ }
+  }
+}
+
+$("srvAdd").addEventListener("click", async () => {
+  const input = $("srvIn");
+  const v = input.value.trim();
+  if (!v) return;
+  cfg.servers = cfg.servers || [];
+  if (!cfg.servers.includes(v)) cfg.servers.push(v);
+  await eg.cfgSet({ servers: cfg.servers });
+  input.value = "";
+  renderServers();
+});
+
+$("srvIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("srvAdd").click(); });
+
+/* -------------------------------------------------------------------------
+   Options
+   ------------------------------------------------------------------------- */
+
+function fillOptions() {
+  $("optRamMax").value   = cfg.ramMax || "4G";
+  $("optJava").value     = cfg.javaPath || "";
+  $("optWin").value      = cfg.winSize || "medium";
+  $("optMode").value     = cfg.authMode || "offline";
+  $("optClient").value   = cfg.clientId || "";
+  $("optAutoJava").value = cfg.autoJava === false ? "0" : "1";
+  $("optApi").value      = cfg.apiEndpoint || "";
+}
+
+const MB = 1024 * 1024;
+
+/* Libelles des composants Mojang. Le composant vient du fichier de version,
+   pas d'une liste codee en dur : un nom inconnu s'affiche tel quel. */
+const JAVA_LABEL = {
+  "jre-legacy":          "Java 8 \u00b7 1.8 a 1.16",
+  "java-runtime-alpha":  "Java 16 \u00b7 1.17",
+  "java-runtime-beta":   "Java 17 \u00b7 1.17.1 a 1.18",
+  "java-runtime-gamma":  "Java 17 \u00b7 1.18 a 1.20.4",
+  "java-runtime-delta":  "Java 21 \u00b7 1.20.5 et +",
+  "java-runtime-epsilon":"Java 25 \u00b7 versions recentes",
+};
+
+async function renderJava() {
+  const box = $("javaBoard");
+  box.textContent = "";
+
+  let st;
+  try { st = await eg.javaStatus(); } catch { st = null; }
+  if (!st) {
+    const row = el("div", "board-row");
+    row.appendChild(el("span", "board-key", "Etat"));
+    row.appendChild(el("span", "board-val warn", "indisponible"));
+    box.appendChild(row);
+    return;
+  }
+
+  const add = (k, v, cls) => {
+    const row = el("div", "board-row");
+    row.appendChild(el("span", "board-key", k));
+    row.appendChild(el("span", "board-val" + (cls ? " " + cls : ""), v));
+    box.appendChild(row);
+  };
+
+  if (st.managed && st.managed.length) {
+    st.managed.forEach((m) => {
+      add(JAVA_LABEL[m.component] || m.component, m.version || "installe", "good");
+    });
+    add("Espace occupe", (st.bytes / MB).toFixed(0) + " Mo");
+  } else {
+    add("Runtimes geres", st.autoJava ? "aucun pour l'instant" : "automatique desactive",
+        st.autoJava ? "" : "warn");
+  }
+
+  if (st.system && st.system.length) {
+    const majors = [...new Set(st.system.map((j) => j.major))].sort((a, b) => b - a);
+    add("Java du systeme", majors.map((m) => "Java " + m).join(", "));
+  } else {
+    add("Java du systeme", "aucun detecte");
+  }
+
+  if (st.manualPath) add("Chemin impose", st.manualPath.split(/[\\/]/).pop(), "warn");
+}
+
+$("optSave").addEventListener("click", async () => {
+  const patch = {
+    ramMax:   $("optRamMax").value,
+    javaPath: $("optJava").value.trim(),
+    winSize:  $("optWin").value,
+    authMode: $("optMode").value,
+    clientId: $("optClient").value.trim(),
+    autoJava: $("optAutoJava").value === "1",
+    apiEndpoint: $("optApi").value.trim(),
+  };
+  await eg.cfgSet(patch);
+  eg.winSize(patch.winSize);
+  cfg = await eg.cfgGet();
+  renderAccount();
+  refreshLaunch();
+  renderBoard();
+  renderJava();
+
+  const s = $("optSaved");
+  s.hidden = false;
+  setTimeout(() => { s.hidden = true; }, 1800);
+});
+
+/* -------------------------------------------------------------------------
+   Securite
+   ------------------------------------------------------------------------- */
+
+async function loadAudit() {
+  const box = $("audit");
+  box.textContent = "";
+  let r;
+  try { r = await eg.securityAudit(); } catch { r = null; }
+  if (!r || !r.checks) {
+    box.appendChild(el("p", "lead", "Audit indisponible."));
+    return;
+  }
+
+  r.checks.forEach((c) => {
+    const row = el("div", "check");
+    row.appendChild(el("span", "check-dot " + (c.ok ? "good" : "warn"), c.ok ? "\u25CF" : "\u25B2"));
+
+    const mid = el("div");
+    mid.appendChild(el("div", "check-name", c.k));
+    mid.appendChild(el("div", "check-note", c.v));
+    row.appendChild(mid);
+
+    row.appendChild(el("span", "check-state", c.ok ? "conforme" : "a verifier"));
+    box.appendChild(row);
+  });
+}
+
+$("secRefresh").addEventListener("click", loadAudit);
+
+/* -------------------------------------------------------------------------
+   Raccourcis
+   ------------------------------------------------------------------------- */
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && ov.classList.contains("on")) closeSheet();
+});
+
+/* -------------------------------------------------------------------------
+   Demarrage
+   ------------------------------------------------------------------------- */
+
+(async function start() {
+  cfg = await eg.cfgGet();
+  try { info = await eg.appInfo(); } catch { info = {}; }
+
+  startPointerParallax();
+  renderAccount();
+  renderNews();
+  renderMods();
+  fillOptions();
+  renderBoard();
+  renderJava();
+
+  pushLog("EverGreen v" + (info.version || "?") + " pret.", "sys");
+
+  if (cfg.authMode === "msa" && cfg.hasSecret) {
+    try {
+      const r = await eg.authRestore();
+      if (r && r.ok) {
+        cfg = await eg.cfgGet();
+        renderAccount();
+        pushLog("Session Microsoft restauree.", "sys");
+      }
+    } catch { /* connexion manuelle requise */ }
+  } else if ((cfg.authMode || "offline") !== "msa" && !cfg.account) {
+    // Auparavant : connexion automatique et silencieuse sous « Joueur ».
+    // Le compte etait cree avant que quiconque puisse choisir, et rien
+    // ensuite ne permettait d'en changer. On demande le pseudo a la place.
+    openPseudoSheet();
+  } else if ((cfg.authMode || "offline") !== "msa"
+             && cfg.account && cfg.account.name === "Joueur") {
+    // Compte herite d'une version precedente : on propose de le renommer
+    // sans rien effacer — l'ancien pseudo reste valable s'il ferme.
+    pushLog("Pseudo par defaut detecte — clique sur ton compte pour le changer.", "sys");
+  }
+
+  await loadVersions();
+  renderBoard();
+})();
+
+/* =========================================================================
+   Notifications — NotificationManager cote interface
+   ========================================================================= */
+
+const NOTIF_MS = 4200;
+
+/**
+ * Affiche une notification passagere.
+ *
+ * Le texte passe par textContent et jamais par innerHTML : une partie de ces
+ * messages contient des noms de pieces et des retours du processus principal,
+ * et rien ne justifie d'y autoriser du balisage.
+ */
+function notify(title, note, kind) {
+  const box = $("toasts");
+  if (!box) return;
+
+  const el0 = el("div", "toast" + (kind ? " " + kind : ""));
+  const txt = el("div", "toast-txt");
+  txt.appendChild(el("div", "toast-title", title));
+  if (note) txt.appendChild(el("div", "toast-note", note));
+  el0.appendChild(txt);
+  box.appendChild(el0);
+
+  // Au-dela de quatre, la pile masque l'interface.
+  while (box.children.length > 4) box.removeChild(box.firstChild);
+
+  setTimeout(() => {
+    el0.classList.add("out");
+    setTimeout(() => el0.remove(), 200);
+  }, NOTIF_MS);
+}
+
+/* =========================================================================
+   Ever Coins
+   ========================================================================= */
+
+let wallet = { balance: 0 };
+
+function paintCoins(bump) {
+  const n = $("coinsN");
+  if (!n) return;
+  n.textContent = wallet.balance.toLocaleString("fr-FR");
+
+  if (bump) {
+    const b = $("coinsBtn");
+    b.classList.remove("bump");
+    // Relire offsetWidth force le navigateur a appliquer le retrait avant la
+    // remise : sans cela, l'animation ne rejoue pas sur deux credits proches.
+    void b.offsetWidth;
+    b.classList.add("bump");
+  }
+}
+
+async function refreshWallet() {
+  try {
+    wallet = await eg.walletGet();
+    paintCoins(false);
+    const t = $("shopTally");
+    if (t && wallet.collection) {
+      t.textContent = wallet.collection.owned + " / " + wallet.collection.total;
+    }
+  } catch { /* le solde restera a sa derniere valeur connue */ }
+}
+
+if (eg.onCoinsChanged) {
+  eg.onCoinsChanged((d) => {
+    wallet.balance = d.balance;
+    paintCoins(d.delta > 0);
+
+    if (d.delta > 0 && d.reason === "temps de jeu") {
+      notify("+" + d.delta + " Ever Coins", "Temps de jeu");
+    }
+    if (currentView() === "shop") renderShop();
+  });
+}
+
+/* =========================================================================
+   Boutique
+   ========================================================================= */
+
+/* Emplacements dont le rendu en jeu existe reellement. Doit rester aligne
+   sur RENDERABLE_SLOTS dans core/CosmeticInstaller.js — un test le verifie. */
+const INGAME_SLOTS = new Set(["cape", "aura", "trail", "footstep", "kill", "crosshair"]);
+
+let shopMeta = null;
+let shopBusy = false;
+
+function currentView() {
+  const v = document.querySelector(".view.on");
+  return v ? v.id : null;
+}
+
+async function initShop() {
+  if (shopMeta) return;
+  try {
+    shopMeta = await eg.shopMeta();
+  } catch (e) {
+    // Sortir en silence laissait l'ecran Boutique inerte sans le moindre
+    // message : filtres vides, grille vide, et aucun moyen de comprendre
+    // pourquoi. On le dit, et on laisse la porte ouverte a une nouvelle
+    // tentative en remettant shopMeta a null.
+    shopMeta = null;
+    const grid = $("shopGrid");
+    if (grid) {
+      grid.textContent = "";
+      grid.appendChild(el("p", "empty",
+        "Boutique indisponible. Relance le launcher ; si le probleme persiste, "
+        + "signale-le avec le contenu de l'ecran Journal."));
+    }
+    notify("Boutique indisponible", "Les cosmetiques n'ont pas pu etre charges.", "bad");
+    return;
+  }
+
+  const fill = (id, list) => {
+    const sel = $(id);
+    if (!sel) return;
+    for (const o of list) {
+      const opt = document.createElement("option");
+      opt.value = o.id;
+      opt.textContent = o.name;
+      sel.appendChild(opt);
+    }
+  };
+  fill("shopCat", shopMeta.categories);
+  fill("shopStyle", shopMeta.styles);
+  fill("shopRarity", shopMeta.rarities);
+
+  // La recherche attend une pause de frappe : relancer la requete a chaque
+  // touche redessinerait 224 cartes pendant que l'utilisateur tape.
+  let timer = null;
+  $("shopSearch").addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(renderShop, 160);
+  });
+
+  for (const id of ["shopCat", "shopStyle", "shopRarity", "shopOwned", "shopSort"]) {
+    $(id).addEventListener("change", renderShop);
+  }
+}
+
+function shopQuery() {
+  const owned = $("shopOwned").value;
+  return {
+    search: $("shopSearch").value.trim() || undefined,
+    category: $("shopCat").value || undefined,
+    style: $("shopStyle").value || undefined,
+    rarity: $("shopRarity").value || undefined,
+    owned: owned === "yes" ? true : owned === "no" ? false : undefined,
+    sort: $("shopSort").value || "rarity",
+  };
+}
+
+async function renderShop() {
+  const grid = $("shopGrid");
+  if (!grid) return;
+
+  let items;
+  try {
+    items = await eg.shopList(shopQuery());
+  } catch {
+    grid.textContent = "";
+    grid.appendChild(el("p", "empty", "Boutique indisponible."));
+    return;
+  }
+
+  grid.textContent = "";
+
+  if (!items.length) {
+    grid.appendChild(el("p", "empty", "Aucune piece ne correspond a ces filtres."));
+    return;
+  }
+
+  for (const it of items) {
+    grid.appendChild(pieceCard(it));
+  }
+}
+
+function pieceCard(it) {
+  const card = el("div", "piece" + (it.equipped ? " on" : it.owned ? " owned" : ""));
+  card.dataset.pieceId = it.id;
+  // Toute la carte selectionne la piece dans le panneau d'apercu, pas
+  // seulement le bouton : c'est ainsi que fonctionne le Locker de reference,
+  // et cela evite d'avoir a viser precisement le bouton pour previsualiser.
+  card.addEventListener("click", (e) => {
+    if (e.target.closest(".piece-act")) return; // le bouton garde son propre geste
+    selectLockerPiece(it);
+  });
+
+  const top = el("div", "piece-top");
+
+  // L'icone vient du catalogue embarque, jamais du reseau ni de la saisie
+  // utilisateur : l'inserer comme balisage est sans risque ici, et c'est le
+  // seul endroit du fichier ou innerHTML est employe.
+  const ic = el("div", "piece-ic");
+  ic.innerHTML = it.icon;
+  top.appendChild(ic);
+
+  const id = el("div", "piece-id");
+  id.appendChild(el("div", "piece-name", it.name));
+  const rar = el("div", "piece-rar", it.rarityName);
+  rar.style.color = it.rarityTint;
+  id.appendChild(rar);
+
+  /* Signale d'emblee si la piece s'affichera en jeu. Sans cette mention, un
+     joueur achete un compagnon, l'equipe, lance la partie et ne voit rien —
+     il conclut a une panne. */
+  if (INGAME_SLOTS.has(it.slot)) {
+    id.appendChild(el("div", "piece-ingame ok", "Visible en jeu"));
+  } else {
+    id.appendChild(el("div", "piece-ingame", "Launcher seulement"));
+  }
+  top.appendChild(id);
+
+  card.appendChild(top);
+  card.appendChild(el("p", "piece-desc", it.description));
+
+  const foot = el("div", "piece-foot");
+
+  const price = el("span", "piece-price");
+  if (it.owned) {
+    price.textContent = it.equipped ? "Equipe" : "Acquis";
+    price.classList.add("done");
+  } else {
+    price.textContent = it.price.toLocaleString("fr-FR") + " EC";
+    if (!it.affordable) price.classList.add("short");
+  }
+  foot.appendChild(price);
+
+  const btn = el("button", "piece-act");
+  if (!it.owned) {
+    btn.textContent = "Acheter";
+    btn.classList.add("primary");
+    btn.disabled = !it.affordable;
+    btn.addEventListener("click", () => buyPiece(it, btn));
+  } else if (it.equipped) {
+    btn.textContent = "Retirer";
+    btn.addEventListener("click", () => unequipPiece(it));
+  } else {
+    btn.textContent = "Equiper";
+    btn.addEventListener("click", () => equipPiece(it));
+  }
+  foot.appendChild(btn);
+
+  card.appendChild(foot);
+  return card;
+}
+
+async function buyPiece(it, btn) {
+  if (shopBusy) return;
+  shopBusy = true;
+  btn.disabled = true;
+
+  try {
+    const r = await eg.shopBuy(it.id);
+    if (r.ok) {
+      wallet.balance = r.balance;
+      paintCoins(false);
+      notify(r.message, it.rarityName + " \u00b7 " + it.price.toLocaleString("fr-FR") + " EC");
+      await refreshWallet();
+      await renderShop();
+      if (lockerSelected && lockerSelected.id === it.id) {
+        await selectLockerPiece({ ...it, owned: true, affordable: true });
+      }
+    } else {
+      notify("Achat impossible", r.message, "bad");
+      btn.disabled = false;
+    }
+  } catch {
+    notify("Achat impossible", "Erreur interne.", "bad");
+    btn.disabled = false;
+  } finally {
+    shopBusy = false;
+  }
+}
+
+async function equipPiece(it) {
+  try {
+    const r = await eg.cosmeticEquip(it.id);
+    if (r.ok) {
+      notify(it.name + " equipe", r.replaced ? "Remplace la piece precedente" : null);
+      await renderShop();
+      await applyTheme();
+      if (lockerSelected && lockerSelected.id === it.id) {
+        await selectLockerPiece({ ...it, owned: true, equipped: true });
+      }
+    } else {
+      notify("Equipement impossible", r.error, "bad");
+    }
+  } catch { notify("Equipement impossible", "Erreur interne.", "bad"); }
+}
+
+async function unequipPiece(it) {
+  try {
+    const r = await eg.cosmeticUnequip(it.slot);
+    if (r.ok) {
+      notify(it.name + " retire");
+      await renderShop();
+      await applyTheme();
+      if (lockerSelected && lockerSelected.id === it.id) {
+        await selectLockerPiece({ ...it, owned: true, equipped: false });
+      }
+    }
+  } catch { /* sans consequence */ }
+}
+
+/* =========================================================================
+   Theme apporte par le cosmetique de fond equipe
+   ========================================================================= */
+
+/**
+ * Applique la teinte du fond equipe.
+ *
+ * Seule la categorie « Fonds » agit sur le launcher. Les treize autres se
+ * jouent dans Minecraft et n'ont donc aucun effet visible ici : les afficher
+ * comme actives serait mentir.
+ */
+async function applyTheme() {
+  const tint = $("bgTint");
+  const rail = document.querySelector(".rail");
+  if (!tint) return;
+
+  let equipped;
+  try {
+    equipped = await eg.cosmeticEquipped();
+  } catch { return; }
+
+  const id = equipped && equipped.background;
+  if (!id) {
+    tint.classList.remove("on");
+    if (rail) rail.classList.remove("themed");
+    return;
+  }
+
+  let item = null;
+  try {
+    const found = await eg.shopList({ category: "backgrounds", owned: true });
+    item = found.find((i) => i.id === id) || null;
+  } catch { return; }
+
+  if (!item || !Array.isArray(item.colors)) {
+    tint.classList.remove("on");
+    return;
+  }
+
+  const [a, b] = item.colors;
+  tint.style.background = "linear-gradient(120deg, " + a + " 0%, " + b + " 100%)";
+  tint.classList.add("on");
+
+  if (rail) {
+    rail.style.setProperty("--theme-a", a);
+    rail.classList.add("themed");
+  }
+}
+
+/* =========================================================================
+   Chargeur de mods (Fabric / LegacyFabric)
+   ========================================================================= */
+
+/**
+ * Affiche l'etat du chargeur pour la version selectionnee.
+ *
+ * Deux questions distinctes, et les confondre est la source de confusion
+ * principale : « un chargeur est-il installable ? » et « les mods EverGreen
+ * fonctionnent-ils ? ». LegacyFabric installe un chargeur sur 1.8, mais nos
+ * mods emploient des classes qui n'existent qu'a partir de la 1.20.
+ */
+async function renderFabric() {
+  const board = $("fabricState");
+  const act = $("fabricAct");
+  if (!board || !act) return;
+
+  board.textContent = "";
+  act.textContent = "";
+
+  const version = (cfg.lastVersion) || null;
+  if (!version) return;
+
+  let st;
+  try {
+    st = await eg.fabricStatus(version);
+  } catch {
+    return;
+  }
+  if (!st || st.error) return;
+
+  const row = (k, v, cls) => {
+    const r = el("div", "board-row");
+    r.appendChild(el("span", "board-key", k));
+    r.appendChild(el("span", "board-val" + (cls ? " " + cls : ""), v));
+    board.appendChild(r);
+  };
+
+  row("Version choisie", version);
+
+  if (st.loaderFlavour === null) {
+    row("Chargeur", "aucun pour cette version", "bad");
+    act.appendChild(el("p", "fabric-note",
+      "Aucun chargeur de mods ne couvre cette version. La plus ancienne geree "
+      + "est la " + st.minLegacy + "."));
+    return;
+  }
+
+  const flavourName = st.loaderFlavour === "legacy" ? "LegacyFabric" : "Fabric";
+  row("Chargeur requis", flavourName);
+  row("Installe", st.readyForThisVersion ? "oui" : "non",
+      st.readyForThisVersion ? "good" : "warn");
+  row("Mods EverGreen", st.modsWork ? "compatibles" : "incompatibles",
+      st.modsWork ? "good" : "bad");
+
+  if (!st.modsWork) {
+    act.appendChild(el("p", "fabric-note",
+      "Les mods EverGreen sont compiles specifiquement pour Minecraft " + st.minMods + ". "
+      + "Ils s'accrochent a des signatures internes qui different d'une version a l'autre. "
+      + "Le chargeur peut malgre tout etre installe pour d'autres mods."));
+  }
+
+  if (!st.readyForThisVersion) {
+    const btn = el("button", "btn tight", "Installer " + flavourName);
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      btn.textContent = "Installation...";
+      const r = await eg.fabricInstall(version);
+      btn.disabled = false;
+      if (r && r.ok) {
+        notify(flavourName + " installe",
+               r.modsInstalled ? "Mods EverGreen copies."
+                               : (r.modsReason || "Mods non copies."));
+        renderFabric();
+      } else {
+        btn.textContent = "Installer " + flavourName;
+        notify("Installation impossible", (r && r.error) || "erreur", "bad");
+      }
+    });
+    act.appendChild(btn);
+  }
+}
+
+if (eg.onFabricProgress) {
+  eg.onFabricProgress((p) => {
+    const act = $("fabricAct");
+    const btn = act && act.querySelector("button");
+    if (btn && p && p.label) btn.textContent = p.label;
+  });
+}
+
+/* =========================================================================
+   Shaders
+   ========================================================================= */
+
+const MB_SH = 1024 * 1024;
+
+/**
+ * Etat de l'API de presence, sur l'ecran Options.
+ *
+ * Sans cette information, un joueur qui ne voit pas le badge n'a aucun moyen
+ * de savoir si l'API tourne, s'il est le seul dessus, ou si son adresse est
+ * fausse.
+ */
+async function renderApiState() {
+  const box = $("apiState");
+  if (!box) return;
+  box.textContent = "";
+
+  let st;
+  try { st = await eg.apiStatus(); } catch { return; }
+  if (!st) return;
+
+  const row = (k, v, cls) => {
+    const r = el("div", "board-row");
+    r.appendChild(el("span", "board-key", k));
+    r.appendChild(el("span", "board-val" + (cls ? " " + cls : ""), v));
+    box.appendChild(r);
+  };
+
+  const local = st.local || {};
+  row("API locale", local.running ? "active" : (local.error || "arretee"),
+      local.running ? "good" : "warn");
+
+  if (st.endpoint) row("Adresse utilisee", st.endpoint);
+
+  row("Annonces envoyees", String(st.sent || 0));
+  if (st.failed) row("Echecs", String(st.failed), "warn");
+
+  /* Le point que l'utilisateur doit comprendre : une API locale ne montre
+     que son propre badge. Sans cette phrase, il conclurait a une panne en
+     ne voyant personne d'autre. */
+  const note = el("p", "fabric-note",
+    st.endpoint && st.endpoint.includes("127.0.0.1")
+      ? "API locale : tu vois ton propre badge. Pour voir celui des autres joueurs, "
+        + "renseigne l'adresse d'une API partagee ci-dessus — deux machines avec "
+        + "chacune son API locale ne se verront jamais."
+      : "API distante : tu verras le badge des joueurs annonces sur cette API.");
+  box.parentNode.insertBefore(note, box.nextSibling);
+}
+
+async function renderShaders() {
+  const board = $("shaderState");
+  const list = $("shaderList");
+  if (!board || !list) return;
+
+  board.textContent = "";
+  list.textContent = "";
+
+  let st;
+  try {
+    st = await eg.shaderStatus();
+  } catch {
+    board.appendChild(el("p", "empty", "Etat des shaders indisponible."));
+    return;
+  }
+
+  const row = (k, v, cls) => {
+    const r = el("div", "board-row");
+    r.appendChild(el("span", "board-key", k));
+    r.appendChild(el("span", "board-val" + (cls ? " " + cls : ""), v));
+    board.appendChild(r);
+  };
+
+  /* Ce qui manque est annonce en premier : sans Fabric ni Iris, aucun pack
+     ne produira le moindre effet, et laisser l'utilisateur essayer sans le
+     dire serait le laisser chercher longtemps. */
+  if (st.missing && st.missing.length) {
+    for (const m of st.missing) {
+      const optional = m.includes("recommande");
+      row("Manquant", m, optional ? "warn" : "bad");
+    }
+  } else {
+    row("Pre-requis", "Fabric et Iris detectes", "good");
+  }
+
+  row("Pack actif", st.current && st.current.pack ? st.current.pack : "aucun",
+      st.current && st.current.enabled ? "good" : "");
+  row("Packs installes", String((st.packs || []).length));
+
+  if (st.detectionNote) {
+    const note = el("p", "disclaimer", st.detectionNote
+      + " Un fichier renomme ne sera pas reconnu.");
+    board.parentNode.insertBefore(note, board.nextSibling);
+  }
+
+  if (!st.packs || !st.packs.length) {
+    list.appendChild(el("p", "empty",
+      "Aucun pack. Depose des fichiers .zip dans le dossier shaderpacks, "
+      + "puis actualise."));
+    return;
+  }
+
+  const activeName = st.current && st.current.enabled ? st.current.pack : null;
+
+  for (const p of st.packs) {
+    const card = el("div", "shader" + (p.name === activeName ? " on" : ""));
+
+    const id = el("div", "shader-id");
+    id.appendChild(el("div", "shader-name", p.label));
+    const meta = p.kind === "zip"
+      ? (p.size / MB_SH).toFixed(1) + " Mo"
+      : "dossier decompresse";
+    id.appendChild(el("div", "shader-meta", meta));
+    card.appendChild(id);
+
+    const acts = el("div", "shader-acts");
+
+    const use = el("button", "btn ghost tight",
+                   p.name === activeName ? "Desactiver" : "Activer");
+    use.addEventListener("click", async () => {
+      const r = await eg.shaderSelect(p.name === activeName ? null : p.name);
+      if (r && r.ok) {
+        notify(p.name === activeName ? "Shaders desactives" : p.label + " active",
+               "Prend effet au prochain lancement du jeu.");
+        renderShaders();
+      } else {
+        notify("Changement impossible", (r && r.error) || "erreur", "bad");
+      }
+    });
+    acts.appendChild(use);
+
+    const del = el("button", "btn ghost tight", "Supprimer");
+    del.addEventListener("click", async () => {
+      const r = await eg.shaderRemove(p.name);
+      if (r && r.ok) { notify(p.label + " supprime"); renderShaders(); }
+      else notify("Suppression impossible", (r && r.error) || "erreur", "bad");
+    });
+    acts.appendChild(del);
+
+    card.appendChild(acts);
+    list.appendChild(card);
+  }
+}
+
+$("shaderRefresh").addEventListener("click", renderShaders);
+$("shaderFolder").addEventListener("click", async () => {
+  const r = await eg.shaderOpenFolder();
+  if (!r || !r.ok) notify("Dossier introuvable", "Impossible de l'ouvrir.", "bad");
+});
+
+/* =========================================================================
+   Panneau d'apercu 3D (Locker)
+   ========================================================================= */
+
+let lockerReady = false;
+let lockerSelected = null;
+
+/** Amorce le viewer 3D des la premiere ouverture de l'onglet Boutique. */
+async function ensureLockerViewer() {
+  if (lockerReady) return;
+  lockerReady = true; // pose avant l'attente : evite un double amorcage si
+                       // l'utilisateur rouvre l'onglet pendant le chargement
+
+  const skinUrl = (cfg.account && cfg.account.skinUrl) || "../assets/skins/default-classic.png";
+  try {
+    await window.lockerInit("lockerCanvas", skinUrl);
+  } catch {
+    // Le viewer 3D est un agrement, pas une fonction critique : si WebGL
+    // est indisponible sur cette machine, la boutique doit rester utilisable
+    // sans lui plutot que de bloquer tout l'ecran.
+    const canvas = $("lockerCanvas");
+    if (canvas) canvas.replaceWith(el("p", "empty", "Apercu 3D indisponible sur cet appareil."));
+  }
+}
+
+/** Selectionne une piece dans le panneau lateral et l'affiche sur le modele. */
+async function selectLockerPiece(it) {
+  lockerSelected = it;
+
+  $("lockerName").textContent = it.name;
+  const rar = $("lockerRarity");
+  rar.textContent = it.rarityName;
+  rar.style.color = it.rarityTint;
+  $("lockerDesc").textContent = it.description
+    + (INGAME_SLOTS.has(it.slot)
+        ? " S'affiche en jeu, pour toi seul."
+        : " Visible dans le launcher ; le rendu en jeu de cette categorie n'existe pas encore.");
+
+  const price = $("lockerPrice");
+  const btn = $("lockerAction");
+
+  if (it.owned) {
+    price.textContent = "";
+    btn.textContent = it.equipped ? "Retirer" : "Equiper";
+    btn.disabled = false;
+    btn.onclick = () => (it.equipped ? unequipPiece(it) : equipPiece(it));
+  } else {
+    price.textContent = it.price.toLocaleString("fr-FR") + " EC";
+    price.classList.toggle("short", !it.affordable);
+    btn.textContent = "Acheter";
+    btn.disabled = !it.affordable;
+    btn.onclick = () => buyPiece(it, btn);
+  }
+
+  if (window.lockerShowCosmetic) {
+    try {
+      await window.lockerShowCosmetic(it.icon, it.slot);
+    } catch { /* l'apercu 3D reste sur son etat precedent, sans consequence */ }
+  }
+}
+
+
+
+let claimBusy = false;
+
+async function openClaim() {
+  const m = $("claimModal");
+  m.hidden = false;
+  $("claimInput").value = "";
+  $("claimState").textContent = "";
+  $("claimState").className = "claim-state";
+
+  // Combien de codes ont deja servi sur cette installation. Sans cette
+  // ligne, rien n'indique si un code refuse l'est parce qu'il est faux ou
+  // parce qu'il a deja ete utilise.
+  const count = $("claimCount");
+  count.textContent = "";
+  try {
+    const w = await eg.walletGet();
+    if (w && typeof w.redeemedCodes === "number" && typeof w.totalCodes === "number") {
+      count.textContent = w.redeemedCodes + " code(s) deja utilise(s) sur "
+                        + w.totalCodes + " existants.";
+    }
+  } catch { /* information d'appoint : son absence n'empeche rien */ }
+
+  setTimeout(() => $("claimInput").focus(), 40);
+}
+
+function closeClaim() {
+  $("claimModal").hidden = true;
+}
+
+async function submitClaim() {
+  if (claimBusy) return;
+
+  const input = $("claimInput");
+  const state = $("claimState");
+  const code = input.value.trim();
+
+  if (!code) {
+    state.textContent = "Colle un code.";
+    state.className = "claim-state bad";
+    return;
+  }
+
+  claimBusy = true;
+  input.classList.add("checking");
+  $("claimGo").disabled = true;
+  state.textContent = "Verification...";
+  state.className = "claim-state";
+
+  // Pause minimale : sans elle, la reponse locale est instantanee et
+  // l'animation clignote sans qu'on ait le temps de la lire.
+  const [r] = await Promise.all([
+    eg.promoRedeem(code).catch(() => ({ ok: false, message: "Verification impossible." })),
+    new Promise((res) => setTimeout(res, 520)),
+  ]);
+
+  input.classList.remove("checking");
+  $("claimGo").disabled = false;
+  claimBusy = false;
+
+  if (r.ok) {
+    state.textContent = r.message;
+    state.className = "claim-state ok";
+    input.value = "";
+    wallet.balance = r.balance;
+    paintCoins(true);
+    notify("Code accepte", r.message);
+    await refreshWallet();
+    try {
+      const w2 = await eg.walletGet();
+      if (w2) $("claimCount").textContent = w2.redeemedCodes + " code(s) deja utilise(s) sur "
+                                          + w2.totalCodes + " existants.";
+    } catch { /* sans consequence */ }
+    if (currentView() === "shop") await renderShop();
+    setTimeout(closeClaim, 1400);
+  } else {
+    state.textContent = r.message;
+    state.className = "claim-state bad";
+    notify("Code refuse", r.message, "bad");
+  }
+}
+
+/* Le bouton de reclamation est branche ici, au chargement, et non dans
+   initShop(). Il y etait auparavant, ce qui le rendait dependant du bon
+   chargement du catalogue de cosmetiques : si celui-ci echouait, le bouton
+   restait visible mais inerte, sans aucun message. Or reclamer un code ne
+   demande pas le catalogue — les deux fonctions n'ont aucune raison d'etre
+   liees. */
+$("shopClaim").addEventListener("click", openClaim);
+
+$("claimCancel").addEventListener("click", closeClaim);
+$("claimGo").addEventListener("click", submitClaim);
+$("claimInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") submitClaim();
+  if (e.key === "Escape") closeClaim();
+});
+$("claimModal").addEventListener("click", (e) => {
+  if (e.target === $("claimModal")) closeClaim();
+});
+
+/* Amorcage */
+refreshWallet();
+applyTheme();

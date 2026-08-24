@@ -1,0 +1,81 @@
+/**
+ * Pont securise entre le processus principal et l'interface.
+ * L'interface n'a AUCUN acces direct a Node : uniquement les fonctions ci-dessous.
+ */
+const { contextBridge, ipcRenderer } = require("electron");
+
+const on = (chan, cb) => {
+  ipcRenderer.on(chan, (_e, data) => cb(data));
+};
+
+contextBridge.exposeInMainWorld("eg", {
+  /* Fenetre */
+  winMin:        ()      => ipcRenderer.send("win-min"),
+  winMax:        ()      => ipcRenderer.send("win-max"),
+  winClose:      ()      => ipcRenderer.send("win-close"),
+  winSize:       (p)     => ipcRenderer.send("win-size", p),
+  onWinState:    (cb)    => on("win-state", cb),
+
+  /* Configuration */
+  cfgGet:        ()      => ipcRenderer.invoke("cfg-get"),
+  cfgSet:        (patch) => ipcRenderer.invoke("cfg-set", patch),
+
+  /* Authentification */
+  authLogin:     (opts)  => ipcRenderer.invoke("auth-login", opts || {}),
+  authRestore:   ()      => ipcRenderer.invoke("auth-restore"),
+  authLogout:    ()      => ipcRenderer.invoke("auth-logout"),
+  authCancel:    ()      => ipcRenderer.send("auth-cancel"),
+  onAuthCode:    (cb)    => on("auth-code", cb),
+  onAuthTick:    (cb)    => on("auth-tick", cb),
+
+  /* Versions */
+  versionsList:  ()      => ipcRenderer.invoke("versions-list"),
+
+  /* Jeu */
+  gameLaunch:    (v)     => ipcRenderer.invoke("game-launch", v),
+  gameKill:      ()      => ipcRenderer.invoke("game-kill"),
+  onGameProgress:(cb)    => on("game-progress", cb),
+  onGameLog:     (cb)    => on("game-log", cb),
+  onGameExit:    (cb)    => on("game-exit", cb),
+
+  /* Serveurs */
+  serverPing:    (a)     => ipcRenderer.invoke("server-ping", a),
+
+  /* Mods */
+  modsScan:      ()      => ipcRenderer.invoke("mods-scan"),
+
+  /* Java */
+  javaStatus:    ()      => ipcRenderer.invoke("java-status"),
+
+  /* Boutique et monnaie */
+  walletGet:     ()      => ipcRenderer.invoke("wallet-get"),
+  shopMeta:      ()      => ipcRenderer.invoke("shop-meta"),
+  shopList:      (q)     => ipcRenderer.invoke("shop-list", q),
+  shopBuy:       (id)    => ipcRenderer.invoke("shop-buy", id),
+  cosmeticEquip: (id)    => ipcRenderer.invoke("cosmetic-equip", id),
+  cosmeticUnequip:(k)    => ipcRenderer.invoke("cosmetic-unequip", k),
+  cosmeticEquipped:()    => ipcRenderer.invoke("cosmetic-equipped"),
+  promoRedeem:   (code)  => ipcRenderer.invoke("promo-redeem", code),
+  apiStatus:     ()      => ipcRenderer.invoke("api-status"),
+
+  cosmeticStatus:()    => ipcRenderer.invoke("cosmetic-status"),
+
+  /* Fabric */
+  fabricStatus:  (v)     => ipcRenderer.invoke("fabric-status", v),
+  fabricInstall: (v)     => ipcRenderer.invoke("fabric-install", v),
+  onFabricProgress: (fn) => ipcRenderer.on("fabric-progress", (_e, d) => fn(d)),
+
+  /* Shaders */
+  shaderStatus:  ()      => ipcRenderer.invoke("shader-status"),
+  shaderSelect:  (n)     => ipcRenderer.invoke("shader-select", n),
+  shaderRemove:  (n)     => ipcRenderer.invoke("shader-remove", n),
+  shaderOpenFolder: ()   => ipcRenderer.invoke("shader-open-folder"),
+  onCoinsChanged:(fn)    => ipcRenderer.on("coins-changed", (_e, d) => fn(d)),
+
+  /* Securite */
+  securityAudit: ()      => ipcRenderer.invoke("security-audit"),
+
+  /* Divers */
+  openExternal:  (u)     => ipcRenderer.invoke("open-external", u),
+  appInfo:       ()      => ipcRenderer.invoke("app-info"),
+});

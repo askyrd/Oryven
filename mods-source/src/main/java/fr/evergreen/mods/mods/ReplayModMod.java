@@ -1,0 +1,42 @@
+package fr.evergreen.mods.mods;
+
+import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.compat.DrawContext;
+import fr.evergreen.mods.compat.RenderTickCounter;
+
+public class ReplayModMod extends HudMod {
+	private boolean recording = false;
+	private long recordingStart = 0;
+
+	public ReplayModMod() {
+		this.x = 10;
+		this.y = 400;
+		this.color = 0xFF0000;
+	}
+
+	@Override
+	public void render(DrawContext context, RenderTickCounter tickCounter) {
+		if (recording) {
+			long elapsed = System.currentTimeMillis() - recordingStart;
+			long seconds = (elapsed / 1000) % 60;
+			long minutes = (elapsed / 60000) % 60;
+			String text = String.format("Recording: %dm %ds", minutes, seconds);
+			drawString(context, text);
+		}
+	}
+
+	public void toggleRecording() {
+		recording = !recording;
+		if (recording) {
+			recordingStart = System.currentTimeMillis();
+		}
+	}
+
+	@Override
+	public void tick() {}
+
+	@Override
+	public String getModId() {
+		return "replay";
+	}
+}

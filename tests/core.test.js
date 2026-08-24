@@ -1,0 +1,319 @@
+/* Tests des modules metier d'EverGreen.
+   Tout tourne sur disque reel dans un dossier temporaire : c'est la
+   persistance que l'on veut eprouver, pas une simulation de persistance. */
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const ROOT = path.resolve(__dirname, "..");
+
+const { SaveManager } = require(ROOT + "/core/SaveManager");
+const { CurrencyManager, PlaytimeManager } = require(ROOT + "/core/CurrencyManager");
+const { PromoCodeManager, LocalCodeSource, generateCode, hashCode } =
+  require(ROOT + "/core/PromoCodeManager");
+const { CosmeticManager, ShopManager } = require(ROOT + "/core/ShopManager");
+
+let fails = 0;
+const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
+const quiet = { info() {}, warn() {}, error() {} };
+
+function fresh() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "egcore-"));
+  const save = new SaveManager(dir, quiet);
+  save.load();
+  const currency = new CurrencyManager(save, quiet);
+  const cosmetics = new CosmeticManager(save, quiet);
+  const shop = new ShopManager(cosmetics, currency, save, quiet);
+  return { dir, save, currency, cosmetics, shop };
+}
+
+(async () => {
+
+  /* ================================================================== */
+  console.log("\n=== Sauvegarde : signature et persistance ===");
+  {
+    const { dir, save, currency } = fresh();
+    currency.credit(500, "test");
+    save.flush();
+
+    const again = new SaveManager(dir, quiet);
+    const r = again.load();
+    ok(r.ok && !r.fresh, "profil relu sans erreur");
+    ok(again.get().coins === 500, "solde persiste : " + again.get().coins);
+
+    // Fichier trafique a la main
+    const raw = JSON.parse(fs.readFileSync(path.join(dir, "profile.json"), "utf8"));
+    const tampered = JSON.parse(Buffer.from(raw.data, "base64").toString());
+    tampered.coins = 999999;
+    raw.data = Buffer.from(JSON.stringify(tampered)).toString("base64");
+    fs.writeFileSync(path.join(dir, "profile.json"), JSON.stringify(raw));
+
+    const third = new SaveManager(dir, quiet);
+    const r3 = third.load();
+    ok(!r3.ok && /signature/.test(r3.reason), "edition detectee : " + r3.reason);
+    ok(third.get().coins === 0, "profil trafique remis a zero");
+    ok(fs.readdirSync(dir).some((f) => f.includes("rejete")), "original mis en quarantaine");
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  /* ================================================================== */
+  console.log("\n=== Sauvegarde : coherence interne ===");
+  {
+    const bad = SaveManager.validate({
+      coins: -5, playtimeMs: 0, coinsAwarded: 0,
+      owned: [], equipped: {}, redeemedCodes: [],
+    });
+    ok(bad.some((x) => /solde/.test(x)), "solde negatif refuse");
+
+    const ghost = SaveManager.validate({
+      coins: 0, playtimeMs: 0, coinsAwarded: 0,
+      owned: [], equipped: { cape: "capes.fire" }, redeemedCodes: [],
+    });
+    ok(ghost.some((x) => /sans posseder/.test(x)), "equipement sans possession refuse");
+
+    // Un temps de jeu absurde reste refuse.
+    const impossible = SaveManager.validate({
+      coins: 0, playtimeMs: 1e15, coinsAwarded: 0,   // ~30 000 ans
+      owned: [], equipped: {}, redeemedCodes: [],
+      createdAt: new Date().toISOString(),
+    });
+    ok(impossible.some((x) => /hors limites/.test(x)),
+       "temps de jeu absurde refuse");
+
+    /* Regression : la validation bornait le temps de jeu a l'age du profil,
+       avec une tolerance d'un jour. Un joueur jouant plus de 24 h cumulees
+       le premier jour voyait son profil declare « trafique » et **toute sa
+       progression effacee**. La validation doit proteger la progression, pas
+       la detruire. */
+    const assidu = SaveManager.validate({
+      coins: 500, playtimeMs: 3600000 * 48, coinsAwarded: 240,
+      owned: [], equipped: {}, redeemedCodes: [],
+      createdAt: new Date().toISOString(),   // profil cree aujourd'hui
+    });
+    ok(assidu.length === 0,
+       "48 h de jeu le premier jour acceptees : " + JSON.stringify(assidu));
+
+    const vieuxJoueur = SaveManager.validate({
+      coins: 5000, playtimeMs: 3600000 * 1000, coinsAwarded: 5000,
+      owned: [], equipped: {}, redeemedCodes: [],
+      createdAt: new Date(Date.now() - 86400000).toISOString(),
+    });
+    ok(vieuxJoueur.length === 0, "1000 h cumulees acceptees");
+  }
+
+  /* ================================================================== */
+  console.log("\n=== Monnaie ===");
+  {
+    const { dir, currency } = fresh();
+    ok(currency.credit(100, "t").ok && currency.balance === 100, "credit");
+    ok(!currency.debit(500, "t").ok, "debit refuse si solde insuffisant");
+    ok(currency.balance === 100, "solde intact apres refus : " + currency.balance);
+
+    const d = currency.debit(150, "t");
+    ok(d.missing === 50, "manque calcule : " + d.missing);
+    ok(!currency.credit(-10, "t").ok, "credit negatif refuse");
+    ok(!currency.credit(0, "t").ok, "credit nul refuse");
+
+    let seen = null;
+    currency.onChange((bal, delta) => { seen = delta; });
+    currency.credit(7, "t");
+    ok(seen === 7, "auditeur notifie");
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  /* ================================================================== */
+  console.log("\n=== Plafond de solde ===");
+  {
+    const { dir, currency, save } = fresh();
+
+    /* Regression : credit() acceptait n'importe quel montant fini. Un
+       montant absurde passait en memoire, puis SaveManager.validate
+       rejetait le profil entier au demarrage suivant — progression mise en
+       quarantaine. Meme piege que la borne sur le temps de jeu : une
+       validation qui ne s'exerce qu'a la relecture punit l'utilisateur au
+       lieu d'empecher l'erreur. */
+    ok(!currency.credit(1e308, "t").ok, "montant demesure refuse");
+    ok(currency.balance === 0, "solde intact apres refus");
+
+    ok(currency.credit(25000, "t").ok, "montant normal accepte");
+
+    save.get().coins = 1e12 - 10;
+    ok(!currency.credit(100, "t").ok, "credit qui deborderait le plafond refuse");
+    ok(currency.credit(5, "t").ok, "credit qui tient sous le plafond accepte");
+
+    save.flush();
+    ok(new SaveManager(dir, quiet).load().ok,
+       "le profil reste relisible : le plafond empeche l'invalidation");
+
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  console.log("\n=== Temps de jeu : 5 EC par heure ===");
+  {
+    const { dir, save, currency } = fresh();
+    const pt = new PlaytimeManager(save, currency, quiet);
+
+    // Une heure pile
+    save.get().playtimeMs = 3600000;
+    pt._award();
+    ok(currency.balance === 5, "1 h -> 5 EC : " + currency.balance);
+
+    // Une deuxieme heure, sans double versement de la premiere
+    save.get().playtimeMs = 7200000;
+    pt._award();
+    ok(currency.balance === 10, "2 h -> 10 EC : " + currency.balance);
+
+    // Rappel sur un etat inchange : rien ne doit bouger
+    pt._award(); pt._award();
+    ok(currency.balance === 10, "aucun double versement");
+
+    // Fraction d'heure
+    save.get().playtimeMs = 7200000 + 3600000 * 0.5;
+    pt._award();
+    ok(currency.balance === 12, "2 h 30 -> 12 EC : " + currency.balance);
+
+    // Veille : intervalle demesure plafonne
+    pt.sessionStart = Date.now();
+    pt.lastTick = Date.now() - 6 * 3600000;
+    const before = save.get().playtimeMs;
+    pt._tick();
+    const added = save.get().playtimeMs - before;
+    ok(added <= 120000, "intervalle de 6 h plafonne a " + Math.round(added / 1000) + " s");
+
+    // Horloge reculee
+    pt.lastTick = Date.now() + 3600000;
+    const b2 = save.get().playtimeMs;
+    pt._tick();
+    ok(save.get().playtimeMs === b2, "horloge reculee ignoree");
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  /* ================================================================== */
+  console.log("\n=== Codes promotionnels ===");
+  {
+    const { dir, save, currency } = fresh();
+
+    const codeA = generateCode(250);
+    const codeB = generateCode(250);
+    const source = new LocalCodeSource([
+      { label: "A", hash: hashCode(codeA), coins: 25000 },
+      { label: "B", hash: hashCode(codeB), coins: 25000 },
+    ]);
+    const promo = new PromoCodeManager(source, save, currency, quiet);
+
+    ok(codeA.length === 250, "longueur du code : " + codeA.length);
+    ok(/^[A-Za-z0-9]+$/.test(codeA), "alphabet respecte");
+    ok(codeA !== codeB, "codes distincts");
+
+    let r = await promo.redeem(codeA);
+    ok(r.ok && r.coins === 25000, "code valide accepte");
+    ok(currency.balance === 25000, "solde credite : " + currency.balance);
+
+    r = await promo.redeem(codeA);
+    ok(!r.ok && r.code === "deja", "reutilisation refusee : " + r.message);
+    ok(currency.balance === 25000, "solde inchange apres refus");
+
+    r = await promo.redeem("PasUnCodeValideDuTout123456");
+    ok(!r.ok && r.code === "invalide", "code inconnu refuse");
+    ok(currency.balance === 25000, "solde inchange sur code invalide");
+
+    r = await promo.redeem("  " + codeB.slice(0, 125) + "\n\t" + codeB.slice(125) + "  ");
+    ok(r.ok, "espaces et retours a la ligne toleres au collage");
+
+    r = await promo.redeem("abc");
+    ok(!r.ok && r.code === "format", "code trop court rejete sans consulter la source");
+
+    r = await promo.redeem("aaaa!!!!bbbb####cccc$$$$");
+    ok(!r.ok && r.code === "format", "caracteres invalides rejetes");
+
+    // Persistance de l'usage
+    save.flush();
+    const s2 = new SaveManager(dir, quiet); s2.load();
+    const c2 = new CurrencyManager(s2, quiet);
+    const p2 = new PromoCodeManager(source, s2, c2, quiet);
+    r = await p2.redeem(codeA);
+    ok(!r.ok && r.code === "deja", "usage retenu apres redemarrage");
+
+    // Limitation de rythme
+    const p3 = new PromoCodeManager(source, save, currency, quiet);
+    let limited = false;
+    for (let i = 0; i < 14; i++) {
+      const rr = await p3.redeem("XXXXXXXXXXXXXXXXXXXXXXXX");
+      if (rr.code === "rythme") { limited = true; break; }
+    }
+    ok(limited, "limitation de rythme active");
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  /* ================================================================== */
+  console.log("\n=== Aucun code en clair dans le projet ===");
+  {
+    const manifest = require(ROOT + "/core/promo-hashes.json");
+    ok(manifest.entries.length === 5, "5 empreintes livrees : " + manifest.entries.length);
+    ok(manifest.entries.every((e) => /^[0-9a-f]{64}$/.test(e.hash)), "toutes en SHA-256");
+    ok(manifest.entries.every((e) => e.coins === 25000), "25 000 EC chacun");
+    ok(new Set(manifest.entries.map((e) => e.hash)).size === 5, "empreintes distinctes");
+
+    const raw = fs.readFileSync(ROOT + "/core/promo-hashes.json", "utf8");
+    ok(!/[A-Za-z0-9]{200,}/.test(raw), "aucune chaine de 200+ caracteres (donc aucun code)");
+  }
+
+  /* ================================================================== */
+  console.log("\n=== Boutique ===");
+  {
+    const { dir, save, currency, cosmetics, shop } = fresh();
+
+    ok(cosmetics.items.length === 224, "catalogue : " + cosmetics.items.length + " pieces");
+    ok(new Set(cosmetics.items.map((i) => i.id)).size === 224, "identifiants uniques");
+    ok(cosmetics.items.every((i) => i.icon.startsWith("<svg")), "toutes les icones sont des SVG");
+    ok(cosmetics.items.every((i) => i.price >= 25), "aucun prix aberrant");
+
+    const cheap = shop.list({ sort: "price" })[0];
+    let r = shop.buy(cheap.id);
+    ok(!r.ok && r.error === "solde", "achat refuse sans solde : " + r.message);
+
+    currency.credit(5000, "test");
+    r = shop.buy(cheap.id);
+    ok(r.ok, "achat reussi : " + r.message);
+    ok(currency.balance === 5000 - cheap.price, "solde debite : " + currency.balance);
+    ok(cosmetics.owns(cheap.id), "piece possedee");
+
+    r = shop.buy(cheap.id);
+    ok(!r.ok && r.error === "deja", "rachat refuse");
+
+    r = cosmetics.equip(cheap.id);
+    ok(r.ok && cosmetics.equipped(cheap.slot) === cheap.id, "equipement");
+
+    // Un seul objet par emplacement
+    const sameSlot = cosmetics.items.find((i) => i.slot === cheap.slot && i.id !== cheap.id);
+    cosmetics.grant(sameSlot.id);
+    r = cosmetics.equip(sameSlot.id);
+    ok(r.ok && r.replaced === cheap.id, "la piece precedente est remplacee");
+    ok(cosmetics.equipped(cheap.slot) === sameSlot.id, "un seul objet par emplacement");
+
+    const notOwned = cosmetics.items.find((i) => !cosmetics.owns(i.id));
+    ok(!cosmetics.equip(notOwned.id).ok, "equiper sans posseder refuse");
+
+    ok(cosmetics.unequip(sameSlot.slot).ok, "desequipement");
+    ok(cosmetics.equipped(sameSlot.slot) === null, "emplacement libere");
+
+    // Recherche et filtres
+    ok(shop.list({ category: "capes" }).length === 16, "filtre categorie : 16 capes");
+    ok(shop.list({ style: "fire" }).length === 14, "filtre style : 14 pieces Feu");
+    ok(shop.list({ rarity: "legendary" }).length === 12, "filtre rarete : 12 legendaires");
+    ok(shop.list({ owned: true }).length === 2, "filtre possedees");
+    ok(shop.list({ search: "emeraude" }).length === 14, "recherche sans accent trouve Émeraude");
+    ok(shop.list({ search: "GALAXIE" }).length === 14, "recherche insensible a la casse");
+    ok(shop.list({ category: "capes", style: "fire" }).length === 1, "filtres combines");
+
+    const sorted = shop.list({ sort: "price-desc" });
+    ok(sorted[0].price >= sorted[sorted.length - 1].price, "tri par prix decroissant");
+
+    const st = cosmetics.stats();
+    ok(st.owned === 2 && st.total === 224, "statistiques : " + st.owned + "/" + st.total);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
+  process.exitCode = fails ? 1 : 0;
+})();

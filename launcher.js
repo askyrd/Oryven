@@ -1,0 +1,775 @@
+/**
+ * EverGreen Client - Telechargement et lancement reel de Minecraft
+ *
+ * Verifie le SHA-1 de CHAQUE fichier officiel contre le manifeste Mojang.
+ * Cela sert a la fois d'integrite (fichier corrompu) et d'anti-falsification
+ * (jar client modifie pour y injecter du code).
+ */
+
+const https = require("https");
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const os = require("os");
+const crypto = require("crypto");
+const { spawn, execFile } = require("child_process");
+const { URL } = require("url");
+
+const MANIFEST = "https://launchermeta.mojang.com/mc/game/version_manifest.json";
+const RESOURCES = "https://resources.download.minecraft.net";
+
+/* Domaines autorises pour tout telechargement. Empeche un manifeste
+   detourne de faire pointer le launcher vers un serveur arbitraire. */
+const ALLOWED_HOSTS = new Set([
+  "launchermeta.mojang.com",
+  "piston-meta.mojang.com",
+  "piston-data.mojang.com",
+  "libraries.minecraft.net",
+  "resources.download.minecraft.net",
+  "launcher.mojang.com",
+
+  /* Depots de modding. Un profil Fabric declare ses propres bibliotheques,
+     hebergees hors de chez Mojang : sans ces entrees, le telechargement est
+     refuse et le jeu ne se lance pas, alors meme que le profil est
+     correctement installe. Maven Central figure ici parce que Fabric y
+     puise certaines dependances communes (ASM, notamment). */
+  "maven.fabricmc.net",
+  "meta.fabricmc.net",
+  "maven.legacyfabric.net",
+  "meta.legacyfabric.net",
+  "repo1.maven.org",
+]);
+
+const runtime = require("./runtime");
+
+/* ------------------------------------------------------------------ */
+/* Reseau                                                              */
+/* ------------------------------------------------------------------ */
+
+function assertHost(urlStr) {
+  const u = new URL(urlStr);
+  if (u.protocol !== "https:") throw new Error("URL non securisee refusee : " + urlStr);
+  if (!ALLOWED_HOSTS.has(u.hostname)) {
+    throw new Error("Domaine non autorise refuse : " + u.hostname);
+  }
+  return u;
+}
+
+function getJson(urlStr) {
+  assertHost(urlStr);
+  return new Promise((resolve, reject) => {
+    https.get(urlStr, (res) => {
+      if (res.statusCode !== 200) { res.resume(); return reject(new Error("HTTP " + res.statusCode + " sur " + urlStr)); }
+      let d = "";
+      res.setEncoding("utf8");
+      res.on("data", (c) => (d += c));
+      res.on("end", () => { try { resolve(JSON.parse(d)); } catch (e) { reject(e); } });
+    }).on("error", reject);
+  });
+}
+
+function sha1File(file) {
+  return new Promise((resolve, reject) => {
+    const h = crypto.createHash("sha1");
+    const s = fs.createReadStream(file);
+    s.on("data", (c) => h.update(c));
+    s.on("end", () => resolve(h.digest("hex")));
+    s.on("error", reject);
+  });
+}
+
+/** Telecharge si absent ou si le SHA-1 ne correspond pas. */
+async function ensureFile(urlStr, dest, expectedSha1, expectedSize) {
+  if (fs.existsSync(dest)) {
+    try {
+      const st = fs.statSync(dest);
+      if (expectedSize && st.size !== expectedSize) {
+        // taille incorrecte -> retelechargement
+      } else if (expectedSha1) {
+        const got = await sha1File(dest);
+        if (got === expectedSha1) return { downloaded: false, verified: true };
+      } else {
+        return { downloaded: false, verified: false };
+      }
+    } catch { /* on retelecharge */ }
+  }
+
+  assertHost(urlStr);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+
+  await new Promise((resolve, reject) => {
+    const tmp = dest + ".part";
+    const out = fs.createWriteStream(tmp);
+    const req = https.get(urlStr, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume(); out.close();
+        fs.existsSync(tmp) && fs.unlinkSync(tmp);
+        return reject(new Error("HTTP " + res.statusCode + " sur " + urlStr));
+      }
+      res.pipe(out);
+      out.on("finish", () => {
+        out.close(() => { try { fs.renameSync(tmp, dest); resolve(); } catch (e) { reject(e); } });
+      });
+    });
+    req.on("error", (e) => { out.close(); fs.existsSync(tmp) && fs.unlinkSync(tmp); reject(e); });
+    req.setTimeout(60000, () => req.destroy(new Error("Delai depasse : " + urlStr)));
+  });
+
+  if (expectedSha1) {
+    const got = await sha1File(dest);
+    if (got !== expectedSha1) {
+      fs.unlinkSync(dest);
+      throw new Error("Empreinte SHA-1 invalide pour " + path.basename(dest) + " (fichier corrompu ou altere).");
+    }
+  }
+  return { downloaded: true, verified: !!expectedSha1 };
+}
+
+/* ------------------------------------------------------------------ */
+/* Regles de plateforme                                                */
+/* ------------------------------------------------------------------ */
+
+function osName() {
+  if (process.platform === "win32") return "windows";
+  if (process.platform === "darwin") return "osx";
+  return "linux";
+}
+
+function osArch() {
+  return process.arch === "x64" ? "x64" : (process.arch === "ia32" ? "x86" : process.arch);
+}
+
+function rulesAllow(rules) {
+  if (!rules || rules.length === 0) return true;
+  let allowed = false;
+  for (const r of rules) {
+    let match = true;
+    if (r.os) {
+      if (r.os.name && r.os.name !== osName()) match = false;
+      if (r.os.arch && r.os.arch !== osArch()) match = false;
+      if (r.os.version && !new RegExp(r.os.version).test(os.release())) match = false;
+    }
+    if (r.features) match = false; // demo / resolution personnalisee : non gere
+    if (match) allowed = (r.action === "allow");
+  }
+  return allowed;
+}
+
+function nativeClassifier(lib) {
+  if (!lib.natives) return null;
+  const key = lib.natives[osName()];
+  if (!key) return null;
+  return key.replace("${arch}", process.arch === "x64" ? "64" : "32");
+}
+
+/* ------------------------------------------------------------------ */
+/* Detection de Java                                                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Lit la version majeure d'un Java.
+ *
+ * Subtilite Windows : javaw.exe est la variante sans console, celle qu'il faut
+ * utiliser pour lancer le jeu sous peine d'afficher une fenetre de terminal
+ * derriere Minecraft. Mais justement parce qu'elle n'a pas de console,
+ * « javaw -version » n'ecrit rien : la detection echouerait en silence.
+ * On interroge donc java.exe, son voisin de dossier, tout en renvoyant le
+ * chemin de javaw.exe pour le lancement.
+ */
+function probeJava(bin) {
+  let probeBin = bin;
+
+  if (process.platform === "win32" && /javaw\.exe$/i.test(bin)) {
+    const sibling = path.join(path.dirname(bin), "java.exe");
+    if (fs.existsSync(sibling)) probeBin = sibling;
+  }
+
+  return new Promise((resolve) => {
+    execFile(probeBin, ["-version"], { timeout: 8000 }, (err, stdout, stderr) => {
+      if (err) return resolve(null);
+      const out = (stderr || "") + (stdout || "");
+      const m = out.match(/version "?(\d+)(?:\.(\d+))?/);
+      if (!m) return resolve(null);   // version illisible : candidat ecarte
+      let major = parseInt(m[1], 10);
+      if (major === 1 && m[2]) major = parseInt(m[2], 10); // "1.8.0" -> 8
+      resolve({ bin, major });        // on renvoie bien le binaire demande
+    });
+  });
+}
+
+/* Emplacements ou les JDK s'installent sous Windows.
+ *
+ * Regroupes ici plutot qu'en dur au milieu de findJava : un test qui doit
+ * simuler une machine sans le moindre Java ne peut rien faire tant que la
+ * liste est enfermee dans la fonction. Les chemins etant absolus, aucune
+ * variable d'environnement ne permet de les neutraliser de l'exterieur —
+ * les scenarios « aucun Java installe » passaient donc sur une machine nue
+ * et echouaient sur une machine de developpement, pour une raison sans
+ * rapport avec le code teste. */
+const WINDOWS_JAVA_ROOTS = [
+  "C:\\Program Files\\Java",
+  "C:\\Program Files\\Eclipse Adoptium",
+  "C:\\Program Files\\Microsoft\\jdk",
+  path.join(os.homedir(), "AppData", "Local", "Programs", "Eclipse Adoptium"),
+];
+
+async function findJava(preferred) {
+  const candidates = [];
+  if (preferred) candidates.push(preferred);
+  if (process.env.JAVA_HOME) {
+    candidates.push(path.join(process.env.JAVA_HOME, "bin", process.platform === "win32" ? "javaw.exe" : "java"));
+  }
+  candidates.push(process.platform === "win32" ? "javaw.exe" : "java");
+  candidates.push("java");
+
+  if (process.platform === "win32") {
+    for (const root of WINDOWS_JAVA_ROOTS) {
+      try {
+        for (const d of fs.readdirSync(root)) {
+          candidates.push(path.join(root, d, "bin", "javaw.exe"));
+        }
+      } catch { /* dossier absent */ }
+    }
+  }
+
+  const found = [];
+  for (const c of candidates) {
+    const r = await probeJava(c);
+    if (r) found.push(r);
+  }
+  if (!found.length) return null;
+  found.sort((a, b) => b.major - a.major);
+  return found;
+}
+
+function requiredJava(versionJson) {
+  const comp = versionJson.javaVersion && versionJson.javaVersion.majorVersion;
+  return comp || 8;
+}
+
+/**
+ * Choisit le Java a utiliser, en installant celui de Mojang si necessaire.
+ *
+ * Ordre de priorite :
+ *   1. le chemin renseigne a la main dans les options — la consigne du
+ *      joueur passe avant tout ;
+ *   2. le runtime deja gere par le launcher pour ce composant ;
+ *   3. un Java du systeme dont la version majeure correspond exactement —
+ *      inutile de telecharger 180 Mo si le bon Java est deja la ;
+ *   4. a defaut, telechargement du runtime officiel Mojang.
+ *
+ * La correspondance exacte du point 3 est voulue. Accepter « au moins la
+ * version demandee » parait pratique, mais lancer une 1.16 sous Java 21
+ * echoue, alors que le composant declare par la version, lui, est toujours
+ * le bon.
+ */
+async function resolveJava(opts, vj, onProgress) {
+  const { javaPath, dataDir, autoJava = true } = opts;
+  const need = requiredJava(vj);
+  const component = (vj.javaVersion && vj.javaVersion.component) || null;
+
+  /* 1. Chemin manuel */
+  if (javaPath) {
+    const probed = await probeJava(javaPath);
+    if (!probed) {
+      throw new Error(
+        "Le chemin Java indique dans les options ne fonctionne pas : " + javaPath +
+        ". Corrige-le ou laisse le champ vide pour l'installation automatique."
+      );
+    }
+    return { bin: probed.bin, major: probed.major, source: "manuel" };
+  }
+
+  /* 2. Runtime deja gere */
+  if (component && dataDir) {
+    const have = runtime.installedRuntime(dataDir, component);
+    if (have) {
+      const probed = await probeJava(have.bin);
+      if (probed) return { bin: probed.bin, major: probed.major, source: "gere", version: have.version };
+    }
+  }
+
+  /* 3. Java du systeme a la bonne version majeure */
+  const javas = await findJava(null);
+  if (javas && javas.length) {
+    const exact = javas.find((j) => j.major === need);
+    if (exact) return { bin: exact.bin, major: exact.major, source: "systeme" };
+  }
+
+  /* 4. Installation automatique */
+  if (component && dataDir && autoJava) {
+    const inst = await runtime.ensureRuntime(
+      { getJson, ensureFile }, dataDir, component, onProgress
+    );
+    const probed = await probeJava(inst.bin);
+    if (!probed) {
+      throw new Error("Le runtime Java telecharge ne demarre pas. Signale ce probleme.");
+    }
+    return { bin: probed.bin, major: probed.major, source: "gere", version: inst.version };
+  }
+
+  /* Dernier recours : un Java du systeme, meme imparfait, avec un message
+     explicite si sa version ne convient pas. */
+  if (javas && javas.length) {
+    const best = javas[0];
+    if (best.major >= need) {
+      return { bin: best.bin, major: best.major, source: "systeme" };
+    }
+    throw new Error(
+      "Cette version requiert Java " + need + ", or seul Java " + best.major +
+      " a ete trouve sur cette machine."
+    );
+  }
+
+  throw new Error(
+    "Java introuvable et installation automatique impossible. " +
+    "Installe un JDK (Adoptium/Temurin) puis renseigne son chemin dans les options."
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Anti-falsification                                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Refuse tout argument JVM permettant d'injecter du code dans le processus
+ * Minecraft (agents Java, instrumentation, chargement de bibliotheques natives).
+ */
+const FORBIDDEN_JVM_PATTERNS = [
+  /^-javaagent:/i,
+  /^-agentlib:/i,
+  /^-agentpath:/i,
+  /^-XX:\+?(Unlock)?(Diagnostic|Experimental)/i,
+  /^-Xbootclasspath/i,
+  /^-Djava\.security\.manager/i,
+  /^-Djdk\.attach\.allowAttachSelf/i,
+
+  /* --patch-module remplace des classes du JDK lui-meme. Il contourne donc
+     toutes les protections ci-dessus : interdire -javaagent ne sert a rien
+     si l'on peut reecrire java.base. --add-opens et --add-exports ouvrent
+     les modules internes au meme effet, et -Xshare:off avec une archive
+     fournie permet de precharger des classes arbitraires. */
+  /^--patch-module/i,
+  /^--add-opens/i,
+  /^--add-exports/i,
+  /^--add-reads/i,
+  /^--upgrade-module-path/i,
+  /^-XX:SharedArchiveFile/i,
+  /^-XX:Flight/i,               // enregistreur de vol : instrumentation
+  /^-Xrun/i,                    // ancienne forme de -agentlib
+  /^-XX:\+?TraceClassLoading/i,
+
+  /* Le classpath est construit par le launcher a partir du profil de
+     version ; un argument qui le redefinit ferait charger n'importe quel
+     jar avant ceux de Minecraft. */
+  /^-c(p|lasspath)$/i,
+  /^--class-path/i,
+];
+
+function screenJvmArgs(list) {
+  const rejected = [];
+  const kept = [];
+  for (const a of list) {
+    if (FORBIDDEN_JVM_PATTERNS.some((re) => re.test(a))) rejected.push(a);
+    else kept.push(a);
+  }
+  return { kept, rejected };
+}
+
+/**
+ * Inspecte le dossier mods : signale tout jar inconnu.
+ * Ne bloque pas par defaut, mais remonte la liste a l'interface.
+ */
+function scanModsFolder(gameDir, allowlist) {
+  const dir = path.join(gameDir, "mods");
+  if (!fs.existsSync(dir)) return { jars: [], unknown: [] };
+  let jars = [];
+  try {
+    jars = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith(".jar"));
+  } catch { return { jars: [], unknown: [] }; }
+  const allow = new Set((allowlist || []).map((x) => x.toLowerCase()));
+  const unknown = jars.filter((j) => !allow.has(j.toLowerCase()));
+  return { jars, unknown };
+}
+
+/* ------------------------------------------------------------------ */
+/* Preparation d'une version                                           */
+/* ------------------------------------------------------------------ */
+
+async function resolveVersionJson(gameDir, versionId) {
+  const localDir = path.join(gameDir, "versions", versionId);
+  const localFile = path.join(localDir, versionId + ".json");
+
+  let json = null;
+
+  /* Un profil installe localement est lu en priorite, et sans consulter
+     Mojang. C'est indispensable pour les profils de modding : Fabric,
+     LegacyFabric et Forge ecrivent leur propre profil dans versions/, et
+     celui-ci ne figure evidemment pas au manifeste officiel. Interroger
+     Mojang d'abord faisait echouer le lancement sur « Version inconnue »
+     avant meme de regarder le disque. */
+  if (fs.existsSync(localFile)) {
+    try {
+      json = JSON.parse(fs.readFileSync(localFile, "utf8"));
+    } catch {
+      // Profil local illisible : on le laisse de cote et on tente Mojang,
+      // qui le reecrira s'il s'agit d'une version officielle.
+      json = null;
+    }
+  }
+
+  if (!json) {
+    const manifest = await getJson(MANIFEST);
+    const entry = manifest.versions.find((v) => v.id === versionId);
+    if (!entry) {
+      throw new Error(
+        "Version introuvable : " + versionId
+        + " (absente du manifeste Mojang et du dossier versions/)");
+    }
+    await ensureFile(entry.url, localFile, entry.sha1 || null);
+    json = JSON.parse(fs.readFileSync(localFile, "utf8"));
+  }
+
+  // Heritage (utilise par certaines versions et par les moddings)
+  if (json.inheritsFrom) {
+    const parent = await resolveVersionJson(gameDir, json.inheritsFrom);
+    json = mergeVersion(parent, json);
+  }
+  return json;
+}
+
+function mergeVersion(parent, child) {
+  const out = Object.assign({}, parent, child);
+  out.libraries = (child.libraries || []).concat(parent.libraries || []);
+  if (parent.arguments || child.arguments) {
+    out.arguments = {
+      game: ((parent.arguments && parent.arguments.game) || []).concat((child.arguments && child.arguments.game) || []),
+      jvm: ((parent.arguments && parent.arguments.jvm) || []).concat((child.arguments && child.arguments.jvm) || []),
+    };
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Telechargement complet                                             */
+/* ------------------------------------------------------------------ */
+
+async function prepare(gameDir, versionId, onProgress) {
+  const report = (pct, label) => onProgress && onProgress({ pct, label });
+
+  report(2, "Lecture du manifeste de version...");
+  const vj = await resolveVersionJson(gameDir, versionId);
+
+  /* --- client jar --- */
+  report(6, "Verification du client " + versionId + "...");
+  const clientJar = path.join(gameDir, "versions", vj.id, vj.id + ".jar");
+  if (!vj.downloads || !vj.downloads.client) throw new Error("Aucun client telechargeable pour cette version.");
+  await ensureFile(vj.downloads.client.url, clientJar, vj.downloads.client.sha1, vj.downloads.client.size);
+
+  /* --- librairies + natives --- */
+  const libDir = path.join(gameDir, "libraries");
+  const nativeDir = path.join(gameDir, "versions", vj.id, "natives");
+  fs.mkdirSync(nativeDir, { recursive: true });
+
+  const classpath = [];
+  const nativeJars = [];
+  const usable = (vj.libraries || []).filter((l) => rulesAllow(l.rules));
+
+  let done = 0;
+  for (const lib of usable) {
+    const dl = lib.downloads || {};
+    const cls = nativeClassifier(lib);
+
+    if (cls && dl.classifiers && dl.classifiers[cls]) {
+      const a = dl.classifiers[cls];
+      const dest = path.join(libDir, a.path);
+      await ensureFile(a.url, dest, a.sha1, a.size);
+      nativeJars.push({ file: dest, exclude: (lib.extract && lib.extract.exclude) || [] });
+    } else if (dl.artifact) {
+      const a = dl.artifact;
+      const dest = path.join(libDir, a.path);
+      await ensureFile(a.url, dest, a.sha1, a.size);
+      if (!cls) classpath.push(dest);
+    }
+
+    done++;
+    report(6 + Math.round((done / Math.max(1, usable.length)) * 34),
+           "Librairies " + done + " / " + usable.length);
+  }
+
+  /* --- extraction des natives --- */
+  report(42, "Extraction des bibliotheques natives...");
+  for (const nj of nativeJars) {
+    await extractNatives(nj.file, nativeDir, nj.exclude);
+  }
+
+  /* --- assets --- */
+  report(46, "Lecture de l'index des ressources...");
+  const assetsDir = path.join(gameDir, "assets");
+  let assetIndexId = "legacy";
+
+  if (vj.assetIndex) {
+    assetIndexId = vj.assetIndex.id;
+    const idxFile = path.join(assetsDir, "indexes", assetIndexId + ".json");
+    await ensureFile(vj.assetIndex.url, idxFile, vj.assetIndex.sha1, vj.assetIndex.size);
+    const idx = JSON.parse(fs.readFileSync(idxFile, "utf8"));
+    const objects = Object.entries(idx.objects || {});
+
+    let a = 0;
+    const CONCURRENCY = 12;
+    let cursor = 0;
+
+    async function worker() {
+      while (cursor < objects.length) {
+        const i = cursor++;
+        const [name, meta] = objects[i];
+        const sub = meta.hash.slice(0, 2);
+        const dest = path.join(assetsDir, "objects", sub, meta.hash);
+        await ensureFile(RESOURCES + "/" + sub + "/" + meta.hash, dest, meta.hash, meta.size);
+
+        // Anciennes versions : copie "virtuelle" avec les vrais noms de fichiers
+        if (idx.virtual || idx.map_to_resources) {
+          const vBase = idx.map_to_resources
+            ? path.join(gameDir, "resources")
+            : path.join(assetsDir, "virtual", assetIndexId);
+          const vDest = path.join(vBase, name);
+          if (!fs.existsSync(vDest)) {
+            fs.mkdirSync(path.dirname(vDest), { recursive: true });
+            fs.copyFileSync(dest, vDest);
+          }
+        }
+
+        a++;
+        if (a % 40 === 0 || a === objects.length) {
+          report(46 + Math.round((a / objects.length) * 44), "Ressources " + a + " / " + objects.length);
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  }
+
+  report(92, "Preparation terminee.");
+  return { vj, clientJar, classpath, nativeDir, assetsDir, assetIndexId };
+}
+
+/* ------------------------------------------------------------------ */
+/* Extraction des jars natifs (zip minimal, sans dependance)           */
+/* ------------------------------------------------------------------ */
+
+const zlib = require("zlib");
+
+async function extractNatives(jarFile, outDir, exclude) {
+  const buf = fs.readFileSync(jarFile);
+
+  // Recherche de l'End Of Central Directory
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 66000); i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd === -1) throw new Error("Archive native illisible : " + path.basename(jarFile));
+
+  const count = buf.readUInt16LE(eocd + 10);
+  let off = buf.readUInt32LE(eocd + 16);
+
+  for (let n = 0; n < count; n++) {
+    if (buf.readUInt32LE(off) !== 0x02014b50) break;
+    const method = buf.readUInt16LE(off + 10);
+    const compSize = buf.readUInt32LE(off + 20);
+    const nameLen = buf.readUInt16LE(off + 28);
+    const extraLen = buf.readUInt16LE(off + 30);
+    const commentLen = buf.readUInt16LE(off + 32);
+    const localOff = buf.readUInt32LE(off + 42);
+    const name = buf.slice(off + 46, off + 46 + nameLen).toString("utf8");
+    off += 46 + nameLen + extraLen + commentLen;
+
+    if (name.endsWith("/")) continue;
+    if (name.startsWith("META-INF/")) continue;
+    if ((exclude || []).some((ex) => name.startsWith(ex.replace(/\/$/, "")))) continue;
+
+    // Protection contre la traversee de repertoire (zip slip)
+    const safeName = name.replace(/\\/g, "/");
+    if (safeName.includes("..")) continue;
+    const dest = path.join(outDir, path.basename(safeName));
+
+    // Lecture de l'en-tete local pour connaitre la taille reelle des champs
+    if (buf.readUInt32LE(localOff) !== 0x04034b50) continue;
+    const lNameLen = buf.readUInt16LE(localOff + 26);
+    const lExtraLen = buf.readUInt16LE(localOff + 28);
+    const dataStart = localOff + 30 + lNameLen + lExtraLen;
+    const raw = buf.slice(dataStart, dataStart + compSize);
+
+    let out;
+    if (method === 0) out = raw;
+    else if (method === 8) out = zlib.inflateRawSync(raw);
+    else continue;
+
+    if (fs.existsSync(dest) && fs.statSync(dest).size === out.length) continue;
+    fs.writeFileSync(dest, out);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Construction des arguments et lancement                             */
+/* ------------------------------------------------------------------ */
+
+function fillPlaceholders(str, map) {
+  return str.replace(/\$\{(\w+)\}/g, (m, k) => (map[k] !== undefined ? map[k] : m));
+}
+
+function collectArgs(list, map) {
+  const out = [];
+  for (const item of list || []) {
+    if (typeof item === "string") { out.push(fillPlaceholders(item, map)); continue; }
+    if (!rulesAllow(item.rules)) continue;
+    const v = item.value;
+    if (typeof v === "string") out.push(fillPlaceholders(v, map));
+    else if (Array.isArray(v)) v.forEach((x) => out.push(fillPlaceholders(x, map)));
+  }
+  return out;
+}
+
+/**
+ * session : { name, uuid, accessToken, type }  type = "msa" ou "legacy"
+ * En mode hors-ligne, accessToken vaut "0" et le serveur premium refusera
+ * la connexion : c'est le comportement attendu, pas un contournement.
+ */
+async function launch(opts, onProgress, onLog, onExit) {
+  const {
+    gameDir, versionId, session,
+    ramMin = "2G", ramMax = "4G",
+    javaPath = null, extraJvm = [], width = null, height = null,
+    modsAllowlist = [],
+    dataDir = null, autoJava = true,
+  } = opts;
+
+  fs.mkdirSync(gameDir, { recursive: true });
+
+  const prep = await prepare(gameDir, versionId, onProgress);
+  const vj = prep.vj;
+
+  /* --- Java --- */
+  onProgress && onProgress({ pct: 93, label: "Preparation de Java..." });
+  const chosen = await resolveJava(opts, vj, onProgress);
+  onLog && onLog(
+    "Java " + chosen.major +
+    (chosen.version ? " (" + chosen.version + ")" : "") +
+    " — source : " + chosen.source + " — " + chosen.bin
+  );
+
+  /* --- Controle des mods presents --- */
+  const mods = scanModsFolder(gameDir, modsAllowlist);
+
+  /* --- Classpath --- */
+  const cp = prep.classpath.concat([prep.clientJar]).join(process.platform === "win32" ? ";" : ":");
+
+  const map = {
+    natives_directory: prep.nativeDir,
+    launcher_name: "EverGreenClient",
+    launcher_version: "1.0.0",
+    classpath: cp,
+    auth_player_name: session.name,
+    version_name: vj.id,
+    game_directory: gameDir,
+    assets_root: prep.assetsDir,
+    game_assets: path.join(prep.assetsDir, "virtual", prep.assetIndexId),
+    assets_index_name: prep.assetIndexId,
+    auth_uuid: (session.uuid || "").replace(/-/g, ""),
+    auth_access_token: session.accessToken || "0",
+    auth_session: "token:" + (session.accessToken || "0") + ":" + (session.uuid || "").replace(/-/g, ""),
+    user_type: session.type === "msa" ? "msa" : "legacy",
+    version_type: vj.type || "release",
+    user_properties: "{}",
+    resolution_width: width || 854,
+    resolution_height: height || 480,
+  };
+
+  /* --- Arguments JVM --- */
+  let jvm = [];
+  if (vj.arguments && vj.arguments.jvm) {
+    jvm = collectArgs(vj.arguments.jvm, map);
+  } else {
+    // Ancien format (1.12 et anterieur)
+    jvm = [
+      "-Djava.library.path=" + prep.nativeDir,
+      "-cp", cp,
+    ];
+  }
+
+  const screened = screenJvmArgs(extraJvm);
+  if (screened.rejected.length) {
+    onLog && onLog("[EverGreen] Arguments JVM refuses (injection de code) : " + screened.rejected.join(" "));
+  }
+
+  const memArgs = ["-Xms" + ramMin, "-Xmx" + ramMax];
+  const hardening = [
+    "-Djdk.attach.allowAttachSelf=false",
+    "-Dlog4j2.formatMsgNoLookups=true", // Log4Shell
+  ];
+
+  const finalJvm = memArgs.concat(hardening, screened.kept, jvm);
+
+  /* --- Arguments du jeu --- */
+  let game = [];
+  if (vj.arguments && vj.arguments.game) {
+    game = collectArgs(vj.arguments.game, map);
+  } else if (vj.minecraftArguments) {
+    game = fillPlaceholders(vj.minecraftArguments, map).split(/\s+/).filter(Boolean);
+  }
+
+  const args = finalJvm.concat([vj.mainClass], game);
+
+  onProgress && onProgress({ pct: 100, label: "Lancement de Minecraft " + vj.id + "..." });
+  onLog && onLog("[EverGreen] Java " + chosen.major + " : " + chosen.bin);
+  onLog && onLog("[EverGreen] Classe principale : " + vj.mainClass);
+  if (mods.unknown.length) {
+    onLog && onLog("[EverGreen] Mods non reconnus presents : " + mods.unknown.join(", "));
+  }
+
+  const child = spawn(chosen.bin, args, {
+    cwd: gameDir,
+    detached: false,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+  child.stdout.setEncoding("utf8");
+  child.stderr.setEncoding("utf8");
+  /* Les journaux du jeu sont relayes tels quels vers l'ecran Journal. Or
+     Minecraft, ses mods et ses bibliotheques y ecrivent parfois le jeton de
+     session — notamment lors d'une erreur d'authentification, ou la requete
+     complete est parfois recopiee.
+     
+     Ce jeton donne acces au compte. L'ecran Journal etant precisement ce
+     qu'un joueur copie pour demander de l'aide sur un forum, le masquer
+     n'est pas theorique. On remplace donc toute suite qui ressemble a un
+     jeton avant l'affichage. */
+  const scrub = (line) => {
+    let s = String(line);
+
+    /* Le jeton passe en argument de lancement d'abord : cette regle consomme
+       la valeur entiere. La traiter apres les autres laissait un fragment
+       orphelin, la premiere regle ayant deja remplace une partie de la
+       valeur par un marqueur que la seconde ne reconnaissait plus. */
+    s = s.replace(/(--accessToken\s+)\S+/gi, "$1[masque]");
+
+    // Jetons JWT (trois segments base64url separes par des points), forme
+    // utilisee par les jetons Minecraft et Microsoft.
+    s = s.replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,
+                  "[jeton masque]");
+
+    // Valeur suivant un mot-cle explicite, quelle que soit la ponctuation.
+    s = s.replace(/\b(accessToken|access_token|refresh_token|bearer)\b\s*[:=]?\s*["']?([A-Za-z0-9._-]{16,})/gi,
+                  "$1 [masque]");
+
+    return s;
+  };
+
+  child.stdout.on("data", (d) => onLog && onLog(scrub(d).trimEnd()));
+  child.stderr.on("data", (d) => onLog && onLog(scrub(d).trimEnd()));
+  child.on("exit", (code) => onExit && onExit(code));
+  child.on("error", (e) => { onLog && onLog("[EverGreen] Erreur : " + e.message); onExit && onExit(-1); });
+
+  return { pid: child.pid, java: chosen, mods, rejectedJvm: screened.rejected };
+}
+
+module.exports = { launch, prepare, findJava, resolveJava, scanModsFolder, screenJvmArgs, runtime,
+                    WINDOWS_JAVA_ROOTS };

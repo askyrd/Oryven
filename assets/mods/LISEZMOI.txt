@@ -1,0 +1,22 @@
+Dossier des mods EverGreen
+==========================
+
+Ce dossier attend le jar construit des mods.
+
+Il est vide parce que le jar ne peut pas etre fourni tel quel : le
+construire demande de telecharger Minecraft, les mappings officiels et
+l'API Fabric, ce qui se fait sur ta machine.
+
+Pour le produire :
+
+    cd mods-source
+    ./gradlew build          (ou gradlew.bat sous Windows)
+    cp build/libs/evergreen-mods-*.jar ../assets/mods/
+
+Voir mods-source/BUILD.md pour le detail et le depannage.
+
+Une fois le jar ici, le launcher l'installera automatiquement quand tu
+cliqueras sur « Installer Fabric » dans l'ecran Mods.
+
+Attention : ne copie pas le jar en -sources, il n'est pas remappe et
+Fabric le refuserait.

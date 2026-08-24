@@ -1,0 +1,32 @@
+package fr.evergreen.mods.mixin;
+
+import fr.evergreen.mods.ModManager;
+import fr.evergreen.mods.mods.ZoomMod;
+import net.minecraft.client.render.GameRenderer;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+/**
+ * Applique le zoom en modifiant le champ de vision.
+ *
+ * En 1.8.9, getFov(float tickDelta, boolean changingFov) renvoie deja un
+ * float — pas de piege de type double/float comme sur les versions plus
+ * recentes ou la signature a change en cours de route.
+ */
+@Mixin(GameRenderer.class)
+public class GameRendererMixin {
+
+    @Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
+    private void evergreen$zoom(float tickDelta, boolean changingFov,
+                                 CallbackInfoReturnable<Float> cir) {
+        if (!ModManager.isModEnabled("zoom")) return;
+
+        ZoomMod zoom = ZoomMod.instance;
+        if (zoom == null || !zoom.isZooming()) return;
+
+        float fov = cir.getReturnValue();
+        cir.setReturnValue((float) (fov / zoom.getFactor()));
+    }
+}

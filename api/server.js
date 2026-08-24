@@ -1,0 +1,388 @@
+"use strict";
+
+/**
+ * API EverGreen — presence des joueurs, en memoire seulement.
+ *
+ * Role : savoir qui, parmi les joueurs d'un serveur, utilise EverGreen. Le
+ * plugin Paper interroge l'API, les clients EverGreen affichent un logo a
+ * cote des pseudos concernes. Personne d'autre ne voit rien.
+ *
+ * ------------------------------------------------------------------------
+ * Aucune base de donnees
+ * ------------------------------------------------------------------------
+ *
+ * Tout tient dans une Map. Au redemarrage, l'ardoise est vierge — c'est
+ * voulu : la presence est par nature ephemere, et une donnee qui ne survit
+ * pas au redemarrage ne peut pas fuiter, ni etre reclamee, ni etre a
+ * sauvegarder.
+ *
+ * Consequence a assumer : si l'API redemarre pendant une partie, les logos
+ * disparaissent jusqu'au prochain signal des launchers. Le client reemet
+ * donc periodiquement, ce qui repeuple l'API en moins d'une minute.
+ *
+ * ------------------------------------------------------------------------
+ * Ce que cette API ne garantit pas
+ * ------------------------------------------------------------------------
+ *
+ * Rien n'authentifie l'appelant. N'importe qui peut annoncer n'importe quel
+ * UUID et obtenir le logo sans utiliser EverGreen. C'est inherent a un
+ * service ouvert sans comptes : la seule parade serait de signer les
+ * annonces avec un secret par installation, que le client detiendrait donc
+ * et qu'on pourrait extraire.
+ *
+ * Comme l'enjeu se limite a une icone decorative, l'usurpation ne procure
+ * aucun avantage. Il ne faut simplement jamais faire reposer autre chose sur
+ * cette presence — ni cosmetiques, ni droits, ni monnaie.
+ */
+
+const http = require("http");
+const crypto = require("crypto");
+
+/* Au-dela, une session sans signal est consideree comme terminee. Les
+   deconnexions brutales — coupure reseau, plantage — n'envoient aucun signal
+   de depart. */
+const TTL_MS = 90000;
+
+/* Frequence de purge. */
+const SWEEP_MS = 30000;
+
+/* Garde-fous : une API publique doit borner ce qu'elle accepte. */
+const MAX_SESSIONS = 50000;
+const MAX_BODY = 4096;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
+
+/* ---------------------------------------------------------------------- */
+
+class PresenceStore {
+  constructor() {
+    /** uuid -> { uuid, name, version, server, since, seen } */
+    this.sessions = new Map();
+
+    /** cle de serveur -> Set d'uuid, pour repondre sans balayer toute la Map */
+    this.byServer = new Map();
+
+    this.stats = { announced: 0, departed: 0, expired: 0, rejected: 0 };
+  }
+
+  /** Normalise l'adresse d'un serveur : la casse et le port varient. */
+  static serverKey(server) {
+    if (!server) return "";
+    return String(server).trim().toLowerCase().replace(/:25565$/, "");
+  }
+
+  announce({ uuid, name, version, server }) {
+    const key = PresenceStore.serverKey(server);
+    const now = Date.now();
+
+    const previous = this.sessions.get(uuid);
+    if (previous && previous.serverKey !== key) {
+      // Changement de serveur : retirer de l'ancien index, sinon le joueur
+      // apparait sur deux serveurs a la fois.
+      this._unindex(previous.serverKey, uuid);
+    }
+
+    const entry = {
+      uuid,
+      name,
+      version,
+      server: key,
+      serverKey: key,
+      since: previous ? previous.since : now,
+      seen: now,
+    };
+    this.sessions.set(uuid, entry);
+
+    if (!this.byServer.has(key)) this.byServer.set(key, new Set());
+    this.byServer.get(key).add(uuid);
+
+    this.stats.announced++;
+    return entry;
+  }
+
+  depart(uuid) {
+    const entry = this.sessions.get(uuid);
+    if (!entry) return false;
+    this._unindex(entry.serverKey, uuid);
+    this.sessions.delete(uuid);
+    this.stats.departed++;
+    return true;
+  }
+
+  _unindex(key, uuid) {
+    const set = this.byServer.get(key);
+    if (!set) return;
+    set.delete(uuid);
+    if (set.size === 0) this.byServer.delete(key);
+  }
+
+  /** UUID presents sur un serveur donne. */
+  onServer(server) {
+    const key = PresenceStore.serverKey(server);
+    const set = this.byServer.get(key);
+    if (!set) return [];
+
+    const cutoff = Date.now() - TTL_MS;
+    const out = [];
+    for (const uuid of set) {
+      const e = this.sessions.get(uuid);
+      if (e && e.seen >= cutoff) out.push(uuid);
+    }
+    return out;
+  }
+
+  /** Retire les sessions muettes depuis trop longtemps. */
+  sweep() {
+    const cutoff = Date.now() - TTL_MS;
+    let removed = 0;
+    for (const [uuid, e] of this.sessions) {
+      if (e.seen < cutoff) {
+        this._unindex(e.serverKey, uuid);
+        this.sessions.delete(uuid);
+        removed++;
+      }
+    }
+    this.stats.expired += removed;
+    return removed;
+  }
+
+  get size() {
+    return this.sessions.size;
+  }
+}
+
+/* ---------------------------------------------------------------------- */
+
+/**
+ * Lit le corps d'une requete, en s'arretant des le depassement de taille.
+ *
+ * On cesse d'accumuler immediatement, sans detruire la socket : couper la
+ * connexion sans repondre laisse le client face a une erreur reseau
+ * indistincte d'une panne, alors qu'un 413 lui dit exactement quoi corriger.
+ * L'erreur remontee porte un marqueur pour que l'appelant reponde
+ * correctement.
+ */
+function readBody(req, limit = MAX_BODY) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    let aborted = false;
+    const chunks = [];
+
+    req.on("data", (c) => {
+      if (aborted) return;
+      size += c.length;
+      if (size > limit) {
+        aborted = true;
+        chunks.length = 0;   // libere ce qui a deja ete accumule
+        const err = new Error("corps trop volumineux");
+        err.tooLarge = true;
+        reject(err);
+        // On continue a consommer sans rien garder : la requete doit
+        // s'achever pour que la reponse parte proprement.
+        req.resume();
+        return;
+      }
+      chunks.push(c);
+    });
+
+    req.on("end", () => { if (!aborted) resolve(Buffer.concat(chunks).toString("utf8")); });
+    req.on("error", (e) => { if (!aborted) reject(e); });
+  });
+}
+
+/** Limitation de rythme par adresse, fenetre glissante grossiere. */
+class RateLimiter {
+  /**
+   * @param {number} max       requetes autorisees par fenetre
+   * @param {number} windowMs  duree de la fenetre
+   * @param {number} maxIps    adresses suivies au maximum
+   */
+  constructor(max = 120, windowMs = 60000, maxIps = 20000) {
+    this.max = max;
+    this.windowMs = windowMs;
+    this.maxIps = maxIps;
+    this.hits = new Map();
+  }
+
+  allow(ip) {
+    const now = Date.now();
+
+    /* La carte est indexee par une valeur que l'appelant controle : sans
+       borne, une source distribuee la ferait croitre indefiniment entre
+       deux purges. La purge tourne toutes les trente secondes ; c'est
+       largement assez pour saturer la memoire d'un petit serveur.
+       
+       Au-dela du plafond, on purge immediatement plutot que d'attendre. Si
+       cela ne libere rien, on refuse : mieux vaut rejeter des requetes que
+       tomber a court de memoire et cesser de repondre a tout le monde. */
+    if (!this.hits.has(ip) && this.hits.size >= this.maxIps) {
+      this.sweep();
+      if (this.hits.size >= this.maxIps) return false;
+    }
+
+    const list = (this.hits.get(ip) || []).filter((t) => now - t < this.windowMs);
+    if (list.length >= this.max) {
+      this.hits.set(ip, list);
+      return false;
+    }
+    list.push(now);
+    this.hits.set(ip, list);
+    return true;
+  }
+
+  sweep() {
+    const now = Date.now();
+    for (const [ip, list] of this.hits) {
+      const kept = list.filter((t) => now - t < this.windowMs);
+      if (kept.length) this.hits.set(ip, kept);
+      else this.hits.delete(ip);
+    }
+  }
+}
+
+/* ---------------------------------------------------------------------- */
+
+function createApi(options = {}) {
+  const store = options.store || new PresenceStore();
+  const limiter = new RateLimiter(options.rateMax || 120, options.rateWindow || 60000);
+  const log = options.logger || console;
+  const startedAt = Date.now();
+
+  const json = (res, code, body) => {
+    const payload = JSON.stringify(body);
+    res.writeHead(code, {
+      "content-type": "application/json; charset=utf-8",
+      "content-length": Buffer.byteLength(payload),
+      "cache-control": "no-store",
+    });
+    res.end(payload);
+  };
+
+  const server = http.createServer(async (req, res) => {
+    const ip = req.socket.remoteAddress || "?";
+
+    if (!limiter.allow(ip)) {
+      store.stats.rejected++;
+      return json(res, 429, { error: "trop de requetes" });
+    }
+
+    let url;
+    try {
+      url = new URL(req.url, "http://localhost");
+    } catch {
+      return json(res, 400, { error: "url invalide" });
+    }
+
+    /* --- Annonce de presence, envoyee par le launcher --- */
+    if (req.method === "POST" && url.pathname === "/v1/presence") {
+      let body;
+      try {
+        body = JSON.parse(await readBody(req));
+      } catch (e) {
+        store.stats.rejected++;
+        if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
+        return json(res, 400, { error: "corps illisible" });
+      }
+
+      const uuid = String(body.uuid || "").toLowerCase();
+      const name = String(body.name || "");
+      const version = String(body.version || "").slice(0, 24);
+      const serverAddr = String(body.server || "").slice(0, 255);
+
+      if (!UUID_RE.test(uuid)) {
+        store.stats.rejected++;
+        return json(res, 400, { error: "uuid invalide" });
+      }
+      if (!NAME_RE.test(name)) {
+        store.stats.rejected++;
+        return json(res, 400, { error: "pseudo invalide" });
+      }
+      if (store.size >= MAX_SESSIONS && !store.sessions.has(uuid)) {
+        return json(res, 503, { error: "capacite atteinte" });
+      }
+
+      store.announce({ uuid, name, version, server: serverAddr });
+      return json(res, 200, { ok: true, ttl: Math.floor(TTL_MS / 1000) });
+    }
+
+    /* --- Depart, envoye a la fermeture --- */
+    if (req.method === "DELETE" && url.pathname === "/v1/presence") {
+      const uuid = String(url.searchParams.get("uuid") || "").toLowerCase();
+      if (!UUID_RE.test(uuid)) return json(res, 400, { error: "uuid invalide" });
+      return json(res, 200, { ok: true, removed: store.depart(uuid) });
+    }
+
+    /* --- Interrogation, faite par le plugin Paper ou par le client --- */
+    if (req.method === "GET" && url.pathname === "/v1/server") {
+      const addr = url.searchParams.get("address") || "";
+      if (!addr) return json(res, 400, { error: "parametre address manquant" });
+
+      const users = store.onServer(addr);
+      return json(res, 200, { server: PresenceStore.serverKey(addr), count: users.length, users });
+    }
+
+    /* --- Verification groupee : le plugin envoie sa liste, l'API filtre --- */
+    if (req.method === "POST" && url.pathname === "/v1/check") {
+      let body;
+      try {
+        body = JSON.parse(await readBody(req, 65536));
+      } catch (e) {
+        if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
+        return json(res, 400, { error: "corps illisible" });
+      }
+
+      const asked = Array.isArray(body.uuids) ? body.uuids.slice(0, 500) : [];
+      const cutoff = Date.now() - TTL_MS;
+
+      const users = asked
+        .map((u) => String(u).toLowerCase())
+        .filter((u) => UUID_RE.test(u))
+        .filter((u) => {
+          const e = store.sessions.get(u);
+          return e && e.seen >= cutoff;
+        });
+
+      return json(res, 200, { count: users.length, users });
+    }
+
+    /* --- Sante --- */
+    if (req.method === "GET" && url.pathname === "/v1/health") {
+      return json(res, 200, {
+        ok: true,
+        uptimeSec: Math.floor((Date.now() - startedAt) / 1000),
+        sessions: store.size,
+        servers: store.byServer.size,
+        stats: store.stats,
+        persistence: "aucune — memoire seule",
+      });
+    }
+
+    json(res, 404, { error: "route inconnue" });
+  });
+
+  const sweeper = setInterval(() => {
+    const n = store.sweep();
+    limiter.sweep();
+    if (n) log.info(`Presence : ${n} session(s) expiree(s), ${store.size} restante(s)`);
+  }, SWEEP_MS);
+
+  // Sans unref, le minuteur maintient le processus en vie et un arret propre
+  // reste bloque indefiniment.
+  if (sweeper.unref) sweeper.unref();
+
+  server.on("close", () => clearInterval(sweeper));
+
+  return { server, store, limiter };
+}
+
+module.exports = { createApi, PresenceStore, RateLimiter, TTL_MS };
+
+/* Lancement direct : node api/server.js */
+if (require.main === module) {
+  const port = Number(process.env.PORT) || 8787;
+  const { server } = createApi();
+  server.listen(port, () => {
+    console.log(`API EverGreen sur le port ${port} — aucune base de donnees, memoire seule`);
+  });
+}

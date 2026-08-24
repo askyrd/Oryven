@@ -1,0 +1,33 @@
+{
+  "_note": "Empreintes SHA-256 uniquement. Les codes en clair ne figurent nulle part dans ce depot.",
+  "generatedAt": "2026-07-31T09:31:37.467Z",
+  "algorithm": "sha256",
+  "codeLength": 250,
+  "entries": [
+    {
+      "label": "LANCEMENT",
+      "hash": "f2ef832a91bba5cf235489ce4ff78a9f2a30373fe6074ec4de2502cf7f126dc8",
+      "coins": 25000
+    },
+    {
+      "label": "FORET",
+      "hash": "c69e52bf279cfd67de26aa24de043ba83458998d983d3b2e285e2eaa5621efdb",
+      "coins": 25000
+    },
+    {
+      "label": "BRAISE",
+      "hash": "0b7110b691d2255eb087c6caed943a32de6716962be62e812898b290cccfe143",
+      "coins": 25000
+    },
+    {
+      "label": "LICHEN",
+      "hash": "7e092b3b084b6ae43b468b498143eb50e93a56d95bf6f5aabd45b4fa0f18edbe",
+      "coins": 25000
+    },
+    {
+      "label": "EPICEA",
+      "hash": "db5ed844d005f6c33b7bfe6ee3c408ba37489e0638ddbb1313a5f3b6c60b11e8",
+      "coins": 25000
+    }
+  ]
+}

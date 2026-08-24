@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "evergreen_mods",
+  "version": "${version}",
+  "name": "EverGreen Mods",
+  "description": "Modules d'affichage et de confort du launcher EverGreen Client.",
+  "authors": ["OscarSonata"],
+  "contact": {},
+  "license": "MIT",
+  "icon": "assets/evergreen/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "fr.evergreen.mods.EverGreenModsEntrypoint"
+    ]
+  },
+  "mixins": [
+    "evergreen.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.5",
+    "fabric-api": "*",
+    "minecraft": "~1.21",
+    "java": ">=21"
+  }
+}

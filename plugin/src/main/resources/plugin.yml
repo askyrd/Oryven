@@ -1,0 +1,9 @@
+name: EverGreen
+version: 1.0.0
+main: fr.evergreen.plugin.EverGreenPlugin
+api-version: '1.21'
+authors: [OscarSonata]
+description: Relais entre le serveur et l'API de presence EverGreen.
+website: https://evergreen.local
+# Le plugin ne touche a aucune mecanique de jeu : il lit la liste des
+# connectes et diffuse un message sur son propre canal.

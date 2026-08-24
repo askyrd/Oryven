@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; font-src 'self'; worker-src blob:;">
+<title>EverGreen</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="bg">
+  <div class="bg-layer" id="bgPhoto"></div>
+  <div id="bgTint"></div>
+  <div id="bgVeil"></div>
+  <div id="bgScrim"></div>
+</div>
+
+<!-- Connexion Microsoft -->
+<div id="ov">
+  <div class="sheet">
+    <span class="eyebrow" id="mEyebrow">Compte</span>
+    <h3 id="mTitle">Connexion Microsoft</h3>
+    <p class="sheet-sub" id="mSub">Preparation de la connexion...</p>
+
+    <div id="mBody" hidden>
+      <div class="coderow">
+        <span class="code" id="mCode">------</span>
+        <button class="btn ghost tight" id="mCopy">Copier</button>
+      </div>
+      <ol class="steps">
+        <li>Ouvre <b id="mUrl">microsoft.com/link</b></li>
+        <li>Saisis le code ci-dessus</li>
+        <li>Valide avec ton compte Microsoft</li>
+      </ol>
+      <div class="sheet-row">
+        <button class="btn solid" id="mOpen">Ouvrir la page</button>
+        <button class="btn ghost" id="mCancel">Annuler</button>
+      </div>
+    </div>
+
+    <!-- Pseudo hors-ligne : affiche a la place du bloc Microsoft quand
+         le mode hors-ligne est actif. Meme feuille, memes classes. -->
+    <div id="mOffline" hidden>
+      <div class="sheet-row">
+        <input id="mPseudo" type="text" maxlength="16"
+               autocomplete="off" spellcheck="false"
+               placeholder="Ton pseudo en jeu">
+      </div>
+      <p class="sheet-sub" id="mPseudoHint">
+        3 a 16 caracteres — lettres, chiffres et _ uniquement.
+      </p>
+      <div class="sheet-row">
+        <button class="btn solid" id="mPseudoOk">Utiliser ce pseudo</button>
+      </div>
+    </div>
+
+    <div id="mDone" hidden>
+      <div class="sheet-row"><button class="btn solid" id="mClose">Fermer</button></div>
+    </div>
+
+    <div class="sheet-status" id="mStatus"></div>
+  </div>
+</div>
+
+<div class="shell">
+
+  <!-- Rail de navigation -->
+  <nav class="rail">
+    <div class="mark" title="EverGreen">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 2 L17 10 H14.5 L18.5 16 H13.5 V22 H10.5 V16 H5.5 L9.5 10 H7 Z"/>
+      </svg>
+    </div>
+
+    <button class="nav on" data-go="home" data-label="Jouer">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 L19 12 L8 19 Z"/></svg>
+    </button>
+    <button class="nav" data-go="mods" data-label="Mods">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z"/></svg>
+    </button>
+    <button class="nav" data-go="shop" data-label="Boutique">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l-1 12H7z M9 8V6a3 3 0 016 0v2h-2V6a1 1 0 00-2 0v2z"/></svg>
+    </button>
+    <button class="nav" data-go="shaders" data-label="Shaders">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 5v8l-8 5-8-5V8z M12 3v18 M4 8l8 5 8-5"/></svg>
+    </button>
+    <button class="nav" data-go="servers" data-label="Serveurs">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v6H3z M3 14h18v6H3z"/></svg>
+    </button>
+    <button class="nav" data-go="skins" data-label="Skins">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v4h4v6h-4v8H9v-8H5V7h4z"/></svg>
+    </button>
+    <button class="nav" data-go="journal" data-label="Journal">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v3H4z M4 9h16v2H4z M4 13h11v2H4z M4 17h11v2H4z"/></svg>
+    </button>
+
+    <div class="rail-gap"></div>
+
+    <button class="nav" data-go="security" data-label="Securite">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 5v7c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V5z"/></svg>
+    </button>
+    <button class="nav" data-go="options" data-label="Options">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10v2H4z M18 6h2v2h-2z M4 11h4v2H4z M12 11h8v2h-8z M4 16h13v2H4z"/></svg>
+    </button>
+  </nav>
+
+  <div class="main">
+
+    <!-- Barre supérieure -->
+    <header class="topbar">
+      <div class="wordmark">EVER<span>GREEN</span></div>
+
+      <div class="topbar-right">
+        <button class="coins" id="coinsBtn" title="Ever Coins — 5 par heure de jeu">
+          <svg class="coins-ic" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3a9 9 0 100 18 9 9 0 000-18zm0 3.2l1.6 3.3 3.6.5-2.6 2.5.6 3.6-3.2-1.7-3.2 1.7.6-3.6L6.8 10l3.6-.5z"/>
+          </svg>
+          <span class="coins-n" id="coinsN">0</span>
+        </button>
+        <button class="acct" id="acct">
+          <span class="acct-face" id="acctFace"></span>
+          <span class="acct-text">
+            <span class="acct-name" id="acctName">Non connecte</span>
+            <span class="acct-state" id="acctState">Mode hors-ligne</span>
+          </span>
+        </button>
+        <div class="wctl">
+          <button class="wc" id="wMin" title="Reduire" aria-label="Reduire">&#8211;</button>
+          <button class="wc" id="wMax" title="Agrandir" aria-label="Agrandir"><span id="wMaxIc">&#9744;</span></button>
+          <button class="wc danger" id="wCls" title="Fermer" aria-label="Fermer">&times;</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="stage">
+
+      <!-- ACCUEIL -->
+      <section id="home" class="view on">
+        <div class="hero">
+          <div class="hero-shade"></div>
+          <div class="hero-body">
+            <span class="eyebrow" id="heroEyebrow">Session</span>
+            <button class="verchip" id="verChip">
+              <span class="vc-num" id="vcNum">--</span>
+              <span class="vc-name" id="vcName">Choisir une version</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6z"/></svg>
+            </button>
+            <button class="launch" id="launchBtn" disabled>
+              <span class="lb-main">LANCER LA PARTIE</span>
+              <span class="lb-sub" id="launchSub">Selectionne une version</span>
+            </button>
+            <div class="prog" id="prog" hidden>
+              <div class="prog-track"><div class="prog-fill" id="progFill"></div></div>
+              <span class="prog-label" id="progLabel"></span>
+              <button class="btn ghost tight" id="killBtn" hidden>Forcer l'arret</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="cols">
+          <div class="col-main">
+            <h2 class="sec">Actualites</h2>
+            <div class="news" id="news"></div>
+          </div>
+          <aside class="col-side">
+            <h2 class="sec">Etat du client</h2>
+            <div class="board" id="board"></div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- VERSIONS -->
+      <section id="versions" class="view">
+        <div class="head">
+          <div>
+            <h1>Versions</h1>
+            <p class="lead">Chaque version telecharge ses propres fichiers depuis Mojang.</p>
+          </div>
+          <button class="btn ghost" data-go="home">Retour</button>
+        </div>
+        <div class="verlayout">
+          <div class="vergrid" id="verGrid"></div>
+          <aside class="verinfo" id="verInfo"></aside>
+        </div>
+      </section>
+
+      <!-- MODS -->
+      <section id="mods" class="view">
+        <div class="head">
+          <div>
+            <h1>Mods</h1>
+            <p class="lead">Modules de confort et d'affichage. Aucun mod de triche.</p>
+          </div>
+          <div class="head-tools">
+            <span class="tally" id="modTally">0 actif</span>
+            <button class="btn ghost tight" id="modReco">Selection conseillee</button>
+            <button class="btn ghost tight" id="modOff">Tout desactiver</button>
+          </div>
+        </div>
+        <div class="board" id="fabricState"></div>
+        <div class="fabric-act" id="fabricAct"></div>
+
+        <div class="modbody" id="modBody"></div>
+      </section>
+
+      <!-- BOUTIQUE -->
+      <section id="shop" class="view">
+        <div class="head">
+          <div>
+            <h1>Boutique</h1>
+            <p class="lead">Cosmetiques debloquables avec les Ever Coins gagnes en jouant. Aucun achat reel.</p>
+          </div>
+          <div class="head-tools">
+            <span class="tally" id="shopTally">0 / 224</span>
+            <button class="btn ghost tight" id="shopClaim">&#127873; Reclamer un code</button>
+          </div>
+        </div>
+
+        <div class="locker">
+          <div class="locker-list">
+            <div class="shopbar">
+              <input type="text" id="shopSearch" class="shop-search" placeholder="Rechercher une piece..." spellcheck="false">
+              <select id="shopCat"><option value="">Toutes categories</option></select>
+              <select id="shopStyle"><option value="">Tous styles</option></select>
+              <select id="shopRarity"><option value="">Toutes raretes</option></select>
+              <select id="shopOwned">
+                <option value="">Tout</option>
+                <option value="no">Non possedees</option>
+                <option value="yes">Possedees</option>
+              </select>
+              <select id="shopSort">
+                <option value="rarity">Rarete</option>
+                <option value="price">Prix croissant</option>
+                <option value="price-desc">Prix decroissant</option>
+                <option value="name">Nom</option>
+              </select>
+            </div>
+
+            <div class="shopgrid" id="shopGrid"></div>
+          </div>
+
+          <div class="locker-preview">
+            <canvas id="lockerCanvas" width="360" height="440"></canvas>
+            <p class="locker-hint">Glisse pour faire tourner</p>
+
+            <div class="locker-info">
+              <div class="locker-name" id="lockerName">Aucune piece selectionnee</div>
+              <div class="locker-rarity" id="lockerRarity"></div>
+              <p class="locker-desc" id="lockerDesc"></p>
+            </div>
+
+            <div class="locker-actions">
+              <span class="piece-price" id="lockerPrice"></span>
+              <button class="btn primary tight" id="lockerAction">Selectionner une piece</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SHADERS -->
+      <section id="shaders" class="view">
+        <div class="head">
+          <div>
+            <h1>Shaders</h1>
+            <p class="lead">Packs de shaders pour Minecraft, via Iris. Le launcher gere ta bibliotheque et le pack actif.</p>
+          </div>
+          <div class="head-tools">
+            <button class="btn ghost tight" id="shaderFolder">Ouvrir le dossier</button>
+            <button class="btn ghost tight" id="shaderRefresh">Actualiser</button>
+          </div>
+        </div>
+
+        <div class="board" id="shaderState"></div>
+
+        <h2 class="sec">Bibliotheque</h2>
+        <div class="shaderlist" id="shaderList"></div>
+      </section>
+
+      <!-- SERVEURS -->
+      <section id="servers" class="view">
+        <div class="head">
+          <div>
+            <h1>Serveurs</h1>
+            <p class="lead">La latence est mesuree en direct depuis ta machine.</p>
+          </div>
+        </div>
+        <div class="addrow">
+          <input type="text" id="srvIn" placeholder="adresse.duserveur.net" spellcheck="false" autocomplete="off">
+          <button class="btn solid" id="srvAdd">Ajouter</button>
+        </div>
+        <div class="srvlist" id="srvList"></div>
+      </section>
+
+      <!-- SKINS -->
+      <section id="skins" class="view">
+        <div class="head">
+          <div>
+            <h1>Skins</h1>
+            <p class="lead">Gestion des apparences.</p>
+          </div>
+        </div>
+        <div class="empty">
+          <h3>Pas encore disponible</h3>
+          <p>Le changement de skin passe par l'API Minecraft et demande une connexion Microsoft active. Cet ecran arrivera apres la validation du compte Azure.</p>
+          <button class="btn ghost" data-go="options">Voir les options de compte</button>
+        </div>
+      </section>
+
+      <!-- JOURNAL -->
+      <section id="journal" class="view">
+        <div class="head">
+          <div>
+            <h1>Journal</h1>
+            <p class="lead">Sortie brute du jeu et du telechargement.</p>
+          </div>
+          <div class="head-tools">
+            <button class="btn ghost tight" id="logClear">Vider</button>
+          </div>
+        </div>
+        <div class="console" id="console"></div>
+      </section>
+
+      <!-- OPTIONS -->
+      <section id="options" class="view">
+        <div class="head">
+          <div>
+            <h1>Options</h1>
+            <p class="lead">Reglages de lancement et de compte.</p>
+          </div>
+        </div>
+
+        <div class="fields">
+          <div class="field">
+            <label for="optRamMax">Memoire allouee</label>
+            <p class="hint">Au-dela de la moitie de ta RAM physique, le jeu devient souvent moins stable.</p>
+            <select id="optRamMax">
+              <option value="2G">2 Go</option>
+              <option value="3G">3 Go</option>
+              <option value="4G">4 Go</option>
+              <option value="6G">6 Go</option>
+              <option value="8G">8 Go</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="optAutoJava">Installation de Java</label>
+            <p class="hint">Chaque version de Minecraft indique le Java dont elle a besoin. Le launcher telecharge celui-la depuis Mojang, comme le launcher officiel.</p>
+            <select id="optAutoJava">
+              <option value="1">Automatique (recommande)</option>
+              <option value="0">Utiliser seulement le Java du systeme</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="optJava">Chemin Java impose</label>
+            <p class="hint">Laisse vide sauf si tu veux forcer une installation precise. Ce champ court-circuite l'automatique.</p>
+            <input type="text" id="optJava" placeholder="C:\Program Files\Eclipse Adoptium\jdk-21\bin\javaw.exe" spellcheck="false">
+          </div>
+
+          <div class="field wide">
+            <label for="optApi">Adresse de l'API de presence</label>
+            <p class="hint">Sert au repere EverGreen dans la liste des joueurs. Laisse vide pour desactiver. L'API n'authentifie personne : le repere est decoratif et ne prouve rien.</p>
+            <input type="text" id="optApi" placeholder="http://localhost:8787" spellcheck="false">
+          </div>
+
+          <div class="field wide">
+            <label>Presence EverGreen</label>
+            <div class="board" id="apiState"></div>
+          </div>
+
+          <div class="field wide">
+            <label>Runtimes installes</label>
+            <p class="hint">Telecharges depuis Mojang, verifies par empreinte SHA-1, partages entre toutes les versions qui les demandent.</p>
+            <div class="board" id="javaBoard"></div>
+          </div>
+
+          <div class="field">
+            <label for="optWin">Taille de la fenetre</label>
+            <p class="hint">F11 bascule en plein ecran a tout moment.</p>
+            <select id="optWin">
+              <option value="small">Compacte</option>
+              <option value="medium">Moyenne</option>
+              <option value="large">Grande</option>
+              <option value="maximized">Maximisee</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="optMode">Mode de connexion</label>
+            <p class="hint">Le mode hors-ligne ne permet que le solo.</p>
+            <select id="optMode">
+              <option value="offline">Hors-ligne (solo)</option>
+              <option value="msa">Compte Microsoft</option>
+            </select>
+          </div>
+
+          <div class="field wide">
+            <label for="optClient">Identifiant d'application Azure</label>
+            <p class="hint">Cet identifiant t'est propre. Enregistre ta propre application sur le portail Azure : celui d'un autre partagerait son quota et pourrait etre bloque.</p>
+            <input type="text" id="optClient" placeholder="00000000-0000-0000-0000-000000000000" spellcheck="false">
+          </div>
+        </div>
+
+        <div class="foot">
+          <button class="btn solid" id="optSave">Enregistrer</button>
+          <span class="saved" id="optSaved" hidden>Enregistre</span>
+        </div>
+      </section>
+
+      <!-- SECURITE -->
+      <section id="security" class="view">
+        <div class="head">
+          <div>
+            <h1>Securite</h1>
+            <p class="lead">Controles actifs sur cette installation.</p>
+          </div>
+          <div class="head-tools">
+            <button class="btn ghost tight" id="secRefresh">Reverifier</button>
+          </div>
+        </div>
+        <div class="audit" id="audit"></div>
+        <p class="disclaimer">
+          Ces controles protegent le telechargement et le lancement. Ils ne remplacent pas
+          un anti-triche : seul un serveur peut valider ce qu'un client envoie.
+        </p>
+      </section>
+
+    </div>
+  </div>
+</div>
+
+<script type="module" src="locker-bridge.js"></script>
+<script src="app.js"></script>
+<!-- Reclamer un code -->
+<div class="modal" id="claimModal" hidden>
+  <div class="modal-card">
+    <h2>&#127873; Reclamer un code</h2>
+    <p class="modal-lead">Colle ton code promotionnel. Chaque code vaut <strong>25 000 Ever Coins</strong> et n'est utilisable qu'une fois par installation.</p>
+    <input type="text" id="claimInput" class="claim-input" placeholder="Colle le code ici" spellcheck="false" autocomplete="off">
+    <div class="claim-state" id="claimState"></div>
+    <div class="claim-count" id="claimCount"></div>
+    <div class="modal-actions">
+      <button class="btn ghost tight" id="claimCancel">Fermer</button>
+      <button class="btn tight" id="claimGo">Reclamer</button>
+    </div>
+  </div>
+</div>
+
+<!-- Notifications -->
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+</body>
+</html>

@@ -1,0 +1,36 @@
+package fr.evergreen.mods.mods;
+
+import fr.evergreen.mods.CapeTexture;
+import fr.evergreen.mods.CosmeticState;
+import fr.evergreen.mods.HudMod;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.render.RenderTickCounter;
+
+/**
+ * Cape EverGreen.
+ *
+ * Le mod lui-meme n'affiche rien : la texture est preparee par CapeTexture
+ * et appliquee au joueur par PlayerCapeMixin. Sa raison d'etre ici est de
+ * rendre la fonction activable depuis le launcher, et de charger la texture
+ * au demarrage plutot qu'a la premiere image de rendu — ou une lecture de
+ * fichier provoquerait un a-coup visible.
+ */
+public class CosmeticCapeMod extends HudMod {
+
+    @Override
+    public void tick() {
+        // Premiere sollicitation : declenche le chargement, puis la valeur
+        // est memorisee. Les appels suivants ne coutent rien.
+        if (CosmeticState.has("cape")) CapeTexture.get();
+    }
+
+    @Override
+    public void render(DrawContext context, RenderTickCounter tickCounter) {
+    }
+
+    @Override
+    public String getModId() {
+        return "cosmeticcape";
+    }
+}

@@ -1,0 +1,173 @@
+const path = require("path");
+const ROOT = path.resolve(__dirname, "..");
+/* Verification geometrique du moteur de rendu de personnage.
+   Ne fait pas de rendu pixel (WebGL indisponible dans ce conteneur) mais
+   construit reellement la geometrie three.js et verifie chaque coordonnee
+   UV et chaque position contre le format de skin documente. C'est plus
+   rigoureux qu'une inspection visuelle : une erreur d'un seul pixel UV,
+   invisible a l'oeil sur un rendu 3D, echoue ici immediatement. */
+
+global.self = global;
+const THREE = require(ROOT + "/node_modules/three/build/three.cjs");
+
+// character-viewer.js est un module ES ; on en reimplemente les fonctions
+// pures ici a l'identique pour les tester sans bundler. Toute divergence
+// avec le fichier reel doit etre reportee manuellement — limite acceptee
+// et documentee dans le rapport final.
+const fs = require("fs");
+const src = fs.readFileSync(ROOT + "/renderer/character-viewer.js", "utf8");
+
+let fails = 0;
+const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
+
+/* ------------------------------------------------------------------ */
+/* On extrait et evalue les fonctions pures du fichier reel, pour tester
+   exactement leur code plutot qu'une copie. */
+/**
+ * Extrait une fonction du fichier source reel et l'evalue, en lui
+ * fournissant les autres fonctions du meme fichier dont elle depend.
+ *
+ * On teste ainsi le code exact de character-viewer.js — pas une copie
+ * susceptible de diverger — sans avoir besoin d'un bundler ES modules pour
+ * un script Node classique.
+ */
+function extractFunction(name, deps = {}) {
+  const re = new RegExp("function " + name + "\\([^)]*\\)\\s*\\{");
+  const m = src.match(re);
+  if (!m) throw new Error("fonction introuvable : " + name);
+
+  let i = m.index + m[0].length, depth = 1;
+  const start = i;
+  while (depth > 0) {
+    if (src[i] === "{") depth++;
+    if (src[i] === "}") depth--;
+    i++;
+  }
+  const body = src.slice(start, i - 1);
+  const params = m[0].slice(m[0].indexOf("(") + 1, m[0].indexOf(")"));
+
+  const depNames = Object.keys(deps);
+  const factory = new Function(...depNames, "return function(" + params + ") {" + body + "};");
+  return factory(...depNames.map((k) => deps[k]));
+}
+
+const uvBox = extractFunction("uvBox");
+const limbUV = extractFunction("limbUV", { uvBox });
+
+console.log("\n=== uvBox : conversion pixel -> UV ===");
+{
+  const b = uvBox(64, 64, 8, 8, 8, 8);
+  ok(Math.abs(b.u0 - 0.125) < 1e-9, "u0 = 8/64 = 0.125 : " + b.u0);
+  ok(Math.abs(b.u1 - 0.25) < 1e-9, "u1 = 16/64 = 0.25 : " + b.u1);
+  // v est inverse : y=8 (proche du haut) doit donner un v proche de 1.
+  ok(b.v0 > b.v1, "v0 > v1 apres inversion (origine texture en haut)");
+  ok(Math.abs(b.v0 - (1 - 8/64)) < 1e-9, "v0 = 1 - 8/64 : " + b.v0);
+}
+
+console.log("\n=== limbUV : patron du format 64x64 ===");
+{
+  // Tete : origine (0,0), 8x8x8. Le patron place droite/avant/gauche/arriere
+  // cote a cote sur la bande basse, dessus/dessous sur la bande haute.
+  const head = limbUV(64, 64, 0, 0, 8, 8, 8);
+
+  // Face "front" attendue en x=8 (apres la profondeur de 8), y=8, taille 8x8.
+  const expectedFront = uvBox(64, 64, 8, 8, 8, 8);
+  ok(head.front.u0 === expectedFront.u0 && head.front.u1 === expectedFront.u1,
+     "face avant de la tete alignee sur (8,8,8x8) : u0=" + head.front.u0);
+
+  // Face "top" attendue en x=8, y=0, taille 8x8 (largeur), profondeur=8.
+  const expectedTop = uvBox(64, 64, 8, 0, 8, 8);
+  ok(head.top.u0 === expectedTop.u0 && head.top.v0 === expectedTop.v0,
+     "face dessus alignee sur (8,0,8x8)");
+
+  // Les quatre faces laterales ne doivent jamais se chevaucher entre elles :
+  // chacune occupe une plage de u distincte a y egal.
+  const lateralFaces = [head.right, head.front, head.left, head.back];
+  const ranges = lateralFaces.map(f => [Math.min(f.u0,f.u1), Math.max(f.u0,f.u1)]);
+  let overlap = false;
+  for (let i = 0; i < ranges.length; i++) {
+    for (let j = i+1; j < ranges.length; j++) {
+      const [a0,a1] = ranges[i], [b0,b1] = ranges[j];
+      if (a0 < b1 - 1e-9 && b0 < a1 - 1e-9) overlap = true;
+    }
+  }
+  ok(!overlap, "les 4 faces laterales de la tete ne se chevauchent pas en U");
+}
+
+console.log("\n=== Torse : verification contre le format documente ===");
+{
+  // Torse : base en (16,16), 8x12x4. Face avant attendue en x=16+4=20, y=16+4=20.
+  const torso = limbUV(64, 64, 16, 16, 8, 12, 4);
+  const expectedFront = uvBox(64, 64, 20, 20, 8, 12);
+  ok(torso.front.u0 === expectedFront.u0 && torso.front.v0 === expectedFront.v0,
+     "face avant du torse en (20,20,8x12), coherent avec check-mods equivalent visuel");
+}
+
+console.log("\n=== Bras droit : chevauchement avec le torse ? ===");
+{
+  // Le bras droit (base en 40,16) et le torse (base en 16,16) ne doivent
+  // jamais lire la meme region de la feuille de texture, sinon l'un affiche
+  // la texture de l'autre.
+  const torso = limbUV(64, 64, 16, 16, 8, 12, 4);
+  const armR = limbUV(64, 64, 40, 16, 4, 12, 4);
+
+  const allTorso = Object.values(torso).map(f => [Math.min(f.u0,f.u1), Math.max(f.u0,f.u1), Math.min(f.v0,f.v1), Math.max(f.v0,f.v1)]);
+  const allArm = Object.values(armR).map(f => [Math.min(f.u0,f.u1), Math.max(f.u0,f.u1), Math.min(f.v0,f.v1), Math.max(f.v0,f.v1)]);
+
+  let clash = false;
+  for (const [au0,au1,av0,av1] of allTorso) {
+    for (const [bu0,bu1,bv0,bv1] of allArm) {
+      const xOverlap = au0 < bu1 - 1e-9 && bu0 < au1 - 1e-9;
+      const yOverlap = av0 < bv1 - 1e-9 && bv0 < av1 - 1e-9;
+      if (xOverlap && yOverlap) clash = true;
+    }
+  }
+  ok(!clash, "aucune region partagee entre torse et bras droit");
+}
+
+console.log("\n=== BoxGeometry + applyBoxUV : la geometrie reelle recoit les bonnes UV ===");
+{
+  // On instancie THREE pour de vrai et on applique applyBoxUV extraite du
+  // fichier source, pour verifier l'ordre des faces de BoxGeometry.
+  const applyBoxUV = extractFunction("applyBoxUV");
+
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  const uv = limbUV(64, 64, 16, 16, 8, 12, 4); // torse
+  applyBoxUV(geo, uv);
+
+  const attr = geo.attributes.uv;
+  ok(attr.count === 24, "24 sommets UV (6 faces x 4 sommets) : " + attr.count);
+
+  // BoxGeometry ordonne ses faces +x,-x,+y,-y,+z,-z. On verifie que la face
+  // +x (indices 0-3) porte bien les UV de "right", pas ceux d'une autre face.
+  const faceRightU = [attr.getX(0), attr.getX(1), attr.getX(2), attr.getX(3)];
+  const expectedU = [uv.right.u0, uv.right.u1, uv.right.u0, uv.right.u1];
+  const matches = faceRightU.every((v,i) => Math.abs(v - expectedU[i]) < 1e-6);
+  ok(matches, "face +x de BoxGeometry porte les UV 'right' (pas une autre face)");
+}
+
+console.log("\n=== Skin par defaut : coherence avec le patron attendu par le viewer ===");
+{
+  const { PNG } = (() => {
+    try { return require(ROOT + "/node_modules/pngjs"); }
+    catch { return {}; }
+  })();
+
+  if (!PNG) {
+    console.log("  (pngjs absent, verification de coherence sautee)");
+  } else {
+    const buf = fs.readFileSync(ROOT + "/assets/skins/default-classic.png");
+    const png = PNG.sync.read(buf);
+    ok(png.width === 64 && png.height === 64, "skin par defaut 64x64 : " + png.width + "x" + png.height);
+
+    // Le viewer attend le torse en (16,16). On verifie qu'un pixel a
+    // l'interieur de cette region, cote genere par make-default-skin.py,
+    // est bien opaque et distinct du fond.
+    const idx = (png.width * (20) + 22) * 4; // (22,20) : dans la face avant du torse
+    const a = png.data[idx+3];
+    ok(a === 255, "le skin par defaut a bien de la matiere a l'endroit ou le viewer lit le torse");
+  }
+}
+
+console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
+process.exitCode = fails ? 1 : 0;

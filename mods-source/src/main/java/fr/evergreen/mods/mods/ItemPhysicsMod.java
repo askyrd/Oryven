@@ -1,0 +1,93 @@
+package fr.evergreen.mods.mods;
+
+import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.compat.DrawContext;
+import fr.evergreen.mods.compat.RenderTickCounter;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.ItemEntity;
+import net.minecraft.item.ItemStack;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Suivi des objets au sol et de leur disparition (voir la note de la
+ * version 1.21 sur le nom herite).
+ *
+ * getEntitiesByClass n'existe qu'en une forme ambigue en 1.8.9 (elle prend
+ * une Entity a exclure, pas un filtre) ; on parcourt donc directement
+ * getLoadedEntities() et on filtre a la main — plus long, mais sans
+ * ambiguite sur ce que fait l'appel.
+ */
+public class ItemPhysicsMod extends HudMod {
+
+    private static final int DESPAWN_TICKS = 6000;
+    private static final double RANGE = 24.0;
+
+    public ItemPhysicsMod() {
+        this.x = 400;
+        this.y = 55;
+        this.color = 0xA8B7B0;
+    }
+
+    @SuppressWarnings("unchecked")
+    @Override
+    public void render(DrawContext context, RenderTickCounter tickCounter) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null || client.world == null) return;
+
+        double px = client.player.x, py = client.player.y, pz = client.player.z;
+
+        Map<String, Integer> counts = new HashMap<String, Integer>();
+        int total = 0;
+        int soonestTicks = Integer.MAX_VALUE;
+
+        List<Entity> loaded = client.world.getLoadedEntities();
+        for (Entity entity : loaded) {
+            if (!(entity instanceof ItemEntity)) continue;
+            ItemEntity e = (ItemEntity) entity;
+
+            double dx = e.x - px, dy = e.y - py, dz = e.z - pz;
+            if (dx * dx + dy * dy + dz * dz > RANGE * RANGE) continue;
+
+            ItemStack stack = e.getItemStack();
+            if (stack == null) continue;
+
+            total += stack.count;
+            // Pas de getName() sur ItemStack en 1.8.9 (pas de nom affichable
+            // direct) : la cle de traduction sert de regroupement, faute de
+            // mieux sans passer par le registre des objets.
+            String name = stack.getTranslationKey();
+            Integer prev = counts.get(name);
+            counts.put(name, (prev == null ? 0 : prev) + stack.count);
+
+            int left = DESPAWN_TICKS - e.getAge();
+            if (left > 0 && left < soonestTicks) soonestTicks = left;
+        }
+
+        if (total == 0) return;
+
+        drawText(context, "Au sol : " + total + " objets ("
+                          + counts.size() + " types)",
+                 this.x, this.y, this.color);
+
+        if (soonestTicks != Integer.MAX_VALUE) {
+            int seconds = soonestTicks / 20;
+            int tint = seconds < 30 ? 0xE27C72 : 0x8FA099;
+            drawText(context, "Disparition dans " + (seconds / 60) + "m "
+                              + (seconds % 60) + "s",
+                     this.x, this.y + 13, tint);
+        }
+    }
+
+    @Override
+    public void tick() {
+    }
+
+    @Override
+    public String getModId() {
+        return "itemphysics";
+    }
+}

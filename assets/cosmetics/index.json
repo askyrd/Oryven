@@ -1,0 +1,100 @@
+{
+  "capes": [
+    {
+      "id": "capes.emerald",
+      "style": "emerald",
+      "name": "Cape Émeraude",
+      "file": "capes/emerald.png"
+    },
+    {
+      "id": "capes.forest",
+      "style": "forest",
+      "name": "Cape Forêt",
+      "file": "capes/forest.png"
+    },
+    {
+      "id": "capes.fire",
+      "style": "fire",
+      "name": "Cape Feu",
+      "file": "capes/fire.png"
+    },
+    {
+      "id": "capes.ice",
+      "style": "ice",
+      "name": "Cape Glace",
+      "file": "capes/ice.png"
+    },
+    {
+      "id": "capes.dragon",
+      "style": "dragon",
+      "name": "Cape Dragon",
+      "file": "capes/dragon.png"
+    },
+    {
+      "id": "capes.galaxy",
+      "style": "galaxy",
+      "name": "Cape Galaxie",
+      "file": "capes/galaxy.png"
+    },
+    {
+      "id": "capes.crystal",
+      "style": "crystal",
+      "name": "Cape Cristal",
+      "file": "capes/crystal.png"
+    },
+    {
+      "id": "capes.shadow",
+      "style": "shadow",
+      "name": "Cape Ombre",
+      "file": "capes/shadow.png"
+    },
+    {
+      "id": "capes.rainbow",
+      "style": "rainbow",
+      "name": "Cape Arc-en-ciel",
+      "file": "capes/rainbow.png"
+    },
+    {
+      "id": "capes.lightning",
+      "style": "lightning",
+      "name": "Cape Foudre",
+      "file": "capes/lightning.png"
+    },
+    {
+      "id": "capes.neon",
+      "style": "neon",
+      "name": "Cape Néon",
+      "file": "capes/neon.png"
+    },
+    {
+      "id": "capes.nature",
+      "style": "nature",
+      "name": "Cape Nature",
+      "file": "capes/nature.png"
+    },
+    {
+      "id": "capes.sakura",
+      "style": "sakura",
+      "name": "Cape Sakura",
+      "file": "capes/sakura.png"
+    },
+    {
+      "id": "capes.mystic",
+      "style": "mystic",
+      "name": "Cape Mystique",
+      "file": "capes/mystic.png"
+    },
+    {
+      "id": "capes.cyber",
+      "style": "cyber",
+      "name": "Cape Cyber",
+      "file": "capes/cyber.png"
+    },
+    {
+      "id": "capes.ocean",
+      "style": "ocean",
+      "name": "Cape Océan",
+      "file": "capes/ocean.png"
+    }
+  ]
+}

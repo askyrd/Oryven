@@ -1,0 +1,19 @@
+# Dependances Node — reinstallables via `npm install`
+node_modules/
+
+# Application empaquetee — reconstruite via `npm run dist`
+dist/
+
+# Builds Gradle des mods (Java/Fabric) — reconstruits via `./gradlew build`
+mods-source/build/
+mods-source/.gradle/
+mods-source-1.21-backup/build/
+mods-source-1.21-backup/.gradle/
+**/*.class
+
+# Divers
+*.log
+npm-debug.log*
+Thumbs.db
+.DS_Store
+desktop.ini

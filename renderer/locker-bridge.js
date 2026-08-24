@@ -1,0 +1,129 @@
+/**
+ * locker-bridge.js — expose le viewer 3D (module ES) a app.js (script classique).
+ *
+ * character-viewer.js utilise import/export parce qu'il depend de three.js,
+ * lui-meme distribue en module ES. Convertir tout app.js en module aurait
+ * force a revoir l'ordre de chargement de fichiers deja en place et testes ;
+ * ce pont isole le seul morceau qui a besoin d'etre un module, et n'expose
+ * qu'une poignee de fonctions simples sur window.
+ */
+import { createViewer, attachFlatCosmetic } from "./character-viewer.js";
+
+let viewerState = null;
+
+/** Charge une image en texture three.js, en attendant son decodage complet. */
+async function loadTexture(THREE, url) {
+  return new Promise((resolve, reject) => {
+    const loader = new THREE.TextureLoader();
+    loader.load(
+      url,
+      (tex) => {
+        tex.magFilter = THREE.NearestFilter;   // pas de flou : c'est du pixel art
+        tex.minFilter = THREE.NearestFilter;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        resolve(tex);
+      },
+      undefined,
+      reject
+    );
+  });
+}
+
+/**
+ * Initialise le viewer sur un canvas, avec le skin par defaut.
+ * A appeler une seule fois, quand l'onglet Boutique s'ouvre pour la
+ * premiere fois — le construire a chaque affichage recreerait un contexte
+ * WebGL a chaque clic, ce que les navigateurs limitent en nombre.
+ */
+window.lockerInit = async function lockerInit(canvasId, skinUrl) {
+  if (viewerState) return; // deja initialise
+
+  const THREE = await import("./vendor/three.module.min.js");
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+
+  const texture = await loadTexture(THREE, skinUrl);
+  const viewer = createViewer(canvas, texture);
+
+  const rect = canvas.getBoundingClientRect();
+  viewer.resize(rect.width || 360, rect.height || 300);
+
+  let raf = null;
+  let t0 = performance.now();
+
+  function frame(now) {
+    const t = (now - t0) / 1000;
+    viewer.character.idle(t);
+    viewer.renderer.render(viewer.scene, viewer.camera);
+    raf = requestAnimationFrame(frame);
+  }
+  raf = requestAnimationFrame(frame);
+
+  /* Rotation a la souris/au doigt : glisser fait pivoter le personnage sur
+     son axe vertical, comme le Locker de reference. */
+  let dragging = false, lastX = 0;
+  const onDown = (x) => { dragging = true; lastX = x; };
+  const onMove = (x) => {
+    if (!dragging) return;
+    const dx = x - lastX;
+    lastX = x;
+    viewer.character.root.rotation.y += dx * 0.012;
+  };
+  const onUp = () => { dragging = false; };
+
+  canvas.addEventListener("pointerdown", (e) => onDown(e.clientX));
+  window.addEventListener("pointermove", (e) => onMove(e.clientX));
+  window.addEventListener("pointerup", onUp);
+
+  const ro = new ResizeObserver(() => {
+    const r = canvas.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) viewer.resize(r.width, r.height);
+  });
+  ro.observe(canvas);
+
+  viewerState = { THREE, viewer, texture, cosmeticMesh: null, raf, ro };
+};
+
+/**
+ * Affiche (ou retire) un cosmetique sur le personnage.
+ *
+ * @param {string|null} iconSvg  markup SVG de l'icone du cosmetique, ou null
+ *                               pour retirer l'accessoire actuellement pose
+ * @param {string} slot          emplacement (cape, hat, ...), decide la
+ *                                position approximative du plan
+ */
+window.lockerShowCosmetic = async function lockerShowCosmetic(iconSvg, slot) {
+  if (!viewerState) return;
+  const { THREE, viewer } = viewerState;
+
+  if (viewerState.cosmeticMesh) {
+    viewer.character.root.remove(viewerState.cosmeticMesh);
+    viewerState.cosmeticMesh.geometry.dispose();
+    viewerState.cosmeticMesh.material.map?.dispose();
+    viewerState.cosmeticMesh.material.dispose();
+    viewerState.cosmeticMesh = null;
+  }
+
+  if (!iconSvg) return;
+
+  // Le SVG genere par CosmeticCatalog.js est transforme en texture via une
+  // image data URI : c'est la facon standard de faire tenir un SVG dans une
+  // texture WebGL, qui n'accepte pas nativement ce format.
+  const blob = new Blob([iconSvg], { type: "image/svg+xml" });
+  const url = URL.createObjectURL(blob);
+
+  try {
+    const tex = await loadTexture(THREE, url);
+    viewerState.cosmeticMesh = attachFlatCosmetic(viewer.character, tex, slot);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+};
+
+window.lockerDispose = function lockerDispose() {
+  if (!viewerState) return;
+  cancelAnimationFrame(viewerState.raf);
+  viewerState.ro.disconnect();
+  viewerState.viewer.dispose();
+  viewerState = null;
+};

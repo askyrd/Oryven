@@ -1,0 +1,8 @@
+Depose ici une image nommee exactement :
+
+    background.jpg
+
+Puis dans le launcher : Options > Fond du launcher > "Image personnalisee".
+
+L'image sera affichee en fond avec un lent effet de zoom/panoramique.
+Formats conseilles : JPG, 1920x1080 ou plus.

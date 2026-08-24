@@ -1,0 +1,26 @@
+{
+  "name": "evergreen-client",
+  "productName": "EverGreen Client",
+  "version": "1.22.0",
+  "description": "Launcher Minecraft custom - EverGreen Client",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node tests/deps-check.js && node tests/core.test.js && node tests/api.test.js && node tests/runtime.test.js && node tests/resolve.test.js && node tests/fabric.test.js && node tests/build-config.test.js && node tests/jvm-args.test.js && node tests/shader.test.js && node tests/viewer-geometry.test.js && node tests/titlescreen.test.js && node tests/claim-resilience.test.js && node tests/cosmetic-ingame.test.js && node tests/local-api.test.js && node tests/offline-pseudo.test.js && node tests/ingame-menu.test.js && node tests/run.js",
+    "api": "node api/server.js",
+    "test:java": "cd mods-source && python3 tools/check-mods.py && cd ../plugin && sh build.sh",
+    "setup": "node setup.js",
+    "dist": "node tools/build-exe.js"
+  },
+  "author": "OscarSonata",
+  "license": "MIT",
+  "devDependencies": {
+    "@electron/packager": "^20.3.0",
+    "electron": "^27.0.0",
+    "jsdom": "^30.0.1",
+    "pngjs": "^7.0.0"
+  },
+  "dependencies": {
+    "three": "^0.185.1"
+  }
+}

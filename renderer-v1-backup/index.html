@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>EverGreen Client</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ============ FOND IMAGE ============ -->
+<div id="bg">
+  <div id="bgPhoto"></div>
+  <div id="bgVeil"></div>
+</div>
+</div>
+
+
+<div id="ov">
+  <div class="mod">
+    <h3 id="mTitle">Connexion Microsoft</h3>
+    <p class="sub" id="mSub">Preparation de la connexion...</p>
+
+    <div id="mBody" style="display:none">
+      <div class="codebox">
+        <span class="cd" id="mCode">------</span>
+        <button class="copy" id="mCopy">Copier</button>
+      </div>
+      <ol class="steps">
+        <li>Ouvre <b id="mUrl">microsoft.com/link</b></li>
+        <li>Saisis le code ci-dessus</li>
+        <li>Connecte-toi avec le compte Microsoft qui possede Minecraft</li>
+      </ol>
+      <div class="modrow">
+        <button class="btn outline" id="mOpen">Ouvrir la page</button>
+        <button class="btn flat" id="mCancel">Annuler</button>
+      </div>
+    </div>
+
+    <div id="mDone" style="display:none">
+      <div class="modrow"><button class="btn outline" id="mClose">Fermer</button></div>
+    </div>
+
+    <div class="status" id="mStatus"></div>
+  </div>
+</div>
+
+<div class="titlebar">
+  <div class="tb-logo">EverGreen<b>.</b></div>
+  <div class="tb-actions">
+    <button class="tb-btn" id="min" title="Reduire">&#8211;</button>
+    <button class="tb-btn" id="max" title="Agrandir / Restaurer"><span id="maxIc">&#9744;</span></button>
+    <button class="tb-btn close" id="cls" title="Fermer">&times;</button>
+  </div>
+</div>
+
+<div class="app">
+
+  <!-- HUB -->
+  <section id="hub" class="view on">
+    <div class="card hub">
+      <div class="hub-head">
+        <h1 class="wordmark">Ever<b>Green</b></h1>
+        <div class="acc">
+          <span class="acc-label">Compte EverGreen</span>
+          <span class="acc-name" id="accName">Non connecte</span>
+          <button class="linkbtn" id="accBtn">Se connecter</button>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn ghost" data-go="play">Solo</button>
+        <button class="btn ghost" data-go="multi">Multijoueur</button>
+      </div>
+      <button class="btn outline wide" data-go="play">Choisir une version et jouer</button>
+      <div class="grid">
+        <button class="tile accent" data-go="play"><span class="ic">&#9881;</span><span class="lb">Client</span></button>
+        <button class="tile" data-go="mods"><span class="ic">&#43;</span><span class="lb">Mods</span></button>
+        <button class="tile" data-go="skins"><span class="ic">&#10022;</span><span class="lb">Skins</span></button>
+        <button class="tile" data-go="shop"><span class="ic">&#128722;</span><span class="lb">Boutique</span></button>
+      </div>
+      <div class="row" style="margin-bottom:0">
+        <button class="btn flat" data-go="settings">Options...</button>
+        <button class="btn flat" data-go="security">Securite</button>
+        <button class="btn flat" id="quit">Quitter</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- JOUER -->
+  <section id="play" class="view">
+    <button class="back" data-go="hub">&larr; Retour</button>
+    <div class="card play">
+      <aside class="rail" id="rail">
+        <div class="rail-h">Versions</div>
+      </aside>
+      <div class="content">
+        <div class="tabs">
+          <button class="tab on" data-tab="news">Actualites</button>
+          <button class="tab" data-tab="log">Changelog</button>
+        </div>
+        <div class="feed" id="feed"></div>
+        <div class="bottom">
+          <div class="who">
+            <div class="av" id="av"></div>
+            <div>
+              <div class="nm" id="whoName">Non connecte</div>
+              <div class="st" id="whoSt">Hors ligne</div>
+            </div>
+          </div>
+          <div class="progline">
+            <div class="bar"><div class="fill" id="fill"></div></div>
+            <span class="plabel" id="plabel">Selectionne une version puis lance la partie.</span>
+          </div>
+          <button class="btn flat small" data-go="console" title="Journal">Journal</button>
+          <div class="selver" id="selver">--</div>
+          <button class="btn playbtn" id="playBtn" disabled>JOUER</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MULTIJOUEUR -->
+  <section id="multi" class="view">
+    <button class="back" data-go="hub">&larr; Retour</button>
+    <div class="card list">
+      <h2 class="vtitle">Serveurs multijoueur</h2>
+      <div class="srv-add">
+        <input type="text" id="srvIn" placeholder="adresse.duserveur.net">
+        <button class="btn outline small" id="srvAdd">Ajouter</button>
+      </div>
+      <div class="srv-list" id="srvList"></div>
+    </div>
+  </section>
+
+  <!-- MODS -->
+  <section id="mods" class="view">
+    <button class="back" data-go="hub">&larr; Retour</button>
+    <div class="card mods">
+      <div class="mods-head">
+        <div>
+          <h2>Mods EverGreen</h2>
+          <div class="sub">Modules de confort et d'affichage. Aucun mod de triche.</div>
+        </div>
+        <div class="modcount" id="modCount">0 actif</div>
+      </div>
+      <div class="mods-body" id="modsBody"></div>
+      <div class="mods-foot">
+        <button class="btn flat small" id="modsAllOff">Tout desactiver</button>
+        <button class="btn flat small" id="modsReset">Reglages recommandes</button>
+        <div class="spacer"></div>
+        <span id="modsScanInfo" class="hint" style="font-size:11px"></span>
+        <button class="btn outline small" id="modsScan">Analyser le dossier mods</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SKINS -->
+  <section id="skins" class="view">
+    <button class="back" data-go="hub">&larr; Retour</button>
+    <div class="card list">
+      <h2 class="vtitle">Skins</h2>
+      <p class="hint">Ton skin est gere depuis ton compte Minecraft officiel.</p>
+      <button class="btn outline" id="openSkins">Ouvrir minecraft.net</button>
+    </div>
+  </section>
+
+  <!-- BOUTIQUE -->
+  <section id="shop" class="view">
+    <button class="back" data-go="hub">&larr; Retour</button>
+    <div class="card list">
+      <h2 class="vtitle">Boutique</h2>
+      <p class="hint">Bientot disponible : capes et themes cosmetiques EverGreen.</p>
+    </div>
+  </section>
+
+  <!-- SECURITE -->
+  <section id="security" class="view">
+    <button class="back" data-go="hub">&larr; Retour</button>
+    <div class="card list">
+      <h2 class="vtitle">Securite du launcher</h2>
+      <div class="audit" id="auditList"></div>
+      <div style="margin-top:16px">
+        <label class="field"><span>Bloquer le lancement si un .jar inconnu est present dans mods/</span>
+          <select id="blockUnknown">
+            <option value="yes">Oui (recommande)</option>
+            <option value="no">Non</option>
+          </select>
+        </label>
+        <label class="field"><span>Arguments JVM supplementaires (les agents Java sont refuses)</span>
+          <input type="text" id="extraJvm" placeholder="-XX:+UseG1GC">
+        </label>
+        <button class="btn outline" id="secSave">Enregistrer</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- CONSOLE -->
+  <section id="console" class="view">
+    <button class="back" data-go="play">&larr; Retour</button>
+    <div class="card list" style="width:min(820px,94vw)">
+      <h2 class="vtitle">Journal de la partie</h2>
+      <div class="logbox" id="logBox"></div>
+      <div style="display:flex;gap:10px;margin-top:14px">
+        <button class="btn flat small" id="logClear">Effacer</button>
+        <button class="btn flat small" id="gameKill">Forcer la fermeture du jeu</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- OPTIONS -->
+  <section id="settings" class="view">
+    <button class="back" data-go="hub">&larr; Retour</button>
+    <div class="card list">
+      <h2 class="vtitle">Options</h2>
+      <label class="field"><span>RAM minimale</span>
+        <select id="ramMin"><option>1G</option><option>2G</option><option>4G</option></select>
+      </label>
+      <label class="field"><span>RAM maximale</span>
+        <select id="ramMax"><option>2G</option><option>4G</option><option>6G</option><option>8G</option></select>
+      </label>
+      <label class="field"><span>Dossier du jeu</span>
+        <input type="text" id="gameDir" readonly>
+      </label>
+      <label class="field"><span>Chemin Java (laisser vide pour detection automatique)</span>
+        <input type="text" id="javaPath" placeholder="C:\\Program Files\\Java\\jdk-21\\bin\\javaw.exe">
+      </label>
+      <label class="field"><span>Client ID Azure (application Entra)</span>
+        <input type="text" id="clientId" placeholder="00000000-0000-0000-0000-000000000000">
+      </label>
+      <label class="field"><span>Mode de connexion</span>
+        <select id="authMode">
+          <option value="offline">Hors-ligne (solo uniquement)</option>
+          <option value="msa">Microsoft (compte premium)</option>
+        </select>
+      </label>
+      <label class="field"><span>Taille de la fenetre</span>
+        <select id="winSize">
+          <option value="small">Compacte  (1000 x 640)</option>
+          <option value="medium">Moyenne  (1240 x 760)</option>
+          <option value="large">Grande  (1500 x 900)</option>
+          <option value="maximized">Maximisee</option>
+          <option value="fullscreen">Plein ecran</option>
+        </select>
+      </label>
+
+      <button class="btn outline" id="saveSet">Enregistrer</button>
+    </div>
+  </section>
+
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

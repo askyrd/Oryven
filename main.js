@@ -1,0 +1,961 @@
+const { app, BrowserWindow, ipcMain, screen, shell, safeStorage, session } = require("electron");
+const path = require("path");
+const fs = require("fs");
+const net = require("net");
+const https = require("https");
+const crypto = require("crypto");
+
+const auth = require("./auth.js");
+const gameLauncher = require("./launcher.js");
+
+let win;
+let child = null;
+let cancelAuth = false;
+
+/* ================================================================== */
+/* Configuration                                                       */
+/* ================================================================== */
+
+const DATA_DIR = path.join(app.getPath("appData"), "EverGreenClient");
+const CFG_FILE = path.join(DATA_DIR, "config.json");
+const SECRET_FILE = path.join(DATA_DIR, "session.bin");
+const STATE_FILE = path.join(DATA_DIR, "window.json");
+const DEFAULT_GAME_DIR = path.join(DATA_DIR, "minecraft");
+
+/**
+ * Lit la configuration.
+ *
+ * Un fichier illisible n'est pas efface en silence : il est mis de cote sous
+ * un nom horodate. Sans cela, une coupure de courant pendant une ecriture
+ * faisait repartir l'utilisateur de zero — comptes, serveurs et reglages
+ * perdus sans le moindre message, et sans aucun moyen de recuperer.
+ */
+function readCfg() {
+  if (!fs.existsSync(CFG_FILE)) return {};
+
+  try {
+    const parsed = JSON.parse(fs.readFileSync(CFG_FILE, "utf8"));
+    // Un JSON valide mais qui n'est pas un objet (un tableau, un nombre)
+    // ferait echouer tous les acces plus loin, de facon obscure.
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("la configuration n'est pas un objet");
+    }
+    return parsed;
+  } catch (e) {
+    console.error("Configuration illisible — mise de cote.", e.message);
+    try {
+      const quarantine = CFG_FILE + "." + Date.now() + ".rejete";
+      fs.renameSync(CFG_FILE, quarantine);
+      console.warn("Ancienne configuration conservee sous " + path.basename(quarantine));
+    } catch { /* la mise de cote est un plus, pas une obligation */ }
+    return {};
+  }
+}
+
+/**
+ * Ecrit la configuration de facon atomique.
+ *
+ * On ecrit a cote puis on renomme : un writeFileSync direct interrompu
+ * laisse un fichier tronque, donc une configuration perdue au prochain
+ * demarrage. Le renommage, lui, est atomique sur tous les systemes vises.
+ */
+function writeCfg(cfg) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const tmp = CFG_FILE + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(cfg, null, 2), { mode: 0o600 });
+  fs.renameSync(tmp, CFG_FILE);
+}
+let cfg = readCfg();
+
+/* ------------------------------------------------------------------ */
+/* Socle metier : monnaie, temps de jeu, boutique, codes               */
+/* ------------------------------------------------------------------ */
+
+const { SaveManager } = require("./core/SaveManager");
+const { CurrencyManager, PlaytimeManager } = require("./core/CurrencyManager");
+const { PromoCodeManager, LocalCodeSource } = require("./core/PromoCodeManager");
+const { CosmeticManager, ShopManager } = require("./core/ShopManager");
+const { ApiManager } = require("./core/ApiManager");
+const { ShaderManager } = require("./core/ShaderManager");
+const { FabricInstaller } = require("./core/FabricInstaller");
+const { CosmeticInstaller } = require("./core/CosmeticInstaller");
+const { LocalApi } = require("./core/LocalApi");
+const promoHashes = require("./core/promo-hashes.json");
+
+const saveMgr = new SaveManager(DATA_DIR, console);
+saveMgr.load();
+
+const currency = new CurrencyManager(saveMgr, console);
+const playtime = new PlaytimeManager(saveMgr, currency, console);
+const cosmetics = new CosmeticManager(saveMgr, console);
+const shop = new ShopManager(cosmetics, currency, saveMgr, console);
+const promo = new PromoCodeManager(
+  new LocalCodeSource(promoHashes.entries), saveMgr, currency, console);
+
+/* L'adresse est relue a chaque appel : un changement dans les options prend
+   effet sans redemarrer le launcher. */
+/* API de presence locale, demarree avec le launcher.
+   
+   Elle etait auparavant a lancer a la main, et l'adresse a renseigner dans
+   les options : personne ne le faisait, donc le badge ne s'affichait jamais.
+   
+   Une adresse renseignee dans les options a la priorite : c'est ainsi qu'on
+   pointe vers une API partagee, seule facon de voir le badge des autres
+   joueurs. */
+const localApi = new LocalApi(console);
+
+const api = new ApiManager(
+  () => cfg.apiEndpoint || localApi.endpoint || "", console);
+
+/* Construit a la demande : le dossier de jeu est modifiable dans les
+   options, et un gestionnaire garde en cache un chemin qui pourrait ne plus
+   etre le bon. */
+function cosmeticInst() {
+  const gameDir = cfg.gameDir || path.join(DATA_DIR, "minecraft");
+  return new CosmeticInstaller(
+    gameDir, path.join(__dirname, "assets", "cosmetics"), cosmetics, console, currency);
+}
+
+/* Le solde change aussi tout seul, au fil du temps de jeu. L'interface doit
+   l'apprendre sans avoir a interroger en boucle. */
+currency.onChange((balance, delta, reason) => {
+  for (const w of BrowserWindow.getAllWindows()) {
+    if (!w.isDestroyed()) w.webContents.send("coins-changed", { balance, delta, reason });
+  }
+});
+
+/* --- Jeton de rafraichissement chiffre par l'OS (DPAPI / Keychain) --- */
+function saveSecret(refreshToken) {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (safeStorage.isEncryptionAvailable()) {
+      fs.writeFileSync(SECRET_FILE, safeStorage.encryptString(refreshToken), { mode: 0o600 });
+      cfg.secretEncrypted = true;
+    } else {
+      // Pas de chiffrement OS disponible : on refuse d'ecrire en clair.
+      cfg.secretEncrypted = false;
+      if (fs.existsSync(SECRET_FILE)) fs.unlinkSync(SECRET_FILE);
+    }
+    writeCfg(cfg);
+  } catch (e) { console.error("Sauvegarde du jeton impossible :", e.message); }
+}
+function loadSecret() {
+  try {
+    if (!fs.existsSync(SECRET_FILE)) return null;
+    if (!safeStorage.isEncryptionAvailable()) return null;
+    return safeStorage.decryptString(fs.readFileSync(SECRET_FILE));
+  } catch { return null; }
+}
+function clearSecret() {
+  try { if (fs.existsSync(SECRET_FILE)) fs.unlinkSync(SECRET_FILE); } catch {}
+}
+
+/* ================================================================== */
+/* Fenetre                                                             */
+/* ================================================================== */
+
+function loadState() { try { return JSON.parse(fs.readFileSync(STATE_FILE, "utf8")); } catch { return null; } }
+function saveState() {
+  if (!win || win.isDestroyed()) return;
+  try {
+    const full = win.isFullScreen(), max = win.isMaximized();
+    const b = (full || max) ? win.getNormalBounds() : win.getBounds();
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(STATE_FILE, JSON.stringify({ x: b.x, y: b.y, width: b.width, height: b.height, maximized: max, fullscreen: full }));
+  } catch {}
+}
+function isOnScreen(st) {
+  if (!st || st.x === undefined) return false;
+  return screen.getAllDisplays().some((d) => {
+    const w = d.workArea;
+    return st.x < w.x + w.width && st.x + st.width > w.x && st.y < w.y + w.height && st.y + st.height > w.y;
+  });
+}
+
+function createWindow() {
+  const st = loadState();
+  const work = screen.getPrimaryDisplay().workAreaSize;
+
+  const opts = {
+    width: st ? st.width : Math.min(1240, work.width - 120),
+    height: st ? st.height : Math.min(760, work.height - 120),
+    minWidth: 900, minHeight: 560,
+    resizable: true, maximizable: true, fullscreenable: true,
+    frame: false, backgroundColor: "#050806", show: false,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,      // interface isolee du contexte Node
+      nodeIntegration: false,      // aucun require() cote interface
+      sandbox: false,              // requis pour le preload avec require
+      webviewTag: false,
+      enableBlinkFeatures: "",
+      spellcheck: false,
+    },
+  };
+  if (isOnScreen(st)) { opts.x = st.x; opts.y = st.y; }
+
+  win = new BrowserWindow(opts);
+  win.loadFile(path.join(__dirname, "renderer", "index.html"));
+
+  win.once("ready-to-show", () => {
+    if (st && st.fullscreen) win.setFullScreen(true);
+    else if (st && st.maximized) win.maximize();
+    win.show();
+  });
+
+  const notify = () => win && !win.isDestroyed() &&
+    win.webContents.send("win-state", { maximized: win.isMaximized(), fullscreen: win.isFullScreen() });
+  ["maximize", "unmaximize", "enter-full-screen", "leave-full-screen"].forEach((e) => win.on(e, notify));
+
+  let t = null;
+  const deb = () => { clearTimeout(t); t = setTimeout(saveState, 400); };
+  win.on("resize", deb); win.on("move", deb); win.on("close", saveState);
+
+  win.webContents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown") return;
+    if (input.key === "F11") { win.setFullScreen(!win.isFullScreen()); event.preventDefault(); }
+    if (input.key === "Escape" && win.isFullScreen()) { win.setFullScreen(false); event.preventDefault(); }
+  });
+
+  /* --- Verrous de navigation : l'interface ne peut pas partir ailleurs --- */
+  win.webContents.on("will-navigate", (e) => e.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.on("will-attach-webview", (e) => e.preventDefault());
+}
+
+/* ================================================================== */
+/* Durcissement global                                                 */
+/* ================================================================== */
+
+app.whenReady().then(async () => {
+  /* Sans attendre : si l'API tarde ou echoue, le launcher s'ouvre quand
+     meme. Le badge est une decoration, il ne conditionne rien.
+
+     Le `await` qui se trouvait ici disait le contraire de ce commentaire :
+     tant que l'API n'avait pas repondu, createWindow() n'etait jamais
+     atteint. Une API qui ne rend jamais la main donnait donc un launcher
+     sans la moindre fenetre, ni le moindre message — le processus tournait,
+     l'utilisateur ne voyait rien. L'adresse est relue a chaque appel, un
+     demarrage plus tardif est donc sans consequence. */
+  Promise.resolve()
+    .then(() => localApi.start())
+    .catch(() => { /* signale par LocalApi */ });
+
+  /* Politique de securite du contenu : aucun script distant, aucune eval */
+  session.defaultSession.webRequest.onHeadersReceived((details, cb) => {
+    cb({
+      responseHeaders: Object.assign({}, details.responseHeaders, {
+        "Content-Security-Policy": [
+          "default-src 'none';",
+          "script-src 'self';",
+          "style-src 'self';",
+          "font-src 'self';",
+          "img-src 'self' data: https://crafatar.com https://textures.minecraft.net;",
+          "connect-src 'none';",
+          "form-action 'none';",
+          "frame-ancestors 'none';",
+          "base-uri 'none';",
+        ].join(" "),
+      }),
+    });
+  });
+
+  /* Aucune permission navigateur accordee (camera, micro, geoloc, notifications...) */
+  session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
+
+  createWindow();
+});
+
+app.on("web-contents-created", (_e, contents) => {
+  contents.on("will-navigate", (e) => e.preventDefault());
+  contents.setWindowOpenHandler(() => ({ action: "deny" }));
+});
+
+app.on("window-all-closed", () => {
+  /* Sur macOS, fermer la fenetre ne quitte pas l'application : before-quit
+     ne se declenche donc pas, et la progression de la session en cours
+     serait perdue si l'utilisateur ne quitte jamais explicitement.
+     On enregistre ici aussi — flush() ne fait rien s'il n'y a rien a ecrire. */
+  playtime.stop();
+  api.stop();
+  saveMgr.flush();
+
+  if (process.platform !== "darwin") app.quit();
+});
+app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+app.on("before-quit", () => {
+  if (child) { try { process.kill(child.pid); } catch {} }
+  // Le temps de jeu est enregistre par lots pour epargner le disque ; sans
+  // cette ecriture finale, la derniere poignee de minutes serait perdue.
+  playtime.stop();
+  api.stop();
+  localApi.stop();
+  saveMgr.flush();
+});
+
+/* Une seule instance */
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on("second-instance", () => { if (win) { win.restore(); win.focus(); } });
+
+/* ================================================================== */
+/* IPC : fenetre                                                       */
+/* ================================================================== */
+
+ipcMain.on("win-min", () => win && win.minimize());
+ipcMain.on("win-close", () => win && win.close());
+ipcMain.on("win-max", () => {
+  if (!win) return;
+  if (win.isFullScreen()) return win.setFullScreen(false);
+  win.isMaximized() ? win.unmaximize() : win.maximize();
+});
+ipcMain.on("win-size", (_e, preset) => {
+  if (!win) return;
+  if (typeof preset !== "string") return;
+  if (win.isFullScreen()) win.setFullScreen(false);
+  if (win.isMaximized()) win.unmaximize();
+  if (preset === "maximized") return win.maximize();
+  if (preset === "fullscreen") return win.setFullScreen(true);
+  const work = screen.getPrimaryDisplay().workAreaSize;
+  const sizes = { small: [1000, 640], medium: [1240, 760], large: [1500, 900] };
+  const s = sizes[preset] || sizes.medium;
+  win.setSize(Math.min(s[0], work.width - 40), Math.min(s[1], work.height - 40));
+  win.center();
+});
+
+/* ================================================================== */
+/* IPC : configuration (liste blanche de cles)                          */
+/* ================================================================== */
+
+const ALLOWED_KEYS = new Set([
+  "clientId", "authMode", "ramMin", "ramMax", "gameDir", "bgMode",
+  "winSize", "lastVersion", "servers", "mods", "extraJvm", "javaPath",
+  "blockUnknownMods", "autoJava", "apiEndpoint",
+]);
+
+function publicCfg() {
+  return {
+    clientId: cfg.clientId || "",
+    authMode: cfg.authMode || "offline",
+    ramMin: cfg.ramMin || "2G",
+    ramMax: cfg.ramMax || "4G",
+    gameDir: cfg.gameDir || DEFAULT_GAME_DIR,
+    bgMode: cfg.bgMode || "photo",
+    winSize: cfg.winSize || "medium",
+    lastVersion: cfg.lastVersion || null,
+    servers: Array.isArray(cfg.servers) ? cfg.servers : [],
+    mods: cfg.mods || {},
+    extraJvm: cfg.extraJvm || "",
+    javaPath: cfg.javaPath || "",
+    blockUnknownMods: cfg.blockUnknownMods !== false,
+    autoJava: cfg.autoJava !== false,
+    account: cfg.account || null,
+    hasSecret: fs.existsSync(SECRET_FILE),
+    encryptionAvailable: safeStorage.isEncryptionAvailable(),
+  };
+}
+
+ipcMain.handle("cfg-get", () => publicCfg());
+
+ipcMain.handle("cfg-set", (_e, patch) => {
+  if (!patch || typeof patch !== "object") return publicCfg();
+  for (const [k, v] of Object.entries(patch)) {
+    if (!ALLOWED_KEYS.has(k)) continue;
+    if (k === "servers") {
+      if (!Array.isArray(v)) continue;
+      cfg.servers = v.filter((x) => typeof x === "string" && x.length < 260).slice(0, 100);
+      continue;
+    }
+    if (k === "mods") { if (v && typeof v === "object") cfg.mods = v; continue; }
+    if (typeof v === "string" && v.length > 2000) continue;
+    cfg[k] = v;
+  }
+  writeCfg(cfg);
+  return publicCfg();
+});
+
+/* Etat des runtimes Java installes par le launcher. */
+ipcMain.handle("java-status", async () => {
+  const rt = gameLauncher.runtime;
+  let system = [];
+  try {
+    const found = await gameLauncher.findJava(null);
+    system = (found || []).map((j) => ({ major: j.major, bin: j.bin }));
+  } catch { system = []; }
+
+  return {
+    autoJava: cfg.autoJava !== false,
+    manualPath: cfg.javaPath || "",
+    managed: rt.listInstalled(DATA_DIR),
+    bytes: rt.diskUsage(DATA_DIR),
+    system,
+  };
+});
+
+/* ------------------------------------------------------------------ */
+/* Boutique, monnaie, codes                                            */
+/* ------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------ */
+/* Shaders                                                             */
+/* ------------------------------------------------------------------ */
+
+/* Construit a la demande plutot qu'une fois pour toutes : le dossier de jeu
+   est modifiable dans les options, et un gestionnaire garde en cache un
+   chemin qui pourrait ne plus etre le bon. */
+function shaderMgr() {
+  const gameDir = cfg.gameDir || path.join(DATA_DIR, "minecraft");
+  return new ShaderManager(gameDir, console);
+}
+
+/* ------------------------------------------------------------------ */
+/* Fabric et mods                                                      */
+/* ------------------------------------------------------------------ */
+
+function fabricInst() {
+  const gameDir = cfg.gameDir || path.join(DATA_DIR, "minecraft");
+  return new FabricInstaller(gameDir, console);
+}
+
+ipcMain.handle("cosmetic-status", () => {
+  try { return cosmeticInst().status(); }
+  catch (e) { return { error: String(e && e.message || e), rendered: [], notRendered: [] }; }
+});
+
+ipcMain.handle("fabric-status", (_e, mcVersion) => {
+  if (typeof mcVersion !== "string" || mcVersion.length > 40) {
+    return { error: "version invalide" };
+  }
+  try { return fabricInst().status(mcVersion); }
+  catch (e) { return { error: String(e && e.message || e) }; }
+});
+
+ipcMain.handle("fabric-install", async (_e, mcVersion) => {
+  if (typeof mcVersion !== "string" || mcVersion.length > 40) {
+    return { ok: false, error: "version invalide" };
+  }
+  const inst = fabricInst();
+  try {
+    const r = await inst.install(mcVersion,
+      (p) => win && win.webContents.send("fabric-progress", p));
+
+    /* Le jar des mods est copie dans la foulee, mais seulement s'il existe
+       et si la version peut le faire tourner. Copier un jar cible 1.21 dans
+       une installation 1.9 empecherait Fabric de demarrer. */
+    if (FabricInstaller.modsWorkOn(mcVersion)) {
+      /* Le nom du jar porte la version du mod (evergreen-mods-1.0.0.jar) et
+         changera a chaque publication. On cherche donc par motif : figer un
+         nom exact obligerait a modifier ce fichier a chaque build, et
+         l'oubli se traduirait par un « jar non fourni » trompeur alors que
+         le jar est bien la. */
+      const modsAssetDir = path.join(__dirname, "assets", "mods");
+      let jar = null;
+      try {
+        const found = fs.readdirSync(modsAssetDir)
+          .filter((f) => /^evergreen-mods.*\.jar$/i.test(f))
+          // Les jars « -sources » et « -dev » produits par Loom a cote du
+          // jar final ne doivent jamais etre installes : ils ne sont pas
+          // remappes et Fabric les refuserait.
+          .filter((f) => !/-(sources|dev|shadow)\.jar$/i.test(f))
+          .sort();
+        if (found.length) jar = path.join(modsAssetDir, found[found.length - 1]);
+      } catch { /* dossier absent */ }
+
+      if (jar) {
+        const m = inst.installMods(jar);
+        r.modsInstalled = m.ok;
+        r.modsJar = path.basename(jar);
+      } else {
+        r.modsInstalled = false;
+        r.modsReason = "aucun jar dans assets/mods — construis-le avec "
+                     + "./gradlew build dans mods-source, puis copie "
+                     + "build/libs/evergreen-mods-*.jar ici";
+      }
+    } else {
+      r.modsInstalled = false;
+      r.modsReason = "les mods EverGreen demandent Minecraft 1.20 ou plus recent";
+    }
+    return r;
+  } catch (e) {
+    return { ok: false, error: String(e && e.message || e) };
+  }
+});
+
+ipcMain.handle("shader-status", () => {
+  try { return shaderMgr().status(); }
+  catch (e) { return { error: String(e && e.message || e), packs: [], missing: [] }; }
+});
+
+ipcMain.handle("shader-select", (_e, name) => {
+  if (name !== null && (typeof name !== "string" || name.length > 260)) {
+    return { ok: false, error: "requete invalide" };
+  }
+  return shaderMgr().select(name);
+});
+
+ipcMain.handle("shader-remove", (_e, name) => {
+  if (typeof name !== "string" || name.length > 260) {
+    return { ok: false, error: "requete invalide" };
+  }
+  return shaderMgr().remove(name);
+});
+
+ipcMain.handle("shader-open-folder", async () => {
+  const mgr = shaderMgr();
+  mgr.ensurePacksDir();
+  try {
+    await shell.openPath(mgr.packsDir);
+    return { ok: true, path: mgr.packsDir };
+  } catch (e) {
+    return { ok: false, error: String(e && e.message || e) };
+  }
+});
+
+ipcMain.handle("api-status", () => ({
+  ...api.summary(),
+  local: localApi.status(),
+}));
+
+ipcMain.handle("wallet-get", () => ({
+  balance: currency.balance,
+  playtime: playtime.summary(),
+  collection: cosmetics.stats(),
+  redeemedCodes: promo.redeemedCount(),
+  totalCodes: promoHashes.entries.length,
+}));
+
+ipcMain.handle("shop-meta", () => shop.meta());
+
+ipcMain.handle("shop-list", (_e, query) => {
+  const q = (query && typeof query === "object") ? query : {};
+  /* Les entrees viennent du renderer : on ne recopie que les champs connus,
+     pour qu'un objet inattendu ne se propage pas dans la couche metier. */
+  return shop.list({
+    search:   typeof q.search === "string" ? q.search.slice(0, 80) : undefined,
+    category: typeof q.category === "string" ? q.category : undefined,
+    style:    typeof q.style === "string" ? q.style : undefined,
+    rarity:   typeof q.rarity === "string" ? q.rarity : undefined,
+    owned:    q.owned === true ? true : q.owned === false ? false : undefined,
+    sort:     typeof q.sort === "string" ? q.sort : undefined,
+  });
+});
+
+ipcMain.handle("shop-buy", (_e, id) => {
+  if (typeof id !== "string" || id.length > 80) return { ok: false, message: "Requete invalide." };
+  return shop.buy(id);
+});
+
+ipcMain.handle("cosmetic-equip", (_e, id) => {
+  if (typeof id !== "string" || id.length > 80) return { ok: false, error: "requete invalide" };
+  return cosmetics.equip(id);
+});
+
+ipcMain.handle("cosmetic-unequip", (_e, key) => {
+  if (typeof key !== "string" || key.length > 80) return { ok: false, error: "requete invalide" };
+  return cosmetics.unequip(key);
+});
+
+ipcMain.handle("cosmetic-equipped", () => cosmetics.equippedAll());
+
+ipcMain.handle("promo-redeem", async (_e, code) => {
+  if (typeof code !== "string" || code.length > 4000) {
+    return { ok: false, code: "format", message: "Code invalide." };
+  }
+  return promo.redeem(code);
+});
+
+ipcMain.handle("app-info", () => ({
+  version: app.getVersion(),
+  electron: process.versions.electron,
+  node: process.versions.node,
+  chrome: process.versions.chrome,
+  platform: process.platform,
+  dataDir: DATA_DIR,
+}));
+
+/* ================================================================== */
+/* IPC : authentification                                              */
+/* ================================================================== */
+
+ipcMain.on("auth-cancel", () => { cancelAuth = true; });
+
+/**
+ * Regles de pseudo appliquees par Minecraft en mode hors-ligne :
+ * 3 a 16 caracteres, lettres/chiffres/underscore uniquement.
+ *
+ * On les applique ici plutot que de laisser passer : un pseudo invalide
+ * n'est pas refuse par le launcher mais par le serveur, au moment de la
+ * connexion, avec un message obscur. Autant le dire tout de suite.
+ */
+const PSEUDO_RE = /^[A-Za-z0-9_]{3,16}$/;
+
+function pseudoInvalide(nom) {
+  if (typeof nom !== "string") return "Pseudo manquant.";
+  const n = nom.trim();
+  if (n.length === 0) return "Choisis un pseudo.";
+  if (n.length < 3) return "Trop court : 3 caracteres minimum.";
+  if (n.length > 16) return "Trop long : 16 caracteres maximum.";
+  if (!PSEUDO_RE.test(n)) return "Lettres, chiffres et _ uniquement.";
+  return null;
+}
+
+/** UUID hors-ligne deterministe, calcule comme le fait un serveur offline. */
+function uuidHorsLigne(nom) {
+  const h = crypto.createHash("md5").update("OfflinePlayer:" + nom).digest();
+  h[6] = (h[6] & 0x0f) | 0x30;
+  h[8] = (h[8] & 0x3f) | 0x80;
+  const hex = h.toString("hex");
+  return hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20);
+}
+
+ipcMain.handle("auth-login", async (_e, opts) => {
+  const mode = cfg.authMode || "offline";
+
+  if (mode === "offline") {
+    // Pseudo fourni par l'interface, sinon celui deja enregistre.
+    // Plus de repli silencieux sur « Joueur » : sans pseudo on le demande.
+    const brut = (opts && typeof opts.name === "string" && opts.name.trim())
+      || (cfg.account && cfg.account.name)
+      || "";
+
+    const probleme = pseudoInvalide(brut);
+    if (probleme) return { ok: false, needName: true, error: probleme };
+
+    const name = brut.trim();
+    cfg.account = { name, uuid: uuidHorsLigne(name), mode: "offline" };
+    writeCfg(cfg);
+    return { ok: true, account: cfg.account };
+  }
+
+  cancelAuth = false;
+  try {
+    const r = await auth.login(cfg.clientId, {
+      onCode: (dc) => win && win.webContents.send("auth-code", {
+        userCode: dc.userCode, verificationUri: dc.verificationUri, expiresIn: dc.expiresIn,
+      }),
+      onTick: (left) => win && win.webContents.send("auth-tick", { left }),
+      shouldCancel: () => cancelAuth,
+    });
+
+    cfg.account = {
+      name: r.profile.name,
+      uuid: r.profile.uuid,
+      avatarUrl: r.profile.avatarUrl,
+      skinUrl: r.profile.skinUrl,
+      mode: "msa",
+    };
+    writeCfg(cfg);
+    if (r.refreshToken) saveSecret(r.refreshToken);
+    liveSession = { name: r.profile.name, uuid: r.profile.uuid, accessToken: r.mcToken, type: "msa" };
+    return { ok: true, account: cfg.account, encrypted: !!cfg.secretEncrypted };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+let liveSession = null;
+
+ipcMain.handle("auth-restore", async () => {
+  if (cfg.account && cfg.account.mode === "offline") return { ok: true, account: cfg.account };
+  const rt = loadSecret();
+  if (!rt || !cfg.clientId) return { ok: false };
+  try {
+    const r = await auth.refresh(cfg.clientId, rt);
+    cfg.account = {
+      name: r.profile.name, uuid: r.profile.uuid,
+      avatarUrl: r.profile.avatarUrl, skinUrl: r.profile.skinUrl, mode: "msa",
+    };
+    writeCfg(cfg);
+    if (r.refreshToken) saveSecret(r.refreshToken);
+    liveSession = { name: r.profile.name, uuid: r.profile.uuid, accessToken: r.mcToken, type: "msa" };
+    return { ok: true, account: cfg.account };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+ipcMain.handle("auth-logout", () => {
+  delete cfg.account;
+  cfg.secretEncrypted = false;
+  writeCfg(cfg);
+  clearSecret();
+  liveSession = null;
+
+  /* L'annonce de presence porte l'UUID et le pseudo du compte. Se
+     deconnecter sans l'arreter laissait ces informations publiees a l'API
+     jusqu'a expiration — et renouvelees toutes les quarante-cinq secondes
+     tant que le launcher restait ouvert. Se deconnecter doit cesser de
+     publier, immediatement. */
+  api.stop();
+
+  return { ok: true };
+});
+
+/* ================================================================== */
+/* IPC : versions                                                      */
+/* ================================================================== */
+
+ipcMain.handle("versions-list", async () => {
+  return new Promise((resolve) => {
+    https.get("https://launchermeta.mojang.com/mc/game/version_manifest.json", (res) => {
+      let d = "";
+      res.setEncoding("utf8");
+      res.on("data", (c) => (d += c));
+      res.on("end", () => {
+        try {
+          const j = JSON.parse(d);
+          resolve({ ok: true, versions: j.versions.filter((v) => v.type === "release").map((v) => v.id) });
+        } catch { resolve({ ok: false, versions: [] }); }
+      });
+    }).on("error", () => resolve({ ok: false, versions: [] }));
+  });
+});
+
+/* ================================================================== */
+/* IPC : lancement du jeu                                              */
+/* ================================================================== */
+
+ipcMain.handle("game-launch", async (_e, versionId) => {
+  if (typeof versionId !== "string" || !/^[\w.\-+]{1,64}$/.test(versionId)) {
+    return { ok: false, error: "Identifiant de version invalide." };
+  }
+  if (child) return { ok: false, error: "Une partie est deja en cours." };
+  if (!cfg.account) return { ok: false, error: "Aucun compte connecte." };
+
+  const gameDir = cfg.gameDir || DEFAULT_GAME_DIR;
+
+  let sess;
+  if (cfg.account.mode === "msa") {
+    if (!liveSession) {
+      const rt = loadSecret();
+      if (!rt || !cfg.clientId) return { ok: false, error: "Session expiree, reconnecte-toi." };
+      try {
+        const r = await auth.refresh(cfg.clientId, rt);
+        if (r.refreshToken) saveSecret(r.refreshToken);
+        liveSession = { name: r.profile.name, uuid: r.profile.uuid, accessToken: r.mcToken, type: "msa" };
+      } catch (err) { return { ok: false, error: "Session expiree : " + err.message }; }
+    }
+    sess = liveSession;
+  } else {
+    sess = { name: cfg.account.name, uuid: cfg.account.uuid, accessToken: "0", type: "legacy" };
+  }
+
+  /* --- Controle des mods avant lancement --- */
+  const allow = Object.keys(cfg.modsAllowlist || {});
+  const scan = gameLauncher.scanModsFolder(gameDir, allow);
+  if (cfg.blockUnknownMods !== false && scan.unknown.length) {
+    return {
+      ok: false,
+      blocked: true,
+      unknown: scan.unknown,
+      error: "Lancement bloque : " + scan.unknown.length +
+             " fichier(s) .jar non reconnu(s) dans le dossier mods. " +
+             "Verifie-les dans l'onglet Mods, ou desactive le blocage dans les Options.",
+    };
+  }
+
+  const extraJvm = String(cfg.extraJvm || "").split(/\s+/).filter(Boolean);
+
+  /* Le mod lit `apiEndpoint` dans config.json pour joindre l'API de
+     presence. Ce champ n'est renseigne que si l'utilisateur a saisi une
+     adresse dans les options — sinon il est vide, et le badge ne pouvait
+     jamais s'afficher.
+     
+     On y ecrit donc l'adresse effectivement utilisee : celle des options si
+     elle existe, sinon celle de l'API locale du launcher. La preference de
+     l'utilisateur n'est pas ecrasee, elle est seulement completee quand
+     elle est absente. */
+  const effectiveApi = cfg.apiEndpoint || localApi.endpoint || "";
+  if (effectiveApi && cfg.apiEndpoint !== effectiveApi) {
+    cfg.apiEndpoint = effectiveApi;
+    writeCfg(cfg);
+  }
+
+  /* Les cosmetiques equipes sont ecrits juste avant le lancement, et non a
+     l'achat : le joueur peut avoir change d'equipement depuis la derniere
+     partie, et un fichier perime afficherait l'ancienne cape.
+     
+     Un echec ici n'empeche pas de jouer — on perd les cosmetiques, pas la
+     partie. */
+  let cosmeticResult = null;
+  try {
+    cosmeticResult = cosmeticInst().write();
+  } catch (e) {
+    console.error("Cosmetiques non transmis au jeu.", e);
+  }
+
+  try {
+    const r = await gameLauncher.launch({
+      gameDir, versionId, session: sess,
+      ramMin: cfg.ramMin || "2G", ramMax: cfg.ramMax || "4G",
+      javaPath: cfg.javaPath || null,
+      extraJvm,
+      modsAllowlist: allow,
+      dataDir: DATA_DIR,
+      autoJava: cfg.autoJava !== false,
+    },
+    (p) => win && win.webContents.send("game-progress", p),
+    (l) => win && win.webContents.send("game-log", String(l).slice(0, 4000)),
+    (code) => {
+      child = null;
+      // Le temps de jeu ne se compte que pendant que Minecraft tourne :
+      // laisser le launcher ouvert la nuit ne doit rien rapporter.
+      playtime.stop();
+      api.stop();
+      win && win.webContents.send("game-exit", { code });
+    });
+
+    child = { pid: r.pid };
+    playtime.start();
+
+    if (cfg.account && cfg.account.uuid) {
+      api.start({
+        uuid: cfg.account.uuid,
+        name: cfg.account.name,
+        version: versionId,
+        server: "",   // le mod en jeu precisera le serveur rejoint
+      });
+    }
+    cfg.lastVersion = versionId;
+    writeCfg(cfg);
+    return { ok: true, pid: r.pid, java: r.java.major, rejectedJvm: r.rejectedJvm,
+             cosmetics: cosmeticResult };
+  } catch (err) {
+    child = null;
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle("game-kill", () => {
+  if (!child) return { ok: false };
+  try { process.kill(child.pid); child = null; return { ok: true }; }
+  catch (e) { return { ok: false, error: e.message }; }
+});
+
+/* ================================================================== */
+/* IPC : mods                                                          */
+/* ================================================================== */
+
+ipcMain.handle("mods-scan", () => {
+  const gameDir = cfg.gameDir || DEFAULT_GAME_DIR;
+  const allow = Object.keys(cfg.modsAllowlist || {});
+  const scan = gameLauncher.scanModsFolder(gameDir, allow);
+  return { ok: true, dir: path.join(gameDir, "mods"), jars: scan.jars, unknown: scan.unknown };
+});
+
+/* ================================================================== */
+/* IPC : audit de securite                                             */
+/* ================================================================== */
+
+ipcMain.handle("security-audit", () => {
+  const wc = win ? win.webContents.getLastWebPreferences() : {};
+  const gameDir = cfg.gameDir || DEFAULT_GAME_DIR;
+  const scan = gameLauncher.scanModsFolder(gameDir, Object.keys(cfg.modsAllowlist || {}));
+  const extra = String(cfg.extraJvm || "").split(/\s+/).filter(Boolean);
+  const screened = gameLauncher.screenJvmArgs(extra);
+
+  return {
+    checks: [
+      { k: "Isolation du contexte", ok: wc.contextIsolation !== false, v: wc.contextIsolation !== false ? "activee" : "desactivee" },
+      { k: "Integration Node dans l'interface", ok: !wc.nodeIntegration, v: wc.nodeIntegration ? "activee (risque)" : "desactivee" },
+      { k: "Balise webview", ok: !wc.webviewTag, v: wc.webviewTag ? "autorisee" : "interdite" },
+      { k: "Politique de securite du contenu", ok: true, v: "script-src 'self'" },
+      { k: "Navigation externe", ok: true, v: "bloquee" },
+      { k: "Chiffrement du jeton de session", ok: safeStorage.isEncryptionAvailable(), v: safeStorage.isEncryptionAvailable() ? "chiffre par l'OS" : "indisponible (jeton non conserve)" },
+      { k: "Verification SHA-1 des fichiers du jeu", ok: true, v: "chaque fichier verifie" },
+      { k: "Domaines de telechargement", ok: true, v: "liste blanche Mojang" },
+      { k: "Runtime Java", ok: true, v: (() => {
+          const list = gameLauncher.runtime.listInstalled(DATA_DIR);
+          if (cfg.javaPath) return "chemin impose par l'utilisateur";
+          if (!list.length) return "aucun runtime gere installe";
+          return list.length + " runtime(s) Mojang, chaque fichier verifie par SHA-1";
+        })() },
+      { k: "Filtrage des agents Java", ok: screened.rejected.length === 0, v: screened.rejected.length ? "arguments refuses : " + screened.rejected.join(" ") : "aucun argument suspect" },
+      { k: "Protection Log4Shell", ok: true, v: "formatMsgNoLookups actif" },
+      { k: "Blocage des mods inconnus", ok: cfg.blockUnknownMods !== false, v: cfg.blockUnknownMods !== false ? "actif" : "desactive" },
+      { k: "Jars non reconnus dans mods/", ok: scan.unknown.length === 0, v: scan.unknown.length ? scan.unknown.join(", ") : "aucun" },
+    ],
+  };
+});
+
+/* ================================================================== */
+/* IPC : ping serveur                                                  */
+/* ================================================================== */
+
+function varInt(v) { const b = []; do { let t = v & 0x7f; v >>>= 7; if (v !== 0) t |= 0x80; b.push(t); } while (v !== 0); return Buffer.from(b); }
+function pk(id, d) { const body = Buffer.concat([varInt(id), d]); return Buffer.concat([varInt(body.length), body]); }
+function pstr(s) { const b = Buffer.from(s, "utf8"); return Buffer.concat([varInt(b.length), b]); }
+
+function flatMotd(desc) {
+  if (typeof desc === "string") return desc;
+  if (!desc || typeof desc !== "object") return "";
+  let out = desc.text || "";
+  if (Array.isArray(desc.extra)) out += desc.extra.map(flatMotd).join("");
+  return out;
+}
+
+ipcMain.handle("server-ping", (_e, address) => {
+  return new Promise((resolve) => {
+    if (typeof address !== "string" || address.length > 260 || /[^\w.\-:\[\]]/.test(address)) {
+      return resolve({ ok: false, error: "Adresse invalide" });
+    }
+    const [host, ps] = address.split(":");
+    const port = parseInt(ps, 10) || 25565;
+    if (!host || port < 1 || port > 65535) return resolve({ ok: false, error: "Adresse invalide" });
+
+    const sock = new net.Socket();
+    let buf = Buffer.alloc(0);
+    const t0 = Date.now();
+    const to = setTimeout(() => { sock.destroy(); resolve({ ok: false, error: "Delai depasse" }); }, 5000);
+
+    sock.connect(port, host, () => {
+      sock.write(pk(0, Buffer.concat([varInt(760), pstr(host), Buffer.from([(port >> 8) & 0xff, port & 0xff]), varInt(1)])));
+      sock.write(pk(0, Buffer.alloc(0)));
+    });
+
+    sock.on("data", (ch) => {
+      buf = Buffer.concat([buf, ch]);
+      if (buf.length > 262144) { sock.destroy(); return resolve({ ok: false, error: "Reponse trop volumineuse" }); }
+      const s = buf.indexOf(0x7b);
+      if (s === -1) return;
+      try {
+        const str = buf.slice(s).toString("utf8");
+        const j = JSON.parse(str.slice(0, str.lastIndexOf("}") + 1));
+        clearTimeout(to); sock.destroy();
+        resolve({
+          ok: true,
+          motd: flatMotd(j.description).replace(/\u00a7./g, "").split("\n")[0].slice(0, 120),
+          online: j.players ? j.players.online : null,
+          max: j.players ? j.players.max : null,
+          ping: Date.now() - t0,
+        });
+      } catch {}
+    });
+    sock.on("error", () => { clearTimeout(to); resolve({ ok: false, error: "Injoignable" }); });
+  });
+});
+
+/* ================================================================== */
+/* IPC : divers                                                        */
+/* ================================================================== */
+
+const EXTERNAL_ALLOW = [
+  "microsoft.com", "login.microsoftonline.com", "minecraft.net",
+  "xbox.com", "aka.ms", "portal.azure.com", "adoptium.net",
+];
+
+ipcMain.handle("open-external", (_e, url) => {
+  try {
+    if (typeof url !== "string") return { ok: false };
+    const u = new URL(url);
+    if (u.protocol !== "https:") return { ok: false, error: "Seul HTTPS est autorise." };
+    const ok = EXTERNAL_ALLOW.some((d) => u.hostname === d || u.hostname.endsWith("." + d));
+    if (!ok) return { ok: false, error: "Domaine non autorise : " + u.hostname };
+    shell.openExternal(u.toString());
+    return { ok: true };
+  } catch { return { ok: false, error: "URL invalide" }; }
+});
+
+/* Le handler "bg-image" a ete retire : le rendu charge desormais l'image
+   directement depuis le disque via CSS. L'encoder en base64 pour la faire
+   traverser le pont gardait huit megaoctets de chaine en memoire pour rien. */

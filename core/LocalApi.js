@@ -1,0 +1,128 @@
+"use strict";
+
+/**
+ * LocalApi — fait tourner l'API de presence dans le launcher.
+ *
+ * ------------------------------------------------------------------------
+ * Pourquoi
+ * ------------------------------------------------------------------------
+ *
+ * Le badge EverGreen dans la liste des joueurs demande une API joignable.
+ * Jusqu'ici il fallait la lancer a la main (`npm run api`) et renseigner son
+ * adresse dans les options. Personne ne le faisait, donc le badge ne
+ * s'affichait jamais — la fonction existait sans jamais fonctionner.
+ *
+ * L'API tourne desormais dans le processus du launcher, demarree au
+ * lancement et arretee a la fermeture. Le mod la joint sur localhost.
+ *
+ * ------------------------------------------------------------------------
+ * Ce que cela permet, et ce que cela ne permet pas
+ * ------------------------------------------------------------------------
+ *
+ * Avec une API locale, le joueur voit **son propre badge**. C'est deja ce
+ * qu'il faut pour verifier que la chaine fonctionne de bout en bout.
+ *
+ * Voir le badge des autres joueurs demande une API partagee, joignable par
+ * tout le monde — donc hebergee quelque part. L'adresse reste modifiable
+ * dans les options exactement pour cela : renseigner une API publique
+ * remplace l'API locale.
+ *
+ * Il n'y a pas de demi-mesure possible : deux joueurs sur deux machines
+ * differentes, chacun avec son API locale, ne se verront jamais. C'est la
+ * nature du probleme, pas une limite de l'implementation.
+ */
+
+const { createApi } = require("../api/server");
+
+/** Port par defaut. Au-dessus de 1024 pour ne pas exiger de privileges. */
+const DEFAULT_PORT = 8787;
+
+class LocalApi {
+  constructor(logger = console) {
+    this.log = logger;
+    this.server = null;
+    this.port = null;
+    this.error = null;
+  }
+
+  get running() {
+    return this.server !== null;
+  }
+
+  /** Adresse a donner au mod, ou null si l'API n'a pas demarre. */
+  get endpoint() {
+    return this.port ? "http://127.0.0.1:" + this.port : null;
+  }
+
+  /**
+   * Demarre l'API.
+   *
+   * L'ecoute est limitee a l'interface de bouclage : le launcher d'un
+   * particulier n'a aucune raison d'exposer un service au reseau local, et
+   * l'API n'authentifie personne. Ecouter sur toutes les interfaces
+   * ouvrirait un service anonyme sur le reseau de l'utilisateur.
+   */
+  start(port = DEFAULT_PORT) {
+    if (this.server) return { ok: true, endpoint: this.endpoint, alreadyRunning: true };
+
+    try {
+      const { server } = createApi({ logger: this.log });
+
+      return new Promise((resolve) => {
+        server.once("error", (e) => {
+          // Port occupe : c'est le cas courant si une autre instance du
+          // launcher tourne deja, ou si l'utilisateur a lance l'API a la
+          // main. On ne considere pas cela comme une panne — l'API
+          // existante fera l'affaire.
+          this.error = e.code === "EADDRINUSE"
+            ? "port " + port + " deja utilise"
+            : String(e.message || e);
+          this.server = null;
+
+          this.log.warn("API locale non demarree (" + this.error
+                      + ") — le badge utilisera l'API deja presente si elle repond.");
+
+          // On renvoie tout de meme l'adresse : si le port est occupe par
+          // une autre instance de cette meme API, elle repondra.
+          resolve({ ok: false, error: this.error,
+                    endpoint: "http://127.0.0.1:" + port });
+        });
+
+        server.listen(port, "127.0.0.1", () => {
+          this.server = server;
+          this.port = port;
+          this.error = null;
+          this.log.info("API de presence locale sur " + this.endpoint);
+          resolve({ ok: true, endpoint: this.endpoint });
+        });
+      });
+
+    } catch (e) {
+      this.error = String(e && e.message || e);
+      this.log.error("API locale impossible a demarrer.", e);
+      return { ok: false, error: this.error, endpoint: null };
+    }
+  }
+
+  stop() {
+    if (!this.server) return;
+    try {
+      this.server.close();
+    } catch { /* fermeture au mieux */ }
+    this.server = null;
+    this.port = null;
+  }
+
+  status() {
+    return {
+      running: this.running,
+      endpoint: this.endpoint,
+      error: this.error,
+      // Rappel explicite pour l'interface : une API locale ne montre que
+      // son propre badge.
+      scope: this.running ? "locale" : "aucune",
+    };
+  }
+}
+
+module.exports = { LocalApi, DEFAULT_PORT };

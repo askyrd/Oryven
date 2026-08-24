@@ -1,0 +1,12 @@
+pluginManagement {
+	repositories {
+		// Fabric d'abord : c'est de la qu'arrive le plugin Loom lui-meme,
+		// quelle que soit la version de Minecraft ciblee ensuite.
+		maven { name = 'Fabric';       url = 'https://maven.fabricmc.net/' }
+		maven { name = 'LegacyFabric'; url = 'https://maven.legacyfabric.net/' }
+		mavenCentral()
+		gradlePluginPortal()
+	}
+}
+
+rootProject.name = 'evergreen-mods'

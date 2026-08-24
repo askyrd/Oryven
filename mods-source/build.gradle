@@ -1,0 +1,89 @@
+plugins {
+	id 'fabric-loom' version '1.7.4'
+	id 'maven-publish'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+	archivesName = project.archives_base_name
+}
+
+repositories {
+	// LegacyFabric d'abord : c'est de la que viennent le jeu 1.8.9 lui-meme
+	// (via intermediary), les mappings Yarn de cette version, et les modules
+	// de fabric-api republies pour elle. Fabric et Maven Central restent la
+	// pour le loader et les bibliotheques communes.
+	maven { name = 'LegacyFabric'; url = 'https://maven.legacyfabric.net/' }
+	maven { name = 'Fabric';       url = 'https://maven.fabricmc.net/' }
+	mavenCentral()
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+
+	// Mappings Yarn de LegacyFabric. Le groupId est net.legacyfabric, pas
+	// net.fabricmc : la meme coordonnee sous net.fabricmc n'existe pas pour
+	// les versions anterieures a 1.14 et le build echoue a la resolution,
+	// avant meme de toucher au code.
+	mappings "net.legacyfabric:yarn:${project.yarn_mappings}:v2"
+
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+
+	/* Aucun module fabric-api republie par LegacyFabric n'est utilise ici.
+	   fabric-key-binding-api-v1 et fabric-events-lifecycle-v0 existent bien
+	   sur maven.legacyfabric.net, mais leurs classes referencent un
+	   intermediary perime — le compilateur echoue avec des noms de classe
+	   intermediaires introuvables (class_669, class_666...), signe que ces
+	   artefacts n'ont pas ete regeneres contre l'intermediary courant.
+	   Tout passe donc par des mixins et par la lecture directe du clavier
+	   et de la souris LWJGL2, sans dependre de ces modules. */
+}
+
+processResources {
+	inputs.property 'version', project.version
+
+	filesMatching('fabric.mod.json') {
+		expand 'version': project.version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	// Java 8 : c'est le maximum que la 1.8.9 elle-meme accepte au lancement.
+	// Un jar compile en 21 (comme le mod moderne) refuserait de charger,
+	// avec une erreur de version de classfile plutot qu'un message clair.
+	it.options.release = 8
+	it.options.encoding = 'UTF-8'
+}
+
+java {
+	// La chaine d'outils compile avec un JDK 21 (present sur la machine),
+	// mais options.release = 8 ci-dessus force un bytecode Java 8 : c'est ce
+	// que verifie la JVM au lancement, pas la version du compilateur. Fixer
+	// la chaine d'outils a 8 forcerait Gradle a en telecharger un — inutile,
+	// et source d'echec sans reseau vers un provisionneur de JDK.
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(21)
+	}
+	withSourcesJar()
+}
+
+jar {
+	from('LICENSE') {
+		rename { "${it}_${project.base.archivesName.get()}" }
+	}
+}
+
+publishing {
+	publications {
+		create('mavenJava', MavenPublication) {
+			artifactId = project.archives_base_name
+			from components.java
+		}
+	}
+	repositories {
+		// Aucun depot distant : la publication sert seulement a produire les
+		// artefacts localement.
+	}
+}

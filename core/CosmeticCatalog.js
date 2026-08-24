@@ -1,0 +1,219 @@
+"use strict";
+
+/**
+ * CosmeticCatalog — la bibliotheque de cosmetiques.
+ *
+ * Le catalogue est construit par croisement de 14 categories et 16 styles,
+ * soit 224 pieces. Ce choix n'est pas de la paresse : ecrire 224 entrees a la
+ * main garantit des incoherences de prix, des descriptions oubliees et des
+ * identifiants en double. Un croisement systematique donne une grille lisible
+ * ou chaque piece a sa place, et ajouter un style cree instantanement 14
+ * pieces coherentes avec le reste.
+ *
+ * Les icones sont des SVG construits a la volee. Elles sont donc nettes a
+ * toute taille et ne pesent rien : 224 fichiers PNG auraient alourdi
+ * l'installateur pour un resultat flou sur ecran haute densite.
+ *
+ * ------------------------------------------------------------------------
+ * Note sur l'equilibre economique
+ * ------------------------------------------------------------------------
+ *
+ * Le gain est de 5 Ever Coins par heure de jeu.
+ *
+ * Un premier calibrage placait le catalogue entier a 24 500 EC : un seul code
+ * promotionnel l'achetait en totalite, et la boutique perdait tout interet
+ * des la premiere minute. Le coefficient a ete releve jusqu'a ce qu'un code
+ * represente environ un cinquieme du catalogue.
+ *
+ *   Commun       70 -  200 EC     14 a  40 heures
+ *   Rare        210 -  550 EC     42 a 110 heures
+ *   Epique      575 - 1200 EC    115 a 240 heures
+ *   Legendaire 1250 - 1950 EC    250 a 390 heures
+ *
+ * Valeur totale : environ 115 700 EC, soit 23 000 heures pour tout debloquer
+ * par le jeu seul. Un code (25 000 EC) en represente 22 %.
+ */
+
+/* ---------------------------------------------------------------------- */
+/* Categories                                                              */
+/* ---------------------------------------------------------------------- */
+
+const CATEGORIES = [
+  { id: "capes",      name: "Capes",            slot: "cape",      base: 1.00, icon: "cape" },
+  { id: "wings",      name: "Ailes",            slot: "back",      base: 1.85, icon: "wings" },
+  { id: "halos",      name: "Auréoles",         slot: "head",      base: 1.40, icon: "halo" },
+  { id: "hats",       name: "Chapeaux",         slot: "hat",       base: 0.90, icon: "hat" },
+  { id: "particles",  name: "Particules",       slot: "aura",      base: 1.25, icon: "particles" },
+  { id: "pets",       name: "Compagnons",       slot: "pet",       base: 2.10, icon: "pet" },
+  { id: "emotes",     name: "Émotes",           slot: "emote",     base: 0.75, icon: "emote" },
+  { id: "killeffects",name: "Effets d'élimination", slot: "kill",  base: 1.60, icon: "kill" },
+  { id: "trails",     name: "Traînées",         slot: "trail",     base: 1.15, icon: "trail" },
+  { id: "footsteps",  name: "Empreintes",       slot: "footstep",  base: 0.85, icon: "footstep" },
+  { id: "nametags",   name: "Étiquettes",       slot: "nametag",   base: 0.70, icon: "nametag" },
+  { id: "crosshairs", name: "Viseurs",          slot: "crosshair", base: 0.55, icon: "crosshair" },
+  { id: "backgrounds",name: "Fonds de launcher",slot: "background",base: 1.05, icon: "background" },
+  { id: "animations", name: "Animations",       slot: "animation", base: 1.35, icon: "animation" },
+];
+
+/* ---------------------------------------------------------------------- */
+/* Styles                                                                  */
+/* ---------------------------------------------------------------------- */
+
+/**
+ * mult  multiplicateur de prix — mesure la rarete du style
+ * a / b couleurs principale et secondaire de l'icone
+ * mood  fragment de description, accorde au feminin par le generateur
+ */
+const STYLES = [
+  { id: "emerald",   name: "Émeraude",  mult: 1.00, a: "#3FBF7F", b: "#8FE9BE", mood: "d'un vert profond de pierre taillée" },
+  { id: "forest",    name: "Forêt",     mult: 0.95, a: "#5C8A4A", b: "#A9C99A", mood: "aux teintes de sous-bois humide" },
+  { id: "fire",      name: "Feu",       mult: 1.35, a: "#E8632A", b: "#FFC46B", mood: "traversée de braises vives" },
+  { id: "ice",       name: "Glace",     mult: 1.30, a: "#4FA8D8", b: "#BFE6F7", mood: "d'un bleu de glacier" },
+  { id: "dragon",    name: "Dragon",    mult: 2.20, a: "#7A2E8E", b: "#D96BEF", mood: "marquée d'écailles anciennes" },
+  { id: "galaxy",    name: "Galaxie",   mult: 2.40, a: "#3B2E8C", b: "#9E7FE8", mood: "constellée de poussière d'étoiles" },
+  { id: "crystal",   name: "Cristal",   mult: 1.75, a: "#59C7C2", b: "#C9F2F0", mood: "aux facettes translucides" },
+  { id: "shadow",    name: "Ombre",     mult: 1.90, a: "#2B2B3A", b: "#6B6B85", mood: "qui absorbe la lumière" },
+  { id: "rainbow",   name: "Arc-en-ciel",mult: 2.10, a: "#E8496B", b: "#4FC3E8", mood: "aux couleurs mouvantes" },
+  { id: "lightning", name: "Foudre",    mult: 1.80, a: "#E8D14A", b: "#FFF5B0", mood: "parcourue d'arcs électriques" },
+  { id: "neon",      name: "Néon",      mult: 1.55, a: "#FF2E88", b: "#2EF0FF", mood: "d'un éclat saturé de nuit urbaine" },
+  { id: "nature",    name: "Nature",    mult: 0.90, a: "#6FA83C", b: "#C4E08A", mood: "où court la sève" },
+  { id: "sakura",    name: "Sakura",    mult: 1.45, a: "#E87FA8", b: "#FBD6E4", mood: "semée de pétales" },
+  { id: "mystic",    name: "Mystique",  mult: 1.95, a: "#6B4FA8", b: "#B9A0E8", mood: "chargée de signes anciens" },
+  { id: "cyber",     name: "Cyber",     mult: 1.70, a: "#1FB6A8", b: "#7FF0E4", mood: "quadrillée de circuits" },
+  { id: "ocean",     name: "Océan",     mult: 1.20, a: "#2E7FB8", b: "#8FD4EF", mood: "où roule la houle" },
+];
+
+/* ---------------------------------------------------------------------- */
+/* Rareté et prix                                                          */
+/* ---------------------------------------------------------------------- */
+
+const RARITIES = [
+  { id: "common",    name: "Commun",     max: 200,  tint: "#8FA099" },
+  { id: "rare",      name: "Rare",       max: 550,  tint: "#4FA8D8" },
+  { id: "epic",      name: "Épique",     max: 1200, tint: "#B48CD4" },
+  { id: "legendary", name: "Légendaire", max: Infinity, tint: "#E8A54A" },
+];
+
+function rarityFor(price) {
+  return RARITIES.find((r) => price <= r.max);
+}
+
+/**
+ * Prix d'une piece.
+ *
+ * Produit du poids de la categorie et de celui du style, arrondi a une
+ * valeur ronde. Un prix comme 347 donne l'impression d'un tirage au sort ;
+ * 350 se retient et se compare.
+ */
+function priceFor(cat, style) {
+  const raw = 160 * cat.base * style.mult * style.mult;
+
+  const step = raw < 100 ? 5 : raw < 500 ? 10 : raw < 1500 ? 25 : 50;
+  return Math.max(25, Math.round(raw / step) * step);
+}
+
+/* ---------------------------------------------------------------------- */
+/* Icônes                                                                  */
+/* ---------------------------------------------------------------------- */
+
+/** Silhouettes par catégorie, dessinées dans une boîte 24×24. */
+const SHAPES = {
+  cape:       'M7 3h10l-1.5 15L12 21l-3.5-3z',
+  wings:      'M12 7v11M12 9C9 5 5 4 2 5c1 5 4 8 10 9M12 9c3-4 7-5 10-4-1 5-4 8-10 9z',
+  halo:       'M12 5c4.4 0 8 1.6 8 3.5S16.4 12 12 12s-8-1.6-8-3.5S7.6 5 12 5z',
+  hat:        'M12 3l6 5-1 2H7L6 8zM4 12h16v2H4z',
+  particles:  'M12 4l1.4 3.6L17 9l-3.6 1.4L12 14l-1.4-3.6L7 9l3.6-1.4zM18 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8zM6 15l.6 1.5 1.5.6-1.5.6L6 19.8l-.6-1.5L3.9 17.7l1.5-.6z',
+  pet:        'M8 8a2 2 0 110 4 2 2 0 010-4zm8 0a2 2 0 110 4 2 2 0 010-4zM6 14h12v3a3 3 0 01-3 3H9a3 3 0 01-3-3z',
+  emote:      'M12 3a9 9 0 100 18 9 9 0 000-18zM9 10h1.5v1.5H9zm4.5 0H15v1.5h-1.5zM8 14h8a4 4 0 01-8 0z',
+  kill:       'M4 4l7 7-7 7 2 2 7-7 7 7 2-2-7-7 7-7-2-2-7 7-7-7z',
+  trail:      'M3 17c4 0 5-3 8-3s4 3 8 3M3 12c4 0 5-3 8-3s4 3 8 3',
+  footstep:   'M8 4c1.7 0 2.5 1.6 2.5 3.5S9.7 12 8 12s-2.5-1.6-2.5-4.5S6.3 4 8 4zm8 6c1.7 0 2.5 1.6 2.5 3.5S17.7 18 16 18s-2.5-1.6-2.5-4.5S14.3 10 16 10z',
+  nametag:    'M3 7h13l5 5-5 5H3zM17 11h2v2h-2z',
+  crosshair:  'M12 2v6M12 16v6M2 12h6M16 12h6M12 10.5a1.5 1.5 0 110 3 1.5 1.5 0 010-3z',
+  background: 'M3 5h18v14H3zM3 15l5-5 4 4 3-3 6 6z',
+  animation:  'M5 4h14v3H5zM5 17h14v3H5zM9 9l7 3-7 3z',
+};
+
+/**
+ * Construit l'icone SVG d'une piece.
+ *
+ * Les traits ouverts (ailes, traînée, viseur) doivent etre traces et non
+ * remplis, sinon la forme se referme en tache. La liste ci-dessous distingue
+ * les deux familles.
+ */
+const STROKED = new Set(["wings", "trail", "crosshair", "particles"]);
+
+function buildIcon(cat, style) {
+  const shape = SHAPES[cat.icon] || SHAPES.cape;
+  const gid = `g_${cat.id}_${style.id}`;
+  const stroked = STROKED.has(cat.icon);
+
+  const paint = stroked
+    ? `fill="none" stroke="url(#${gid})" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"`
+    : `fill="url(#${gid})"`;
+
+  return [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="48" height="48">',
+    "<defs>",
+    `<linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1">`,
+    `<stop offset="0" stop-color="${style.a}"/>`,
+    `<stop offset="1" stop-color="${style.b}"/>`,
+    "</linearGradient>",
+    "</defs>",
+    `<path d="${shape}" ${paint}/>`,
+    "</svg>",
+  ].join("");
+}
+
+/* ---------------------------------------------------------------------- */
+/* Construction                                                            */
+/* ---------------------------------------------------------------------- */
+
+/** Formes du nom de catégorie au singulier, pour des libellés corrects. */
+const SINGULAR = {
+  capes: "Cape", wings: "Ailes", halos: "Auréole", hats: "Chapeau",
+  particles: "Particules", pets: "Compagnon", emotes: "Émote",
+  killeffects: "Élimination", trails: "Traînée", footsteps: "Empreintes",
+  nametags: "Étiquette", crosshairs: "Viseur", backgrounds: "Fond",
+  animations: "Animation",
+};
+
+function buildCatalog() {
+  const items = [];
+
+  for (const cat of CATEGORIES) {
+    for (const style of STYLES) {
+      const price = priceFor(cat, style);
+      const rarity = rarityFor(price);
+
+      items.push({
+        id: `${cat.id}.${style.id}`,
+        name: `${SINGULAR[cat.id]} ${style.name}`,
+        category: cat.id,
+        categoryName: cat.name,
+        slot: cat.slot,
+        style: style.id,
+        styleName: style.name,
+        description: `${SINGULAR[cat.id]} ${style.mood}.`,
+        price,
+        rarity: rarity.id,
+        rarityName: rarity.name,
+        rarityTint: rarity.tint,
+        colors: [style.a, style.b],
+        icon: buildIcon(cat, style),
+      });
+    }
+  }
+
+  return items;
+}
+
+module.exports = {
+  CATEGORIES,
+  STYLES,
+  RARITIES,
+  buildCatalog,
+  buildIcon,
+  priceFor,
+  rarityFor,
+};

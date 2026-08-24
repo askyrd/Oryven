@@ -1,0 +1,226 @@
+package fr.evergreen.mods.screen;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+
+/**
+ * Primitives de dessin pour l'ecran EverGreen.
+ *
+ * ------------------------------------------------------------------------
+ * Ce que Minecraft sait faire, et ce qu'il faut construire
+ * ------------------------------------------------------------------------
+ *
+ * DrawContext ne trace que des rectangles pleins et du texte. Tout le reste
+ * — coins arrondis, degrades, lueurs, bordures — se compose a partir de ces
+ * deux primitives.
+ *
+ * Regrouper ces compositions ici plutot que de les repeter dans l'ecran a
+ * une raison pratique : un coin arrondi mal fait se remarque immediatement,
+ * et le corriger a vingt endroits differents est le meilleur moyen d'en
+ * oublier un.
+ *
+ * ------------------------------------------------------------------------
+ * Sur les coins arrondis
+ * ------------------------------------------------------------------------
+ *
+ * Un vrai arrondi demanderait un shader ou une texture. On l'approche en
+ * retirant des pixels aux quatre coins : a un rayon de deux ou trois
+ * pixels, l'oeil lit un arrondi. Au-dela, il verrait un escalier — c'est
+ * pourquoi le rayon reste petit partout dans cet ecran.
+ */
+public final class Draw {
+
+    /* Palette EverGreen, en ARGB. Identique a celle du launcher : les deux
+       surfaces doivent se lire comme un seul produit. */
+    public static final int BARK    = 0xFF101614;
+    public static final int NEEDLE  = 0xFF18211E;
+    public static final int MOSS    = 0xFF232F2A;
+    public static final int RULE    = 0xFF3A4B44;
+    public static final int LICHEN  = 0xFFB4D4A8;
+    public static final int LICHEN_D= 0xFF7A9670;
+    public static final int EMBER   = 0xFFE89A5E;
+    public static final int FROST   = 0xFFE9F0EB;
+    public static final int HAZE    = 0xFFA8B7B0;
+    public static final int MUTE    = 0xFF9CAEA7;
+
+    private Draw() {
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Rectangles                                                          */
+    /* ------------------------------------------------------------------ */
+
+    /** Rectangle plein. */
+    public static void rect(DrawContext ctx, int x, int y, int w, int h, int colour) {
+        if (w <= 0 || h <= 0) return;
+        ctx.fill(x, y, x + w, y + h, colour);
+    }
+
+    /**
+     * Rectangle a coins adoucis.
+     *
+     * On dessine le corps, puis on ajoute les bandes laterales en les
+     * retirant aux coins. Le resultat n'est pas un arc de cercle, mais a ce
+     * rayon la difference ne se voit pas.
+     */
+    public static void roundRect(DrawContext ctx, int x, int y, int w, int h,
+                                 int radius, int colour) {
+        if (w <= 0 || h <= 0) return;
+        int r = Math.min(radius, Math.min(w, h) / 2);
+
+        // Corps central, pleine hauteur
+        rect(ctx, x + r, y, w - r * 2, h, colour);
+        // Flancs, hauteur reduite du rayon
+        rect(ctx, x, y + r, r, h - r * 2, colour);
+        rect(ctx, x + w - r, y + r, r, h - r * 2, colour);
+
+        // Marches d'escalier aux coins : une ligne par pixel de rayon, de
+        // plus en plus courte. Sans elles, l'angle serait franc.
+        for (int i = 0; i < r; i++) {
+            int inset = r - i - 1;
+            rect(ctx, x + inset, y + i, r - inset, 1, colour);
+            rect(ctx, x + w - r, y + i, r - inset, 1, colour);
+            rect(ctx, x + inset, y + h - 1 - i, r - inset, 1, colour);
+            rect(ctx, x + w - r, y + h - 1 - i, r - inset, 1, colour);
+        }
+    }
+
+    /** Contour d'un rectangle, epaisseur d'un pixel. */
+    public static void outline(DrawContext ctx, int x, int y, int w, int h, int colour) {
+        rect(ctx, x, y, w, 1, colour);
+        rect(ctx, x, y + h - 1, w, 1, colour);
+        rect(ctx, x, y, 1, h, colour);
+        rect(ctx, x + w - 1, y, 1, h, colour);
+    }
+
+    /** Panneau : fond adouci et contour discret, le motif de base de l'ecran. */
+    public static void panel(DrawContext ctx, int x, int y, int w, int h,
+                             int fill, int border) {
+        roundRect(ctx, x, y, w, h, 3, fill);
+        outline(ctx, x, y, w, h, border);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Degrades                                                            */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * Degrade vertical, trace ligne par ligne.
+     *
+     * fillGradient existe dans DrawContext, mais interpole en espace
+     * lineaire et donne une transition terne entre deux teintes proches.
+     * Interpoler soi-meme coute une boucle et donne un degrade franc.
+     */
+    public static void vGradient(DrawContext ctx, int x, int y, int w, int h,
+                                 int top, int bottom) {
+        if (h <= 0) return;
+        for (int i = 0; i < h; i++) {
+            float t = h == 1 ? 0 : (float) i / (h - 1);
+            rect(ctx, x, y + i, w, 1, lerp(top, bottom, t));
+        }
+    }
+
+    /** Degrade horizontal. */
+    public static void hGradient(DrawContext ctx, int x, int y, int w, int h,
+                                 int left, int right) {
+        if (w <= 0) return;
+        for (int i = 0; i < w; i++) {
+            float t = w == 1 ? 0 : (float) i / (w - 1);
+            rect(ctx, x + i, y, 1, h, lerp(left, right, t));
+        }
+    }
+
+    /**
+     * Lueur autour d'un rectangle.
+     *
+     * Anneaux concentriques d'opacite decroissante. Le nombre d'anneaux
+     * reste bas : chacun est un trace de plus a chaque image, et cet ecran
+     * se redessine soixante fois par seconde.
+     */
+    public static void glow(DrawContext ctx, int x, int y, int w, int h,
+                            int colour, int spread) {
+        for (int i = spread; i > 0; i--) {
+            int alpha = (int) (60f * (1f - (float) i / spread));
+            if (alpha <= 0) continue;
+            outline(ctx, x - i, y - i, w + i * 2, h + i * 2,
+                    (alpha << 24) | (colour & 0xFFFFFF));
+        }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Couleurs                                                            */
+    /* ------------------------------------------------------------------ */
+
+    /** Interpolation entre deux couleurs ARGB. */
+    public static int lerp(int a, int b, float t) {
+        t = Math.max(0f, Math.min(1f, t));
+        int aa = (a >> 24) & 0xFF, ar = (a >> 16) & 0xFF, ag = (a >> 8) & 0xFF, ab = a & 0xFF;
+        int ba = (b >> 24) & 0xFF, br = (b >> 16) & 0xFF, bg = (b >> 8) & 0xFF, bb = b & 0xFF;
+        return (Math.round(aa + (ba - aa) * t) << 24)
+             | (Math.round(ar + (br - ar) * t) << 16)
+             | (Math.round(ag + (bg - ag) * t) << 8)
+             | Math.round(ab + (bb - ab) * t);
+    }
+
+    /** Meme couleur, opacite imposee (0 a 255). */
+    public static int alpha(int colour, int a) {
+        return ((a & 0xFF) << 24) | (colour & 0xFFFFFF);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Texte                                                               */
+    /* ------------------------------------------------------------------ */
+
+    public static void text(DrawContext ctx, String s, int x, int y, int colour) {
+        MinecraftClient c = MinecraftClient.getInstance();
+        if (c == null || c.textRenderer == null) return;
+        ctx.drawText(c.textRenderer, s, x, y, colour, true);
+    }
+
+    public static void textNoShadow(DrawContext ctx, String s, int x, int y, int colour) {
+        MinecraftClient c = MinecraftClient.getInstance();
+        if (c == null || c.textRenderer == null) return;
+        ctx.drawText(c.textRenderer, s, x, y, colour, false);
+    }
+
+    public static void centered(DrawContext ctx, String s, int cx, int y, int colour) {
+        MinecraftClient c = MinecraftClient.getInstance();
+        if (c == null || c.textRenderer == null) return;
+        ctx.drawText(c.textRenderer, s, cx - width(s) / 2, y, colour, true);
+    }
+
+    public static int width(String s) {
+        MinecraftClient c = MinecraftClient.getInstance();
+        if (c == null || c.textRenderer == null) return 0;
+        return c.textRenderer.getWidth(s);
+    }
+
+    /**
+     * Tronque un texte a une largeur donnee, en ajoutant des points de
+     * suspension.
+     *
+     * Sans cela, un titre d'actualite long deborderait de son panneau et se
+     * superposerait au contenu voisin — le genre de defaut qui n'apparait
+     * qu'avec de vraies donnees.
+     */
+    public static String truncate(String s, int maxWidth) {
+        if (s == null) return "";
+        if (width(s) <= maxWidth) return s;
+
+        final String ellipsis = "...";
+        int room = maxWidth - width(ellipsis);
+        if (room <= 0) return ellipsis;
+
+        StringBuilder out = new StringBuilder();
+        for (char ch : s.toCharArray()) {
+            if (width(out.toString() + ch) > room) break;
+            out.append(ch);
+        }
+        return out + ellipsis;
+    }
+
+    /** Le point (mx, my) est-il dans le rectangle ? */
+    public static boolean hover(double mx, double my, int x, int y, int w, int h) {
+        return mx >= x && mx < x + w && my >= y && my < y + h;
+    }
+}

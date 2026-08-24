@@ -1,0 +1,301 @@
+"use strict";
+
+/**
+ * SaveManager — persistance locale de la progression.
+ *
+ * Format retenu : JSON plutot que SQLite. Le volume est minuscule (quelques
+ * kilo-octets : un solde, un compteur, deux listes d'identifiants), et SQLite
+ * imposerait une dependance native a recompiler pour chaque version
+ * d'Electron et chaque architecture. Le JSON se lit aussi a la main en cas
+ * de probleme, ce qui compte pour un fichier que l'utilisateur possede.
+ *
+ * ------------------------------------------------------------------------
+ * Ce que l'integrite protege, et ce qu'elle ne protege pas
+ * ------------------------------------------------------------------------
+ *
+ * Le fichier est signe par un HMAC-SHA256. La cle derive d'un identifiant
+ * propre a la machine, melange a une valeur fixe du programme.
+ *
+ * Cela arrete :
+ *   - l'edition directe du fichier (ouvrir le JSON, changer le solde) ;
+ *   - la copie d'une sauvegarde d'une machine vers une autre ;
+ *   - la corruption silencieuse (coupure de courant en pleine ecriture).
+ *
+ * Cela n'arrete PAS quelqu'un qui lit le code source du launcher : la cle y
+ * figure, il peut donc recalculer une signature valide. C'est inherent a
+ * tout systeme purement local — le programme doit pouvoir verifier seul,
+ * donc il detient le secret, donc l'utilisateur le detient aussi.
+ *
+ * Une protection reelle demanderait que le serveur fasse autorite sur le
+ * solde. Tant que tout est local, l'objectif honnete est de rendre la triche
+ * volontaire et non accidentelle, pas de la rendre impossible.
+ */
+
+const crypto = require("crypto");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+/* Valeur fixe du programme. Sa presence en clair est assumee : voir l'en-tete. */
+const PEPPER = "evergreen.save.v1.9f3a2c7e";
+
+const SCHEMA_VERSION = 1;
+
+/** Etat neuf, utilise au premier lancement et apres une sauvegarde illisible. */
+function blankState() {
+  return {
+    schema: SCHEMA_VERSION,
+    coins: 0,
+    playtimeMs: 0,
+    coinsAwarded: 0,        // coins deja verses pour le temps de jeu
+    owned: [],              // identifiants de cosmetiques achetes
+    equipped: {},           // categorie -> identifiant
+    redeemedCodes: [],      // empreintes des codes deja utilises
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+class SaveManager {
+  /**
+   * @param {string} dataDir  dossier de donnees du launcher
+   * @param {object} logger   objet avec .info / .warn / .error
+   */
+  constructor(dataDir, logger = console) {
+    this.dir = dataDir;
+    this.file = path.join(dataDir, "profile.json");
+    this.log = logger;
+    this.state = blankState();
+    this.key = this._deriveKey();
+    this._dirty = false;
+    this._flushTimer = null;
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Signature                                                         */
+  /* ---------------------------------------------------------------- */
+
+  /**
+   * Cle liee a la machine.
+   *
+   * On evite os.hostname(), que l'utilisateur peut changer : la sauvegarde
+   * deviendrait invalide apres un simple renommage du poste. Les elements
+   * retenus ne bougent pas au cours de la vie d'une installation.
+   */
+  _deriveKey() {
+    const parts = [
+      PEPPER,
+      os.platform(),
+      os.arch(),
+      os.userInfo().username || "",
+      os.homedir() || "",
+    ];
+    return crypto.createHash("sha256").update(parts.join("\u0000")).digest();
+  }
+
+  _sign(payload) {
+    return crypto.createHmac("sha256", this.key).update(payload).digest("hex");
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Coherence                                                         */
+  /* ---------------------------------------------------------------- */
+
+  /**
+   * Verifie qu'un etat est interne-ment coherent.
+   *
+   * Distinct de la signature : un fichier peut etre parfaitement signe et
+   * malgre tout absurde, par exemple apres un bug de notre cote. On refuse
+   * aussi bien un solde negatif qu'un solde delirant.
+   *
+   * @returns {string[]} liste des anomalies, vide si tout va bien
+   */
+  static validate(state) {
+    const bad = [];
+    if (!state || typeof state !== "object") return ["etat absent"];
+
+    const num = (v) => typeof v === "number" && Number.isFinite(v);
+
+    if (!num(state.coins) || state.coins < 0) bad.push("solde invalide");
+    if (state.coins > 1e12) bad.push("solde hors limites");
+    if (!num(state.playtimeMs) || state.playtimeMs < 0) bad.push("temps de jeu invalide");
+    if (!num(state.coinsAwarded) || state.coinsAwarded < 0) bad.push("compteur de gains invalide");
+
+    /* Le temps de jeu est borne dans l'absolu, pas relativement a l'age du
+       profil.
+       
+       La regle precedente comparait le temps de jeu a l'age du fichier, avec
+       une tolerance d'un jour. Elle rejetait le profil d'un joueur assidu :
+       jouer plus de vingt-quatre heures cumulees pendant sa premiere journee
+       suffisait a faire declarer le fichier « trafique », et toute la
+       progression etait perdue. C'est exactement le contraire du but
+       recherche — la validation doit proteger la progression, pas la
+       detruire.
+       
+       Une borne absolue attrape les vraies absurdites (un fichier annoncant
+       des siecles de jeu) sans jamais punir un usage reel : cent ans de jeu
+       cumule ne s'atteignent pas. */
+    const CENTURY_MS = 100 * 365.25 * 24 * 3600 * 1000;
+    if (state.playtimeMs > CENTURY_MS) {
+      bad.push("temps de jeu hors limites");
+    }
+
+    // La date de creation doit rester lisible : elle sert a l'affichage et a
+    // d'eventuelles migrations. Une valeur illisible signale un fichier abime.
+    if (state.createdAt && !Number.isFinite(Date.parse(state.createdAt))) {
+      bad.push("date de creation illisible");
+    }
+
+    if (!Array.isArray(state.owned)) bad.push("liste d'achats invalide");
+    else if (state.owned.some((x) => typeof x !== "string")) bad.push("achat non textuel");
+
+    if (!Array.isArray(state.redeemedCodes)) bad.push("liste de codes invalide");
+
+    if (!state.equipped || typeof state.equipped !== "object" || Array.isArray(state.equipped)) {
+      bad.push("equipement invalide");
+    } else {
+      // On ne peut pas equiper ce qu'on ne possede pas.
+      const owned = new Set(Array.isArray(state.owned) ? state.owned : []);
+      for (const [cat, id] of Object.entries(state.equipped)) {
+        if (id !== null && !owned.has(id)) {
+          bad.push(`equipe sans posseder : ${cat} -> ${id}`);
+        }
+      }
+    }
+
+    return bad;
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Lecture / ecriture                                                */
+  /* ---------------------------------------------------------------- */
+
+  load() {
+    if (!fs.existsSync(this.file)) {
+      this.log.info("Aucun profil — creation d'un profil neuf.");
+      this.state = blankState();
+      this.save();
+      return { ok: true, fresh: true };
+    }
+
+    let raw;
+    try {
+      raw = fs.readFileSync(this.file, "utf8");
+    } catch (e) {
+      return this._recover("profil illisible", e);
+    }
+
+    let env;
+    try {
+      env = JSON.parse(raw);
+    } catch (e) {
+      return this._recover("profil non analysable", e);
+    }
+
+    if (!env || typeof env.data !== "string" || typeof env.sig !== "string") {
+      return this._recover("enveloppe de profil malformee");
+    }
+
+    // Comparaison a temps constant. Le gain est theorique pour un fichier
+    // local, mais comparer des signatures avec === est le genre d'habitude
+    // qu'on ne veut pas prendre.
+    const expected = this._sign(env.data);
+    const a = Buffer.from(expected, "utf8");
+    const b = Buffer.from(env.sig, "utf8");
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return this._recover("signature du profil invalide");
+    }
+
+    let state;
+    try {
+      state = JSON.parse(Buffer.from(env.data, "base64").toString("utf8"));
+    } catch (e) {
+      return this._recover("contenu de profil illisible", e);
+    }
+
+    const problems = SaveManager.validate(state);
+    if (problems.length) {
+      return this._recover("profil incoherent : " + problems.join(", "));
+    }
+
+    // Champs ajoutes par une version ulterieure du schema : on complete
+    // plutot que de rejeter, sinon toute mise a jour effacerait la
+    // progression.
+    this.state = Object.assign(blankState(), state, { schema: SCHEMA_VERSION });
+    return { ok: true, fresh: false };
+  }
+
+  /**
+   * Profil inutilisable : on repart a neuf, mais on conserve l'original.
+   *
+   * Effacer sans garder de trace rendrait tout diagnostic impossible, et
+   * l'utilisateur qui perd sa progression merite au moins que le fichier
+   * fautif existe encore.
+   */
+  _recover(reason, err) {
+    this.log.error("Profil rejete — " + reason, err || "");
+    try {
+      const quarantine = this.file + "." + Date.now() + ".rejete";
+      if (fs.existsSync(this.file)) fs.renameSync(this.file, quarantine);
+      this.log.warn("Ancien profil conserve sous " + path.basename(quarantine));
+    } catch { /* le quarantiner est un plus, pas une obligation */ }
+
+    this.state = blankState();
+    this.save();
+    return { ok: false, reason, fresh: true };
+  }
+
+  save() {
+    this.state.updatedAt = new Date().toISOString();
+
+    const data = Buffer.from(JSON.stringify(this.state), "utf8").toString("base64");
+    const env = { v: SCHEMA_VERSION, data, sig: this._sign(data) };
+
+    try {
+      fs.mkdirSync(this.dir, { recursive: true });
+
+      // Ecriture atomique : on ecrit a cote puis on renomme. Une coupure
+      // pendant un writeFileSync direct laisserait un fichier tronque, donc
+      // un profil perdu. Le renommage, lui, est atomique.
+      const tmp = this.file + ".tmp";
+      fs.writeFileSync(tmp, JSON.stringify(env), { mode: 0o600 });
+      fs.renameSync(tmp, this.file);
+
+      this._dirty = false;
+      return true;
+    } catch (e) {
+      this.log.error("Profil non enregistre", e);
+      return false;
+    }
+  }
+
+  /**
+   * Marque l'etat comme modifie et programme une ecriture.
+   *
+   * Le temps de jeu bouge a chaque seconde ; ecrire le fichier aussi souvent
+   * userait le disque pour rien. On regroupe.
+   */
+  touch(delayMs = 4000) {
+    this._dirty = true;
+    if (this._flushTimer) return;
+    this._flushTimer = setTimeout(() => {
+      this._flushTimer = null;
+      if (this._dirty) this.save();
+    }, delayMs);
+  }
+
+  /** Ecriture immediate — a appeler avant la fermeture de l'application. */
+  flush() {
+    if (this._flushTimer) {
+      clearTimeout(this._flushTimer);
+      this._flushTimer = null;
+    }
+    if (this._dirty) this.save();
+  }
+
+  get() {
+    return this.state;
+  }
+}
+
+module.exports = { SaveManager, blankState, SCHEMA_VERSION };

@@ -1,0 +1,415 @@
+"use strict";
+
+/**
+ * FabricInstaller — installe le chargeur Fabric dans le dossier de jeu.
+ *
+ * ------------------------------------------------------------------------
+ * Pourquoi ce module existe
+ * ------------------------------------------------------------------------
+ *
+ * Sans Fabric, aucun mod ne se charge. Le launcher lancait jusqu'ici du
+ * Minecraft vanilla en affichant « 0 / 40 mods actifs » — un compteur qui
+ * decrivait la configuration, pas la realite, puisque rien ne pouvait
+ * s'activer.
+ *
+ * ------------------------------------------------------------------------
+ * Comment Fabric s'installe reellement
+ * ------------------------------------------------------------------------
+ *
+ * Contrairement a un mod, Fabric n'est pas un fichier a deposer dans
+ * `mods/`. C'est un profil de version : un fichier JSON dans
+ * `versions/<nom>/<nom>.json` qui declare ses propres bibliotheques et une
+ * classe de demarrage differente de celle de Minecraft. Le launcher lance
+ * ensuite ce profil au lieu du profil vanilla.
+ *
+ * Le profil se recupere tout fait aupres de meta.fabricmc.net, qui le
+ * genere pour un couple (version Minecraft, version du chargeur). On evite
+ * ainsi de reconstruire a la main une structure que Fabric fait evoluer.
+ *
+ * ------------------------------------------------------------------------
+ * Ce qui n'a pas pu etre teste ici
+ * ------------------------------------------------------------------------
+ *
+ * Les domaines de Fabric sont inaccessibles depuis l'environnement de
+ * developpement (403). Le telechargement lui-meme n'a donc jamais ete
+ * execute : seules la structure, la validation et l'ecriture sur disque
+ * sont verifiees par les tests. C'est la partie la moins sure de ce module,
+ * et elle est isolee dans une seule methode pour etre facile a corriger.
+ */
+
+const fs = require("fs");
+const https = require("https");
+const path = require("path");
+const { URL } = require("url");
+
+/** Hotes autorises. Meme discipline que pour les telechargements Mojang. */
+const ALLOWED_HOSTS = new Set([
+  "meta.fabricmc.net",
+  "maven.fabricmc.net",
+  "meta.legacyfabric.net",
+  "maven.legacyfabric.net",
+]);
+
+const META_BASE = "https://meta.fabricmc.net/v2";
+
+/**
+ * LegacyFabric porte le chargeur Fabric sur les versions anciennes.
+ *
+ * C'est un projet distinct de Fabric, avec sa propre API de metadonnees mais
+ * le meme format de profil. Router vers lui permet de couvrir 1.8 a 1.13
+ * sans reecrire la logique d'installation.
+ */
+const LEGACY_META_BASE = "https://meta.legacyfabric.net/v2";
+
+/** Versions minimales supportees par chaque chargeur. */
+const MIN_SUPPORTED = "1.14";
+const MIN_LEGACY = "1.8";
+
+/**
+ * Version minimale a laquelle les mods EverGreen fonctionnent.
+ *
+ * Distincte de la compatibilite du chargeur, et c'est le point important :
+ * installer le chargeur ne suffit pas a faire tourner nos mods.
+ *
+ * Le client vise exclusivement 1.8.9 : c'est la version des serveurs PvP de
+ * la configuration EverGreen. Le jar livre (mods-source, LegacyFabric) est
+ * compile et remappe contre les mappings Yarn de cette version precise —
+ * ses mixins n'appliquent pas ailleurs, meme sur un 1.8.x voisin, puisque
+ * les signatures obfusquees different d'une build a l'autre. D'ou une
+ * correspondance exacte plutot qu'un seuil « au moins » : un jar installe
+ * a tort sur une version voisine echouerait au chargement du jeu, pas
+ * seulement a l'affichage des mods.
+ */
+const MODS_VERSION = "1.8.9";
+
+class FabricInstaller {
+  /**
+   * @param {string} gameDir  dossier .minecraft
+   * @param {object} logger
+   */
+  constructor(gameDir, logger = console) {
+    this.gameDir = gameDir;
+    this.log = logger;
+  }
+
+  get versionsDir() {
+    return path.join(this.gameDir, "versions");
+  }
+
+  /**
+   * Nom du profil installe pour un couple version/chargeur.
+   * Reprend la convention de l'installateur officiel, pour qu'une
+   * installation faite par l'un soit reconnue par l'autre.
+   */
+  profileName(mcVersion, loaderVersion) {
+    return `fabric-loader-${loaderVersion}-${mcVersion}`;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Compatibilite                                                       */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * Une version de Minecraft peut-elle recevoir Fabric ?
+   *
+   * Comparaison numerique segment par segment plutot que lexicographique :
+   * "1.9" > "1.14" en comparaison de chaines, ce qui declarerait 1.9
+   * compatible alors qu'elle ne l'est pas. C'est exactement le genre
+   * d'erreur qui laisse un utilisateur devant un jeu vanilla sans message.
+   */
+  /** Compare deux versions Minecraft. Renvoie -1, 0 ou 1. */
+  static compare(a, b) {
+    const pa = a.split(".").map((n) => parseInt(n, 10));
+    const pb = b.split(".").map((n) => parseInt(n, 10));
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      const x = pa[i] || 0;
+      const y = pb[i] || 0;
+      if (x > y) return 1;
+      if (x < y) return -1;
+    }
+    return 0;
+  }
+
+  static isNumeric(v) {
+    return typeof v === "string" && /^\d+\.\d+(\.\d+)?$/.test(v);
+  }
+
+  /**
+   * Quel chargeur convient a cette version ?
+   *
+   * @returns {"fabric"|"legacy"|null}  null si aucun ne convient
+   */
+  static loaderFor(mcVersion) {
+    if (!FabricInstaller.isNumeric(mcVersion)) return null;
+    if (FabricInstaller.compare(mcVersion, MIN_SUPPORTED) >= 0) return "fabric";
+    if (FabricInstaller.compare(mcVersion, MIN_LEGACY) >= 0) return "legacy";
+    return null;
+  }
+
+  /**
+   * Les mods EverGreen fonctionnent-ils sur cette version ?
+   *
+   * Question distincte de celle du chargeur : LegacyFabric installe un
+   * chargeur sur 1.8, mais nos mods n'y tourneront pas pour autant.
+   */
+  static modsWorkOn(mcVersion) {
+    if (!FabricInstaller.isNumeric(mcVersion)) return null;
+    return mcVersion === MODS_VERSION;
+  }
+
+  static supportsFabric(mcVersion) {
+    if (typeof mcVersion !== "string") return false;
+
+    // Les versions de developpement (snapshots, pre-releases) ne suivent pas
+    // le format numerique ; on ne se prononce pas plutot que de deviner.
+    if (!/^\d+\.\d+(\.\d+)?$/.test(mcVersion)) return null;
+
+    const parse = (v) => v.split(".").map((n) => parseInt(n, 10));
+    const a = parse(mcVersion);
+    const b = parse(MIN_SUPPORTED);
+
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      const x = a[i] || 0;
+      const y = b[i] || 0;
+      if (x > y) return true;
+      if (x < y) return false;
+    }
+    return true;   // egal a la version minimale
+  }
+
+  /** Le profil est-il deja installe ? */
+  isInstalled(mcVersion, loaderVersion) {
+    const name = this.profileName(mcVersion, loaderVersion);
+    const json = path.join(this.versionsDir, name, name + ".json");
+    return fs.existsSync(json);
+  }
+
+  /** Liste les profils Fabric deja presents, toutes versions confondues. */
+  listInstalled() {
+    let entries;
+    try {
+      entries = fs.readdirSync(this.versionsDir, { withFileTypes: true });
+    } catch {
+      return [];
+    }
+
+    return entries
+      .filter((e) => e.isDirectory() && e.name.startsWith("fabric-loader-"))
+      .map((e) => {
+        // fabric-loader-<loader>-<mc>
+        const rest = e.name.slice("fabric-loader-".length);
+        const cut = rest.indexOf("-");
+        return {
+          profile: e.name,
+          loaderVersion: cut > 0 ? rest.slice(0, cut) : null,
+          mcVersion: cut > 0 ? rest.slice(cut + 1) : null,
+        };
+      });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Reseau                                                              */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * Recupere un document JSON.
+   *
+   * Isole ici volontairement : c'est la seule partie du module qui n'a pas
+   * pu etre executee pendant le developpement.
+   */
+  _getJson(url) {
+    return new Promise((resolve, reject) => {
+      let parsed;
+      try {
+        parsed = new URL(url);
+      } catch {
+        return reject(new Error("adresse invalide"));
+      }
+
+      if (!ALLOWED_HOSTS.has(parsed.hostname)) {
+        // Le profil renvoye par Fabric contient des adresses de
+        // bibliotheques ; sans cette liste blanche, un service compromis
+        // pourrait faire telecharger n'importe quoi.
+        return reject(new Error("hote non autorise : " + parsed.hostname));
+      }
+
+      const req = https.get(url, { timeout: 15000 }, (res) => {
+        if (res.statusCode !== 200) {
+          res.resume();
+          return reject(new Error("reponse " + res.statusCode));
+        }
+        let body = "";
+        res.setEncoding("utf8");
+        res.on("data", (c) => {
+          body += c;
+          // Un profil Fabric fait quelques dizaines de kilo-octets ; au-dela
+          // de deux megaoctets, quelque chose ne va pas.
+          if (body.length > 2 * 1024 * 1024) {
+            req.destroy(new Error("reponse demesuree"));
+          }
+        });
+        res.on("end", () => {
+          try { resolve(JSON.parse(body)); }
+          catch { reject(new Error("reponse illisible")); }
+        });
+      });
+
+      req.on("timeout", () => req.destroy(new Error("delai depasse")));
+      req.on("error", reject);
+    });
+  }
+
+  /** Derniere version stable du chargeur. */
+  async latestLoader(flavour = "fabric") {
+    const base = flavour === "legacy" ? LEGACY_META_BASE : META_BASE;
+    const list = await this._getJson(base + "/versions/loader");
+    if (!Array.isArray(list) || !list.length) {
+      throw new Error("aucune version de chargeur renvoyee");
+    }
+    const stable = list.find((l) => l && l.stable) || list[0];
+    if (!stable || !stable.version) throw new Error("version de chargeur illisible");
+    return stable.version;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Installation                                                        */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * Installe Fabric pour une version de Minecraft.
+   *
+   * @param {string}   mcVersion
+   * @param {function} onProgress  ({ pct, label })
+   */
+  async install(mcVersion, onProgress = null) {
+    const report = (pct, label) => onProgress && onProgress({ pct, label });
+
+    const flavour = FabricInstaller.loaderFor(mcVersion);
+    if (flavour === null) {
+      if (!FabricInstaller.isNumeric(mcVersion)) {
+        throw new Error(
+          `Impossible de determiner un chargeur pour « ${mcVersion} ». `
+          + `Les versions de developpement ne sont pas gerees ici.`);
+      }
+      throw new Error(
+        `Aucun chargeur de mods ne prend en charge Minecraft ${mcVersion}. `
+        + `La plus ancienne version geree est ${MIN_LEGACY}.`);
+    }
+
+    const label = flavour === "legacy" ? "LegacyFabric" : "Fabric";
+    report(5, "Recherche de la derniere version de " + label + "...");
+    const loaderVersion = await this.latestLoader(flavour);
+
+    const name = this.profileName(mcVersion, loaderVersion);
+    if (this.isInstalled(mcVersion, loaderVersion)) {
+      report(100, "Fabric " + loaderVersion + " deja installe.");
+      return { ok: true, profile: name, loaderVersion, alreadyPresent: true };
+    }
+
+    report(30, "Telechargement du profil " + label + " " + loaderVersion + "...");
+    const base = flavour === "legacy" ? LEGACY_META_BASE : META_BASE;
+    const profile = await this._getJson(
+      `${base}/versions/loader/${encodeURIComponent(mcVersion)}`
+      + `/${encodeURIComponent(loaderVersion)}/profile/json`);
+
+    if (!profile || typeof profile !== "object" || !profile.id) {
+      throw new Error("profil Fabric invalide");
+    }
+
+    report(70, "Ecriture du profil...");
+    const dir = path.join(this.versionsDir, name);
+    fs.mkdirSync(dir, { recursive: true });
+
+    // Le profil renvoye porte deja le bon identifiant ; on le force malgre
+    // tout au nom du dossier. Minecraft exige que les deux coincident, et une
+    // divergence produirait une erreur de lancement obscure.
+    profile.id = name;
+
+    const target = path.join(dir, name + ".json");
+    const tmp = target + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify(profile, null, 2));
+    fs.renameSync(tmp, target);
+
+    report(100, "Fabric " + loaderVersion + " installe.");
+    this.log.info("Fabric installe : " + name);
+
+    return {
+      ok: true, profile: name, loaderVersion, flavour,
+      alreadyPresent: false,
+      modsWork: FabricInstaller.modsWorkOn(mcVersion),
+    };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Mods                                                                */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * Copie le jar des mods EverGreen dans le dossier `mods/`.
+   *
+   * Le jar doit avoir ete construit au prealable — voir `mods-source/`.
+   * Cette methode ne le construit pas : compiler un mod Fabric exige les
+   * bibliotheques de Minecraft et un remapping des noms obfusques, ce qui
+   * demande Gradle et un acces reseau aux depots Fabric.
+   *
+   * @param {string} jarPath  chemin du jar construit
+   */
+  installMods(jarPath) {
+    if (!jarPath || !fs.existsSync(jarPath)) {
+      return { ok: false, error: "jar introuvable", path: jarPath };
+    }
+
+    const modsDir = path.join(this.gameDir, "mods");
+    try {
+      fs.mkdirSync(modsDir, { recursive: true });
+
+      // On retire les versions precedentes avant de copier : laisser deux
+      // jars EverGreen cote a cote ferait charger deux fois les memes mods,
+      // et Fabric refuserait de demarrer sur le conflit d'identifiant.
+      for (const f of fs.readdirSync(modsDir)) {
+        if (/^evergreen-mods.*\.jar$/i.test(f)) {
+          fs.rmSync(path.join(modsDir, f), { force: true });
+        }
+      }
+
+      const dest = path.join(modsDir, path.basename(jarPath));
+      fs.copyFileSync(jarPath, dest);
+      this.log.info("Mods EverGreen installes : " + path.basename(jarPath));
+      return { ok: true, path: dest };
+
+    } catch (e) {
+      this.log.error("Copie des mods impossible", e);
+      return { ok: false, error: String(e && e.message || e) };
+    }
+  }
+
+  /** Etat complet, pour l'interface. */
+  status(mcVersion) {
+    const installed = this.listInstalled();
+    const supported = FabricInstaller.supportsFabric(mcVersion);
+
+    const forThisVersion = installed.filter((p) => p.mcVersion === mcVersion);
+
+    let modsJar = null;
+    try {
+      const modsDir = path.join(this.gameDir, "mods");
+      modsJar = fs.readdirSync(modsDir)
+        .find((f) => /^evergreen-mods.*\.jar$/i.test(f)) || null;
+    } catch { /* dossier absent */ }
+
+    return {
+      mcVersion,
+      supportsFabric: supported,
+      loaderFlavour: FabricInstaller.loaderFor(mcVersion),
+      modsWork: FabricInstaller.modsWorkOn(mcVersion),
+      minMods: MODS_VERSION,
+      minLegacy: MIN_LEGACY,
+      minSupported: MIN_SUPPORTED,
+      installedProfiles: installed,
+      readyForThisVersion: forThisVersion.length > 0,
+      modsJarPresent: modsJar,
+    };
+  }
+}
+
+module.exports = { FabricInstaller, MIN_SUPPORTED, MIN_LEGACY, MODS_VERSION };

@@ -1,0 +1,379 @@
+/* Banc de test : charge index.html + app.js dans un DOM simule avec un faux
+   pont "eg", puis exerce chaque ecran pour detecter les erreurs d'execution. */
+
+const fs = require("fs");
+const path = require("path");
+const ROOT = path.resolve(__dirname, "..");
+const { JSDOM } = require("jsdom");
+
+const DIR = ROOT + "/renderer";
+const html = fs.readFileSync(path.join(DIR, "index.html"), "utf8");
+
+const errors = [];
+const logs = [];
+
+const cfgStore = {
+  clientId: "", authMode: "offline", ramMin: "2G", ramMax: "4G",
+  gameDir: "C:\\fake", bgMode: "photo", winSize: "medium",
+  lastVersion: "1.21.1", servers: ["mc.exemple.net", "jouer.test.fr"],
+  mods: { fps: true, ping: true }, extraJvm: "", javaPath: "",
+  blockUnknownMods: true, account: { name: "OscarSonata", mode: "offline", uuid: "x" },
+  hasSecret: false, encryptionAvailable: true,
+};
+
+const handlers = {};
+const fsx = require("fs"), osx = require("os"), pathx = require("path");
+const { SaveManager } = require(ROOT + "/core/SaveManager");
+const { CurrencyManager } = require(ROOT + "/core/CurrencyManager");
+const { PromoCodeManager, LocalCodeSource, generateCode, hashCode } = require(ROOT + "/core/PromoCodeManager");
+const { CosmeticManager, ShopManager } = require(ROOT + "/core/ShopManager");
+
+const shopBridge = (() => {
+  const dir = fsx.mkdtempSync(pathx.join(osx.tmpdir(), "egui-"));
+  const quiet = { info(){}, warn(){}, error(){} };
+  const save = new SaveManager(dir, quiet); save.load();
+  const cur = new CurrencyManager(save, quiet);
+  const cos = new CosmeticManager(save, quiet);
+  const shp = new ShopManager(cos, cur, save, quiet);
+  const testCode = generateCode(250);
+  const promo = new PromoCodeManager(
+    new LocalCodeSource([{ label: "T", hash: hashCode(testCode), coins: 25000 }]), save, cur, quiet);
+  cur.credit(2000, "amorcage test");
+  return {
+    dir, testCode, onCoins: null,
+    wallet: () => ({ balance: cur.balance, playtime: { totalMs: 0 }, collection: cos.stats() }),
+    meta: () => shp.meta(),
+    list: (q) => shp.list(q || {}),
+    buy: (id) => shp.buy(id),
+    equip: (id) => cos.equip(id),
+    unequip: (k) => cos.unequip(k),
+    equippedAll: () => cos.equippedAll(),
+    redeem: (c) => promo.redeem(c),
+  };
+})();
+
+const eg = {
+  winMin(){}, winMax(){}, winClose(){}, winSize(){},
+  onWinState(cb){ handlers.win = cb; },
+  cfgGet: async () => JSON.parse(JSON.stringify(cfgStore)),
+  cfgSet: async (p) => { Object.assign(cfgStore, p); return { ok: true }; },
+  authLogin: async () => ({ ok: true, account: cfgStore.account }),
+  authRestore: async () => ({ ok: true, account: cfgStore.account }),
+  authLogout: async () => { cfgStore.account = null; return { ok: true }; },
+  authCancel(){},
+  onAuthCode(cb){ handlers.code = cb; },
+  onAuthTick(cb){ handlers.tick = cb; },
+  versionsList: async () => ({ ok: true, versions: ["1.21.1","1.21","1.20.6","1.19.4","1.16.5","1.12.2","1.8.9","1.99.0"] }),
+  gameLaunch: async () => ({ ok: false, error: "Java introuvable." }),
+  gameKill: async () => ({ ok: true }),
+  onGameProgress(cb){ handlers.prog = cb; },
+  onGameLog(cb){ handlers.log = cb; },
+  onGameExit(cb){ handlers.exit = cb; },
+  serverPing: async (a) => a.startsWith("mc.")
+    ? { ok: true, motd: "Serveur de test", online: 42, max: 200, ping: 38 }
+    : { ok: false, error: "Injoignable" },
+  modsScan: async () => ({ unknown: [] }),
+  walletGet: async () => shopBridge.wallet(),
+  shopMeta: async () => shopBridge.meta(),
+  shopList: async (q) => shopBridge.list(q),
+  shopBuy: async (id) => shopBridge.buy(id),
+  cosmeticEquip: async (id) => shopBridge.equip(id),
+  cosmeticUnequip: async (k) => shopBridge.unequip(k),
+  cosmeticEquipped: async () => shopBridge.equippedAll(),
+  promoRedeem: async (c) => shopBridge.redeem(c),
+  onCoinsChanged: (fn) => { shopBridge.onCoins = fn; },
+  fabricStatus: async (v) => ({
+    mcVersion: v,
+    loaderFlavour: v === "1.9.4" ? "legacy" : "fabric",
+    modsWork: v === "1.8.9",
+    readyForThisVersion: false,
+    minMods: "1.8.9", minLegacy: "1.8",
+  }),
+  fabricInstall: async () => ({ ok: true, modsInstalled: true }),
+  onFabricProgress: () => {},
+  shaderStatus: async () => ({
+    packs: [
+      { name: "BSL.zip", label: "BSL", kind: "zip", size: 5 * 1024 * 1024 },
+      { name: "Complementary.zip", label: "Complementary", kind: "zip", size: 3 * 1024 * 1024 },
+    ],
+    current: { enabled: true, pack: "BSL.zip" },
+    missing: ["Sodium (recommande)"],
+    detectionNote: "Detection basee sur les noms de fichiers du dossier mods.",
+  }),
+  shaderSelect: async () => ({ ok: true }),
+  shaderRemove: async () => ({ ok: true }),
+  shaderOpenFolder: async () => ({ ok: true }),
+  javaStatus: async () => ({
+    autoJava: true, manualPath: "",
+    managed: [{ component: "java-runtime-delta", version: "21.0.7", bin: "C:\\x\\bin\\javaw.exe" }],
+    bytes: 188 * 1024 * 1024,
+    system: [{ major: 21, bin: "java" }, { major: 8, bin: "java8" }],
+  }),
+  securityAudit: async () => ({ checks: [
+    { k: "Isolation du contexte", ok: true,  v: "activee" },
+    { k: "Blocage des mods inconnus", ok: false, v: "desactive" },
+  ]}),
+  openExternal: async () => ({ ok: true }),
+  appInfo: async () => ({ version: "1.2.0", electron: "27.0.0", node: "18", chrome: "118", platform: "win32", dataDir: "C:\\d" }),
+};
+
+const dom = new JSDOM(html, {
+  runScripts: "outside-only",
+  pretendToBeVisual: true,
+  url: "http://localhost/",
+  beforeParse(w) {
+    w.eg = eg;
+    w.navigator.clipboard = { writeText: async () => {} };
+    w.onerror = (m) => errors.push("onerror: " + m);
+  },
+});
+
+const w = dom.window;
+w.addEventListener("error", (e) => errors.push("error event: " + e.message));
+w.console.error = (...a) => errors.push("console.error: " + a.join(" "));
+
+/* jsdom n'implemente pas matchMedia. On le fournit pour que le code teste
+   s'execute dans les memes conditions qu'un navigateur reel, plutot que de
+   contourner son absence dans le code de production. */
+if (typeof w.matchMedia !== "function") {
+  w.matchMedia = (query) => ({
+    media: query,
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+  });
+}
+
+process.on("unhandledRejection", (r) => errors.push("promesse rejetee: " + (r && r.stack || r)));
+
+// Charge app.js dans la fenetre
+try {
+  w.eval(fs.readFileSync(path.join(DIR, "app.js"), "utf8"));
+} catch (e) {
+  errors.push("chargement app.js: " + e.stack);
+}
+
+const $ = (id) => w.document.getElementById(id);
+const click = (id) => { const n = $(id); if (!n) { errors.push("clic sur #" + id + " : element absent"); return; } n.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+(async () => {
+  try {
+  await wait(260); // laisse le demarrage asynchrone se terminer
+
+  logs.push("version retenue        : " + $("vcNum").textContent + " / " + $("vcName").textContent);
+  logs.push("sous-titre du bouton   : " + $("launchSub").textContent);
+  logs.push("bouton lancer actif    : " + (!$("launchBtn").disabled));
+  logs.push("compte affiche         : " + $("acctName").textContent + " (" + $("acctState").textContent + ")");
+  logs.push("lignes du tableau etat : " + $("board").childElementCount);
+  logs.push("tuiles de version      : " + $("verGrid").childElementCount);
+  logs.push("actualites             : " + $("news").childElementCount);
+  logs.push("cartes de mods (44)     : " + $("modBody").querySelectorAll(".mod").length);
+  logs.push("compteur de mods       : " + $("modTally").textContent);
+
+  // La barre de progression doit etre masquee au repos
+  logs.push("progression masquee    : " + $("prog").hasAttribute("hidden"));
+
+  // Navigation sur chaque ecran
+  for (const id of ["versions","mods","servers","skins","journal","options","security","home"]) {
+    const nav = w.document.querySelector('[data-go="' + id + '"]');
+    if (nav) nav.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    else if (id === "versions") click("verChip");   // atteint par la pastille du hero
+    else if (id !== "home") errors.push("aucun declencheur vers #" + id);
+    await wait(40);
+    if (!$(id) || !$(id).classList.contains("on")) {
+      if (id !== "home") errors.push("l'ecran #" + id + " ne s'affiche pas");
+    }
+  }
+  await wait(160);
+  logs.push("controles de securite  : " + $("audit").childElementCount);
+  logs.push("lignes serveurs        : " + $("srvList").querySelectorAll(".srv").length);
+
+  // Selection conseillee
+  click("modReco");
+  await wait(80);
+  logs.push("apres selection        : " + $("modTally").textContent);
+
+  // Tuile de version inconnue (1.99.0) : doit basculer sur le texte de repli
+  const tiles = [...$("verGrid").children];
+  const unknown = tiles.find((t) => t.dataset.major === "1.99");
+  if (unknown) {
+    unknown.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    await wait(80);
+    logs.push("version hors notes     : " + ($("verInfo").querySelector(".vi-empty") ? "message de repli affiche" : "MANQUANT"));
+  } else { errors.push("tuile 1.99 absente de la grille"); }
+
+  // Retour sur une version connue puis tentative de lancement
+  await (async () => {
+    const t = tiles.find((x) => x.dataset.major === "1.21");
+    t.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    await wait(60);
+  })();
+  click("launchBtn");
+  await wait(120);
+  logs.push("erreur de lancement    : " + $("progLabel").textContent);
+  logs.push("bouton reactive        : " + (!$("launchBtn").disabled));
+
+  // Flux de progression puis sortie du jeu
+  handlers.prog && handlers.prog({ pct: 55, label: "Telechargement des librairies..." });
+  handlers.log && handlers.log("[main/INFO] Setting user: OscarSonata");
+  handlers.log && handlers.log("java.lang.Exception: test");
+  handlers.exit && handlers.exit({ code: 1 });
+  await wait(60);
+  logs.push("lignes de journal      : " + $("console").childElementCount);
+  logs.push("lignes en erreur       : " + $("console").querySelectorAll(".log.err").length);
+
+  // Modale de connexion
+  click("acct");
+  await wait(80);
+  handlers.code && handlers.code({ userCode: "ABCD-1234", verificationUri: "https://microsoft.com/link", expiresIn: 900 });
+  handlers.tick && handlers.tick({ left: 754 });
+  await wait(40);
+  logs.push("code affiche           : " + $("mCode").textContent + " / " + $("mStatus").textContent);
+
+  // Serveurs : ajout
+  $("srvIn").value = "mc.nouveau.net";
+  click("srvAdd");
+  await wait(200);
+  logs.push("serveurs apres ajout   : " + $("srvList").querySelectorAll(".srv").length);
+
+  // Options : enregistrement
+  const nav = w.document.querySelector('[data-go="options"]');
+  nav.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  $("optRamMax").value = "6G";
+  $("optClient").value = "  4f39d714-ebcd-4a9d-a021-5440c76d5c5e  ";
+  click("optSave");
+  await wait(120);
+  logs.push("ram enregistree        : " + cfgStore.ramMax);
+  logs.push("client id nettoye      : '" + cfgStore.clientId + "'");
+  logs.push("auto-java enregistre   : " + cfgStore.autoJava);
+  await wait(120);
+  logs.push("lignes du bloc Java    : " + $("javaBoard").childElementCount);
+  logs.push("bloc Java, 1re ligne   : " + $("javaBoard").children[0].textContent);
+  // --- Boutique ---
+  const shopNav = w.document.querySelector('[data-go="shop"]');
+  shopNav.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(300);
+  logs.push("cartes boutique        : " + $("shopGrid").childElementCount);
+  logs.push("solde affiche          : " + $("coinsN").textContent);
+  logs.push("compteur collection    : " + $("shopTally").textContent);
+
+  $("shopCat").value = "capes"; $("shopCat").dispatchEvent(new w.Event("change"));
+  await wait(200);
+  logs.push("filtre capes           : " + $("shopGrid").childElementCount);
+
+  $("shopSearch").value = "emeraude"; $("shopSearch").dispatchEvent(new w.Event("input"));
+  await wait(320);
+  logs.push("recherche + filtre     : " + $("shopGrid").childElementCount);
+
+  $("shopCat").value = ""; $("shopCat").dispatchEvent(new w.Event("change"));
+  $("shopSearch").value = ""; $("shopSearch").dispatchEvent(new w.Event("input"));
+  $("shopSort").value = "price"; $("shopSort").dispatchEvent(new w.Event("change"));
+  await wait(320);
+
+  const first = $("shopGrid").children[0];
+  logs.push("1re carte (prix bas)   : " + first.querySelector(".piece-name").textContent
+            + " / " + first.querySelector(".piece-price").textContent);
+
+  first.querySelector(".piece-act").click();
+  await wait(320);
+  logs.push("apres achat, solde     : " + $("coinsN").textContent);
+  logs.push("notification affichee  : " + ($("toasts").childElementCount > 0));
+  const c0 = $("shopGrid").children[0];
+  logs.push("bouton devenu          : " + c0.querySelector(".piece-act").textContent);
+
+  c0.querySelector(".piece-act").click();
+  await wait(300);
+  logs.push("apres equipement       : " + $("shopGrid").children[0].querySelector(".piece-act").textContent);
+
+  // --- Panneau Locker : sans le module 3D (non charge dans ce banc), la
+  // boutique doit rester utilisable sans planter, et la selection doit
+  // fonctionner en degrade. ---
+  logs.push("panneau initial        : " + $("lockerName").textContent);
+
+  const firstCard = $("shopGrid").children[0];
+  firstCard.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(150);
+  logs.push("piece selectionnee     : " + $("lockerName").textContent);
+  logs.push("prix ou action visible : " + $("lockerAction").textContent);
+  logs.push("aucune erreur post-clic: " + (errors.length === 0));
+
+  // Selection d'une piece non possedee : le bouton doit proposer l'achat.
+  const unowned = [...w.document.querySelectorAll(".piece")]
+    .find((c) => !c.classList.contains("owned") && !c.classList.contains("on"));
+  if (unowned) {
+    unowned.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    await wait(150);
+    logs.push("piece non possedee     : " + $("lockerAction").textContent);
+  }
+
+  // --- Code promo ---
+  $("shopClaim").click();
+  await wait(80);
+  logs.push("modale code ouverte    : " + (!$("claimModal").hidden));
+
+  $("claimInput").value = "codebidon123456789012345";
+  $("claimGo").click();
+  await wait(750);
+  logs.push("code invalide          : " + $("claimState").textContent);
+
+  $("claimInput").value = shopBridge.testCode;
+  $("claimGo").click();
+  await wait(750);
+  logs.push("code valide            : " + $("claimState").textContent);
+  logs.push("solde apres code       : " + $("coinsN").textContent);
+
+  // --- Theme apporte par un fond equipe ---
+  $("shopCat").value = "backgrounds"; $("shopCat").dispatchEvent(new w.Event("change"));
+  $("shopSort").value = "price"; $("shopSort").dispatchEvent(new w.Event("change"));
+  await wait(320);
+  const bg = $("shopGrid").children[0];
+  logs.push("1er fond               : " + bg.querySelector(".piece-name").textContent);
+  bg.querySelector(".piece-act").click();   // acheter
+  await wait(320);
+  $("shopGrid").children[0].querySelector(".piece-act").click();   // equiper
+  await wait(400);
+  logs.push("teinte appliquee       : " + $("bgTint").classList.contains("on"));
+  logs.push("degrade pose           : " + ($("bgTint").style.background.length > 20));
+  logs.push("rail theme             : " + w.document.querySelector(".rail").classList.contains("themed"));
+
+  $("shopGrid").children[0].querySelector(".piece-act").click();   // retirer
+  await wait(400);
+  logs.push("teinte retiree         : " + (!$("bgTint").classList.contains("on")));
+
+  // --- Etat du chargeur de mods sur l'ecran Mods ---
+  const modNav = w.document.querySelector('[data-go="mods"]');
+  modNav.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(250);
+  const fs_ = $("fabricState").textContent;
+  logs.push("chargeur annonce      : " + (fs_.includes("Fabric") ? "oui" : "non"));
+  logs.push("compatibilite mods    : " + (fs_.includes("compatibles") ? "affichee" : "absente"));
+  logs.push("bouton d'installation : " + ($("fabricAct").querySelector("button") !== null));
+
+  // --- Ecran Shaders ---
+  const shNav = w.document.querySelector('[data-go="shaders"]');
+  shNav.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(250);
+  logs.push("packs de shaders       : " + w.document.querySelectorAll(".shader").length);
+  logs.push("pack actif marque      : " + (w.document.querySelector(".shader.on") !== null));
+  logs.push("pre-requis manquant    : " + ($("shaderState").textContent.includes("Sodium")));
+
+  logs.push("couche photo presente  : " + (w.document.getElementById("bgPhoto") !== null));
+  logs.push("ecran de lecture       : " + (w.document.getElementById("bgScrim") !== null));
+  logs.push("bloc Java, espace      : " + [...$("javaBoard").children].map(n=>n.textContent).find(t=>t.includes("Mo")));
+
+  } catch (e) {
+    // Sans cette capture, une exception dans le corps du test faisait sortir
+    // le script en silence, code de retour 0 : aucune sortie, aucun echec
+    // signale. Le pire comportement possible pour un banc de test.
+    errors.push("scenario interrompu: " + (e && e.stack || e));
+  }
+
+  console.log("\n--- Etat de l'interface ---");
+  logs.forEach((l) => console.log("  " + l));
+  console.log("\n--- Erreurs ---");
+  if (errors.length) { errors.forEach((e) => console.log("  ! " + e)); process.exitCode = 1; }
+  else console.log("  aucune");
+})();

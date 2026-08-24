@@ -1,0 +1,88 @@
+plugins {
+	id 'fabric-loom' version '1.7.4'
+	id 'maven-publish'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+	// archivesBaseName est deprecie depuis Gradle 8 et sera retire ; le bloc
+	// base est la forme actuelle. L'ancienne forme produit un avertissement
+	// aujourd'hui et une erreur demain.
+	archivesName = project.archives_base_name
+}
+
+repositories {
+	// Loom ajoute le depot Fabric automatiquement, mais le declarer
+	// explicitement evite de dependre de ce comportement d'une version de
+	// Loom a l'autre.
+	maven {
+		name = 'Fabric'
+		url = 'https://maven.fabricmc.net/'
+	}
+	mavenCentral()
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+
+	// Mappings Yarn. NE PAS remplacer par loom.officialMojangMappings() :
+	// tout le code du projet emploie les noms Yarn (MinecraftClient,
+	// DrawContext, Text, Identifier, RenderTickCounter...). Sous les
+	// mappings Mojang ces memes classes s'appellent Minecraft, GuiGraphics,
+	// Component, ResourceLocation, DeltaTracker — le build echoue alors sur
+	// une centaine de "cannot find symbol" qui ressemblent a un probleme
+	// reseau ou de signature, mais n'en sont pas.
+	mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+}
+
+processResources {
+	inputs.property 'version', project.version
+
+	filesMatching('fabric.mod.json') {
+		expand 'version': project.version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 21
+	it.options.encoding = 'UTF-8'   // sans quoi les commentaires accentues cassent sous Windows
+}
+
+java {
+	// La chaine d'outils garantit un JDK 21 meme si le JDK par defaut de la
+	// machine est different — cas frequent, et l'erreur qui en decoule
+	// ("invalid release 21") n'oriente pas vers la cause.
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(21)
+	}
+
+	// Indispensable : le bloc publishing plus bas reference sourcesJar et
+	// remapSourcesJar. Sans cette ligne, ces taches n'existent pas et le
+	// build echoue avec "Task with name 'sourcesJar' not found" — l'erreur
+	// bloquante qui figurait dans la version precedente de ce fichier.
+	withSourcesJar()
+}
+
+jar {
+	from('LICENSE') {
+		rename { "${it}_${project.base.archivesName.get()}" }
+	}
+}
+
+publishing {
+	publications {
+		create('mavenJava', MavenPublication) {
+			artifactId = project.archives_base_name
+			from components.java
+		}
+	}
+	repositories {
+		// Aucun depot distant : la publication sert seulement a produire les
+		// artefacts localement.
+	}
+}

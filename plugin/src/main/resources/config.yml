@@ -1,0 +1,18 @@
+# Configuration du plugin EverGreen
+
+api:
+  # Adresse de l'API de presence. Doit etre joignable depuis le serveur.
+  endpoint: "http://localhost:8787"
+
+  # Mettre a false pour desactiver toute communication reseau sans
+  # desinstaller le plugin.
+  enabled: true
+
+server:
+  # Adresse par laquelle les joueurs se connectent a ce serveur.
+  #
+  # Ce reglage compte : l'API regroupe les joueurs par adresse. Si un joueur
+  # se connecte par "mc.exemple.fr" et un autre par l'adresse IP, l'API les
+  # place sur deux serveurs differents et aucun ne voit le repere de l'autre.
+  # Renseigner ici le nom canonique du serveur resout ce probleme.
+  address: ""

@@ -1,0 +1,129 @@
+/* Regression : le bouton "Reclamer un code" doit fonctionner meme quand le
+   catalogue de cosmetiques ne se charge pas.
+
+   Ce cas exact a ete signale par l'utilisateur et n'etait couvert par aucun
+   test : le bouton etait branche dans initShop(), qui sortait en silence si
+   eg.shopMeta() echouait. Le bouton restait alors visible mais totalement
+   inerte, sans le moindre message d'erreur — impossible a diagnostiquer
+   depuis l'interface. */
+
+const fs = require("fs");
+const path = require("path");
+const ROOT = path.resolve(__dirname, "..");
+const { JSDOM } = require(ROOT + "/node_modules/jsdom");
+
+const DIR = ROOT + "/renderer";
+const html = fs.readFileSync(path.join(DIR, "index.html"), "utf8");
+
+let fails = 0;
+const errors = [];
+const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* Pont volontairement casse cote catalogue, fonctionnel cote codes : c'est
+   la combinaison qui reproduit le bug signale. */
+const eg = {
+  cfgGet: async () => ({ mods: {}, servers: [], authMode: "offline" }),
+  cfgSet: async (p) => p,
+  appInfo: async () => ({ version: "1.11.0", electron: "27", node: "18", chrome: "118", platform: "win32", dataDir: "C:\\d" }),
+  versionsList: async () => ({ ok: true, versions: [] }),
+  authRestore: async () => ({ ok: false }),
+  onWinState: () => {}, onAuthCode: () => {}, onAuthTick: () => {},
+  onGameProgress: () => {}, onGameLog: () => {}, onGameExit: () => {},
+  onCoinsChanged: () => {},
+  securityAudit: async () => ({ checks: [] }),
+  javaStatus: async () => ({ autoJava: true, managed: [], bytes: 0, system: [] }),
+  modsScan: async () => ({ unknown: [] }),
+  serverPing: async () => ({ ok: false }),
+
+  // Le catalogue echoue — c'est la panne simulee.
+  shopMeta: async () => { throw new Error("catalogue indisponible"); },
+  shopList: async () => { throw new Error("catalogue indisponible"); },
+  cosmeticEquipped: async () => ({}),
+
+  // Les codes, eux, fonctionnent parfaitement.
+  walletGet: async () => ({ balance: 0, collection: { owned: 0, total: 224 },
+                            redeemedCodes: 2, totalCodes: 5 }),
+  promoRedeem: async (code) =>
+    code && code.length > 200
+      ? { ok: true, coins: 25000, balance: 25000, message: "+25 000 Ever Coins" }
+      : { ok: false, code: "invalide", message: "Code invalide." },
+};
+
+const dom = new JSDOM(html, {
+  runScripts: "outside-only",
+  pretendToBeVisual: true,
+  url: "http://localhost/",
+  beforeParse(w) {
+    w.eg = eg;
+    w.navigator.clipboard = { writeText: async () => {} };
+    if (typeof w.matchMedia !== "function") {
+      w.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+    }
+  },
+});
+
+const w = dom.window;
+global.window = w;
+global.document = w.document;
+w.console.error = (...a) => errors.push("console.error: " + a.join(" "));
+
+const $ = (id) => w.document.getElementById(id);
+
+(async () => {
+  try {
+    w.eval(fs.readFileSync(path.join(DIR, "app.js"), "utf8"));
+  } catch (e) {
+    console.log("  ECHEC  chargement app.js : " + e.message);
+    process.exitCode = 1;
+    return;
+  }
+
+  await wait(200);
+
+  console.log("\n=== Bug signale : bouton inerte quand la boutique echoue ===");
+
+  ok($("shopClaim") !== null, "le bouton Reclamer existe dans la page");
+
+  // On ouvre la Boutique : le catalogue va echouer.
+  const nav = w.document.querySelector('[data-go="shop"]');
+  if (nav) nav.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(300);
+
+  ok($("shopGrid").textContent.includes("indisponible"),
+     "l'echec du catalogue est signale a l'utilisateur, pas silencieux");
+
+  // Le point du bug : malgre l'echec, le bouton doit ouvrir la modale.
+  $("shopClaim").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(200);
+
+  ok(!$("claimModal").hidden,
+     "le bouton ouvre la modale MEME si le catalogue a echoue");
+
+  ok($("claimCount").textContent.includes("2"),
+     "le nombre de codes deja utilises est affiche : " + $("claimCount").textContent);
+
+  console.log("\n=== La reclamation elle-meme fonctionne dans cet etat ===");
+
+  $("claimInput").value = "trop-court";
+  $("claimGo").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(800);
+  ok($("claimState").textContent.includes("invalide"),
+     "code invalide refuse : " + $("claimState").textContent);
+
+  $("claimInput").value = "A".repeat(250);
+  $("claimGo").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(800);
+  ok($("claimState").textContent.includes("25 000"),
+     "code valide accepte : " + $("claimState").textContent);
+
+  console.log("\n=== La modale se ferme correctement ===");
+  $("claimCancel").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(100);
+  ok($("claimModal").hidden, "fermeture par le bouton");
+
+  ok(errors.length === 0, "aucune erreur console : " + (errors[0] || "aucune"));
+
+  console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
+  process.exitCode = fails ? 1 : 0;
+})();

@@ -1,0 +1,255 @@
+package fr.evergreen.mods;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import fr.evergreen.mods.mods.*;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Supplier;
+
+/**
+ * Lit la configuration ecrite par le launcher et active les mods demandes.
+ *
+ * Deux points meritent d'etre expliques.
+ *
+ * Le format JSON passe par Gson, et non par une bibliotheque tierce : Gson
+ * est deja sur le chemin de classe de Minecraft, donc l'utiliser n'ajoute
+ * aucune dependance a declarer ni aucun risque de conflit de version. La
+ * version precedente importait org.json.simple, absent de build.gradle : la
+ * compilation echouait des le premier fichier.
+ *
+ * Le chemin du fichier est calcule par systeme. Une version anterieure
+ * concatenait la variable APPDATA, qui n'existe que sous Windows : ailleurs
+ * elle vaut null et le chemin devenait litteralement "null/EverGreenClient/
+ * config.json". Aucune exception n'etait levee, le fichier etait simplement
+ * introuvable et tous les mods restaient eteints sans le moindre message.
+ */
+public final class ModManager {
+
+    /**
+     * Mods toujours actifs, que la configuration ne peut pas eteindre.
+     *
+     * Ce sont les modules qui constituent l'identite du client : le menu, la
+     * cape, le repere dans la liste des joueurs, les effets cosmetiques. Les
+     * rendre optionnels n'avait pas de sens — un joueur qui achete une cape
+     * s'attend a la voir, pas a devoir activer un mod pour cela, et un
+     * oubli se traduisait par « rien ne marche » sans explication.
+     *
+     * Les mods de confort (FPS, coordonnees, zoom...) restent optionnels :
+     * ce sont des preferences, pas l'identite du client.
+     */
+    private static final java.util.Set<String> ALWAYS_ON = java.util.Set.of(
+        "titlescreen",        // menu EverGreen
+        "tabbadge",           // repere dans la liste des joueurs
+        "cosmeticcape",       // cape
+        "cosmeticfx",         // aura, trainee, empreintes
+        "cosmeticcrosshair",  // viseur
+        "cosmetickill",       // effet d'elimination
+        "nametag"             // joueurs proches
+    );
+
+    private static final Map<String, Boolean> enabled = new HashMap<>();
+    private static boolean loaded = false;
+    private static String apiEndpoint = "";
+
+    private ModManager() {
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Configuration                                                       */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * Emplacement du fichier ecrit par le launcher Electron, qui suit les
+     * conventions de chaque systeme.
+     */
+    private static Path configPath() {
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        String home = System.getProperty("user.home", ".");
+
+        if (os.contains("win")) {
+            String appData = System.getenv("APPDATA");
+            if (appData != null && !appData.isBlank()) {
+                return Path.of(appData, "EverGreenClient", "config.json");
+            }
+            return Path.of(home, "AppData", "Roaming", "EverGreenClient", "config.json");
+        }
+        if (os.contains("mac") || os.contains("darwin")) {
+            return Path.of(home, "Library", "Application Support",
+                           "EverGreenClient", "config.json");
+        }
+        String xdg = System.getenv("XDG_CONFIG_HOME");
+        if (xdg != null && !xdg.isBlank()) {
+            return Path.of(xdg, "EverGreenClient", "config.json");
+        }
+        return Path.of(home, ".config", "EverGreenClient", "config.json");
+    }
+
+    public static void loadConfig() {
+        loaded = true;
+        Path path = configPath();
+
+        if (!Files.isReadable(path)) {
+            // Cas normal au tout premier lancement : le launcher n'a pas
+            // encore ecrit sa configuration. On le dit, sans crier.
+            EverGreenModsEntrypoint.LOGGER.info(
+                "Aucune configuration a {} — les mods restent eteints.", path);
+            return;
+        }
+
+        try {
+            String raw = Files.readString(path, StandardCharsets.UTF_8);
+            JsonObject root = JsonParser.parseString(raw).getAsJsonObject();
+
+            if (!root.has("mods") || !root.get("mods").isJsonObject()) {
+                EverGreenModsEntrypoint.LOGGER.warn(
+                    "Configuration sans bloc 'mods' — les mods restent eteints.");
+                return;
+            }
+
+            JsonObject mods = root.getAsJsonObject("mods");
+            for (String key : mods.keySet()) {
+                try {
+                    enabled.put(key, mods.get(key).getAsBoolean());
+                } catch (RuntimeException ignored) {
+                    // Valeur non booleenne : on ignore cette entree seule
+                    // plutot que d'abandonner toute la configuration.
+                    EverGreenModsEntrypoint.LOGGER.warn(
+                        "Valeur non booleenne pour le mod '{}' — entree ignoree.", key);
+                }
+            }
+
+            if (root.has("apiEndpoint")) {
+                try {
+                    apiEndpoint = root.get("apiEndpoint").getAsString();
+                } catch (RuntimeException ignored) {
+                    apiEndpoint = "";
+                }
+            }
+
+            long active = enabled.values().stream().filter(Boolean::booleanValue).count();
+            EverGreenModsEntrypoint.LOGGER.info(
+                "Configuration lue : {} mods declares, {} actifs.", enabled.size(), active);
+
+        } catch (Exception e) {
+            EverGreenModsEntrypoint.LOGGER.error(
+                "Configuration illisible a {} — les mods restent eteints.", path, e);
+        }
+    }
+
+    /** Adresse de l'API de presence, telle que reglee dans le launcher. */
+    public static String apiEndpoint() {
+        return apiEndpoint;
+    }
+
+    public static boolean isModEnabled(String modId) {
+        // Les modules d'identite ne consultent pas la configuration : ils
+        // sont actifs meme si le fichier est absent, illisible, ou porte
+        // une valeur a false heritee d'une version precedente.
+        if (ALWAYS_ON.contains(modId)) return true;
+
+        if (!loaded) {
+            EverGreenModsEntrypoint.LOGGER.warn(
+                "isModEnabled('{}') appele avant loadConfig().", modId);
+        }
+        return enabled.getOrDefault(modId, false);
+    }
+
+    /** Ce mod peut-il etre eteint depuis le launcher ? */
+    public static boolean isAlwaysOn(String modId) {
+        return ALWAYS_ON.contains(modId);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Enregistrement                                                      */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * Construit un mod seulement s'il est actif.
+     *
+     * Le fournisseur differe la construction : sans lui, l'expression
+     * new XxxMod() serait evaluee avant le test, et le constructeur de chaque
+     * mod tournerait meme quand le mod est eteint. Plusieurs constructeurs
+     * affectent un champ "instance" statique, si bien qu'un mod desactive se
+     * retrouvait tout de meme cable aux mixins.
+     */
+    private static void reg(String id, Supplier<HudMod> factory) {
+        if (!isModEnabled(id)) return;
+        try {
+            HudMod mod = factory.get();
+            mod.registerKeys();
+            if (!id.equals(mod.getModId())) {
+                EverGreenModsEntrypoint.LOGGER.error(
+                    "Incoherence : enregistre sous '{}' mais getModId() renvoie '{}'.",
+                    id, mod.getModId());
+            }
+            mod.register();
+        } catch (Exception e) {
+            // Un mod qui explose a la construction ne doit pas empecher
+            // les autres de se charger.
+            EverGreenModsEntrypoint.LOGGER.error("Mod '{}' non charge.", id, e);
+        }
+    }
+
+    public static void registerAll() {
+        /* --- Reperes et mesures --- */
+        reg("fps",          FpsCounterMod::new);
+        reg("ping",         PingDisplayMod::new);
+        reg("coords",       CoordinatesMod::new);
+        reg("coordshud",    CoordinatesHudMod::new);
+        reg("clock",        ClockMod::new);
+        reg("playtime",     PlaytimeMod::new);
+        reg("memory",       MemoryMod::new);
+        reg("lightlevel",   LightLevelMod::new);
+        reg("directionhud", DirectionHudMod::new);
+        reg("waypoints",    WaypointsMod::new);
+
+        /* --- Affrontement --- */
+        reg("combo",        ComboCounterMod::new);
+        reg("cps",          CpsCounterMod::new);
+        reg("reach",        ReachDisplayMod::new);
+        reg("keystrokes",   KeystrokesMod::new);
+        reg("crosshair",    CrosshairMod::new);
+        reg("potionfx",     PotionEffectsMod::new);
+        reg("armorstatus",  ArmorStatusMod::new);
+        reg("itemcounter",  ItemCounterMod::new);
+        reg("hitdelay",     HitDelayMod::new);
+        reg("hitcolor",     HitColorMod::new);
+        reg("damagetint",   DamageTintMod::new);
+
+        /* --- Confort de jeu --- */
+        reg("togglesprint", ToggleSprintMod::new);
+        reg("togglesneak",  ToggleSneakMod::new);
+        reg("freelook",     FreelookMod::new);
+        reg("zoom",         ZoomMod::new);
+        reg("motionblur",   MotionBlurMod::new);
+        reg("autotext",     AutoTextMod::new);
+
+        /* --- Interface --- */
+        reg("invhud",       InventoryHudMod::new);
+        reg("potionhud",    PotionHudMod::new);
+        reg("tooltip",      ItemTooltipMod::new);
+        reg("chat",         ChatMod::new);
+        reg("nametag",      NametagMod::new);
+        reg("scoreboard",   ScoreboardMod::new);
+        reg("bossbar",      BossBarMod::new);
+        reg("tabeditor",    TabEditorMod::new);
+        reg("itemphysics",  ItemPhysicsMod::new);
+
+        reg("tabbadge",     TabBadgeMod::new);
+        reg("titlescreen",  TitleScreenMod::new);
+        reg("cosmeticcape", CosmeticCapeMod::new);
+        reg("cosmeticfx",   CosmeticParticlesMod::new);
+        reg("cosmeticcrosshair", CosmeticCrosshairMod::new);
+        reg("cosmetickill", CosmeticKillEffectMod::new);
+
+        /* --- Divers --- */
+        reg("screenshot",   ScreenshotUploaderMod::new);
+        reg("replay",       ReplayModMod::new);
+    }
+}

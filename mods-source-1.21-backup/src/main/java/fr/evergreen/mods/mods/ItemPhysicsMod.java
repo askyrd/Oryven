@@ -1,0 +1,92 @@
+package fr.evergreen.mods.mods;
+
+import fr.evergreen.mods.HudMod;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.render.RenderTickCounter;
+import net.minecraft.entity.ItemEntity;
+import net.minecraft.item.ItemStack;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Suivi des objets au sol et de leur disparition.
+ *
+ * Note d'honnetete sur le nom : le mod annonce dans le launcher promettait de
+ * faire tomber les objets a plat avec une rotation physique. Cela demande de
+ * reecrire le rendu d'ItemEntity par un mixin sur ItemEntityRenderer, dont la
+ * signature change d'une version de Minecraft a l'autre. Un mixin qui ne
+ * s'applique pas empeche le jeu de demarrer — pas seulement le mod. Le nom
+ * est conserve parce que le launcher l'utilise deja, mais la fonction est
+ * differente et, en pratique, plus utile.
+ *
+ * Ce qui est fait a la place : compter les objets au sol autour du joueur et
+ * afficher combien de temps il reste avant leur disparition. Un objet lache
+ * s'efface au bout de cinq minutes ; mourir dans un ravin et ne pas savoir
+ * combien de temps il reste coute plus cher qu'une jolie rotation.
+ */
+public class ItemPhysicsMod extends HudMod {
+
+    /** Duree de vie d'un objet au sol, en battements (5 minutes). */
+    private static final int DESPAWN_TICKS = 6000;
+
+    /** Portee de detection, en blocs. */
+    private static final double RANGE = 24.0;
+
+    public ItemPhysicsMod() {
+        this.x = 400;
+        this.y = 55;
+        this.color = 0xA8B7B0;
+    }
+
+    @Override
+    public void render(DrawContext context, RenderTickCounter tickCounter) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null || client.world == null) return;
+
+        Map<String, Integer> counts = new HashMap<>();
+        int total = 0;
+        int soonestTicks = Integer.MAX_VALUE;
+
+        for (ItemEntity e : client.world.getEntitiesByClass(
+                ItemEntity.class,
+                client.player.getBoundingBox().expand(RANGE),
+                entity -> true)) {
+
+            ItemStack stack = e.getStack();
+            if (stack.isEmpty()) continue;
+
+            total += stack.getCount();
+            counts.merge(stack.getName().getString(), stack.getCount(), Integer::sum);
+
+            // itemAge compte depuis l'apparition ; le reste est la difference.
+            int left = DESPAWN_TICKS - e.getItemAge();
+            if (left > 0 && left < soonestTicks) soonestTicks = left;
+        }
+
+        if (total == 0) return;
+
+        drawText(context, "Au sol : " + total + " objets ("
+                          + counts.size() + " types)",
+                 this.x, this.y, this.color);
+
+        if (soonestTicks != Integer.MAX_VALUE) {
+            int seconds = soonestTicks / 20;
+            // Rouge sous trente secondes : c'est le moment ou il faut courir.
+            int tint = seconds < 30 ? 0xE27C72 : 0x8FA099;
+            drawText(context, "Disparition dans " + (seconds / 60) + "m "
+                              + (seconds % 60) + "s",
+                     this.x, this.y + 13, tint);
+        }
+    }
+
+    @Override
+    public void tick() {
+    }
+
+    @Override
+    public String getModId() {
+        return "itemphysics";
+    }
+}

@@ -1,0 +1,303 @@
+#!/usr/bin/env python3
+"""
+Genere l'image de fond d'EverGreen en 4K natif.
+
+L'image precedente etait un JPEG a 1,2 bit/pixel : reencoder n'aurait rien
+rendu, l'information avait disparu au premier encodage. Celle-ci est
+synthetisee directement en 3840x2160, donc il n'y a aucun agrandissement et
+aucun artefact herite.
+
+Le rendu se fait en double resolution puis est reduit en Lanczos. C'est ce
+qui donne des silhouettes franches plutot que des bords en escalier : chaque
+pixel final est la moyenne de quatre pixels calcules.
+
+Sortie :
+  background.jpg        composite complet, pour le fond simple
+  bg-sky.jpg            ciel seul          | les trois couches servent
+  bg-far.png            arbres lointains   | au defilement parallaxe
+  bg-near.png           arbres proches     | a 60 images par seconde
+"""
+
+from PIL import Image, ImageDraw, ImageFilter
+import random
+import math
+import os
+
+W, H = 3840, 2160
+SS = 2                      # facteur de suréchantillonnage
+SW, SH = W * SS, H * SS
+
+# Le script vit dans tools/ ; les images vont a la racine du projet.
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, "assets")
+random.seed(20260731)       # rendu reproductible
+
+
+# --------------------------------------------------------------------------
+# Palette — reprise exacte des jetons de style.css
+# --------------------------------------------------------------------------
+
+BARK   = (16, 22, 20)
+NEEDLE = (24, 33, 30)
+EMBER  = (232, 154, 94)
+LICHEN = (180, 212, 168)
+
+
+def lerp(a, b, t):
+    return tuple(int(round(a[i] + (b[i] - a[i]) * t)) for i in range(3))
+
+
+# --------------------------------------------------------------------------
+# Ciel
+# --------------------------------------------------------------------------
+
+def make_sky():
+    """
+    Degrade vertical : noir vert froid en haut, lueur de braise a l'horizon.
+    Le degrade est trace ligne par ligne en pleine resolution — un degrade
+    a deux arrets seulement produirait des bandes visibles sur 2160 pixels.
+    """
+    sky = Image.new("RGB", (W, H))
+    d = ImageDraw.Draw(sky)
+
+    horizon = int(H * 0.58)
+
+    for y in range(H):
+        t = y / H
+
+        if y < horizon:
+            # Zenith vers horizon : le froid se rechauffe progressivement.
+            k = (y / horizon) ** 1.7
+            base = lerp((13, 19, 18), (72, 84, 74), k)
+            # Lueur chaude concentree juste au-dessus de la ligne d'arbres.
+            glow = ((y / horizon) ** 3.2) * 1.0
+            col = lerp(base, EMBER, glow * 0.72)
+        else:
+            # Sous l'horizon : retour au sombre, la brume porte le reste.
+            k = (y - horizon) / (H - horizon)
+            col = lerp((86, 92, 78), (18, 25, 22), k ** 0.5)
+
+        d.line([(0, y), (W, y)], fill=col)
+
+    return sky
+
+
+def add_stars(img):
+    """
+    Etoiles dans le tiers superieur uniquement, avec une densite qui decroit
+    vers l'horizon — sinon elles apparaissent au milieu de la lueur chaude,
+    ce qui ne se produit pas dans un vrai ciel.
+    """
+    d = ImageDraw.Draw(img, "RGBA")
+    for _ in range(1400):
+        x = random.uniform(0, W)
+        y = random.uniform(0, H * 0.55)
+        fade = 1.0 - (y / (H * 0.55)) ** 0.8
+        if random.random() > fade:
+            continue
+        r = random.choice([0.6, 0.8, 1.0, 1.0, 1.4])
+        a = int(random.uniform(40, 165) * fade)
+        d.ellipse([x - r, y - r, x + r, y + r], fill=(226, 236, 230, a))
+    return img
+
+
+def add_fog_bands(img):
+    """
+    Bandes de brume horizontales. Elles donnent la profondeur atmospherique :
+    sans elles, les rangees d'arbres se lisent comme des decoupages poses
+    les uns sur les autres.
+    """
+    fog = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(fog)
+
+    for i in range(7):
+        y = H * (0.50 + i * 0.055) + random.uniform(-30, 30)
+        thick = random.uniform(50, 165)
+        alpha = int(random.uniform(14, 34))
+        tint = lerp((150, 170, 158), EMBER, 0.18 + i * 0.05)
+        d.rectangle([0, y, W, y + thick], fill=tint + (alpha,))
+
+    fog = fog.filter(ImageFilter.GaussianBlur(70))
+    img.paste(Image.alpha_composite(img.convert("RGBA"), fog).convert("RGB"), (0, 0))
+    return img
+
+
+# --------------------------------------------------------------------------
+# Epiceas
+# --------------------------------------------------------------------------
+
+def draw_spruce(d, x, base_y, height, colour, lean=0.0):
+    """
+    Un epicea vu en silhouette.
+
+    Les branches sont dessinees en etages de largeur decroissante, chacune
+    legerement irreguliere. Un simple triangle donnerait un sapin de carte
+    postale ; ce sont les asymetries d'etage en etage qui font lire l'arbre.
+    """
+    layers = max(7, int(height / 78))
+    trunk_w = max(SS * 2, height * 0.012)
+
+    # Tronc
+    d.polygon([
+        (x - trunk_w / 2, base_y),
+        (x + trunk_w / 2, base_y),
+        (x + trunk_w / 3 + lean * height * 0.4, base_y - height),
+        (x - trunk_w / 3 + lean * height * 0.4, base_y - height),
+    ], fill=colour)
+
+    for i in range(layers):
+        f = i / layers                       # 0 = bas, 1 = cime
+        ly = base_y - height * (0.14 + f * 0.86)
+        # Largeur decroissante, avec une irregularite par etage.
+        half = height * 0.29 * (1 - f) ** 1.25 * random.uniform(0.80, 1.06)
+        drop = height * 0.085 * (1 - f * 0.55)
+        dx = lean * height * f * 0.4
+
+        left_dip = random.uniform(0.55, 1.0)
+        right_dip = random.uniform(0.55, 1.0)
+
+        d.polygon([
+            (x + dx,               ly - drop * 0.85),
+            (x + dx + half,        ly + drop * right_dip),
+            (x + dx + half * 0.30, ly + drop * 0.30),
+            (x + dx,               ly + drop * 1.05),
+            (x + dx - half * 0.30, ly + drop * 0.30),
+            (x + dx - half,        ly + drop * left_dip),
+        ], fill=colour)
+
+
+def make_tree_layer(depth, count, h_range, y_base, colour, blur):
+    """
+    Une rangee d'arbres, transparente hors silhouettes.
+
+    depth   0 = le plus loin, 1 = le plus proche
+    blur    flou de profondeur de champ, en pixels de sortie
+    """
+    layer = Image.new("RGBA", (SW, SH), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+
+    # Debordement lateral : les couches se decalent pendant le parallaxe,
+    # il ne faut pas qu'un bord vide entre dans le cadre.
+    margin = SW * 0.12
+
+    xs = [random.uniform(-margin, SW + margin) for _ in range(count)]
+    xs.sort()
+
+    for x in xs:
+        height = random.uniform(*h_range) * SS
+        by = y_base * SH + random.uniform(-0.015, 0.015) * SH
+        lean = random.uniform(-0.03, 0.03)
+        draw_spruce(d, x, by, height, colour + (255,), lean)
+
+    layer = layer.resize((W, H), Image.LANCZOS)
+    if blur > 0:
+        layer = layer.filter(ImageFilter.GaussianBlur(blur))
+    return layer
+
+
+# --------------------------------------------------------------------------
+# Finitions
+# --------------------------------------------------------------------------
+
+def add_vignette(img, strength=0.34):
+    """
+    Assombrissement des bords, centre preserve.
+
+    Le masque se construit du plus grand au plus petit en montant en
+    luminosite : la derniere ellipse tracee est la plus petite et la plus
+    claire, donc le centre reste lumineux. Tracer l'inverse assombrit le
+    centre — c'est un piege facile, et le rendu devient une bouillie noire.
+    """
+    v = Image.new("L", (W, H), 0)
+    d = ImageDraw.Draw(v)
+    steps = 200
+    for i in range(steps):
+        t = i / (steps - 1)
+        # Le retrait est plafonne : au-dela de la moitie, les coins de
+        # l'ellipse se croisent et Pillow refuse le trace.
+        ix = W * 0.46 * t
+        iy = H * 0.46 * t
+        x0, y0 = ix - W * 0.10, iy - H * 0.10
+        x1, y1 = W - ix + W * 0.10, H - iy + H * 0.10
+        if x1 <= x0 or y1 <= y0:
+            break
+        d.ellipse([x0, y0, x1, y1], fill=int(255 * t ** 0.55))
+    v = v.filter(ImageFilter.GaussianBlur(180))
+
+    # Le masque ne descend jamais a zero : les coins gardent de la matiere.
+    floor = int(255 * (1 - strength))
+    mask = v.point(lambda p: floor + int(p * (255 - floor) / 255))
+
+    dark = Image.new("RGB", (W, H), (6, 10, 9))
+    return Image.composite(img, dark, mask)
+
+
+def add_grain(img, amount=3.2):
+    """
+    Grain leger. Sans lui, les grands aplats de ciel montrent des marches de
+    quantification une fois le JPEG encode — le bruit casse les bandes.
+    """
+    noise = Image.effect_noise((W, H), amount * 10).convert("L")
+    noise = noise.point(lambda p: 128 + (p - 128) * 0.35)
+    return Image.blend(img, Image.merge("RGB", (noise, noise, noise)), 0.035)
+
+
+# --------------------------------------------------------------------------
+# Assemblage
+# --------------------------------------------------------------------------
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    print("Ciel...")
+    sky = make_sky()
+    sky = add_stars(sky)
+    sky = add_fog_bands(sky)
+
+    print("Arbres lointains...")
+    far = make_tree_layer(0.0, 160, (380, 700), 0.700,
+                          lerp(BARK, (120, 138, 122), 0.80), blur=4.5)
+    mid = make_tree_layer(0.4, 90, (620, 1080), 0.790,
+                          lerp(BARK, (74, 90, 80), 0.58), blur=2.0)
+
+    print("Arbres proches...")
+    near = make_tree_layer(0.8, 40, (950, 1500), 0.905,
+                           lerp(BARK, (34, 45, 40), 0.42), blur=0.0)
+    front = make_tree_layer(1.0, 10, (1600, 2200), 1.060,
+                            (11, 16, 14), blur=0.0)
+
+    # --- Couches separees, pour le parallaxe ---
+    print("Ecriture des couches...")
+    sky.save(os.path.join(OUT, "bg-sky.jpg"), quality=94, subsampling=0,
+             optimize=True, progressive=True)
+
+    far_layer = Image.alpha_composite(far, mid)
+    far_layer.save(os.path.join(OUT, "bg-far.png"), optimize=True)
+
+    near_layer = Image.alpha_composite(near, front)
+    near_layer.save(os.path.join(OUT, "bg-near.png"), optimize=True)
+
+    # --- Composite complet ---
+    print("Composite...")
+    comp = sky.convert("RGBA")
+    for layer in (far, mid, near, front):
+        comp = Image.alpha_composite(comp, layer)
+    comp = comp.convert("RGB")
+
+    comp = add_vignette(comp)
+    comp = add_grain(comp)
+
+    # qualite 94 sans sous-echantillonnage chroma : les silhouettes sont des
+    # transitions franches, un 4:2:0 les baverait.
+    comp.save(os.path.join(OUT, "background.jpg"), quality=94, subsampling=0,
+              optimize=True, progressive=True)
+
+    # Variante 1080p pour les machines modestes.
+    comp.resize((1920, 1080), Image.LANCZOS).save(
+        os.path.join(OUT, "background_1080p.jpg"),
+        quality=93, subsampling=0, optimize=True, progressive=True)
+
+    print("Termine.")
+
+
+if __name__ == "__main__":
+    main()

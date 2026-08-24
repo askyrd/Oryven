@@ -1,0 +1,237 @@
+"use strict";
+
+const { buildCatalog, CATEGORIES, STYLES, RARITIES } = require("./CosmeticCatalog");
+
+/**
+ * CosmeticManager — possession et equipement.
+ *
+ * Ne connait rien aux prix ni a la monnaie : il repond seulement aux
+ * questions « cette piece est-elle possedee » et « qu'est-ce qui est equipe ».
+ * La separation avec ShopManager permet de changer plus tard le mode
+ * d'acquisition (recompense, evenement, offre) sans toucher a l'equipement.
+ */
+class CosmeticManager {
+  constructor(save, logger = console) {
+    this.save = save;
+    this.log = logger;
+
+    this.items = buildCatalog();
+    this.byId = new Map(this.items.map((i) => [i.id, i]));
+
+    // Un emplacement ne peut porter qu'une piece a la fois. On ne peut pas
+    // avoir deux capes, mais on peut avoir une cape et des ailes.
+    this.slots = [...new Set(this.items.map((i) => i.slot))];
+  }
+
+  get(id) {
+    return this.byId.get(id) || null;
+  }
+
+  owns(id) {
+    const st = this.save.get();
+    return Array.isArray(st.owned) && st.owned.includes(id);
+  }
+
+  /** Ajoute une piece au coffre. L'achat lui-meme est du ressort de ShopManager. */
+  grant(id) {
+    const item = this.get(id);
+    if (!item) return { ok: false, error: "piece inconnue" };
+    if (this.owns(id)) return { ok: false, error: "deja possedee" };
+
+    const st = this.save.get();
+    if (!Array.isArray(st.owned)) st.owned = [];
+    st.owned.push(id);
+    this.save.touch();
+    return { ok: true, item };
+  }
+
+  equipped(slot) {
+    const st = this.save.get();
+    return (st.equipped && st.equipped[slot]) || null;
+  }
+
+  equippedAll() {
+    const st = this.save.get();
+    return Object.assign({}, st.equipped);
+  }
+
+  equip(id) {
+    const item = this.get(id);
+    if (!item) return { ok: false, error: "piece inconnue" };
+    if (!this.owns(id)) return { ok: false, error: "piece non possedee" };
+
+    const st = this.save.get();
+    if (!st.equipped || typeof st.equipped !== "object") st.equipped = {};
+
+    const previous = st.equipped[item.slot] || null;
+    st.equipped[item.slot] = id;
+    this.save.touch();
+
+    return { ok: true, item, slot: item.slot, replaced: previous };
+  }
+
+  unequip(slotOrId) {
+    const st = this.save.get();
+    if (!st.equipped) return { ok: false, error: "rien d'equipe" };
+
+    // On accepte indifferemment un emplacement ou un identifiant de piece :
+    // l'interface a l'un ou l'autre sous la main selon l'endroit ou l'on clique.
+    let slot = slotOrId;
+    if (this.byId.has(slotOrId)) slot = this.byId.get(slotOrId).slot;
+
+    if (!st.equipped[slot]) return { ok: false, error: "emplacement vide" };
+
+    const removed = st.equipped[slot];
+    delete st.equipped[slot];
+    this.save.touch();
+    return { ok: true, slot, removed };
+  }
+
+  /** Retire toutes les pieces equipees. */
+  unequipAll() {
+    const st = this.save.get();
+    const count = Object.keys(st.equipped || {}).length;
+    st.equipped = {};
+    this.save.touch();
+    return { ok: true, count };
+  }
+
+  stats() {
+    const st = this.save.get();
+    const owned = Array.isArray(st.owned) ? st.owned.length : 0;
+    const value = this.items
+      .filter((i) => this.owns(i.id))
+      .reduce((s, i) => s + i.price, 0);
+
+    return {
+      owned,
+      total: this.items.length,
+      percent: this.items.length ? Math.round((owned / this.items.length) * 100) : 0,
+      value,
+      equipped: Object.keys(st.equipped || {}).length,
+    };
+  }
+}
+
+/* ====================================================================== */
+
+/**
+ * ShopManager — presentation du catalogue et achat.
+ *
+ * L'achat est volontairement une operation unique : debit puis attribution,
+ * avec retour en arriere si la seconde etape echoue. Laisser l'interface
+ * enchainer un debit et un grant separes exposerait a un debit sans piece.
+ */
+class ShopManager {
+  constructor(cosmetics, currency, save, logger = console) {
+    this.cosmetics = cosmetics;
+    this.currency = currency;
+    this.save = save;
+    this.log = logger;
+  }
+
+  /** Metadonnees pour construire les filtres de l'interface. */
+  meta() {
+    return {
+      categories: CATEGORIES.map((c) => ({ id: c.id, name: c.name })),
+      styles: STYLES.map((s) => ({ id: s.id, name: s.name })),
+      rarities: RARITIES.map((r) => ({ id: r.id, name: r.name, tint: r.tint })),
+    };
+  }
+
+  /**
+   * Liste filtree.
+   *
+   * @param {object} q
+   *   search    texte libre — nom, description, style, categorie
+   *   category  identifiant de categorie
+   *   style     identifiant de style
+   *   rarity    identifiant de rarete
+   *   owned     true = possedees seulement, false = non possedees seulement
+   *   sort      "price" | "price-desc" | "name" | "rarity"
+   */
+  list(q = {}) {
+    let out = this.cosmetics.items;
+
+    if (q.category) out = out.filter((i) => i.category === q.category);
+    if (q.style) out = out.filter((i) => i.style === q.style);
+    if (q.rarity) out = out.filter((i) => i.rarity === q.rarity);
+
+    if (q.owned === true) out = out.filter((i) => this.cosmetics.owns(i.id));
+    if (q.owned === false) out = out.filter((i) => !this.cosmetics.owns(i.id));
+
+    if (q.search) {
+      // Recherche insensible aux accents : personne ne tape « émeraude »
+      // avec l'accent dans un champ de recherche.
+      const needle = fold(q.search);
+      out = out.filter((i) =>
+        fold(i.name).includes(needle) ||
+        fold(i.description).includes(needle) ||
+        fold(i.categoryName).includes(needle) ||
+        fold(i.styleName).includes(needle));
+    }
+
+    const rank = { common: 0, rare: 1, epic: 2, legendary: 3 };
+    switch (q.sort) {
+      case "price":      out = [...out].sort((a, b) => a.price - b.price); break;
+      case "price-desc": out = [...out].sort((a, b) => b.price - a.price); break;
+      case "name":       out = [...out].sort((a, b) => a.name.localeCompare(b.name, "fr")); break;
+      case "rarity":     out = [...out].sort((a, b) => rank[b.rarity] - rank[a.rarity] || a.price - b.price); break;
+      default: break;
+    }
+
+    const balance = this.currency.balance;
+    return out.map((i) => ({
+      ...i,
+      owned: this.cosmetics.owns(i.id),
+      equipped: this.cosmetics.equipped(i.slot) === i.id,
+      affordable: balance >= i.price,
+    }));
+  }
+
+  buy(id) {
+    const item = this.cosmetics.get(id);
+    if (!item) return { ok: false, error: "piece inconnue", message: "Cette pièce n'existe pas." };
+
+    if (this.cosmetics.owns(id)) {
+      return { ok: false, error: "deja", message: "Tu possèdes déjà cette pièce." };
+    }
+
+    const debited = this.currency.debit(item.price, "achat " + id);
+    if (!debited.ok) {
+      return {
+        ok: false,
+        error: "solde",
+        missing: debited.missing,
+        message: `Il te manque ${debited.missing.toLocaleString("fr-FR")} Ever Coins.`,
+      };
+    }
+
+    const granted = this.cosmetics.grant(id);
+    if (!granted.ok) {
+      // Attribution impossible apres un debit reussi : on rend les coins.
+      this.currency.credit(item.price, "annulation achat " + id);
+      return { ok: false, error: granted.error, message: "L'achat a échoué, tu as été remboursé." };
+    }
+
+    this.save.flush();
+    this.log.info(`Achat : ${item.name} (${item.price} EC)`);
+
+    return {
+      ok: true,
+      item,
+      balance: debited.balance,
+      message: `${item.name} acquis`,
+    };
+  }
+}
+
+/** Retire accents et casse, pour une recherche tolerante. */
+function fold(s) {
+  return String(s)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+module.exports = { CosmeticManager, ShopManager };

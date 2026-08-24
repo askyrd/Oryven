@@ -1,0 +1,1207 @@
+/* ==========================================================================
+   EverGreen — direction visuelle : poste d'observation forestier.
+   Palette tiree d'une foret d'epiceas au crepuscule : ombres froides,
+   lichen desature pour l'identite, braise chaude reservee a l'action.
+   Typographie de signaletique de sentier : condensee, capitales, lettrage large.
+   ========================================================================== */
+
+:root {
+  /* Surfaces — noir vert froid, jamais neutre */
+  --bark:    #101614;
+  --needle:  #18211E;
+  --moss:    #232F2A;
+  --raise:   #2E3D37;
+  --rule:    #3A4B44;
+
+  /* Texte */
+  --frost:   #E9F0EB;
+  --haze:    #A8B7B0;
+  --mute:    #9CAEA7;   /* texte discret — 4.8:1 sur la photo, 7.1:1 sur panneau */
+  --dim:     #5F6E68;   /* filets et bordures UNIQUEMENT, jamais du texte */
+
+  /* Accents — le lichen identifie, la braise agit */
+  --lichen:  #B4D4A8;
+  --lichen-d:#7EA372;
+  --ember:   #E89A5E;
+  --ember-d: #C06A2E;
+  --alarm:   #E27C72;
+
+  /* Typographie */
+  --display: "Bahnschrift SemiCondensed", "Bahnschrift", "DIN Alternate",
+             "Oswald", "Segoe UI Semibold", system-ui, sans-serif;
+  --body:    "Segoe UI Variable Text", "Segoe UI", system-ui,
+             -apple-system, sans-serif;
+  --data:    "Cascadia Mono", "Consolas", "SF Mono", ui-monospace, monospace;
+
+  --rail-w:  66px;
+  --pad:     clamp(20px, 3vw, 38px);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  background: var(--bark);
+  color: var(--frost);
+  font-family: var(--body);
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+button, input, select { font-family: inherit; font-size: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; }
+svg { width: 100%; height: 100%; fill: currentColor; display: block; }
+
+/* Les regles d'auteur ci-dessous fixent display sur des elements masques par
+   l'attribut hidden (.prog notamment). Sans ce garde-fou, hidden n'a plus
+   aucun effet et la barre de progression reste visible en permanence. */
+[hidden] { display: none !important; }
+
+:focus-visible {
+  outline: 2px solid var(--lichen);
+  outline-offset: 2px;
+}
+
+/* ------------------------------- Fond ----------------------------------- */
+
+#bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; }
+
+/* Photo de fond.
+   Referencee directement plutot que transmise en base64 par le pont IPC :
+   un JPEG de six megaoctets devient une chaine de huit une fois encode, et
+   cette chaine reste en memoire dans le rendu pendant toute la session. La
+   CSP autorise img-src 'self', donc le fichier se charge comme n'importe
+   quelle image de page, sans copie. */
+
+.bg-layer {
+  position: absolute; inset: -5%;
+  background: center/cover no-repeat;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+  translate: var(--px, 0) var(--py, 0);
+}
+
+#bgPhoto {
+  background-image: url("../assets/background.jpg");
+  animation: drift 140s ease-in-out infinite alternate;
+}
+
+/* Derive lente. Portee par transform, seule propriete composee par le GPU :
+   animer background-position forcerait un recalcul de mise en page a chaque
+   image et ferait tomber la fluidite. */
+@keyframes drift {
+  from { transform: translate3d(0, 0, 0) scale(1.03); }
+  to   { transform: translate3d(-1.4%, -0.9%, 0) scale(1.08); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bg-layer { animation: none; translate: none; }
+}
+
+#bgVeil {
+  position: absolute; inset: 0;
+  background:
+    /* Le voile ne descend jamais sous .80 : au-dela, la photo passe devant
+       le texte et le contraste s'effondre la ou on lit le plus. */
+    /* Voile de base modere : la photo doit rester lisible en tant qu'image.
+       Le contraste du texte n'est pas assure ici mais par #bgScrim, qui suit
+       la mise en page — l'image, elle, ne sait pas ou se trouve le texte. */
+    linear-gradient(105deg, rgba(16,22,20,.62) 0%, rgba(16,22,20,.55) 55%, rgba(16,22,20,.48) 100%),
+    radial-gradient(120% 90% at 82% 12%, rgba(232,154,94,.05), transparent 62%);
+}
+
+/* ------------------------------ Ossature -------------------------------- */
+
+.shell {
+  position: relative; z-index: 1;
+  display: flex; height: 100%;
+}
+
+/* Rail */
+
+.rail {
+  width: var(--rail-w);
+  flex: 0 0 var(--rail-w);
+  display: flex; flex-direction: column; align-items: center;
+  gap: 5px;
+  padding: 12px 0 14px;
+  background: rgba(14,20,18,.96);
+  border-right: 1px solid var(--rule);
+  backdrop-filter: blur(14px);
+}
+
+.mark {
+  width: 30px; height: 30px;
+  color: var(--lichen);
+  margin-bottom: 14px;
+  -webkit-app-region: no-drag;
+}
+
+.rail-gap { flex: 1; }
+
+.nav {
+  position: relative;
+  width: 42px; height: 42px;
+  padding: 11px;
+  color: var(--mute);
+  border-radius: 3px;
+  transition: color .16s, background .16s;
+}
+
+.nav:hover { color: var(--frost); background: rgba(166,199,154,.07); }
+
+.nav.on { color: var(--lichen); }
+
+/* Repere d'onglet actif : un trait, pas une pastille */
+.nav.on::before {
+  content: "";
+  position: absolute; left: -12px; top: 9px; bottom: 9px;
+  width: 2px; background: var(--lichen);
+}
+
+.nav::after {
+  content: attr(data-label);
+  position: absolute; left: calc(100% + 12px); top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--display);
+  font-size: 13px; letter-spacing: .14em; text-transform: uppercase;
+  white-space: nowrap;
+  background: var(--moss);
+  color: var(--frost);
+  border: 1px solid var(--rule);
+  padding: 5px 9px;
+  opacity: 0; pointer-events: none;
+  transition: opacity .13s;
+}
+
+.nav:hover::after { opacity: 1; }
+
+/* Colonne principale */
+
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+
+.topbar {
+  height: 46px; flex: 0 0 46px;
+  display: flex; align-items: center; justify-content: space-between;
+  padding-left: var(--pad);
+  border-bottom: 1px solid var(--rule);
+  -webkit-app-region: drag;
+}
+
+.wordmark {
+  font-family: var(--display);
+  font-size: 16px; font-weight: 600;
+  letter-spacing: .22em; text-transform: uppercase;
+  color: var(--frost);
+}
+.wordmark span { color: var(--lichen); }
+
+.topbar-right {
+  display: flex; align-items: stretch; gap: 14px;
+  height: 100%;
+  -webkit-app-region: no-drag;
+}
+
+.acct {
+  display: flex; align-items: center; gap: 9px;
+  padding: 0 12px;
+  border-left: 1px solid var(--rule);
+  border-right: 1px solid var(--rule);
+  transition: background .16s;
+}
+.acct:hover { background: rgba(166,199,154,.06); }
+
+.acct-face {
+  width: 22px; height: 22px;
+  background: var(--raise);
+  border: 1px solid var(--rule);
+  flex: 0 0 22px;
+}
+
+.acct-text { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.25; }
+.acct-name { font-size: 13.5px; font-weight: 600; }
+.acct-state { font-size: 12px; color: var(--haze); }
+
+.wctl { display: flex; }
+
+.wc {
+  width: 42px;
+  color: var(--haze);
+  font-size: 16px;
+  transition: background .14s, color .14s;
+}
+.wc:hover { background: rgba(222,231,226,.09); color: var(--frost); }
+.wc.danger:hover { background: var(--alarm); color: #fff; }
+
+/* Scene */
+
+.stage { flex: 1; overflow: hidden; position: relative; }
+
+.view {
+  position: absolute; inset: 0;
+  overflow-y: auto; overflow-x: hidden;
+  padding: var(--pad);
+  display: none;
+}
+.view.on { display: block; }
+
+.view::-webkit-scrollbar { width: 9px; }
+.view::-webkit-scrollbar-track { background: transparent; }
+.view::-webkit-scrollbar-thumb { background: var(--raise); }
+.view::-webkit-scrollbar-thumb:hover { background: var(--rule); }
+
+/* ------------------------- Elements typographiques ---------------------- */
+
+.eyebrow {
+  display: block;
+  font-family: var(--display);
+  font-size: 12px; font-weight: 600;
+  letter-spacing: .3em; text-transform: uppercase;
+  color: var(--lichen);
+  margin-bottom: 10px;
+}
+
+h1 {
+  font-family: var(--display);
+  font-size: clamp(26px, 3.4vw, 38px);
+  font-weight: 600;
+  letter-spacing: .05em; text-transform: uppercase;
+  line-height: 1;
+}
+
+.lead { color: var(--haze); font-size: 14.5px; margin-top: 7px; max-width: 56ch; }
+
+.sec {
+  font-family: var(--display);
+  font-size: 13px; font-weight: 600;
+  letter-spacing: .13em; text-transform: uppercase;
+  color: var(--haze);
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 16px;
+}
+
+.head {
+  display: flex; align-items: flex-end; justify-content: space-between;
+  gap: 20px; flex-wrap: wrap;
+  margin-bottom: 26px;
+}
+
+.head-tools { display: flex; align-items: center; gap: 9px; }
+
+/* Boutons */
+
+.btn {
+  font-family: var(--display);
+  font-size: 13.5px; font-weight: 600;
+  letter-spacing: .13em; text-transform: uppercase;
+  padding: 10px 17px;
+  border: 1px solid var(--rule);
+  color: var(--frost);
+  transition: background .16s, border-color .16s, color .16s;
+}
+.btn.tight { padding: 7px 12px; font-size: 13px; }
+
+.btn.ghost:hover { border-color: var(--lichen-d); color: var(--lichen); }
+
+.btn.solid {
+  background: var(--lichen);
+  border-color: var(--lichen);
+  color: #101614;
+}
+.btn.solid:hover { background: var(--frost); border-color: var(--frost); }
+
+/* ------------------------------- Accueil -------------------------------- */
+
+.hero {
+  position: relative;
+  min-height: clamp(230px, 34vh, 310px);
+  display: flex; align-items: flex-end;
+  padding: clamp(22px, 3vw, 34px);
+  border: 1px solid var(--rule);
+  overflow: hidden;
+  margin-bottom: 30px;
+  background: #0d1311 center 38% / cover no-repeat;
+}
+
+.hero-shade {
+  position: absolute; inset: 0;
+  background:
+    linear-gradient(to top, rgba(16,22,20,.96) 0%, rgba(16,22,20,.55) 55%, rgba(16,22,20,.2) 100%),
+    linear-gradient(to right, rgba(16,22,20,.9), transparent 70%);
+}
+
+.hero-body { position: relative; max-width: 460px; width: 100%; }
+
+/* Pastille de version : lecture d'instrument */
+.verchip {
+  display: inline-flex; align-items: baseline; gap: 10px;
+  margin-bottom: 16px;
+  padding: 0;
+  color: var(--frost);
+  transition: color .16s;
+}
+.verchip:hover { color: var(--lichen); }
+.verchip svg { width: 15px; height: 15px; align-self: center; opacity: .55; }
+
+.vc-num {
+  font-family: var(--display);
+  font-size: clamp(34px, 4.6vw, 50px);
+  font-weight: 600; letter-spacing: .01em;
+  line-height: .9;
+}
+
+.vc-name {
+  font-size: 13.5px;
+  color: var(--haze);
+  letter-spacing: .04em;
+}
+
+/* Le seul element chaud de l'interface */
+.launch {
+  display: block; width: 100%;
+  text-align: left;
+  padding: 15px 20px;
+  background: var(--ember);
+  color: #180D04;
+  border: 1px solid var(--ember);
+  transition: background .18s, box-shadow .18s, opacity .18s;
+}
+.launch:hover:not(:disabled) {
+  background: #EE9A5C;
+  box-shadow: 0 0 0 1px var(--ember), 0 8px 26px -8px rgba(224,138,76,.6);
+}
+.launch:disabled {
+  background: transparent;
+  border-color: var(--rule);
+  color: var(--mute);
+  cursor: not-allowed;
+}
+
+.lb-main {
+  display: block;
+  font-family: var(--display);
+  font-size: 18.5px; font-weight: 600;
+  letter-spacing: .1em; text-transform: uppercase;
+}
+.lb-sub {
+  display: block;
+  font-family: var(--data);
+  font-size: 13px;
+  margin-top: 3px;
+  opacity: .72;
+}
+
+.prog { margin-top: 15px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.prog-track { flex: 1; min-width: 130px; height: 2px; background: var(--rule); }
+.prog-fill { height: 100%; width: 0; background: var(--ember); transition: width .3s ease; }
+.prog-label { font-family: var(--data); font-size: 13px; color: var(--haze); }
+
+/* Deux colonnes */
+
+.cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 268px;
+  gap: 30px;
+  align-items: start;
+}
+
+.col-main { min-width: 0; }
+
+.news { display: flex; flex-direction: column; }
+
+.news-item {
+  display: grid; grid-template-columns: 74px 1fr;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.news-item:first-child { padding-top: 0; }
+
+.news-date { font-family: var(--data); font-size: 13px; color: var(--mute); padding-top: 1px; }
+.news-text { font-size: 14.5px; line-height: 1.55; color: #C6D2CC; }
+
+/* ---- Signature : tableau de poste ---- */
+
+.board { border: 1px solid var(--rule); }
+
+.board-row {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 12px;
+  padding: 11px 13px;
+  border-bottom: 1px solid var(--rule);
+}
+.board-row:last-child { border-bottom: 0; }
+
+.board-key {
+  font-family: var(--display);
+  font-size: 12px; font-weight: 600;
+  letter-spacing: .1em; text-transform: uppercase;
+  color: var(--haze);
+}
+
+.board-val {
+  font-family: var(--data);
+  font-size: 13.5px;
+  color: var(--frost);
+  text-align: right;
+}
+.board-val.good { color: var(--lichen); }
+.board-val.warn { color: var(--ember); }
+.board-val.bad  { color: var(--alarm); }
+
+/* ------------------------------ Versions -------------------------------- */
+
+.verlayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 290px;
+  gap: 28px;
+  align-items: start;
+}
+
+.vergrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+}
+
+.vertile {
+  position: relative;
+  aspect-ratio: 1;
+  border: 1px solid var(--rule);
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 3px;
+  overflow: hidden;
+  transition: border-color .16s, transform .16s;
+}
+.vertile:hover { border-color: var(--lichen-d); transform: translateY(-2px); }
+.vertile.on { border-color: var(--lichen); }
+.vertile.on::after {
+  content: ""; position: absolute; inset: 0;
+  box-shadow: inset 0 0 0 1px var(--lichen);
+}
+
+.vertile-wash { position: absolute; inset: 0; opacity: .34; }
+
+.vertile-num {
+  position: relative;
+  font-family: var(--display);
+  font-size: 21px; font-weight: 600; letter-spacing: .03em;
+}
+.vertile-sub {
+  position: relative;
+  font-family: var(--data);
+  font-size: 11px; color: var(--haze);
+}
+
+.verinfo { border: 1px solid var(--rule); padding: 18px; }
+.verinfo h3 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+.verinfo .vi-date { font-family: var(--data); font-size: 13px; color: var(--mute); margin: 5px 0 15px; }
+.verinfo ul { list-style: none; display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; }
+.verinfo li { font-size: 14px; color: #C6D2CC; padding-left: 13px; position: relative; line-height: 1.45; }
+.verinfo li::before {
+  content: ""; position: absolute; left: 0; top: 7px;
+  width: 5px; height: 1px; background: var(--lichen-d);
+}
+.verinfo .vi-empty { font-size: 14px; color: var(--haze); line-height: 1.55; margin-bottom: 18px; }
+
+/* -------------------------------- Mods ---------------------------------- */
+
+.tally { font-family: var(--data); font-size: 13px; color: var(--lichen); }
+
+.modbody { padding-bottom: 8px; }
+
+.modgroup { margin-bottom: 30px; }
+
+.modgroup-head {
+  display: flex; align-items: baseline; gap: 12px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 14px;
+}
+.modgroup-head h4 {
+  font-family: var(--display);
+  font-size: 14.5px; font-weight: 600;
+  letter-spacing: .18em; text-transform: uppercase;
+}
+.modgroup-head span { font-size: 13px; color: var(--mute); }
+
+.modgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(224px, 1fr));
+  gap: 8px;
+}
+
+.mod {
+  display: flex; align-items: flex-start; gap: 11px;
+  padding: 13px;
+  border: 1px solid var(--rule);
+  text-align: left;
+  transition: border-color .16s, background .16s;
+}
+.mod:hover { border-color: var(--lichen-d); }
+.mod.on { background: rgba(166,199,154,.05); border-color: var(--lichen-d); }
+
+.mod-box {
+  width: 13px; height: 13px; flex: 0 0 13px;
+  margin-top: 2px;
+  border: 1px solid var(--dim);
+  transition: background .16s, border-color .16s;
+}
+.mod.on .mod-box { background: var(--lichen); border-color: var(--lichen); }
+
+.mod-name { font-size: 14.5px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.mod-star { color: var(--ember); font-size: 12px; }
+.mod-desc { font-size: 13px; color: var(--haze); margin-top: 3px; line-height: 1.4; }
+
+/* ------------------------------ Serveurs -------------------------------- */
+
+.addrow { display: flex; gap: 8px; margin-bottom: 22px; max-width: 520px; }
+
+input[type="text"], select {
+  flex: 1;
+  padding: 10px 13px;
+  background: var(--needle);
+  border: 1px solid var(--rule);
+  color: var(--frost);
+  outline: none;
+  transition: border-color .16s;
+}
+input[type="text"]:focus, select:focus { border-color: var(--lichen-d); }
+input[type="text"]::placeholder { color: var(--mute); }
+select { cursor: pointer; }
+
+.srvlist { display: flex; flex-direction: column; }
+
+.srv {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center; gap: 16px;
+  padding: 14px 2px;
+  border-bottom: 1px solid var(--rule);
+}
+.srv:first-child { border-top: 1px solid var(--rule); }
+
+.srv-addr { font-size: 14.5px; font-weight: 600; }
+.srv-motd { font-size: 13px; color: var(--haze); margin-top: 3px; }
+.srv-stat { font-family: var(--data); font-size: 13.5px; text-align: right; }
+.srv-stat.good { color: var(--lichen); }
+.srv-stat.mid  { color: var(--ember); }
+.srv-stat.bad  { color: var(--alarm); }
+.srv-players { font-size: 12px; color: var(--mute); margin-top: 3px; }
+
+.srv-del {
+  width: 26px; height: 26px;
+  color: var(--mute); font-size: 16px;
+  transition: color .14s;
+}
+.srv-del:hover { color: var(--alarm); }
+
+/* ------------------------------- Journal -------------------------------- */
+
+/* Le journal remplit la hauteur restante : plus fiable qu'un calc() qui
+   suppose la hauteur exacte de l'en-tete. */
+#journal.on { display: flex; flex-direction: column; }
+#journal .head { flex: 0 0 auto; }
+
+.console {
+  flex: 1;
+  min-height: 200px;
+  overflow-y: auto;
+  padding: 15px;
+  background: rgba(11,16,14,.95);
+  border: 1px solid var(--rule);
+  font-family: var(--data);
+  font-size: 13px;
+  line-height: 1.65;
+  user-select: text;
+}
+.console::-webkit-scrollbar { width: 9px; }
+.console::-webkit-scrollbar-thumb { background: var(--raise); }
+
+.log { display: flex; gap: 11px; }
+.log-t { color: var(--mute); flex: 0 0 auto; }
+.log-m { color: #B9C6C0; white-space: pre-wrap; word-break: break-word; }
+.log.err .log-m { color: var(--alarm); }
+.log.sys .log-m { color: var(--lichen); }
+
+/* ------------------------------- Options -------------------------------- */
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(268px, 1fr));
+  gap: 24px;
+  max-width: 880px;
+}
+.field.wide { grid-column: 1 / -1; }
+
+.field label {
+  display: block;
+  font-family: var(--display);
+  font-size: 13px; font-weight: 600;
+  letter-spacing: .1em; text-transform: uppercase;
+  margin-bottom: 5px;
+}
+.field .hint {
+  font-size: 13px; color: var(--haze);
+  margin: 2px 0 10px; line-height: 1.55; max-width: 62ch;
+}
+.field input, .field select { width: 100%; }
+
+.foot { display: flex; align-items: center; gap: 14px; margin-top: 30px; }
+.saved { font-family: var(--data); font-size: 13px; color: var(--lichen); }
+
+/* ------------------------------ Securite -------------------------------- */
+
+.audit { display: flex; flex-direction: column; max-width: 780px; }
+
+.check {
+  display: grid; grid-template-columns: 18px 1fr auto;
+  align-items: baseline; gap: 13px;
+  padding: 13px 2px;
+  border-bottom: 1px solid var(--rule);
+}
+.check:first-child { border-top: 1px solid var(--rule); }
+
+.check-dot { font-family: var(--data); font-size: 13.5px; }
+.check-dot.good { color: var(--lichen); }
+.check-dot.warn { color: var(--ember); }
+.check-dot.bad  { color: var(--alarm); }
+
+.check-name { font-size: 14.5px; }
+.check-note { font-size: 13px; color: var(--haze); margin-top: 3px; line-height: 1.45; }
+.check-state { font-family: var(--data); font-size: 13px; color: var(--haze); }
+
+.disclaimer {
+  margin-top: 22px; max-width: 640px;
+  font-size: 13px; color: var(--mute); line-height: 1.6;
+  padding-left: 13px;
+  border-left: 1px solid var(--rule);
+}
+
+/* Ecran de lecture.
+   Renforce le voile la ou l'interface pose ses titres et ses descriptions,
+   et s'efface vers la droite pour laisser voir la photo. Mesure a l'appui :
+   sur la zone la plus claire de l'image traitee (177/255), il faut une
+   couverture de 0,75 pour que le texte clair tienne le seuil de 4,5 pour 1.
+   Le voile seul est a 0,55 ; cet ecran ajoute ce qu'il manque. */
+
+#bgScrim {
+  position: absolute; inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    100deg,
+    rgba(16,22,20,.60) 0%,
+    rgba(16,22,20,.58) 40%,
+    rgba(16,22,20,.54) 58%,
+    rgba(16,22,20,.20) 76%,
+    rgba(16,22,20,0)   90%);
+}
+
+/* -------------------------------- Vide ---------------------------------- */
+
+.empty {
+  border: 1px solid var(--rule);
+  padding: 40px;
+  max-width: 520px;
+}
+.empty h3 {
+  font-family: var(--display);
+  font-size: 18.5px; font-weight: 600;
+  letter-spacing: .1em; text-transform: uppercase;
+  margin-bottom: 10px;
+}
+.empty p { font-size: 14.5px; color: var(--haze); line-height: 1.6; margin-bottom: 20px; }
+
+/* ------------------------------- Modale --------------------------------- */
+
+#ov {
+  position: fixed; inset: 0; z-index: 60;
+  display: none;
+  align-items: center; justify-content: center;
+  background: rgba(11,16,14,.93);
+  backdrop-filter: blur(4px);
+}
+#ov.on { display: flex; }
+
+.sheet {
+  width: min(430px, calc(100vw - 40px));
+  padding: 28px;
+  background: var(--needle);
+  border: 1px solid var(--rule);
+}
+.sheet h3 {
+  font-family: var(--display);
+  font-size: 21px; font-weight: 600;
+  letter-spacing: .06em; text-transform: uppercase;
+}
+.sheet-sub { font-size: 14px; color: var(--haze); margin-top: 7px; line-height: 1.5; }
+
+.coderow { display: flex; align-items: center; gap: 10px; margin: 20px 0 16px; }
+.code {
+  flex: 1;
+  font-family: var(--data);
+  font-size: 26px; letter-spacing: .3em;
+  text-align: center;
+  padding: 13px;
+  background: var(--bark);
+  border: 1px solid var(--rule);
+  color: var(--lichen);
+  user-select: text;
+}
+
+.steps { list-style: none; counter-reset: s; display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px; }
+.steps li {
+  counter-increment: s;
+  font-size: 14px; color: #C6D2CC;
+  padding-left: 24px; position: relative;
+}
+.steps li::before {
+  content: counter(s);
+  position: absolute; left: 0; top: 0;
+  font-family: var(--data); font-size: 13px;
+  color: var(--lichen);
+}
+.steps b { color: var(--frost); user-select: text; }
+
+.sheet-row { display: flex; gap: 9px; }
+.sheet-status { font-family: var(--data); font-size: 13px; margin-top: 14px; color: var(--haze); }
+.sheet-status.bad { color: var(--alarm); }
+.sheet-status.good { color: var(--lichen); }
+
+/* ------------------------------ Adaptatif ------------------------------- */
+
+@media (max-width: 1080px) {
+  .cols, .verlayout { grid-template-columns: minmax(0, 1fr); }
+  .col-side, .verinfo { order: -1; }
+}
+
+@media (max-width: 760px) {
+  :root { --rail-w: 54px; }
+  .nav { width: 36px; height: 36px; padding: 9px; }
+  .nav.on::before { left: -9px; top: 7px; bottom: 7px; }
+  .acct-text { display: none; }
+  .vc-num { font-size: 34px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #bgPhoto { animation: none; }
+  * { transition-duration: .01ms !important; }
+}
+
+/* ==========================================================================
+   Boutique — ajoutee en v1.5.0
+   Aucun jeton nouveau : tout reprend la palette et la typographie existantes,
+   pour que la page ne se lise pas comme une piece rapportee.
+   ========================================================================== */
+
+/* --- Solde dans la barre superieure --- */
+
+.coins {
+  display: flex; align-items: center; gap: 7px;
+  padding: 6px 12px 6px 9px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: var(--needle);
+  transition: border-color .16s, background .16s;
+}
+.coins:hover { border-color: var(--lichen-d); background: var(--moss); }
+
+.coins-ic { width: 15px; height: 15px; fill: var(--ember); flex: 0 0 auto; }
+
+.coins-n {
+  font-family: var(--data);
+  font-size: 13px;
+  color: var(--frost);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Pulsation breve au credit. Le mouvement attire l'oeil sans deplacer la
+   mise en page : une variation de taille decalerait tout ce qui suit. */
+.coins.bump .coins-n { animation: coin-bump .5s ease-out; }
+@keyframes coin-bump {
+  0%   { color: var(--frost); }
+  25%  { color: var(--ember); }
+  100% { color: var(--frost); }
+}
+
+/* --- Barre de filtres --- */
+
+.shopbar {
+  display: flex; flex-wrap: wrap; gap: 8px;
+  margin-bottom: 18px;
+}
+
+.shop-search {
+  flex: 1 1 220px; min-width: 180px;
+  padding: 8px 11px;
+  background: var(--needle);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  color: var(--frost);
+  font-size: 13px;
+}
+.shop-search:focus { outline: 2px solid var(--lichen); outline-offset: -1px; }
+
+.shopbar select {
+  padding: 8px 10px;
+  background: var(--needle);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  color: var(--haze);
+  font-size: 13px;
+}
+.shopbar select:hover { border-color: var(--lichen-d); color: var(--frost); }
+
+/* --- Grille de pieces --- */
+
+.shopgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(178px, 1fr));
+  gap: 11px;
+  padding-bottom: 24px;
+}
+
+.piece {
+  display: flex; flex-direction: column;
+  padding: 13px;
+  background: var(--needle);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  transition: border-color .16s, background .16s, transform .16s;
+}
+.piece:hover { border-color: var(--lichen-d); background: var(--moss); transform: translateY(-1px); }
+
+.piece.owned { border-color: var(--lichen-d); }
+.piece.on    { border-color: var(--lichen); background: rgba(180,212,168,.05); }
+
+.piece-top { display: flex; align-items: flex-start; gap: 10px; }
+
+.piece-ic {
+  width: 42px; height: 42px; flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--bark);
+  border-radius: 3px;
+}
+.piece-ic svg { width: 30px; height: 30px; }
+
+.piece-id { flex: 1 1 auto; min-width: 0; }
+
+.piece-name {
+  font-family: var(--display);
+  font-size: 13.5px; font-weight: 600;
+  color: var(--frost);
+  letter-spacing: .02em;
+  line-height: 1.25;
+}
+
+.piece-rar {
+  font-size: 12px;
+  margin-top: 2px;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+
+.piece-desc {
+  font-size: 12.5px;
+  color: var(--haze);
+  line-height: 1.45;
+  margin: 9px 0 11px;
+  flex: 1 1 auto;
+}
+
+.piece-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+
+.piece-price {
+  font-family: var(--data);
+  font-size: 13px;
+  color: var(--ember);
+  font-variant-numeric: tabular-nums;
+}
+.piece-price.short { color: var(--mute); }
+.piece-price.done  { color: var(--lichen); }
+
+.piece-act {
+  padding: 5px 11px;
+  font-size: 12.5px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  color: var(--haze);
+  background: transparent;
+  transition: border-color .14s, color .14s, background .14s;
+}
+.piece-act:hover:not(:disabled) {
+  border-color: var(--lichen); color: var(--lichen); background: rgba(180,212,168,.07);
+}
+.piece-act:disabled { opacity: .4; cursor: default; }
+.piece-act.primary { border-color: var(--ember-d); color: var(--ember); }
+.piece-act.primary:hover:not(:disabled) {
+  border-color: var(--ember); background: rgba(232,154,94,.09); color: var(--ember);
+}
+
+/* --- Champ de code --- */
+
+.claim-input {
+  width: 100%;
+  margin: 14px 0 10px;
+  padding: 10px 12px;
+  background: var(--bark);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  color: var(--frost);
+  font-family: var(--data);
+  font-size: 13px;
+  /* Les codes font 250 caracteres : sans coupure, le champ deborde. */
+  word-break: break-all;
+}
+.claim-input:focus { outline: 2px solid var(--lichen); outline-offset: -1px; }
+
+.claim-state { min-height: 19px; font-size: 13px; color: var(--haze); }
+.claim-state.ok  { color: var(--lichen); }
+.claim-state.bad { color: var(--alarm); }
+
+/* Balayage pendant la verification : indique que quelque chose se passe
+   sans promettre une duree, contrairement a une barre de progression. */
+.claim-input.checking {
+  background:
+    linear-gradient(100deg, transparent 30%, rgba(180,212,168,.10) 50%, transparent 70%)
+    var(--bark);
+  background-size: 220% 100%;
+  animation: claim-sweep 1.1s linear infinite;
+}
+@keyframes claim-sweep {
+  from { background-position: 180% 0; }
+  to   { background-position: -80% 0; }
+}
+
+/* --- Notifications --- */
+
+.toasts {
+  position: fixed; z-index: 60;
+  right: 20px; bottom: 20px;
+  display: flex; flex-direction: column-reverse; gap: 9px;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex; align-items: flex-start; gap: 10px;
+  min-width: 250px; max-width: 380px;
+  padding: 12px 14px;
+  background: rgba(14,20,18,.97);
+  border: 1px solid var(--rule);
+  border-left: 2px solid var(--lichen);
+  border-radius: 3px;
+  box-shadow: 0 6px 22px rgba(0,0,0,.45);
+  animation: toast-in .22s cubic-bezier(.2,.8,.3,1);
+  pointer-events: auto;
+}
+.toast.bad  { border-left-color: var(--alarm); }
+.toast.warn { border-left-color: var(--ember); }
+.toast.out  { animation: toast-out .18s ease-in forwards; }
+
+.toast-txt   { flex: 1 1 auto; }
+.toast-title { font-size: 13.5px; color: var(--frost); font-weight: 600; }
+.toast-note  { font-size: 12.5px; color: var(--haze); margin-top: 3px; line-height: 1.4; }
+
+@keyframes toast-in  { from { opacity: 0; transform: translateX(16px); } }
+@keyframes toast-out { to   { opacity: 0; transform: translateX(16px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .toast, .coins.bump .coins-n, .claim-input.checking { animation: none; }
+}
+
+/* --- Teinte de fond apportee par un cosmetique equipe ------------------
+   Une teinte plutot que seize images : generer un fond 4K par style
+   pesserait plusieurs dizaines de megaoctets pour un resultat qu'une
+   superposition coloree obtient a cout nul. La superposition se place
+   sous le voile, donc elle ne degrade jamais le contraste du texte. */
+
+#bgTint {
+  position: absolute; inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .5s ease, background .5s ease;
+  mix-blend-mode: color;
+}
+#bgTint.on { opacity: .55; }
+
+/* Liseré discret rappelant la piece equipee, le long du rail. */
+.rail.themed { box-shadow: inset -1px 0 0 var(--theme-a, transparent); }
+
+/* ==========================================================================
+   Locker — panneau d'apercu 3D, ajoute en v1.9.0
+   Reprend les jetons existants ; aucune nouvelle couleur introduite.
+   ========================================================================== */
+
+.locker {
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  gap: 16px;
+  align-items: start;
+}
+
+.locker-list { min-width: 0; }
+
+.locker-preview {
+  position: sticky; top: 0;
+  display: flex; flex-direction: column;
+  padding: 16px;
+  background: var(--needle);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+}
+
+#lockerCanvas {
+  width: 100%; height: 300px;
+  border-radius: 3px;
+  background:
+    radial-gradient(120% 100% at 50% 20%, rgba(180,212,168,.06), transparent 60%),
+    var(--bark);
+  cursor: grab;
+  touch-action: none;
+}
+#lockerCanvas:active { cursor: grabbing; }
+
+.locker-hint {
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--mute);
+  margin: 7px 0 14px;
+  letter-spacing: .04em;
+}
+
+.locker-info { border-top: 1px solid var(--rule); padding-top: 12px; }
+
+.locker-name {
+  font-family: var(--display);
+  font-size: 15px; font-weight: 600;
+  color: var(--frost);
+}
+
+.locker-rarity {
+  font-size: 12px;
+  margin-top: 2px;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+
+.locker-desc {
+  font-size: 12.5px;
+  color: var(--haze);
+  line-height: 1.5;
+  margin-top: 8px;
+}
+
+.locker-actions {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+
+#lockerAction:disabled { opacity: .5; cursor: default; }
+
+/* La grille de la boutique passe en une colonne plus etroite : la place
+   est desormais partagee avec le panneau d'apercu. */
+.locker-list .shopgrid {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+
+@media (max-width: 980px) {
+  .locker { grid-template-columns: 1fr; }
+  .locker-preview { position: static; }
+}
+
+.claim-count {
+  font-size: 12px;
+  color: var(--mute);
+  margin-top: 8px;
+}
+
+/* --- Bibliotheque de shaders ------------------------------------------ */
+
+.shaderlist {
+  display: flex; flex-direction: column; gap: 8px;
+  padding-bottom: 24px;
+}
+
+.shader {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px;
+  background: var(--needle);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  transition: border-color .16s, background .16s;
+}
+.shader:hover { border-color: var(--lichen-d); background: var(--moss); }
+.shader.on { border-color: var(--lichen); background: rgba(180,212,168,.05); }
+
+.shader-id { flex: 1 1 auto; min-width: 0; }
+
+.shader-name {
+  font-family: var(--display);
+  font-size: 14px; font-weight: 600;
+  color: var(--frost);
+}
+
+.shader-meta {
+  font-family: var(--data);
+  font-size: 12px;
+  color: var(--mute);
+  margin-top: 3px;
+}
+
+.shader-acts { display: flex; gap: 8px; flex: 0 0 auto; }
+
+/* --- Etat du chargeur de mods ------------------------------------------ */
+
+.fabric-act {
+  display: flex; align-items: center; gap: 10px;
+  margin: 12px 0 20px;
+}
+.fabric-act:empty { display: none; }
+
+.fabric-note {
+  font-size: 12.5px;
+  color: var(--haze);
+  line-height: 1.5;
+  max-width: 60ch;
+}
+
+/* --- Mention « visible en jeu » sur les cartes de cosmetiques ---------- */
+
+.piece-ingame {
+  font-size: 11.5px;
+  margin-top: 4px;
+  color: var(--mute);
+  letter-spacing: .03em;
+}
+.piece-ingame.ok { color: var(--lichen); }
+
+/* --- Mods toujours actifs ---------------------------------------------
+   Ils sont montres actifs et non cliquables. Laisser la carte cliquable
+   donnerait une bascule sans effet, ce qui est pire qu'une carte inerte :
+   l'utilisateur croirait avoir eteint quelque chose. */
+
+.mod.locked {
+  cursor: default;
+  border-color: var(--lichen-d);
+}
+.mod.locked:hover { background: var(--needle); }
+
+.mod-lock {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--lichen);
+  letter-spacing: .03em;
+}

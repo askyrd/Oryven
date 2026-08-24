@@ -1,0 +1,287 @@
+package fr.evergreen.mods;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.PlayerListEntry;
+import net.minecraft.client.network.ServerInfo;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Presence EverGreen : qui, autour de nous, utilise le meme launcher.
+ *
+ * ------------------------------------------------------------------------
+ * Fonctionnement
+ * ------------------------------------------------------------------------
+ *
+ * Deux mouvements, tous deux vers l'API :
+ *
+ *   1. On s'annonce. Le launcher a deja pu le faire, mais l'annonce expire au
+ *      bout de quatre-vingt-dix secondes cote serveur ; il faut donc la
+ *      renouveler tant que la partie dure.
+ *
+ *   2. On demande, pour les joueurs visibles dans la liste, lesquels sont
+ *      annonces. La reponse alimente le badge.
+ *
+ * Tout se fait hors du fil principal. Une requete reseau dans la boucle de
+ * rendu gele le jeu pendant toute la latence, et une API lente ou injoignable
+ * rendrait Minecraft injouable — ce serait un remede pire que le mal pour une
+ * simple icone.
+ *
+ * ------------------------------------------------------------------------
+ * Ce que le badge ne prouve pas
+ * ------------------------------------------------------------------------
+ *
+ * L'API n'authentifie personne : quiconque sait former une requete peut
+ * s'annoncer sans utiliser EverGreen. Le badge indique donc « ce joueur s'est
+ * annonce », pas « ce joueur utilise EverGreen ». La distinction est sans
+ * consequence pour une decoration ; elle interdit en revanche d'en faire
+ * dependre quoi que ce soit d'autre.
+ */
+public final class EverGreenPresence {
+
+    /** Renouvellement de l'annonce. Le serveur oublie au bout de 90 s. */
+    private static final long ANNOUNCE_SEC = 45;
+
+    /** Rafraichissement de la liste des porteurs de badge. */
+    private static final long REFRESH_SEC = 20;
+
+    private static final Duration TIMEOUT = Duration.ofSeconds(6);
+
+    /** Au-dela, on n'interroge pas : la requete deviendrait volumineuse. */
+    private static final int MAX_QUERY = 400;
+
+    private static final Set<UUID> badged = ConcurrentHashMap.newKeySet();
+
+    private static ScheduledExecutorService pool;
+    private static HttpClient http;
+    private static String endpoint;
+    private static volatile boolean degraded = false;
+    private static volatile int consecutiveFailures = 0;
+
+    private EverGreenPresence() {
+    }
+
+    /* ------------------------------------------------------------------ */
+
+    public static void start(String apiBase) {
+        if (pool != null) return;
+        if (apiBase == null || apiBase.isBlank()) {
+            EverGreenModsEntrypoint.LOGGER.info("Aucune adresse d'API — badge desactive.");
+            return;
+        }
+
+        endpoint = apiBase.endsWith("/") ? apiBase.substring(0, apiBase.length() - 1) : apiBase;
+
+        http = HttpClient.newBuilder()
+            .connectTimeout(TIMEOUT)
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .build();
+
+        // Fil unique et demon : le jeu doit pouvoir se fermer sans attendre
+        // qu'une requete en cours se termine.
+        pool = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "evergreen-presence");
+            t.setDaemon(true);
+            return t;
+        });
+
+        pool.scheduleWithFixedDelay(EverGreenPresence::announce, 3, ANNOUNCE_SEC, TimeUnit.SECONDS);
+        pool.scheduleWithFixedDelay(EverGreenPresence::refresh, 6, REFRESH_SEC, TimeUnit.SECONDS);
+
+        EverGreenModsEntrypoint.LOGGER.info("Presence EverGreen active sur {}", endpoint);
+    }
+
+    public static void stop() {
+        if (pool == null) return;
+        pool.shutdownNow();
+        pool = null;
+        badged.clear();
+    }
+
+    /**
+     * Recoit une liste diffusee par le plugin du serveur.
+     *
+     * Remplacement en bloc plutot que vidage puis remplissage : le fil de
+     * rendu lit cet ensemble en continu, et un vidage intermediaire ferait
+     * clignoter tous les reperes.
+     */
+    public static void acceptBroadcast(Set<UUID> fresh) {
+        if (fresh == null) return;
+        badged.retainAll(fresh);
+        badged.addAll(fresh);
+        noteSuccess();
+    }
+
+    /** Le badge doit-il s'afficher pour ce joueur ? */
+    public static boolean isBadged(UUID uuid) {
+        return uuid != null && badged.contains(uuid);
+    }
+
+    public static boolean isDegraded() {
+        return degraded;
+    }
+
+    /* ------------------------------------------------------------------ */
+
+    /** Adresse du serveur courant, ou null en solo. */
+    private static String currentServer() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null) return null;
+        ServerInfo info = client.getCurrentServerEntry();
+        if (info == null || info.address == null || info.address.isBlank()) return null;
+        return info.address;
+    }
+
+    private static void announce() {
+        try {
+            MinecraftClient client = MinecraftClient.getInstance();
+            if (client == null || client.player == null) return;
+
+            String server = currentServer();
+            if (server == null) return;   // solo : rien a annoncer
+
+            UUID self = client.player.getGameProfile().getId();
+            String name = client.player.getGameProfile().getName();
+            if (self == null || name == null) return;
+
+            JsonObject body = new JsonObject();
+            // Gson n'expose pas addProperty dans nos declarations minimales ;
+            // on construit le corps a la main, il reste trivial.
+            String payload = "{\"uuid\":\"" + self + "\",\"name\":\"" + name
+                           + "\",\"version\":\"1.21.1\",\"server\":\"" + escape(server) + "\"}";
+
+            HttpRequest req = HttpRequest.newBuilder(URI.create(endpoint + "/v1/presence"))
+                .timeout(TIMEOUT)
+                .header("content-type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(payload))
+                .build();
+
+            http.send(req, HttpResponse.BodyHandlers.discarding());
+            noteSuccess();
+
+        } catch (Exception e) {
+            noteFailure("annonce", e);
+        }
+    }
+
+    private static void refresh() {
+        try {
+            // Un serveur equipe du plugin nous envoie deja la liste. On
+            // n'interroge donc pas l'API, mais on ne coupe pas non plus le
+            // sondage : si le plugin cesse d'emettre, la fenetre expire et
+            // l'on reprend la main tout seul.
+            if (EverGreenNetworking.pluginActive()) return;
+
+            MinecraftClient client = MinecraftClient.getInstance();
+            if (client == null || client.getNetworkHandler() == null) return;
+            if (currentServer() == null) { badged.clear(); return; }
+
+            Collection<PlayerListEntry> entries = client.getNetworkHandler().getPlayerList();
+            if (entries == null || entries.isEmpty()) return;
+
+            StringBuilder sb = new StringBuilder("{\"uuids\":[");
+            int n = 0;
+            for (PlayerListEntry e : entries) {
+                if (n >= MAX_QUERY) break;
+                if (e.getProfile() == null || e.getProfile().getId() == null) continue;
+                if (n > 0) sb.append(',');
+                sb.append('"').append(e.getProfile().getId()).append('"');
+                n++;
+            }
+            sb.append("]}");
+            if (n == 0) return;
+
+            HttpRequest req = HttpRequest.newBuilder(URI.create(endpoint + "/v1/check"))
+                .timeout(TIMEOUT)
+                .header("content-type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(sb.toString()))
+                .build();
+
+            HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
+            if (res.statusCode() != 200) { noteFailure("interrogation " + res.statusCode(), null); return; }
+
+            Set<UUID> fresh = new HashSet<>();
+            JsonObject root = JsonParser.parseString(res.body()).getAsJsonObject();
+            for (String raw : readUsers(res.body())) {
+                try {
+                    fresh.add(UUID.fromString(raw));
+                } catch (IllegalArgumentException ignored) {
+                    // Une entree malformee cote serveur ne doit pas vider
+                    // la liste entiere.
+                }
+            }
+
+            // Remplacement en bloc : un vidage suivi d'un remplissage ferait
+            // clignoter tous les badges pendant l'intervalle, puisque le fil
+            // de rendu lit cet ensemble en continu.
+            badged.retainAll(fresh);
+            badged.addAll(fresh);
+            noteSuccess();
+
+        } catch (Exception e) {
+            noteFailure("interrogation", e);
+        }
+    }
+
+    /**
+     * Extrait le tableau "users" de la reponse.
+     *
+     * Analyse manuelle : nos declarations minimales de Gson n'exposent pas
+     * les tableaux, et la reponse a une forme fixe que l'on maitrise
+     * puisqu'elle vient de notre propre API.
+     */
+    private static java.util.List<String> readUsers(String json) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        int i = json.indexOf("\"users\"");
+        if (i < 0) return out;
+        int open = json.indexOf('[', i);
+        int close = json.indexOf(']', open);
+        if (open < 0 || close < 0) return out;
+
+        for (String part : json.substring(open + 1, close).split(",")) {
+            String v = part.trim().replace("\"", "");
+            if (!v.isEmpty()) out.add(v);
+        }
+        return out;
+    }
+
+    private static String escape(String s) {
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+    private static void noteSuccess() {
+        consecutiveFailures = 0;
+        degraded = false;
+    }
+
+    /**
+     * Marque le service comme degrade apres plusieurs echecs.
+     *
+     * Le journal ne recoit qu'une ligne au passage en degrade : une API
+     * injoignable produirait sinon une erreur toutes les vingt secondes
+     * pendant toute la partie.
+     */
+    private static void noteFailure(String phase, Exception e) {
+        consecutiveFailures++;
+        if (consecutiveFailures == 3 && !degraded) {
+            degraded = true;
+            badged.clear();
+            EverGreenModsEntrypoint.LOGGER.warn(
+                "Presence EverGreen indisponible ({}) — badges masques.", phase);
+        }
+    }
+}
