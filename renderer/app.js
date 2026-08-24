@@ -44,6 +44,8 @@ const ERA = [
 ];
 
 const NEWS = [
+  { d: "24/08/2026", t: "Client verrouille sur Minecraft 1.8.9 : c'est la version que les mods ciblent reellement, plus de selection d'une version ou ils ne tourneraient pas." },
+  { d: "24/08/2026", t: "32 mods reecrits pour LegacyFabric 1.8.9 (navigation, PvP, confort). Douze autres — cape, badge, menu-titre, chat — restent au catalogue mais grises : ils demandent un portage plus profond, pas encore fait." },
   { d: "30/07/2026", t: "Interface refondue : rail de navigation permanent, tableau d'etat du client, lancement en une action." },
   { d: "30/07/2026", t: "Lancement reel du jeu : telechargement officiel Mojang, verification SHA-1 de chaque fichier, detection automatique de Java." },
   { d: "30/07/2026", t: "Ecran Mods : 36 modules de confort et d'affichage. Aucun mod de triche." },
@@ -110,14 +112,25 @@ const MOD_CATALOG = [
 ];
 
 /* Mods toujours actifs, non desactivables.
-   
+
    Doit rester aligne sur ALWAYS_ON dans ModManager.java — un test le
-   verifie. Ce sont les modules qui constituent l'identite du client :
-   proposer de les eteindre n'avait pas de sens, et un oubli se traduisait
-   par « rien ne marche » sans explication. */
-const ALWAYS_ON = new Set([
-  "titlescreen", "tabbadge", "cosmeticcape",
-  "cosmeticfx", "cosmeticcrosshair", "cosmetickill", "nametag",
+   verifie. Vide pour la passe 1.8.9 : les modules qui l'occupaient
+   (titlescreen, tabbadge, les cosmetiques...) sont precisement ceux
+   listes dans UNAVAILABLE ci-dessous, pas encore portes. */
+const ALWAYS_ON = new Set([]);
+
+/* Mods du catalogue qui ne tournent pas dans le jar 1.8.9 livre.
+
+   Doit rester aligne sur le commentaire de ModManager.registerAll() (1.8.9)
+   — un test le verifie. Le badge de presence, la cape, le menu-titre et le
+   chat ameliore dependent de sous-systemes sans equivalent direct avant la
+   refonte du rendu (NativeImage, ScreenEvents...) ; ils restent au
+   catalogue, grises, plutot que disparaitre sans explication — une bascule
+   qui s'evapore est plus deroutante qu'une carte inerte qui dit pourquoi. */
+const UNAVAILABLE = new Set([
+  "tooltip", "chat", "bossbar", "tabbadge", "titlescreen",
+  "cosmeticcape", "cosmeticfx", "cosmeticcrosshair", "cosmetickill",
+  "nametag", "hitdelay", "autotext",
 ]);
 
 const RECOMMENDED = ["waypoints","coords","fps","ping","clock","togglesprint","zoom","freelook","crosshair","armorstatus","keystrokes","cps"];
@@ -399,14 +412,30 @@ function renderNews() {
  * d'ecart qui fait conclure a une panne.
  */
 function modCount() {
+  // Un mod indisponible peut rester a true dans la configuration — reglage
+  // fait avant que le jar ne change de version, ou config recopiee d'une
+  // ancienne installation. Le compter donnerait un total superieur au
+  // nombre de mods qui tournent reellement.
   const fromConfig = Object.keys(cfg.mods || {})
-    .filter((k) => cfg.mods[k] && !ALWAYS_ON.has(k)).length;
+    .filter((k) => cfg.mods[k] && !ALWAYS_ON.has(k) && !UNAVAILABLE.has(k)).length;
   return fromConfig + ALWAYS_ON.size;
 }
 
 /** Nombre total de mods au catalogue, calcule plutot que code en dur. */
 function totalMods() {
   return MOD_CATALOG.reduce((n, g) => n + g.items.length, 0);
+}
+
+/**
+ * Nombre de mods reellement activables sur cette version.
+ *
+ * Utilise comme denominateur du tableau d'etat plutot que totalMods() :
+ * afficher « 12 / 44 » suggererait qu'atteindre 44 est une question de
+ * cocher des cases, alors que douze d'entre eux sont grises et ne
+ * tourneront pas tant qu'ils n'auront pas ete portes.
+ */
+function availableMods() {
+  return totalMods() - UNAVAILABLE.size;
 }
 
 function renderBoard() {
@@ -418,7 +447,7 @@ function renderBoard() {
     { k: "Compte",  v: cfg.account && cfg.account.name ? cfg.account.name : "non connecte",
                     s: cfg.account && cfg.account.name ? "good" : "warn" },
     { k: "Mode",    v: (cfg.authMode === "msa" ? "Microsoft" : "hors-ligne") },
-    { k: "Mods actifs", v: modCount() + " / " + totalMods(), s: "good" },
+    { k: "Mods actifs", v: modCount() + " / " + availableMods(), s: "good" },
     { k: "Memoire", v: (cfg.ramMax || "4G").replace("G", " Go") },
     { k: "Java",    v: cfg.javaPath ? "chemin impose"
                         : (cfg.autoJava === false ? "systeme seulement" : "installe au besoin"),
@@ -650,9 +679,11 @@ function renderMods() {
     const grid = el("div", "modgrid");
     group.items.forEach((m) => {
       const permanent = ALWAYS_ON.has(m.id);
-      const on = permanent || !!(cfg.mods && cfg.mods[m.id]);
+      const unavailable = UNAVAILABLE.has(m.id);
+      const on = permanent || (!unavailable && !!(cfg.mods && cfg.mods[m.id]));
 
-      const card = el("button", "mod" + (on ? " on" : "") + (permanent ? " locked" : ""));
+      const card = el("button", "mod" + (on ? " on" : "")
+        + (permanent ? " locked" : "") + (unavailable ? " unavailable" : ""));
       card.appendChild(el("span", "mod-box"));
 
       const body = el("span");
@@ -662,12 +693,13 @@ function renderMods() {
       body.appendChild(name);
       body.appendChild(el("span", "mod-desc", m.d));
       if (permanent) body.appendChild(el("span", "mod-lock", "Toujours actif"));
+      if (unavailable) body.appendChild(el("span", "mod-unavailable", "Pas encore disponible en 1.8.9"));
       card.appendChild(body);
 
-      if (permanent) {
-        // Ni clic ni bascule : le mod est actif quoi qu'il arrive cote jeu.
-        // Laisser la carte cliquable donnerait une bascule sans effet, ce
-        // qui est pire qu'une carte inerte.
+      if (permanent || unavailable) {
+        // Ni clic ni bascule dans les deux cas : un mod toujours actif n'a
+        // rien a decider, et un mod indisponible n'a rien a activer. Une
+        // carte cliquable sans effet est pire qu'une carte inerte.
         card.disabled = true;
       } else {
         card.addEventListener("click", async () => {

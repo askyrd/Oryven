@@ -83,24 +83,24 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "egfabric-"));
   {
     const dir = tmp();
     const vdir = path.join(dir, "versions");
-    fs.mkdirSync(path.join(vdir, "fabric-loader-0.16.5-1.21.1"), { recursive: true });
+    fs.mkdirSync(path.join(vdir, "fabric-loader-0.19.3-1.8.9"), { recursive: true });
     fs.writeFileSync(
-      path.join(vdir, "fabric-loader-0.16.5-1.21.1", "fabric-loader-0.16.5-1.21.1.json"),
-      JSON.stringify({ id: "fabric-loader-0.16.5-1.21.1" }));
-    fs.mkdirSync(path.join(vdir, "1.21.1"), { recursive: true });
+      path.join(vdir, "fabric-loader-0.19.3-1.8.9", "fabric-loader-0.19.3-1.8.9.json"),
+      JSON.stringify({ id: "fabric-loader-0.19.3-1.8.9" }));
+    fs.mkdirSync(path.join(vdir, "1.8.9"), { recursive: true });
 
     const inst = new FabricInstaller(dir, quiet);
 
-    ok(inst.isInstalled("1.21.1", "0.16.5"), "profil existant detecte");
-    ok(!inst.isInstalled("1.20.1", "0.16.5"), "autre version non confondue");
+    ok(inst.isInstalled("1.8.9", "0.19.3"), "profil existant detecte");
+    ok(!inst.isInstalled("1.20.1", "0.19.3"), "autre version non confondue");
 
     const list = inst.listInstalled();
     ok(list.length === 1, "un seul profil liste : " + list.length);
-    ok(list[0].mcVersion === "1.21.1" && list[0].loaderVersion === "0.16.5",
+    ok(list[0].mcVersion === "1.8.9" && list[0].loaderVersion === "0.19.3",
        "nom decompose : mc=" + list[0].mcVersion + " loader=" + list[0].loaderVersion);
 
-    const st = inst.status("1.21.1");
-    ok(st.readyForThisVersion, "pret pour 1.21.1");
+    const st = inst.status("1.8.9");
+    ok(st.readyForThisVersion, "pret pour 1.8.9");
     ok(st.modsWork === true, "mods annonces fonctionnels");
 
     const st2 = inst.status("1.9.4");

@@ -196,21 +196,20 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await wait(80);
   logs.push("apres selection        : " + $("modTally").textContent);
 
-  // Tuile de version inconnue (1.99.0) : doit basculer sur le texte de repli
+  // Le client est verrouille sur 1.8.9 : une seule tuile dans la grille, et
+  // versionsList() n'influence plus le choix (voir loadVersions() dans
+  // app.js). L'ancien scenario testait ici le repli d'une version future
+  // hors des notes embarquees (1.99.0) — inatteignable depuis que la grille
+  // ne montre plus que la version verrouillee.
   const tiles = [...$("verGrid").children];
-  const unknown = tiles.find((t) => t.dataset.major === "1.99");
-  if (unknown) {
-    unknown.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
-    await wait(80);
-    logs.push("version hors notes     : " + ($("verInfo").querySelector(".vi-empty") ? "message de repli affiche" : "MANQUANT"));
-  } else { errors.push("tuile 1.99 absente de la grille"); }
+  if (tiles.length !== 1) {
+    errors.push("grille de version : attendu 1 tuile (verrouillee), trouve " + tiles.length);
+  } else if (tiles[0].dataset.major !== "1.8") {
+    errors.push("tuile presente mais pour la mauvaise version : " + tiles[0].dataset.major);
+  } else {
+    logs.push("grille verrouillee     : 1 tuile (1.8.9)");
+  }
 
-  // Retour sur une version connue puis tentative de lancement
-  await (async () => {
-    const t = tiles.find((x) => x.dataset.major === "1.21");
-    t.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
-    await wait(60);
-  })();
   click("launchBtn");
   await wait(120);
   logs.push("erreur de lancement    : " + $("progLabel").textContent);
