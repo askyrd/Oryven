@@ -253,7 +253,13 @@ app.whenReady().then(async () => {
     .then(() => localApi.start())
     .catch(() => { /* signale par LocalApi */ });
 
-  /* Politique de securite du contenu : aucun script distant, aucune eval */
+  /* Politique de securite du contenu : aucun script distant, aucune eval.
+
+     Doit rester identique a la balise <meta> de renderer/index.html. Les deux
+     s'appliquent ensemble et le navigateur retient leur INTERSECTION : une
+     source autorisee ici mais absente de la balise reste bloquee. C'est ce
+     qui privait le viseur 3D du skin du joueur — `blob:` et `worker-src`
+     manquaient ici, les domaines de skins manquaient la-bas. */
   session.defaultSession.webRequest.onHeadersReceived((details, cb) => {
     cb({
       responseHeaders: Object.assign({}, details.responseHeaders, {
@@ -262,7 +268,8 @@ app.whenReady().then(async () => {
           "script-src 'self';",
           "style-src 'self';",
           "font-src 'self';",
-          "img-src 'self' data: https://crafatar.com https://textures.minecraft.net;",
+          "img-src 'self' data: blob: https://crafatar.com https://textures.minecraft.net;",
+          "worker-src blob:;",
           "connect-src 'none';",
           "form-action 'none';",
           "frame-ancestors 'none';",
@@ -747,17 +754,26 @@ ipcMain.handle("auth-logout", () => {
 
 ipcMain.handle("versions-list", async () => {
   return new Promise((resolve) => {
-    https.get("https://launchermeta.mojang.com/mc/game/version_manifest.json", (res) => {
+    /* Sans minuteur, une connexion acceptee puis laissee sans reponse ne
+       declenche ni "end" ni "error" : la promesse ne se resout jamais et
+       l'appel IPC reste en attente indefiniment cote interface, qui affiche
+       un chargement perpetuel sans le moindre message. */
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; resolve(v); } };
+
+    const req = https.get("https://launchermeta.mojang.com/mc/game/version_manifest.json", (res) => {
       let d = "";
       res.setEncoding("utf8");
       res.on("data", (c) => (d += c));
       res.on("end", () => {
         try {
           const j = JSON.parse(d);
-          resolve({ ok: true, versions: j.versions.filter((v) => v.type === "release").map((v) => v.id) });
-        } catch { resolve({ ok: false, versions: [] }); }
+          finish({ ok: true, versions: j.versions.filter((v) => v.type === "release").map((v) => v.id) });
+        } catch { finish({ ok: false, versions: [] }); }
       });
-    }).on("error", () => resolve({ ok: false, versions: [] }));
+    });
+    req.on("error", () => finish({ ok: false, versions: [] }));
+    req.setTimeout(20000, () => { req.destroy(); finish({ ok: false, versions: [] }); });
   });
 });
 

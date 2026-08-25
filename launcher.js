@@ -42,6 +42,26 @@ const ALLOWED_HOSTS = new Set([
 
 const runtime = require("./runtime");
 
+/* Meme garde que pour les runtimes Java (runtime.js) : un chemin issu d'un
+   document distant ne doit jamais sortir du dossier auquel il est destine.
+   Ce fichier resout des chemins venus de profils de version qui, eux, ne
+   sont pas tous verifies par empreinte — un profil de modding installe dans
+   versions/ est lu tel quel sur le disque. Sans cette garde, un « ../ » dans
+   le champ `path` d'une bibliotheque ecrit n'importe ou sur le disque, avec
+   un contenu que le meme profil choisit. */
+const { safeJoin } = runtime;
+
+/** safeJoin, mais fatal : un chemin hors racine interrompt la preparation. */
+function joinOrThrow(root, name, quoi) {
+  const p = safeJoin(root, name);
+  if (!p) {
+    throw new Error(
+      "Chemin refuse dans le profil de version (" + quoi + ") : " + name +
+      " — il sort du dossier de destination.");
+  }
+  return p;
+}
+
 /* ------------------------------------------------------------------ */
 /* Reseau                                                              */
 /* ------------------------------------------------------------------ */
@@ -482,12 +502,12 @@ async function prepare(gameDir, versionId, onProgress) {
 
     if (cls && dl.classifiers && dl.classifiers[cls]) {
       const a = dl.classifiers[cls];
-      const dest = path.join(libDir, a.path);
+      const dest = joinOrThrow(libDir, a.path, "bibliotheque native");
       await ensureFile(a.url, dest, a.sha1, a.size);
       nativeJars.push({ file: dest, exclude: (lib.extract && lib.extract.exclude) || [] });
     } else if (dl.artifact) {
       const a = dl.artifact;
-      const dest = path.join(libDir, a.path);
+      const dest = joinOrThrow(libDir, a.path, "bibliotheque");
       await ensureFile(a.url, dest, a.sha1, a.size);
       if (!cls) classpath.push(dest);
     }
@@ -510,7 +530,8 @@ async function prepare(gameDir, versionId, onProgress) {
 
   if (vj.assetIndex) {
     assetIndexId = vj.assetIndex.id;
-    const idxFile = path.join(assetsDir, "indexes", assetIndexId + ".json");
+    const idxFile = joinOrThrow(
+      path.join(assetsDir, "indexes"), assetIndexId + ".json", "index des ressources");
     await ensureFile(vj.assetIndex.url, idxFile, vj.assetIndex.sha1, vj.assetIndex.size);
     const idx = JSON.parse(fs.readFileSync(idxFile, "utf8"));
     const objects = Object.entries(idx.objects || {});
@@ -523,6 +544,11 @@ async function prepare(gameDir, versionId, onProgress) {
       while (cursor < objects.length) {
         const i = cursor++;
         const [name, meta] = objects[i];
+        /* L'empreinte sert aussi de nom de fichier : la valider evite qu'un
+           index detourne place l'objet ailleurs que dans objects/. */
+        if (!/^[0-9a-f]{40}$/i.test(String(meta.hash || ""))) {
+          throw new Error("Empreinte de ressource invalide dans l'index : " + name);
+        }
         const sub = meta.hash.slice(0, 2);
         const dest = path.join(assetsDir, "objects", sub, meta.hash);
         await ensureFile(RESOURCES + "/" + sub + "/" + meta.hash, dest, meta.hash, meta.size);
@@ -532,7 +558,8 @@ async function prepare(gameDir, versionId, onProgress) {
           const vBase = idx.map_to_resources
             ? path.join(gameDir, "resources")
             : path.join(assetsDir, "virtual", assetIndexId);
-          const vDest = path.join(vBase, name);
+          // `name` est une cle de l'index, donc un nom venu du reseau.
+          const vDest = joinOrThrow(vBase, name, "ressource virtuelle");
           if (!fs.existsSync(vDest)) {
             fs.mkdirSync(path.dirname(vDest), { recursive: true });
             fs.copyFileSync(dest, vDest);

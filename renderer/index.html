@@ -2,8 +2,15 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
+<!-- Doit rester identique a l'en-tete pose par main.js (session.defaultSession).
+     Les deux politiques s'appliquent en meme temps et le navigateur retient
+     leur INTERSECTION : une source absente de l'une des deux est bloquee,
+     meme si l'autre l'autorise. C'est ainsi que les skins Minecraft et les
+     avatars Crafatar, pourtant autorises par l'en-tete, ne s'affichaient
+     jamais — cette balise ne les listait pas. Toute modification ici doit
+     etre reportee dans main.js, et reciproquement. -->
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; font-src 'self'; worker-src blob:;">
+      content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob: https://crafatar.com https://textures.minecraft.net; worker-src blob:; connect-src 'none'; form-action 'none'; frame-ancestors 'none'; base-uri 'none';">
 <title>EverGreen</title>
 <link rel="stylesheet" href="style.css">
 </head>

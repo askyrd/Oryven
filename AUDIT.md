@@ -1,0 +1,332 @@
+# Audit — EverGreen Client
+
+Revue complète du launcher, du relais Cloudflare et de la chaîne de lancement
+Minecraft, au commit `fef0175` (branche `claude/status-check-un7qio`).
+
+Périmètre : `main.js`, `preload.js`, `renderer/`, `auth.js`, `launcher.js`,
+`runtime.js`, `core/`, `api/server.js`, `tools/license-worker/`,
+`tools/build-exe.js`.
+
+---
+
+## Verdict
+
+**Le launcher est sérieusement durci. Le relais ne l'est pas du tout.**
+
+Le poste client applique presque tout ce qu'on attend d'une application
+Electron : isolation du contexte, pont IPC en liste blanche, navigation
+verrouillée, vérification SHA-1 de chaque fichier de jeu, liste blanche de
+domaines, filtrage des agents Java, masquage des jetons dans les journaux,
+fusibles gravés à l'empaquetage. Ce travail est réel et il tient.
+
+Le relais Cloudflare, lui, **n'authentifie personne**. Chaque route accepte un
+UUID écrit dans le corps de la requête et le croit sur parole. Comme les UUID
+Minecraft sont publics, n'importe qui peut aujourd'hui créditer, débiter ou
+dépenser le portefeuille de n'importe quel joueur, avec une seule commande
+`curl`. Tout le soin apporté au client est contourné par cette porte.
+
+Second constat, indépendant de la sécurité : **la boucle Ever Coins n'est pas
+bouclée.** Le côté dépense est passé au serveur, le côté gain est resté local.
+En mode Microsoft — le seul où la licence, les amis et les cosmétiques
+fonctionnent — le portefeuille serveur démarre à zéro et rien ne le crédite
+jamais. La boutique y est donc inutilisable.
+
+| Gravité | Nombre | Corrigé ici |
+|---|---|---|
+| Critique | 1 | — |
+| Élevé | 5 | 1 |
+| Moyen | 8 | 3 |
+| Faible | 6 | — |
+
+---
+
+## Ce qui est solide
+
+À signaler, parce que c'est ce qui rend le reste crédible :
+
+- `contextIsolation: true`, `nodeIntegration: false`, `webviewTag: false`, et
+  un `preload.js` qui n'expose qu'une liste fermée de fonctions — jamais
+  `ipcRenderer` brut.
+- `will-navigate` et `setWindowOpenHandler` bloqués sur la fenêtre **et** sur
+  `app.on("web-contents-created")`, donc y compris pour tout contenu futur.
+- `open-external` : HTTPS obligatoire, liste blanche de domaines, comparaison
+  correcte (`hostname === d || endsWith("." + d)`) — pas de contournement par
+  `evil-microsoft.com`.
+- Chaque fichier de jeu vérifié par SHA-1 contre le manifeste, chaque
+  téléchargement contraint à une liste blanche d'hôtes en HTTPS.
+- `FORBIDDEN_JVM_PATTERNS` est inhabituellement complet : au-delà de
+  `-javaagent`, il ferme `--patch-module`, `--add-opens`, `-XX:SharedArchiveFile`
+  et la redéfinition du classpath. Peu de launchers vont jusque-là.
+- Le masquage des jetons dans les journaux (`scrub`) traite le cas réel : le
+  joueur qui copie l'écran Journal sur un forum.
+- `safeStorage` avec **refus d'écrire en clair** si le chiffrement OS est
+  indisponible, plutôt qu'un repli silencieux.
+- `tools/build-exe.js` grave les bons fusibles : `RunAsNode: false`,
+  `EnableEmbeddedAsarIntegrityValidation: true`, `OnlyLoadAppFromAsar: true`.
+- Les codes promo font 250 caractères tirés par `crypto.randomBytes` : les
+  empreintes publiées dans le dépôt ne sont pas attaquables par force brute.
+- `runtime.js` protège déjà l'extraction des runtimes Java par `safeJoin`.
+- `npm audit` : 0 vulnérabilité. 451 assertions au vert.
+
+---
+
+## Critique
+
+### C1 — Le relais n'authentifie personne
+
+`tools/license-worker/worker.js` — toutes les routes.
+
+Chaque handler lit l'UUID dans le corps JSON et le traite comme une identité
+prouvée. `requireUuid()` ne vérifie que la **forme** de l'UUID, jamais son
+appartenance à l'appelant. Aucun jeton, aucune signature, aucune session.
+
+Le launcher détient pourtant l'élément qu'il faudrait : `liveSession.accessToken`,
+le jeton Minecraft obtenu après la chaîne Microsoft → Xbox → XSTS. Il ne
+l'envoie jamais au relais.
+
+Conséquences directes, toutes exploitables sans rien décompiler :
+
+- **`/wallet/credit` — frappe monétaire illimitée.** Non authentifié, plafond
+  à `1e12`. Une requête suffit à créditer n'importe quel compte. L'économie
+  entière — temps de jeu à 5 coins/heure, codes promo à 25 000 — n'a plus
+  aucun sens.
+- **`/wallet/debit` et `/shop/buy` — vider ou dépenser le portefeuille
+  d'autrui.**
+- **`/friends/*` — agir au nom de n'importe qui.** Le contrôle
+  `record.addressee_id !== uuid` de `handleFriendsRespond` est vide de sens,
+  puisque `uuid` est fourni par l'attaquant.
+- **`/check-license` — empoisonnement de la racine de confiance des pseudos.**
+  L'appel écrit une entrée `JournalConnexion` avec un couple pseudo/UUID
+  choisi par l'appelant. Or `findUuidByPseudo()` résout les demandes d'ami en
+  prenant l'entrée `JournalConnexion` **la plus récente** pour un pseudo. Un
+  attaquant enregistre donc « pseudo de la victime + son propre UUID » et
+  détourne toutes les demandes d'ami adressées à cette victime.
+
+**`Access-Control-Allow-Origin: *`** amplifie le tout : le commentaire justifie
+l'étoile par « le launcher n'est pas une page web », mais `*` n'autorise pas le
+launcher — il autorise *toutes* les pages web. Combiné à des UUID Minecraft
+publiquement résolvables via l'API Mojang, n'importe quel site peut agir sur le
+portefeuille de n'importe quel joueur nommé.
+
+**Correction.** Le launcher envoie `accessToken` ; le relais le valide auprès de
+`https://api.minecraftservices.com/minecraft/profile` (avec un cache court) et
+n'utilise **que** l'UUID renvoyé par Mojang, en ignorant celui du corps de la
+requête. C'est une modification d'architecture qui touche un service déjà
+déployé : elle mérite une décision explicite, pas un correctif glissé dans
+cette PR. En attendant, `/wallet/credit` devrait être retiré du routeur — rien
+dans le launcher ne l'appelle (voir É2).
+
+---
+
+## Élevé
+
+### É1 — Traversée de chemin dans `prepare()` — **corrigé ici**
+
+`launcher.js`. `path.join(libDir, a.path)` et
+`path.join(assetsDir, "indexes", assetIndexId + ".json")` utilisaient des
+chemins issus du profil de version.
+
+Or `resolveVersionJson()` lit **en priorité** le profil présent dans
+`versions/`, **sans vérifier d'empreinte** — nécessaire pour les profils de
+modding, qui ne figurent à aucun manifeste officiel. Le contenu de ce fichier
+n'est donc pas fiable. Un `"path": "../../../../Startup/evil.jar"` écrivait
+hors du dossier, avec un contenu que le même profil désigne — et `repo1.maven.org`
+figure dans les hôtes autorisés, dépôt où **n'importe qui** peut publier.
+L'empreinte SHA-1 ne protège pas : l'attaquant contrôle les deux côtés.
+
+`runtime.js` se prémunissait déjà de cette exacte classe de bug via `safeJoin`.
+Le correctif réutilise cette fonction plutôt que d'en dupliquer la logique, et
+l'étend aux ressources virtuelles et à la validation de l'empreinte d'objet.
+Couvert par `tests/prepare-paths.test.js`.
+
+### É2 — La boucle Ever Coins n'est pas bouclée
+
+`main.js` — le côté gain n'a jamais été raccordé au serveur.
+
+- Le solde affiché en mode Microsoft vient du serveur (`wallet-get`, l. 536).
+- Les achats en mode Microsoft débitent le serveur (`shop-buy`, l. 573).
+- Le temps de jeu (`CurrencyManager`) et les codes promo (`PromoCodeManager`)
+  créditent le portefeuille **local**.
+- `walletRelay.credit` **n'est appelé nulle part**. Seul `.get` l'est.
+
+Un portefeuille serveur est créé à `coins: 0` par `findOrCreateWallet` et rien
+ne le crédite jamais. **En mode Microsoft, le joueur a zéro coin à vie et chaque
+achat échoue sur `solde_insuffisant`.** La boutique est inutilisable dans le
+seul mode où licence, amis et cosmétiques fonctionnent.
+
+Effet de bord : un code promo saisi en mode Microsoft est marqué comme
+consommé dans `redeemedCodes`, crédite un solde local invisible, et est perdu.
+
+Le commit `687a81d` annonce « finishing the Ever Coins loop » ; la moitié
+dépense a bien migré, la moitié gain est restée derrière.
+
+### É3 — Course sur `/shop/buy` et `/wallet/debit`
+
+`worker.js`. Le schéma est lire le solde → comparer → écrire, sans transaction
+ni verrou. Deux requêtes concurrentes lisent le même `before`, passent toutes
+deux le contrôle et écrivent toutes deux. Un double-clic suffit à obtenir deux
+pièces pour le prix d'une.
+
+Le commentaire l. 483-488 parle d'opération « atomique » : c'est vrai de
+l'intention (remboursement en cas d'échec), pas de la concurrence.
+
+### É4 — Débit sans remboursement si l'écriture de la transaction échoue
+
+`worker.js`, `handleShopBuy` l. 521-525. Le `try/catch` de remboursement
+n'entoure que la création de `PlayerCosmetic`. Si le `base44Post` vers
+`CoinTransaction`, juste avant, échoue, l'exception remonte au gestionnaire
+global : le joueur est débité, ne reçoit rien, et n'est pas remboursé.
+
+### É5 — Aucune limitation de débit sur le relais
+
+`worker.js`. Chaque requête déclenche plusieurs appels Base44 **avec la clé de
+service**. Sans authentification ni quota, c'est un amplificateur gratuit vers
+le backend : épuisement de quota, coût, et déni de service sur la vérification
+de licence — laquelle échoue en fermé (`auth.js`, l. 371), donc **plus personne
+ne peut lancer le jeu**.
+
+`api/server.js` possède un `RateLimiter` correct. Le relais, exposé à
+l'Internet entier, n'en a aucun.
+
+---
+
+## Moyen
+
+### M1 — La liste blanche des mods n'est jamais renseignable
+
+`main.js`. Le code lit `cfg.modsAllowlist` en trois endroits (l. 824, 974, 986),
+mais cette clé **n'est pas dans `ALLOWED_KEYS`** et n'est écrite nulle part.
+Aucune fonction du `preload.js` ne permet de l'alimenter. Elle vaut donc
+toujours `undefined` → liste blanche toujours vide.
+
+Conséquence, avec `blockUnknownMods` à `true` par défaut : **tout `.jar`
+présent dans `mods/` bloque le lancement — y compris `evergreen-mods-1.0.0.jar`
+que `fabric-install` vient d'y copier lui-même.** Le joueur installe Fabric
+depuis le launcher et se voit refuser le lancement à cause du mod du launcher,
+avec un message qui l'invite à vérifier un onglet Mods qui n'offre aucun moyen
+d'autoriser quoi que ce soit. Seule issue : désactiver la protection.
+
+Le contrôle de sécurité est donc à la fois inopérant et bloquant.
+
+### M2 — Politiques CSP contradictoires — **corrigé ici**
+
+L'en-tête posé par `main.js` autorisait `crafatar.com` et
+`textures.minecraft.net` en `img-src`. La balise `<meta>` de
+`renderer/index.html` autorisait `blob:` et `worker-src`, mais **pas** ces
+domaines. Les deux politiques s'appliquent simultanément et le navigateur
+retient leur **intersection** : ni les avatars, ni les skins, ni les workers
+`blob:` ne passaient.
+
+Le viseur 3D en souffrait directement : `loadTexture` (`locker-bridge.js`) charge
+le skin via `THREE.TextureLoader`, donc un `<img>` soumis à `img-src`. Le
+chargement échouait, et `lockerInit` étant `await`é sans `catch` côté appelant
+(`app.js` l. 1720), le rejet interrompait l'initialisation. Les deux politiques
+sont désormais alignées.
+
+### M3 — `npm run api` écoute sur toutes les interfaces
+
+`api/server.js` l. 385 : `server.listen(port, ...)` sans adresse → `0.0.0.0`.
+`core/LocalApi.js` lie explicitement `127.0.0.1` et explique très bien pourquoi
+— « le launcher d'un particulier n'a aucune raison d'exposer un service au
+réseau local, et l'API n'authentifie personne ». Le lancement autonome fait
+exactement l'inverse. Il devrait lire `process.env.HOST || "127.0.0.1"`.
+
+### M4 — `isExpired()` échoue en ouvert
+
+`worker.js` l. 118. `new Date(dateExpiration + "T23:59:59Z")` produit une date
+invalide si `date_expiration` est déjà un horodatage complet. `NaN < Date.now()`
+vaut `false` → la licence est réputée **non expirée**. Une donnée malformée
+accorde une licence perpétuelle.
+
+### M5 — Les arguments JVM du profil échappent au filtrage
+
+`launcher.js` l. 709 : `memArgs.concat(hardening, screened.kept, jvm)`.
+`screenJvmArgs` ne s'applique qu'à `extraJvm` (les options de l'utilisateur) ;
+`jvm`, issu du profil de version, n'est jamais filtré. C'est nécessaire — un
+profil Fabric doit pouvoir poser `-cp` — mais cela signifie qu'un profil
+détourné contourne intégralement `FORBIDDEN_JVM_PATTERNS`.
+
+De plus `hardening` est placé **avant** `jvm` : un `-Dlog4j2.formatMsgNoLookups=false`
+dans le profil écrase la protection, la dernière définition l'emportant. Or
+l'écran d'audit annonce « formatMsgNoLookups actif » sans condition.
+
+### M6 — Les bibliothèques Fabric ne sont jamais résolues
+
+`launcher.js`, `prepare()`. Seules les formes `downloads.artifact` et
+`downloads.classifiers` sont traitées. Les profils Fabric déclarent leurs
+bibliothèques au format Maven (`name` + `url`), sans bloc `downloads` : aucune
+conversion coordonnée → chemin n'existe dans le dépôt. Ces bibliothèques sont
+donc **silencieusement ignorées**, ni téléchargées ni ajoutées au classpath, et
+le `mainClass` de Fabric devrait échouer sur un `ClassNotFoundException`.
+
+Non confirmé par un lancement réel (accès réseau restreint dans
+l'environnement d'audit) — à vérifier en priorité, car cela rendrait
+l'installation Fabric non fonctionnelle de bout en bout.
+
+### M7 — `prepare()` n'a aucune couverture de test
+
+La fonction qui télécharge, vérifie et place chaque fichier du jeu n'était
+couverte par aucun test — ni résolution de chemin, ni classpath, ni règles de
+plateforme. C'est le code le plus sensible du dépôt.
+`tests/prepare-paths.test.js` ouvre cette couverture sur les chemins ; le reste
+demeure.
+
+### M8 — La voie Java est rouge et hors de `npm test`
+
+`npm run test:java` sort en code 1 (`gradle-wrapper.jar absent — le wrapper ne
+peut pas s'amorcer`), et ne fait pas partie de `npm test`. Rien ne signale donc
+cette régression. `npm test` couvre 451 assertions et passe.
+
+---
+
+## Faible
+
+- **F1 — `extractNatives` sans plafond de décompression.** `zlib.inflateRawSync`
+  sans `maxOutputLength` : un jar natif malveillant peut viser la saturation
+  mémoire. La protection zip-slip, elle, est correcte (`path.basename`).
+- **F2 — Jeton de session en argument de ligne de commande.** `auth_access_token`
+  passe en argument à Java, donc visible de tout processus local. C'est le
+  comportement du launcher officiel ; `scrub()` ne protège que l'affichage.
+- **F3 — `process.kill(child.pid)` sans garde de réutilisation de PID.** Si le
+  jeu meurt et que le système réattribue le PID, `game-kill` tue un processus
+  tiers.
+- **F4 — `server-ping` fait un scanner de ports.** Adresse et port arbitraires
+  depuis le renderer, y compris `127.0.0.1`. Faible pour une application de
+  bureau, mais le découpage `address.split(":")` casse aussi les adresses IPv6.
+- **F5 — `javaPath` et `gameDir` arbitraires via `cfg-set`.** `javaPath` est
+  ensuite passé à `spawn`. C'est la fonctionnalité voulue, mais cela signifie
+  qu'une écriture dans `config.json` donne une exécution de code au prochain
+  lancement.
+- **F6 — `findJava` teste `"java"` et `"javaw.exe"` sans chemin.** Sous Windows,
+  `CreateProcess` consulte le répertoire courant avant le `PATH` : un
+  `java.exe` déposé là serait exécuté.
+
+---
+
+## Corrigé dans cette PR
+
+| # | Correctif | Fichiers |
+|---|---|---|
+| É1 | `safeJoin` étendu à `prepare()` — bibliothèques, index de ressources, ressources virtuelles, validation de l'empreinte d'objet | `launcher.js`, `runtime.js` |
+| M2 | Les deux politiques CSP alignées, avec la raison en commentaire des deux côtés | `main.js`, `renderer/index.html` |
+| M7 | `tests/prepare-paths.test.js` — 11 assertions, vérifié en échec sans le correctif | `tests/`, `package.json` |
+| — | `versions-list` : minuteur de 20 s, la promesse se résout toujours | `main.js` |
+
+Rien d'autre n'a été touché. Les points C1, É2 à É5 et M1 engagent soit un
+service déployé, soit la conception de l'économie : ils demandent une décision
+avant d'être écrits.
+
+---
+
+## Ordre suggéré
+
+1. **Retirer `/wallet/credit`** du routeur (une ligne, rien ne l'appelle) —
+   ferme la frappe monétaire pendant que le reste se décide.
+2. **Authentifier le relais** par le jeton Minecraft (C1). Tout le reste de la
+   sécurité serveur en dépend.
+3. **Raccorder le côté gain au portefeuille serveur** (É2), sans quoi la
+   boutique reste inutilisable en mode Microsoft.
+4. **Renseigner `modsAllowlist`** (M1) — sinon le launcher continue de bloquer
+   son propre mod.
+5. **Vérifier le lancement Fabric de bout en bout** (M6).
+6. Puis É3, É4, É5, M3, M4.

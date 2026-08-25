@@ -370,5 +370,6 @@ module.exports = {
   listInstalled,
   diskUsage,
   osKeys,
+  safeJoin,
   ALL_RUNTIMES_URL,
 };
