@@ -81,6 +81,8 @@ const { FabricInstaller } = require("./core/FabricInstaller");
 const { CosmeticInstaller } = require("./core/CosmeticInstaller");
 const { LocalApi } = require("./core/LocalApi");
 const { createFriendsClient } = require("./core/FriendsManager");
+const { createWalletClient } = require("./core/WalletManager");
+const { createCosmeticClient } = require("./core/CosmeticRelay");
 const promoHashes = require("./core/promo-hashes.json");
 
 const saveMgr = new SaveManager(DATA_DIR, console);
@@ -526,17 +528,31 @@ ipcMain.handle("api-status", () => ({
   local: localApi.status(),
 }));
 
-ipcMain.handle("wallet-get", () => ({
-  balance: currency.balance,
-  playtime: playtime.summary(),
-  collection: cosmetics.stats(),
-  redeemedCodes: promo.redeemedCount(),
-  totalCodes: promoHashes.entries.length,
-}));
+/* En mode Microsoft, le solde affiche est celui du serveur : c'est ce qui
+   rend l'achat (plus bas) fiable a afficher, plutot qu'un solde local qui
+   ne bougerait pas au meme rythme que ce qui est reellement debite. En mode
+   hors-ligne, rien ne change : il n'y a pas d'identite verifiee a associer
+   a un portefeuille serveur. */
+ipcMain.handle("wallet-get", async () => {
+  let balance = currency.balance;
+  if (liveSession) {
+    const w = await walletRelay.get(liveSession.uuid, liveSession.name);
+    if (w.ok) balance = w.coins;
+  }
+  return {
+    balance,
+    playtime: playtime.summary(),
+    collection: cosmetics.stats(),
+    redeemedCodes: promo.redeemedCount(),
+    totalCodes: promoHashes.entries.length,
+  };
+});
 
 ipcMain.handle("shop-meta", () => shop.meta());
 
-ipcMain.handle("shop-list", (_e, query) => {
+ipcMain.handle("shop-list", async (_e, query) => {
+  if (liveSession) await reconcileServerCosmetics(liveSession.uuid);
+
   const q = (query && typeof query === "object") ? query : {};
   /* Les entrees viennent du renderer : on ne recopie que les champs connus,
      pour qu'un objet inattendu ne se propage pas dans la couche metier. */
@@ -550,8 +566,32 @@ ipcMain.handle("shop-list", (_e, query) => {
   });
 });
 
-ipcMain.handle("shop-buy", (_e, id) => {
+/* L'aperçu « abordable » de shop-list reste calcule sur le solde local :
+   sans consequence sur la securite (l'achat lui-meme est toujours revalide
+   ci-dessous, cote serveur en mode Microsoft), seulement une estimation qui
+   peut retarder d'un cran par rapport au vrai solde. */
+ipcMain.handle("shop-buy", async (_e, id) => {
   if (typeof id !== "string" || id.length > 80) return { ok: false, message: "Requete invalide." };
+
+  if (liveSession) {
+    const r = await cosmeticRelay.buy(liveSession.uuid, liveSession.name, id);
+    if (!r.ok) {
+      const message = {
+        deja_possede: "Tu possèdes déjà cette pièce.",
+        piece_inconnue: "Cette pièce n'existe pas.",
+        solde_insuffisant: r.missing != null
+          ? `Il te manque ${r.missing.toLocaleString("fr-FR")} Ever Coins.`
+          : "Solde insuffisant.",
+      }[r.error] || "L'achat a échoué.";
+      return { ok: false, error: r.error, missing: r.missing, message };
+    }
+    // Miroir local : l'achat est deja paye et attribue cote serveur, grant()
+    // ne fait ici que mettre a jour le coffre local pour que le reste de
+    // l'interface (owns/equip) n'ait pas a distinguer les deux modes.
+    if (!cosmetics.owns(id)) cosmetics.grant(id);
+    return { ok: true, item: r.item, balance: r.coins, message: `${r.item.name} acquis` };
+  }
+
   return shop.buy(id);
 });
 
@@ -859,6 +899,24 @@ ipcMain.handle("game-kill", () => {
 /* Comme la licence, la liste d'amis n'existe qu'en mode Microsoft : c'est
    le seul mode ou l'UUID du joueur est verifie, pas juste declare. */
 const friends = createFriendsClient(auth.postJson);
+const walletRelay = createWalletClient(auth.postJson);
+const cosmeticRelay = createCosmeticClient(auth.postJson);
+
+/* Reconciliation ponctuelle : au premier acces boutique d'une session
+   Microsoft, on rapatrie les pieces possedees cote serveur (achetees depuis
+   un autre appareil, ou avant une reinstallation) vers le coffre local, pour
+   que owns()/equip() n'aient besoin de connaitre qu'un seul systeme. Jamais
+   l'inverse : une piece locale n'est jamais retiree. */
+let cosmeticsReconciledForUuid = null;
+async function reconcileServerCosmetics(uuid) {
+  if (cosmeticsReconciledForUuid === uuid) return;
+  cosmeticsReconciledForUuid = uuid;
+  const res = await cosmeticRelay.owned(uuid);
+  if (!res.ok) return;
+  for (const id of res.owned) {
+    if (!cosmetics.owns(id)) cosmetics.grant(id);
+  }
+}
 
 ipcMain.handle("friends-list", () => {
   if (!liveSession) return { ok: false, error: "Connecte-toi avec un compte Microsoft." };

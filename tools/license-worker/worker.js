@@ -28,6 +28,17 @@
  * du dossier du joueur (notes, dates internes...) n'est renvoye.
  */
 
+/* Meme catalogue que le launcher (prix, existence d'une piece) : import
+   direct plutot qu'une copie, pour que les deux ne puissent jamais diverger.
+   Fichier pur (pas de Node, pas d'Electron) — bundle sans souci par
+   `wrangler deploy`. Verifie en test (tests/shop.test.js) via l'import ESM
+   natif de Node, qui fait la meme interop CJS->ESM que l'empaqueteur de
+   wrangler. */
+import CosmeticCatalogModule from "../../core/CosmeticCatalog.js";
+const CATALOG_BY_ID = new Map(
+  CosmeticCatalogModule.buildCatalog().map((item) => [item.id, item])
+);
+
 const BASE44_BASE_URL =
   "https://preview--splendid-cloud-node-core.base44.app/api/apps/6a8c0e2378a8b69db89af254";
 
@@ -466,6 +477,92 @@ async function handleWalletDebit(request, env) {
 }
 
 /* ------------------------------------------------------------------------
+ * Boutique (possession des cosmetiques)
+ * ------------------------------------------------------------------------
+ *
+ * L'achat est la seule operation qui touche a la fois au portefeuille et a
+ * la possession : elles doivent reussir ou echouer ensemble, sinon un
+ * joueur peut payer sans rien recevoir (ou l'inverse). Le prix vient du
+ * catalogue importe plus haut, jamais du client — un client modifie qui
+ * enverrait un prix bas ne changerait rien, le relais ignore purement et
+ * simplement ce champ.
+ */
+
+async function handleShopBuy(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return json({ ok: false, error: "bad_json" }, 400); }
+
+  const uuid = requireUuid(body);
+  if (!uuid) return json({ ok: false, error: "invalid_uuid" }, 400);
+  const pseudo = String(body.pseudo || "").slice(0, 32);
+  const cosmeticId = String(body.cosmetic_id || "");
+
+  const item = CATALOG_BY_ID.get(cosmeticId);
+  if (!item) return json({ ok: false, error: "piece_inconnue" }, 404);
+
+  let already;
+  try {
+    already = await base44Get(env, "/entities/PlayerCosmetic", { user_id: uuid, cosmetic_id: item.id });
+  } catch (e) {
+    console.error("shop/buy:", e.message);
+    return json({ ok: false, error: "backend_unreachable" }, 502);
+  }
+  if (Array.isArray(already) && already.length) {
+    return json({ ok: false, error: "deja_possede" }, 409);
+  }
+
+  const wallet = await findOrCreateWallet(env, uuid, pseudo);
+  const before = wallet.coins || 0;
+  if (before < item.price) {
+    return json({ ok: false, error: "solde_insuffisant", missing: item.price - before, coins: before }, 409);
+  }
+  const after = before - item.price;
+
+  await base44Patch(env, "/entities/PlayerWallet/" + wallet.id, { coins: after });
+  await base44Post(env, "/entities/CoinTransaction", {
+    user_id: uuid, user_pseudo: pseudo, amount: -item.price, currency: "coins",
+    type: "purchase", description: "achat " + item.id,
+  });
+
+  try {
+    await base44Post(env, "/entities/PlayerCosmetic", {
+      user_id: uuid, user_pseudo: pseudo, cosmetic_id: item.id, acquired_at: new Date().toISOString(),
+    });
+  } catch (e) {
+    // Attribution impossible apres un debit reussi : on rend les coins,
+    // exactement comme le fait la version locale (core/ShopManager.js).
+    console.error("shop/buy grant:", e.message);
+    await base44Patch(env, "/entities/PlayerWallet/" + wallet.id, { coins: before });
+    await base44Post(env, "/entities/CoinTransaction", {
+      user_id: uuid, user_pseudo: pseudo, amount: item.price, currency: "coins",
+      type: "refund", description: "annulation achat " + item.id,
+    });
+    return json({ ok: false, error: "achat_echoue_rembourse" }, 502);
+  }
+
+  return json({ ok: true, item, coins: after });
+}
+
+async function handleShopOwned(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return json({ ok: false, error: "bad_json" }, 400); }
+
+  const uuid = requireUuid(body);
+  if (!uuid) return json({ ok: false, error: "invalid_uuid" }, 400);
+
+  let records;
+  try {
+    records = await base44Get(env, "/entities/PlayerCosmetic", { user_id: uuid });
+  } catch (e) {
+    console.error("shop/owned:", e.message);
+    return json({ ok: false, error: "backend_unreachable" }, 502);
+  }
+
+  const owned = Array.isArray(records) ? records.map((r) => r.cosmetic_id) : [];
+  return json({ ok: true, owned });
+}
+
+/* ------------------------------------------------------------------------
  * Presence (badge EverGreen dans le TAB)
  * ------------------------------------------------------------------------
  *
@@ -553,6 +650,8 @@ const ROUTES = {
   "/wallet/get": { POST: handleWalletGet },
   "/wallet/credit": { POST: handleWalletCredit },
   "/wallet/debit": { POST: handleWalletDebit },
+  "/shop/buy": { POST: handleShopBuy },
+  "/shop/owned": { POST: handleShopOwned },
   "/v1/presence": { POST: handlePresenceAnnounce, DELETE: handlePresenceDepart },
   "/v1/check": { POST: handlePresenceCheck },
   "/v1/health": { GET: handlePresenceHealth },
