@@ -373,6 +373,31 @@ déployé ; le second applique la séquence de reprise ci-dessous.
 
 ---
 
+## Où reprendre
+
+État au soir du 25/08. Le relais **est déployé** (version
+`58542689-b6e7-4929-b0dc-15fc39a8085c`) et n'accepte plus que les appels
+porteurs d'un jeton Minecraft valide.
+
+**À faire en premier, dans cet ordre :**
+
+1. **Reconstruire le launcher.** Toute build antérieure à `e2acd71` n'envoie
+   pas d'en-tête `Authorization` : elle prend un 401 sur `/check-license`, et
+   comme la vérification échoue en fermé, **le jeu ne se lance plus**. Un
+   `npm run dist` depuis cette branche suffit. Si d'autres joueurs tournent
+   sur une ancienne build, il faut d'abord une version transitoire du relais
+   qui accepte les deux formats.
+2. **Vérifier le relais** — `node tools/smoke-relay.js`. Treize contrôles ;
+   si `/wallet/credit` répond autre chose que 404, l'ancien Worker sert
+   encore.
+3. **Confirmer un lancement Fabric réel** (M6). Le seul constat de l'audit
+   que la revue n'a pas pu vérifier de bout en bout, faute d'accès réseau à
+   `meta.fabricmc.net` et aux serveurs Mojang.
+
+Ensuite seulement : M5, M8, et les constats faibles.
+
+---
+
 ## Ordre suggéré — et ce qu'il en reste
 
 La séquence proposée à l'issue de l'audit a été appliquée :
