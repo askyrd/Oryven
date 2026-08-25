@@ -21,4 +21,4 @@ compatibility_date = "2026-08-24"
 # La commande affiche un id ; colle-le ci-dessous a la place du placeholder.
 [[kv_namespaces]]
 binding = "PRESENCE"
-id = "REMPLACER_PAR_L_ID_RENVOYE_PAR_WRANGLER_KV_NAMESPACE_CREATE"
+id = "92b1cb30af3d4ac5937eb6ba12cd6792"
