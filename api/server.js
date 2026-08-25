@@ -381,8 +381,20 @@ module.exports = { createApi, PresenceStore, RateLimiter, TTL_MS };
 /* Lancement direct : node api/server.js */
 if (require.main === module) {
   const port = Number(process.env.PORT) || 8787;
+
+  /* Bouclage par defaut, comme core/LocalApi.js — et pour la meme raison :
+     cette API n'authentifie personne. Ecouter sur toutes les interfaces
+     ouvrait un service anonyme sur le reseau de l'utilisateur, alors que
+     LocalApi prenait soin de ne pas le faire.
+
+     HOST reste ouvert pour un deploiement volontaire (conteneur, machine
+     dediee), ou l'exposition est un choix et non une surprise. */
+  const host = process.env.HOST || "127.0.0.1";
   const { server } = createApi();
-  server.listen(port, () => {
-    console.log(`API EverGreen sur le port ${port} — aucune base de donnees, memoire seule`);
+  server.listen(port, host, () => {
+    console.log(`API EverGreen sur ${host}:${port} — aucune base de donnees, memoire seule`);
+    if (host !== "127.0.0.1") {
+      console.warn("ATTENTION : cette API n'authentifie personne et ecoute hors du bouclage.");
+    }
   });
 }

@@ -360,17 +360,28 @@ async function refresh(clientId, refreshToken) {
 const LICENSE_RELAY_URL = "https://evergreen-license-relay.asevergreenstudio.workers.dev/check-license";
 
 /**
- * Verifie la licence EverGreen d'un compte Microsoft, par UUID Minecraft.
+ * Verifie la licence EverGreen d'un compte Microsoft.
+ *
+ * L'UUID n'est plus envoye : le relais le derive lui-meme du jeton Minecraft,
+ * en le faisant valider par Mojang. Un UUID declare par le client ne prouvait
+ * rien — n'importe qui pouvait interroger la licence d'autrui, et surtout
+ * faire ecrire au journal des connexions une entree au nom d'un autre joueur,
+ * ce qui detournait ensuite ses demandes d'ami.
  *
  * Volontairement strict par defaut : une erreur reseau ou un relais
- * injoignable renvoie licensed=false, pas un passage en silence. C'est le
- * sens de « sans la licence personne ne peut jouer en ligne » — si on ne
+ * injoignable renvoie licensed=false, pas un passage en silence. Si on ne
  * peut pas verifier, on ne peut pas non plus garantir que la licence est
  * valide.
  */
-async function checkLicense(uuid, pseudo) {
+async function checkLicense(accessToken) {
+  if (!accessToken) {
+    return { ok: false, licensed: false, error: "Session Microsoft absente." };
+  }
   try {
-    const res = await postJson(LICENSE_RELAY_URL, { uuid, pseudo });
+    const res = await postJson(LICENSE_RELAY_URL, {}, bearer(accessToken));
+    if (res.status === 401) {
+      return { ok: false, licensed: false, error: "Session Microsoft expiree, reconnecte-toi." };
+    }
     if (res.status !== 200 || !res.body || res.body.ok !== true) {
       return { ok: false, licensed: false, error: "Verification de licence indisponible." };
     }
@@ -380,4 +391,15 @@ async function checkLicense(uuid, pseudo) {
   }
 }
 
-module.exports = { login, refresh, checkLicense, postJson };
+/**
+ * En-tete d'autorisation pour le relais.
+ *
+ * Le jeton Minecraft est la seule chose qu'un joueur possede et qu'il est
+ * seul a posseder : c'est ce qui prouve son identite au relais, la ou un
+ * UUID — public — ne prouvait rien.
+ */
+function bearer(accessToken) {
+  return { Authorization: "Bearer " + accessToken };
+}
+
+module.exports = { login, refresh, checkLicense, postJson, bearer };

@@ -3,6 +3,7 @@ const path = require("path");
 const { pathToFileURL } = require("url");
 const ROOT = path.resolve(__dirname, "..");
 const { createFakeBase44 } = require("./helpers/fake-base44");
+const { createFakeKv, createFakeMojang, createRelayFetch, relayReq } = require("./helpers/fake-relay");
 const { buildCatalog } = require("../core/CosmeticCatalog");
 
 /* Meme methode que friends/wallet/presence : le vrai code du relais, contre
@@ -14,20 +15,37 @@ const { buildCatalog } = require("../core/CosmeticCatalog");
 let fails = 0;
 const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
 
-function req(pathname, body) {
-  return { url: "https://relay.test" + pathname, method: "POST", json: async () => body };
-}
+const T_ALICE = "jeton-alice";
+const T_BOB   = "jeton-bob";
+
+const mojang = createFakeMojang();
+const req = (p, body, token = T_ALICE) => relayReq(p, body, token);
 
 (async () => {
   const realFetch = global.fetch;
   const fake = createFakeBase44();
-  global.fetch = fake.fetch;
+  global.fetch = createRelayFetch(mojang, fake);
 
   const worker = (await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href)).default;
-  const env = { BASE44_API_KEY: "test" };
+  const env = { BASE44_API_KEY: "test", PRESENCE: createFakeKv() };
   const ctx = { waitUntil: (p) => p };
 
   const ALICE = "11111111-1111-4111-8111-111111111111";
+  const BOB   = "22222222-2222-4222-8222-222222222222";
+
+  mojang.joueur(T_ALICE, ALICE, "Alice");
+  mojang.joueur(T_BOB, BOB, "Bob");
+
+  /* Les routes a montant libre ont disparu : on approvisionne en ecrivant
+     directement dans le faux backend, ce qui represente d'ailleurs mieux la
+     realite (un solde vient du temps de jeu ou d'un code, jamais d'un appel
+     du client). */
+  async function approvisionner(uuid, pseudo, montant, token) {
+    await worker.fetch(req("/wallet/get", {}, token), env, ctx);   // cree le portefeuille
+    const w = [...fake.entities.PlayerWallet.values()].find((x) => x.user_id === uuid);
+    w.coins = (w.coins || 0) + montant;
+    return w;
+  }
 
   const catalog = buildCatalog();
   const cheap = catalog.find((i) => i.id === "crosshairs.nature");
@@ -35,7 +53,7 @@ function req(pathname, body) {
 
   console.log("\n=== Achat refuse faute de fonds ===");
   {
-    const r = await worker.fetch(req("/shop/buy", { uuid: ALICE, pseudo: "Alice", cosmetic_id: cheap.id }), env, ctx);
+    const r = await worker.fetch(req("/shop/buy", { cosmetic_id: cheap.id }), env, ctx);
     const d = await r.json();
     ok(r.status === 409 && d.error === "solde_insuffisant", "refuse, solde a zero : " + d.error);
     ok(d.missing === cheap.price, "montant manquant = prix du catalogue : " + d.missing);
@@ -45,11 +63,9 @@ function req(pathname, body) {
   {
     // Meme en creditant juste assez pour le FAUX prix envoye (1 EC), l'achat
     // doit se faire au vrai prix et donc encore echouer.
-    await worker.fetch(req("/wallet/credit", {
-      uuid: ALICE, pseudo: "Alice", amount: 1, currency: "coins", type: "admin_adjustment",
-    }), env, ctx);
+    await approvisionner(ALICE, "Alice", 1, T_ALICE);
 
-    const r = await worker.fetch(req("/shop/buy", { uuid: ALICE, pseudo: "Alice", cosmetic_id: cheap.id, price: 1 }), env, ctx);
+    const r = await worker.fetch(req("/shop/buy", { cosmetic_id: cheap.id, price: 1 }), env, ctx);
     const d = await r.json();
     ok(r.status === 409 && d.error === "solde_insuffisant" && d.missing === cheap.price - 1,
        "le prix envoye par le client (1) est ignore, le vrai prix s'applique : manque " + d.missing);
@@ -57,43 +73,36 @@ function req(pathname, body) {
 
   console.log("\n=== Achat reussi ===");
   {
-    await worker.fetch(req("/wallet/credit", {
-      uuid: ALICE, pseudo: "Alice", amount: cheap.price, currency: "coins", type: "admin_adjustment",
-    }), env, ctx);
+    await approvisionner(ALICE, "Alice", cheap.price, T_ALICE);
 
-    const r = await worker.fetch(req("/shop/buy", { uuid: ALICE, pseudo: "Alice", cosmetic_id: cheap.id }), env, ctx);
+    const r = await worker.fetch(req("/shop/buy", { cosmetic_id: cheap.id }), env, ctx);
     const d = await r.json();
     ok(d.ok === true && d.coins === 1, "achat reussi, solde restant : " + d.coins);
     ok(d.item.id === cheap.id, "la piece renvoyee est la bonne");
 
-    const owned = await (await worker.fetch(req("/shop/owned", { uuid: ALICE }), env, ctx)).json();
+    const owned = await (await worker.fetch(req("/shop/owned", {}), env, ctx)).json();
     ok(owned.owned.includes(cheap.id), "la piece figure dans la possession");
   }
 
   console.log("\n=== Double achat refuse ===");
   {
-    await worker.fetch(req("/wallet/credit", {
-      uuid: ALICE, pseudo: "Alice", amount: cheap.price, currency: "coins", type: "admin_adjustment",
-    }), env, ctx);
+    await approvisionner(ALICE, "Alice", cheap.price, T_ALICE);
 
-    const r = await worker.fetch(req("/shop/buy", { uuid: ALICE, pseudo: "Alice", cosmetic_id: cheap.id }), env, ctx);
+    const r = await worker.fetch(req("/shop/buy", { cosmetic_id: cheap.id }), env, ctx);
     const d = await r.json();
     ok(r.status === 409 && d.error === "deja_possede", "refuse, deja possedee : " + d.error);
   }
 
   console.log("\n=== Piece inconnue refusee ===");
   {
-    const r = await worker.fetch(req("/shop/buy", { uuid: ALICE, pseudo: "Alice", cosmetic_id: "inexistante.xyz" }), env, ctx);
+    const r = await worker.fetch(req("/shop/buy", { cosmetic_id: "inexistante.xyz" }), env, ctx);
     const d = await r.json();
     ok(r.status === 404 && d.error === "piece_inconnue", "refuse : " + d.error);
   }
 
   console.log("\n=== Remboursement si l'attribution echoue ===");
   {
-    const BOB = "22222222-2222-4222-8222-222222222222";
-    await worker.fetch(req("/wallet/credit", {
-      uuid: BOB, pseudo: "Bob", amount: cheap.price, currency: "coins", type: "admin_adjustment",
-    }), env, ctx);
+    await approvisionner(BOB, "Bob", cheap.price, T_BOB);
 
     // Fait echouer uniquement la creation de PlayerCosmetic, en supprimant
     // l'entite du faux backend juste avant l'achat.
@@ -105,14 +114,15 @@ function req(pathname, body) {
       }
       return realFetchInner(url, opts);
     };
-    global.fetch = fake.fetch;
+    global.fetch = createRelayFetch(mojang, fake);
 
-    const r = await worker.fetch(req("/shop/buy", { uuid: BOB, pseudo: "Bob", cosmetic_id: cheap.id }), env, ctx);
+    const r = await worker.fetch(req("/shop/buy", { cosmetic_id: cheap.id }, T_BOB), env, ctx);
     const d = await r.json();
     ok(r.status === 502 && d.error === "achat_echoue_rembourse", "achat signale en echec : " + d.error);
 
-    global.fetch = fake.fetch = realFetchInner;
-    const g = await (await worker.fetch(req("/wallet/get", { uuid: BOB, pseudo: "Bob" }), env, ctx)).json();
+    fake.fetch = realFetchInner;
+    global.fetch = createRelayFetch(mojang, fake);
+    const g = await (await worker.fetch(req("/wallet/get", {}, T_BOB), env, ctx)).json();
     ok(g.coins === cheap.price, "les coins ont ete rendus : " + g.coins);
   }
 
@@ -149,10 +159,10 @@ function req(pathname, body) {
     });
 
     const client = createCosmeticClient(postJson, "http://127.0.0.1:" + port);
-    const owned = await client.owned(ALICE);
+    const owned = await client.owned();
     ok(owned.ok === true && owned.owned.includes("crosshairs.nature"), "CosmeticRelay.owned() atteint le relais");
 
-    const buy = await client.buy(ALICE, "Alice", "crosshairs.nature");
+    const buy = await client.buy("crosshairs.nature");
     ok(buy.ok === false && buy.error === "deja_possede", "CosmeticRelay.buy() propage l'erreur du relais");
 
     server.close();

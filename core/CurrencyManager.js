@@ -124,10 +124,22 @@ const MS_PER_HOUR = 3600000;
 const MAX_TICK_GAP_MS = 120000;
 
 class PlaytimeManager {
-  constructor(save, currency, logger = console) {
+  /**
+   * @param {function(): boolean} [shouldAward] decide si le versement LOCAL a
+   *   lieu. En mode Microsoft, le temps de jeu est verse par le relais dans le
+   *   portefeuille serveur (voir main.js) : crediter aussi en local ferait
+   *   remonter un solde local, invisible et non depensable, jusqu'a
+   *   l'interface — qui affiche le solde serveur. Les deux se disputeraient
+   *   l'affichage a chaque tick.
+   *
+   *   Le temps, lui, continue d'etre COMPTE dans tous les cas : c'est cette
+   *   duree que le launcher annonce au relais.
+   */
+  constructor(save, currency, logger = console, shouldAward = () => true) {
     this.save = save;
     this.currency = currency;
     this.log = logger;
+    this.shouldAward = shouldAward;
 
     this.sessionStart = null;
     this.lastTick = null;
@@ -198,6 +210,8 @@ class PlaytimeManager {
    * Verse la difference entre ce qui est du et ce qui a deja ete verse.
    */
   _award() {
+    if (!this.shouldAward()) return;
+
     const st = this.save.get();
     const due = Math.floor((st.playtimeMs / MS_PER_HOUR) * COINS_PER_HOUR);
     const owed = due - st.coinsAwarded;

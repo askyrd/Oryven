@@ -39,6 +39,19 @@ const CATALOG_BY_ID = new Map(
   CosmeticCatalogModule.buildCatalog().map((item) => [item.id, item])
 );
 
+/* Meme fichier d'empreintes que le launcher. Les empreintes sont publiques
+   (elles figurent dans le depot) ; les codes en clair, eux, ne sont nulle
+   part. Les avoir ici permet au relais de valider un code lui-meme, donc de
+   crediter le portefeuille serveur — un client modifie ne peut pas
+   s'attribuer un code qu'il n'a pas. */
+/* L'attribut d'import est exige par Node pour un module JSON. wrangler
+   l'accepte aussi — sans lui, le fichier se charge sous wrangler mais pas
+   sous Node, et les tests qui importent ce Worker echouent. */
+import promoHashes from "../../core/promo-hashes.json" with { type: "json" };
+const PROMO_BY_HASH = new Map(
+  (promoHashes.entries || []).map((e) => [e.hash.toLowerCase(), e])
+);
+
 const BASE44_BASE_URL =
   "https://preview--splendid-cloud-node-core.base44.app/api/apps/6a8c0e2378a8b69db89af254";
 
@@ -52,12 +65,97 @@ const ENTITY_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 function corsHeaders() {
   return {
-    // Le launcher n'est pas une page web : pas d'origine de navigateur a
-    // restreindre, et aucun cookie/identifiant n'est jamais envoye ici.
+    /* L'etoile est sans danger ici parce que l'autorisation passe par un
+       en-tete Authorization, jamais par un cookie : le navigateur ne
+       l'ajoute pas tout seul, et une page tierce ne peut pas obtenir le
+       jeton Minecraft du joueur. Tant que rien ici ne s'authentifie par
+       cookie ou par adresse IP, aucune requete inter-site ne porte
+       d'identite. */
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
   };
+}
+
+/* ------------------------------------------------------------------------
+ * Identite
+ * ------------------------------------------------------------------------
+ *
+ * Auparavant, chaque route lisait l'UUID dans le corps de la requete et le
+ * croyait sur parole. Comme les UUID Minecraft sont publics, n'importe qui
+ * pouvait crediter, debiter ou depenser le portefeuille de n'importe quel
+ * joueur avec un seul curl — et, en ecrivant un JournalConnexion au nom
+ * d'autrui, detourner ses demandes d'ami.
+ *
+ * Le seul secret qu'un joueur possede et qu'il est seul a posseder est son
+ * jeton Minecraft, obtenu au bout de la chaine Microsoft -> Xbox -> XSTS.
+ * On le fait donc valider par Mojang, qui repond avec l'UUID reel. C'est
+ * cet UUID qui sert, jamais celui du corps de la requete.
+ */
+
+const IDENTITY_TTL_SEC = 300;
+const MC_PROFILE_URL = "https://api.minecraftservices.com/minecraft/profile";
+
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function dashUuid(raw) {
+  const s = String(raw || "").replace(/-/g, "").toLowerCase();
+  if (s.length !== 32) return "";
+  return s.slice(0, 8) + "-" + s.slice(8, 12) + "-" + s.slice(12, 16)
+       + "-" + s.slice(16, 20) + "-" + s.slice(20);
+}
+
+/**
+ * Rend { uuid, name } si le jeton est valide, sinon null.
+ *
+ * Le resultat est mis en cache quelques minutes, indexe par l'empreinte du
+ * jeton — jamais par le jeton lui-meme, qui ne doit exister nulle part au
+ * repos. Sans ce cache, chaque appel du launcher declencherait un aller-retour
+ * chez Mojang, qui finirait par nous limiter.
+ */
+async function identify(request, env) {
+  const header = request.headers.get("Authorization") || "";
+  const m = /^Bearer\s+(.+)$/i.exec(header.trim());
+  if (!m) return null;
+
+  const token = m[1].trim();
+  if (!token || token.length > 4096) return null;
+
+  const key = "id:" + await sha256Hex(token);
+
+  try {
+    const cached = await env.PRESENCE.get(key);
+    if (cached) return JSON.parse(cached);
+  } catch { /* le cache est un plus, pas une obligation */ }
+
+  let res;
+  try {
+    res = await fetch(MC_PROFILE_URL, { headers: { Authorization: "Bearer " + token } });
+  } catch {
+    return null;
+  }
+  if (!res.ok) return null;
+
+  let profile;
+  try { profile = await res.json(); } catch { return null; }
+
+  const uuid = dashUuid(profile && profile.id);
+  const name = String((profile && profile.name) || "").slice(0, 32);
+  if (!UUID_RE.test(uuid) || !name) return null;
+
+  const identity = { uuid, name };
+  try {
+    await env.PRESENCE.put(key, JSON.stringify(identity), { expirationTtl: IDENTITY_TTL_SEC });
+  } catch { /* idem */ }
+
+  return identity;
+}
+
+function unauthorized() {
+  return json({ ok: false, error: "non_authentifie" }, 401);
 }
 
 function json(data, status = 200) {
@@ -114,10 +212,30 @@ async function base44Delete(env, path) {
  * reel de l'entite Friendship depuis l'app Base44.
  */
 
-/** date_expiration est une simple date (YYYY-MM-DD) : valide jusqu'a la fin de ce jour-la. */
+/**
+ * date_expiration est une simple date (YYYY-MM-DD) : valide jusqu'a la fin de
+ * ce jour-la.
+ *
+ * La concatenation echouait en OUVERT sur toute valeur qui n'etait pas
+ * exactement une date nue : « 2026-01-01T00:00:00Z » + « T23:59:59Z » donne
+ * une date invalide, et `NaN < Date.now()` vaut false — la licence etait donc
+ * reputee non expiree. Une saisie malformee accordait une licence
+ * perpetuelle. On analyse desormais les deux formes, et une valeur qu'on ne
+ * sait pas lire est traitee comme EXPIREE : face a une donnee douteuse, le
+ * refus est le seul cote sur duquel se tromper.
+ */
 function isExpired(dateExpiration) {
-  if (!dateExpiration) return false;
-  return new Date(dateExpiration + "T23:59:59Z").getTime() < Date.now();
+  if (!dateExpiration) return false;   // vide = sans limite, c'est le contrat
+
+  const raw = String(dateExpiration).trim();
+  const nue = /^\d{4}-\d{2}-\d{2}$/.test(raw);
+  const t = Date.parse(nue ? raw + "T23:59:59Z" : raw);
+
+  if (!Number.isFinite(t)) {
+    console.error("date_expiration illisible, licence refusee :", raw);
+    return true;
+  }
+  return t < Date.now();
 }
 
 /**
@@ -142,20 +260,13 @@ async function logConnexion(env, ctx, uuid, pseudo, resultat, licenceAuMoment) {
   else await write;
 }
 
-async function handleCheckLicense(request, env, ctx) {
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return json({ ok: false, error: "bad_json" }, 400);
-  }
-
-  const uuid = String(body.uuid || "").trim().toLowerCase();
-  const pseudo = String(body.pseudo || "").slice(0, 32);
-
-  if (!UUID_RE.test(uuid)) {
-    return json({ ok: false, error: "invalid_uuid" }, 400);
-  }
+async function handleCheckLicense(request, env, ctx, id) {
+  /* UUID et pseudo viennent du jeton valide par Mojang. C'est ce qui empeche
+     d'ecrire un JournalConnexion au nom d'un autre joueur — le journal etant
+     ce qui resout les pseudos vers les UUID pour les demandes d'ami, une
+     entree forgee y detournait toutes les demandes adressees a la victime. */
+  const uuid = id.uuid;
+  const pseudo = id.name;
 
   let records;
   try {
@@ -207,18 +318,12 @@ async function findFriendshipBetween(env, a, b) {
   return null;
 }
 
-function requireUuid(body) {
-  const uuid = String((body && body.uuid) || "").trim().toLowerCase();
-  return UUID_RE.test(uuid) ? uuid : null;
-}
-
-async function handleFriendsRequest(request, env) {
+async function handleFriendsRequest(request, env, ctx, id) {
   let body;
   try { body = await request.json(); } catch { return json({ ok: false, error: "bad_json" }, 400); }
 
-  const uuid = requireUuid(body);
-  if (!uuid) return json({ ok: false, error: "invalid_uuid" }, 400);
-  const pseudo = String(body.pseudo || "").slice(0, 32);
+  const uuid = id.uuid;
+  const pseudo = id.name;
   const targetPseudo = String(body.target_pseudo || "").trim().slice(0, 32);
   if (!targetPseudo) return json({ ok: false, error: "target_pseudo_manquant" }, 400);
   if (targetPseudo.toLowerCase() === pseudo.toLowerCase()) {
@@ -253,12 +358,14 @@ async function handleFriendsRequest(request, env) {
   return json({ ok: true, friendship: created });
 }
 
-async function handleFriendsRespond(request, env) {
+async function handleFriendsRespond(request, env, ctx, id) {
   let body;
   try { body = await request.json(); } catch { return json({ ok: false, error: "bad_json" }, 400); }
 
-  const uuid = requireUuid(body);
-  if (!uuid) return json({ ok: false, error: "invalid_uuid" }, 400);
+  /* Le controle « suis-je bien le destinataire » plus bas ne vaut que parce
+     que cet UUID vient du jeton : compare a un UUID fourni par l'appelant,
+     il ne verifiait rien du tout. */
+  const uuid = id.uuid;
   const friendshipId = String(body.friendship_id || "");
   const action = String(body.action || "");
   if (!ENTITY_ID_RE.test(friendshipId) || !["accept", "decline", "block"].includes(action)) {
@@ -285,12 +392,11 @@ async function handleFriendsRespond(request, env) {
   return json({ ok: true, status });
 }
 
-async function handleFriendsRemove(request, env) {
+async function handleFriendsRemove(request, env, ctx, id) {
   let body;
   try { body = await request.json(); } catch { return json({ ok: false, error: "bad_json" }, 400); }
 
-  const uuid = requireUuid(body);
-  if (!uuid) return json({ ok: false, error: "invalid_uuid" }, 400);
+  const uuid = id.uuid;
   const friendshipId = String(body.friendship_id || "");
   if (!ENTITY_ID_RE.test(friendshipId)) return json({ ok: false, error: "requete_invalide" }, 400);
 
@@ -308,12 +414,8 @@ async function handleFriendsRemove(request, env) {
   return json({ ok: true, removed: true });
 }
 
-async function handleFriendsList(request, env) {
-  let body;
-  try { body = await request.json(); } catch { return json({ ok: false, error: "bad_json" }, 400); }
-
-  const uuid = requireUuid(body);
-  if (!uuid) return json({ ok: false, error: "invalid_uuid" }, 400);
+async function handleFriendsList(request, env, ctx, id) {
+  const uuid = id.uuid;
 
   let asRequester, asAddressee;
   try {
@@ -345,21 +447,60 @@ async function handleFriendsList(request, env) {
  * Portefeuille (Ever Coins)
  * ------------------------------------------------------------------------
  *
- * Meme raisonnement que pour les amis : pas de compte Base44 par joueur, donc
- * le portefeuille est trouve/cree a partir de l'UUID Minecraft, pas d'une
- * session Base44.
+ * Le portefeuille est trouve/cree a partir de l'UUID Minecraft issu du jeton,
+ * pas d'une session Base44 : le launcher n'a pas de compte Base44 par joueur.
  *
- * Ce relais ne remplace pas encore le portefeuille local (core/CurrencyManager.js) :
- * rien dans le launcher n'appelle encore /wallet/credit ou /wallet/debit. Le
- * brancher pour de vrai suppose de deplacer en meme temps l'achat en boutique
- * (debit + attribution du cosmetique sont une seule operation atomique cote
- * launcher aujourd'hui) sous peine d'avoir deux soldes qui divergent — prevu
- * avec la connexion des cosmetiques, pas avant.
+ * /wallet/credit et /wallet/debit ont ete retires. Ils acceptaient un montant
+ * arbitraire : non authentifies, n'importe qui frappait de la monnaie pour
+ * n'importe qui ; authentifies, un client modifie se serait credite lui-meme
+ * a volonte. Un montant choisi par le client n'a sa place dans aucune des
+ * deux versions.
+ *
+ * Ce qui les remplace ne prend jamais de montant en entree :
+ *   - /wallet/claim-playtime verse ce que l'HORLOGE DU SERVEUR autorise ;
+ *   - /promo/redeem verse ce que le code, valide ici, vaut au catalogue ;
+ *   - /shop/buy debite le prix du catalogue.
  */
 
 const MAX_BALANCE = 1e12;
-const TX_TYPES = new Set(["purchase", "reward", "transfer", "refund", "admin_adjustment", "signup_bonus"]);
-const CURRENCIES = new Set(["coins", "money"]);
+
+/* Meme bareme que le portefeuille local (core/CurrencyManager.js). Les deux
+   doivent rester d'accord : le mode hors-ligne compte localement, le mode
+   Microsoft compte ici. */
+const COINS_PER_HOUR = 5;
+const MS_PER_HOUR = 3600000;
+const MS_PER_COIN = MS_PER_HOUR / COINS_PER_HOUR;
+
+/* Un seul versement ne couvre jamais plus d'une journee. Un compte cree il y
+   a un an et reclame pour la premiere fois ne doit pas encaisser l'annee
+   entiere d'un coup. */
+const MAX_CLAIM_MS = 24 * 3600000;
+
+/**
+ * Ecrit une ligne au journal des transactions.
+ *
+ * Volontairement non bloquant pour l'operation qui l'appelle : le solde est
+ * deja ecrit quand on arrive ici, et une panne du journal ne doit pas faire
+ * echouer — ni surtout annuler — un mouvement qui a reussi. C'est exactement
+ * ce qui se passait a l'achat : l'ecriture du journal se trouvait entre le
+ * debit et l'attribution, hors du bloc de remboursement, si bien qu'une
+ * panne du journal laissait le joueur debite, sans piece et sans remboursement.
+ */
+async function ledger(env, id, amount, type, description) {
+  if (!amount) return;
+  try {
+    await base44Post(env, "/entities/CoinTransaction", {
+      user_id: id.uuid,
+      user_pseudo: id.name,
+      amount,
+      currency: "coins",
+      type,
+      description: String(description || "").slice(0, 200),
+    });
+  } catch (e) {
+    console.error("CoinTransaction (" + type + "):", e.message);
+  }
+}
 
 async function findOrCreateWallet(env, uuid, pseudo) {
   const records = await base44Get(env, "/entities/PlayerWallet", { user_id: uuid });
@@ -369,111 +510,158 @@ async function findOrCreateWallet(env, uuid, pseudo) {
     user_pseudo: pseudo || "",
     coins: 0,
     money: 0,
+    playtime_ms: 0,
+    last_claim_at: new Date().toISOString(),
+    redeemed_codes: [],
   });
 }
 
-async function handleWalletGet(request, env) {
-  let body;
-  try { body = await request.json(); } catch { return json({ ok: false, error: "bad_json" }, 400); }
-
-  const uuid = requireUuid(body);
-  if (!uuid) return json({ ok: false, error: "invalid_uuid" }, 400);
-  const pseudo = String(body.pseudo || "").slice(0, 32);
-
+async function handleWalletGet(request, env, ctx, id) {
   let wallet;
   try {
-    wallet = await findOrCreateWallet(env, uuid, pseudo);
+    wallet = await findOrCreateWallet(env, id.uuid, id.name);
   } catch (e) {
     console.error("wallet/get:", e.message);
     return json({ ok: false, error: "backend_unreachable" }, 502);
   }
 
-  return json({ ok: true, coins: wallet.coins || 0, money: wallet.money || 0 });
+  return json({
+    ok: true,
+    coins: wallet.coins || 0,
+    money: wallet.money || 0,
+    playtime_ms: wallet.playtime_ms || 0,
+    redeemed_codes: (wallet.redeemed_codes || []).length,
+  });
 }
 
-function parseWalletTxBody(body) {
-  const uuid = requireUuid(body);
-  const amount = Number(body.amount);
-  const currency = String(body.currency || "coins");
-  const type = String(body.type || "");
-  if (!uuid || !Number.isFinite(amount) || amount <= 0) return null;
-  if (!CURRENCIES.has(currency) || !TX_TYPES.has(type)) return null;
-  return {
-    uuid,
-    pseudo: String(body.pseudo || "").slice(0, 32),
-    amount: Math.floor(amount),
-    currency,
-    type,
-    description: String(body.description || "").slice(0, 200),
-  };
-}
-
-async function handleWalletCredit(request, env) {
+/**
+ * Verse les Ever Coins gagnes en jouant.
+ *
+ * Le client annonce combien de temps il a joue depuis le dernier versement.
+ * Cette valeur n'est pas digne de confiance, et elle n'a pas besoin de
+ * l'etre : elle ne peut que REDUIRE le versement. Le plafond, lui, vient de
+ * l'horloge du serveur — le temps reellement ecoule depuis `last_claim_at`,
+ * une valeur que seul le relais ecrit.
+ *
+ * Consequence : quel que soit le nombre d'appels, leur rythme ou ce qu'ils
+ * declarent, un joueur ne peut pas gagner plus de COINS_PER_HOUR par heure
+ * reelle. Appeler mille fois d'affilee rapporte exactement autant qu'appeler
+ * une fois.
+ *
+ * `last_claim_at` n'avance que du temps effectivement converti en coins, pas
+ * du temps observe : sans cela, chaque appel rapproche jetterait le reste et
+ * le joueur perdrait la fraction d'heure en cours a chaque fois.
+ */
+async function handleClaimPlaytime(request, env, ctx, id) {
   let body;
   try { body = await request.json(); } catch { return json({ ok: false, error: "bad_json" }, 400); }
 
-  const tx = parseWalletTxBody(body);
-  if (!tx) return json({ ok: false, error: "requete_invalide" }, 400);
+  const declared = Number(body.played_ms);
+  if (!Number.isFinite(declared) || declared < 0) {
+    return json({ ok: false, error: "requete_invalide" }, 400);
+  }
 
   let wallet;
   try {
-    wallet = await findOrCreateWallet(env, tx.uuid, tx.pseudo);
+    wallet = await findOrCreateWallet(env, id.uuid, id.name);
   } catch (e) {
-    console.error("wallet/credit:", e.message);
+    console.error("wallet/claim-playtime:", e.message);
     return json({ ok: false, error: "backend_unreachable" }, 502);
   }
 
-  const before = wallet[tx.currency] || 0;
-  const after = before + tx.amount;
-  if (after > MAX_BALANCE) {
-    return json({ ok: false, error: "plafond_atteint", [tx.currency]: before }, 400);
+  const now = Date.now();
+  const lastRaw = Date.parse(wallet.last_claim_at || "");
+  /* Portefeuille anterieur a ce champ, ou date illisible : on pose la borne
+     maintenant et on ne verse rien. Le premier versement viendra au prochain
+     appel, avec une reference sure. */
+  if (!Number.isFinite(lastRaw)) {
+    await base44Patch(env, "/entities/PlayerWallet/" + wallet.id,
+                      { last_claim_at: new Date(now).toISOString() });
+    return json({ ok: true, credited: 0, coins: wallet.coins || 0, reason: "reference_posee" });
   }
 
-  await base44Patch(env, "/entities/PlayerWallet/" + wallet.id, { [tx.currency]: after });
-  await base44Post(env, "/entities/CoinTransaction", {
-    user_id: tx.uuid,
-    user_pseudo: tx.pseudo,
-    amount: tx.amount,
-    currency: tx.currency,
-    type: tx.type,
-    description: tx.description,
-  });
+  /* Une horloge serveur qui reculerait donnerait un ecart negatif : on ne
+     verse rien plutot que de creer de la monnaie a partir d'une anomalie. */
+  const elapsed = Math.min(Math.max(0, now - lastRaw), MAX_CLAIM_MS);
+  const grantedMs = Math.min(elapsed, declared);
+  const coins = Math.floor(grantedMs / MS_PER_COIN);
 
-  return json({ ok: true, [tx.currency]: after });
+  if (coins <= 0) {
+    return json({ ok: true, credited: 0, coins: wallet.coins || 0 });
+  }
+
+  const consumedMs = coins * MS_PER_COIN;
+  const before = wallet.coins || 0;
+  const after = Math.min(before + coins, MAX_BALANCE);
+
+  await base44Patch(env, "/entities/PlayerWallet/" + wallet.id, {
+    coins: after,
+    playtime_ms: (wallet.playtime_ms || 0) + consumedMs,
+    last_claim_at: new Date(lastRaw + consumedMs).toISOString(),
+  });
+  await ledger(env, id, after - before, "reward", "temps de jeu");
+
+  return json({ ok: true, credited: after - before, coins: after });
 }
 
-async function handleWalletDebit(request, env) {
+/* ------------------------------------------------------------------------
+ * Codes promotionnels
+ * ------------------------------------------------------------------------
+ *
+ * La validation a lieu ici, pas dans le launcher : un client modifie ne peut
+ * pas s'attribuer un code qu'il n'a pas, et le credit atterrit dans le
+ * portefeuille serveur — le seul que la boutique sache debiter en mode
+ * Microsoft.
+ *
+ * Le code en clair ne quitte jamais cette fonction : seule son empreinte est
+ * enregistree, comme cote launcher.
+ */
+
+const PROMO_MIN_LEN = 16;
+
+async function handlePromoRedeem(request, env, ctx, id) {
   let body;
   try { body = await request.json(); } catch { return json({ ok: false, error: "bad_json" }, 400); }
 
-  const tx = parseWalletTxBody(body);
-  if (!tx) return json({ ok: false, error: "requete_invalide" }, 400);
+  /* Meme normalisation que core/PromoCodeManager.js : un copier-coller
+     ramene souvent espaces insecables et caracteres de largeur nulle. Les
+     deux doivent normaliser a l'identique, sinon une empreinte calculee ici
+     ne correspond pas a celle calculee la-bas. */
+  const code = String(body.code || "").replace(/[\s\u00A0\u200B-\u200D\uFEFF]/g, "");
+  if (code.length < PROMO_MIN_LEN || code.length > 4096 || !/^[A-Za-z0-9]+$/.test(code)) {
+    return json({ ok: false, error: "code_invalide" }, 400);
+  }
+
+  const hash = (await sha256Hex(code)).toLowerCase();
+  const entry = PROMO_BY_HASH.get(hash);
+  if (!entry) return json({ ok: false, error: "code_invalide" }, 404);
 
   let wallet;
   try {
-    wallet = await findOrCreateWallet(env, tx.uuid, tx.pseudo);
+    wallet = await findOrCreateWallet(env, id.uuid, id.name);
   } catch (e) {
-    console.error("wallet/debit:", e.message);
+    console.error("promo/redeem:", e.message);
     return json({ ok: false, error: "backend_unreachable" }, 502);
   }
 
-  const before = wallet[tx.currency] || 0;
-  if (before < tx.amount) {
-    return json({ ok: false, error: "solde_insuffisant", missing: tx.amount - before, [tx.currency]: before }, 409);
+  const already = Array.isArray(wallet.redeemed_codes) ? wallet.redeemed_codes : [];
+  if (already.includes(hash)) {
+    return json({ ok: false, error: "deja_utilise", coins: wallet.coins || 0 }, 409);
   }
-  const after = before - tx.amount;
 
-  await base44Patch(env, "/entities/PlayerWallet/" + wallet.id, { [tx.currency]: after });
-  await base44Post(env, "/entities/CoinTransaction", {
-    user_id: tx.uuid,
-    user_pseudo: tx.pseudo,
-    amount: -tx.amount,
-    currency: tx.currency,
-    type: tx.type,
-    description: tx.description,
+  const before = wallet.coins || 0;
+  const coins = Math.max(0, Math.floor(Number(entry.coins) || 0));
+  const after = Math.min(before + coins, MAX_BALANCE);
+
+  /* L'empreinte est enregistree dans la meme ecriture que le solde : une
+     panne entre les deux permettrait de rejouer le code. */
+  await base44Patch(env, "/entities/PlayerWallet/" + wallet.id, {
+    coins: after,
+    redeemed_codes: already.concat([hash]),
   });
+  await ledger(env, id, after - before, "reward", "code " + (entry.label || "sans libelle"));
 
-  return json({ ok: true, [tx.currency]: after });
+  return json({ ok: true, credited: after - before, coins: after, label: entry.label || null });
 }
 
 /* ------------------------------------------------------------------------
@@ -488,71 +676,95 @@ async function handleWalletDebit(request, env) {
  * simplement ce champ.
  */
 
-async function handleShopBuy(request, env) {
+/* Serialise les achats d'un meme joueur.
+ *
+ * Le schema lire-comparer-ecrire de l'achat n'est pas sur face a deux
+ * requetes simultanees : toutes deux lisent le meme solde, toutes deux
+ * passent le controle, toutes deux ecrivent — deux pieces pour le prix
+ * d'une. Base44 n'offre ni transaction ni ecriture conditionnelle.
+ *
+ * Ce verrou attrape le cas reel : le double-clic et la rafale de reessais.
+ * KV etant a coherence eventuelle, ce n'est PAS un verrou au sens strict —
+ * deux requetes arrivant dans deux centres de donnees differents a la meme
+ * milliseconde peuvent encore passer. Le remede complet est un Durable
+ * Object, qui donne un point de serialisation reel ; c'est un changement
+ * d'infrastructure (binding + migration dans wrangler.toml) qui n'a pas sa
+ * place dans le meme lot que l'authentification.
+ */
+const BUY_LOCK_TTL_SEC = 15;
+
+async function withBuyLock(env, uuid, run) {
+  const key = "buy:" + uuid;
+  try {
+    if (await env.PRESENCE.get(key)) {
+      return json({ ok: false, error: "achat_en_cours" }, 409);
+    }
+    await env.PRESENCE.put(key, "1", { expirationTtl: BUY_LOCK_TTL_SEC });
+  } catch { /* KV indisponible : on continue sans verrou plutot que de refuser */ }
+
+  try {
+    return await run();
+  } finally {
+    try { await env.PRESENCE.delete(key); } catch { /* le TTL fera le menage */ }
+  }
+}
+
+async function handleShopBuy(request, env, ctx, id) {
   let body;
   try { body = await request.json(); } catch { return json({ ok: false, error: "bad_json" }, 400); }
 
-  const uuid = requireUuid(body);
-  if (!uuid) return json({ ok: false, error: "invalid_uuid" }, 400);
-  const pseudo = String(body.pseudo || "").slice(0, 32);
   const cosmeticId = String(body.cosmetic_id || "");
-
   const item = CATALOG_BY_ID.get(cosmeticId);
   if (!item) return json({ ok: false, error: "piece_inconnue" }, 404);
 
-  let already;
-  try {
-    already = await base44Get(env, "/entities/PlayerCosmetic", { user_id: uuid, cosmetic_id: item.id });
-  } catch (e) {
-    console.error("shop/buy:", e.message);
-    return json({ ok: false, error: "backend_unreachable" }, 502);
-  }
-  if (Array.isArray(already) && already.length) {
-    return json({ ok: false, error: "deja_possede" }, 409);
-  }
+  return withBuyLock(env, id.uuid, async () => {
+    let already;
+    try {
+      already = await base44Get(env, "/entities/PlayerCosmetic",
+                                { user_id: id.uuid, cosmetic_id: item.id });
+    } catch (e) {
+      console.error("shop/buy:", e.message);
+      return json({ ok: false, error: "backend_unreachable" }, 502);
+    }
+    if (Array.isArray(already) && already.length) {
+      return json({ ok: false, error: "deja_possede" }, 409);
+    }
 
-  const wallet = await findOrCreateWallet(env, uuid, pseudo);
-  const before = wallet.coins || 0;
-  if (before < item.price) {
-    return json({ ok: false, error: "solde_insuffisant", missing: item.price - before, coins: before }, 409);
-  }
-  const after = before - item.price;
+    const wallet = await findOrCreateWallet(env, id.uuid, id.name);
+    const before = wallet.coins || 0;
+    if (before < item.price) {
+      return json({ ok: false, error: "solde_insuffisant",
+                    missing: item.price - before, coins: before }, 409);
+    }
+    const after = before - item.price;
 
-  await base44Patch(env, "/entities/PlayerWallet/" + wallet.id, { coins: after });
-  await base44Post(env, "/entities/CoinTransaction", {
-    user_id: uuid, user_pseudo: pseudo, amount: -item.price, currency: "coins",
-    type: "purchase", description: "achat " + item.id,
+    await base44Patch(env, "/entities/PlayerWallet/" + wallet.id, { coins: after });
+
+    /* L'attribution suit immediatement le debit. Le journal, lui, vient
+       APRES et ne peut plus faire echouer l'achat : quand il se trouvait
+       entre les deux, sa panne laissait le joueur debite, sans piece et
+       sans remboursement, parce qu'elle survenait hors du bloc ci-dessous. */
+    try {
+      await base44Post(env, "/entities/PlayerCosmetic", {
+        user_id: id.uuid, user_pseudo: id.name,
+        cosmetic_id: item.id, acquired_at: new Date().toISOString(),
+      });
+    } catch (e) {
+      console.error("shop/buy grant:", e.message);
+      await base44Patch(env, "/entities/PlayerWallet/" + wallet.id, { coins: before });
+      await ledger(env, id, item.price, "refund", "annulation achat " + item.id);
+      return json({ ok: false, error: "achat_echoue_rembourse" }, 502);
+    }
+
+    await ledger(env, id, -item.price, "purchase", "achat " + item.id);
+    return json({ ok: true, item, coins: after });
   });
-
-  try {
-    await base44Post(env, "/entities/PlayerCosmetic", {
-      user_id: uuid, user_pseudo: pseudo, cosmetic_id: item.id, acquired_at: new Date().toISOString(),
-    });
-  } catch (e) {
-    // Attribution impossible apres un debit reussi : on rend les coins,
-    // exactement comme le fait la version locale (core/ShopManager.js).
-    console.error("shop/buy grant:", e.message);
-    await base44Patch(env, "/entities/PlayerWallet/" + wallet.id, { coins: before });
-    await base44Post(env, "/entities/CoinTransaction", {
-      user_id: uuid, user_pseudo: pseudo, amount: item.price, currency: "coins",
-      type: "refund", description: "annulation achat " + item.id,
-    });
-    return json({ ok: false, error: "achat_echoue_rembourse" }, 502);
-  }
-
-  return json({ ok: true, item, coins: after });
 }
 
-async function handleShopOwned(request, env) {
-  let body;
-  try { body = await request.json(); } catch { return json({ ok: false, error: "bad_json" }, 400); }
-
-  const uuid = requireUuid(body);
-  if (!uuid) return json({ ok: false, error: "invalid_uuid" }, 400);
-
+async function handleShopOwned(request, env, ctx, id) {
   let records;
   try {
-    records = await base44Get(env, "/entities/PlayerCosmetic", { user_id: uuid });
+    records = await base44Get(env, "/entities/PlayerCosmetic", { user_id: id.uuid });
   } catch (e) {
     console.error("shop/owned:", e.message);
     return json({ ok: false, error: "backend_unreachable" }, 502);
@@ -641,20 +853,56 @@ async function handlePresenceHealth(request, env) {
   return json({ ok: true, persistence: "Cloudflare KV, ttl " + PRESENCE_TTL_SEC + "s" });
 }
 
+/* ------------------------------------------------------------------------
+ * Limitation de debit
+ * ------------------------------------------------------------------------
+ *
+ * Chaque requete ici declenche plusieurs appels Base44 AVEC LA CLE DE
+ * SERVICE. Sans plafond, le relais est un amplificateur gratuit vers le
+ * backend : quota epuise, facture, et surtout verification de licence en
+ * panne — laquelle echoue en ferme cote launcher, donc plus personne ne
+ * lance le jeu.
+ *
+ * Le compteur vit dans KV, par tranche d'une minute. Sa coherence eventuelle
+ * le rend approximatif sous rafale distribuee ; c'est sans importance ici,
+ * l'objectif etant d'ecreter, pas de compter juste.
+ */
+const RATE_MAX = 60;
+const RATE_WINDOW_SEC = 60;
+
+async function rateLimited(env, key) {
+  const bucket = "rl:" + key + ":" + Math.floor(Date.now() / (RATE_WINDOW_SEC * 1000));
+  try {
+    const n = Number(await env.PRESENCE.get(bucket)) || 0;
+    if (n >= RATE_MAX) return true;
+    await env.PRESENCE.put(bucket, String(n + 1), { expirationTtl: RATE_WINDOW_SEC * 2 });
+  } catch {
+    /* KV indisponible : on laisse passer. Refuser transformerait une panne
+       de compteur en panne de service. */
+  }
+  return false;
+}
+
+/* `auth: true` exige un jeton Minecraft valide ; l'identite qui en decoule
+   est passee au gestionnaire, qui n'a plus a lire d'UUID dans le corps.
+
+   La presence reste ouverte : le badge est decoratif, et il est annonce par
+   le mod Java en jeu, qui n'a pas le jeton du launcher sous la main. Rien
+   d'autre ne doit jamais reposer dessus. */
 const ROUTES = {
-  "/check-license": { POST: handleCheckLicense },
-  "/friends/request": { POST: handleFriendsRequest },
-  "/friends/respond": { POST: handleFriendsRespond },
-  "/friends/remove": { POST: handleFriendsRemove },
-  "/friends/list": { POST: handleFriendsList },
-  "/wallet/get": { POST: handleWalletGet },
-  "/wallet/credit": { POST: handleWalletCredit },
-  "/wallet/debit": { POST: handleWalletDebit },
-  "/shop/buy": { POST: handleShopBuy },
-  "/shop/owned": { POST: handleShopOwned },
-  "/v1/presence": { POST: handlePresenceAnnounce, DELETE: handlePresenceDepart },
-  "/v1/check": { POST: handlePresenceCheck },
-  "/v1/health": { GET: handlePresenceHealth },
+  "/check-license":        { auth: true, POST: handleCheckLicense },
+  "/friends/request":      { auth: true, POST: handleFriendsRequest },
+  "/friends/respond":      { auth: true, POST: handleFriendsRespond },
+  "/friends/remove":       { auth: true, POST: handleFriendsRemove },
+  "/friends/list":         { auth: true, POST: handleFriendsList },
+  "/wallet/get":           { auth: true, POST: handleWalletGet },
+  "/wallet/claim-playtime":{ auth: true, POST: handleClaimPlaytime },
+  "/promo/redeem":         { auth: true, POST: handlePromoRedeem },
+  "/shop/buy":             { auth: true, POST: handleShopBuy },
+  "/shop/owned":           { auth: true, POST: handleShopOwned },
+  "/v1/presence":          { POST: handlePresenceAnnounce, DELETE: handlePresenceDepart },
+  "/v1/check":             { POST: handlePresenceCheck },
+  "/v1/health":            { GET: handlePresenceHealth },
 };
 
 export default {
@@ -673,8 +921,22 @@ export default {
       return json({ ok: false, error: "method_not_allowed" }, 405);
     }
 
+    /* Ecretage avant l'authentification : valider un jeton coute un appel
+       chez Mojang, qu'une rafale ne doit pas pouvoir declencher en boucle.
+       On compte donc par adresse, la seule chose connue a ce stade. */
+    const ip = request.headers.get("CF-Connecting-IP") || "inconnue";
+    if (await rateLimited(env, ip)) {
+      return json({ ok: false, error: "trop_de_requetes" }, 429);
+    }
+
+    let identity = null;
+    if (route.auth) {
+      identity = await identify(request, env);
+      if (!identity) return unauthorized();
+    }
+
     try {
-      return await handler(request, env, ctx);
+      return await handler(request, env, ctx, identity);
     } catch (e) {
       console.error(url.pathname + ":", e.message);
       return json({ ok: false, error: "backend_unreachable" }, 502);

@@ -1,0 +1,212 @@
+"use strict";
+const path = require("path");
+const { pathToFileURL } = require("url");
+const ROOT = path.resolve(__dirname, "..");
+const { createFakeBase44 } = require("./helpers/fake-base44");
+const { createFakeKv, createFakeMojang, createRelayFetch, relayReq } = require("./helpers/fake-relay");
+const { buildCatalog } = require("../core/CosmeticCatalog");
+
+/* Garde-fous du relais qui ne tiennent a aucune route en particulier :
+   l'ecretage du debit, le verrou d'achat, et le cout d'une validation de
+   jeton. Ils protegent la cle de service Base44, qui part a chaque appel. */
+
+let fails = 0;
+const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
+
+const T_ALICE = "jeton-alice";
+const ALICE = "11111111-1111-4111-8111-111111111111";
+
+(async () => {
+  const realFetch = global.fetch;
+
+  const worker = (await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href)).default;
+  const ctx = { waitUntil: (p) => p };
+
+  /* Chaque section repart d'un relais neuf : le compteur de debit et le
+     cache d'identite vivent dans KV, et se traineraient d'une section a
+     l'autre. */
+  function relaisNeuf() {
+    const fake = createFakeBase44();
+    const mojang = createFakeMojang();
+    mojang.joueur(T_ALICE, ALICE, "Alice");
+    global.fetch = createRelayFetch(mojang, fake);
+    return { fake, mojang, env: { BASE44_API_KEY: "test", PRESENCE: createFakeKv() } };
+  }
+
+  console.log("\n=== Le debit est ecrete par adresse ===");
+  {
+    const { env } = relaisNeuf();
+    let dernier = null;
+    let refusA = 0;
+
+    /* 70 requetes depuis la meme adresse, pour un plafond de 60 par minute. */
+    for (let i = 0; i < 70; i++) {
+      dernier = await worker.fetch(relayReq("/v1/health", {}, null, { method: "GET", ip: "198.51.100.7" }), env, ctx);
+      if (dernier.status === 429) refusA++;
+    }
+    ok(refusA > 0, "au-dela du plafond, les requetes sont refusees : " + refusA + " refus sur 70");
+    ok(dernier.status === 429, "la derniere est bien refusee");
+
+    const d = await dernier.json();
+    ok(d.error === "trop_de_requetes", "motif explicite : " + d.error);
+
+    /* Une autre adresse n'est pas penalisee par la premiere : sans cela, un
+       seul joueur bruyant mettrait tout le monde dehors. */
+    const autre = await worker.fetch(relayReq("/v1/health", {}, null, { method: "GET", ip: "198.51.100.8" }), env, ctx);
+    ok(autre.status === 200, "une autre adresse passe toujours : " + autre.status);
+  }
+
+  console.log("\n=== L'ecretage precede la validation du jeton ===");
+  {
+    /* Valider un jeton coute un appel chez Mojang. Une rafale ne doit pas
+       pouvoir le declencher en boucle : le refus doit tomber avant. */
+    const { env, mojang } = relaisNeuf();
+    let appelsMojang = 0;
+    const vraiTry = mojang.tryFetch.bind(mojang);
+    mojang.tryFetch = async (url, opts) => {
+      const r = await vraiTry(url, opts);
+      if (r) appelsMojang++;
+      return r;
+    };
+
+    for (let i = 0; i < 70; i++) {
+      await worker.fetch(relayReq("/wallet/get", {}, "jeton-inconnu-" + i, { ip: "198.51.100.9" }), env, ctx);
+    }
+    ok(appelsMojang <= 60,
+       "Mojang n'est pas interroge au-dela du plafond : " + appelsMojang + " appels pour 70 requetes");
+  }
+
+  console.log("\n=== Le jeton n'est valide qu'une fois, puis mis en cache ===");
+  {
+    const { env, mojang } = relaisNeuf();
+    let appelsMojang = 0;
+    const vraiTry = mojang.tryFetch.bind(mojang);
+    mojang.tryFetch = async (url, opts) => {
+      const r = await vraiTry(url, opts);
+      if (r) appelsMojang++;
+      return r;
+    };
+
+    for (let i = 0; i < 5; i++) {
+      await worker.fetch(relayReq("/wallet/get", {}, T_ALICE, { ip: "198.51.100.10" }), env, ctx);
+    }
+    ok(appelsMojang === 1, "cinq requetes, une seule validation : " + appelsMojang);
+
+    const cles = env.PRESENCE._keys().filter((k) => k.startsWith("id:"));
+    ok(cles.length === 1, "une seule entree de cache d'identite");
+    ok(!cles[0].includes(T_ALICE),
+       "le jeton n'apparait pas en clair dans la cle : " + cles[0].slice(0, 16) + "...");
+  }
+
+  console.log("\n=== Le verrou serialise les achats d'un meme joueur ===");
+  {
+    const { env, fake } = relaisNeuf();
+    /* Deux pieces distinctes. Le solde couvre la plus chere des deux, mais
+       jamais les deux ensemble : une seule doit pouvoir partir. */
+    const paire = buildCatalog().slice().sort((a, b) => a.price - b.price).slice(0, 2);
+    const [cheap, autre] = paire;
+    const budget = Math.max(cheap.price, autre.price);
+
+    await worker.fetch(relayReq("/wallet/get", {}, T_ALICE, { ip: "198.51.100.11" }), env, ctx);
+    const w = [...fake.entities.PlayerWallet.values()].find((x) => x.user_id === ALICE);
+    w.coins = budget;
+
+    /* Sans verrou, les deux requetes lisaient le meme solde, passaient toutes
+       deux le controle et ecrivaient toutes deux : deux pieces pour le prix
+       d'une. */
+    const [r1, r2] = await Promise.all([
+      worker.fetch(relayReq("/shop/buy", { cosmetic_id: cheap.id }, T_ALICE, { ip: "198.51.100.11" }), env, ctx),
+      worker.fetch(relayReq("/shop/buy", { cosmetic_id: autre.id }, T_ALICE, { ip: "198.51.100.11" }), env, ctx),
+    ]);
+    const [d1, d2] = [await r1.json(), await r2.json()];
+
+    const reussis = [d1, d2].filter((d) => d.ok === true).length;
+    ok(reussis === 1, "un seul des deux achats simultanes aboutit : " + reussis);
+
+    const refuse = [d1, d2].find((d) => d.ok !== true);
+    ok(refuse.error === "achat_en_cours" || refuse.error === "solde_insuffisant",
+       "l'autre est refuse pour un motif attendu : " + refuse.error);
+
+    const apres = [...fake.entities.PlayerWallet.values()].find((x) => x.user_id === ALICE);
+    ok(apres.coins >= 0, "le solde ne devient jamais negatif : " + apres.coins);
+
+    const possedees = [...(fake.entities.PlayerCosmetic || new Map()).values()]
+      .filter((c) => c.user_id === ALICE);
+    ok(possedees.length === 1, "une seule piece attribuee : " + possedees.length);
+  }
+
+  console.log("\n=== Le verrou se libere apres l'achat ===");
+  {
+    const { env, fake } = relaisNeuf();
+    const paire = buildCatalog().slice().sort((a, b) => a.price - b.price).slice(0, 2);
+    const [cheap, autre] = paire;
+
+    await worker.fetch(relayReq("/wallet/get", {}, T_ALICE, { ip: "198.51.100.12" }), env, ctx);
+    const w = [...fake.entities.PlayerWallet.values()].find((x) => x.user_id === ALICE);
+    w.coins = cheap.price + autre.price;
+
+    const r1 = await worker.fetch(relayReq("/shop/buy", { cosmetic_id: cheap.id }, T_ALICE, { ip: "198.51.100.12" }), env, ctx);
+    ok((await r1.json()).ok === true, "premier achat reussi");
+
+    ok(env.PRESENCE._keys().filter((k) => k.startsWith("buy:")).length === 0,
+       "aucun verrou ne subsiste apres l'achat");
+
+    const r2 = await worker.fetch(relayReq("/shop/buy", { cosmetic_id: autre.id }, T_ALICE, { ip: "198.51.100.12" }), env, ctx);
+    ok((await r2.json()).ok === true, "un achat suivant n'est pas bloque par le verrou precedent");
+  }
+
+  console.log("\n=== Une licence a la date illisible est refusee, pas accordee ===");
+  {
+    const { env, fake } = relaisNeuf();
+
+    fake.seed("LicenceJoueur", {
+      minecraft_uuid: ALICE, pseudo: "Alice", licence: "MembreEverGreen",
+      actif: true, date_expiration: "2020-01-01T00:00:00Z",   // deja un horodatage complet
+    });
+
+    const r = await worker.fetch(relayReq("/check-license", {}, T_ALICE, { ip: "198.51.100.13" }), env, ctx);
+    const d = await r.json();
+    ok(d.ok === true, "la verification aboutit");
+    ok(d.licensed === false,
+       "une date deja expiree reste expiree malgre le format inattendu : licensed=" + d.licensed);
+  }
+
+  console.log("\n=== Une licence sans date d'expiration reste valable ===");
+  {
+    const { env, fake } = relaisNeuf();
+    fake.seed("LicenceJoueur", {
+      minecraft_uuid: ALICE, pseudo: "Alice", licence: "MembreEverGreen",
+      actif: true, date_expiration: "",
+    });
+
+    const r = await worker.fetch(relayReq("/check-license", {}, T_ALICE, { ip: "198.51.100.14" }), env, ctx);
+    const d = await r.json();
+    ok(d.licensed === true, "vide = sans limite, le contrat est respecte : licensed=" + d.licensed);
+  }
+
+  console.log("\n=== Le journal de connexion porte l'identite du jeton ===");
+  {
+    const { env, fake } = relaisNeuf();
+    fake.seed("LicenceJoueur", {
+      minecraft_uuid: ALICE, pseudo: "Alice", licence: "MembreEverGreen", actif: true,
+    });
+
+    /* Tentative d'empoisonnement : on declare le pseudo d'un autre joueur
+       pour detourner la resolution des demandes d'ami. */
+    await worker.fetch(relayReq("/check-license",
+      { uuid: "99999999-9999-4999-8999-999999999999", pseudo: "Victime" },
+      T_ALICE, { ip: "198.51.100.15" }), env, ctx);
+
+    const journal = [...fake.entities.JournalConnexion.values()];
+    ok(journal.length === 1, "une entree ecrite : " + journal.length);
+    ok(journal[0].minecraft_uuid === ALICE && journal[0].pseudo === "Alice",
+       "l'entree porte l'identite du jeton, pas celle declaree : "
+       + journal[0].pseudo + " / " + journal[0].minecraft_uuid.slice(0, 8));
+  }
+
+  global.fetch = realFetch;
+
+  console.log("\n--- Erreurs ---");
+  console.log(fails === 0 ? "  aucune" : "  " + fails);
+  if (fails > 0) process.exit(1);
+})();

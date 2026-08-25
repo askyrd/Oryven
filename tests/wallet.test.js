@@ -1,104 +1,181 @@
 "use strict";
 const path = require("path");
+const crypto = require("crypto");
 const { pathToFileURL } = require("url");
 const ROOT = path.resolve(__dirname, "..");
 const { createFakeBase44 } = require("./helpers/fake-base44");
+const { createFakeKv, createFakeMojang, createRelayFetch, relayReq } = require("./helpers/fake-relay");
 
 /* Meme methode que tests/friends.test.js : le vrai code du relais, contre un
-   faux Base44 en memoire. Rien dans le launcher n'appelle encore ces routes
-   (voir core/WalletManager.js) — ce test verifie que l'infrastructure est
-   correcte avant qu'elle soit branchee a un vrai flux de jeu. */
+   faux Base44 en memoire.
+
+   Ce fichier portait sur /wallet/credit et /wallet/debit, qui prenaient un
+   montant dans le corps de la requete. Ces routes ont ete retirees : non
+   authentifiees, elles laissaient n'importe qui frapper de la monnaie pour
+   n'importe qui ; authentifiees, elles auraient laisse chacun le faire pour
+   soi. Ce qui les remplace ne prend jamais de montant — c'est le sujet des
+   tests ci-dessous. */
+
+const T_ALICE = "jeton-alice";
+const T_BOB   = "jeton-bob";
+
+const ALICE = "11111111-1111-4111-8111-111111111111";
+const BOB   = "22222222-2222-4222-8222-222222222222";
+
+const MS_PER_COIN = 3600000 / 5;   // 5 coins par heure, soit un coin / 12 min
 
 let fails = 0;
 const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
 
-function req(pathname, body) {
-  return { url: "https://relay.test" + pathname, method: "POST", json: async () => body };
-}
+const mojang = createFakeMojang();
+const req = (p, body, token = T_ALICE) => relayReq(p, body, token);
 
 (async () => {
   const realFetch = global.fetch;
   const fake = createFakeBase44();
-  global.fetch = fake.fetch;
+  global.fetch = createRelayFetch(mojang, fake);
 
   const worker = (await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href)).default;
-  const env = { BASE44_API_KEY: "test" };
+  const env = { BASE44_API_KEY: "test", PRESENCE: createFakeKv() };
   const ctx = { waitUntil: (p) => p };
 
-  const ALICE = "11111111-1111-4111-8111-111111111111";
+  mojang.joueur(T_ALICE, ALICE, "Alice");
+  mojang.joueur(T_BOB, BOB, "Bob");
+
+  console.log("\n=== Sans jeton valide, rien n'est accessible ===");
+  {
+    let r = await worker.fetch(req("/wallet/get", {}, null), env, ctx);
+    let d = await r.json();
+    ok(r.status === 401 && d.error === "non_authentifie", "anonyme refuse : " + d.error);
+
+    r = await worker.fetch(req("/wallet/get", {}, "jeton-invente"), env, ctx);
+    d = await r.json();
+    ok(r.status === 401 && d.error === "non_authentifie", "jeton inconnu de Mojang refuse : " + d.error);
+  }
+
+  console.log("\n=== L'UUID du corps de la requete est ignore ===");
+  {
+    /* Le coeur de la faille corrigee : Bob presente son jeton mais declare
+       l'UUID d'Alice. Le relais doit servir le portefeuille de BOB. */
+    const r = await worker.fetch(req("/wallet/get", { uuid: ALICE, pseudo: "Alice" }, T_BOB), env, ctx);
+    const d = await r.json();
+    ok(d.ok === true, "la requete aboutit");
+
+    const wallets = [...fake.entities.PlayerWallet.values()];
+    const deBob = wallets.find((w) => w.user_id === BOB);
+    const dAlice = wallets.find((w) => w.user_id === ALICE);
+    ok(!!deBob, "un portefeuille a bien ete cree pour Bob, le porteur du jeton");
+    ok(!dAlice, "aucun portefeuille n'a ete touche au nom d'Alice");
+  }
+
+  console.log("\n=== Les routes a montant libre ont disparu ===");
+  {
+    for (const route of ["/wallet/credit", "/wallet/debit"]) {
+      const r = await worker.fetch(req(route, { amount: 1e9, currency: "coins", type: "reward" }), env, ctx);
+      const d = await r.json();
+      ok(r.status === 404 && d.error === "not_found", route + " n'existe plus : " + r.status);
+    }
+  }
 
   console.log("\n=== Premier acces : portefeuille cree a zero ===");
   {
-    const r = await worker.fetch(req("/wallet/get", { uuid: ALICE, pseudo: "Alice" }), env, ctx);
+    const r = await worker.fetch(req("/wallet/get", {}), env, ctx);
     const d = await r.json();
     ok(d.ok === true, "reponse ok");
-    ok(d.coins === 0 && d.money === 0, "solde initial a zero : " + d.coins + " / " + d.money);
+    ok(d.coins === 0, "solde initial a zero : " + d.coins);
   }
 
-  console.log("\n=== Credit ===");
+  console.log("\n=== Temps de jeu : le versement est borne par l'horloge du serveur ===");
   {
-    const r = await worker.fetch(req("/wallet/credit", {
-      uuid: ALICE, pseudo: "Alice", amount: 100, currency: "coins", type: "reward", description: "test",
-    }), env, ctx);
+    const wallet = [...fake.entities.PlayerWallet.values()].find((w) => w.user_id === ALICE);
+
+    // Deux heures se sont ecoulees selon le serveur.
+    wallet.last_claim_at = new Date(Date.now() - 2 * 3600000).toISOString();
+    wallet.coins = 0;
+
+    /* Le client en annonce dix. Il ne doit obtenir que les deux que
+       l'horloge autorise : 2 h a 5 coins/h = 10 coins. */
+    const r = await worker.fetch(req("/wallet/claim-playtime", { played_ms: 10 * 3600000 }), env, ctx);
     const d = await r.json();
-    ok(d.ok === true && d.coins === 100, "credite : " + d.coins);
+    ok(d.ok === true, "versement accepte");
+    ok(d.credited === 10, "dix heures annoncees, deux heures versees (10 coins) : " + d.credited);
 
-    const g = await (await worker.fetch(req("/wallet/get", { uuid: ALICE, pseudo: "Alice" }), env, ctx)).json();
-    ok(g.coins === 100, "relu depuis /wallet/get : " + g.coins);
+    /* Immediatement apres, le repere a avance d'exactement ce qui a ete
+       paye : reclamer a nouveau ne rapporte plus rien. C'est l'invariant qui
+       compte — appeler mille fois ne rapporte pas plus qu'appeler une fois. */
+    const r2 = await worker.fetch(req("/wallet/claim-playtime", { played_ms: 10 * 3600000 }), env, ctx);
+    const d2 = await r2.json();
+    ok(d2.credited === 0, "reclamer aussitot ne rapporte rien de plus : " + d2.credited);
+
+    const g = await (await worker.fetch(req("/wallet/get", {}), env, ctx)).json();
+    ok(g.coins === 10, "solde final coherent : " + g.coins);
   }
 
-  console.log("\n=== Rejets sur le credit ===");
+  console.log("\n=== Temps de jeu : une duree annoncee plus courte reduit le versement ===");
   {
-    let r = await worker.fetch(req("/wallet/credit", {
-      uuid: ALICE, pseudo: "Alice", amount: -5, currency: "coins", type: "reward",
-    }), env, ctx);
+    const wallet = [...fake.entities.PlayerWallet.values()].find((w) => w.user_id === ALICE);
+    wallet.last_claim_at = new Date(Date.now() - 2 * 3600000).toISOString();
+    const avant = wallet.coins;
+
+    // Deux heures se sont ecoulees, mais le joueur n'a joue que 36 minutes.
+    const r = await worker.fetch(req("/wallet/claim-playtime", { played_ms: 3 * MS_PER_COIN }), env, ctx);
+    const d = await r.json();
+    ok(d.credited === 3, "la duree annoncee plafonne aussi, vers le bas : " + d.credited);
+    ok(d.coins === avant + 3, "solde mis a jour : " + d.coins);
+  }
+
+  console.log("\n=== Temps de jeu : entrees aberrantes ===");
+  {
+    let r = await worker.fetch(req("/wallet/claim-playtime", { played_ms: -1000 }), env, ctx);
     let d = await r.json();
-    ok(r.status === 400 && d.error === "requete_invalide", "montant negatif refuse : " + d.error);
+    ok(r.status === 400 && d.error === "requete_invalide", "duree negative refusee : " + d.error);
 
-    r = await worker.fetch(req("/wallet/credit", {
-      uuid: ALICE, pseudo: "Alice", amount: 10, currency: "coins", type: "type_bidon",
-    }), env, ctx);
+    r = await worker.fetch(req("/wallet/claim-playtime", { played_ms: "beaucoup" }), env, ctx);
     d = await r.json();
-    ok(r.status === 400 && d.error === "requete_invalide", "type de transaction inconnu refuse : " + d.error);
+    ok(r.status === 400 && d.error === "requete_invalide", "duree non numerique refusee : " + d.error);
+  }
 
-    r = await worker.fetch(req("/wallet/credit", {
-      uuid: ALICE, pseudo: "Alice", amount: 1e13, currency: "coins", type: "reward",
-    }), env, ctx);
+  console.log("\n=== Codes promotionnels ===");
+  {
+    let r = await worker.fetch(req("/promo/redeem", { code: "trop-court" }), env, ctx);
+    let d = await r.json();
+    ok(r.status === 400 && d.error === "code_invalide", "code trop court refuse : " + d.error);
+
+    r = await worker.fetch(req("/promo/redeem", { code: "A".repeat(250) }), env, ctx);
     d = await r.json();
-    ok(r.status === 400 && d.error === "plafond_atteint", "depassement du plafond refuse : " + d.error);
+    ok(r.status === 404 && d.error === "code_invalide", "code inconnu refuse : " + d.error);
 
-    const g = await (await worker.fetch(req("/wallet/get", { uuid: ALICE, pseudo: "Alice" }), env, ctx)).json();
-    ok(g.coins === 100, "aucun des rejets n'a modifie le solde : " + g.coins);
+    r = await worker.fetch(req("/promo/redeem", { code: "A".repeat(250) }, null), env, ctx);
+    d = await r.json();
+    ok(r.status === 401 && d.error === "non_authentifie", "sans jeton, aucun code n'est examine : " + d.error);
   }
 
-  console.log("\n=== Debit ===");
+  console.log("\n=== L'empreinte d'un code est calculee a l'identique des deux cotes ===");
   {
-    const r = await worker.fetch(req("/wallet/debit", {
-      uuid: ALICE, pseudo: "Alice", amount: 30, currency: "coins", type: "purchase", description: "achat test",
-    }), env, ctx);
-    const d = await r.json();
-    ok(d.ok === true && d.coins === 70, "debite : " + d.coins);
+    /* Si les deux normalisations divergeaient, un code parfaitement valide
+       serait refuse en mode Microsoft et accepte en hors-ligne — le genre
+       d'ecart qu'on ne decouvre qu'en production. */
+    const { hashCode } = require(ROOT + "/core/PromoCodeManager");
+    const brut = "  ABCD EFGH\u200BIJKL\uFEFF  ";
+    const coteLauncher = hashCode(brut);
+
+    // Meme regle que handlePromoRedeem dans le worker.
+    const normalise = brut.replace(/[\s\u00A0\u200B-\u200D\uFEFF]/g, "");
+    const coteRelais = crypto.createHash("sha256").update(normalise, "utf8").digest("hex");
+
+    ok(coteLauncher === coteRelais,
+       "launcher et relais aboutissent a la meme empreinte");
+    ok(normalise === "ABCDEFGHIJKL",
+       "espaces insecables et caracteres de largeur nulle retires : " + normalise);
   }
 
-  console.log("\n=== Solde insuffisant ===");
-  {
-    const r = await worker.fetch(req("/wallet/debit", {
-      uuid: ALICE, pseudo: "Alice", amount: 1000, currency: "coins", type: "purchase",
-    }), env, ctx);
-    const d = await r.json();
-    ok(r.status === 409 && d.error === "solde_insuffisant", "refuse : " + d.error);
-    ok(d.missing === 930, "montant manquant correct : " + d.missing);
-
-    const g = await (await worker.fetch(req("/wallet/get", { uuid: ALICE, pseudo: "Alice" }), env, ctx)).json();
-    ok(g.coins === 70, "le solde n'a pas bouge apres le refus : " + g.coins);
-  }
-
-  console.log("\n=== Journal des transactions (CoinTransaction) ===");
+  console.log("\n=== Journal des transactions ===");
   {
     const txs = [...fake.entities.CoinTransaction.values()].filter((t) => t.user_id === ALICE);
-    ok(txs.length === 2, "deux transactions journalisees (credit + debit) : " + txs.length);
-    ok(txs.some((t) => t.amount === 100), "le credit est journalise en positif");
-    ok(txs.some((t) => t.amount === -30), "le debit est journalise en negatif");
+    ok(txs.length === 2, "un mouvement journalise par versement : " + txs.length);
+    ok(txs.every((t) => t.amount > 0 && t.type === "reward"), "verses en positif, de type reward");
+    ok(txs.every((t) => t.user_pseudo === "Alice"),
+       "le pseudo journalise vient du jeton, pas du corps de la requete");
   }
 
   console.log("\n=== WalletManager (client) contre un faux relais HTTP reel ===");
@@ -106,15 +183,17 @@ function req(pathname, body) {
     const http = require("http");
     const { createWalletClient } = require(ROOT + "/core/WalletManager");
 
+    let recu = null;
     const server = http.createServer((request, response) => {
       let body = "";
       request.on("data", (c) => (body += c));
       request.on("end", () => {
+        recu = { url: request.url, body: JSON.parse(body || "{}") };
         response.writeHead(200, { "content-type": "application/json" });
         if (request.url === "/wallet/get") {
-          response.end(JSON.stringify({ ok: true, coins: 42, money: 0 }));
-        } else if (request.url === "/wallet/debit") {
-          response.end(JSON.stringify({ ok: false, error: "solde_insuffisant", missing: 5, coins: 10 }));
+          response.end(JSON.stringify({ ok: true, coins: 42, redeemed_codes: 1 }));
+        } else if (request.url === "/wallet/claim-playtime") {
+          response.end(JSON.stringify({ ok: true, credited: 3, coins: 45 }));
         } else {
           response.end(JSON.stringify({ ok: false, error: "route_inconnue" }));
         }
@@ -136,11 +215,17 @@ function req(pathname, body) {
     });
 
     const client = createWalletClient(postJson, "http://127.0.0.1:" + port);
-    const g = await client.get(ALICE, "Alice");
-    ok(g.ok === true && g.coins === 42, "WalletManager.get() atteint le relais");
 
-    const dbt = await client.debit(ALICE, "Alice", 15, "coins", "purchase", "x");
-    ok(dbt.ok === false && dbt.error === "solde_insuffisant", "WalletManager propage l'erreur du relais");
+    const g = await client.get();
+    ok(g.ok === true && g.coins === 42, "WalletManager.get() atteint le relais");
+    ok(Object.keys(recu.body).length === 0, "aucun UUID n'est envoye par le client");
+
+    const c = await client.claimPlaytime(1234.7);
+    ok(c.ok === true && c.credited === 3, "claimPlaytime() propage le versement");
+    ok(recu.body.played_ms === 1234, "la duree part en entier : " + recu.body.played_ms);
+
+    const neg = await client.claimPlaytime(-500);
+    ok(neg.ok === true && recu.body.played_ms === 0, "une duree negative part a zero");
 
     server.close();
   }

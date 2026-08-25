@@ -44,6 +44,38 @@ ok(safeJoin(root, null) === null, "un nom absent est refuse");
 ok(safeJoin(root, "../libraries-evil/x.jar") === null,
    "un dossier voisin au prefixe commun est refuse");
 
+console.log("\n--- Coordonnees Maven (bibliotheques Fabric) ---");
+
+/* Fabric et LegacyFabric declarent leurs bibliotheques au format Maven
+   (« groupe:artefact:version » + depot), sans bloc `downloads`. Faute de
+   savoir le lire, prepare() les ignorait purement et simplement : ni
+   telechargees, ni ajoutees au classpath. Le profil s'installait sans
+   erreur, puis le lancement echouait sur la classe principale de Fabric. */
+{
+  const { mavenPath } = launcher;
+
+  ok(mavenPath("net.fabricmc:fabric-loader:0.16.9")
+       === "net/fabricmc/fabric-loader/0.16.9/fabric-loader-0.16.9.jar",
+     "coordonnee simple");
+  ok(mavenPath("org.ow2.asm:asm:9.6:sources")
+       === "org/ow2/asm/asm/9.6/asm-9.6-sources.jar",
+     "classifieur pris en compte");
+  ok(mavenPath("net.fabricmc:intermediary:1.21@json")
+       === "net/fabricmc/intermediary/1.21/intermediary-1.21.json",
+     "extension apres @ prise en compte");
+
+  ok(mavenPath("pas-des-coordonnees") === null, "chaine sans deux-points refusee");
+  ok(mavenPath("a:b") === null, "coordonnee incomplete refusee");
+  ok(mavenPath("") === null, "chaine vide refusee");
+  ok(mavenPath(null) === null, "valeur absente refusee");
+
+  /* Le resultat sert de chemin de fichier : une remontee n'y a rien a faire.
+     joinOrThrow rattraperait le cas, mais autant refuser en amont. */
+  ok(mavenPath("../evil:x:1") === null, "remontee dans le groupe refusee");
+  ok(mavenPath("a:b:../../etc") === null, "remontee dans la version refusee");
+  ok(mavenPath("a/b:c:1") === null, "separateur de chemin dans le groupe refuse");
+}
+
 console.log("\n--- prepare() refuse un profil qui sort du dossier ---");
 
 /* On construit un vrai dossier de jeu avec un profil local hostile. Aucun

@@ -89,7 +89,9 @@ const saveMgr = new SaveManager(DATA_DIR, console);
 saveMgr.load();
 
 const currency = new CurrencyManager(saveMgr, console);
-const playtime = new PlaytimeManager(saveMgr, currency, console);
+/* Le versement local ne vaut qu'en mode hors-ligne : connecte a Microsoft,
+   c'est le relais qui verse, dans le portefeuille serveur. */
+const playtime = new PlaytimeManager(saveMgr, currency, console, () => !liveSession);
 const cosmetics = new CosmeticManager(saveMgr, console);
 const shop = new ShopManager(cosmetics, currency, saveMgr, console);
 const promo = new PromoCodeManager(
@@ -349,7 +351,7 @@ ipcMain.on("win-size", (_e, preset) => {
 const ALLOWED_KEYS = new Set([
   "clientId", "authMode", "ramMin", "ramMax", "gameDir", "bgMode",
   "winSize", "lastVersion", "servers", "mods", "extraJvm", "javaPath",
-  "blockUnknownMods", "autoJava", "apiEndpoint",
+  "blockUnknownMods", "autoJava", "apiEndpoint", "modsAllowlist",
 ]);
 
 function publicCfg() {
@@ -364,6 +366,7 @@ function publicCfg() {
     lastVersion: cfg.lastVersion || null,
     servers: Array.isArray(cfg.servers) ? cfg.servers : [],
     mods: cfg.mods || {},
+    modsAllowlist: cfg.modsAllowlist || {},
     extraJvm: cfg.extraJvm || "",
     javaPath: cfg.javaPath || "",
     blockUnknownMods: cfg.blockUnknownMods !== false,
@@ -386,6 +389,25 @@ ipcMain.handle("cfg-set", (_e, patch) => {
       continue;
     }
     if (k === "mods") { if (v && typeof v === "object") cfg.mods = v; continue; }
+    /* Liste blanche des jars du dossier mods. Elle etait lue en trois
+       endroits mais absente de cette liste et ecrite nulle part : elle valait
+       donc toujours undefined, et le controle « bloquer les mods inconnus »
+       refusait tout, y compris le jar du launcher lui-meme. */
+    if (k === "modsAllowlist") {
+      if (!v || typeof v !== "object" || Array.isArray(v)) continue;
+      const clean = {};
+      for (const name of Object.keys(v).slice(0, 200)) {
+        // Un nom de fichier, jamais un chemin : la valeur sert a comparer
+        // avec le contenu de mods/, pas a ouvrir quoi que ce soit.
+        if (typeof name === "string" && name.length < 260
+            && !name.includes("/") && !name.includes("\\")
+            && v[name] === true) {
+          clean[name] = true;
+        }
+      }
+      cfg.modsAllowlist = clean;
+      continue;
+    }
     if (typeof v === "string" && v.length > 2000) continue;
     cfg[k] = v;
   }
@@ -542,15 +564,22 @@ ipcMain.handle("api-status", () => ({
    a un portefeuille serveur. */
 ipcMain.handle("wallet-get", async () => {
   let balance = currency.balance;
+  let redeemedCodes = promo.redeemedCount();
+
   if (liveSession) {
-    const w = await walletRelay.get(liveSession.uuid, liveSession.name);
-    if (w.ok) balance = w.coins;
+    const w = await walletRelay.get();
+    if (w.ok) {
+      balance = w.coins;
+      // Les codes sont consommes par compte cote relais, plus par
+      // installation : c'est ce compteur-la qui fait foi ici.
+      redeemedCodes = w.redeemed_codes || 0;
+    }
   }
   return {
     balance,
     playtime: playtime.summary(),
     collection: cosmetics.stats(),
-    redeemedCodes: promo.redeemedCount(),
+    redeemedCodes,
     totalCodes: promoHashes.entries.length,
   };
 });
@@ -581,7 +610,7 @@ ipcMain.handle("shop-buy", async (_e, id) => {
   if (typeof id !== "string" || id.length > 80) return { ok: false, message: "Requete invalide." };
 
   if (liveSession) {
-    const r = await cosmeticRelay.buy(liveSession.uuid, liveSession.name, id);
+    const r = await cosmeticRelay.buy(id);
     if (!r.ok) {
       const message = {
         deja_possede: "Tu possèdes déjà cette pièce.",
@@ -614,10 +643,35 @@ ipcMain.handle("cosmetic-unequip", (_e, key) => {
 
 ipcMain.handle("cosmetic-equipped", () => cosmetics.equippedAll());
 
+/* En mode Microsoft, le code est valide et credite par le relais : c'est le
+   portefeuille serveur qui compte, et c'est le seul que la boutique sache
+   debiter. Le crediter localement, comme on le faisait, marquait le code
+   comme consomme et versait des coins dans un solde que l'interface
+   n'affichait meme pas — le joueur perdait le code sans rien recevoir. */
 ipcMain.handle("promo-redeem", async (_e, code) => {
   if (typeof code !== "string" || code.length > 4000) {
     return { ok: false, code: "format", message: "Code invalide." };
   }
+
+  if (liveSession) {
+    const r = await walletRelay.redeemPromo(code);
+    if (!r.ok) {
+      const message = {
+        code_invalide: "Code invalide.",
+        deja_utilise: "Ce code a deja ete utilise sur ce compte.",
+        session_expiree: "Session Microsoft expiree, reconnecte-toi.",
+        trop_de_requetes: "Trop de tentatives. Patiente une minute.",
+      }[r.error] || "Verification impossible pour l'instant.";
+      return { ok: false, code: r.error, message };
+    }
+    return {
+      ok: true,
+      coins: r.credited,
+      balance: r.coins,
+      message: `+${Number(r.credited).toLocaleString("fr-FR")} Ever Coins`,
+    };
+  }
+
   return promo.redeem(code);
 });
 
@@ -711,6 +765,67 @@ ipcMain.handle("auth-login", async (_e, opts) => {
 });
 
 let liveSession = null;
+
+/* ------------------------------------------------------------------ */
+/* Temps de jeu verse au portefeuille serveur                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * En mode Microsoft, le temps de jeu doit alimenter le portefeuille SERVEUR :
+ * c'est celui que la boutique debite. Tant que seul le portefeuille local
+ * etait credite, le joueur connecte a Microsoft avait zero coin a vie et
+ * chaque achat echouait sur « solde insuffisant » — la boutique etait
+ * inutilisable dans le seul mode ou licence, amis et cosmetiques existent.
+ *
+ * Le launcher annonce la duree jouee depuis le dernier versement ; le relais
+ * la plafonne par sa propre horloge. Un client modifie qui annoncerait des
+ * heures n'obtiendrait donc rien de plus que le temps reellement ecoule.
+ */
+const PLAYTIME_CLAIM_INTERVAL_MS = 5 * 60 * 1000;
+let claimTimer = null;
+let lastClaimedMs = 0;
+
+async function claimPlaytime(reason) {
+  if (!liveSession) return;
+
+  const total = playtime.totalMs;
+  const delta = total - lastClaimedMs;
+  if (delta <= 0) return;
+
+  /* On avance le repere AVANT l'appel : si deux versements se chevauchaient,
+     le second annoncerait a nouveau la meme duree. Le relais la plafonnerait
+     de toute facon, mais autant ne pas la reclamer deux fois. */
+  lastClaimedMs = total;
+
+  const r = await walletRelay.claimPlaytime(delta);
+  if (!r.ok) {
+    // Echec : la duree redevient reclamable au prochain passage.
+    lastClaimedMs = total - delta;
+    console.warn("Temps de jeu non verse (" + reason + ") :", r.error);
+    return;
+  }
+
+  if (r.credited > 0) {
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) {
+        w.webContents.send("coins-changed",
+          { balance: r.coins, delta: r.credited, reason: "temps de jeu" });
+      }
+    }
+  }
+}
+
+function startPlaytimeClaims() {
+  if (claimTimer || !liveSession) return;
+  lastClaimedMs = playtime.totalMs;
+  claimTimer = setInterval(() => { claimPlaytime("en cours").catch(() => {}); },
+                           PLAYTIME_CLAIM_INTERVAL_MS);
+}
+
+function stopPlaytimeClaims() {
+  if (claimTimer) { clearInterval(claimTimer); claimTimer = null; }
+  claimPlaytime("fin de partie").catch(() => {});
+}
 
 ipcMain.handle("auth-restore", async () => {
   if (cfg.account && cfg.account.mode === "offline") return { ok: true, account: cfg.account };
@@ -808,7 +923,7 @@ ipcMain.handle("game-launch", async (_e, versionId) => {
        volontairement hors de ce controle : il n'y a rien de fiable a y
        verifier, et c'est deja le mode qu'on utilise pour tester sans
        dependre du relais. */
-    const lic = await auth.checkLicense(sess.uuid, sess.name);
+    const lic = await auth.checkLicense(sess.accessToken);
     if (!lic.licensed) {
       return {
         ok: false,
@@ -828,9 +943,14 @@ ipcMain.handle("game-launch", async (_e, versionId) => {
       ok: false,
       blocked: true,
       unknown: scan.unknown,
+      dir: path.join(gameDir, "mods"),
+      /* On nomme les fichiers et leur dossier : l'ancien message renvoyait
+         vers un onglet Mods qui ne les affiche pas, ce qui ne laissait
+         aucune facon de savoir de quels jars il s'agissait. */
       error: "Lancement bloque : " + scan.unknown.length +
-             " fichier(s) .jar non reconnu(s) dans le dossier mods. " +
-             "Verifie-les dans l'onglet Mods, ou desactive le blocage dans les Options.",
+             " fichier(s) .jar non reconnu(s) dans " + path.join(gameDir, "mods") +
+             " — " + scan.unknown.join(", ") +
+             ". Retire-les, ou desactive le blocage dans les Options.",
     };
   }
 
@@ -877,12 +997,14 @@ ipcMain.handle("game-launch", async (_e, versionId) => {
       // Le temps de jeu ne se compte que pendant que Minecraft tourne :
       // laisser le launcher ouvert la nuit ne doit rien rapporter.
       playtime.stop();
+      stopPlaytimeClaims();
       api.stop();
       win && win.webContents.send("game-exit", { code });
     });
 
     child = { pid: r.pid };
     playtime.start();
+    startPlaytimeClaims();
 
     if (cfg.account && cfg.account.uuid) {
       api.start({
@@ -914,9 +1036,25 @@ ipcMain.handle("game-kill", () => {
 
 /* Comme la licence, la liste d'amis n'existe qu'en mode Microsoft : c'est
    le seul mode ou l'UUID du joueur est verifie, pas juste declare. */
-const friends = createFriendsClient(auth.postJson);
-const walletRelay = createWalletClient(auth.postJson);
-const cosmeticRelay = createCosmeticClient(auth.postJson);
+/**
+ * Envoi authentifie vers le relais.
+ *
+ * Le jeton Minecraft de la session en cours voyage dans l'en-tete
+ * Authorization ; le relais le fait valider par Mojang et en tire l'UUID.
+ * C'est la seule identite que le relais accepte desormais — plus aucun appel
+ * ne declare son propre UUID.
+ *
+ * Le jeton est relu a chaque appel plutot que capture une fois : une session
+ * rafraichie remplace `liveSession`, et un jeton fige serait perime.
+ */
+function relayPost(url, body) {
+  if (!liveSession) return Promise.resolve({ status: 401, body: { ok: false, error: "non_authentifie" } });
+  return auth.postJson(url, body, auth.bearer(liveSession.accessToken));
+}
+
+const friends = createFriendsClient(relayPost);
+const walletRelay = createWalletClient(relayPost);
+const cosmeticRelay = createCosmeticClient(relayPost);
 
 /* Reconciliation ponctuelle : au premier acces boutique d'une session
    Microsoft, on rapatrie les pieces possedees cote serveur (achetees depuis
@@ -927,7 +1065,7 @@ let cosmeticsReconciledForUuid = null;
 async function reconcileServerCosmetics(uuid) {
   if (cosmeticsReconciledForUuid === uuid) return;
   cosmeticsReconciledForUuid = uuid;
-  const res = await cosmeticRelay.owned(uuid);
+  const res = await cosmeticRelay.owned();
   if (!res.ok) return;
   for (const id of res.owned) {
     if (!cosmetics.owns(id)) cosmetics.grant(id);
@@ -936,7 +1074,7 @@ async function reconcileServerCosmetics(uuid) {
 
 ipcMain.handle("friends-list", () => {
   if (!liveSession) return { ok: false, error: "Connecte-toi avec un compte Microsoft." };
-  return friends.list(liveSession.uuid);
+  return friends.list();
 });
 
 ipcMain.handle("friends-request", (_e, targetPseudo) => {
@@ -944,7 +1082,7 @@ ipcMain.handle("friends-request", (_e, targetPseudo) => {
   if (typeof targetPseudo !== "string" || !targetPseudo.trim()) {
     return { ok: false, error: "Pseudo requis." };
   }
-  return friends.request(liveSession.uuid, liveSession.name, targetPseudo.trim());
+  return friends.request(targetPseudo.trim());
 });
 
 ipcMain.handle("friends-respond", (_e, opts) => {
@@ -954,7 +1092,7 @@ ipcMain.handle("friends-respond", (_e, opts) => {
   if (typeof friendshipId !== "string" || !["accept", "decline", "block"].includes(action)) {
     return { ok: false, error: "Requete invalide." };
   }
-  return friends.respond(liveSession.uuid, friendshipId, action);
+  return friends.respond(friendshipId, action);
 });
 
 ipcMain.handle("friends-remove", (_e, friendshipId) => {
@@ -962,7 +1100,7 @@ ipcMain.handle("friends-remove", (_e, friendshipId) => {
   if (typeof friendshipId !== "string" || !friendshipId) {
     return { ok: false, error: "Requete invalide." };
   }
-  return friends.remove(liveSession.uuid, friendshipId);
+  return friends.remove(friendshipId);
 });
 
 /* ================================================================== */

@@ -175,6 +175,42 @@ function rulesAllow(rules) {
   return allowed;
 }
 
+/**
+ * Convertit une coordonnee Maven en chemin de depot.
+ *
+ *   net.fabricmc:fabric-loader:0.16.9
+ *     -> net/fabricmc/fabric-loader/0.16.9/fabric-loader-0.16.9.jar
+ *
+ * Le quatrieme champ, optionnel, est un classifieur :
+ *   org.ow2.asm:asm:9.6:sources -> .../asm-9.6-sources.jar
+ * Une extension peut suivre l'artefact apres « @ » (rare, mais Fabric s'en
+ * sert pour des .json).
+ *
+ * @returns {string|null} chemin relatif, ou null si la coordonnee est illisible
+ */
+function mavenPath(name) {
+  if (typeof name !== "string") return null;
+
+  const [coords, ext = "jar"] = name.split("@");
+  const parts = coords.split(":");
+  if (parts.length < 3) return null;
+
+  const [group, artifact, version, classifier] = parts;
+  if (!group || !artifact || !version) return null;
+
+  /* Les segments composent un chemin de fichier : un « .. » ou un separateur
+     y ouvrirait une traversee. joinOrThrow rattraperait le cas, mais autant
+     refuser une coordonnee qui n'en est pas une. */
+  const propre = (s) => /^[A-Za-z0-9._+-]+$/.test(s) && !s.includes("..");
+  if (![group, artifact, version].every(propre)) return null;
+  if (classifier !== undefined && !propre(classifier)) return null;
+  if (!propre(ext)) return null;
+
+  const fichier = artifact + "-" + version
+                + (classifier ? "-" + classifier : "") + "." + ext;
+  return group.replace(/\./g, "/") + "/" + artifact + "/" + version + "/" + fichier;
+}
+
 function nativeClassifier(lib) {
   if (!lib.natives) return null;
   const key = lib.natives[osName()];
@@ -397,6 +433,17 @@ function screenJvmArgs(list) {
 }
 
 /**
+ * Jar que le launcher installe lui-meme (FabricInstaller.installMods).
+ *
+ * Il doit etre reconnu d'office. Sans cette regle, le launcher copiait son
+ * propre jar dans mods/ puis refusait de demarrer a cause de lui : la liste
+ * blanche etant impossible a renseigner, TOUT jar y etait inconnu, y compris
+ * le sien. Le joueur installait Fabric depuis le launcher et se voyait
+ * bloquer par le launcher, sans aucun moyen d'autoriser quoi que ce soit.
+ */
+const BUILTIN_MOD_RE = /^evergreen-mods.*\.jar$/i;
+
+/**
  * Inspecte le dossier mods : signale tout jar inconnu.
  * Ne bloque pas par defaut, mais remonte la liste a l'interface.
  */
@@ -408,7 +455,8 @@ function scanModsFolder(gameDir, allowlist) {
     jars = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith(".jar"));
   } catch { return { jars: [], unknown: [] }; }
   const allow = new Set((allowlist || []).map((x) => x.toLowerCase()));
-  const unknown = jars.filter((j) => !allow.has(j.toLowerCase()));
+  const unknown = jars.filter(
+    (j) => !allow.has(j.toLowerCase()) && !BUILTIN_MOD_RE.test(j));
   return { jars, unknown };
 }
 
@@ -510,6 +558,25 @@ async function prepare(gameDir, versionId, onProgress) {
       const dest = joinOrThrow(libDir, a.path, "bibliotheque");
       await ensureFile(a.url, dest, a.sha1, a.size);
       if (!cls) classpath.push(dest);
+    } else if (lib.name && !cls) {
+      /* Forme Maven : « groupe:artefact:version » plus un depot. C'est ainsi
+         que Fabric et LegacyFabric declarent leurs bibliotheques — sans bloc
+         `downloads`. Faute de la traiter, elles etaient purement ignorees :
+         ni telechargees, ni ajoutees au classpath. Le profil s'installait
+         donc sans erreur, puis le lancement echouait sur la classe
+         principale de Fabric, introuvable.
+
+         Aucune empreinte n'est publiee sous cette forme ; l'integrite repose
+         ici sur HTTPS et sur la liste blanche de depots d'assertHost. */
+      const rel = mavenPath(lib.name);
+      if (rel) {
+        const dest = joinOrThrow(libDir, rel, "bibliotheque Maven");
+        const repo = String(lib.url || "https://repo1.maven.org/maven2/");
+        await ensureFile(repo.replace(/\/?$/, "/") + rel, dest, null, null);
+        classpath.push(dest);
+      } else {
+        console.warn("Coordonnee Maven illisible, bibliotheque ignoree : " + lib.name);
+      }
     }
 
     done++;
@@ -799,4 +866,4 @@ async function launch(opts, onProgress, onLog, onExit) {
 }
 
 module.exports = { launch, prepare, findJava, resolveJava, scanModsFolder, screenJvmArgs, runtime,
-                    WINDOWS_JAVA_ROOTS };
+                    WINDOWS_JAVA_ROOTS, BUILTIN_MOD_RE, mavenPath };

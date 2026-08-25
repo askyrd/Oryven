@@ -2,6 +2,7 @@
 const path = require("path");
 const { pathToFileURL } = require("url");
 const ROOT = path.resolve(__dirname, "..");
+const { relayReq } = require("./helpers/fake-relay");
 
 /* Meme methode que friends/wallet, mais la presence n'est pas stockee dans
    Base44 (voir le commentaire dans worker.js) : elle vit dans Cloudflare KV,
@@ -32,8 +33,11 @@ function createFakeKV() {
   };
 }
 
+/* La presence reste ouverte (le badge est decoratif, et c'est le mod Java en
+   jeu qui l'annonce), mais elle passe par le meme repartiteur : il lui faut
+   donc de vrais en-tetes, ne serait-ce que pour le compteur de debit. */
 function req(pathname, body, method = "POST") {
-  return { url: "https://relay.test" + pathname, method, json: async () => body };
+  return relayReq(pathname, body, null, { method });
 }
 
 (async () => {
