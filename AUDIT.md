@@ -78,7 +78,7 @@ plus bas pour l'état à jour, constat par constat.
 
 ## Critique
 
-### C1 — Le relais n'authentifie personne
+### C1 — Le relais n'authentifie personne — **corrigé**
 
 `tools/license-worker/worker.js` — toutes les routes.
 
@@ -126,7 +126,7 @@ dans le launcher ne l'appelle (voir É2).
 
 ## Élevé
 
-### É1 — Traversée de chemin dans `prepare()` — **corrigé ici**
+### É1 — Traversée de chemin dans `prepare()` — **corrigé**
 
 `launcher.js`. `path.join(libDir, a.path)` et
 `path.join(assetsDir, "indexes", assetIndexId + ".json")` utilisaient des
@@ -145,7 +145,7 @@ Le correctif réutilise cette fonction plutôt que d'en dupliquer la logique, et
 l'étend aux ressources virtuelles et à la validation de l'empreinte d'objet.
 Couvert par `tests/prepare-paths.test.js`.
 
-### É2 — La boucle Ever Coins n'est pas bouclée
+### É2 — La boucle Ever Coins n'est pas bouclée — **corrigé**
 
 `main.js` — le côté gain n'a jamais été raccordé au serveur.
 
@@ -166,7 +166,7 @@ consommé dans `redeemedCodes`, crédite un solde local invisible, et est perdu.
 Le commit `687a81d` annonce « finishing the Ever Coins loop » ; la moitié
 dépense a bien migré, la moitié gain est restée derrière.
 
-### É3 — Course sur `/shop/buy` et `/wallet/debit`
+### É3 — Course sur `/shop/buy` et `/wallet/debit` — **atténué**
 
 `worker.js`. Le schéma est lire le solde → comparer → écrire, sans transaction
 ni verrou. Deux requêtes concurrentes lisent le même `before`, passent toutes
@@ -176,14 +176,14 @@ pièces pour le prix d'une.
 Le commentaire l. 483-488 parle d'opération « atomique » : c'est vrai de
 l'intention (remboursement en cas d'échec), pas de la concurrence.
 
-### É4 — Débit sans remboursement si l'écriture de la transaction échoue
+### É4 — Débit sans remboursement si l'écriture de la transaction échoue — **corrigé**
 
 `worker.js`, `handleShopBuy` l. 521-525. Le `try/catch` de remboursement
 n'entoure que la création de `PlayerCosmetic`. Si le `base44Post` vers
 `CoinTransaction`, juste avant, échoue, l'exception remonte au gestionnaire
 global : le joueur est débité, ne reçoit rien, et n'est pas remboursé.
 
-### É5 — Aucune limitation de débit sur le relais
+### É5 — Aucune limitation de débit sur le relais — **corrigé**
 
 `worker.js`. Chaque requête déclenche plusieurs appels Base44 **avec la clé de
 service**. Sans authentification ni quota, c'est un amplificateur gratuit vers
@@ -198,7 +198,7 @@ l'Internet entier, n'en a aucun.
 
 ## Moyen
 
-### M1 — La liste blanche des mods n'est jamais renseignable
+### M1 — La liste blanche des mods n'est jamais renseignable — **corrigé**
 
 `main.js`. Le code lit `cfg.modsAllowlist` en trois endroits (l. 824, 974, 986),
 mais cette clé **n'est pas dans `ALLOWED_KEYS`** et n'est écrite nulle part.
@@ -214,7 +214,7 @@ d'autoriser quoi que ce soit. Seule issue : désactiver la protection.
 
 Le contrôle de sécurité est donc à la fois inopérant et bloquant.
 
-### M2 — Politiques CSP contradictoires — **corrigé ici**
+### M2 — Politiques CSP contradictoires — **corrigé**
 
 L'en-tête posé par `main.js` autorisait `crafatar.com` et
 `textures.minecraft.net` en `img-src`. La balise `<meta>` de
@@ -229,7 +229,7 @@ chargement échouait, et `lockerInit` étant `await`é sans `catch` côté appel
 (`app.js` l. 1720), le rejet interrompait l'initialisation. Les deux politiques
 sont désormais alignées.
 
-### M3 — `npm run api` écoute sur toutes les interfaces
+### M3 — `npm run api` écoute sur toutes les interfaces — **corrigé**
 
 `api/server.js` l. 385 : `server.listen(port, ...)` sans adresse → `0.0.0.0`.
 `core/LocalApi.js` lie explicitement `127.0.0.1` et explique très bien pourquoi
@@ -237,14 +237,14 @@ sont désormais alignées.
 réseau local, et l'API n'authentifie personne ». Le lancement autonome fait
 exactement l'inverse. Il devrait lire `process.env.HOST || "127.0.0.1"`.
 
-### M4 — `isExpired()` échoue en ouvert
+### M4 — `isExpired()` échoue en ouvert — **corrigé**
 
 `worker.js` l. 118. `new Date(dateExpiration + "T23:59:59Z")` produit une date
 invalide si `date_expiration` est déjà un horodatage complet. `NaN < Date.now()`
 vaut `false` → la licence est réputée **non expirée**. Une donnée malformée
 accorde une licence perpétuelle.
 
-### M5 — Les arguments JVM du profil échappent au filtrage
+### M5 — Les arguments JVM du profil échappent au filtrage — **ouvert**
 
 `launcher.js` l. 709 : `memArgs.concat(hardening, screened.kept, jvm)`.
 `screenJvmArgs` ne s'applique qu'à `extraJvm` (les options de l'utilisateur) ;
@@ -256,7 +256,7 @@ De plus `hardening` est placé **avant** `jvm` : un `-Dlog4j2.formatMsgNoLookups
 dans le profil écrase la protection, la dernière définition l'emportant. Or
 l'écran d'audit annonce « formatMsgNoLookups actif » sans condition.
 
-### M6 — Les bibliothèques Fabric ne sont jamais résolues
+### M6 — Les bibliothèques Fabric ne sont jamais résolues — **corrigé, à confirmer en réel**
 
 `launcher.js`, `prepare()`. Seules les formes `downloads.artifact` et
 `downloads.classifiers` sont traitées. Les profils Fabric déclarent leurs
@@ -269,7 +269,7 @@ Non confirmé par un lancement réel (accès réseau restreint dans
 l'environnement d'audit) — à vérifier en priorité, car cela rendrait
 l'installation Fabric non fonctionnelle de bout en bout.
 
-### M7 — `prepare()` n'a aucune couverture de test
+### M7 — `prepare()` n'a aucune couverture de test — **partiel**
 
 La fonction qui télécharge, vérifie et place chaque fichier du jeu n'était
 couverte par aucun test — ni résolution de chemin, ni classpath, ni règles de
@@ -277,7 +277,7 @@ plateforme. C'est le code le plus sensible du dépôt.
 `tests/prepare-paths.test.js` ouvre cette couverture sur les chemins ; le reste
 demeure.
 
-### M8 — La voie Java est rouge et hors de `npm test`
+### M8 — La voie Java est rouge et hors de `npm test` — **ouvert**
 
 `npm run test:java` sort en code 1 (`gradle-wrapper.jar absent — le wrapper ne
 peut pas s'amorcer`), et ne fait pas partie de `npm test`. Rien ne signale donc
