@@ -330,12 +330,150 @@ async function handleFriendsList(request, env) {
   return json({ ok: true, friends, incoming, outgoing });
 }
 
+/* ------------------------------------------------------------------------
+ * Portefeuille (Ever Coins)
+ * ------------------------------------------------------------------------
+ *
+ * Meme raisonnement que pour les amis : pas de compte Base44 par joueur, donc
+ * le portefeuille est trouve/cree a partir de l'UUID Minecraft, pas d'une
+ * session Base44.
+ *
+ * Ce relais ne remplace pas encore le portefeuille local (core/CurrencyManager.js) :
+ * rien dans le launcher n'appelle encore /wallet/credit ou /wallet/debit. Le
+ * brancher pour de vrai suppose de deplacer en meme temps l'achat en boutique
+ * (debit + attribution du cosmetique sont une seule operation atomique cote
+ * launcher aujourd'hui) sous peine d'avoir deux soldes qui divergent — prevu
+ * avec la connexion des cosmetiques, pas avant.
+ */
+
+const MAX_BALANCE = 1e12;
+const TX_TYPES = new Set(["purchase", "reward", "transfer", "refund", "admin_adjustment", "signup_bonus"]);
+const CURRENCIES = new Set(["coins", "money"]);
+
+async function findOrCreateWallet(env, uuid, pseudo) {
+  const records = await base44Get(env, "/entities/PlayerWallet", { user_id: uuid });
+  if (Array.isArray(records) && records.length) return records[0];
+  return base44Post(env, "/entities/PlayerWallet", {
+    user_id: uuid,
+    user_pseudo: pseudo || "",
+    coins: 0,
+    money: 0,
+  });
+}
+
+async function handleWalletGet(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return json({ ok: false, error: "bad_json" }, 400); }
+
+  const uuid = requireUuid(body);
+  if (!uuid) return json({ ok: false, error: "invalid_uuid" }, 400);
+  const pseudo = String(body.pseudo || "").slice(0, 32);
+
+  let wallet;
+  try {
+    wallet = await findOrCreateWallet(env, uuid, pseudo);
+  } catch (e) {
+    console.error("wallet/get:", e.message);
+    return json({ ok: false, error: "backend_unreachable" }, 502);
+  }
+
+  return json({ ok: true, coins: wallet.coins || 0, money: wallet.money || 0 });
+}
+
+function parseWalletTxBody(body) {
+  const uuid = requireUuid(body);
+  const amount = Number(body.amount);
+  const currency = String(body.currency || "coins");
+  const type = String(body.type || "");
+  if (!uuid || !Number.isFinite(amount) || amount <= 0) return null;
+  if (!CURRENCIES.has(currency) || !TX_TYPES.has(type)) return null;
+  return {
+    uuid,
+    pseudo: String(body.pseudo || "").slice(0, 32),
+    amount: Math.floor(amount),
+    currency,
+    type,
+    description: String(body.description || "").slice(0, 200),
+  };
+}
+
+async function handleWalletCredit(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return json({ ok: false, error: "bad_json" }, 400); }
+
+  const tx = parseWalletTxBody(body);
+  if (!tx) return json({ ok: false, error: "requete_invalide" }, 400);
+
+  let wallet;
+  try {
+    wallet = await findOrCreateWallet(env, tx.uuid, tx.pseudo);
+  } catch (e) {
+    console.error("wallet/credit:", e.message);
+    return json({ ok: false, error: "backend_unreachable" }, 502);
+  }
+
+  const before = wallet[tx.currency] || 0;
+  const after = before + tx.amount;
+  if (after > MAX_BALANCE) {
+    return json({ ok: false, error: "plafond_atteint", [tx.currency]: before }, 400);
+  }
+
+  await base44Patch(env, "/entities/PlayerWallet/" + wallet.id, { [tx.currency]: after });
+  await base44Post(env, "/entities/CoinTransaction", {
+    user_id: tx.uuid,
+    user_pseudo: tx.pseudo,
+    amount: tx.amount,
+    currency: tx.currency,
+    type: tx.type,
+    description: tx.description,
+  });
+
+  return json({ ok: true, [tx.currency]: after });
+}
+
+async function handleWalletDebit(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return json({ ok: false, error: "bad_json" }, 400); }
+
+  const tx = parseWalletTxBody(body);
+  if (!tx) return json({ ok: false, error: "requete_invalide" }, 400);
+
+  let wallet;
+  try {
+    wallet = await findOrCreateWallet(env, tx.uuid, tx.pseudo);
+  } catch (e) {
+    console.error("wallet/debit:", e.message);
+    return json({ ok: false, error: "backend_unreachable" }, 502);
+  }
+
+  const before = wallet[tx.currency] || 0;
+  if (before < tx.amount) {
+    return json({ ok: false, error: "solde_insuffisant", missing: tx.amount - before, [tx.currency]: before }, 409);
+  }
+  const after = before - tx.amount;
+
+  await base44Patch(env, "/entities/PlayerWallet/" + wallet.id, { [tx.currency]: after });
+  await base44Post(env, "/entities/CoinTransaction", {
+    user_id: tx.uuid,
+    user_pseudo: tx.pseudo,
+    amount: -tx.amount,
+    currency: tx.currency,
+    type: tx.type,
+    description: tx.description,
+  });
+
+  return json({ ok: true, [tx.currency]: after });
+}
+
 const ROUTES = {
   "/check-license": handleCheckLicense,
   "/friends/request": handleFriendsRequest,
   "/friends/respond": handleFriendsRespond,
   "/friends/remove": handleFriendsRemove,
   "/friends/list": handleFriendsList,
+  "/wallet/get": handleWalletGet,
+  "/wallet/credit": handleWalletCredit,
+  "/wallet/debit": handleWalletDebit,
 };
 
 export default {

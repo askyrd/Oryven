@@ -2,68 +2,15 @@
 const path = require("path");
 const { pathToFileURL } = require("url");
 const ROOT = path.resolve(__dirname, "..");
+const { createFakeBase44 } = require("./helpers/fake-base44");
 
 /* Le relais (tools/license-worker/worker.js) tourne sur Cloudflare, jamais
    ici. On teste donc le code reel du worker (import direct, pas une copie)
-   contre un faux Base44 en memoire qui repond au meme format que la vraie
-   REST API : /entities/{Entity} pour lister/creer, /entities/{Entity}/{id}
-   pour lire/mettre a jour/supprimer un enregistrement precis. */
+   contre un faux Base44 en memoire (tests/helpers/fake-base44.js) qui
+   repond au meme format que la vraie REST API. */
 
 let fails = 0;
 const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
-
-function makeFakeBase44() {
-  const friendships = new Map();
-  const journal = [];
-  let nextId = 1;
-
-  function jsonRes(status, body) {
-    return { ok: status >= 200 && status < 300, status, json: async () => body };
-  }
-
-  async function fakeFetch(url, opts = {}) {
-    const u = new URL(url);
-    const method = (opts && opts.method) || "GET";
-    const m = u.pathname.match(/\/entities\/(\w+)(?:\/([\w-]+))?$/);
-    if (!m) return jsonRes(404, { error: "route_inconnue: " + u.pathname });
-    const [, entity, id] = m;
-
-    if (entity === "JournalConnexion" && method === "GET") {
-      const q = u.searchParams.get("q") ? JSON.parse(u.searchParams.get("q")) : {};
-      return jsonRes(200, journal.filter((r) => Object.keys(q).every((k) => r[k] === q[k])));
-    }
-
-    if (entity !== "Friendship") return jsonRes(404, { error: "entite_inconnue: " + entity });
-
-    if (method === "GET" && id) {
-      const rec = friendships.get(id);
-      return rec ? jsonRes(200, rec) : jsonRes(404, { error: "introuvable" });
-    }
-    if (method === "GET") {
-      const q = u.searchParams.get("q") ? JSON.parse(u.searchParams.get("q")) : {};
-      return jsonRes(200, [...friendships.values()].filter((r) => Object.keys(q).every((k) => r[k] === q[k])));
-    }
-    if (method === "POST") {
-      const body = JSON.parse(opts.body);
-      const rec = Object.assign({ id: String(nextId++) }, body);
-      friendships.set(rec.id, rec);
-      return jsonRes(200, rec);
-    }
-    if (method === "PUT" && id) {
-      const rec = friendships.get(id);
-      if (!rec) return jsonRes(404, { error: "introuvable" });
-      Object.assign(rec, JSON.parse(opts.body));
-      return jsonRes(200, rec);
-    }
-    if (method === "DELETE" && id) {
-      friendships.delete(id);
-      return jsonRes(200, {});
-    }
-    return jsonRes(404, { error: "non_gere: " + method });
-  }
-
-  return { fakeFetch, friendships, journal };
-}
 
 function req(pathname, body) {
   return { url: "https://relay.test" + pathname, method: "POST", json: async () => body };
@@ -71,8 +18,8 @@ function req(pathname, body) {
 
 (async () => {
   const realFetch = global.fetch;
-  const fake = makeFakeBase44();
-  global.fetch = fake.fakeFetch;
+  const fake = createFakeBase44();
+  global.fetch = fake.fetch;
 
   const worker = (await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href)).default;
   const env = { BASE44_API_KEY: "test" };
@@ -82,8 +29,8 @@ function req(pathname, body) {
   const BOB   = "22222222-2222-4222-8222-222222222222";
   const CARL  = "33333333-3333-4333-8333-333333333333";
 
-  fake.journal.push({ pseudo: "Bob", minecraft_uuid: BOB, horodatage: "2026-08-24T10:00:00Z" });
-  fake.journal.push({ pseudo: "Carl", minecraft_uuid: CARL, horodatage: "2026-08-24T09:00:00Z" });
+  fake.seed("JournalConnexion", { pseudo: "Bob", minecraft_uuid: BOB, horodatage: "2026-08-24T10:00:00Z" });
+  fake.seed("JournalConnexion", { pseudo: "Carl", minecraft_uuid: CARL, horodatage: "2026-08-24T09:00:00Z" });
 
   console.log("\n=== Demande d'ami ===");
   {
