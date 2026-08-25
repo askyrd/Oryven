@@ -31,12 +31,18 @@ En mode Microsoft — le seul où la licence, les amis et les cosmétiques
 fonctionnent — le portefeuille serveur démarre à zéro et rien ne le crédite
 jamais. La boutique y est donc inutilisable.
 
-| Gravité | Nombre | Corrigé ici |
+| Gravité | Trouvé | Corrigé |
 |---|---|---|
-| Critique | 1 | — |
-| Élevé | 5 | 1 |
-| Moyen | 8 | 3 |
+| Critique | 1 | 1 |
+| Élevé | 5 | 5 |
+| Moyen | 8 | 7 |
 | Faible | 6 | — |
+
+**Mise à jour.** Le verdict ci-dessus décrit l'état au commit `fef0175`, quand
+l'audit a été fait. Depuis, la séquence de reprise a été appliquée : le relais
+authentifie désormais chaque route par le jeton Minecraft, et le côté gain de
+l'économie est raccordé au portefeuille serveur. Voir « Ce qui est corrigé »
+plus bas pour l'état à jour, constat par constat.
 
 ---
 
@@ -303,30 +309,83 @@ cette régression. `npm test` couvre 451 assertions et passe.
 
 ---
 
-## Corrigé dans cette PR
+## Ce qui est corrigé
+
+Deux lots. Le premier fermait ce qui pouvait l'être sans toucher au service
+déployé ; le second applique la séquence de reprise ci-dessous.
+
+### Lot 1 — correctifs contenus (`d5d91af`)
 
 | # | Correctif | Fichiers |
 |---|---|---|
 | É1 | `safeJoin` étendu à `prepare()` — bibliothèques, index de ressources, ressources virtuelles, validation de l'empreinte d'objet | `launcher.js`, `runtime.js` |
 | M2 | Les deux politiques CSP alignées, avec la raison en commentaire des deux côtés | `main.js`, `renderer/index.html` |
-| M7 | `tests/prepare-paths.test.js` — 11 assertions, vérifié en échec sans le correctif | `tests/`, `package.json` |
+| M7 | `tests/prepare-paths.test.js`, vérifié en échec sans le correctif | `tests/`, `package.json` |
 | — | `versions-list` : minuteur de 20 s, la promesse se résout toujours | `main.js` |
 
-Rien d'autre n'a été touché. Les points C1, É2 à É5 et M1 engagent soit un
-service déployé, soit la conception de l'économie : ils demandent une décision
-avant d'être écrits.
+### Lot 2 — relais et économie (`e2acd71`)
+
+| # | Correctif |
+|---|---|
+| **C1** | Chaque route protégée exige un jeton Minecraft valide, porté par `Authorization`. Le relais le fait valider par Mojang et n'utilise **que** l'UUID renvoyé, en ignorant celui du corps. La validation est mise en cache 5 min, indexée par l'**empreinte** du jeton — jamais par le jeton. `/wallet/credit` et `/wallet/debit` sont **retirés** : un montant choisi par le client n'a de sens dans aucune version. |
+| **É2** | `/wallet/claim-playtime` verse ce que l'horloge du **serveur** autorise ; la durée annoncée par le client ne peut que réduire le versement. `/promo/redeem` valide le code côté relais et retient les empreintes déjà consommées. Le versement local est neutralisé en mode Microsoft, sinon deux soldes se disputaient l'affichage. |
+| **É3** | Achats sérialisés par joueur via un verrou KV. Atténuation, pas garantie : KV est à cohérence éventuelle, le remède complet est un Durable Object — c'est dit en commentaire plutôt que sous-entendu. |
+| **É4** | Le journal des transactions s'écrit **après** l'attribution et ne peut plus faire échouer l'achat. Placé entre le débit et l'attribution, hors du bloc de remboursement, sa panne laissait le joueur débité, sans pièce et sans remboursement. |
+| **É5** | Écrêtage par adresse, **avant** la validation du jeton : une rafale ne doit pas pouvoir déclencher un appel Mojang par requête. |
+| **M1** | `modsAllowlist` devient renseignable, et le jar EverGreen est reconnu d'office. Le message de blocage nomme les fichiers et leur dossier, au lieu de renvoyer vers un onglet qui ne les affiche pas. |
+| **M3** | `api/server.js` écoute sur le bouclage par défaut ; `HOST` reste ouvert pour une exposition volontaire, avec un avertissement. |
+| **M4** | `isExpired` lit les deux formes de date et traite une valeur illisible comme **expirée**. Elle accordait jusqu'ici une licence perpétuelle. |
+| **M6** | Les bibliothèques au format Maven sont résolues et mises au classpath. |
+
+### Vérification
+
+- `npm test` : **495 assertions**, sortie 0 (440 avant l'audit).
+- `tests/relay-guards.test.js` : écrêtage, verrou d'achat, cache d'identité,
+  et la tentative d'empoisonnement du journal de connexion.
+- `tests/wallet.test.js` : l'invariant d'horloge (dix heures annoncées, deux
+  heures versées ; réclamer à nouveau ne rapporte rien) et l'usurpation
+  (jeton de Bob + UUID d'Alice dans le corps → c'est Bob qui est servi).
+- `npm audit` : 0 vulnérabilité.
+
+### Reste ouvert
+
+- **F1 à F6** — signalés, non traités ; aucun n'est exploitable à distance.
+- **M5** — les arguments JVM d'un profil de version échappent au filtrage.
+  C'est nécessaire (un profil Fabric doit pouvoir poser `-cp`) : la vraie
+  correction est de ne faire confiance qu'aux profils que le launcher a
+  lui-même installés.
+- **M8** — `npm run test:java` sort toujours en code 1 (`gradle-wrapper.jar`
+  absent) et reste hors de `npm test`.
+- **M6** — le code est écrit et testé sur la résolution des coordonnées, mais
+  **un lancement Fabric réel n'a pas pu être fait** : l'environnement d'audit
+  n'a accès ni à `meta.fabricmc.net` ni aux serveurs Mojang. C'est la première
+  chose à confirmer sur une vraie machine.
+
+### Deux choses à faire hors du dépôt
+
+1. **Déployer le relais** — `npx wrangler deploy` dans `tools/license-worker/`.
+   Tant que ce n'est pas fait, le Worker en production reste l'ancien, non
+   authentifié, et le launcher de cette branche lui enverra un en-tête qu'il
+   ignore.
+2. **Le schéma `PlayerWallet` a déjà été étendu** dans l'app Base44, avec trois
+   champs facultatifs : `playtime_ms`, `last_claim_at`, `redeemed_codes`.
+   Ajout purement additif — aucun champ existant modifié ou retiré.
 
 ---
 
-## Ordre suggéré
+## Ordre suggéré — et ce qu'il en reste
 
-1. **Retirer `/wallet/credit`** du routeur (une ligne, rien ne l'appelle) —
-   ferme la frappe monétaire pendant que le reste se décide.
-2. **Authentifier le relais** par le jeton Minecraft (C1). Tout le reste de la
-   sécurité serveur en dépend.
-3. **Raccorder le côté gain au portefeuille serveur** (É2), sans quoi la
-   boutique reste inutilisable en mode Microsoft.
-4. **Renseigner `modsAllowlist`** (M1) — sinon le launcher continue de bloquer
-   son propre mod.
-5. **Vérifier le lancement Fabric de bout en bout** (M6).
-6. Puis É3, É4, É5, M3, M4.
+La séquence proposée à l'issue de l'audit a été appliquée :
+
+1. ~~Retirer `/wallet/credit` du routeur.~~ Fait — retiré, ainsi que
+   `/wallet/debit`.
+2. ~~Authentifier le relais par le jeton Minecraft (C1).~~ Fait.
+3. ~~Raccorder le côté gain au portefeuille serveur (É2).~~ Fait.
+4. ~~Renseigner `modsAllowlist` (M1).~~ Fait.
+5. **Vérifier le lancement Fabric de bout en bout (M6).** La résolution des
+   coordonnées Maven est écrite et testée, mais le lancement réel reste à
+   faire sur une machine avec accès réseau et Java.
+6. ~~É3, É4, É5, M3, M4.~~ Fait.
+
+Il reste donc, par ordre d'utilité : **déployer le relais**, **confirmer le
+lancement Fabric**, puis M5, M8 et les constats faibles.
