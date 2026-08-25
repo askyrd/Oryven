@@ -380,4 +380,4 @@ async function checkLicense(uuid, pseudo) {
   }
 }
 
-module.exports = { login, refresh, checkLicense };
+module.exports = { login, refresh, checkLicense, postJson };

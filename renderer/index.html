@@ -88,6 +88,9 @@
     <button class="nav" data-go="servers" data-label="Serveurs">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v6H3z M3 14h18v6H3z"/></svg>
     </button>
+    <button class="nav" data-go="friends" data-label="Amis">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7z M3 20c0-3.5 2.7-5.5 6-5.5s6 2 6 5.5z M17 11a3 3 0 100-6 3 3 0 000 6z M15.2 14.6c2.4.4 4.8 2 4.8 5.4h-3.4"/></svg>
+    </button>
     <button class="nav" data-go="skins" data-label="Skins">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v4h4v6h-4v8H9v-8H5V7h4z"/></svg>
     </button>
@@ -290,6 +293,30 @@
           <button class="btn solid" id="srvAdd">Ajouter</button>
         </div>
         <div class="srvlist" id="srvList"></div>
+      </section>
+
+      <!-- AMIS -->
+      <section id="friends" class="view">
+        <div class="head">
+          <div>
+            <h1>Amis</h1>
+            <p class="lead">Disponible avec un compte Microsoft connecte. Recherche un joueur par son pseudo exact ; il doit avoir deja lance le jeu au moins une fois avec EverGreen.</p>
+          </div>
+        </div>
+        <div class="addrow">
+          <input type="text" id="friendIn" placeholder="Pseudo exact" spellcheck="false" autocomplete="off" maxlength="32">
+          <button class="btn solid" id="friendAdd">Ajouter</button>
+        </div>
+        <div class="board" id="friendState"></div>
+
+        <h2 class="sec" id="friendIncomingTitle" style="display:none">Demandes recues</h2>
+        <div class="srvlist" id="friendIncoming"></div>
+
+        <h2 class="sec" id="friendOutgoingTitle" style="display:none">Demandes envoyees</h2>
+        <div class="srvlist" id="friendOutgoing"></div>
+
+        <h2 class="sec">Amis</h2>
+        <div class="srvlist" id="friendList"></div>
       </section>
 
       <!-- SKINS -->

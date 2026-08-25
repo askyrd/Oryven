@@ -75,6 +75,12 @@ contextBridge.exposeInMainWorld("eg", {
   /* Securite */
   securityAudit: ()      => ipcRenderer.invoke("security-audit"),
 
+  /* Amis */
+  friendsList:   ()      => ipcRenderer.invoke("friends-list"),
+  friendsRequest:(p)     => ipcRenderer.invoke("friends-request", p),
+  friendsRespond:(o)     => ipcRenderer.invoke("friends-respond", o),
+  friendsRemove: (id)    => ipcRenderer.invoke("friends-remove", id),
+
   /* Divers */
   openExternal:  (u)     => ipcRenderer.invoke("open-external", u),
   appInfo:       ()      => ipcRenderer.invoke("app-info"),

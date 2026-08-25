@@ -153,6 +153,7 @@ function go(id) {
   if (id === "shop") { initShop().then(renderShop); ensureLockerViewer(); }
   if (id === "shaders") renderShaders();
   if (id === "mods") renderFabric();
+  if (id === "friends") renderFriends();
 }
 
 document.addEventListener("click", (e) => {
@@ -818,6 +819,120 @@ $("srvAdd").addEventListener("click", async () => {
 });
 
 $("srvIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("srvAdd").click(); });
+
+/* -------------------------------------------------------------------------
+   Amis
+   ------------------------------------------------------------------------- */
+
+function friendRow(f, kind) {
+  const row = el("div", "srv");
+
+  const left = el("div");
+  left.appendChild(el("div", "srv-addr", f.other_pseudo || "?"));
+  const statusLabel = kind === "incoming" ? "Demande recue"
+    : kind === "outgoing" ? "Demande envoyee"
+    : "Ami";
+  left.appendChild(el("div", "srv-motd", statusLabel));
+  row.appendChild(left);
+
+  const actions = el("div");
+
+  if (kind === "incoming") {
+    const accept = el("button", "btn solid tight", "Accepter");
+    accept.addEventListener("click", async () => {
+      await eg.friendsRespond({ friendshipId: f.id, action: "accept" });
+      renderFriends();
+    });
+    actions.appendChild(accept);
+
+    const decline = el("button", "btn ghost tight", "Refuser");
+    decline.addEventListener("click", async () => {
+      await eg.friendsRespond({ friendshipId: f.id, action: "decline" });
+      renderFriends();
+    });
+    actions.appendChild(decline);
+  }
+  row.appendChild(actions);
+
+  const del = el("button", "srv-del", "×");
+  del.title = kind === "outgoing" ? "Annuler" : "Retirer";
+  del.addEventListener("click", async () => {
+    await eg.friendsRemove(f.id);
+    renderFriends();
+  });
+  row.appendChild(del);
+
+  return row;
+}
+
+async function renderFriends() {
+  const board = $("friendState");
+  const incomingBox = $("friendIncoming");
+  const outgoingBox = $("friendOutgoing");
+  const listBox = $("friendList");
+  const incomingTitle = $("friendIncomingTitle");
+  const outgoingTitle = $("friendOutgoingTitle");
+
+  board.textContent = "";
+  incomingBox.textContent = "";
+  outgoingBox.textContent = "";
+  listBox.textContent = "";
+  incomingTitle.style.display = "none";
+  outgoingTitle.style.display = "none";
+
+  const res = await eg.friendsList();
+  if (!res.ok) {
+    const e = el("div", "empty");
+    e.appendChild(el("h3", null, "Indisponible"));
+    e.appendChild(el("p", null, res.error || "Impossible de recuperer la liste d'amis."));
+    board.appendChild(e);
+    return;
+  }
+
+  if (res.incoming && res.incoming.length) {
+    incomingTitle.style.display = "";
+    res.incoming.forEach((f) => incomingBox.appendChild(friendRow(f, "incoming")));
+  }
+  if (res.outgoing && res.outgoing.length) {
+    outgoingTitle.style.display = "";
+    res.outgoing.forEach((f) => outgoingBox.appendChild(friendRow(f, "outgoing")));
+  }
+
+  if (!res.friends || !res.friends.length) {
+    const e = el("div", "empty");
+    e.appendChild(el("h3", null, "Aucun ami"));
+    e.appendChild(el("p", null, "Ajoute un joueur par son pseudo ci-dessus."));
+    listBox.appendChild(e);
+  } else {
+    res.friends.forEach((f) => listBox.appendChild(friendRow(f, "friend")));
+  }
+}
+
+$("friendAdd").addEventListener("click", async () => {
+  const input = $("friendIn");
+  const v = input.value.trim();
+  if (!v) return;
+  const res = await eg.friendsRequest(v);
+  if (!res.ok) {
+    const board = $("friendState");
+    board.textContent = "";
+    const e = el("div", "empty");
+    e.appendChild(el("h3", null, "Demande refusee"));
+    e.appendChild(el("p", null, {
+      joueur_introuvable: "Ce joueur n'a jamais lance EverGreen avec ce pseudo.",
+      deja_ami: "Vous etes deja amis.",
+      demande_en_attente: "Une demande est deja en attente.",
+      soi_meme: "Impossible de s'ajouter soi-meme.",
+      bloque: "Cette relation est bloquee.",
+    }[res.error] || res.error || "Erreur inconnue."));
+    board.appendChild(e);
+    return;
+  }
+  input.value = "";
+  renderFriends();
+});
+
+$("friendIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("friendAdd").click(); });
 
 /* -------------------------------------------------------------------------
    Options

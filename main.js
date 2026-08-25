@@ -80,6 +80,7 @@ const { ShaderManager } = require("./core/ShaderManager");
 const { FabricInstaller } = require("./core/FabricInstaller");
 const { CosmeticInstaller } = require("./core/CosmeticInstaller");
 const { LocalApi } = require("./core/LocalApi");
+const { createFriendsClient } = require("./core/FriendsManager");
 const promoHashes = require("./core/promo-hashes.json");
 
 const saveMgr = new SaveManager(DATA_DIR, console);
@@ -844,6 +845,45 @@ ipcMain.handle("game-kill", () => {
   if (!child) return { ok: false };
   try { process.kill(child.pid); child = null; return { ok: true }; }
   catch (e) { return { ok: false, error: e.message }; }
+});
+
+/* ================================================================== */
+/* IPC : amis                                                          */
+/* ================================================================== */
+
+/* Comme la licence, la liste d'amis n'existe qu'en mode Microsoft : c'est
+   le seul mode ou l'UUID du joueur est verifie, pas juste declare. */
+const friends = createFriendsClient(auth.postJson);
+
+ipcMain.handle("friends-list", () => {
+  if (!liveSession) return { ok: false, error: "Connecte-toi avec un compte Microsoft." };
+  return friends.list(liveSession.uuid);
+});
+
+ipcMain.handle("friends-request", (_e, targetPseudo) => {
+  if (!liveSession) return { ok: false, error: "Connecte-toi avec un compte Microsoft." };
+  if (typeof targetPseudo !== "string" || !targetPseudo.trim()) {
+    return { ok: false, error: "Pseudo requis." };
+  }
+  return friends.request(liveSession.uuid, liveSession.name, targetPseudo.trim());
+});
+
+ipcMain.handle("friends-respond", (_e, opts) => {
+  if (!liveSession) return { ok: false, error: "Connecte-toi avec un compte Microsoft." };
+  const friendshipId = opts && opts.friendshipId;
+  const action = opts && opts.action;
+  if (typeof friendshipId !== "string" || !["accept", "decline", "block"].includes(action)) {
+    return { ok: false, error: "Requete invalide." };
+  }
+  return friends.respond(liveSession.uuid, friendshipId, action);
+});
+
+ipcMain.handle("friends-remove", (_e, friendshipId) => {
+  if (!liveSession) return { ok: false, error: "Connecte-toi avec un compte Microsoft." };
+  if (typeof friendshipId !== "string" || !friendshipId) {
+    return { ok: false, error: "Requete invalide." };
+  }
+  return friends.remove(liveSession.uuid, friendshipId);
 });
 
 /* ================================================================== */
