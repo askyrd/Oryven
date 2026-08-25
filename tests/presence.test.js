@@ -1,0 +1,101 @@
+"use strict";
+const path = require("path");
+const { pathToFileURL } = require("url");
+const ROOT = path.resolve(__dirname, "..");
+
+/* Meme methode que friends/wallet, mais la presence n'est pas stockee dans
+   Base44 (voir le commentaire dans worker.js) : elle vit dans Cloudflare KV,
+   double ici par une Map en memoire qui imite get/put/delete avec
+   expirationTtl. On teste le vrai code du relais (import direct). */
+
+let fails = 0;
+const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
+
+function createFakeKV() {
+  const store = new Map();
+  let lastPutOpts = null;
+  return {
+    async get(key) {
+      const e = store.get(key);
+      if (!e) return null;
+      if (e.expiresAt && Date.now() > e.expiresAt) { store.delete(key); return null; }
+      return e.value;
+    },
+    async put(key, value, opts = {}) {
+      lastPutOpts = opts;
+      const expiresAt = opts.expirationTtl ? Date.now() + opts.expirationTtl * 1000 : null;
+      store.set(key, { value, expiresAt });
+    },
+    async delete(key) { store.delete(key); },
+    get lastPutOpts() { return lastPutOpts; },
+    get size() { return store.size; },
+  };
+}
+
+function req(pathname, body, method = "POST") {
+  return { url: "https://relay.test" + pathname, method, json: async () => body };
+}
+
+(async () => {
+  const worker = (await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href)).default;
+  const env = { BASE44_API_KEY: "test", PRESENCE: createFakeKV() };
+  const ctx = { waitUntil: (p) => p };
+
+  const ALICE = "11111111-1111-4111-8111-111111111111";
+  const BOB   = "22222222-2222-4222-8222-222222222222";
+
+  console.log("\n=== Annonce ===");
+  {
+    const r = await worker.fetch(req("/v1/presence", { uuid: ALICE, name: "Alice", version: "1.21.1", server: "mc.exemple.net:25565" }), env, ctx);
+    const d = await r.json();
+    ok(d.ok === true && d.ttl === 90, "annonce acceptee, ttl : " + d.ttl);
+    ok(env.PRESENCE.lastPutOpts.expirationTtl === 90, "TTL transmis a KV : " + env.PRESENCE.lastPutOpts.expirationTtl);
+  }
+
+  console.log("\n=== Rejets ===");
+  {
+    let r = await worker.fetch(req("/v1/presence", { uuid: "pas-un-uuid", name: "Alice" }), env, ctx);
+    let d = await r.json();
+    ok(r.status === 400 && d.error === "invalid_uuid", "uuid invalide refuse : " + d.error);
+
+    r = await worker.fetch(req("/v1/presence", { uuid: BOB, name: "a" }), env, ctx);
+    d = await r.json();
+    ok(r.status === 400 && d.error === "invalid_name", "pseudo trop court refuse : " + d.error);
+  }
+
+  console.log("\n=== Verification groupee ===");
+  {
+    const r = await worker.fetch(req("/v1/check", { uuids: [ALICE, BOB, "pas-un-uuid"] }), env, ctx);
+    const d = await r.json();
+    ok(d.count === 1 && d.users.includes(ALICE), "seule Alice, annoncee, est reconnue : " + JSON.stringify(d.users));
+    ok(!d.users.includes(BOB), "Bob, jamais annonce, absent");
+    ok(d.ok === undefined, "forme identique a l'API locale (pas de champ ok) : " + JSON.stringify(d));
+  }
+
+  console.log("\n=== Depart ===");
+  {
+    const r = await worker.fetch(req("/v1/presence?uuid=" + ALICE, null, "DELETE"), env, ctx);
+    const d = await r.json();
+    ok(d.ok === true && d.removed === true, "depart accepte");
+
+    const c = await (await worker.fetch(req("/v1/check", { uuids: [ALICE] }), env, ctx)).json();
+    ok(c.count === 0, "Alice n'est plus reconnue apres son depart");
+  }
+
+  console.log("\n=== Sante ===");
+  {
+    const r = await worker.fetch(req("/v1/health", null, "GET"), env, ctx);
+    const d = await r.json();
+    ok(r.status === 200 && d.ok === true, "endpoint de sante repond");
+  }
+
+  console.log("\n=== Methode non geree ===");
+  {
+    const r = await worker.fetch(req("/v1/check", null, "GET"), env, ctx);
+    ok(r.status === 405, "GET sur /v1/check refuse (POST seulement)");
+  }
+
+  console.log("\n--- Erreurs ---");
+  console.log(fails === 0 ? "  aucune" : "  " + fails);
+  if (fails > 0) process.exit(1);
+})();

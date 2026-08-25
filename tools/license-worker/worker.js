@@ -44,7 +44,7 @@ function corsHeaders() {
     // Le launcher n'est pas une page web : pas d'origine de navigateur a
     // restreindre, et aucun cookie/identifiant n'est jamais envoye ici.
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
   };
 }
@@ -465,15 +465,97 @@ async function handleWalletDebit(request, env) {
   return json({ ok: true, [tx.currency]: after });
 }
 
+/* ------------------------------------------------------------------------
+ * Presence (badge EverGreen dans le TAB)
+ * ------------------------------------------------------------------------
+ *
+ * Contrairement a tout ce qui precede, ceci n'est PAS stocke dans Base44 :
+ * la presence est par nature ephemere (voir api/server.js, dont ce relais
+ * reprend exactement le protocole /v1/presence + /v1/check pour rester
+ * compatible avec core/ApiManager.js et le mod Java sans y toucher). Une
+ * entree qui ne survit pas quelques dizaines de secondes n'a pas sa place
+ * dans une base persistante. Cloudflare KV, avec `expirationTtl`, fait
+ * exactement ce que faisait la Map en memoire de api/server.js — sauf que
+ * KV est partage entre tous les joueurs plutot que local a un seul
+ * launcher.
+ *
+ * Non authentifie, comme l'original : n'importe qui peut annoncer
+ * n'importe quel UUID. L'enjeu se limite a une icone decorative ; rien
+ * d'autre ne doit jamais reposer sur cette presence.
+ */
+
+const PRESENCE_TTL_SEC = 90;
+const PRESENCE_NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
+
+function presenceKey(uuid) {
+  return "p:" + uuid;
+}
+
+async function handlePresenceAnnounce(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return json({ ok: false, error: "bad_json" }, 400); }
+
+  const uuid = String(body.uuid || "").trim().toLowerCase();
+  const name = String(body.name || "");
+  const version = String(body.version || "").slice(0, 24);
+  const server = String(body.server || "").slice(0, 255).trim().toLowerCase().replace(/:25565$/, "");
+
+  if (!UUID_RE.test(uuid)) return json({ ok: false, error: "invalid_uuid" }, 400);
+  if (!PRESENCE_NAME_RE.test(name)) return json({ ok: false, error: "invalid_name" }, 400);
+
+  await env.PRESENCE.put(presenceKey(uuid), JSON.stringify({ uuid, name, version, server, seen: Date.now() }), {
+    expirationTtl: PRESENCE_TTL_SEC,
+  });
+
+  return json({ ok: true, ttl: PRESENCE_TTL_SEC });
+}
+
+async function handlePresenceDepart(request, env) {
+  const url = new URL(request.url);
+  const uuid = String(url.searchParams.get("uuid") || "").trim().toLowerCase();
+  if (!UUID_RE.test(uuid)) return json({ ok: false, error: "invalid_uuid" }, 400);
+  await env.PRESENCE.delete(presenceKey(uuid));
+  return json({ ok: true, removed: true });
+}
+
+/* Cap volontairement plus bas que les 500 de l'API locale : chaque UUID
+   demande une lecture KV separee (pas de lecture groupee native), et la
+   liste des joueurs d'un serveur Minecraft reel ne s'approche jamais de
+   100. */
+const PRESENCE_CHECK_MAX = 100;
+
+async function handlePresenceCheck(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return json({ ok: false, error: "bad_json" }, 400); }
+
+  const asked = Array.isArray(body.uuids) ? body.uuids.slice(0, PRESENCE_CHECK_MAX) : [];
+  const valid = asked.map((u) => String(u).trim().toLowerCase()).filter((u) => UUID_RE.test(u));
+
+  const found = await Promise.all(valid.map(async (u) => {
+    const v = await env.PRESENCE.get(presenceKey(u));
+    return v ? u : null;
+  }));
+  const users = found.filter(Boolean);
+
+  return json({ count: users.length, users });
+}
+
+async function handlePresenceHealth(request, env) {
+  return json({ ok: true, persistence: "Cloudflare KV, ttl " + PRESENCE_TTL_SEC + "s" });
+}
+
 const ROUTES = {
-  "/check-license": handleCheckLicense,
-  "/friends/request": handleFriendsRequest,
-  "/friends/respond": handleFriendsRespond,
-  "/friends/remove": handleFriendsRemove,
-  "/friends/list": handleFriendsList,
-  "/wallet/get": handleWalletGet,
-  "/wallet/credit": handleWalletCredit,
-  "/wallet/debit": handleWalletDebit,
+  "/check-license": { POST: handleCheckLicense },
+  "/friends/request": { POST: handleFriendsRequest },
+  "/friends/respond": { POST: handleFriendsRespond },
+  "/friends/remove": { POST: handleFriendsRemove },
+  "/friends/list": { POST: handleFriendsList },
+  "/wallet/get": { POST: handleWalletGet },
+  "/wallet/credit": { POST: handleWalletCredit },
+  "/wallet/debit": { POST: handleWalletDebit },
+  "/v1/presence": { POST: handlePresenceAnnounce, DELETE: handlePresenceDepart },
+  "/v1/check": { POST: handlePresenceCheck },
+  "/v1/health": { GET: handlePresenceHealth },
 };
 
 export default {
@@ -483,11 +565,12 @@ export default {
     }
 
     const url = new URL(request.url);
-    const handler = ROUTES[url.pathname];
-    if (!handler) {
+    const route = ROUTES[url.pathname];
+    if (!route) {
       return json({ ok: false, error: "not_found" }, 404);
     }
-    if (request.method !== "POST") {
+    const handler = route[request.method];
+    if (!handler) {
       return json({ ok: false, error: "method_not_allowed" }, 405);
     }
 

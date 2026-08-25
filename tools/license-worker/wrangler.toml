@@ -11,3 +11,14 @@ compatibility_date = "2026-08-24"
 # Settings > Variables > Encrypt). Un secret pose ainsi n'est plus jamais
 # lisible, meme par toi, une fois enregistre — seul le Worker peut s'en
 # servir a l'execution.
+
+# Presence (badge EverGreen) : stockage ephemere, PAS dans Base44 — voir le
+# commentaire au-dessus de handlePresenceAnnounce dans worker.js. A creer
+# une seule fois avant le premier deploiement :
+#
+#   npx wrangler kv namespace create PRESENCE
+#
+# La commande affiche un id ; colle-le ci-dessous a la place du placeholder.
+[[kv_namespaces]]
+binding = "PRESENCE"
+id = "REMPLACER_PAR_L_ID_RENVOYE_PAR_WRANGLER_KV_NAMESPACE_CREATE"

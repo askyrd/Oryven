@@ -105,8 +105,17 @@ const promo = new PromoCodeManager(
    joueurs. */
 const localApi = new LocalApi(console);
 
+/* Par defaut, le badge passe desormais par le relais EverGreen (meme Worker
+   que la licence et les amis, protocole /v1/presence + /v1/check inchange —
+   voir tools/license-worker/worker.js) : c'est ce qui permet de voir le
+   badge des AUTRES joueurs, pas seulement le sien, sans que personne n'ait
+   a renseigner quoi que ce soit dans les options. Une adresse saisie
+   manuellement garde la priorite ; l'API purement locale reste un dernier
+   recours si le relais est injoignable. */
+const SHARED_PRESENCE_URL = "https://evergreen-license-relay.asevergreenstudio.workers.dev";
+
 const api = new ApiManager(
-  () => cfg.apiEndpoint || localApi.endpoint || "", console);
+  () => cfg.apiEndpoint || SHARED_PRESENCE_URL || localApi.endpoint || "", console);
 
 /* Construit a la demande : le dossier de jeu est modifiable dans les
    options, et un gestionnaire garde en cache un chemin qui pourrait ne plus
@@ -772,15 +781,11 @@ ipcMain.handle("game-launch", async (_e, versionId) => {
   const extraJvm = String(cfg.extraJvm || "").split(/\s+/).filter(Boolean);
 
   /* Le mod lit `apiEndpoint` dans config.json pour joindre l'API de
-     presence. Ce champ n'est renseigne que si l'utilisateur a saisi une
-     adresse dans les options — sinon il est vide, et le badge ne pouvait
-     jamais s'afficher.
-     
-     On y ecrit donc l'adresse effectivement utilisee : celle des options si
-     elle existe, sinon celle de l'API locale du launcher. La preference de
-     l'utilisateur n'est pas ecrasee, elle est seulement completee quand
-     elle est absente. */
-  const effectiveApi = cfg.apiEndpoint || localApi.endpoint || "";
+     presence. On y ecrit donc l'adresse effectivement utilisee : celle des
+     options si elle existe, sinon le relais partage, sinon l'API locale du
+     launcher. La preference de l'utilisateur n'est pas ecrasee, elle est
+     seulement completee quand elle est absente. */
+  const effectiveApi = cfg.apiEndpoint || SHARED_PRESENCE_URL || localApi.endpoint || "";
   if (effectiveApi && cfg.apiEndpoint !== effectiveApi) {
     cfg.apiEndpoint = effectiveApi;
     writeCfg(cfg);

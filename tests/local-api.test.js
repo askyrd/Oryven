@@ -116,9 +116,11 @@ const quiet = { info() {}, warn() {}, error() {} };
     ok(main.includes("localApi.stop()"), "arretee a la fermeture");
 
     // La preference de l'utilisateur doit primer : c'est ainsi qu'on pointe
-    // vers une API partagee, seule facon de voir le badge des autres.
-    ok(main.includes("cfg.apiEndpoint || localApi.endpoint"),
-       "l'adresse des options a la priorite sur l'API locale");
+    // vers une API partagee, seule facon de voir le badge des autres. Le
+    // relais EverGreen (SHARED_PRESENCE_URL) est le second maillon de la
+    // chaine, avant le dernier recours purement local.
+    ok(main.includes("cfg.apiEndpoint || SHARED_PRESENCE_URL || localApi.endpoint"),
+       "l'adresse des options a la priorite sur le relais partage et l'API locale");
 
     /* Le mod lit cfg.apiEndpoint. Si ce champ reste vide, l'API locale a
        beau tourner, le jeu ne sait pas ou la joindre — c'etait le trou. */
