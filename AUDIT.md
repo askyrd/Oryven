@@ -485,11 +485,12 @@ compromis voulus (F2, F5) plutôt que des bugs. Le relais est déployé et
 vérifié fermé. `npm test` : 572 assertions, sortie 0. `npm run test:java` :
 sortie 0.
 
-Il ne reste rien d'ouvert dans ce rapport. Le point qui subsiste est hors de
-son périmètre : `npm run dist` (empaquetage Electron) a été tenté pendant la
-revue mais bloqué par le réseau restreint de cet environnement — à faire par
-quiconque distribue une nouvelle build, sur une machine avec accès réseau
-complet.
+Il ne reste rien d'ouvert dans ce rapport. `npm run dist` — tenté pendant la
+revue, bloqué par le réseau restreint de cet environnement — a depuis été
+exécuté avec succès par l'utilisateur : `EverGreen Client.exe` produit, avec
+les fusibles Electron attendus (`RunAsNode`, `--inspect`, `NODE_OPTIONS`
+désactivés ; intégrité d'`app.asar` exigée). Empaquetage confirmé, en plus du
+lancement en `npm start` avec LegacyFabric qui avait déjà validé M6.
 
 ---
 
