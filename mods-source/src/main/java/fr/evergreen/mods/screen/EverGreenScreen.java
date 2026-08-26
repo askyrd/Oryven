@@ -6,7 +6,7 @@ import fr.evergreen.mods.compat.DrawContext;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
-import net.minecraft.client.gui.screen.option.OptionsScreen;
+import net.minecraft.client.gui.screen.SettingsScreen;
 import net.minecraft.client.gui.screen.world.SelectWorldScreen;
 import net.minecraft.client.util.Window;
 
@@ -115,20 +115,18 @@ public class EverGreenScreen extends Screen {
     /**
      * Le menu principal ne met pas le jeu en pause : il n'y a pas de partie
      * en cours. Renvoyer true ferait clignoter l'ecran de pause par-dessus.
+     *
+     * Nom reel de la methode en 1.8.9 : shouldPauseGame() (renommee
+     * shouldPause() seulement a partir de la refonte plus tardive de Screen).
      */
     @Override
-    public boolean shouldPause() {
+    public boolean shouldPauseGame() {
         return false;
     }
 
-    /**
-     * Echap ne doit pas fermer cet ecran : ce serait revenir a rien du tout,
-     * puisqu'il n'y a aucun ecran en dessous au demarrage du jeu.
-     */
-    @Override
-    public boolean shouldCloseOnEsc() {
-        return false;
-    }
+    /* Pas d'equivalent de shouldCloseOnEsc() en 1.8.9 : Screen ne declare
+       aucun point d'extension pour ca ici. Sans ecran en dessous au demarrage
+       du jeu, Echap n'a de toute facon rien a fermer — rien a faire. */
 
     /* ------------------------------------------------------------------ */
     /* Rendu                                                               */
@@ -192,7 +190,7 @@ public class EverGreenScreen extends Screen {
             new Runnable() { public void run() { showNotice("Les mods se reglent dans le launcher."); } },
             false));
         items.add(new RailItem("Parametres",
-            new Runnable() { public void run() { mc.setScreen(new OptionsScreen(EverGreenScreen.this, mc.options)); } },
+            new Runnable() { public void run() { mc.setScreen(new SettingsScreen(EverGreenScreen.this, mc.options)); } },
             false));
         items.add(new RailItem("Quitter",
             new Runnable() { public void run() { mc.scheduleStop(); } },
@@ -272,7 +270,7 @@ public class EverGreenScreen extends Screen {
         Runnable[] actions = {
             new Runnable() { public void run() { mc.setScreen(new SelectWorldScreen(EverGreenScreen.this)); } },
             new Runnable() { public void run() { mc.setScreen(new MultiplayerScreen(EverGreenScreen.this)); } },
-            new Runnable() { public void run() { mc.setScreen(new OptionsScreen(EverGreenScreen.this, mc.options)); } },
+            new Runnable() { public void run() { mc.setScreen(new SettingsScreen(EverGreenScreen.this, mc.options)); } },
         };
 
         final int bw = Math.min(360, right - left - PAD * 4);
@@ -391,11 +389,15 @@ public class EverGreenScreen extends Screen {
     /**
      * Coordonnees entieres : le couple (double, double) pour la souris n'a
      * ete introduit qu'avec la refonte HiDPI de 1.13. En 1.8.9, mouseClicked
-     * recoit des entiers.
+     * recoit des entiers, est protected, et renvoie void (pas boolean) —
+     * il n'y a rien a propager au parent, juste a ne pas consommer le clic.
      */
     @Override
-    public boolean mouseClicked(int mouseX, int mouseY, int button) {
-        if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
+    protected void mouseClicked(int mouseX, int mouseY, int button) {
+        if (button != 0) {
+            super.mouseClicked(mouseX, mouseY, button);
+            return;
+        }
 
         // Parcours en ordre inverse : les zones ajoutees en dernier sont
         // dessinees par-dessus, elles doivent donc recevoir le clic en
@@ -413,8 +415,8 @@ public class EverGreenScreen extends Screen {
                     "Action « " + h.label + " » en echec.");
                 showNotice("Action indisponible.");
             }
-            return true;
+            return;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        super.mouseClicked(mouseX, mouseY, button);
     }
 }

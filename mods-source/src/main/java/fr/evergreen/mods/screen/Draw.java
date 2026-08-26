@@ -196,7 +196,7 @@ public final class Draw {
     public static int width(String s) {
         MinecraftClient c = MinecraftClient.getInstance();
         if (c == null || c.textRenderer == null) return 0;
-        return c.textRenderer.getWidth(s);
+        return c.textRenderer.getStringWidth(s);
     }
 
     /**
