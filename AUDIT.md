@@ -43,10 +43,11 @@ l'audit a été fait. Depuis, la séquence de reprise complète a été appliqu�
 le relais authentifie chaque route par le jeton Minecraft, le côté gain de
 l'économie est raccordé au portefeuille serveur, la voie Java est verte et
 dans `npm test`, et les quatre constats faibles qui le justifiaient ont été
-corrigés. Il ne reste plus, sur les 20 constats d'origine, que F2 et F5 —
-documentés comme des compromis voulus, pas des bugs — et la confirmation d'un
-lancement Fabric réel (M6), toujours hors de portée de cet environnement. Voir
-« Ce qui est corrigé » plus bas pour l'état à jour, constat par constat.
+corrigés. Le 26/08, un lancement réel sur la machine de l'utilisateur a
+confirmé M6 — LegacyFabric installé sur Minecraft 1.8.9, mods EverGreen
+compatibles, jeu lancé. **Sur les 20 constats d'origine, il ne reste plus que
+F2 et F5**, documentés comme des compromis voulus, pas des bugs. Voir « Ce qui
+est corrigé » plus bas pour l'état à jour, constat par constat.
 
 ---
 
@@ -276,18 +277,22 @@ d'audit annonçait la protection active sans que ce soit garanti ; ça l'est
 maintenant réellement. Couvert par `tests/jvm-args.test.js` (nouvelle
 section), y compris le cas du faux `-cp` placé avant le vrai.
 
-### M6 — Les bibliothèques Fabric ne sont jamais résolues — **corrigé, à confirmer en réel**
+### M6 — Les bibliothèques Fabric ne sont jamais résolues — **corrigé et confirmé en réel**
 
 `launcher.js`, `prepare()`. Seules les formes `downloads.artifact` et
-`downloads.classifiers` sont traitées. Les profils Fabric déclarent leurs
-bibliothèques au format Maven (`name` + `url`), sans bloc `downloads` : aucune
-conversion coordonnée → chemin n'existe dans le dépôt. Ces bibliothèques sont
-donc **silencieusement ignorées**, ni téléchargées ni ajoutées au classpath, et
-le `mainClass` de Fabric devrait échouer sur un `ClassNotFoundException`.
+`downloads.classifiers` étaient traitées. Les profils Fabric déclarent leurs
+bibliothèques au format Maven (`name` + `url`), sans bloc `downloads` : sans
+conversion coordonnée → chemin, ces bibliothèques étaient **silencieusement
+ignorées**, ni téléchargées ni ajoutées au classpath, et le `mainClass` de
+Fabric aurait dû échouer sur un `ClassNotFoundException`.
 
-Non confirmé par un lancement réel (accès réseau restreint dans
-l'environnement d'audit) — à vérifier en priorité, car cela rendrait
-l'installation Fabric non fonctionnelle de bout en bout.
+Confirmé le 26/08 par un lancement réel, sur la machine de l'utilisateur :
+installation de LegacyFabric sur Minecraft 1.8.9 depuis l'onglet Mods du
+launcher (« Installé : oui », « Mods EverGreen : compatibles »), puis
+lancement — le jeu s'ouvre. C'était le dernier constat de tout l'audit
+d'origine qui restait à vérifier de bout en bout ; il l'est désormais.
+Aucun environnement disponible pendant la revue elle-même n'avait accès à
+`meta.fabricmc.net` ni aux serveurs Mojang pour le faire plus tôt.
 
 ### M7 — `prepare()` n'a aucune couverture de test — **partiel**
 
@@ -460,66 +465,66 @@ complet.
 
 - **F2 et F5** — non traités, volontairement : compromis documentés,
   identiques au comportement du launcher officiel (F2) ou fonctionnalité
-  voulue (F5), pas des bugs.
-- **M6** — le code est écrit et testé sur la résolution des coordonnées, mais
-  **un lancement Fabric réel n'a pas pu être fait** : aucun environnement
-  disponible dans cette revue n'a accès à `meta.fabricmc.net` ni aux serveurs
-  Mojang. C'est la seule chose du rapport d'origine qui reste à confirmer.
+  voulue (F5), pas des bugs. Rien d'autre.
 
-### Deux choses à faire hors du dépôt
+### Deux choses faites hors du dépôt
 
-1. **Déployer le relais** — fait le 25/08, voir « Où reprendre » ci-dessous.
-2. **Le schéma `PlayerWallet` a déjà été étendu** dans l'app Base44, avec trois
+1. **Le relais est déployé** — fait le 25/08 (version
+   `58542689-b6e7-4929-b0dc-15fc39a8085c`), vérifié fermé.
+2. **Le schéma `PlayerWallet` a été étendu** dans l'app Base44, avec trois
    champs facultatifs : `playtime_ms`, `last_claim_at`, `redeemed_codes`.
    Ajout purement additif — aucun champ existant modifié ou retiré.
 
 ---
 
-## Où reprendre
+## État final — 26/08
 
-État au soir du 26/08. Le relais **est déployé** (version
-`58542689-b6e7-4929-b0dc-15fc39a8085c`) et n'accepte plus que les appels
-porteurs d'un jeton Minecraft valide. Le lot 3 (M5, M8, F1, F3, F4, F6) est
-poussé sur la branche.
+Les 20 constats de l'audit d'origine sont traités : 18 corrigés (dont M6,
+confirmé par un lancement réel le jour même), 2 documentés comme des
+compromis voulus (F2, F5) plutôt que des bugs. Le relais est déployé et
+vérifié fermé. `npm test` : 572 assertions, sortie 0. `npm run test:java` :
+sortie 0.
 
-**À faire en premier, dans cet ordre :**
+Il ne reste rien d'ouvert dans ce rapport. Le point qui subsiste est hors de
+son périmètre : `npm run dist` (empaquetage Electron) a été tenté pendant la
+revue mais bloqué par le réseau restreint de cet environnement — à faire par
+quiconque distribue une nouvelle build, sur une machine avec accès réseau
+complet.
 
-1. **Reconstruire le launcher.** Toute build antérieure à `e2acd71` n'envoie
-   pas d'en-tête `Authorization` : elle prend un 401 sur `/check-license`, et
-   comme la vérification échoue en fermé, **le jeu ne se lance plus**. Un
-   `npm run dist` depuis cette branche suffit — n'a pas pu être vérifié ici
-   (réseau bloqué, voir plus haut), à faire sur une machine avec accès
-   complet. Si d'autres joueurs tournent sur une ancienne build, il faut
-   d'abord une version transitoire du relais qui accepte les deux formats.
-2. **Vérifier le relais** — `node tools/smoke-relay.js`. Treize contrôles ;
-   si `/wallet/credit` répond autre chose que 404, l'ancien Worker sert
-   encore.
-3. **Confirmer un lancement Fabric réel** (M6). Le seul constat de tout ce
-   rapport que la revue n'a jamais pu vérifier de bout en bout, faute
-   d'accès réseau à `meta.fabricmc.net` et aux serveurs Mojang, dans
-   n'importe quel environnement utilisé jusqu'ici.
+---
 
-Tout le reste de l'audit d'origine (20 constats) est traité : corrigé, ou
-documenté comme compromis volontaire (F2, F5).
+## Historique — la reprise, dans l'ordre où elle s'est faite
+
+Trace de la séquence, pour qui veut comprendre comment on est arrivé à l'état
+final ci-dessus plutôt que juste le constater :
+
+1. Lot 1 (`d5d91af`) — traversée de chemin dans `prepare()`, CSP alignées.
+2. Lot 2 (`e2acd71`) — relais authentifié, économie raccordée, É3-É5, M1, M3,
+   M4, M6 (code écrit, pas encore confirmé en réel).
+3. **Le relais déployé** par l'utilisateur (`npx wrangler deploy`),
+   vérifié fermé.
+4. Lot 3 (`c2b898e`) — M5, M8, F1, F3, F4, F6.
+5. Le launcher reconstruit et lancé par l'utilisateur (`npm start`) sur la
+   branche à jour, LegacyFabric installé depuis l'onglet Mods, jeu lancé —
+   **M6 confirmé**, dernier point ouvert du rapport.
 
 ---
 
 ## Ordre suggéré
 
-La séquence proposée à l'issue de l'audit d'origine a été appliquée en
-entier :
+La séquence proposée à l'issue de l'audit d'origine a été appliquée, et
+achevée, en entier :
 
 1. ~~Retirer `/wallet/credit` du routeur.~~ Fait — retiré, ainsi que
    `/wallet/debit`.
 2. ~~Authentifier le relais par le jeton Minecraft (C1).~~ Fait, et déployé.
 3. ~~Raccorder le côté gain au portefeuille serveur (É2).~~ Fait.
 4. ~~Renseigner `modsAllowlist` (M1).~~ Fait.
-5. **Vérifier le lancement Fabric de bout en bout (M6).** Seul point non
-   confirmé — la résolution des coordonnées Maven est écrite et testée, le
-   lancement réel reste à faire sur une machine avec accès réseau et Java.
+5. ~~Vérifier le lancement Fabric de bout en bout (M6).~~ Fait, confirmé le
+   26/08 par un lancement réel.
 6. ~~É3, É4, É5, M3, M4.~~ Fait.
 7. ~~M5, M8, F1, F3, F4, F6.~~ Fait.
 
-Il ne reste donc que **confirmer le lancement Fabric** (M6) et
-**reconstruire/vérifier le launcher** après le déploiement du relais — voir
-« Où reprendre » plus haut.
+Il ne reste rien de cette séquence. F2 et F5 sont les deux seuls constats de
+tout le rapport qui n'ont pas de correctif — et ils n'en attendent pas un,
+étant des compromis voulus plutôt que des bugs.
