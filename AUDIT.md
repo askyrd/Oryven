@@ -482,8 +482,8 @@ complet.
 Les 20 constats de l'audit d'origine sont traités : 18 corrigés (dont M6,
 confirmé par un lancement réel le jour même), 2 documentés comme des
 compromis voulus (F2, F5) plutôt que des bugs. Le relais est déployé et
-vérifié fermé. `npm test` : 572 assertions, sortie 0. `npm run test:java` :
-sortie 0.
+vérifié fermé. `npm test` : 572 assertions, sortie 0 (633 après le portage du
+menu en jeu documenté ci-dessous). `npm run test:java` : sortie 0.
 
 Il ne reste rien d'ouvert dans ce rapport. `npm run dist` — tenté pendant la
 revue, bloqué par le réseau restreint de cet environnement — a depuis été
