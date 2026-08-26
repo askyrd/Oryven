@@ -68,11 +68,18 @@ public class JsonObject extends JsonElement {
     public JsonObject getAsJsonObject(String key) { return null; }
     public JsonArray getAsJsonArray(String key) { return null; }
     public java.util.Set<String> keySet() { return null; }
+    /* Gson 2.2.4 (celui que la 1.8.9 embarque) n'a pas encore keySet() sous
+       cette forme generique confortable ; entrySet() est la forme d'origine,
+       disponible depuis toujours — voir ModManager.loadConfig(). */
+    public java.util.Set<java.util.Map.Entry<String, JsonElement>> entrySet() { return null; }
 }"""),
 
 ("com.google.gson", "JsonParser", """
 public class JsonParser {
     public static JsonElement parseString(String s) { return null; }
+    /* Forme d'instance, seule disponible dans Gson 2.2.4 : parseString est
+       statique et n'existe que depuis des versions bien plus tardives. */
+    public JsonElement parse(String s) { return null; }
 }"""),
 
 # --- SLF4J ---
@@ -103,6 +110,26 @@ public class GLFW {
     public static final int GLFW_KEY_LEFT_ALT = 342;
 }"""),
 
+# LWJGL 2, pas GLFW : la 1.8.9 est anterieure au passage a GLFW (survenu en
+# 1.13). C'est ce qu'interrogent directement ComboCounterMod, CpsCounterMod,
+# FreelookMod, KeystrokesMod et ZoomMod — il n'existe pas de
+# KeyBindingHelper exploitable pour cette version (voir leurs commentaires
+# d'en-tete). Les valeurs des constantes sont les vraies constantes LWJGL 2,
+# stables depuis toujours ; sans consequence pour un controle de
+# compilation, mais autant les avoir justes.
+("org.lwjgl.input", "Mouse", """
+public class Mouse {
+    public static boolean isButtonDown(int button) { return false; }
+    public static int getDWheel() { return 0; }
+}"""),
+
+("org.lwjgl.input", "Keyboard", """
+public class Keyboard {
+    public static boolean isKeyDown(int keyCode) { return false; }
+    public static final int KEY_C = 46;
+    public static final int KEY_LMENU = 56;
+}"""),
+
 # --- Mixin ---
 ("org.spongepowered.asm.mixin", "Mixin", """
 @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
@@ -113,6 +140,11 @@ public @interface Mixin { Class<?>[] value() default {}; }"""),
 @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
 @java.lang.annotation.Target(java.lang.annotation.ElementType.METHOD)
 public @interface Accessor { String value() default ""; }"""),
+
+("org.spongepowered.asm.mixin", "Shadow", """
+@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
+@java.lang.annotation.Target({java.lang.annotation.ElementType.FIELD, java.lang.annotation.ElementType.METHOD})
+public @interface Shadow {}"""),
 
 ("org.spongepowered.asm.mixin.injection", "At", """
 @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
@@ -210,7 +242,12 @@ public class Vec3d {
 ("net.minecraft.util.math", "Box", """
 public class Box { public Box expand(double d) { return this; } }"""),
 
-("net.minecraft.util.math", "BlockPos", "public class BlockPos {}"),
+("net.minecraft.util.math", "BlockPos", """
+public class BlockPos {
+    public int getX() { return 0; }
+    public int getY() { return 0; }
+    public int getZ() { return 0; }
+}"""),
 
 ("net.minecraft.util", "Identifier", """
 public class Identifier {
@@ -245,6 +282,13 @@ public class ItemStack {
     public boolean isDamageable() { return false; }
     public Item getItem() { return null; }
     public net.minecraft.text.Text getName() { return null; }
+    /* Champ public en 1.8.9 (avant que getCount()/setCount() ne deviennent
+       la seule voie) : ItemCounterMod et ItemPhysicsMod lisent stack.count
+       directement. */
+    public int count;
+    /* Nom d'origine, avant getName()/Text : ItemPhysicsMod l'affiche pour
+       regrouper les items au sol par type. */
+    public String getTranslationKey() { return ""; }
 }"""),
 
 # --- Minecraft : entites ---
@@ -257,6 +301,14 @@ public class Entity {
     public double getX() { return 0; }
     public double getY() { return 0; }
     public double getZ() { return 0; }
+    /* Champs publics en 1.8.9, avant que getX()/getY()/getZ() ne deviennent
+       la seule voie (introduits pour permettre l'interpolation cote rendu
+       sans exposer les coordonnees a l'ecriture n'importe ou). CoordinatesMod,
+       ItemPhysicsMod, ReachDisplayMod et WaypointsMod les lisent directement,
+       et c'est la forme que ce code cible : x/y/z/yaw/pitch, pas des
+       accesseurs. */
+    public double x, y, z;
+    public float yaw, pitch;
     public int getBlockX() { return 0; }
     public int getBlockY() { return 0; }
     public int getBlockZ() { return 0; }
@@ -280,6 +332,11 @@ public class Entity {
 public class ItemEntity extends Entity {
     public net.minecraft.item.ItemStack getStack() { return null; }
     public int getItemAge() { return 0; }
+    /* Noms d'origine en 1.8.9 : ItemPhysicsMod regroupe les items au sol et
+       calcule leur delai avant despawn avec ces deux-la, pas getStack()/
+       getItemAge() (introduits plus tard, gardes ci-dessus au cas ou). */
+    public net.minecraft.item.ItemStack getItemStack() { return null; }
+    public int getAge() { return 0; }
 }"""),
 
 ("net.minecraft.entity", "EquipmentSlot", """
@@ -291,7 +348,13 @@ public class LivingEntity extends Entity {
     public float getMaxHealth() { return 0; }
     public net.minecraft.item.ItemStack getEquippedStack(EquipmentSlot s) { return null; }
     public java.util.Collection<net.minecraft.entity.effect.StatusEffectInstance> getStatusEffects() { return null; }
+    /* Nom d'origine en 1.8.9, avant getStatusEffects() : PotionHudMod et
+       PotionEffectsMod l'appellent tel quel. */
+    public java.util.Collection<net.minecraft.entity.effect.StatusEffectInstance> getStatusEffectInstances() { return null; }
     public float getAttackCooldownProgress(float f) { return 0; }
+    /* Sans argument en 1.8.9 (l'argument EntityPose n'existe pas encore) :
+       ReachDisplayMod l'appelle pour placer l'oeil du joueur. */
+    public float getEyeHeight() { return 0; }
 }"""),
 
 ("net.minecraft.entity.effect", "StatusEffect", """
@@ -303,6 +366,11 @@ public class StatusEffectInstance {
     public int getDuration() { return 0; }
     public int getAmplifier() { return 0; }
     public boolean isInfinite() { return false; }
+    /* Noms d'origine en 1.8.9 : PotionEffectsMod affiche le nom de l'effet
+       et distingue les effets permanents (isInfinite() n'existe pas encore
+       sous ce nom). */
+    public String getTranslationKey() { return ""; }
+    public boolean isPermanent() { return false; }
 }"""),
 
 ("net.minecraft.entity.player", "PlayerEntity", """
@@ -310,10 +378,22 @@ public class PlayerEntity extends net.minecraft.entity.LivingEntity {
     public com.mojang.authlib.GameProfile getGameProfile() { return null; }
     public net.minecraft.item.ItemStack getMainHandStack() { return null; }
     public net.minecraft.entity.player.PlayerInventory getInventory() { return null; }
+    /* Champ public en 1.8.9, avant que getInventory() ne devienne la seule
+       voie : ArmorStatusMod et InventoryHudMod lisent player.inventory
+       directement. */
+    public net.minecraft.entity.player.PlayerInventory inventory;
 }"""),
 
 ("net.minecraft.entity.player", "PlayerInventory", """
-public class PlayerInventory { public int size() { return 0; } }"""),
+public class PlayerInventory {
+    public int size() { return 0; }
+    /* Forme 1.8.9 : quatre cases d'armure dans l'ordre bottes, jambes,
+       torse, casque (ArmorStatusMod), et la liste des emplacements
+       normaux (InventoryHudMod). */
+    public net.minecraft.item.ItemStack[] armor;
+    public java.util.List<net.minecraft.item.ItemStack> main;
+    public net.minecraft.item.ItemStack getMainHandStack() { return null; }
+}"""),
 
 ("com.mojang.authlib", "GameProfile", """
 public class GameProfile {
@@ -335,6 +415,9 @@ public class BossBar {
 ("net.minecraft.world", "World", """
 public class World {
     public int getLightLevel(LightType t, net.minecraft.util.math.BlockPos p) { return 0; }
+    /* Forme 1.8.9, un seul argument (le type de lumiere n'existe pas encore
+       comme distinction) : LightLevelMod l'appelle ainsi. */
+    public int getLightLevel(net.minecraft.util.math.BlockPos p) { return 0; }
     public <T extends net.minecraft.entity.Entity> java.util.List<T> getEntitiesByClass(
         Class<T> cls, net.minecraft.util.math.Box box, java.util.function.Predicate<? super T> f) { return null; }
 }"""),
@@ -343,6 +426,9 @@ public class World {
 public class ClientWorld extends net.minecraft.world.World {
     public java.util.List<net.minecraft.client.network.AbstractClientPlayerEntity> getPlayers() { return null; }
     public Iterable<net.minecraft.entity.Entity> getEntities() { return null; }
+    /* Nom d'origine en 1.8.9 : ItemPhysicsMod parcourt les items au sol
+       ainsi, pas via getEntities() + filtre. */
+    public java.util.List<net.minecraft.entity.Entity> getLoadedEntities() { return null; }
     public void addParticle(net.minecraft.particle.ParticleEffect effect,
                             double x, double y, double z,
                             double vx, double vy, double vz) {}
@@ -371,12 +457,43 @@ public class GameOptions {
     public boolean hudHidden;
     public Perspective getPerspective() { return Perspective.FIRST_PERSON; }
     public void setPerspective(Perspective p) {}
+    /* Champ entier en 1.8.9 (0 premiere personne, 1 troisieme personne
+       derriere), avant l'enum Perspective : FreelookMod le lit et l'ecrit
+       directement — voir son commentaire d'en-tete. */
+    public int perspective;
 }"""),
 
 ("net.minecraft.client.font", "TextRenderer", """
 public class TextRenderer {
     public int getWidth(String text) { return 0; }
     public static final int fontHeight = 9;
+    /* Forme d'origine (texte, x, y, couleur, ombre) que fr.evergreen.mods.
+       compat.DrawContext.drawText relaie telle quelle. */
+    public int draw(String text, int x, int y, int color, boolean shadow) { return 0; }
+}"""),
+
+# Les deux classes ci-dessous — Window et DrawableHelper — sont les
+# primitives 1.8.9 reelles au-dessus desquelles fr.evergreen.mods.compat.
+# DrawContext reconstitue la tranche moderne dont les mods se servent (voir
+# ce fichier pour le detail). Ce n'est pas la classe DrawContext elle-meme
+# qui est modelisee ici : elle n'existe pas en 1.8.9, d'ou le besoin du
+# compat.
+("net.minecraft.client.util", "Window", """
+public class Window {
+    public Window(net.minecraft.client.MinecraftClient client) {}
+    public double getScaledWidth() { return 0; }
+    public double getScaledHeight() { return 0; }
+}"""),
+
+("net.minecraft.client.gui", "DrawableHelper", """
+public class DrawableHelper {
+    /* protected static, et non public : fr.evergreen.mods.compat.
+       DrawContext.fill() la redeclare en public static (masquage autorise),
+       exactement comme le commente ce fichier. */
+    protected static void fill(int x1, int y1, int x2, int y2, int colour) {}
+    /* protected d'instance, pas static : compat.DrawContext.fillGradient()
+       en fait un override classique qui elargit l'acces. */
+    protected void fillGradient(int x1, int y1, int x2, int y2, int colorStart, int colorEnd) {}
 }"""),
 
 ("net.minecraft.client.gui", "DrawContext", """

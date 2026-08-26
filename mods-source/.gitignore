@@ -4,6 +4,14 @@ build/
 *.jar
 *.zip
 
+# Le wrapper est le SEUL binaire qui doit rester versionne : c'est lui qui
+# permet a `./gradlew` de s'amorcer sans dependre d'un Gradle deja installe
+# sur la machine. La regle *.jar ci-dessus l'excluait comme n'importe quel
+# jar construit — gradle-wrapper.jar n'avait donc jamais ete commite, et
+# `./gradlew` echouait toujours des sa premiere ligne (voir
+# tools/check-mods.py, qui le signale avant meme de tenter de compiler).
+!gradle/wrapper/gradle-wrapper.jar
+
 # IDE
 .idea/
 .vscode/

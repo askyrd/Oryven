@@ -83,6 +83,7 @@ const { LocalApi } = require("./core/LocalApi");
 const { createFriendsClient } = require("./core/FriendsManager");
 const { createWalletClient } = require("./core/WalletManager");
 const { createCosmeticClient } = require("./core/CosmeticRelay");
+const { parseServerAddress } = require("./core/ServerAddress");
 const promoHashes = require("./core/promo-hashes.json");
 
 const saveMgr = new SaveManager(DATA_DIR, console);
@@ -306,7 +307,12 @@ app.on("window-all-closed", () => {
 });
 app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 app.on("before-quit", () => {
-  if (child) { try { process.kill(child.pid); } catch {} }
+  /* .kill() sur l'objet ChildProcess lui-meme, pas process.kill(pid) : Node
+     sait deja si ce processus precis s'est termine (son gestionnaire interne
+     devient nul) et n'envoie alors aucun signal a personne. Un pid nu, lui,
+     reste un numero — rien ne garantit qu'il designe encore CE processus au
+     moment ou ce code s'execute. */
+  if (child) { try { child.kill(); } catch {} }
   // Le temps de jeu est enregistre par lots pour epargner le disque ; sans
   // cette ecriture finale, la derniere poignee de minutes serait perdue.
   playtime.stop();
@@ -1002,7 +1008,11 @@ ipcMain.handle("game-launch", async (_e, versionId) => {
       win && win.webContents.send("game-exit", { code });
     });
 
-    child = { pid: r.pid };
+    /* L'objet ChildProcess reel, pas seulement son pid : c'est ce qui
+       permet a game-kill et before-quit de s'arreter sur LE processus
+       lance ici, jamais sur un autre qui aurait herite du meme pid apres
+       coup — voir le commentaire dans launcher.js sur ce point. */
+    child = r.process;
     playtime.start();
     startPlaytimeClaims();
 
@@ -1026,7 +1036,9 @@ ipcMain.handle("game-launch", async (_e, versionId) => {
 
 ipcMain.handle("game-kill", () => {
   if (!child) return { ok: false };
-  try { process.kill(child.pid); child = null; return { ok: true }; }
+  // Meme raison que before-quit : .kill() sur l'objet reel, jamais sur un
+  // pid nu qui pourrait entre-temps avoir ete redonne a un autre processus.
+  try { child.kill(); child = null; return { ok: true }; }
   catch (e) { return { ok: false, error: e.message }; }
 });
 
@@ -1190,12 +1202,9 @@ function flatMotd(desc) {
 
 ipcMain.handle("server-ping", (_e, address) => {
   return new Promise((resolve) => {
-    if (typeof address !== "string" || address.length > 260 || /[^\w.\-:\[\]]/.test(address)) {
-      return resolve({ ok: false, error: "Adresse invalide" });
-    }
-    const [host, ps] = address.split(":");
-    const port = parseInt(ps, 10) || 25565;
-    if (!host || port < 1 || port > 65535) return resolve({ ok: false, error: "Adresse invalide" });
+    const parsed = parseServerAddress(address);
+    if (!parsed.ok) return resolve({ ok: false, error: parsed.error });
+    const { host, port } = parsed;
 
     const sock = new net.Socket();
     let buf = Buffer.alloc(0);

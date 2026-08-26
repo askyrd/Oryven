@@ -269,14 +269,46 @@ const WINDOWS_JAVA_ROOTS = [
   path.join(os.homedir(), "AppData", "Local", "Programs", "Eclipse Adoptium"),
 ];
 
+/**
+ * Resout un nom d'executable contre le PATH, et seulement le PATH.
+ *
+ * Sous Windows, transmettre un nom nu ("javaw.exe") a CreateProcess (ce que
+ * fait execFile sans chemin explicite) consulte le repertoire courant du
+ * launcher AVANT le PATH — un javaw.exe depose la, par exemple par un
+ * installateur de jeu tiers ou par un mod malveillant dans le dossier de
+ * jeu, serait execute a la place du vrai Java. Resoudre nous-memes contre
+ * le PATH, puis ne transmettre que le chemin absolu obtenu, ferme cette
+ * possibilite : un chemin absolu n'est jamais reinterprete par rapport au
+ * repertoire courant.
+ *
+ * @returns {string|null} chemin absolu, ou null si introuvable sur le PATH
+ */
+function resolveOnPath(name) {
+  const pathEnv = process.env.PATH || process.env.Path || "";
+  for (const dir of pathEnv.split(path.delimiter)) {
+    if (!dir) continue;
+    const candidate = path.join(dir, name);
+    try {
+      if (fs.statSync(candidate).isFile()) return candidate;
+    } catch { /* absent de ce dossier, on continue */ }
+  }
+  return null;
+}
+
 async function findJava(preferred) {
   const candidates = [];
   if (preferred) candidates.push(preferred);
   if (process.env.JAVA_HOME) {
     candidates.push(path.join(process.env.JAVA_HOME, "bin", process.platform === "win32" ? "javaw.exe" : "java"));
   }
-  candidates.push(process.platform === "win32" ? "javaw.exe" : "java");
-  candidates.push("java");
+  const surLePath = resolveOnPath(process.platform === "win32" ? "javaw.exe" : "java");
+  if (surLePath) candidates.push(surLePath);
+  if (process.platform === "win32") {
+    // Meme raisonnement pour java.exe (sans le w) : certaines installations
+    // ne fournissent que celui-ci.
+    const javaExeSurLePath = resolveOnPath("java.exe");
+    if (javaExeSurLePath) candidates.push(javaExeSurLePath);
+  }
 
   if (process.platform === "win32") {
     for (const root of WINDOWS_JAVA_ROOTS) {
@@ -429,6 +461,74 @@ function screenJvmArgs(list) {
     if (FORBIDDEN_JVM_PATTERNS.some((re) => re.test(a))) rejected.push(a);
     else kept.push(a);
   }
+  return { kept, rejected };
+}
+
+/* screenJvmArgs() ne s'appliquait qu'aux options de l'utilisateur
+   (cfg.extraJvm). Les arguments JVM du PROFIL de version lui-meme
+   (vj.arguments.jvm) ne passaient par aucun filtre : ils viennent d'un
+   fichier local lu sans verification d'empreinte des qu'il existe deja sur
+   le disque (resolveVersionJson, ci-dessus — necessaire pour les profils de
+   modding, absents des manifestes officiels). Un profil pose a la main
+   pouvait donc y glisser -javaagent, --add-opens, ou n'importe quel
+   argument de FORBIDDEN_JVM_PATTERNS, en contournant entierement le
+   filtrage — la protection existait, mais seulement pour la moitie des
+   arguments qui atteignent la JVM.
+
+   Un profil legitime (Mojang ou Fabric) contient toujours EXACTEMENT une
+   paire -cp/${classpath}, jamais bloquee par FORBIDDEN_JVM_PATTERNS pour
+   cette raison precise. On ne peut donc pas reutiliser screenJvmArgs tel
+   quel ici : sa regle anti-cp rejetterait ce couple parfaitement legitime.
+   La regle qui s'applique au profil est plus fine — pas « aucun -cp »,
+   mais « seule la valeur que LE LAUNCHER a lui-meme calculee peut suivre
+   -cp » : toute autre valeur, ou tout doublon, est retiree. C'est ce que
+   demandait FORBIDDEN_JVM_PATTERNS sans pouvoir le dire aussi precisement
+   pour extraJvm, qui n'a jamais a contenir -cp du tout. */
+const PROFILE_FORBIDDEN_PATTERNS = FORBIDDEN_JVM_PATTERNS.filter(
+  (re) => !/-c\(p\|lasspath\)|--class-path/.test(re.source)
+);
+
+/**
+ * Filtre les arguments JVM ISSUS DU PROFIL DE VERSION, apres substitution
+ * des ${placeholders}.
+ *
+ * @param {string[]} list             arguments deja substitues (collectArgs)
+ * @param {string}   trustedClasspath le classpath REELLEMENT calcule par le
+ *                                    launcher a partir des fichiers verifies
+ * @returns {{kept: string[], rejected: string[]}}
+ */
+function screenProfileJvmArgs(list, trustedClasspath) {
+  const rejected = [];
+  const kept = [];
+
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i];
+
+    if (/^-c(p|lasspath)$/i.test(a) || /^--class-path$/i.test(a)) {
+      const value = list[i + 1];
+      if (value === trustedClasspath) {
+        kept.push(a, value);
+      } else {
+        // La valeur ne correspond pas a ce que le launcher a lui-meme
+        // construit : rejetee, qu'elle soit un doublon ou une premiere
+        // occurrence. Un classpath legitime ne differe jamais du notre.
+        rejected.push(value === undefined ? a : a + " " + value);
+      }
+      i++; // la valeur est consommee dans les deux cas
+      continue;
+    }
+
+    if (/^--class-path=/i.test(a)) {
+      // Forme longue avec valeur accolee : jamais produite par un profil
+      // legitime (Mojang/Fabric utilisent toujours -cp <valeur separee>).
+      rejected.push(a);
+      continue;
+    }
+
+    if (PROFILE_FORBIDDEN_PATTERNS.some((re) => re.test(a))) rejected.push(a);
+    else kept.push(a);
+  }
+
   return { kept, rejected };
 }
 
@@ -652,6 +752,14 @@ async function prepare(gameDir, versionId, onProgress) {
 
 const zlib = require("zlib");
 
+/* Plafond de securite contre une bombe de decompression : un fichier natif
+   (.so/.dll/.dylib) legitime pour Minecraft ne depasse jamais quelques
+   megaoctets. 256 Mo est tres au-dessus de tout cas reel, mais borne le
+   pire cas — un flux compresse minuscule qui se deploierait en gigaoctets
+   et saturerait la memoire du launcher. inflateRawSync() n'a pas de limite
+   par defaut, contrairement au flux streaming ; c'est ce qui la lui donne. */
+const NATIVE_ENTRY_MAX_BYTES = 256 * 1024 * 1024;
+
 async function extractNatives(jarFile, outDir, exclude) {
   const buf = fs.readFileSync(jarFile);
 
@@ -694,7 +802,15 @@ async function extractNatives(jarFile, outDir, exclude) {
 
     let out;
     if (method === 0) out = raw;
-    else if (method === 8) out = zlib.inflateRawSync(raw);
+    else if (method === 8) {
+      try {
+        out = zlib.inflateRawSync(raw, { maxOutputLength: NATIVE_ENTRY_MAX_BYTES });
+      } catch (e) {
+        throw new Error(
+          "Entree native trop volumineuse ou corrompue dans " +
+          path.basename(jarFile) + " (" + name + ") : " + e.message);
+      }
+    }
     else continue;
 
     if (fs.existsSync(dest) && fs.statSync(dest).size === out.length) continue;
@@ -794,13 +910,35 @@ async function launch(opts, onProgress, onLog, onExit) {
     onLog && onLog("[EverGreen] Arguments JVM refuses (injection de code) : " + screened.rejected.join(" "));
   }
 
+  /* Le profil de version est lu localement, sans verification d'empreinte
+     des qu'il existe deja sur le disque (resolveVersionJson, plus haut) :
+     necessaire pour les profils de modding, mais cela signifie que SES
+     propres arguments JVM ne sont pas plus dignes de confiance que ceux de
+     l'utilisateur — et jusqu'ici, contrairement a extraJvm, ils ne passaient
+     par aucun filtre. Un profil pose a la main pouvait glisser -javaagent
+     ou --add-opens en toute impunite, ou dupliquer -cp avec une valeur
+     differente pour faire charger d'autres classes avant celles de
+     Minecraft. */
+  const screenedProfile = screenProfileJvmArgs(jvm, cp);
+  if (screenedProfile.rejected.length) {
+    onLog && onLog("[EverGreen] Arguments JVM du profil refuses (injection de code) : "
+                   + screenedProfile.rejected.join(" "));
+  }
+  jvm = screenedProfile.kept;
+
   const memArgs = ["-Xms" + ramMin, "-Xmx" + ramMax];
   const hardening = [
     "-Djdk.attach.allowAttachSelf=false",
     "-Dlog4j2.formatMsgNoLookups=true", // Log4Shell
   ];
 
-  const finalJvm = memArgs.concat(hardening, screened.kept, jvm);
+  /* Le durcissement vient APRES les arguments du profil, pas avant : pour
+     une propriete systeme repetee (-D...), c'est la DERNIERE occurrence sur
+     la ligne de commande qui l'emporte. Le placer avant laissait un profil
+     ecraser silencieusement -Dlog4j2.formatMsgNoLookups=true avec sa propre
+     valeur — l'ecran de securite annoncait la protection active sans que ce
+     soit garanti. */
+  const finalJvm = memArgs.concat(screened.kept, jvm, hardening);
 
   /* --- Arguments du jeu --- */
   let game = [];
@@ -862,8 +1000,14 @@ async function launch(opts, onProgress, onLog, onExit) {
   child.on("exit", (code) => onExit && onExit(code));
   child.on("error", (e) => { onLog && onLog("[EverGreen] Erreur : " + e.message); onExit && onExit(-1); });
 
-  return { pid: child.pid, java: chosen, mods, rejectedJvm: screened.rejected };
+  /* `process` porte l'objet ChildProcess reel, pas seulement son pid. C'est
+     lui que game-kill doit utiliser (voir main.js) : tuer un pid nu recupere
+     plus tard expose a une reutilisation par le systeme d'exploitation — si
+     Minecraft s'est deja termine et que ce pid a ete redonne a un autre
+     processus, "arreter la partie" arreterait ce processus-la. */
+  return { pid: child.pid, process: child, java: chosen, mods, rejectedJvm: screened.rejected };
 }
 
-module.exports = { launch, prepare, findJava, resolveJava, scanModsFolder, screenJvmArgs, runtime,
+module.exports = { launch, prepare, findJava, resolveJava, scanModsFolder, screenJvmArgs,
+                    screenProfileJvmArgs, extractNatives, runtime, resolveOnPath,
                     WINDOWS_JAVA_ROOTS, BUILTIN_MOD_RE, mavenPath };

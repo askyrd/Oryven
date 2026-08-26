@@ -9,7 +9,7 @@ const ROOT = path.resolve(__dirname, "..");
    legitimes ne le sont pas — un filtre trop large empeche de regler la
    memoire ou le ramasse-miettes, ce qui pousse a le desactiver. */
 
-const { screenJvmArgs } = require(ROOT + "/launcher.js");
+const { screenJvmArgs, screenProfileJvmArgs } = require(ROOT + "/launcher.js");
 
 let fails = 0;
 const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
@@ -82,6 +82,79 @@ console.log("\n=== Entrees degenerees ===");
   // La casse ne doit pas permettre de contourner le filtre.
   const casse = screenJvmArgs(["-JavaAgent:/tmp/e.jar", "--PATCH-MODULE=java.base=/tmp"]);
   ok(casse.rejected.length === 2, "insensible a la casse : " + casse.rejected.length + "/2");
+}
+
+console.log("\n=== Filtrage du profil de version (screenProfileJvmArgs) ===");
+{
+  /* screenJvmArgs() ne protegeait que les options de l'UTILISATEUR
+     (extraJvm). Le profil de version — lu localement, sans verification
+     d'empreinte des qu'il existe deja sur le disque — n'etait filtre par
+     rien du tout : un profil pose a la main pouvait glisser -javaagent, ou
+     dupliquer -cp avec une valeur differente pour charger d'autres classes
+     avant celles de Minecraft. screenProfileJvmArgs() couvre ce chemin,
+     avec une regle plus fine que screenJvmArgs : un profil legitime
+     (Mojang/Fabric) contient toujours exactement une paire -cp/${valeur},
+     que screenJvmArgs rejetterait a tort. */
+
+  const CP = "/verifie/par/le/launcher/classpath.jar";
+
+  {
+    const r = screenProfileJvmArgs(
+      ["-Djava.library.path=/natives", "-cp", CP], CP);
+    ok(r.rejected.length === 0, "le -cp legitime du profil n'est pas bloque");
+    ok(r.kept.join(" ") === "-Djava.library.path=/natives -cp " + CP,
+       "conserve dans l'ordre : " + r.kept.join(" "));
+  }
+
+  {
+    // Le cas dangereux precis : un second -cp, avec une AUTRE valeur, place
+    // APRES le legitime — c'est lui qui gagnerait sur la ligne de commande
+    // (java retient la derniere occurrence d'un flag repete).
+    const r = screenProfileJvmArgs(["-cp", CP, "-cp", "/tmp/evil.jar"], CP);
+    ok(r.kept.join(" ") === "-cp " + CP, "seul le vrai classpath est conserve : " + r.kept.join(" "));
+    ok(r.rejected.includes("-cp /tmp/evil.jar"), "le doublon est rejete, avec sa valeur");
+  }
+
+  {
+    // Meme chose, mais le faux -cp est place AVANT le vrai. Une regle qui se
+    // contenterait de « garder la premiere occurrence » garderait ici la
+    // MAUVAISE — c'est la valeur qui doit decider, jamais la position.
+    const r = screenProfileJvmArgs(["-cp", "/tmp/evil.jar", "-cp", CP], CP);
+    ok(r.kept.join(" ") === "-cp " + CP,
+       "le vrai classpath gagne meme place en second : " + r.kept.join(" "));
+    ok(r.rejected.includes("-cp /tmp/evil.jar"), "le faux, place en premier, est bien rejete");
+  }
+
+  {
+    const r = screenProfileJvmArgs(["--class-path=/tmp/evil.jar"], CP);
+    ok(r.rejected.includes("--class-path=/tmp/evil.jar"),
+       "forme longue accolee toujours rejetee, meme absente de vecteurs connus");
+  }
+
+  {
+    // Les memes vecteurs d'injection de code que pour extraJvm doivent
+    // rester bloques quand ils viennent du profil.
+    const r = screenProfileJvmArgs(
+      ["-cp", CP, "-javaagent:/tmp/evil.jar", "--add-opens"], CP);
+    ok(r.kept.join(" ") === "-cp " + CP, "seul le classpath legitime survit : " + r.kept.join(" "));
+    ok(r.rejected.includes("-javaagent:/tmp/evil.jar"), "javaagent du profil bloque");
+    ok(r.rejected.includes("--add-opens"), "add-opens du profil bloque");
+  }
+
+  {
+    // Les reglages memoire/GC restent traites normalement quand ils
+    // viennent du profil (rare en pratique, mais rien ne doit les bloquer).
+    const r = screenProfileJvmArgs(["-cp", CP, "-XX:+UseG1GC"], CP);
+    ok(r.kept.includes("-XX:+UseG1GC"), "argument benin du profil conserve");
+  }
+
+  {
+    // -cp en toute fin de tableau, sans valeur : ne doit pas planter en
+    // lisant au-dela du tableau.
+    const r = screenProfileJvmArgs(["-Xms1G", "-cp"], CP);
+    ok(r.kept.join(" ") === "-Xms1G", "survit a un -cp sans valeur : " + r.kept.join(" "));
+    ok(r.rejected.includes("-cp"), "signale comme rejete : " + r.rejected.join(" "));
+  }
 }
 
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));

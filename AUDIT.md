@@ -35,14 +35,18 @@ jamais. La boutique y est donc inutilisable.
 |---|---|---|
 | Critique | 1 | 1 |
 | Élevé | 5 | 5 |
-| Moyen | 8 | 7 |
-| Faible | 6 | — |
+| Moyen | 8 | 8 |
+| Faible | 6 | 4 (2 non traités, volontairement) |
 
 **Mise à jour.** Le verdict ci-dessus décrit l'état au commit `fef0175`, quand
-l'audit a été fait. Depuis, la séquence de reprise a été appliquée : le relais
-authentifie désormais chaque route par le jeton Minecraft, et le côté gain de
-l'économie est raccordé au portefeuille serveur. Voir « Ce qui est corrigé »
-plus bas pour l'état à jour, constat par constat.
+l'audit a été fait. Depuis, la séquence de reprise complète a été appliquée :
+le relais authentifie chaque route par le jeton Minecraft, le côté gain de
+l'économie est raccordé au portefeuille serveur, la voie Java est verte et
+dans `npm test`, et les quatre constats faibles qui le justifiaient ont été
+corrigés. Il ne reste plus, sur les 20 constats d'origine, que F2 et F5 —
+documentés comme des compromis voulus, pas des bugs — et la confirmation d'un
+lancement Fabric réel (M6), toujours hors de portée de cet environnement. Voir
+« Ce qui est corrigé » plus bas pour l'état à jour, constat par constat.
 
 ---
 
@@ -244,17 +248,33 @@ invalide si `date_expiration` est déjà un horodatage complet. `NaN < Date.now(
 vaut `false` → la licence est réputée **non expirée**. Une donnée malformée
 accorde une licence perpétuelle.
 
-### M5 — Les arguments JVM du profil échappent au filtrage — **ouvert**
+### M5 — Les arguments JVM du profil échappent au filtrage — **corrigé**
 
-`launcher.js` l. 709 : `memArgs.concat(hardening, screened.kept, jvm)`.
-`screenJvmArgs` ne s'applique qu'à `extraJvm` (les options de l'utilisateur) ;
-`jvm`, issu du profil de version, n'est jamais filtré. C'est nécessaire — un
-profil Fabric doit pouvoir poser `-cp` — mais cela signifie qu'un profil
-détourné contourne intégralement `FORBIDDEN_JVM_PATTERNS`.
+`launcher.js`. `screenJvmArgs` ne s'appliquait qu'à `extraJvm` (les options de
+l'utilisateur) ; `jvm`, issu du profil de version, n'était jamais filtré. Un
+profil détourné contournait donc intégralement `FORBIDDEN_JVM_PATTERNS` — et
+`resolveVersionJson()` lit ce profil localement sans vérifier d'empreinte dès
+qu'il existe déjà sur le disque (nécessaire pour le modding), donc son contenu
+n'est pas plus digne de confiance que celui de l'utilisateur.
 
-De plus `hardening` est placé **avant** `jvm` : un `-Dlog4j2.formatMsgNoLookups=false`
-dans le profil écrase la protection, la dernière définition l'emportant. Or
-l'écran d'audit annonce « formatMsgNoLookups actif » sans condition.
+Une redirection pure et simple vers `screenJvmArgs` était impossible : un
+profil légitime (Mojang ou Fabric) contient toujours exactement une paire
+`-cp`/`${classpath}`, que `screenJvmArgs` aurait rejetée à tort. La règle qui
+s'applique au profil est plus fine : `screenProfileJvmArgs(list, trustedClasspath)`
+n'autorise, après `-cp`/`-classpath`, que la valeur que **le launcher a
+lui-même calculée** — tout doublon ou toute autre valeur est retiré, quelle
+que soit sa position (un faux `-cp` placé *avant* le vrai, qui gagnerait sur
+la ligne de commande à cause du « dernier gagne » de Java, est couvert). Tout
+le reste de `FORBIDDEN_JVM_PATTERNS` (`-javaagent`, `--add-opens`, etc.)
+s'applique par ailleurs sans changement.
+
+Le durcissement était aussi placé **avant** `jvm` : un
+`-Dlog4j2.formatMsgNoLookups=false` dans le profil écrasait silencieusement la
+protection, la dernière définition d'une propriété système l'emportant sur la
+ligne de commande. `hardening` est désormais placé en dernier — l'écran
+d'audit annonçait la protection active sans que ce soit garanti ; ça l'est
+maintenant réellement. Couvert par `tests/jvm-args.test.js` (nouvelle
+section), y compris le cas du faux `-cp` placé avant le vrai.
 
 ### M6 — Les bibliothèques Fabric ne sont jamais résolues — **corrigé, à confirmer en réel**
 
@@ -277,35 +297,91 @@ plateforme. C'est le code le plus sensible du dépôt.
 `tests/prepare-paths.test.js` ouvre cette couverture sur les chemins ; le reste
 demeure.
 
-### M8 — La voie Java est rouge et hors de `npm test` — **ouvert**
+### M8 — La voie Java est rouge et hors de `npm test` — **corrigé**
 
-`npm run test:java` sort en code 1 (`gradle-wrapper.jar absent — le wrapper ne
-peut pas s'amorcer`), et ne fait pas partie de `npm test`. Rien ne signale donc
-cette régression. `npm test` couvre 451 assertions et passe.
+`gradle-wrapper.jar` n'avait en réalité jamais pu être commité : la règle
+`*.jar` du `.gitignore` de `mods-source/` l'excluait comme n'importe quel jar
+construit, wrapper compris. `.gitignore` porte désormais une exception
+explicite (`!gradle/wrapper/gradle-wrapper.jar`), et le jar — régénéré depuis
+une distribution Gradle locale, sans réseau — est commité.
+
+Une fois ce blocage levé, la compilation réelle (jusque-là jamais atteinte,
+puisque `check-mods.py` s'arrêtait toujours avant) a mis au jour un second
+problème, plus profond : `tools/make-api-stubs.py` reconstitue une API
+Minecraft **moderne** (1.20+, Yarn), alors que `mods-source/` cible
+exclusivement **1.8.9** (LegacyFabric) depuis le verrouillage documenté dans
+`gradle.properties`. 75 erreurs de compilation en ont résulté — classes
+entières absentes (`org.lwjgl.input.Mouse`/`Keyboard`, `Window`,
+`DrawableHelper`), et accès par champ plutôt que par accesseur
+(`player.x`/`y`/`z`/`yaw`, `stack.count`…) propres à cette version. Ce n'était
+pas visible depuis le début : le wrapper manquant empêchait la compilation de
+jamais s'exécuter.
+
+Chaque ajout au stub a été dérivé de l'usage réel déjà écrit dans le dépôt
+(mods, mixins, et surtout `fr.evergreen.mods.compat.DrawContext`, dont les
+commentaires détaillés sur les nuances `protected`/`static` de
+`DrawableHelper` trahissent un auteur qui avait accès aux vraies mappings
+1.8.9) — jamais deviné de mémoire. Un vrai bug source a aussi été trouvé au
+passage : `ArmorStatusMod.java` importait
+`net.minecraft.entity.player.ClientPlayerEntity`, un chemin qui n'existe dans
+aucune version de Minecraft (la bonne classe vit dans
+`net.minecraft.client.network`) — corrigé, et vérifié en réintroduisant
+temporairement la faute pour confirmer que le détecteur la retrouve.
+
+`npm run test:java` sort maintenant en 0 (mods **et** plugin). Comme cette
+voie exige Python 3 et un JDK — absents de toute machine qui ne touche qu'à
+l'Electron/JavaScript — `tools/run-java-checks.js` l'intègre à `npm test` en
+mode tolérant : elle s'exécute et peut faire échouer `npm test` si
+l'outillage est présent, et s'annonce clairement ignorée (succès, pas
+silence) sinon. Le rappel « pas plus de confiance qu'un simple contrat
+explicite » reste vrai et documenté dans `make-api-stubs.py` : ceci prouve la
+cohérence du code, pas sa conformité à Minecraft réel.
 
 ---
 
 ## Faible
 
-- **F1 — `extractNatives` sans plafond de décompression.** `zlib.inflateRawSync`
-  sans `maxOutputLength` : un jar natif malveillant peut viser la saturation
-  mémoire. La protection zip-slip, elle, est correcte (`path.basename`).
-- **F2 — Jeton de session en argument de ligne de commande.** `auth_access_token`
-  passe en argument à Java, donc visible de tout processus local. C'est le
-  comportement du launcher officiel ; `scrub()` ne protège que l'affichage.
-- **F3 — `process.kill(child.pid)` sans garde de réutilisation de PID.** Si le
-  jeu meurt et que le système réattribue le PID, `game-kill` tue un processus
-  tiers.
-- **F4 — `server-ping` fait un scanner de ports.** Adresse et port arbitraires
-  depuis le renderer, y compris `127.0.0.1`. Faible pour une application de
-  bureau, mais le découpage `address.split(":")` casse aussi les adresses IPv6.
-- **F5 — `javaPath` et `gameDir` arbitraires via `cfg-set`.** `javaPath` est
-  ensuite passé à `spawn`. C'est la fonctionnalité voulue, mais cela signifie
-  qu'une écriture dans `config.json` donne une exécution de code au prochain
-  lancement.
-- **F6 — `findJava` teste `"java"` et `"javaw.exe"` sans chemin.** Sous Windows,
-  `CreateProcess` consulte le répertoire courant avant le `PATH` : un
-  `java.exe` déposé là serait exécuté.
+- **F1 — `extractNatives` sans plafond de décompression — corrigé.**
+  `zlib.inflateRawSync` prend désormais `{ maxOutputLength: 256 Mo }` :
+  au-delà, une erreur explicite est levée plutôt que d'allouer un buffer sans
+  limite. 256 Mo est très au-dessus de tout fichier natif légitime
+  (quelques Mo au plus), mais borne le pire cas. La protection zip-slip,
+  elle, était déjà correcte (`path.basename`) et n'a pas changé. Couvert par
+  `tests/native-extract.test.js`, avec une vraie bombe (300 Mo compressés à
+  quelques centaines d'octets) construite à la main.
+- **F2 — Jeton de session en argument de ligne de commande — non traité,
+  volontairement.** `auth_access_token` passe en argument à Java, donc
+  visible de tout processus local. C'est le comportement du launcher
+  officiel ; `scrub()` ne protège que l'affichage. Documenté comme tel dans
+  l'audit d'origine — pas un bug à corriger.
+- **F3 — `process.kill(child.pid)` sans garde de réutilisation de PID —
+  corrigé.** `launcher.js` renvoie désormais l'objet `ChildProcess` réel
+  (`process`), pas seulement son `pid`. `main.js` le conserve tel quel et
+  appelle `.kill()` dessus, dans `game-kill` comme dans `before-quit` : Node
+  sait déjà si ce processus précis s'est terminé (son gestionnaire interne
+  devient nul) et n'envoie alors aucun signal à personne — un pid nu, lui,
+  n'est qu'un numéro que le système peut avoir redonné à un autre processus.
+- **F4 — `server-ping` fait un scanner de ports.** Toujours vrai et non
+  changé — c'est inhérent à la fonctionnalité (interroger un serveur
+  Minecraft arbitraire) sur une application de bureau, et l'audit d'origine
+  le qualifiait déjà de faible pour cette raison. Ce qui *a été* corrigé :
+  **le découpage `address.split(":")` cassait toute adresse IPv6.**
+  `core/ServerAddress.js` (nouveau) analyse correctement la forme RFC 3986
+  avec crochets (`[::1]:25565`) et la forme nue, et rejette explicitement ce
+  qu'il ne sait pas interpréter plutôt que de deviner un hôte comme `"["`.
+  Couvert par `tests/server-address.test.js`.
+- **F5 — `javaPath` et `gameDir` arbitraires via `cfg-set` — non traité,
+  volontairement.** C'est la fonctionnalité voulue (permettre de pointer
+  vers un JDK ou un dossier de jeu précis) ; la documenter suffisait, la
+  « corriger » reviendrait à supprimer la fonctionnalité.
+- **F6 — `findJava` teste `"java"` et `"javaw.exe"` sans chemin — corrigé.**
+  `resolveOnPath()` (nouveau) résout ces noms contre le `PATH`, et
+  uniquement le `PATH`, avant de les transmettre à `execFile` — jamais un nom
+  nu. Sous Windows, `CreateProcess` consulte le répertoire courant avant le
+  `PATH` pour un nom sans chemin ; un chemin absolu, lui, n'est jamais
+  réinterprété par rapport au répertoire courant, quel que soit l'OS. Un nom
+  introuvable sur le `PATH` est simplement omis des candidats, plutôt que
+  transmis tel quel. Couvert par `tests/resolve-on-path.test.js`.
 
 ---
 
@@ -337,7 +413,7 @@ déployé ; le second applique la séquence de reprise ci-dessous.
 | **M4** | `isExpired` lit les deux formes de date et traite une valeur illisible comme **expirée**. Elle accordait jusqu'ici une licence perpétuelle. |
 | **M6** | Les bibliothèques au format Maven sont résolues et mises au classpath. |
 
-### Vérification
+### Vérification (lot 2)
 
 - `npm test` : **495 assertions**, sortie 0 (440 avant l'audit).
 - `tests/relay-guards.test.js` : écrêtage, verrou d'achat, cache d'identité,
@@ -347,26 +423,52 @@ déployé ; le second applique la séquence de reprise ci-dessous.
   (jeton de Bob + UUID d'Alice dans le corps → c'est Bob qui est servi).
 - `npm audit` : 0 vulnérabilité.
 
+### Lot 3 — M5, M8, et les quatre constats faibles actionnables
+
+| # | Correctif |
+|---|---|
+| **M5** | `screenProfileJvmArgs(list, trustedClasspath)` (nouveau) filtre les arguments JVM **du profil de version**, jusque-là jamais passés par aucun filtre. Règle plus fine que `screenJvmArgs` : seule la valeur que le launcher a lui-même calculée peut suivre `-cp`/`-classpath`, peu importe la position d'un doublon malveillant. Le durcissement (`-Dlog4j2.formatMsgNoLookups=true`…) est déplacé en dernier, pour que sa valeur gagne toujours sur la ligne de commande. |
+| **M8** | `gradle-wrapper.jar` n'avait jamais pu être commité — une règle `*.jar` trop large dans `.gitignore` l'excluait comme n'importe quel jar construit. Une fois régénéré et commité, la compilation réelle (jusque-là jamais atteinte) a révélé que `make-api-stubs.py` modélise une API Minecraft moderne alors que le projet cible exclusivement 1.8.9 : 75 erreurs, refermées en dérivant chaque ajout de l'usage déjà écrit dans le dépôt. Un vrai bug source trouvé au passage (`ArmorStatusMod.java`, mauvais paquet pour `ClientPlayerEntity`) et corrigé. `test:java` sort en 0 et entre dans `npm test` via `tools/run-java-checks.js`, qui s'efface proprement (succès, pas silence) sur une machine sans JDK. |
+| **F1** | `extractNatives` : plafond de 256 Mo sur la décompression, au-delà une erreur explicite plutôt qu'une allocation sans limite. |
+| **F3** | `launcher.js` renvoie l'objet `ChildProcess` réel, plus seulement son pid ; `main.js` l'utilise pour `.kill()` dans `game-kill` et `before-quit`, au lieu d'un `process.kill(pid)` qui pouvait viser un pid réattribué. |
+| **F4** | `core/ServerAddress.js` (nouveau) remplace `address.split(":")`, qui cassait toute adresse IPv6 — la forme RFC 3986 avec crochets est maintenant comprise. |
+| **F6** | `resolveOnPath()` (nouveau) résout `java`/`javaw.exe` contre le `PATH` avant de les passer à `execFile` ; sous Windows, un nom nu laissait `CreateProcess` consulter le répertoire courant avant le `PATH`. |
+
+### Vérification (lot 3)
+
+- `npm test` : **572 assertions**, sortie 0.
+- Quatre nouveaux fichiers de test : `tests/jvm-args.test.js` (section
+  étendue), `tests/native-extract.test.js`, `tests/server-address.test.js`,
+  `tests/resolve-on-path.test.js` — chacun vérifié positif *et* négatif
+  (l'ancien comportement fautif est reproduit puis montré corrigé, pas
+  seulement « ça passe »).
+- `npm run test:java` : sortie 0, mods et plugin. Vérifié en réintroduisant
+  temporairement le bug `ArmorStatusMod.java` pour confirmer que
+  `check-mods.py` le retrouve, avant de le corriger à nouveau.
+
+### `npm run dist` — tenté, bloqué par le réseau de cet environnement
+
+Le packaging complet (Electron) n'a pas pu être exécuté ici : le
+téléchargement du binaire Electron par `@electron/packager` est interrompu
+par le proxy sortant de cet environnement (la même restriction qui empêche
+`meta.fabricmc.net` et les serveurs Mojang d'être joints ailleurs dans cette
+revue). Ce n'est pas un défaut du code — `tools/build-exe.js` n'a pas été
+modifié dans cette session. À faire depuis une machine avec accès réseau
+complet.
+
 ### Reste ouvert
 
-- **F1 à F6** — signalés, non traités ; aucun n'est exploitable à distance.
-- **M5** — les arguments JVM d'un profil de version échappent au filtrage.
-  C'est nécessaire (un profil Fabric doit pouvoir poser `-cp`) : la vraie
-  correction est de ne faire confiance qu'aux profils que le launcher a
-  lui-même installés.
-- **M8** — `npm run test:java` sort toujours en code 1 (`gradle-wrapper.jar`
-  absent) et reste hors de `npm test`.
+- **F2 et F5** — non traités, volontairement : compromis documentés,
+  identiques au comportement du launcher officiel (F2) ou fonctionnalité
+  voulue (F5), pas des bugs.
 - **M6** — le code est écrit et testé sur la résolution des coordonnées, mais
-  **un lancement Fabric réel n'a pas pu être fait** : l'environnement d'audit
-  n'a accès ni à `meta.fabricmc.net` ni aux serveurs Mojang. C'est la première
-  chose à confirmer sur une vraie machine.
+  **un lancement Fabric réel n'a pas pu être fait** : aucun environnement
+  disponible dans cette revue n'a accès à `meta.fabricmc.net` ni aux serveurs
+  Mojang. C'est la seule chose du rapport d'origine qui reste à confirmer.
 
 ### Deux choses à faire hors du dépôt
 
-1. **Déployer le relais** — `npx wrangler deploy` dans `tools/license-worker/`.
-   Tant que ce n'est pas fait, le Worker en production reste l'ancien, non
-   authentifié, et le launcher de cette branche lui enverra un en-tête qu'il
-   ignore.
+1. **Déployer le relais** — fait le 25/08, voir « Où reprendre » ci-dessous.
 2. **Le schéma `PlayerWallet` a déjà été étendu** dans l'app Base44, avec trois
    champs facultatifs : `playtime_ms`, `last_claim_at`, `redeemed_codes`.
    Ajout purement additif — aucun champ existant modifié ou retiré.
@@ -375,42 +477,49 @@ déployé ; le second applique la séquence de reprise ci-dessous.
 
 ## Où reprendre
 
-État au soir du 25/08. Le relais **est déployé** (version
+État au soir du 26/08. Le relais **est déployé** (version
 `58542689-b6e7-4929-b0dc-15fc39a8085c`) et n'accepte plus que les appels
-porteurs d'un jeton Minecraft valide.
+porteurs d'un jeton Minecraft valide. Le lot 3 (M5, M8, F1, F3, F4, F6) est
+poussé sur la branche.
 
 **À faire en premier, dans cet ordre :**
 
 1. **Reconstruire le launcher.** Toute build antérieure à `e2acd71` n'envoie
    pas d'en-tête `Authorization` : elle prend un 401 sur `/check-license`, et
    comme la vérification échoue en fermé, **le jeu ne se lance plus**. Un
-   `npm run dist` depuis cette branche suffit. Si d'autres joueurs tournent
-   sur une ancienne build, il faut d'abord une version transitoire du relais
-   qui accepte les deux formats.
+   `npm run dist` depuis cette branche suffit — n'a pas pu être vérifié ici
+   (réseau bloqué, voir plus haut), à faire sur une machine avec accès
+   complet. Si d'autres joueurs tournent sur une ancienne build, il faut
+   d'abord une version transitoire du relais qui accepte les deux formats.
 2. **Vérifier le relais** — `node tools/smoke-relay.js`. Treize contrôles ;
    si `/wallet/credit` répond autre chose que 404, l'ancien Worker sert
    encore.
-3. **Confirmer un lancement Fabric réel** (M6). Le seul constat de l'audit
-   que la revue n'a pas pu vérifier de bout en bout, faute d'accès réseau à
-   `meta.fabricmc.net` et aux serveurs Mojang.
+3. **Confirmer un lancement Fabric réel** (M6). Le seul constat de tout ce
+   rapport que la revue n'a jamais pu vérifier de bout en bout, faute
+   d'accès réseau à `meta.fabricmc.net` et aux serveurs Mojang, dans
+   n'importe quel environnement utilisé jusqu'ici.
 
-Ensuite seulement : M5, M8, et les constats faibles.
+Tout le reste de l'audit d'origine (20 constats) est traité : corrigé, ou
+documenté comme compromis volontaire (F2, F5).
 
 ---
 
-## Ordre suggéré — et ce qu'il en reste
+## Ordre suggéré
 
-La séquence proposée à l'issue de l'audit a été appliquée :
+La séquence proposée à l'issue de l'audit d'origine a été appliquée en
+entier :
 
 1. ~~Retirer `/wallet/credit` du routeur.~~ Fait — retiré, ainsi que
    `/wallet/debit`.
-2. ~~Authentifier le relais par le jeton Minecraft (C1).~~ Fait.
+2. ~~Authentifier le relais par le jeton Minecraft (C1).~~ Fait, et déployé.
 3. ~~Raccorder le côté gain au portefeuille serveur (É2).~~ Fait.
 4. ~~Renseigner `modsAllowlist` (M1).~~ Fait.
-5. **Vérifier le lancement Fabric de bout en bout (M6).** La résolution des
-   coordonnées Maven est écrite et testée, mais le lancement réel reste à
-   faire sur une machine avec accès réseau et Java.
+5. **Vérifier le lancement Fabric de bout en bout (M6).** Seul point non
+   confirmé — la résolution des coordonnées Maven est écrite et testée, le
+   lancement réel reste à faire sur une machine avec accès réseau et Java.
 6. ~~É3, É4, É5, M3, M4.~~ Fait.
+7. ~~M5, M8, F1, F3, F4, F6.~~ Fait.
 
-Il reste donc, par ordre d'utilité : **déployer le relais**, **confirmer le
-lancement Fabric**, puis M5, M8 et les constats faibles.
+Il ne reste donc que **confirmer le lancement Fabric** (M6) et
+**reconstruire/vérifier le launcher** après le déploiement du relais — voir
+« Où reprendre » plus haut.
