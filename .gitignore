@@ -9,6 +9,7 @@ mods-source/build/
 mods-source/.gradle/
 mods-source-1.21-backup/build/
 mods-source-1.21-backup/.gradle/
+plugin/build/
 **/*.class
 
 # Divers

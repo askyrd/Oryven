@@ -6,7 +6,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node tests/deps-check.js && node tests/core.test.js && node tests/api.test.js && node tests/runtime.test.js && node tests/resolve.test.js && node tests/resolve-on-path.test.js && node tests/prepare-paths.test.js && node tests/native-extract.test.js && node tests/fabric.test.js && node tests/jvm-args.test.js && node tests/shader.test.js && node tests/viewer-geometry.test.js && node tests/claim-resilience.test.js && node tests/local-api.test.js && node tests/offline-pseudo.test.js && node tests/server-address.test.js && node tests/friends.test.js && node tests/wallet.test.js && node tests/presence.test.js && node tests/shop.test.js && node tests/relay-guards.test.js && node tests/run.js && node tools/run-java-checks.js",
+    "test": "node tests/deps-check.js && node tests/core.test.js && node tests/api.test.js && node tests/runtime.test.js && node tests/resolve.test.js && node tests/resolve-on-path.test.js && node tests/prepare-paths.test.js && node tests/native-extract.test.js && node tests/fabric.test.js && node tests/jvm-args.test.js && node tests/shader.test.js && node tests/viewer-geometry.test.js && node tests/claim-resilience.test.js && node tests/local-api.test.js && node tests/offline-pseudo.test.js && node tests/server-address.test.js && node tests/friends.test.js && node tests/wallet.test.js && node tests/presence.test.js && node tests/shop.test.js && node tests/relay-guards.test.js && node tests/ingame-menu.test.js && node tests/run.js && node tools/run-java-checks.js",
     "api": "node api/server.js",
     "test:java": "cd mods-source && python3 tools/check-mods.py && cd ../plugin && sh build.sh",
     "setup": "node setup.js",

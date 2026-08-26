@@ -162,8 +162,6 @@ public final class ModManager {
      *  - chat, bossbar, tabbadge, nametag : mixins sur ChatHud/BossBarHud/
      *    PlayerListHud, plus le canal reseau maison (EverGreenNetworking,
      *    EverGreenPresence) a reecrire sur les paquets bruts de 1.8.9 ;
-     *  - titlescreen : remplacement d'ecran complet (ScreenEvents n'existe
-     *    pas non plus ici) ;
      *  - cosmeticcape, cosmeticfx, cosmeticcrosshair, cosmetickill : la
      *    cape et les textures cosmetiques reposent sur NativeImage /
      *    SkinTextures, absents avant le passage aux textures modernes ;
@@ -171,6 +169,12 @@ public final class ModManager {
      *    passe (8 raccourcis a reecrire) ;
      *  - hitdelay : le cooldown d'attaque qu'il affiche n'existe pas avant
      *    la 1.9 — rien a porter, le mod n'a pas de sens en 1.8.9.
+     *
+     * titlescreen a ete porte separement : ScreenEvents n'existe en effet
+     * pas ici, mais le remplacement d'ecran n'en a pas besoin — il observe
+     * l'ecran courant a chaque battement HudRenderer.tickHud() (voir
+     * TitleScreenSwapper) plutot que de s'accrocher a un evenement d'API
+     * absent pour cette version.
      */
     public static void registerAll() {
         /* --- Reperes et mesures --- */
@@ -214,5 +218,8 @@ public final class ModManager {
         /* --- Divers --- */
         reg("screenshot",   ScreenshotUploaderMod::new);
         reg("replay",       ReplayModMod::new);
+
+        /* --- Ecran-titre --- */
+        reg("titlescreen",  TitleScreenMod::new);
     }
 }

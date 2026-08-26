@@ -122,13 +122,15 @@ const ALWAYS_ON = new Set([]);
 /* Mods du catalogue qui ne tournent pas dans le jar 1.8.9 livre.
 
    Doit rester aligne sur le commentaire de ModManager.registerAll() (1.8.9)
-   — un test le verifie. Le badge de presence, la cape, le menu-titre et le
-   chat ameliore dependent de sous-systemes sans equivalent direct avant la
-   refonte du rendu (NativeImage, ScreenEvents...) ; ils restent au
+   — un test le verifie. Le badge de presence, la cape et le chat ameliore
+   dependent de sous-systemes sans equivalent direct avant la refonte du
+   rendu (NativeImage, le canal reseau maison...) ; ils restent au
    catalogue, grises, plutot que disparaitre sans explication — une bascule
-   qui s'evapore est plus deroutante qu'une carte inerte qui dit pourquoi. */
+   qui s'evapore est plus deroutante qu'une carte inerte qui dit pourquoi.
+   Le menu-titre (titlescreen), lui, est porte : voir screen/ dans
+   mods-source et TitleScreenSwapper — il n'a pas besoin de ScreenEvents. */
 const UNAVAILABLE = new Set([
-  "tooltip", "chat", "bossbar", "tabbadge", "titlescreen",
+  "tooltip", "chat", "bossbar", "tabbadge",
   "cosmeticcape", "cosmeticfx", "cosmeticcrosshair", "cosmetickill",
   "nametag", "hitdelay", "autotext",
 ]);

@@ -1,9 +1,18 @@
+"use strict";
+
 /* Ecran-titre EverGreen en remplacement du menu Minecraft.
 
    Le rendu ne peut pas etre verifie ici — il n'y a ni Minecraft ni fenetre.
    Ces tests portent sur ce qui l'est : l'absence de mixin, la surete du
    mecanisme de bascule, le cablage des boutons vers les vrais ecrans du
-   jeu, et la coherence de palette avec le launcher. */
+   jeu, et la coherence de palette avec le launcher.
+
+   Adapte du fichier differe du meme nom (voir tests/deferred/LISEZMOI.md) :
+   la version 1.21 s'accrochait a ClientTickEvents (fabric-events-lifecycle-
+   v0), indisponible pour cette version — voir le commentaire d'en-tete de
+   TitleScreenSwapper.java. Le mecanisme de bascule verifie ici est donc le
+   battement HudRenderer.tickHud(), via TitleScreenMod, pas un evenement
+   Fabric. */
 
 const fs = require("fs");
 const path = require("path");
@@ -18,6 +27,7 @@ const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (
 const screen = read("screen/EverGreenScreen.java");
 const swapper = read("screen/TitleScreenSwapper.java");
 const draw = read("screen/Draw.java");
+const titleMod = read("mods/TitleScreenMod.java");
 
 console.log("\n=== Aucun mixin : le jeu doit toujours demarrer ===");
 {
@@ -33,11 +43,22 @@ console.log("\n=== Aucun mixin : le jeu doit toujours demarrer ===");
   const mixinJson = JSON.parse(
     fs.readFileSync(ROOT + "/mods-source/src/main/resources/evergreen.mixins.json", "utf8"));
   const declared = [...(mixinJson.mixins || []), ...(mixinJson.client || [])];
-  ok(!declared.some((m) => /Title|Screen/i.test(m) && m !== "PlayerListHudMixin"),
+  ok(!declared.some((m) => /Title|Screen/i.test(m)),
      "aucun mixin d'ecran declare : " + declared.join(", "));
 
-  ok(swapper.includes("ClientTickEvents"),
-     "la bascule passe par un evenement officiel de l'API Fabric");
+  // Pas de ClientTickEvents ici : indisponible en 1.8.9 (voir le
+  // commentaire de build.gradle et de EverGreenModsEntrypoint). La bascule
+  // passe par le meme battement que tous les autres mods HUD. Le nom peut
+  // encore apparaitre en prose, dans le commentaire qui explique pourquoi —
+  // seuls l'import et l'appel reel sont verifies ici.
+  ok(!/import net\.fabricmc\.fabric\.api\.client\.event\.lifecycle/.test(swapper),
+     "aucun import du module d'evenements absent de cette version");
+  ok(!/ClientTickEvents\.\w+\.register/.test(swapper),
+     "aucun enregistrement aupres de ClientTickEvents");
+  ok(/class TitleScreenMod extends HudMod/.test(titleMod),
+     "l'integration est un HudMod ordinaire, comme tout autre mod");
+  ok(/tick\(\)[\s\S]{0,80}TitleScreenSwapper\.onTick\(\)/.test(titleMod),
+     "son battement declenche la bascule");
   ok(swapper.includes("client.setScreen"),
      "l'ecran est remplace par setScreen, pas par injection");
 }
@@ -66,13 +87,14 @@ console.log("\n=== Surete de la bascule ===");
   ok(/catch \(Throwable/.test(swapper),
      "catch(Throwable) : une API absente leve NoClassDefFoundError, pas Exception");
 
-  /* Cette methode tourne vingt fois par seconde : journaliser a chaque
-     echec remplirait le fichier en quelques secondes.
-     
+  /* Cette methode tourne a soixante appels par seconde (le rythme du rendu
+     HUD) : journaliser a chaque echec remplirait le fichier en quelques
+     secondes.
+
      On decoupe a partir de la DEFINITION de onTick, pas de sa premiere
-     occurrence — celle-ci est la reference de methode passee a register(),
-     et decouper la comptait aussi les journaux de l'enregistrement. */
-  const tickStart = swapper.indexOf("private static void onTick");
+     occurrence — pour rester robuste si l'appelant (TitleScreenMod) est
+     un jour cite avant la definition elle-meme. */
+  const tickStart = swapper.indexOf("static void onTick");
   const tickBody = tickStart >= 0 ? swapper.slice(tickStart) : "";
   const logsInTick = (tickBody.match(/LOGGER\.\w+\(/g) || []).length;
   ok(logsInTick <= 1,
@@ -118,6 +140,13 @@ console.log("\n=== Comportement d'ecran ===");
   const clickBody = screen.slice(screen.indexOf("mouseClicked"));
   ok(/catch \(Exception/.test(clickBody),
      "un bouton fautif ne fige pas le menu");
+
+  // 1.8.9 precede la refonte HiDPI (1.13) : les coordonnees de souris de
+  // Screen sont entieres, pas double. Un mouseClicked(double, double, int)
+  // ne remplacerait rien du tout a l'execution reelle — il se contenterait
+  // de surcharger, jamais d'ecraser la vraie methode.
+  ok(/mouseClicked\(int mouseX, int mouseY, int button\)/.test(screen),
+     "mouseClicked recoit des coordonnees entieres, pas double");
 }
 
 console.log("\n=== Palette identique au launcher ===");
@@ -151,6 +180,13 @@ console.log("\n=== Primitives de dessin ===");
   const glowBody = draw.slice(draw.indexOf("public static void glow"));
   ok(/spread/.test(glowBody),
      "la lueur est bornee : chaque anneau est un trace de plus par image");
+
+  // fr.evergreen.mods.compat.DrawContext, pas net.minecraft.client.gui —
+  // celui-ci n'existe pas en 1.8.9 (voir sa documentation).
+  ok(/import fr\.evergreen\.mods\.compat\.DrawContext/.test(draw),
+     "Draw dessine via le DrawContext reconstitue, pas l'API 1.20+");
+  ok(/import fr\.evergreen\.mods\.compat\.DrawContext/.test(screen),
+     "l'ecran fait de meme");
 }
 
 console.log("\n=== Solde transmis par le launcher ===");
@@ -166,6 +202,13 @@ console.log("\n=== Solde transmis par le launcher ===");
   // Point d'honnetete : le menu affiche le solde mais ne permet aucun achat.
   ok(/indicatif/i.test(installer) || /indicatif/i.test(state),
      "le caractere indicatif du solde est documente");
+
+  // Gson 2.2.4 (celui embarque par la 1.8.9) n'a ni parseString statique ni
+  // keySet() sur JsonObject — voir le commentaire de ModManager.
+  ok(/new JsonParser\(\)\.parse\(/.test(state),
+     "lecture JSON via le constructeur, forme disponible depuis toujours");
+  ok(/\.entrySet\(\)/.test(state),
+     "iteration via entrySet(), pas keySet() (absent de Gson 2.2.4)");
 }
 
 console.log("\n=== Mods toujours actifs : les deux listes s'accordent ===");
@@ -182,16 +225,23 @@ console.log("\n=== Mods toujours actifs : les deux listes s'accordent ===");
   const javaM = mm.match(/ALWAYS_ON = java\.util\.Set\.of\(([\s\S]*?)\);/);
 
   ok(uiM !== null, "liste ALWAYS_ON trouvee dans l'interface");
-  ok(javaM !== null, "liste ALWAYS_ON trouvee dans le Java");
 
-  if (uiM && javaM) {
+  if (uiM) {
     const uiIds = [...uiM[1].matchAll(/"([a-z]+)"/g)].map((x) => x[1]).sort();
-    const javaIds = [...javaM[1].matchAll(/"([a-z]+)"/g)].map((x) => x[1]).sort();
 
-    ok(uiIds.length === javaIds.length,
-       `meme nombre : ${uiIds.length} / ${javaIds.length}`);
-    ok(JSON.stringify(uiIds) === JSON.stringify(javaIds),
-       "memes identifiants : " + uiIds.join(", "));
+    if (javaM) {
+      const javaIds = [...javaM[1].matchAll(/"([a-z]+)"/g)].map((x) => x[1]).sort();
+      ok(uiIds.length === javaIds.length,
+         `meme nombre : ${uiIds.length} / ${javaIds.length}`);
+      ok(JSON.stringify(uiIds) === JSON.stringify(javaIds),
+         "memes identifiants : " + uiIds.join(", "));
+    } else {
+      // Forme actuelle du Java (voir ModManager.java) : un ensemble vide
+      // construit via Collections.emptySet(), pas Set.of(...).
+      ok(/ALWAYS_ON = java\.util\.Collections\.emptySet\(\)/.test(mm),
+         "Java : ALWAYS_ON vide, forme Collections.emptySet()");
+      ok(uiIds.length === 0, "interface : ALWAYS_ON vide egalement");
+    }
 
     // Chaque mod permanent doit exister au catalogue, sinon il ne
     // s'afficherait nulle part.
@@ -209,6 +259,19 @@ console.log("\n=== Mods toujours actifs : les deux listes s'accordent ===");
   // L'interface doit desactiver le clic, pas seulement changer le style.
   ok(/card\.disabled = true/.test(app),
      "les cartes permanentes ne sont pas cliquables");
+}
+
+console.log("\n=== Enregistrement et catalogue ===");
+{
+  const mm = read("ModManager.java");
+  const app = fs.readFileSync(ROOT + "/renderer/app.js", "utf8");
+
+  ok(/reg\("titlescreen",\s*TitleScreenMod::new\)/.test(mm),
+     "titlescreen est enregistre dans ModManager");
+  ok(/id: "titlescreen"/.test(app),
+     "titlescreen figure au catalogue du launcher");
+  ok(!/"titlescreen"/.test(app.match(/const UNAVAILABLE = new Set\(\[([\s\S]*?)\]\)/)[1]),
+     "titlescreen n'est plus marque indisponible");
 }
 
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));

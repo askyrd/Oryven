@@ -573,16 +573,18 @@ public class ClientPlayerEntity extends AbstractClientPlayerEntity {
 
 ("net.minecraft.client.gui.screen", "Screen", """
 public class Screen {
+    /* DrawContext (1.20+), le titre Text au constructeur et les coordonnees
+       de souris en double (refonte HiDPI, 1.13) n'existent pas en 1.8.9 :
+       aucun des trois n'etait encore introduit a cette version. Forme la
+       plus ancienne ici — voir le commentaire d'en-tete de EverGreenScreen,
+       seul point de ce fichier non verifiable sans un vrai build Gradle. */
     public int width;
     public int height;
     protected net.minecraft.client.MinecraftClient client;
     protected net.minecraft.client.font.TextRenderer textRenderer;
-    public Screen(net.minecraft.text.Text title) {}
-    public net.minecraft.text.Text getTitle() { return null; }
     protected void init() {}
-    public void render(net.minecraft.client.gui.DrawContext ctx, int mouseX, int mouseY, float delta) {}
-    public void renderBackground(net.minecraft.client.gui.DrawContext ctx, int mouseX, int mouseY, float delta) {}
-    public boolean mouseClicked(double mouseX, double mouseY, int button) { return false; }
+    public void render(int mouseX, int mouseY, float delta) {}
+    public boolean mouseClicked(int mouseX, int mouseY, int button) { return false; }
     public boolean shouldCloseOnEsc() { return true; }
     public void close() {}
     public boolean shouldPause() { return true; }
@@ -591,23 +593,22 @@ public class Screen {
 
 ("net.minecraft.client.gui.screen", "TitleScreen", """
 public class TitleScreen extends Screen {
-    public TitleScreen() { super(null); }
 }"""),
 
 ("net.minecraft.client.gui.screen.world", "SelectWorldScreen", """
 public class SelectWorldScreen extends net.minecraft.client.gui.screen.Screen {
-    public SelectWorldScreen(net.minecraft.client.gui.screen.Screen parent) { super(null); }
+    public SelectWorldScreen(net.minecraft.client.gui.screen.Screen parent) {}
 }"""),
 
 ("net.minecraft.client.gui.screen.multiplayer", "MultiplayerScreen", """
 public class MultiplayerScreen extends net.minecraft.client.gui.screen.Screen {
-    public MultiplayerScreen(net.minecraft.client.gui.screen.Screen parent) { super(null); }
+    public MultiplayerScreen(net.minecraft.client.gui.screen.Screen parent) {}
 }"""),
 
 ("net.minecraft.client.gui.screen.option", "OptionsScreen", """
 public class OptionsScreen extends net.minecraft.client.gui.screen.Screen {
     public OptionsScreen(net.minecraft.client.gui.screen.Screen parent,
-                         net.minecraft.client.option.GameOptions options) { super(null); }
+                         net.minecraft.client.option.GameOptions options) {}
 }"""),
 
 ("net.minecraft.client.gui.widget", "ClickableWidget", """

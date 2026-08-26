@@ -494,6 +494,57 @@ lancement en `npm start` avec LegacyFabric qui avait déjà validé M6.
 
 ---
 
+## Après l'audit — menu en jeu personnalisé (26/08)
+
+Hors périmètre de l'audit de sécurité lui-même : une demande de fonctionnalité
+faite juste après sa clôture. Au lancement, le joueur atterrissait sur le menu
+principal vanilla de Minecraft plutôt que sur un menu aux couleurs
+d'EverGreen. Le code existait déjà pour la 1.21 (`mods-source-1.21-backup/`,
+avant la réorientation du projet sur la 1.8.9) mais n'avait jamais été porté.
+Portage complet demandé et fait : `screen/Draw.java`, `screen/
+EverGreenScreen.java`, `screen/TitleScreenSwapper.java`, `CosmeticState.java`,
+`mods/TitleScreenMod.java`, plus l'enregistrement dans `ModManager.java` et le
+retrait de `titlescreen` de `UNAVAILABLE` dans `renderer/app.js`.
+
+Écarts par rapport au code 1.21 d'origine, tous forcés par ce qui n'existe pas
+en 1.8.9 :
+
+- **Pas de `ClientTickEvents`** (absent de cette version, voir le commentaire
+  de `EverGreenModsEntrypoint.java`) : la bascule d'écran n'est plus enregistrée
+  auprès d'un événement Fabric mais appelée depuis `TitleScreenMod.tick()`, un
+  `HudMod` ordinaire battant via `HudRenderer.tickHud()` — le même mécanisme
+  que tous les autres mods de repères.
+- **Pas de `DrawContext` (1.20+)** : `EverGreenScreen` le reconstitue
+  localement dans `render()`, exactement comme `HudRenderMixin` le fait déjà
+  pour le HUD, plutôt que de le recevoir en paramètre.
+- **Coordonnées de souris entières, pas `double`** : le couple `(double,
+  double)` pour `mouseClicked` date de la refonte HiDPI de 1.13, postérieure à
+  1.8.9.
+- **Pas de titre `Text` au constructeur d'écran** : ce concept aussi est
+  postérieur à 1.8.9.
+- **`record` → classes ordinaires** (`Hotspot`, `Piece`) : `build.gradle`
+  compile en `--release 8`, qui n'accepte pas les `record` (Java 16+) quel
+  que soit le JDK utilisé pour compiler.
+- **Gson legacy** dans `CosmeticState.java` : `new JsonParser().parse(...)` et
+  `.entrySet()` plutôt que `parseString()`/`.keySet()`, absents de la version
+  2.2.4 embarquée par la 1.8.9 — même forme que `ModManager.loadConfig()`.
+
+Comme pour M6 en son temps, ce portage ne peut pas être vérifié ici : ni
+Minecraft ni fenêtre dans cet environnement, et les dépôts LegacyFabric
+(`maven.legacyfabric.net`) sont inaccessibles depuis ce bac à sable, donc
+`tools/make-api-stubs.py` reste une reconstitution de surface, pas la vraie
+API. `python3 tools/check-mods.py` compile proprement contre ces déclarations
+(33 mods, 0 erreur), et `tests/ingame-menu.test.js` (sorti de
+`tests/deferred/`, adapté aux noms 1.8.9, ajouté à `npm test`) vérifie tout ce
+qui est structurellement vérifiable — mais le point réellement incertain est
+la signature exacte de `Screen.render()`/`mouseClicked()` telle que Yarn la
+mappe pour cette version : si le nom ou la forme réelle diffère de ce qui est
+supposé ci-dessus, `@Override` sera rejeté à la vraie compilation Gradle —
+un échec bruyant, pas un plantage silencieux en jeu. À confirmer par un vrai
+`./gradlew build` (réseau requis) puis un lancement réel, comme M6.
+
+---
+
 ## Historique — la reprise, dans l'ordre où elle s'est faite
 
 Trace de la séquence, pour qui veut comprendre comment on est arrivé à l'état
