@@ -6,7 +6,8 @@
   "mixins": [],
   "client": [
     "HudRenderMixin",
-    "GameRendererMixin"
+    "GameRendererMixin",
+    "ClientTickMixin"
   ],
   "injectors": {
     "defaultRequire": 1
