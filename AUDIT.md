@@ -705,6 +705,145 @@ deux portages attendent la même vérification, sur la même machine.
 
 ---
 
+## Second audit — 27/08
+
+Nouvelle revue demandée après le portage des mods, couvrant les trois
+couches : launcher, relais Cloudflare, et **Base44 — jamais inspecté
+jusqu'ici**, l'audit d'origine s'étant arrêté au relais qui le protège.
+
+### N1 — `apiEndpoint` accepté sans aucun contrôle *(Élevé — corrigé)*
+
+`cfg-set` (`main.js`) filtre chaque clé de configuration, mais `apiEndpoint`
+tombait dans le cas générique : *n'importe quelle chaîne de moins de 2000
+caractères*, saisie dans un champ de texte des Options.
+
+Ce n'est pas un réglage anodin. Le launcher le recopie dans `config.json`,
+que le mod lit **en jeu** pour y envoyer l'UUID du joueur, son pseudo et
+l'adresse du serveur sur lequel il se trouve (`EverGreenPresence`). Une
+valeur en `http://` expédiait donc cette identité **en clair**, lisible par
+quiconque partage le réseau — un Wi-Fi public, une box familiale, un réseau
+d'école. Une adresse pointant ailleurs l'expédiait à un tiers. Ni l'un ni
+l'autre ne demandait plus que de coller une valeur qu'on a lue quelque part.
+
+C'est le constat le plus concret de cette passe, et il est **né du portage
+lui-même** : avant que `tabbadge` ne soit porté, `apiEndpoint` n'était lu
+que par le launcher, qui parlait déjà en HTTPS au relais. Le mod Java est ce
+qui a transformé un réglage inerte en canal de sortie d'identité.
+
+Corrigé des deux côtés :
+- `cfg-set` n'accepte plus que `https://`, avec `http://` toléré sur le seul
+  bouclage (`127.0.0.1`, `localhost`, `[::1]`) — l'API locale du launcher y
+  écoute en clair, et ce trafic ne quitte pas la machine.
+- `EverGreenPresence.start()` refait le contrôle avant de programmer le
+  moindre envoi. **Ce second contrôle n'est pas une redondance** :
+  `config.json` est un fichier ordinaire, éditable à la main ou par un autre
+  programme. Le mod ne peut pas se reposer sur le filtre du launcher.
+
+`tests/api-endpoint.test.js` vérifie les deux côtés, et rejoue l'ancien
+comportement pour montrer précisément ce qu'il laissait passer.
+
+### N2 — Base44 : six entités sans règle d'accès explicite *(à traiter hors dépôt)*
+
+**Ce que j'ai constaté**, en lisant les schémas de l'app `CloudNode Manager`
+(`6a8c0e2378a8b69db89af254`) :
+
+| Entité | Règle d'accès (`rls`) | Touchée par le relais |
+|---|---|---|
+| `ApiKey` | admin sur les 4 opérations | non |
+| `LauncherVersion` | lecture publique, écriture admin | non |
+| `PlayerWallet` | **aucune clé `rls`** | oui |
+| `LicenceJoueur` | **aucune clé `rls`** | oui |
+| `JournalConnexion` | **aucune clé `rls`** | oui |
+| `PlayerCosmetic` | **aucune clé `rls`** | oui |
+| `CoinTransaction` | `rls: {}` (vide) | oui |
+| `Friendship` | `rls: {}` (vide) | oui |
+| `User` | **aucune clé `rls`** | non |
+
+L'asymétrie est ce qui interpelle : `ApiKey` porte une règle complète et
+`LauncherVersion` une lecture publique manifestement voulue. Quelqu'un a
+donc compris le mécanisme et l'a appliqué — mais les six entités qui portent
+le portefeuille, les licences et le journal ne l'ont jamais reçue.
+
+**Ce que je n'ai PAS prouvé, et ne peux pas prouver d'ici.** J'ai interrogé
+`LicenceJoueur` par le connecteur applicatif et obtenu l'enregistrement.
+Cela ne démontre rien : je suis authentifié comme **propriétaire de l'app**,
+donc je passerais aussi bien un contrôle réservé aux admins. Savoir ce qu'un
+compte quelconque peut faire demanderait un second compte, non-admin, que je
+n'ai pas. `PlayerWallet` répond vide — table réellement vide, ou lecture
+refusée : les deux se ressemblent, je ne peux pas trancher.
+
+**Pourquoi cela reste à corriger malgré cette incertitude.** Le raisonnement
+ne dépend pas de ce qu'est le défaut de la plateforme : faire reposer la
+protection du portefeuille et des licences sur un défaut non vérifié est le
+mauvais côté du pari. Si le défaut est permissif, n'importe quel compte peut
+se créditer des Ever Coins ou s'octroyer une licence — et **toute la
+correction C1 devient contournable**, puisqu'elle ne ferme que la porte du
+relais, pas celle de Base44. Si le défaut est restrictif, écrire la règle ne
+coûte rien et documente l'intention.
+
+**Précaution avant d'appliquer.** Le relais parle à Base44 avec une clé de
+service (`api_key`), qui *devrait* passer outre les RLS — c'est le principe
+d'une clé serveur. Je n'ai pas pu le vérifier : aucune entité de cette app
+ne combine à la fois une RLS restrictive et un accès par le relais, donc
+aucune preuve empirique disponible. **Ne verrouille donc pas les six d'un
+coup.** Commence par `PlayerCosmetic` seule : si la clé de service ne passait
+pas outre, la boutique cesserait d'afficher les pièces possédées — visible
+immédiatement, sans perte de données, et réversible en un clic. Une fois ce
+test concluant, applique aux cinq autres.
+
+Ne prends pas `JournalConnexion` comme test : son écriture est
+volontairement non bloquante (`waitUntil` + `.catch`), donc un refus
+n'apparaîtrait nulle part — le pire cas pour un test.
+
+### N3 — `/v1/presence` reste ouvert *(Faible — accepté, inchangé)*
+
+Les routes de présence n'exigent pas de jeton : le mod en jeu n'a pas celui
+du launcher sous la main. Conséquence assumée et déjà documentée dans le
+worker — n'importe qui peut s'annoncer sous un UUID valide, ou en supprimer
+un par `DELETE`. Le badge dit donc « ce joueur s'est annoncé », jamais « ce
+joueur utilise EverGreen », et **rien d'autre ne doit jamais en dépendre**.
+Le TTL de 90 s borne les dégâts d'une suppression. Le portage de `tabbadge`
+rend ce compromis visible en jeu pour la première fois, sans le changer.
+
+### N4 — JSON construit à la main dans `EverGreenPresence` *(Faible — non corrigé)*
+
+`escape()` ne traite que le guillemet et l'antislash, pas les caractères de
+contrôle. Un pseudo est alphanumérique et le relais valide sa forme
+(`PRESENCE_NAME_RE`) ; l'adresse de serveur est bornée côté relais. Le pire
+cas réaliste est donc un JSON malformé → `bad_json` → annonce perdue, pas
+une injection. Robustesse, pas sécurité — laissé tel quel plutôt que
+d'ajouter une dépendance JSON pour deux champs.
+
+### Vérifié et sain — ce qui n'a rien donné
+
+Ces points ont été examinés et n'appellent aucune correction. Les consigner
+évite de les rouvrir à chaque passe :
+
+- **Aucune clé Base44 dans le client.** `grep` sur tout le dépôt hors
+  `tools/license-worker/` : seuls les fixtures de test portent une clé
+  factice. Le launcher ne joint jamais Base44 directement — tout passe par
+  le relais. L'architecture voulue par C1 tient.
+- **Traversée de chemin par `cape.style` : impossible.** `_copyTextures`
+  construit `assets/capes/<style>.png`. Tous les `style` viennent de la
+  constante `STYLES` du catalogue livré (32 mots alphanumériques) ; un
+  identifiant absent du catalogue est ignoré avant d'atteindre le chemin.
+- **`CapeTexture` et les bombes de décompression.** `ImageIO.read` sur
+  `active.png`, sans plafond — mais ce fichier est une copie d'un asset
+  livré avec le launcher, pas un fichier réseau. Différence de confiance
+  nette avec F1 (natives téléchargées chez Mojang), qui justifiait le
+  plafond. Accepté.
+- **CORS `*` sur le relais.** Sans danger tant que l'autorisation passe par
+  l'en-tête `Authorization` et jamais par un cookie : le navigateur n'ajoute
+  pas l'en-tête tout seul. L'invariant est déjà écrit en commentaire dans le
+  worker, à conserver.
+- **Écrêtage avant authentification.** `rateLimited()` s'exécute avant
+  `identify()`, donc une rafale ne déclenche pas d'appels chez Mojang.
+- **Forme des réponses de présence.** `/v1/check` renvoie
+  `{ count, users }` ; `EverGreenPresence` lit bien `users`. Vérifié parce
+  qu'un décalage ici aurait rendu `tabbadge` inerte **sans aucun message**.
+
+---
+
 ## Historique — la reprise, dans l'ordre où elle s'est faite
 
 Trace de la séquence, pour qui veut comprendre comment on est arrivé à l'état
