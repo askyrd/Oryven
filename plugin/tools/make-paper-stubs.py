@@ -32,6 +32,7 @@ public class Server {
     public String getName() { return ""; }
     public org.bukkit.scheduler.BukkitScheduler getScheduler() { return null; }
     public org.bukkit.plugin.messaging.Messenger getMessenger() { return null; }
+    public org.bukkit.plugin.PluginManager getPluginManager() { return null; }
 }"""),
 
 ("org.bukkit.entity", "Player", """
@@ -70,6 +71,7 @@ public class FileConfiguration {
     public String getString(String path, String def) { return def; }
     public int getInt(String path, int def) { return def; }
     public boolean getBoolean(String path, boolean def) { return def; }
+    public long getLong(String path, long def) { return def; }
 }"""),
 
 ("org.bukkit.scheduler", "BukkitScheduler", """
@@ -84,10 +86,17 @@ public interface BukkitTask { void cancel(); int getTaskId(); }"""),
 ("org.bukkit.event", "Event", "public abstract class Event {}"),
 ("org.bukkit.event", "Listener", "public interface Listener {}"),
 
+("org.bukkit.event", "EventPriority", """
+public enum EventPriority { LOWEST, LOW, NORMAL, HIGH, HIGHEST, MONITOR }"""),
+
 ("org.bukkit.event", "EventHandler", """
 @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)
 @java.lang.annotation.Target(java.lang.annotation.ElementType.METHOD)
-public @interface EventHandler {}"""),
+public @interface EventHandler {
+    org.bukkit.event.EventPriority priority()
+        default org.bukkit.event.EventPriority.NORMAL;
+    boolean ignoreCancelled() default false;
+}"""),
 
 ("org.bukkit.event.player", "PlayerEvent", """
 public abstract class PlayerEvent extends org.bukkit.event.Event {
@@ -96,6 +105,19 @@ public abstract class PlayerEvent extends org.bukkit.event.Event {
 
 ("org.bukkit.event.player", "PlayerJoinEvent", "public class PlayerJoinEvent extends PlayerEvent {}"),
 ("org.bukkit.event.player", "PlayerQuitEvent", "public class PlayerQuitEvent extends PlayerEvent {}"),
+
+# Se declenche AVANT l'entree dans le monde, hors du fil principal — les
+# deux raisons pour lesquelles le controle de licence s'y accroche plutot
+# qu'a PlayerJoinEvent. N'etend pas PlayerEvent : a ce stade il n'y a pas
+# encore de Player, seulement une identite.
+("org.bukkit.event.player", "AsyncPlayerPreLoginEvent", """
+public class AsyncPlayerPreLoginEvent extends org.bukkit.event.Event {
+    public enum Result { ALLOWED, KICK_FULL, KICK_BANNED, KICK_WHITELIST, KICK_OTHER }
+    public java.util.UUID getUniqueId() { return null; }
+    public String getName() { return ""; }
+    public Result getLoginResult() { return Result.ALLOWED; }
+    public void disallow(Result result, String message) {}
+}"""),
 
 ("org.bukkit.plugin", "PluginManager", """
 public interface PluginManager {

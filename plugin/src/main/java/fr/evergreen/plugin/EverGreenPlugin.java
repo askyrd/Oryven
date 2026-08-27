@@ -100,6 +100,33 @@ public class EverGreenPlugin extends JavaPlugin implements Listener {
 
         getServer().getMessenger().registerOutgoingPluginChannel(this, CHANNEL);
 
+        /* Controle de licence a l'entree.
+         *
+         * Desactive par defaut : un plugin qui se met a refuser des joueurs
+         * des sa premiere installation, avant que la cle ne soit posee,
+         * fermerait le serveur sans prevenir. On l'allume explicitement,
+         * une fois `licence.server_key` renseignee. */
+        if (getConfig().getBoolean("licence.enabled", false)) {
+            String cle = getConfig().getString("licence.server_key", "");
+            if (cle == null || cle.isBlank()) {
+                getLogger().severe(
+                    "licence.enabled est vrai mais licence.server_key est vide — "
+                    + "controle d'acces NON active. Pose la cle, puis recharge.");
+            } else {
+                LicenceGuard garde = new LicenceGuard(
+                    getLogger(), http, endpoint, cle,
+                    getConfig().getBoolean("licence.strict", true),
+                    getConfig().getLong("licence.cache_seconds", 300L));
+                getServer().getPluginManager().registerEvents(garde, this);
+                getLogger().info("Controle de licence actif ("
+                    + (getConfig().getBoolean("licence.strict", true) ? "strict" : "souple") + ").");
+            }
+        } else {
+            getLogger().warning(
+                "Controle de licence DESACTIVE (licence.enabled: false) — "
+                + "n'importe quel compte Minecraft peut rejoindre ce serveur.");
+        }
+
         if (enabledSync) {
             // Tache asynchrone : une requete HTTP dans le fil principal
             // bloque le serveur entier pendant toute la latence. Sur un

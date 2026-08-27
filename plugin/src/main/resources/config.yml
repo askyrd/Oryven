@@ -16,3 +16,40 @@ server:
   # place sur deux serveurs differents et aucun ne voit le repere de l'autre.
   # Renseigner ici le nom canonique du serveur resout ce probleme.
   address: ""
+
+licence:
+  # Refuse l'entree aux comptes sans licence EverGreen.
+  #
+  # DESACTIVE par defaut : un plugin qui se met a refuser des joueurs des sa
+  # premiere installation, avant que la cle ne soit posee, fermerait le
+  # serveur sans prevenir. Mets true une fois server_key renseignee.
+  #
+  # C'est ici que le controle compte vraiment. Le launcher verifie deja la
+  # licence, mais il ne garde rien : une fois les fichiers du jeu sur le
+  # disque, n'importe quel autre launcher rejoint le meme serveur. Le
+  # serveur, lui, est le seul passage oblige.
+  enabled: false
+
+  # Cle partagee avec le relais. Cote relais :
+  #   npx wrangler secret put SERVER_KEY
+  # Elle doit etre longue et aleatoire, et ne jamais etre distribuee aux
+  # joueurs : elle permet d'interroger l'etat de n'importe quel UUID.
+  server_key: ""
+
+  # Que faire quand le relais ne repond pas.
+  #
+  #   true  — on refuse. Rien n'entre sans verification, mais une panne du
+  #           relais ferme le serveur a TOUT LE MONDE, exploitant compris.
+  #   false — on laisse entrer avec un avertissement au journal. Une panne
+  #           devient alors une fenetre d'acces libre.
+  #
+  # Le cache attenue les deux cas : un joueur verifie recemment continue
+  # d'entrer sans que le relais soit consulte.
+  strict: true
+
+  # Duree de memorisation d'un verdict, en secondes.
+  #
+  # Plus haut = moins d'appels au relais et meilleure resistance aux pannes,
+  # mais un bannissement ou une licence retiree met d'autant plus longtemps
+  # a prendre effet. Cinq minutes est un compromis raisonnable.
+  cache_seconds: 300

@@ -979,13 +979,109 @@ async function rateLimited(env, key) {
   return false;
 }
 
+/* ------------------------------------------------------------------------
+ * Verification d'acces cote SERVEUR Minecraft
+ * ------------------------------------------------------------------------
+ *
+ * Pourquoi cette route existe, alors que le launcher verifie deja
+ * ------------------------------------------------------------------------
+ *
+ * Parce que le launcher ne garde rien. Une fois les fichiers du jeu sur le
+ * disque, n'importe quel autre launcher — l'officiel compris — lance le
+ * meme Minecraft et rejoint le meme serveur. Le controle cote client
+ * n'oppose donc rien a qui veut simplement l'eviter : il n'y a meme pas a
+ * le contourner, il suffit de ne pas s'en servir.
+ *
+ * Le serveur, lui, est le seul point par lequel un joueur DOIT passer. Un
+ * refus prononce ici ne se contourne qu'en compromettant le serveur, pas en
+ * editant un fichier local. C'est tout l'ecart entre « genant » et
+ * « reellement difficile ».
+ *
+ * Authentification differente des autres routes
+ * ------------------------------------------------------------------------
+ *
+ * Un serveur Minecraft n'a pas de jeton Mojang : il demande pour AUTRUI.
+ * `auth: true` ne convient donc pas — il prouverait l'identite de
+ * l'appelant, quand ce qu'il faut prouver ici est le droit d'interroger au
+ * nom des autres. D'ou une cle partagee, posee par `wrangler secret put
+ * SERVER_KEY` et recopiee dans le config.yml du plugin.
+ *
+ * Consequence a assumer : qui obtient cette cle peut demander l'etat de
+ * n'importe quel UUID. C'est une fuite de « qui est licencie », pas un
+ * moyen d'en obtenir une — la cle ne permet aucune ecriture.
+ */
+async function handleServerAccess(request, env) {
+  const fournie = request.headers.get("X-EverGreen-Server-Key") || "";
+  const attendue = env.SERVER_KEY || "";
+
+  /* Sans cle configuree, la route reste FERMEE plutot qu'ouverte : un relais
+     deploye avant que le secret ne soit pose ne doit pas repondre a tout le
+     monde entre-temps. */
+  if (!attendue || !egalConstant(fournie, attendue)) {
+    return json({ ok: false, error: "unauthorized" }, 401);
+  }
+
+  let body;
+  try { body = await request.json(); } catch { return json({ ok: false, error: "bad_json" }, 400); }
+
+  const uuid = String(body.uuid || "").trim().toLowerCase();
+  if (!UUID_RE.test(uuid)) return json({ ok: false, error: "invalid_uuid" }, 400);
+
+  let banni = false;
+  let motif = null;
+  try {
+    const demandes = await base44Get(env, "/entities/DemandeAcces", { minecraft_uuid: uuid });
+    const d = Array.isArray(demandes) && demandes.length ? demandes[0] : null;
+    if (d && d.banni === true) { banni = true; motif = d.motif_ban || null; }
+  } catch (e) {
+    console.error("access (registre):", e.message);
+  }
+
+  if (banni) return json({ ok: true, licensed: false, banned: true, motif });
+
+  let record = null;
+  try {
+    const records = await base44Get(env, "/entities/LicenceJoueur", { minecraft_uuid: uuid });
+    record = Array.isArray(records) && records.length ? records[0] : null;
+  } catch (e) {
+    /* Backend injoignable : on le DIT, au lieu de renvoyer « non licencie ».
+       Le plugin decide alors selon son propre reglage `strict` — c'est a
+       l'exploitant du serveur de choisir entre laisser entrer pendant une
+       panne et fermer la porte, pas au relais de trancher pour lui. */
+    console.error("access:", e.message);
+    return json({ ok: false, error: "backend_unreachable" }, 502);
+  }
+
+  const licensed = !!record && record.actif === true && !isExpired(record.date_expiration);
+  return json({ ok: true, licensed, banned: false, motif: null });
+}
+
+/**
+ * Comparaison a duree constante.
+ *
+ * Une comparaison ordinaire s'arrete au premier caractere different, ce qui
+ * laisse fuir la longueur du prefixe correct. Le reseau noie largement cet
+ * ecart, mais l'ecrire correctement ne coute rien.
+ */
+function egalConstant(a, b) {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
 /* `auth: true` exige un jeton Minecraft valide ; l'identite qui en decoule
    est passee au gestionnaire, qui n'a plus a lire d'UUID dans le corps.
 
    La presence reste ouverte : le badge est decoratif, et il est annonce par
    le mod Java en jeu, qui n'a pas le jeton du launcher sous la main. Rien
-   d'autre ne doit jamais reposer dessus. */
+   d'autre ne doit jamais reposer dessus.
+
+   /v1/access n'a pas `auth: true` : elle porte sa propre authentification
+   par cle de serveur (voir handleServerAccess). */
 const ROUTES = {
+  "/v1/access":            { POST: handleServerAccess },
   "/check-license":        { auth: true, POST: handleCheckLicense },
   "/friends/request":      { auth: true, POST: handleFriendsRequest },
   "/friends/respond":      { auth: true, POST: handleFriendsRespond },
