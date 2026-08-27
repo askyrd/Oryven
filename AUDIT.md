@@ -932,6 +932,121 @@ l'horodatage et la licence au moment. Rien à ajouter.
 
 ---
 
+## Troisième audit — sécurité ET protocoles (27/08)
+
+Passe menée par flux plutôt que fichier par fichier : pour chaque canal, qui
+prouve quoi, à qui, et ce qui arrive si l'un des deux ment.
+
+### Les sept canaux, et ce que chacun garantit
+
+| # | Canal | Preuve d'identité | Verdict |
+|---|---|---|---|
+| 1 | Launcher → Microsoft (device code) | — (client public) | Sain |
+| 2 | Launcher → Xbox Live → Mojang | Jeton de la chaîne | Sain |
+| 3 | Launcher → relais | Jeton Minecraft (Bearer) | Sain |
+| 4 | Relais → Base44 | Clé de service | Sain, jamais côté client |
+| 5 | Serveur MC → relais | Clé de serveur partagée | **Nouveau**, sain |
+| 6 | Plugin → mod (canal Minecraft) | — | Sain mais **inerte** (N5) |
+| 7 | Launcher → CDN Mojang/Fabric | — (HTTPS + liste blanche) | Résiduel documenté (N6) |
+
+**Canal 1-2.** Le flux *device code* n'emploie ni PKCE ni `state`, et c'est
+correct : sans redirection, il n'y a ni code à intercepter ni requête à
+forger. Aucun `client_secret` — normal pour un client public, où il ne
+serait de toute façon pas secret. Tous les points d'aboutissement sont en
+`https://`. Le seul `http://` du fichier, `RelyingParty:
+"http://auth.xboxlive.com"`, est un **identifiant protocolaire Xbox**, pas
+une URL appelée : il doit rester tel quel.
+
+**Canal 3.** `identify()` borne le jeton à 4096 octets avant de le hacher
+(sinon un jeton géant coûte du calcul gratuitement), le valide réellement
+auprès de Mojang, et ne met en cache que sous l'empreinte SHA-256 — jamais
+le jeton en clair. Échoue en fermé à chaque branche. Le cache d'identité
+dure 300 s : **un jeton révoqué reste donc accepté jusqu'à cinq minutes**.
+Compromis raisonnable, mais à connaître si un compte doit être coupé
+immédiatement.
+
+**Canal 5 (nouveau).** Voir la section précédente. Le point qui compte :
+son authentification est *délibérément différente* de celle du canal 3. Un
+jeton prouve **qui** appelle ; la clé de serveur prouve le droit de demander
+**pour autrui**. Les confondre laisserait n'importe quel joueur interroger
+l'état de licence de tous les autres.
+
+### N5 — Le plugin diffuse dans le vide *(fonctionnel, pas sécurité)*
+
+Le plugin émet la liste des porteurs de badge sur `evergreen:presence`
+toutes les quinze secondes. **Aucun mod 1.8.9 n'écoute ce canal** :
+`EverGreenNetworking` n'a pas été porté (documenté), et rien ne l'a
+remplacé.
+
+Conséquence : la raison d'être historique du plugin — épargner à chaque
+client d'interroger l'API — ne produit rien aujourd'hui. Tous les clients
+sondent le relais directement, exactement comme si le plugin était absent.
+Sur un serveur chargé, c'est la différence entre trois requêtes par minute
+et trois par minute **par joueur**.
+
+Le plugin n'est pas inutile pour autant : `LicenceGuard`, ajouté dans cette
+passe, est désormais sa fonction réelle. Mais la diffusion, elle, tourne
+pour personne. À trancher : porter la réception côté mod, ou retirer la
+diffusion.
+
+### N6 — Bibliothèques sans empreinte *(résiduel, documenté)*
+
+`ensureFile()` vérifie le SHA-1 quand le manifeste le fournit et supprime le
+fichier en cas d'écart. Mais `ensureFile(entry.url, localFile, entry.sha1 ||
+null)` : **quand une entrée n'a pas de `sha1`, le fichier est téléchargé
+sans vérification de contenu** — cas des bibliothèques Fabric, dont les
+métadonnées Maven n'en fournissent pas toujours.
+
+Ce qui reste : `assertHost()` impose `https:` et une liste blanche de
+domaines. La protection est donc *de transport*, pas *de contenu*. Si
+`maven.fabricmc.net` ou `maven.legacyfabric.net` servait un jar malveillant,
+le launcher l'exécuterait.
+
+Non corrigé : figer les empreintes serait à refaire à chaque publication
+Fabric, et HTTPS + liste blanche est le niveau que tout launcher Minecraft
+atteint. Nommé ici pour ne pas le redécouvrir.
+
+### Vérifié sain — les impasses de cette passe
+
+- **Aucun mécanisme de mise à jour n'existe.** L'entité `LauncherVersion`
+  (avec `file_url`, `checksum`, `is_mandatory`) laisse croire le contraire :
+  rien dans le launcher ne la consomme. Donc **aucune surface d'exécution de
+  code distant** de ce côté. Si elle est câblée un jour, `checksum` devra
+  être réellement vérifié — c'est le seul champ qui empêcherait un
+  `file_url` détourné de devenir une prise de contrôle.
+- **Le plugin n'ouvre aucun canal entrant.** Uniquement
+  `registerOutgoingPluginChannel` : un client ne peut rien lui injecter.
+- **Durcissement Electron complet.** `contextIsolation: true`,
+  `nodeIntegration: false`, `will-navigate` et `window.open` bloqués,
+  `will-attach-webview` refusé. `sandbox: false` est le seul assouplissement,
+  requis par le preload, et documenté.
+- **CSP stricte et identique des deux côtés.** `default-src 'none'`, ni
+  `unsafe-inline` ni `unsafe-eval`, et surtout **`connect-src 'none'`** :
+  l'interface ne peut émettre aucune requête réseau, tout passe par IPC.
+- **API locale bornée.** Corps plafonné à 4 Ko, écoute sur 127.0.0.1 seul,
+  et n'expose que la présence — ni portefeuille, ni licence.
+- **Écrêtage avant authentification** dans le relais : une rafale ne
+  déclenche pas d'appels chez Mojang.
+
+### Ce qui protège vraiment, par ordre de solidité
+
+À garder en tête, parce que l'ordre est contre-intuitif :
+
+1. **Le contrôle serveur** (`LicenceGuard`) — se contourne en compromettant
+   le serveur ou le relais. Réellement difficile.
+2. **Le relais** — se contourne en volant la clé de service ou de serveur.
+   Difficile.
+3. **Le contrôle launcher** — se contourne en éditant `app.asar`. Le build
+   n'étant **pas signé**, la protection d'intégrité que le fusible
+   `EnableEmbeddedAsarIntegrityValidation` promet ne s'applique quasiment
+   pas sur Windows. Facile.
+4. **Ne pas utiliser le launcher du tout** — gratuit, et c'est bien pourquoi
+   le point 1 était indispensable.
+
+`npm test` : 833 assertions, sortie 0. `npm audit` : 0 vulnérabilité.
+
+---
+
 ## Historique — la reprise, dans l'ordre où elle s'est faite
 
 Trace de la séquence, pour qui veut comprendre comment on est arrivé à l'état
