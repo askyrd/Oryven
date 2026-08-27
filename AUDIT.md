@@ -1345,6 +1345,167 @@ regardé :
 
 ---
 
+## Le menu EverGreen, repris de A à Z (27/08)
+
+Demande : reprendre le menu en jeu, les fichiers, le routage, « pour être
+sûr », et que tous les mods marchent.
+
+Verdict, tout de suite : **le code du menu est juste, entièrement vérifié.
+Ce qui ne va pas, c'est l'artefact livré.**
+
+### La vérité terrain, enfin
+
+Les fichiers du menu portaient tous la même mise en garde : « aucune de ces
+hypothèses n'est vérifiable depuis cet environnement ». C'était vrai — le
+proxy réseau refuse `maven.legacyfabric.net` (403 au CONNECT), donc pas de
+mappings Yarn à télécharger.
+
+Sauf qu'une source de vérité dormait dans le dépôt : `assets/mods/
+evergreen-mods-1.0.0.jar` est de la **sortie Loom réelle**, construite contre
+les vrais mappings. Son refmap et le bytecode de ses classes donnent la
+correspondance exacte entre les noms Yarn du code source et l'intermediary.
+
+Le refmap, d'abord — les trois mixins qui peuvent faire planter le jeu
+(`require = 1`, donc échec = Minecraft ne démarre pas) :
+
+| Cible source | Intermediary résolu |
+|---|---|
+| `MinecraftClient.tick()V` | `class_1600.method_2954()V` |
+| `GameRenderer.getFov` | `class_524.method_1327(FZ)F` |
+| `InGameHud.render(F)V` | `class_371.method_9420(F)V` |
+
+Les trois résolvent. Aucun risque de plantage au démarrage de ce côté.
+
+Le bytecode ensuite, pour le menu lui-même. Je redoutais surtout
+`setScreen` : la 1.8.9 aurait pu utiliser `openScreen`, comme les versions
+1.16–1.18. Réponse par désassemblage de `TitleScreenSwapper.class` :
+
+| Appel dans le code | Intermediary réel |
+|---|---|
+| `MinecraftClient.getInstance()` | `class_1600.method_2965()` |
+| `client.currentScreen` | `class_1600.field_3816` |
+| `TitleScreen` | `class_624` |
+| `client.setScreen(Screen)` | `class_1600.method_2928` |
+
+`setScreen` est bien le nom LegacyFabric. Ma crainte était infondée.
+
+Et `EverGreenScreen` : la classe étend `class_388` (Screen), et ses trois
+surcharges ont toutes résolu — `shouldPauseGame()` → `method_1037()`,
+`render(int,int,float)` → `method_1025(IIF)`, `mouseClicked(int,int,int)` →
+`method_1026(III)`. Une `@Override` sur une méthode inexistante ne compile
+pas : leur présence dans le jar les prouve réelles.
+
+Le routage des boutons, enfin, lu dans les classes internes :
+
+| Bouton | Écran ouvert |
+|---|---|
+| Solo | `class_376(Screen)` — SelectWorldScreen |
+| Multijoueur | `class_391(Screen)` — MultiplayerScreen |
+| Options | `class_383(Screen, GameOptions)` — SettingsScreen |
+| Quitter | `class_1600.method_2949()` |
+
+Tout est branché sur les vrais écrans du jeu. **Le menu est correct de bout
+en bout.**
+
+### La vraie cause : le jar livré est en retard de quatre commits
+
+Le jar embarqué a été construit au commit `ef97246` (26/08). Quatre commits
+ont modifié `mods-source/` depuis. **Seize classes de la source en sont
+absentes :**
+
+```
+CapeTexture              mods/AutoTextMod          mods/CosmeticKillEffectMod
+EverGreenPresence        mods/BossBarMod           mods/CosmeticParticlesMod
+mixin/ChatHudMixin       mods/ChatMod              mods/ItemTooltipMod
+mixin/ItemStackTooltip…  mods/CosmeticCapeMod      mods/NametagMod
+mixin/PlayerCapeMixin    mods/CosmeticCrosshair…   mods/TabBadgeMod
+mixin/PlayerListHudMixin
+```
+
+Deux conséquences qui expliquent tout :
+
+1. **`EverGreenPresence` n'est pas livré.** Tout le système de présence et de
+   badge en jeu — celui dont je viens de retravailler les cadences pour le
+   quota Cloudflare — ne tourne pas. Le réglage était juste, le code n'était
+   pas là.
+
+2. **`TabBadgeMod` n'est pas livré**, alors que le launcher le force en
+   « toujours actif » et le retire de la liste pour que le joueur ne puisse
+   pas l'éteindre. Forcé *et* inexistant : la pire combinaison, parce qu'il
+   ne reste aucune prise pour s'en apercevoir.
+
+Et la raison pour laquelle le menu ne s'affichait pas : `titlescreen` n'est
+passé en « toujours actif » qu'au commit `b85ba1e`, **après** la construction
+du jar. Dans l'artefact livré, il dépendait encore de la configuration.
+
+Rien ne signalait quoi que ce soit. Le launcher trouvait un fichier au bon
+nom, l'installait, Minecraft le chargeait, les mods présents marchaient. Les
+absents n'existaient simplement pas — sans erreur, sans avertissement, et
+sans aucune différence observable entre « le mod manque dans le jar » et
+« le mod ne marche pas ». On pouvait relire la source aussi longtemps qu'on
+voulait sans trouver la cause, puisqu'elle n'y était pas.
+
+### Le correctif : `tests/mods-jar.test.js`
+
+Reconstruire le jar demande Gradle avec Loom, donc le réseau vers
+LegacyFabric, Fabric et Mojang — impossible d'ici. Mais on peut rendre le
+problème impossible à rater, et c'est le vrai correctif : la cause racine
+n'est pas ce jar-ci, c'est que *rien n'empêchait un jar périmé de partir*.
+
+Le test compare et refuse :
+
+- chaque classe de la source doit être dans le jar ;
+- chaque mixin déclaré doit être livré ;
+- chaque mod forcé en « toujours actif » côté launcher doit exister comme
+  classe **et** être présent dans le jar ;
+- le nom du jar doit porter la version de `gradle.properties` ;
+- chaque cible de mixin doit être **résolue dans le refmap**.
+
+Ce dernier point mérite un mot, parce qu'il rattrape la panne la plus
+sournoise du projet. Quatre mixins portent `require = 0` — leur cible n'a
+pas pu être confirmée contre les vrais mappings. C'est le bon choix :
+`require = 1` ferait planter Minecraft au démarrage, bien pire qu'une
+fonction absente. Mais si le nom visé est faux, Loom ne résout rien,
+l'injection ne s'applique à rien, et le jeu se lance normalement — chat sans
+couleurs, TAB sans badge, capes invisibles, et pas une ligne dans le journal.
+On chercherait le bug dans le mod, où il n'est pas.
+
+Le refmap tranche : une cible résolue y figure, une cible fausse non. La
+vérification devient automatique et tombe au bon moment — à la construction,
+avant que le jar parte.
+
+### Le reste des mods : cohérent
+
+- 43 mods Java, 43 enregistrements dans `ModManager.registerAll()`, aucun
+  orphelin dans un sens ni dans l'autre.
+- 44 entrées côté launcher, soit les 43 plus `hitdelay`, correctement classé
+  indisponible (le cooldown d'attaque est une addition de la 1.9 ; en 1.8.9
+  il n'existe aucune valeur à afficher).
+- **Aucune réflexion par nom de chaîne** dans tout `mods-source/`. C'était le
+  risque le plus grave — les littéraux ne sont pas remappés, donc une
+  réflexion sur un nom Yarn marche en développement et échoue sans bruit en
+  production. Il n'y en a pas une seule.
+
+### Ce que tu as à faire
+
+`npm test` est maintenant **rouge**, et c'est voulu : le dépôt est
+réellement dans cet état. Pour le remettre au vert :
+
+```
+cd mods-source && ./gradlew build
+cp build/libs/evergreen-mods-1.0.0.jar ../assets/mods/
+```
+
+Cette construction a besoin du réseau vers `maven.legacyfabric.net`,
+`maven.fabricmc.net` et Mojang — elle doit donc tourner chez toi.
+
+Relance `npm test` ensuite. S'il reste rouge sur « ne résout AUCUNE cible »,
+c'est qu'un des quatre mixins non confirmés vise une méthode qui n'existe
+pas sous ce nom en 1.8.9 : dis-moi lequel, le message le nomme, et je
+corrige la cible.
+
+---
+
 ## Historique — la reprise, dans l'ordre où elle s'est faite
 
 Trace de la séquence, pour qui veut comprendre comment on est arrivé à l'état
