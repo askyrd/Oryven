@@ -25,7 +25,13 @@ import java.util.function.Supplier;
  */
 public final class ModManager {
 
-    private static final java.util.Set<String> ALWAYS_ON = java.util.Collections.emptySet();
+    /* titlescreen : identite du launcher, pas un reglage de confort — un
+       joueur ne doit pas pouvoir se retrouver sur le menu Minecraft nu.
+       Collections.singleton(...), pas Set.of(...) : ce dernier est apparu
+       en Java 9, indisponible sous --release 8 (voir build.gradle) meme
+       avec un JDK plus recent pour compiler. */
+    private static final java.util.Set<String> ALWAYS_ON =
+        java.util.Collections.singleton("titlescreen");
 
     private static final Map<String, Boolean> enabled = new HashMap<String, Boolean>();
     private static boolean loaded = false;

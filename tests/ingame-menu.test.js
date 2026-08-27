@@ -88,19 +88,24 @@ console.log("\n=== Surete de la bascule ===");
      "catch(Throwable) : une API absente leve NoClassDefFoundError, pas Exception");
 
   /* Cette methode tourne a soixante appels par seconde (le rythme du rendu
-     HUD) : journaliser a chaque echec remplirait le fichier en quelques
-     secondes.
+     HUD) : un journal ecrit a chaque appel, sans garde, remplirait le
+     fichier en quelques secondes. Diagnostic temporaire en place tant que
+     le portage n'est pas confirme en jeu (voir l'en-tete du fichier) — il
+     ajoute plusieurs points de journalisation, mais chacun doit rester
+     borne par sa propre garde (une seule fois, ou sur changement d'etat),
+     jamais par la simple frequence de la boucle.
 
      On decoupe a partir de la DEFINITION de onTick, pas de sa premiere
      occurrence — pour rester robuste si l'appelant (TitleScreenMod) est
      un jour cite avant la definition elle-meme. */
   const tickStart = swapper.indexOf("static void onTick");
   const tickBody = tickStart >= 0 ? swapper.slice(tickStart) : "";
-  const logsInTick = (tickBody.match(/LOGGER\.\w+\(/g) || []).length;
-  ok(logsInTick <= 1,
-     "au plus un journal dans la boucle de battement : " + logsInTick);
+  ok(/loggedFirstCall/.test(tickBody),
+     "le diagnostic « premier appel » ne s'ecrit qu'une fois");
+  ok(/lastObservedScreen/.test(tickBody),
+     "le diagnostic « ecran observe » ne s'ecrit que sur changement");
   ok(/failures == MAX_FAILURES/.test(tickBody),
-     "ce journal n'est emis qu'une fois, au dernier echec");
+     "le journal recapitulatif n'est emis qu'une fois, au dernier echec");
 
   ok(/isModEnabled\("titlescreen"\)/.test(swapper),
      "respecte la bascule du launcher");
@@ -225,29 +230,34 @@ console.log("\n=== Mods toujours actifs : les deux listes s'accordent ===");
   const mm = read("ModManager.java");
 
   const uiM = app.match(/ALWAYS_ON = new Set\(\[([\s\S]*?)\]\)/);
-  const javaM = mm.match(/ALWAYS_ON = java\.util\.Set\.of\(([\s\S]*?)\);/);
+  // Set.of(...) et Collections.singleton(...) : ce dernier est la forme
+  // reelle (voir ModManager.java) — Set.of n'existe qu'a partir de Java 9,
+  // indisponible sous --release 8 meme avec un JDK plus recent pour
+  // compiler. Les deux formes restent acceptees ici pour ne pas casser ce
+  // test au premier ensemble a plus d'un element, qui redeviendra Set.of.
+  const javaM = mm.match(/ALWAYS_ON =\s*java\.util\.Set\.of\(([\s\S]*?)\);/)
+             || mm.match(/ALWAYS_ON =\s*java\.util\.Collections\.singleton\(([\s\S]*?)\);/);
 
   ok(uiM !== null, "liste ALWAYS_ON trouvee dans l'interface");
+  ok(javaM !== null, "liste ALWAYS_ON trouvee dans le Java");
 
-  if (uiM) {
+  if (uiM && javaM) {
     const uiIds = [...uiM[1].matchAll(/"([a-z]+)"/g)].map((x) => x[1]).sort();
+    const javaIds = [...javaM[1].matchAll(/"([a-z]+)"/g)].map((x) => x[1]).sort();
 
-    if (javaM) {
-      const javaIds = [...javaM[1].matchAll(/"([a-z]+)"/g)].map((x) => x[1]).sort();
-      ok(uiIds.length === javaIds.length,
-         `meme nombre : ${uiIds.length} / ${javaIds.length}`);
-      ok(JSON.stringify(uiIds) === JSON.stringify(javaIds),
-         "memes identifiants : " + uiIds.join(", "));
-    } else {
-      // Forme actuelle du Java (voir ModManager.java) : un ensemble vide
-      // construit via Collections.emptySet(), pas Set.of(...).
-      ok(/ALWAYS_ON = java\.util\.Collections\.emptySet\(\)/.test(mm),
-         "Java : ALWAYS_ON vide, forme Collections.emptySet()");
-      ok(uiIds.length === 0, "interface : ALWAYS_ON vide egalement");
-    }
+    ok(uiIds.length === javaIds.length,
+       `meme nombre : ${uiIds.length} / ${javaIds.length}`);
+    ok(JSON.stringify(uiIds) === JSON.stringify(javaIds),
+       "memes identifiants : " + uiIds.join(", "));
+
+    // Le menu-titre est desormais obligatoire, dans les deux : ce n'est
+    // plus un reglage de confort, c'est l'identite du launcher.
+    ok(uiIds.includes("titlescreen") && javaIds.includes("titlescreen"),
+       "titlescreen figure bien dans ALWAYS_ON des deux cotes");
 
     // Chaque mod permanent doit exister au catalogue, sinon il ne
-    // s'afficherait nulle part.
+    // s'afficherait nulle part (meme masque, l'entree catalogue doit
+    // subsister — c'est elle que le rendu filtre, pas l'inverse).
     const catalogue = new Set([...app.matchAll(/\{ id: "([a-z]+)"/g)].map((x) => x[1]));
     const orphans = uiIds.filter((id) => !catalogue.has(id));
     ok(orphans.length === 0,
@@ -259,9 +269,18 @@ console.log("\n=== Mods toujours actifs : les deux listes s'accordent ===");
   ok(/if \(ALWAYS_ON\.contains\(modId\)\) return true;/.test(mm),
      "isModEnabled renvoie vrai sans consulter la configuration");
 
-  // L'interface doit desactiver le clic, pas seulement changer le style.
+  // L'interface ne doit meme pas construire de carte pour un mod
+  // obligatoire — pas juste la desactiver au clic, qui laisserait un
+  // vestige visible et suggererait un reglage la ou il n'y en a pas.
+  ok(/ALWAYS_ON\.has\(m\.id\)/.test(app),
+     "le rendu du catalogue filtre les mods obligatoires");
+  ok(/visible\.length === 0\) return/.test(app),
+     "un groupe entierement obligatoire ne laisse pas un titre de section vide");
+
+  // Un mod simplement indisponible (pas encore porte), lui, doit rester
+  // visible et explique — desactiver le clic, pas la carte entiere.
   ok(/card\.disabled = true/.test(app),
-     "les cartes permanentes ne sont pas cliquables");
+     "les cartes des mods indisponibles restent visibles mais inertes");
 }
 
 console.log("\n=== Enregistrement et catalogue ===");

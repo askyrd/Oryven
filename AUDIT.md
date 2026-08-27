@@ -543,6 +543,62 @@ supposé ci-dessus, `@Override` sera rejeté à la vraie compilation Gradle —
 un échec bruyant, pas un plantage silencieux en jeu. À confirmer par un vrai
 `./gradlew build` (réseau requis) puis un lancement réel, comme M6.
 
+### Suite — premier vrai build, puis diagnostic (26-27/08)
+
+Une session locale (réseau et Gradle réels, indisponibles ici) a fait tourner
+`./gradlew build` pour la première fois et trouvé, comme prévu, de vraies
+divergences avec les suppositions ci-dessus :
+
+- `SettingsScreen`, pas `OptionsScreen` sous un sous-paquet `.option`
+  inexistant.
+- `Screen.shouldPauseGame()`, pas `shouldPause()` ; pas de
+  `shouldCloseOnEsc()` du tout (méthode retirée du portage, rien à fermer).
+- `mouseClicked(int, int, int)` renvoie `void` et est `protected`, pas
+  `boolean public`.
+- `TextRenderer.getStringWidth(String)`, pas `getWidth(String)`.
+- `ClientPlayerEntity` vit dans `net.minecraft.entity.player`, pas
+  `client.network` — **contredit et annule le correctif de M8** sur
+  `ArmorStatusMod.java`, qui avait le mauvais paquet dans l'autre sens.
+
+Tout corrigé dans le code réel par cette session locale, et repris ici côté
+`tools/make-api-stubs.py` pour que la compilation simulée de ce bac à sable
+reste alignée sur ce que le vrai compilateur a confirmé (au lieu de mes
+propres suppositions initiales) — `Set.of(...)` évité pour `ALWAYS_ON`
+(voir plus bas) au passage : introduit en Java 9, rejeté sous `--release 8`
+même avec un JDK plus récent pour compiler.
+
+Un second problème, de conception cette fois, a été repéré et corrigé par
+cette même session : `TitleScreenMod` ne battait que via
+`HudRenderer.tickHud()`, câblé sur `InGameHud.render(F)` — qui ne s'exécute
+jamais avant d'avoir rejoint une partie. La bascule ne pouvait donc jamais se
+déclencher pendant que l'écran à remplacer, `TitleScreen`, est justement
+affiché. `ClientTickMixin` (nouveau, sur `MinecraftClient.tick()`, actif dès
+le lancement) corrige ça, sans toucher `TitleScreen` lui-même.
+
+**Toujours pas confirmé fonctionner en jeu** au moment d'écrire ceci : le
+menu vanilla s'affichait encore lors du dernier essai réel après ce
+correctif. Deux changements faits en réponse :
+
+1. **`titlescreen` rejoint `ALWAYS_ON`** — obligatoire, non désactivable,
+   masqué de l'onglet Mods du launcher plutôt qu'affiché comme carte
+   verrouillée (`ModManager.java`, `renderer/app.js`). Décision produit
+   demandée explicitement : l'identité du launcher ne doit pas dépendre d'un
+   réglage qu'on pourrait laisser décoché sans le remarquer. Effet
+   secondaire utile : élimine une hypothèse de panne (le mod pas activé).
+2. **Diagnostic temporaire dans `TitleScreenSwapper.onTick()`** — un journal
+   au tout premier appel (prouve que le mixin/battement est actif), un
+   journal à chaque changement d'écran observé (prouve, ou non, que
+   `TitleScreen` est bien vu), un détail de l'exception à chaque échec
+   (plutôt qu'un seul message générique au bout de trois). Chaque point est
+   gardé (une fois, ou sur changement d'état) pour ne pas noyer le journal —
+   voir l'en-tête du fichier. À retirer une fois le portage confirmé.
+
+Prochain test réel : regarder `logs/latest.log` (ou la console) pour les
+lignes `[diagnostic menu]`. Absence totale → le mixin ne se déclenche pas.
+Présent mais `TitleScreen` jamais vu → mauvais nom/moment observé. Vu mais
+pas de bascule → exception à lire dans le détail de l'échec, maintenant
+journalisé.
+
 ---
 
 ## Historique — la reprise, dans l'ordre où elle s'est faite

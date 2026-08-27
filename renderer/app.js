@@ -111,13 +111,17 @@ const MOD_CATALOG = [
   ]},
 ];
 
-/* Mods toujours actifs, non desactivables.
+/* Mods toujours actifs, non desactivables — l'identite du launcher, pas un
+   reglage de confort. Un joueur ne doit pas pouvoir se retrouver sur le
+   menu Minecraft nu ni desactiver le badge EverGreen : ce sont ces mods-la
+   qui font qu'une partie se reconnait comme EverGreen plutot que comme du
+   Minecraft ordinaire.
 
    Doit rester aligne sur ALWAYS_ON dans ModManager.java — un test le
-   verifie. Vide pour la passe 1.8.9 : les modules qui l'occupaient
-   (titlescreen, tabbadge, les cosmetiques...) sont precisement ceux
-   listes dans UNAVAILABLE ci-dessous, pas encore portes. */
-const ALWAYS_ON = new Set([]);
+   verifie. tabbadge n'y figure pas encore : tant qu'il reste dans
+   UNAVAILABLE ci-dessous (pas porte), le rendre obligatoire n'aurait aucun
+   effet en jeu — il rejoindra ALWAYS_ON le jour de son portage. */
+const ALWAYS_ON = new Set(["titlescreen"]);
 
 /* Mods du catalogue qui ne tournent pas dans le jar 1.8.9 livre.
 
@@ -672,6 +676,14 @@ function renderMods() {
   box.textContent = "";
 
   MOD_CATALOG.forEach((group) => {
+    // Les mods obligatoires (ALWAYS_ON) n'ont rien a decider : ils
+    // n'apparaissent pas du tout, plutot qu'une carte verrouillee qu'on
+    // pourrait confondre avec un reglage. Un groupe qui n'a plus rien a
+    // montrer une fois ce filtre applique ne s'affiche pas non plus \u2014 un
+    // titre de section sans aucune carte en dessous serait juste un bug.
+    const visible = group.items.filter((m) => !ALWAYS_ON.has(m.id));
+    if (visible.length === 0) return;
+
     const sec = el("div", "modgroup");
 
     const head = el("div", "modgroup-head");
@@ -680,13 +692,11 @@ function renderMods() {
     sec.appendChild(head);
 
     const grid = el("div", "modgrid");
-    group.items.forEach((m) => {
-      const permanent = ALWAYS_ON.has(m.id);
+    visible.forEach((m) => {
       const unavailable = UNAVAILABLE.has(m.id);
-      const on = permanent || (!unavailable && !!(cfg.mods && cfg.mods[m.id]));
+      const on = !unavailable && !!(cfg.mods && cfg.mods[m.id]);
 
-      const card = el("button", "mod" + (on ? " on" : "")
-        + (permanent ? " locked" : "") + (unavailable ? " unavailable" : ""));
+      const card = el("button", "mod" + (on ? " on" : "") + (unavailable ? " unavailable" : ""));
       card.appendChild(el("span", "mod-box"));
 
       const body = el("span");
@@ -695,14 +705,12 @@ function renderMods() {
       if (m.star) name.appendChild(el("span", "mod-star", "\u25C6"));
       body.appendChild(name);
       body.appendChild(el("span", "mod-desc", m.d));
-      if (permanent) body.appendChild(el("span", "mod-lock", "Toujours actif"));
       if (unavailable) body.appendChild(el("span", "mod-unavailable", "Pas encore disponible en 1.8.9"));
       card.appendChild(body);
 
-      if (permanent || unavailable) {
-        // Ni clic ni bascule dans les deux cas : un mod toujours actif n'a
-        // rien a decider, et un mod indisponible n'a rien a activer. Une
-        // carte cliquable sans effet est pire qu'une carte inerte.
+      if (unavailable) {
+        // Un mod indisponible n'a rien a activer : une carte cliquable
+        // sans effet est pire qu'une carte inerte qui dit pourquoi.
         card.disabled = true;
       } else {
         card.addEventListener("click", async () => {

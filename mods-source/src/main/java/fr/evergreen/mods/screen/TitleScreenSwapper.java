@@ -32,12 +32,13 @@ import net.minecraft.client.gui.screen.TitleScreen;
  * pour cette version (voir la note dans build.gradle et le commentaire de
  * EverGreenModsEntrypoint) : ses classes referencent un intermediary perime.
  *
- * A la place, onTick() est appele directement depuis TitleScreenMod, un
- * HudMod ordinaire enregistre aupres de HudRenderer — le seul battement
- * disponible ici, deja eprouve par tous les autres mods de reperes/mesures.
- * Il tourne a soixante appels par seconde (le rythme du rendu HUD, via
- * HudRenderMixin) plutot que vingt (le battement logique du jeu) : sans
- * consequence pour une simple observation de l'ecran courant.
+ * onTick() est appele depuis deux endroits : ClientTickMixin (injecte dans
+ * MinecraftClient.tick(), qui tourne des le lancement du jeu, menu-titre
+ * compris) et TitleScreenMod.tick(), un HudMod ordinaire battant via
+ * HudRenderer — celui-ci ne rend jamais avant d'avoir rejoint une partie
+ * (voir HudRenderMixin), donc a lui seul il ratait justement le moment ou
+ * remplacer TitleScreen. Garde en plus de ClientTickMixin par securite : un
+ * appel de trop ici ne coute rien, `swapping` absorbe la redondance.
  *
  * ------------------------------------------------------------------------
  * Le retour au menu
@@ -60,10 +61,38 @@ public final class TitleScreenSwapper {
     private static int failures = 0;
     private static final int MAX_FAILURES = 3;
 
+    /* ------------------------------------------------------------------ */
+    /* Diagnostic — temporaire, tant que le portage n'est pas confirme
+       fonctionner en jeu.
+
+       Aucune facon de rejouer un vrai lancement Minecraft dans le sandbox
+       qui a ecrit ce fichier : ce journal est le seul moyen de savoir, au
+       prochain test reel, LEQUEL des trois points suivants echoue plutot
+       que de deviner :
+        1. onTick() n'est jamais appele du tout -> ni le mixin ni le HudMod
+           ne se declenchent (jar perime, mixin non applique...) ;
+        2. onTick() tourne mais ne voit jamais TitleScreen -> le nom ou le
+           moment observes sont faux ;
+        3. onTick() voit TitleScreen mais la bascule echoue -> exception
+           avalee par le catch(Throwable) ci-dessous.
+       Un seul message par changement d'ecran observe, pas par appel : cette
+       methode tourne a soixante appels par seconde, journaliser a chaque
+       fois remplirait le fichier en quelques secondes pour ne rien dire de
+       plus. A retirer une fois le portage confirme. */
+    private static boolean loggedFirstCall = false;
+    private static Class<?> lastObservedScreen = null;
+
     private TitleScreenSwapper() {
     }
 
     public static void onTick() {
+        if (!loggedFirstCall) {
+            loggedFirstCall = true;
+            EverGreenModsEntrypoint.LOGGER.info(
+                "[diagnostic menu] onTick() appele pour la premiere fois — "
+                + "le mixin/battement est bien actif.");
+        }
+
         if (swapping) return;
         if (failures >= MAX_FAILURES) return;
         if (!ModManager.isModEnabled("titlescreen")) return;
@@ -73,6 +102,14 @@ public final class TitleScreenSwapper {
             if (client == null) return;
 
             Screen current = client.currentScreen;
+
+            Class<?> observed = current == null ? null : current.getClass();
+            if (observed != lastObservedScreen) {
+                lastObservedScreen = observed;
+                EverGreenModsEntrypoint.LOGGER.info(
+                    "[diagnostic menu] ecran observe : "
+                    + (observed == null ? "aucun" : observed.getName()));
+            }
 
             // On ne remplace que le menu d'origine, jamais un ecran deja
             // remplace ni un sous-ecran du jeu.
@@ -90,9 +127,12 @@ public final class TitleScreenSwapper {
             swapping = false;
             failures++;
 
-            // Un seul message, au dernier echec : cette methode tourne a
-            // soixante appels par seconde, journaliser a chaque fois
-            // remplirait le fichier en quelques secondes.
+            EverGreenModsEntrypoint.LOGGER.warn(
+                "[diagnostic menu] echec #" + failures + " : "
+                + t.getClass().getName() + " — " + t.getMessage());
+
+            // Message recapitulatif, au dernier echec seulement : le detail
+            // ci-dessus est deja sorti a chacun des trois essais.
             if (failures == MAX_FAILURES) {
                 EverGreenModsEntrypoint.LOGGER.warn(
                     "Menu EverGreen abandonne apres " + MAX_FAILURES
