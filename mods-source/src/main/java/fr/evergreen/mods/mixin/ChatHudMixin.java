@@ -1,0 +1,46 @@
+package fr.evergreen.mods.mixin;
+
+import fr.evergreen.mods.ModManager;
+import fr.evergreen.mods.mods.ChatMod;
+import net.minecraft.client.gui.hud.ChatHud;
+import net.minecraft.text.Text;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
+
+/**
+ * Prefixe chaque message du chat par son heure d'arrivee.
+ *
+ * ModifyVariable remplace l'argument a l'entree de la methode, sans toucher
+ * au corps : le message d'origine continue son chemin normal, seul le texte
+ * rendu porte l'horodatage.
+ *
+ * Le test d'activation est fait ici et non a l'enregistrement du mixin : un
+ * mixin s'applique au chargement de la classe, bien avant que la
+ * configuration ne soit lue. Le laisser en place et le neutraliser au vol
+ * est la seule facon de le rendre desactivable.
+ *
+ * ------------------------------------------------------------------------
+ * require = 0 : cible non confirmee
+ * ------------------------------------------------------------------------
+ *
+ * ChatHud.addMessage(Text) — nom de methode seul, sans descripteur complet,
+ * pour ne pas figer une hypothese sur le chemin de paquet exact du
+ * parametre. Ni le nom ni la forme reelle ne sont confirmes en 1.8.9 depuis
+ * cet environnement ; require = 0 desactive silencieusement ce mixin si la
+ * cible ne correspond pas, plutot que d'empecher tout le mod de se charger.
+ */
+@Mixin(ChatHud.class)
+public class ChatHudMixin {
+
+    @ModifyVariable(method = "addMessage", at = @At("HEAD"), argsOnly = true, require = 0)
+    private Text evergreen$stamp(Text message) {
+        if (!ModManager.isModEnabled("chat")) return message;
+        try {
+            return ChatMod.decorate(message);
+        } catch (Throwable t) {
+            // Le chat ne doit jamais tomber a cause d'une decoration.
+            return message;
+        }
+    }
+}

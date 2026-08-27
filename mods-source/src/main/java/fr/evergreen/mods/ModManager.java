@@ -25,13 +25,16 @@ import java.util.function.Supplier;
  */
 public final class ModManager {
 
-    /* titlescreen : identite du launcher, pas un reglage de confort — un
-       joueur ne doit pas pouvoir se retrouver sur le menu Minecraft nu.
-       Collections.singleton(...), pas Set.of(...) : ce dernier est apparu
-       en Java 9, indisponible sous --release 8 (voir build.gradle) meme
-       avec un JDK plus recent pour compiler. */
+    /* titlescreen, tabbadge : identite du launcher, pas un reglage de
+       confort — un joueur ne doit pas pouvoir se retrouver sur le menu
+       Minecraft nu, ni desactiver le repere EverGreen dans le TAB.
+       Collections.unmodifiableSet(new HashSet<>(Arrays.asList(...))), pas
+       Set.of(...) : ce dernier est apparu en Java 9, indisponible sous
+       --release 8 (voir build.gradle) meme avec un JDK plus recent pour
+       compiler. */
     private static final java.util.Set<String> ALWAYS_ON =
-        java.util.Collections.singleton("titlescreen");
+        java.util.Collections.unmodifiableSet(new java.util.HashSet<String>(
+            java.util.Arrays.asList("titlescreen", "tabbadge")));
 
     private static final Map<String, Boolean> enabled = new HashMap<String, Boolean>();
     private static boolean loaded = false;
@@ -159,28 +162,46 @@ public final class ModManager {
     }
 
     /**
-     * Mods portes en 1.8.9 pour cette premiere passe.
+     * Mods portes en 1.8.9.
      *
-     * Restent a porter, dans une passe separee, les mods qui touchent a des
-     * sous-systemes sans equivalent direct en 1.8.9 :
-     *  - tooltip : ItemTooltipCallback n'a pas de module republie par
-     *    LegacyFabric pour cette version ;
-     *  - chat, bossbar, tabbadge, nametag : mixins sur ChatHud/BossBarHud/
-     *    PlayerListHud, plus le canal reseau maison (EverGreenNetworking,
-     *    EverGreenPresence) a reecrire sur les paquets bruts de 1.8.9 ;
-     *  - cosmeticcape, cosmeticfx, cosmeticcrosshair, cosmetickill : la
-     *    cape et les textures cosmetiques reposent sur NativeImage /
-     *    SkinTextures, absents avant le passage aux textures modernes ;
-     *  - autotext : portable, ecarte seulement faute de temps dans cette
-     *    passe (8 raccourcis a reecrire) ;
+     * Deux constats restent en dehors de cette liste, et de UNAVAILABLE
+     * cote launcher (renderer/app.js) — pas des portages incomplets, des
+     * fonctionnalites absentes de cette version du jeu :
      *  - hitdelay : le cooldown d'attaque qu'il affiche n'existe pas avant
-     *    la 1.9 — rien a porter, le mod n'a pas de sens en 1.8.9.
+     *    la 1.9 — rien a porter ;
+     *  - bossbar : la barre de boss generique et multi-instances (couleurs,
+     *    /bossbar, plusieurs barres a l'ecran) est elle aussi une addition
+     *    de la 1.9. Avant, seul le combat contre le Dragon de l'Ender avait
+     *    une barre, codee en dur pour ce seul affrontement — pas un systeme
+     *    reutilisable qu'un mod pourrait lire.
      *
-     * titlescreen a ete porte separement : ScreenEvents n'existe en effet
-     * pas ici, mais le remplacement d'ecran n'en a pas besoin — il observe
-     * l'ecran courant a chaque battement HudRenderer.tickHud() (voir
-     * TitleScreenSwapper) plutot que de s'accrocher a un evenement d'API
-     * absent pour cette version.
+     * Tout le reste a ete porte, avec un niveau de confiance tres inegal
+     * selon les fichiers — voir AUDIT.md, section « Portage des mods
+     * restants », pour le detail complet :
+     *  - tooltip, chat, tabbadge, cosmeticcape : ItemTooltipCallback et les
+     *    evenements Fabric equivalents n'ont pas de module republie pour
+     *    cette version, donc mixin plutot qu'evenement — mais la cible
+     *    exacte (nom de methode, forme du retour) n'a jamais ete confrontee
+     *    a un vrai build depuis cet environnement. Chacun de ces mixins
+     *    passe require = 0 sur son injecteur : une cible manquee desactive
+     *    silencieusement CE mixin plutot que d'empecher tout le mod de se
+     *    charger.
+     *  - tabbadge s'appuie en plus sur EverGreenPresence, reecrite avec
+     *    java.net.HttpURLConnection (java.net.http.HttpClient, utilise par
+     *    la 1.21, est absent du JDK 8 qu'impose --release 8). Le canal
+     *    reseau maison EverGreenNetworking (diffusion du plugin, pure
+     *    optimisation) n'est pas porte : la voie de repli qu'il optimisait
+     *    — l'interrogation directe de l'API — est la seule voie desormais,
+     *    et elle suffit a la fonction.
+     *  - nametag, cosmeticfx, cosmetickill, cosmeticcrosshair : aucun
+     *    mixin, aucun reseau — seulement des methodes d'entite et de
+     *    particules deja stables en 1.8.9. Confiance nettement plus haute
+     *    que les precedents.
+     *  - autotext : plus de KeyBindingHelper (fabric-key-binding-api-v1,
+     *    documente plus haut dans build.gradle comme inutilisable pour
+     *    cette version) — huit touches fixes du pave numerique, lues
+     *    directement comme le reste du projet (voir FreelookMod, ZoomMod),
+     *    non rebindables depuis les options du jeu.
      */
     public static void registerAll() {
         /* --- Reperes et mesures --- */
@@ -220,10 +241,21 @@ public final class ModManager {
         reg("scoreboard",   ScoreboardMod::new);
         reg("itemphysics",  ItemPhysicsMod::new);
         reg("tabeditor",    TabEditorMod::new);
+        reg("tooltip",      ItemTooltipMod::new);
+        reg("chat",         ChatMod::new);
+        reg("tabbadge",     TabBadgeMod::new);
+        reg("nametag",      NametagMod::new);
+
+        /* --- Cosmetiques --- */
+        reg("cosmeticcape",      CosmeticCapeMod::new);
+        reg("cosmeticfx",        CosmeticParticlesMod::new);
+        reg("cosmeticcrosshair", CosmeticCrosshairMod::new);
+        reg("cosmetickill",      CosmeticKillEffectMod::new);
 
         /* --- Divers --- */
         reg("screenshot",   ScreenshotUploaderMod::new);
         reg("replay",       ReplayModMod::new);
+        reg("autotext",     AutoTextMod::new);
 
         /* --- Ecran-titre --- */
         reg("titlescreen",  TitleScreenMod::new);

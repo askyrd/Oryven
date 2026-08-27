@@ -128,6 +128,19 @@ public class Keyboard {
     public static boolean isKeyDown(int keyCode) { return false; }
     public static final int KEY_C = 46;
     public static final int KEY_LMENU = 56;
+    /* Pave numerique : AutoTextMod y assigne ses huit macros par defaut.
+       Codes DirectInput/LWJGL2 standards, stables depuis les tout premiers
+       Minecraft moddes (Forge 1.6-1.12) — non lus dans un fichier de
+       reference ici, mais des constantes de longue date, pas une
+       supposition propre a ce projet. */
+    public static final int KEY_NUMPAD1 = 79;
+    public static final int KEY_NUMPAD2 = 80;
+    public static final int KEY_NUMPAD3 = 81;
+    public static final int KEY_NUMPAD4 = 75;
+    public static final int KEY_NUMPAD5 = 76;
+    public static final int KEY_NUMPAD6 = 77;
+    public static final int KEY_NUMPAD7 = 71;
+    public static final int KEY_NUMPAD8 = 72;
 }"""),
 
 # --- Mixin ---
@@ -153,12 +166,19 @@ public @interface At { String value(); }"""),
 ("org.spongepowered.asm.mixin.injection", "Inject", """
 @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
 @java.lang.annotation.Target(java.lang.annotation.ElementType.METHOD)
-public @interface Inject { String method(); At[] at(); boolean cancellable() default false; }"""),
+/* require() : -1 suit le defaultRequire du fichier mixins.json (1, donc
+   fatal si la cible est introuvable). Les mixins dont la cible reelle en
+   1.8.9 n'a jamais ete confrontee au vrai jeu depuis ce sandbox passent
+   require = 0 explicitement : une cible introuvable desactive alors
+   silencieusement CE mixin plutot que d'empecher tout le mod de se
+   charger — le meme principe que le reste du projet, applique au cas ou
+   la signature devinee serait fausse. */
+public @interface Inject { String method(); At[] at(); boolean cancellable() default false; int require() default -1; }"""),
 
 ("org.spongepowered.asm.mixin.injection", "ModifyVariable", """
 @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
 @java.lang.annotation.Target(java.lang.annotation.ElementType.METHOD)
-public @interface ModifyVariable { String method(); At at(); boolean argsOnly() default false; }"""),
+public @interface ModifyVariable { String method(); At at(); boolean argsOnly() default false; int require() default -1; }"""),
 
 ("org.spongepowered.asm.mixin.injection.callback", "CallbackInfo", """
 public class CallbackInfo { public void cancel() {} }"""),
@@ -289,6 +309,13 @@ public class ItemStack {
     /* Nom d'origine, avant getName()/Text : ItemPhysicsMod l'affiche pour
        regrouper les items au sol par type. */
     public String getTranslationKey() { return ""; }
+    /* Forme la plus ancienne de la methode d'infobulle : (joueur, mode
+       avance), avant TooltipContext/TooltipType (introduits en 1.20.5, bien
+       posterieurs). Signature non confirmee par un vrai build — voir
+       ItemStackTooltipMixin, dont l'injecteur passe require = 0 pour cette
+       raison. */
+    public java.util.List<net.minecraft.text.Text> getTooltip(
+        net.minecraft.entity.player.PlayerEntity player, boolean advanced) { return null; }
 }"""),
 
 # --- Minecraft : entites ---
@@ -526,7 +553,13 @@ public class ClientBossBar extends net.minecraft.entity.boss.BossBar {}"""),
 
 ("net.minecraft.client.gui.hud", "BossBarHud", "public class BossBarHud {}"),
 
-("net.minecraft.client.gui.hud", "ChatHud", "public class ChatHud {}"),
+("net.minecraft.client.gui.hud", "ChatHud", """
+public class ChatHud {
+    /* Signature non confirmee par un vrai build depuis cet environnement —
+       voir ChatHudMixin, dont l'injecteur passe require = 0 pour cette
+       raison. */
+    public void addMessage(net.minecraft.text.Text message) {}
+}"""),
 
 ("net.minecraft.client.gui.hud", "InGameHud", """
 public class InGameHud {
@@ -566,7 +599,15 @@ public record SkinTextures(net.minecraft.util.Identifier texture,
 
 ("net.minecraft.client.network", "AbstractClientPlayerEntity", """
 public class AbstractClientPlayerEntity extends net.minecraft.entity.player.PlayerEntity {
+    /* getSkinTextures()/SkinTextures : forme 1.21, laissee ici sans etre
+       utilisee par aucun mod 1.8.9 — la 1.20-ish unification texture+cape+
+       elytre en un seul objet est tres probablement posterieure a 1.8.9.
+       getCapeTexture(), ci-dessous, est la meilleure hypothese pour cette
+       version : la cape geree comme un simple Identifier separe, forme
+       plus ancienne. Ni l'une ni l'autre n'est confirmee par un vrai build
+       depuis cet environnement — voir PlayerCapeMixin. */
     public net.minecraft.client.util.SkinTextures getSkinTextures() { return null; }
+    public net.minecraft.util.Identifier getCapeTexture() { return null; }
 }"""),
 
 # net.minecraft.entity.player, pas net.minecraft.client.network : confirme
@@ -667,7 +708,14 @@ public class ScreenEvents {
 
 ("net.minecraft.client", "Mouse", "public class Mouse {}"),
 
-("net.minecraft.client.gui.hud", "PlayerListHud", "public class PlayerListHud {}"),
+("net.minecraft.client.gui.hud", "PlayerListHud", """
+public class PlayerListHud {
+    /* Signature non confirmee par un vrai build depuis cet environnement —
+       voir PlayerListHudMixin, dont l'injecteur passe require = 0 pour
+       cette raison. */
+    public net.minecraft.text.Text getPlayerName(
+        net.minecraft.client.network.PlayerListEntry entry) { return null; }
+}"""),
 
 # --- Textures et particules, pour le rendu des cosmetiques ---
 ("net.minecraft.client.texture", "NativeImage", """
@@ -679,6 +727,17 @@ public class NativeImage {
 public class NativeImageBackedTexture {
     public NativeImageBackedTexture(NativeImage image) {}
     public void upload() {}
+}"""),
+
+# DynamicTexture, pas NativeImageBackedTexture, pour le portage 1.8.9 de
+# la cape : NativeImage/NativeImageBackedTexture sont des noms Yarn tardifs
+# (rendu moderne). DynamicTexture, construite a partir d'un BufferedImage
+# AWT via javax.imageio, est la voie de chargement de texture disque a
+# disque la plus ancienne et la plus stable de Minecraft — la meilleure
+# hypothese disponible sans acces au vrai jeu. Voir CapeTexture.java.
+("net.minecraft.client.texture", "DynamicTexture", """
+public class DynamicTexture {
+    public DynamicTexture(java.awt.image.BufferedImage image) {}
 }"""),
 
 ("net.minecraft.client.texture", "TextureManager", """

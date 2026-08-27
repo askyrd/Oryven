@@ -230,13 +230,14 @@ console.log("\n=== Mods toujours actifs : les deux listes s'accordent ===");
   const mm = read("ModManager.java");
 
   const uiM = app.match(/ALWAYS_ON = new Set\(\[([\s\S]*?)\]\)/);
-  // Set.of(...) et Collections.singleton(...) : ce dernier est la forme
-  // reelle (voir ModManager.java) — Set.of n'existe qu'a partir de Java 9,
-  // indisponible sous --release 8 meme avec un JDK plus recent pour
-  // compiler. Les deux formes restent acceptees ici pour ne pas casser ce
-  // test au premier ensemble a plus d'un element, qui redeviendra Set.of.
-  const javaM = mm.match(/ALWAYS_ON =\s*java\.util\.Set\.of\(([\s\S]*?)\);/)
-             || mm.match(/ALWAYS_ON =\s*java\.util\.Collections\.singleton\(([\s\S]*?)\);/);
+  // Peu importe la construction exacte cote Java (Set.of, singleton,
+  // unmodifiableSet(new HashSet<>(Arrays.asList(...)))...) : Set.of()
+  // n'existe qu'a partir de Java 9, indisponible sous --release 8 meme
+  // avec un JDK plus recent pour compiler, donc la forme change au gre du
+  // nombre d'elements. On capture tout entre l'affectation et le point-
+  // virgule et on y cherche les identifiants entre guillemets, plutot que
+  // de figer une syntaxe qui redeviendrait perimee au prochain ajout.
+  const javaM = mm.match(/ALWAYS_ON =([\s\S]*?);/);
 
   ok(uiM !== null, "liste ALWAYS_ON trouvee dans l'interface");
   ok(javaM !== null, "liste ALWAYS_ON trouvee dans le Java");
@@ -250,10 +251,13 @@ console.log("\n=== Mods toujours actifs : les deux listes s'accordent ===");
     ok(JSON.stringify(uiIds) === JSON.stringify(javaIds),
        "memes identifiants : " + uiIds.join(", "));
 
-    // Le menu-titre est desormais obligatoire, dans les deux : ce n'est
-    // plus un reglage de confort, c'est l'identite du launcher.
-    ok(uiIds.includes("titlescreen") && javaIds.includes("titlescreen"),
-       "titlescreen figure bien dans ALWAYS_ON des deux cotes");
+    // Le menu-titre et le repere EverGreen dans le TAB sont desormais
+    // obligatoires, dans les deux : ce ne sont plus des reglages de
+    // confort, c'est l'identite du launcher.
+    for (const id of ["titlescreen", "tabbadge"]) {
+      ok(uiIds.includes(id) && javaIds.includes(id),
+         id + " figure bien dans ALWAYS_ON des deux cotes");
+    }
 
     // Chaque mod permanent doit exister au catalogue, sinon il ne
     // s'afficherait nulle part (meme masque, l'entree catalogue doit

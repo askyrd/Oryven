@@ -12,8 +12,10 @@ import net.fabricmc.api.ClientModInitializer;
  * (fabric-rendering-hud-api-v1, fabric-events-lifecycle-v0) n'ont pas de
  * republication utilisable pour cette version.
  *
- * Tooltip, badge de presence et menu de titre restent hors de cette passe :
- * voir le commentaire de ModManager.registerAll() pour le detail.
+ * Voir le commentaire de ModManager.registerAll() pour le detail mod par
+ * mod, y compris les deux seuls qui restent hors de portee (hitdelay,
+ * bossbar — des fonctionnalites absentes du jeu avant la 1.9, pas des
+ * portages incomplets).
  */
 public class EverGreenModsEntrypoint implements ClientModInitializer {
 
@@ -29,6 +31,11 @@ public class EverGreenModsEntrypoint implements ClientModInitializer {
         // HudMod.registerKeys(). Fabric exige que cela se produise pendant
         // l'initialisation : plus tard, les touches sont ignorees en silence.
         ModManager.registerAll();
+
+        // Badge de presence (tabbadge) : hors fil principal, voir
+        // EverGreenPresence. Sans adresse d'API configuree, start() ne fait
+        // rien.
+        EverGreenPresence.start(ModManager.apiEndpoint());
 
         LOGGER.info("EverGreen Mods — " + HudRenderer.count() + " mods actifs");
     }

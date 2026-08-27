@@ -115,29 +115,26 @@ const MOD_CATALOG = [
    reglage de confort. Un joueur ne doit pas pouvoir se retrouver sur le
    menu Minecraft nu ni desactiver le badge EverGreen : ce sont ces mods-la
    qui font qu'une partie se reconnait comme EverGreen plutot que comme du
-   Minecraft ordinaire.
+   Minecraft ordinaire. Les cosmetiques achetes en boutique (cape, effets,
+   viseur...) et les mods de confort (tooltip, chat, nametag, autotext) n'en
+   font pas partie : ce sont des reglages, pas l'identite du launcher.
 
    Doit rester aligne sur ALWAYS_ON dans ModManager.java — un test le
-   verifie. tabbadge n'y figure pas encore : tant qu'il reste dans
-   UNAVAILABLE ci-dessous (pas porte), le rendre obligatoire n'aurait aucun
-   effet en jeu — il rejoindra ALWAYS_ON le jour de son portage. */
-const ALWAYS_ON = new Set(["titlescreen"]);
+   verifie. */
+const ALWAYS_ON = new Set(["titlescreen", "tabbadge"]);
 
-/* Mods du catalogue qui ne tournent pas dans le jar 1.8.9 livre.
+/* Mods du catalogue qui ne tournent pas dans le jar 1.8.9 livre — deux
+   fonctionnalites absentes du jeu avant la 1.9, pas des portages
+   incomplets : le cooldown d'attaque (hitdelay) et la barre de boss
+   generique multi-instances (bossbar — seul le combat du Dragon de l'Ender
+   avait une barre en 1.8.9, codee en dur pour ce seul affrontement, pas un
+   systeme qu'un mod peut lire). Tout le reste du catalogue est porte.
 
    Doit rester aligne sur le commentaire de ModManager.registerAll() (1.8.9)
-   — un test le verifie. Le badge de presence, la cape et le chat ameliore
-   dependent de sous-systemes sans equivalent direct avant la refonte du
-   rendu (NativeImage, le canal reseau maison...) ; ils restent au
-   catalogue, grises, plutot que disparaitre sans explication — une bascule
-   qui s'evapore est plus deroutante qu'une carte inerte qui dit pourquoi.
-   Le menu-titre (titlescreen), lui, est porte : voir screen/ dans
-   mods-source et TitleScreenSwapper — il n'a pas besoin de ScreenEvents. */
-const UNAVAILABLE = new Set([
-  "tooltip", "chat", "bossbar", "tabbadge",
-  "cosmeticcape", "cosmeticfx", "cosmeticcrosshair", "cosmetickill",
-  "nametag", "hitdelay", "autotext",
-]);
+   — un test le verifie. Elles restent au catalogue, grisees, plutot que
+   disparaitre sans explication — une bascule qui s'evapore est plus
+   deroutante qu'une carte inerte qui dit pourquoi. */
+const UNAVAILABLE = new Set(["bossbar", "hitdelay"]);
 
 const RECOMMENDED = ["waypoints","coords","fps","ping","clock","togglesprint","zoom","freelook","crosshair","armorstatus","keystrokes","cps"];
 

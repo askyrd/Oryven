@@ -1,0 +1,83 @@
+package fr.evergreen.mods.mixin;
+
+import fr.evergreen.mods.CapeTexture;
+import fr.evergreen.mods.CosmeticState;
+import fr.evergreen.mods.ModManager;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.AbstractClientPlayerEntity;
+import net.minecraft.util.Identifier;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+/**
+ * Applique la cape EverGreen au joueur local.
+ *
+ * ------------------------------------------------------------------------
+ * Pourquoi un mixin ici, alors qu'on les evite ailleurs
+ * ------------------------------------------------------------------------
+ *
+ * Le projet ecarte les mixins des qu'un evenement de l'API Fabric existe :
+ * un mixin rate empeche Minecraft de demarrer. Pour la cape, aucun
+ * evenement n'existe — la texture est lue directement dans le rendu de
+ * l'entite. Il n'y a pas d'alternative.
+ *
+ * ------------------------------------------------------------------------
+ * require = 0 : le fichier le plus incertain du portage
+ * ------------------------------------------------------------------------
+ *
+ * La 1.21 interceptait getSkinTextures(), qui renvoie un objet SkinTextures
+ * regroupant texture de peau, cape et elytre — une unification que Mojang a
+ * introduite bien apres 1.8.9, ou la cape etait vraisemblablement geree
+ * comme un simple Identifier separe. Reprendre tel quel le mixin 1.21
+ * aurait donc de bonnes chances d'etre non seulement une mauvaise
+ * signature, mais un concept absent de cette version.
+ *
+ * Ce fichier vise donc getCapeTexture() — la meilleure hypothese pour la
+ * forme la plus ancienne de cette fonction, pas une simple correction de
+ * signature — et passe require = 0 : c'est le point du portage le moins
+ * confirme de tous, et une cible manquee ne doit pas empecher Minecraft de
+ * demarrer.
+ *
+ * ------------------------------------------------------------------------
+ * Le joueur local uniquement
+ * ------------------------------------------------------------------------
+ *
+ * La cape n'est appliquee qu'a soi. Les autres joueurs gardent la leur,
+ * meme s'ils utilisent EverGreen : le client ne sait pas ce qu'ils ont
+ * equipe, et rien ne le lui transmet.
+ */
+@Mixin(AbstractClientPlayerEntity.class)
+public abstract class PlayerCapeMixin {
+
+    @Inject(method = "getCapeTexture", at = @At("RETURN"), cancellable = true, require = 0)
+    private void evergreen$applyCape(CallbackInfoReturnable<Identifier> cir) {
+        try {
+            if (!ModManager.isModEnabled("cosmeticcape")) return;
+            if (!CosmeticState.has("cape")) return;
+
+            MinecraftClient client = MinecraftClient.getInstance();
+            if (client == null || client.player == null) return;
+
+            // Soi-meme uniquement. Sans ce test, tous les joueurs visibles
+            // porteraient la meme cape, ce qui serait a la fois faux et
+            // deroutant.
+            if ((Object) this != client.player) return;
+
+            Identifier cape = CapeTexture.get();
+            if (cape == null) return;
+
+            cir.setReturnValue(cape);
+
+        } catch (Throwable t) {
+            // Throwable et non Exception : une API absente leve
+            // NoClassDefFoundError. Cette methode est appelee a chaque image
+            // de rendu du joueur — une exception qui remonterait ici
+            // interromprait l'affichage du personnage.
+            //
+            // Aucun journal : a soixante images par seconde, une seule
+            // erreur remplirait le fichier de log en quelques secondes.
+        }
+    }
+}
