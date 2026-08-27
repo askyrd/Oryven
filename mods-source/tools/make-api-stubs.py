@@ -465,7 +465,10 @@ public class GameOptions {
 
 ("net.minecraft.client.font", "TextRenderer", """
 public class TextRenderer {
-    public int getWidth(String text) { return 0; }
+    /* getStringWidth(String), pas getWidth(String) : confirme par le
+       premier vrai build Gradle (reseau + Loom disponibles en local, voir
+       le commentaire d'en-tete de Draw.java). */
+    public int getStringWidth(String text) { return 0; }
     public static final int fontHeight = 9;
     /* Forme d'origine (texte, x, y, couleur, ombre) que fr.evergreen.mods.
        compat.DrawContext.drawText relaie telle quelle. */
@@ -566,28 +569,35 @@ public class AbstractClientPlayerEntity extends net.minecraft.entity.player.Play
     public net.minecraft.client.util.SkinTextures getSkinTextures() { return null; }
 }"""),
 
-("net.minecraft.client.network", "ClientPlayerEntity", """
-public class ClientPlayerEntity extends AbstractClientPlayerEntity {
-    public ClientPlayNetworkHandler networkHandler;
+# net.minecraft.entity.player, pas net.minecraft.client.network : confirme
+# par le premier vrai build Gradle (ArmorStatusMod.java etait le seul
+# fichier a nommer le type explicitement plutot que de chainer depuis
+# client.player). AbstractClientPlayerEntity, elle, reste bien dans
+# client.network.
+("net.minecraft.entity.player", "ClientPlayerEntity", """
+public class ClientPlayerEntity extends net.minecraft.client.network.AbstractClientPlayerEntity {
+    public net.minecraft.client.network.ClientPlayNetworkHandler networkHandler;
 }"""),
 
 ("net.minecraft.client.gui.screen", "Screen", """
 public class Screen {
-    /* DrawContext (1.20+), le titre Text au constructeur et les coordonnees
-       de souris en double (refonte HiDPI, 1.13) n'existent pas en 1.8.9 :
-       aucun des trois n'etait encore introduit a cette version. Forme la
-       plus ancienne ici — voir le commentaire d'en-tete de EverGreenScreen,
-       seul point de ce fichier non verifiable sans un vrai build Gradle. */
+    /* Surface confirmee par le premier vrai build Gradle local (reseau +
+       Loom disponibles, indisponibles dans le sandbox qui a ecrit la
+       premiere version de ce fichier) : shouldPauseGame() et non
+       shouldPause() ; pas de shouldCloseOnEsc() du tout, retire ;
+       mouseClicked(int,int,int) renvoie void et est protected, pas
+       boolean/public. DrawContext (1.20+), le titre Text au constructeur et
+       les coordonnees de souris en double (refonte HiDPI, 1.13) restent
+       absents, coherent avec le reste de cette surface. */
     public int width;
     public int height;
     protected net.minecraft.client.MinecraftClient client;
     protected net.minecraft.client.font.TextRenderer textRenderer;
     protected void init() {}
     public void render(int mouseX, int mouseY, float delta) {}
-    public boolean mouseClicked(int mouseX, int mouseY, int button) { return false; }
-    public boolean shouldCloseOnEsc() { return true; }
+    protected void mouseClicked(int mouseX, int mouseY, int button) {}
     public void close() {}
-    public boolean shouldPause() { return true; }
+    public boolean shouldPauseGame() { return true; }
     public void tick() {}
 }"""),
 
@@ -605,10 +615,13 @@ public class MultiplayerScreen extends net.minecraft.client.gui.screen.Screen {
     public MultiplayerScreen(net.minecraft.client.gui.screen.Screen parent) {}
 }"""),
 
-("net.minecraft.client.gui.screen.option", "OptionsScreen", """
-public class OptionsScreen extends net.minecraft.client.gui.screen.Screen {
-    public OptionsScreen(net.minecraft.client.gui.screen.Screen parent,
-                         net.minecraft.client.option.GameOptions options) {}
+# SettingsScreen, pas OptionsScreen sous un sous-paquet .option inexistant
+# — confirme par le meme build reel. Directement sous
+# net.minecraft.client.gui.screen.
+("net.minecraft.client.gui.screen", "SettingsScreen", """
+public class SettingsScreen extends Screen {
+    public SettingsScreen(net.minecraft.client.gui.screen.Screen parent,
+                          net.minecraft.client.option.GameOptions options) {}
 }"""),
 
 ("net.minecraft.client.gui.widget", "ClickableWidget", """
@@ -749,7 +762,7 @@ public class ServerInfo {
 
 ("net.minecraft.client", "MinecraftClient", """
 public class MinecraftClient {
-    public net.minecraft.client.network.ClientPlayerEntity player;
+    public net.minecraft.entity.player.ClientPlayerEntity player;
     public net.minecraft.client.world.ClientWorld world;
     public net.minecraft.client.option.GameOptions options;
     public net.minecraft.client.font.TextRenderer textRenderer;
