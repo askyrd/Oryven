@@ -477,6 +477,7 @@ $("acct").addEventListener("click", async () => {
       // La licence se verifie ici, juste apres la connexion : c'est le
       // moment ou le joueur regarde l'ecran et ou la reponse a du sens.
       checkLicenceGate();
+      syncLockerSkin();
     } else {
       setSheetStatus(r.error || "Connexion impossible.", "bad");
     }
@@ -1195,6 +1196,7 @@ document.addEventListener("keydown", (e) => {
         pushLog("Session Microsoft restauree.", "sys");
         // Des la session retrouvee, pas au clic sur Jouer.
         checkLicenceGate();
+        syncLockerSkin();
       }
     } catch { /* connexion manuelle requise */ }
   } else if ((cfg.authMode || "offline") !== "msa" && !cfg.account) {
@@ -1823,15 +1825,47 @@ async function ensureLockerViewer() {
                        // l'utilisateur rouvre l'onglet pendant le chargement
 
   const skinUrl = (cfg.account && cfg.account.skinUrl) || "../assets/skins/default-classic.png";
+
+  /* Deux pannes tres differentes menaient au meme message « indisponible sur
+     cet appareil » : WebGL absent — ce que le message dit — et le module du
+     viewer qui n'a pas charge du tout, auquel cas window.lockerInit n'existe
+     meme pas. Le second cas est un bug de notre cote (un chemin d'import
+     faux l'a provoque pendant un moment), et l'accuser sur le materiel de
+     l'utilisateur envoyait chercher au mauvais endroit. On les distingue. */
+  if (typeof window.lockerInit !== "function") {
+    pushLog("Viewer 3D non charge : le module locker-bridge n'a pas ete evalue.", "err");
+    const canvas = $("lockerCanvas");
+    if (canvas) canvas.replaceWith(el("p", "empty", "Apercu 3D indisponible (module non charge)."));
+    return;
+  }
+
   try {
     await window.lockerInit("lockerCanvas", skinUrl);
-  } catch {
+  } catch (e) {
     // Le viewer 3D est un agrement, pas une fonction critique : si WebGL
     // est indisponible sur cette machine, la boutique doit rester utilisable
     // sans lui plutot que de bloquer tout l'ecran.
+    pushLog("Viewer 3D indisponible : " + (e && e.message ? e.message : e), "err");
     const canvas = $("lockerCanvas");
     if (canvas) canvas.replaceWith(el("p", "empty", "Apercu 3D indisponible sur cet appareil."));
   }
+}
+
+/**
+ * Aligne le modele 3D sur le skin du compte connecte.
+ *
+ * Appele apres chaque connexion : le viewer ne s'initialise qu'une fois, et
+ * un joueur qui ouvre la boutique AVANT de se connecter garderait sinon le
+ * skin par defaut pour toute la session — l'apercu montrerait quelqu'un
+ * d'autre que lui.
+ *
+ * Sans effet si le viewer n'est pas encore construit : il prendra le bon
+ * skin tout seul a sa premiere ouverture, puisqu'il lit cfg.account.
+ */
+async function syncLockerSkin() {
+  const url = cfg.account && cfg.account.skinUrl;
+  if (!url || typeof window.lockerSetSkin !== "function") return;
+  try { await window.lockerSetSkin(url); } catch { /* apercu inchange */ }
 }
 
 /** Selectionne une piece dans le panneau lateral et l'affiche sur le modele. */

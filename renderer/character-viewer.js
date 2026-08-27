@@ -35,7 +35,15 @@
  * recuperee par le processus principal.
  */
 
-import * as THREE from "../vendor/three.module.min.js";
+/* Chemin relatif A CE FICHIER, qui vit dans renderer/ : three.js est donc
+   sous ./vendor/, pas ../vendor/ (qui designerait la racine du depot, ou il
+   n'y a rien). L'erreur etait invisible a la lecture et fatale a
+   l'execution : locker-bridge.js importe ce fichier statiquement, donc un
+   chemin faux ici fait echouer TOUT le graphe de modules au chargement.
+   window.lockerInit n'etait alors jamais defini, et l'appel depuis app.js
+   tombait dans son catch — lequel annonce « Apercu 3D indisponible sur cet
+   appareil », accusant le materiel pour une faute de chemin. */
+import * as THREE from "./vendor/three.module.min.js";
 
 /** Taille d'un pixel de skin en unites de monde. Purement conventionnel. */
 const U = 1 / 16;
@@ -144,11 +152,16 @@ class BodyPart {
 export class MinecraftCharacter {
   constructor(texture, texW = 64, texH = 64) {
     this.root = new THREE.Group();
+    /* Un SEUL materiau pour les six parties : elles decoupent toutes la meme
+       feuille de skin, et c'est ce partage qui permet de changer de skin en
+       remplacant une reference (voir setTexture) au lieu de reconstruire le
+       modele. */
     const material = new THREE.MeshLambertMaterial({
       map: texture,
       transparent: true,
       alphaTest: 0.5,   // evite les halos translucides sur les bords decoupes
     });
+    this.material = material;
 
     const mk = (dims, base, overlay) =>
       new BodyPart(texW, texH, dims, base, overlay, material);
@@ -186,6 +199,23 @@ export class MinecraftCharacter {
     this.root.position.y = -(legH + torsoH + headH) / 2;
   }
 
+  /**
+   * Change le skin affiche sans reconstruire le modele.
+   *
+   * Les six parties partagent un materiau unique : remplacer sa carte suffit
+   * donc, et evite de recreer geometries et maillages a chaque connexion.
+   *
+   * `needsUpdate` est indispensable : three.js met en cache la texture
+   * televersee au GPU, et sans ce drapeau le modele garderait l'ancienne
+   * image malgre la nouvelle reference — une panne muette, ou tout parait
+   * correct cote JavaScript et rien ne change a l'ecran.
+   */
+  setTexture(texture) {
+    if (!texture) return;
+    this.material.map = texture;
+    this.material.needsUpdate = true;
+  }
+
   /** Anime une pose de presentation legere, appelee a chaque image. */
   idle(t) {
     this.armR.group.rotation.x = Math.sin(t * 0.9) * 0.06;
@@ -204,27 +234,82 @@ export class MinecraftCharacter {
  * projeter sur un plan est le seul rendu qui leur correspond sans inventer
  * une geometrie 3D que le catalogue ne fournit pas.
  */
+/**
+ * Placement par emplacement du catalogue.
+ *
+ * Les quatorze categories de CosmeticCatalog.js ne se portent pas au meme
+ * endroit, et les faire toutes flotter devant le torse — ce que faisait la
+ * version precedente pour les dix qu'elle ne nommait pas — donnait le meme
+ * apercu a une cape, un compagnon et une trainee de pas.
+ *
+ * Chaque entree dit : taille du plan (en pixels de skin), position relative
+ * au personnage, et rotation. `dos: true` retourne le plan pour qu'il se
+ * lise correctement vu de derriere.
+ *
+ * Les valeurs sont volontairement approximatives. Un cosmetique du catalogue
+ * est une icone SVG plate, pas un modele 3D : l'apercu situe la piece, il ne
+ * pretend pas la reproduire. Une aura est donc un disque derriere le joueur,
+ * pas un volume de particules — c'est la meilleure approximation possible a
+ * partir de ce que le catalogue fournit reellement.
+ */
+const PLACEMENTS = {
+  /* Porte dans le dos, a l'echelle du torse. */
+  cape:       { taille: 10, y: "torse", z: -3, dos: true },
+  back:       { taille: 10, y: "torse", z: -3, dos: true },
+
+  /* Au-dessus de la tete. Le nametag monte plus haut que le chapeau : les
+     deux peuvent etre equipes en meme temps, et se superposer les rendrait
+     illisibles tous les deux. */
+  hat:        { taille: 8,  y: "tete", dy: 6,  z: 0 },
+  head:       { taille: 8,  y: "tete", dy: 6,  z: 0 },
+  nametag:    { taille: 9,  y: "tete", dy: 11, z: 0 },
+
+  /* Autour du joueur : grand disque en arriere-plan, legerement incline
+     pour ne pas se confondre avec une cape. */
+  aura:       { taille: 20, y: "torse", z: -5, inclinaison: 0.25 },
+  background: { taille: 26, y: "torse", z: -7 },
+
+  /* Au sol. Couche a plat (rotation x = -90 deg) pour se lire comme une
+     empreinte plutot que comme un panneau vertical. */
+  footstep:   { taille: 9,  y: "pieds", dy: 0.5, z: 1, plat: true },
+  trail:      { taille: 11, y: "pieds", dy: 0.5, z: -3, plat: true },
+
+  /* A cote du joueur, plus bas et plus petit : un compagnon se tient au
+     sol, pas au niveau du visage. */
+  pet:        { taille: 7,  y: "pieds", dy: 4, x: 8, z: 2 },
+
+  /* Devant, a hauteur de regard — ce sont des effets que le joueur voit,
+     pas que les autres voient sur lui. */
+  crosshair:  { taille: 6,  y: "tete", dy: 0, z: 5 },
+  kill:       { taille: 10, y: "torse", z: 5 },
+  emote:      { taille: 10, y: "torse", dy: 2, z: 5 },
+  animation:  { taille: 10, y: "torse", dy: 2, z: 5 },
+};
+
+/** Position par defaut, pour un emplacement que le catalogue ajouterait. */
+const PLACEMENT_DEFAUT = { taille: 10, y: "torse", z: 3 };
+
 export function attachFlatCosmetic(character, svgTexture, slot) {
-  const geo = new THREE.PlaneGeometry(10 * U, 10 * U);
+  const p = PLACEMENTS[slot] || PLACEMENT_DEFAUT;
+
+  const geo = new THREE.PlaneGeometry(p.taille * U, p.taille * U);
   const mat = new THREE.MeshBasicMaterial({
     map: svgTexture, transparent: true, side: THREE.DoubleSide,
   });
   const mesh = new THREE.Mesh(geo, mat);
 
-  // Position approximative par emplacement. "cape" et "back" se placent
-  // derriere le torse ; "hat" et "head" au-dessus de la tete ; les autres
-  // flottent devant le torse a defaut de connaitre leur forme reelle.
-  const behindTorso = new Set(["cape", "back"]);
-  const aboveHead = new Set(["hat", "head"]);
+  /* Trois hauteurs de reference plutot que des valeurs absolues : le modele
+     peut changer de proportions sans que ce tableau devienne faux. */
+  let base;
+  if (p.y === "tete") base = character.head.group.position.y;
+  else if (p.y === "pieds") base = character.legR.group.position.y - 6 * U;
+  else base = character.torso.group.position.y;
 
-  if (behindTorso.has(slot)) {
-    mesh.position.set(0, character.torso.group.position.y, -3 * U);
-    mesh.rotation.y = Math.PI;
-  } else if (aboveHead.has(slot)) {
-    mesh.position.set(0, character.head.group.position.y + 6 * U, 0);
-  } else {
-    mesh.position.set(0, character.torso.group.position.y, 3 * U);
-  }
+  mesh.position.set((p.x || 0) * U, base + (p.dy || 0) * U, (p.z || 0) * U);
+
+  if (p.plat) mesh.rotation.x = -Math.PI / 2;
+  if (p.dos) mesh.rotation.y = Math.PI;
+  if (p.inclinaison) mesh.rotation.x = p.inclinaison;
 
   character.root.add(mesh);
   return mesh;

@@ -120,6 +120,40 @@ window.lockerShowCosmetic = async function lockerShowCosmetic(iconSvg, slot) {
   }
 };
 
+/**
+ * Remplace le skin affiche, sans reconstruire le viewer.
+ *
+ * Le viewer ne s'initialise qu'une fois — recreer un contexte WebGL a chaque
+ * ouverture d'onglet finirait par atteindre la limite que les navigateurs
+ * imposent. Mais le skin, lui, change : un joueur peut ouvrir la boutique
+ * AVANT de se connecter, auquel cas le modele porte le skin par defaut. Sans
+ * cette fonction il le gardait pour toute la session, et l'apercu montrait
+ * quelqu'un d'autre que le joueur.
+ *
+ * L'ancienne texture est liberee explicitement : les textures WebGL vivent
+ * hors du ramasse-miettes de JavaScript, et changer de skin plusieurs fois
+ * sans les liberer accumule de la memoire graphique jusqu'a la fermeture.
+ */
+window.lockerSetSkin = async function lockerSetSkin(skinUrl) {
+  if (!viewerState || !skinUrl) return false;
+  const { THREE, viewer } = viewerState;
+
+  let texture;
+  try {
+    texture = await loadTexture(THREE, skinUrl);
+  } catch {
+    // Skin injoignable (hors ligne, URL perimee) : on garde l'actuel plutot
+    // que d'afficher un modele sans texture.
+    return false;
+  }
+
+  const ancienne = viewerState.texture;
+  viewer.character.setTexture(texture);
+  viewerState.texture = texture;
+  if (ancienne && ancienne !== texture) ancienne.dispose();
+  return true;
+};
+
 window.lockerDispose = function lockerDispose() {
   if (!viewerState) return;
   cancelAnimationFrame(viewerState.raf);
