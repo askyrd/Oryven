@@ -1,0 +1,189 @@
+"use strict";
+
+/* Portage des mods restants (tooltip, chat, tabbadge, cosmetiques,
+   nametag, autotext) vers la 1.8.9. Comme pour ingame-menu.test.js, le
+   rendu ne peut pas etre verifie ici — ni Minecraft ni fenetre. Ces tests
+   portent sur ce qui l'est : l'absence de syntaxe Java 9+/14+/16+ que
+   --release 8 rejette independamment de toute question d'API Minecraft,
+   la garde require = 0 sur les mixins dont la cible n'a jamais ete
+   confrontee a un vrai build, et l'alignement catalogue/enregistrement. */
+
+const fs = require("fs");
+const path = require("path");
+const ROOT = path.resolve(__dirname, "..");
+
+const SRC = ROOT + "/mods-source/src/main/java/fr/evergreen/mods";
+const read = (p) => fs.readFileSync(path.join(SRC, p), "utf8");
+
+/* Retire les commentaires /* * / et // avant de chercher un nom de classe
+   ou une API dans le CODE : plusieurs fichiers de ce portage expliquent en
+   prose ce qu'ils n'utilisent plus (SkinTextures, NativeImage,
+   KeyBindingHelper, java.net.http...), precisement pour documenter le choix
+   inverse. Chercher ces noms sans retirer les commentaires ferait echouer
+   le test sur sa propre documentation. */
+const stripComments = (src) =>
+  src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+
+let fails = 0;
+const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
+
+console.log("\n=== Aucune syntaxe Java 9+/14+/16+ dans les mods portes ===");
+{
+  /* build.gradle compile en --release 8 : ces formes sont rejetees quel
+     que soit le JDK utilise pour compiler, independamment de toute
+     question d'API Minecraft. Le code source 1.21 d'origine les emploie
+     largement (switch expressions, instanceof avec motif, record) — le
+     portage doit toutes les avoir converties. */
+  const files = [
+    "mods/NametagMod.java", "mods/CosmeticCrosshairMod.java",
+    "mods/CosmeticParticlesMod.java", "mods/CosmeticKillEffectMod.java",
+    "mods/AutoTextMod.java", "mods/ItemTooltipMod.java", "mods/ChatMod.java",
+    "mods/TabBadgeMod.java", "mods/CosmeticCapeMod.java",
+    "mixin/ItemStackTooltipMixin.java", "mixin/ChatHudMixin.java",
+    "mixin/PlayerListHudMixin.java", "mixin/PlayerCapeMixin.java",
+    "EverGreenPresence.java", "CapeTexture.java",
+  ];
+
+  for (const f of files) {
+    const src = read(f);
+
+    // Switch expression : "-> " dans un bloc switch. Le motif cible le
+    // symptome (une fleche suivie d'une valeur ou d'une accolade sur la
+    // meme ligne qu'un "case"), pas juste la presence du mot "switch".
+    ok(!/case\s+[^:]*->/.test(src), `${f} : pas de switch expression (case ... ->)`);
+
+    // instanceof avec motif (Java 16+) : "instanceof Type nom".
+    ok(!/instanceof\s+[A-Z]\w*\s+[a-z]\w*\b/.test(src),
+       `${f} : pas d'instanceof avec motif de capture`);
+
+    // record (Java 16+), en tant que declaration de type.
+    ok(!/\brecord\s+\w+\s*\(/.test(src), `${f} : pas de declaration record`);
+
+    // var (Java 10+) comme type de variable locale — a la difference des
+    // identifiants qui commencent par "var" (variance, variable...), le
+    // mot-cle est toujours suivi d'un espace puis d'un identifiant puis
+    // d'un signe egal.
+    ok(!/(?:^|[{;]\s*)var\s+[a-zA-Z_]\w*\s*=/.test(src),
+       `${f} : pas de var (inference de type locale, Java 10+)`);
+  }
+}
+
+console.log("\n=== java.net.http absent (Java 11+, incompatible avec --release 8) ===");
+{
+  const presence = read("EverGreenPresence.java");
+  const presenceCode = stripComments(presence);
+  ok(!/java\.net\.http/.test(presenceCode),
+     "EverGreenPresence n'importe ni n'utilise java.net.http.HttpClient (Java 11+)");
+  ok(/java\.net\.HttpURLConnection/.test(presence),
+     "EverGreenPresence utilise HttpURLConnection (disponible depuis toujours)");
+  ok(!/\.isBlank\(\)/.test(presence),
+     "pas de String.isBlank() (Java 11+) — .trim().isEmpty() a la place");
+
+  const autotext = read("mods/AutoTextMod.java");
+  ok(!/\.isBlank\(\)/.test(autotext) && !/\.strip\(\)/.test(autotext),
+     "AutoTextMod n'utilise pas isBlank()/strip() (Java 11+)");
+}
+
+console.log("\n=== require = 0 sur les mixins dont la cible n'est pas confirmee ===");
+{
+  /* Ces quatre-la visent une methode jamais confrontee a un vrai build
+     1.8.9 depuis cet environnement. Sans require = 0, une cible manquee
+     ferait echouer l'application de TOUS les mixins du mod au chargement —
+     le risque que ce projet evite partout ailleurs. */
+  const uncertain = [
+    ["mixin/ItemStackTooltipMixin.java", "getTooltip"],
+    ["mixin/ChatHudMixin.java", "addMessage"],
+    ["mixin/PlayerListHudMixin.java", "getPlayerName"],
+    ["mixin/PlayerCapeMixin.java", "getCapeTexture"],
+  ];
+
+  for (const [file, targetMethod] of uncertain) {
+    const src = read(file);
+    ok(src.includes(targetMethod), `${file} : vise bien ${targetMethod}`);
+    ok(/require\s*=\s*0/.test(src), `${file} : injecteur avec require = 0`);
+  }
+
+  // Les mixins deja confirmes par un vrai build (menu-titre) ou dont la
+  // cible est un point d'entree fondamental du jeu ne doivent PAS avoir
+  // ce filet — le distinguer garde sa signification : require = 0 marque
+  // une incertitude reelle, pas une habitude systematique.
+  const confirmed = ["mixin/HudRenderMixin.java", "mixin/ClientTickMixin.java"];
+  for (const file of confirmed) {
+    const full = path.join(ROOT, "mods-source/src/main/java/fr/evergreen/mods", file);
+    const src = fs.readFileSync(full, "utf8");
+    ok(!/require\s*=\s*0/.test(src),
+       `${file} : pas de require = 0 (cible deja stable/confirmee)`);
+  }
+}
+
+console.log("\n=== cosmeticcape : objectif different, pas juste une correction de signature ===");
+{
+  const mixin = read("mixin/PlayerCapeMixin.java");
+  const mixinCode = stripComments(mixin);
+  ok(!/SkinTextures/.test(mixinCode),
+     "PlayerCapeMixin n'utilise pas SkinTextures (unification tres probablement posterieure a 1.8.9)");
+  ok(mixinCode.includes("getCapeTexture"),
+     "vise getCapeTexture(), forme plus ancienne d'un Identifier de cape separe");
+
+  const capeTexture = read("CapeTexture.java");
+  const capeTextureCode = stripComments(capeTexture);
+  ok(!/NativeImage\b/.test(capeTextureCode),
+     "CapeTexture n'utilise pas NativeImage (nom Yarn tardif)");
+  ok(/DynamicTexture/.test(capeTextureCode) && /BufferedImage/.test(capeTextureCode),
+     "CapeTexture charge via DynamicTexture/BufferedImage (voie historique la plus stable)");
+}
+
+console.log("\n=== autotext : touches lues directement, pas de KeyBindingHelper ===");
+{
+  const src = stripComments(read("mods/AutoTextMod.java"));
+  ok(!/KeyBindingHelper/.test(src),
+     "pas de KeyBindingHelper (fabric-key-binding-api-v1, documente inutilisable pour cette version)");
+  ok(/org\.lwjgl\.input\.Keyboard/.test(src),
+     "lecture directe du clavier LWJGL2, comme FreelookMod/ZoomMod");
+}
+
+console.log("\n=== hitdelay et bossbar : absents du jeu avant la 1.9, pas des portages manques ===");
+{
+  const mm = read("ModManager.java");
+  const app = fs.readFileSync(ROOT + "/renderer/app.js", "utf8");
+
+  const unavailM = app.match(/const UNAVAILABLE = new Set\(\[([\s\S]*?)\]\)/);
+  ok(unavailM !== null, "liste UNAVAILABLE trouvee");
+  if (unavailM) {
+    const ids = [...unavailM[1].matchAll(/"([a-z]+)"/g)].map((x) => x[1]).sort();
+    ok(JSON.stringify(ids) === JSON.stringify(["bossbar", "hitdelay"]),
+       "UNAVAILABLE ne contient plus que bossbar et hitdelay : " + ids.join(", "));
+  }
+
+  // Le motif documente doit etre la 1.9, pas juste "pas encore porte" —
+  // pour ne pas laisser croire qu'un futur portage les debloquera.
+  ok(/1\.9/.test(mm), "ModManager explique l'absence par la 1.9, pas par un manque de temps");
+}
+
+console.log("\n=== Enregistrement : chaque mod porte l'est bien dans ModManager ===");
+{
+  const mm = read("ModManager.java");
+  const app = fs.readFileSync(ROOT + "/renderer/app.js", "utf8");
+
+  const ported = [
+    "tooltip", "chat", "tabbadge", "nametag",
+    "cosmeticcape", "cosmeticfx", "cosmeticcrosshair", "cosmetickill",
+    "autotext",
+  ];
+
+  for (const id of ported) {
+    ok(new RegExp(`reg\\("${id}"`).test(mm), `${id} enregistre dans ModManager`);
+    ok(new RegExp(`"${id}"`).test(app.match(/const UNAVAILABLE = new Set\(\[([\s\S]*?)\]\)/)[1]) === false,
+       `${id} n'est plus dans UNAVAILABLE`);
+  }
+}
+
+console.log("\n=== EverGreenPresence : demarree depuis le point d'entree ===");
+{
+  const entry = read("EverGreenModsEntrypoint.java");
+  ok(/EverGreenPresence\.start\(/.test(entry),
+     "EverGreenPresence.start() est appele au demarrage du client");
+}
+
+console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
+process.exitCode = fails ? 1 : 0;
