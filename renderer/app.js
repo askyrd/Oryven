@@ -247,6 +247,98 @@ function renderAccount() {
   $("heroEyebrow").textContent = a && a.name ? "Session de " + a.name : "Aucune session";
 }
 
+/* -------------------------------------------------------------------------
+   Barrage de licence
+
+   Pose la question des la connexion plutot qu'au clic sur Jouer. Le blocage
+   reel reste dans game-launch, cote processus principal : ce qui suit
+   informe, il ne protege pas. Contourner ce barrage par les outils de
+   developpement ne donne acces a rien — le lancement redemande la licence.
+   ------------------------------------------------------------------------- */
+
+const LIC_MESSAGES = {
+  pending: (n) =>
+    `Le compte ${n} n'a pas encore de licence EverGreen. Ta demande vient d'etre `
+    + `enregistree automatiquement : un administrateur doit maintenant l'activer. `
+    + `Transmets-lui les identifiants ci-dessous, puis reverifie.`,
+  expired: (n) =>
+    `La licence du compte ${n} a expire. Demande un renouvellement a un `
+    + `administrateur, puis reverifie.`,
+  signed_out:
+    "Session Microsoft absente. Reconnecte-toi pour verifier ta licence.",
+};
+
+function closeLicGate() { $("licGate").classList.remove("on", "outage"); }
+
+/**
+ * Consulte la licence et affiche le barrage si besoin.
+ *
+ * Une panne du relais n'est PAS un refus : bloquer le launcher parce que
+ * notre propre service ne repond pas serait la pire reaction possible. Le
+ * message le dit, le liseré change de couleur, et l'ecran reste refermable.
+ */
+async function checkLicenceGate() {
+  let r;
+  try {
+    r = await eg.licenseStatus();
+  } catch (e) {
+    return;   // IPC indisponible : on ne bloque pas sur notre propre panne
+  }
+
+  if (!r || r.applicable === false || r.licensed) { closeLicGate(); return; }
+
+  const gate = $("licGate");
+  const nom = (cfg.account && cfg.account.name) || "ce compte";
+
+  if (r.ok === false && r.status !== "signed_out") {
+    // Relais injoignable : on informe sans condamner.
+    gate.classList.add("outage");
+    $("licGateTitle").textContent = "Verification impossible";
+    $("licGateMsg").textContent =
+      (r.error || "Le service de licence ne repond pas.")
+      + " Tu peux reessayer, ou jouer hors-ligne en attendant.";
+    $("licGateId").hidden = true;
+  } else {
+    gate.classList.remove("outage");
+    $("licGateTitle").textContent = r.status === "expired"
+      ? "Licence expiree" : "Aucune licence EverGreen";
+    $("licGateMsg").textContent = typeof LIC_MESSAGES[r.status] === "function"
+      ? LIC_MESSAGES[r.status](nom)
+      : (LIC_MESSAGES[r.status] || LIC_MESSAGES.pending(nom));
+
+    // Les identifiants a transmettre. Sans eux, « contacte un
+    // administrateur » ne dit pas quoi lui donner.
+    const uuid = cfg.account && cfg.account.uuid;
+    $("licGateId").hidden = !uuid;
+    if (uuid) {
+      $("licGatePseudo").textContent = nom;
+      $("licGateUuid").textContent = uuid;
+    }
+  }
+
+  gate.classList.add("on");
+}
+
+$("licGateRetry").addEventListener("click", async () => {
+  const b = $("licGateRetry");
+  b.disabled = true;
+  b.textContent = "Verification...";
+  await checkLicenceGate();
+  b.disabled = false;
+  b.textContent = "Reverifier";
+});
+
+/* Sortie de secours : le hors-ligne ne demande aucune licence. Sans elle,
+   un joueur en attente n'aurait plus qu'a fermer la fenetre. */
+$("licGateOffline").addEventListener("click", async () => {
+  await eg.cfgSet({ authMode: "offline" });
+  cfg = await eg.cfgGet();
+  closeLicGate();
+  renderAccount();
+  refreshLaunch();
+  if (!cfg.account || !cfg.account.name) openPseudoSheet();
+});
+
 const ov = $("ov");
 function openSheet() {
   ov.classList.add("on");
@@ -378,6 +470,9 @@ $("acct").addEventListener("click", async () => {
       $("mTitle").textContent = "Compte connecte";
       $("mSub").textContent = "Connecte en tant que " + cfg.account.name + ".";
       setSheetStatus("Session active.", "good");
+      // La licence se verifie ici, juste apres la connexion : c'est le
+      // moment ou le joueur regarde l'ecran et ou la reponse a du sens.
+      checkLicenceGate();
     } else {
       setSheetStatus(r.error || "Connexion impossible.", "bad");
     }
@@ -1094,6 +1189,8 @@ document.addEventListener("keydown", (e) => {
         cfg = await eg.cfgGet();
         renderAccount();
         pushLog("Session Microsoft restauree.", "sys");
+        // Des la session retrouvee, pas au clic sur Jouer.
+        checkLicenceGate();
       }
     } catch { /* connexion manuelle requise */ }
   } else if ((cfg.authMode || "offline") !== "msa" && !cfg.account) {

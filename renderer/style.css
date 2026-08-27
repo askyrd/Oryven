@@ -1225,3 +1225,50 @@ select { cursor: pointer; }
   color: var(--mute);
   letter-spacing: .03em;
 }
+
+/* -------------------------------------------------------------------------
+   Barrage de licence
+
+   Meme habillage que #ov (voile sombre + .sheet) : c'est deja le motif de
+   la fenetre de connexion, et un joueur sans licence arrive juste apres
+   elle. Reutiliser evite une seconde grammaire visuelle pour un ecran vu
+   une fois.
+   ------------------------------------------------------------------------- */
+
+#licGate {
+  position: fixed; inset: 0; z-index: 70;   /* au-dessus de #ov (60) */
+  display: none;
+  align-items: center; justify-content: center;
+  background: rgba(11, 16, 14, .95);
+  backdrop-filter: blur(4px);
+}
+#licGate.on { display: flex; }
+
+/* Identifiants a transmettre a l'administrateur. Selectionnables : ils ne
+   servent a rien si on ne peut pas les copier. */
+.lic-id {
+  margin: 18px 0 4px;
+  border: 1px solid var(--rule);
+  background: var(--bark);
+}
+.lic-id-row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  padding: 9px 12px;
+  font-size: 13px;
+}
+.lic-id-row + .lic-id-row { border-top: 1px solid var(--rule); }
+.lic-id-row span { color: var(--mute); letter-spacing: .04em; text-transform: uppercase; font-size: 11px; }
+.lic-id-row strong {
+  font-family: var(--data);
+  color: var(--frost);
+  font-weight: 500;
+  user-select: text;               /* a copier, donc selectionnable */
+  overflow-wrap: anywhere;         /* un UUID ne doit pas elargir la carte */
+  text-align: right;
+}
+
+.lic-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+
+/* Panne du relais : ce n'est pas un refus, et le ton ne doit pas le
+   suggerer. Le liseré passe a l'ambre plutot qu'au rouge. */
+#licGate.outage .sheet { border-color: var(--ember-d); }

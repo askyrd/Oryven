@@ -279,13 +279,61 @@ async function handleCheckLicense(request, env, ctx, id) {
   const record = Array.isArray(records) && records.length ? records[0] : null;
   const licensed = !!record && record.actif === true && !isExpired(record.date_expiration);
 
+  /* Motif du refus, pour que le launcher dise autre chose qu'un « non »
+     indifferencie. « En attente » et « expiree » n'appellent pas la meme
+     reaction du joueur : la premiere se resout en patientant, la seconde en
+     demandant un renouvellement. */
+  let status;
+  if (licensed) status = "active";
+  else if (record && record.actif !== true) status = "pending";
+  else if (record) status = "expired";
+  else status = "pending";   // aucun enregistrement : on vient d'en creer un
+
+  /* Inscription automatique du joueur inconnu, en attente.
+   *
+   * Sans elle, un nouveau joueur est invisible : il se voit refuser l'acces
+   * et l'administrateur n'a aucun moyen d'apprendre qu'il a essaye, sinon en
+   * fouillant le journal des connexions. Le joueur doit alors se signaler
+   * lui-meme, par un canal exterieur au launcher.
+   *
+   * L'UUID et le pseudo viennent du jeton valide par Mojang (voir plus
+   * haut) : on ne peut donc s'inscrire que sous sa propre identite, jamais
+   * preremplir la table au nom d'un autre.
+   *
+   * `actif: false` : la ligne creee ne donne aucun droit. C'est une demande
+   * visible dans la console, pas une licence — la bascule reste un geste
+   * d'administrateur.
+   *
+   * Non bloquant, comme le journal : si l'ecriture echoue, le joueur recoit
+   * quand meme sa reponse (refus), et retentera au prochain lancement. Faire
+   * dependre la reponse de cette ecriture transformerait une panne
+   * d'inscription en panne de verification. */
+  if (!record) {
+    const inscription = base44Post(env, "/entities/LicenceJoueur", {
+      minecraft_uuid: uuid,
+      pseudo,
+      licence: "En attente",
+      actif: false,
+      date_octroi: new Date().toISOString().slice(0, 10),
+      notes: "Inscription automatique au premier lancement.",
+    }).catch((e) => console.error("inscription LicenceJoueur:", e.message));
+
+    if (ctx && ctx.waitUntil) ctx.waitUntil(inscription);
+    else await inscription;
+  }
+
   await logConnexion(
     env, ctx, uuid, pseudo,
     licensed ? "autorise" : "refuse",
     record ? record.licence : ""
   );
 
-  return json({ ok: true, licensed, licence: licensed ? record.licence : null });
+  return json({
+    ok: true,
+    licensed,
+    status,
+    licence: licensed ? record.licence : null,
+  });
 }
 
 /* ------------------------------------------------------------------------

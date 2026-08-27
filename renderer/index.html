@@ -481,6 +481,36 @@
   </div>
 </div>
 
+<!--
+  Barrage de licence.
+
+  Affiche des la connexion, pas au clic sur Jouer : un joueur sans licence
+  apprenait jusqu'ici son sort au moment precis ou il croyait lancer sa
+  partie. Il le sait maintenant en arrivant, avec de quoi agir — son UUID a
+  transmettre, et le fait que sa demande est deja enregistree.
+
+  Ce n'est PAS le controle d'acces : celui-ci vit dans game-launch, cote
+  processus principal. Un barrage d'interface informe, il ne protege pas —
+  qui sait ouvrir les outils de developpement le fait disparaitre, et
+  n'obtient rien de plus pour autant.
+-->
+<div id="licGate" role="dialog" aria-modal="true" aria-labelledby="licGateTitle">
+  <div class="sheet">
+    <h3 id="licGateTitle">Aucune licence EverGreen</h3>
+    <p class="sheet-sub" id="licGateMsg"></p>
+
+    <div class="lic-id" id="licGateId" hidden>
+      <div class="lic-id-row"><span>Pseudo</span><strong id="licGatePseudo"></strong></div>
+      <div class="lic-id-row"><span>UUID</span><strong id="licGateUuid"></strong></div>
+    </div>
+
+    <div class="lic-actions">
+      <button class="btn ghost tight" id="licGateOffline">Passer en hors-ligne</button>
+      <button class="btn tight" id="licGateRetry">Reverifier</button>
+    </div>
+  </div>
+</div>
+
 <!-- Notifications -->
 <div class="toasts" id="toasts" aria-live="polite"></div>
 

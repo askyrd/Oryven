@@ -385,7 +385,17 @@ async function checkLicense(accessToken) {
     if (res.status !== 200 || !res.body || res.body.ok !== true) {
       return { ok: false, licensed: false, error: "Verification de licence indisponible." };
     }
-    return { ok: true, licensed: !!res.body.licensed, licence: res.body.licence || null };
+    /* `status` dit POURQUOI l'acces est refuse — « pending » (demande
+       enregistree, en attente d'un administrateur) ou « expired ». Les deux
+       n'appellent pas la meme reaction du joueur, et un refus indifferencie
+       le laisse sans rien a faire. Absent d'un relais plus ancien : on
+       retombe alors sur « pending », le cas de loin le plus frequent. */
+    return {
+      ok: true,
+      licensed: !!res.body.licensed,
+      status: res.body.status || (res.body.licensed ? "active" : "pending"),
+      licence: res.body.licence || null,
+    };
   } catch (e) {
     return { ok: false, licensed: false, error: "Verification de licence indisponible : " + e.message };
   }

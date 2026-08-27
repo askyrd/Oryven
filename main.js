@@ -1115,6 +1115,38 @@ async function reconcileServerCosmetics(uuid) {
   }
 }
 
+/**
+ * Etat de la licence du compte connecte.
+ *
+ * Existe pour que l'interface puisse poser la question des la connexion, au
+ * lieu d'attendre le clic sur Jouer. Un joueur sans licence apprenait
+ * jusqu'ici son sort au moment precis ou il croyait lancer sa partie ; il
+ * peut desormais le savoir en arrivant, avec la marche a suivre.
+ *
+ * Le blocage reel reste dans `game-launch` : celui-ci est une consultation,
+ * pas une autorisation. Un controle d'interface ne protege rien — il
+ * informe.
+ */
+ipcMain.handle("license-status", async () => {
+  if ((cfg.authMode || "offline") !== "msa") {
+    // Le hors-ligne n'a pas d'identite verifiable : rien a verifier, et
+    // c'est le mode qui sert a tester sans dependre du relais.
+    return { ok: true, applicable: false, licensed: true, status: "offline" };
+  }
+  if (!liveSession) {
+    return { ok: false, applicable: true, licensed: false, status: "signed_out" };
+  }
+  const lic = await auth.checkLicense(liveSession.accessToken);
+  return {
+    ok: lic.ok !== false,
+    applicable: true,
+    licensed: !!lic.licensed,
+    status: lic.status || (lic.licensed ? "active" : "pending"),
+    licence: lic.licence || null,
+    error: lic.error || null,
+  };
+});
+
 ipcMain.handle("friends-list", () => {
   if (!liveSession) return { ok: false, error: "Connecte-toi avec un compte Microsoft." };
   return friends.list();
