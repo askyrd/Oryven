@@ -1506,6 +1506,124 @@ corrige la cible.
 
 ---
 
+## L'écran multijoueur EverGreen (27/08)
+
+Correction d'une méprise de ma part : j'avais repris l'**écran-titre**, alors
+que la demande portait sur l'écran **multijoueur** — la liste de serveurs
+vanilla qu'il fallait remplacer.
+
+Cet écran n'existait nulle part. Ni en 1.8.9, ni dans la sauvegarde 1.21 :
+`EverGreenScreen` n'a jamais été qu'un remplacement du menu principal, et son
+bouton « Multijoueur » ouvrait le `MultiplayerScreen` d'origine — exactement
+ce qui ne devait pas arriver. Il a donc fallu le construire.
+
+### Une seule liste de serveurs, pas deux
+
+Le point de conception qui compte. `ModManager` lit déjà le `config.json`
+**du launcher** pour savoir quels mods activer. C'est le même fichier où
+l'onglet Serveurs écrit sa clé `servers`.
+
+L'écran lit donc cette clé. Il n'y a pas de seconde liste, pas de
+synchronisation, pas d'import : un serveur ajouté dans le launcher apparaît
+en jeu, un serveur retiré disparaît. Aucune divergence n'est possible parce
+qu'il n'y a rien à faire diverger. Le `servers.dat` de Minecraft reste de
+son côté ; on ne le lit pas et on n'y touche pas.
+
+Le bouton « Actualiser » relit ce fichier — sans lui, ajouter un serveur
+dans le launcher demanderait de redémarrer Minecraft pour le voir.
+
+### Trois chemins menaient au vanilla, pas un
+
+C'est ce qui rend le remplacement moins évident qu'il n'en a l'air :
+
+1. le rail de navigation du menu EverGreen ;
+2. le bouton central « MULTIJOUEUR » ;
+3. **le retour automatique de Minecraft** — après une déconnexion, ou quand
+   une connexion échoue.
+
+Ne traiter que les deux premiers laisserait réapparaître la liste vanilla au
+troisième, c'est-à-dire précisément au moment où le joueur la regarde le plus
+attentivement. Les deux premiers ouvrent donc directement l'écran EverGreen,
+et `TitleScreenSwapper` surveille en plus l'apparition du `MultiplayerScreen`
+d'origine pour le remplacer.
+
+Aucun risque de boucle : `EverGreenMultiplayerScreen` étend `Screen`
+directement, pas `MultiplayerScreen`. Un écran déjà remplacé ne correspond
+donc à aucun test du swapper. Le test le vérifie explicitement, parce que
+l'erreur inverse — hériter de l'écran qu'on remplace — produirait un
+clignotement infini plutôt qu'une erreur.
+
+Et le parent passé au remplaçant est le menu EverGreen, jamais l'écran
+vanilla qu'on vient d'écarter : sinon « Retour » y ramènerait, et il serait
+remplacé au battement suivant — le joueur verrait un aller-retour au lieu
+d'un retour.
+
+### Pas de ping en jeu, et c'est délibéré
+
+Un vrai ping demanderait `MultiplayerServerListPinger`, dont ni le nom ni la
+forme ne sont confirmés pour la 1.8.9, et ouvrirait une connexion par serveur
+depuis le fil de rendu. Le launcher mesure déjà la latence, depuis la même
+machine, et l'affiche dans son onglet Serveurs.
+
+Ajouter ici une API incertaine et du réseau sur le fil de rendu pour redire
+ce qui est déjà affiché ailleurs n'en vaut pas le prix. L'écran sert à
+**choisir** et à **rejoindre** ; ni l'un ni l'autre n'a besoin de la latence.
+
+### L'analyse d'adresse, sortie de l'écran et testée
+
+Le découpage hôte/port vivait d'abord dans la classe d'écran. Il n'y avait
+rien à y faire : c'est de l'analyse de texte pure, et tant qu'il y était,
+l'exercer demandait de charger une classe héritant de `Screen`, donc tout
+Minecraft.
+
+Il vit maintenant dans `AdresseServeur`, et `mods-source/tests/
+AdresseServeurTest.java` l'**exécute réellement** — pas seulement le compile.
+Les cas rejoués sont ceux de `tests/server-address.test.js` côté launcher,
+parce que les deux implantations doivent tomber d'accord.
+
+Le cas qui justifie tout ce soin : un `split(":")` coupe à *chaque*
+deux-points, pas seulement à celui du port. `[::1]:25565` donnait un hôte
+égal à `[`. Le launcher s'est déjà fait avoir exactement là, et le seul
+symptôme était une connexion « injoignable » — rien qui pointe vers
+l'analyse de l'adresse.
+
+### Deux artefacts périmés, même forme de bug
+
+En chemin, deux instances de la panne décrite dans la section précédente —
+un artefact construit une fois, jamais revu, et plus rien qui signale
+l'écart :
+
+**Les bouchons d'API.** `check-mods.py` ne régénérait `build/apistubs` que
+si le dossier **n'existait pas**. Ajouter une classe dans
+`make-api-stubs.py` ne produisait donc rien tant que personne n'effaçait
+`build/` à la main — on obtenait « cannot find symbol » sur une classe
+pourtant déclarée juste à côté, et on la cherchait dans le générateur, où
+elle était. Régénéré désormais dès que le générateur est plus récent.
+
+**`WireTest.java`, supprimé.** Il confrontait l'encodeur du plugin au
+décodeur du mod — `EverGreenNetworking`, une classe 1.21 jamais portée en
+1.8.9. Il ne compilait plus depuis le portage et rien ne l'exécutait : il
+ressemblait à de la couverture sans en être. Un test qui ne peut pas tourner
+est pire qu'un test absent, il rassure à tort.
+
+### Le seul point d'API non vérifié
+
+`ConnectScreen`, l'écran d'attente pendant l'établissement de la connexion.
+En 1.8.9 vanilla il s'appelle `GuiConnecting(GuiScreen, Minecraft, String,
+int)`. Le nom Yarn retenu suit la convention moderne — la même que
+`TitleScreen`, `MultiplayerScreen`, `SelectWorldScreen` et `SettingsScreen`,
+tous **confirmés justes** par le désassemblage du jar produit par Loom. La
+convention tient pour quatre écrans sur quatre, ce qui rend celui-ci probable
+sans le rendre certain.
+
+Si le nom ou la signature diffère, l'échec sera un refus de compilation au
+`./gradlew build` : bruyant, immédiat, corrigeable en une ligne dans
+`tools/make-api-stubs.py`. Ce n'est pas un risque de panne silencieuse en
+jeu — c'est pourquoi on prend ce risque plutôt que de renoncer à la connexion
+directe.
+
+---
+
 ## Historique — la reprise, dans l'ordre où elle s'est faite
 
 Trace de la séquence, pour qui veut comprendre comment on est arrivé à l'état

@@ -5,6 +5,7 @@ import fr.evergreen.mods.ModManager;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
 
 /**
  * Remplace le menu de Minecraft par l'ecran EverGreen.
@@ -111,13 +112,35 @@ public final class TitleScreenSwapper {
                     + (observed == null ? "aucun" : observed.getName()));
             }
 
-            // On ne remplace que le menu d'origine, jamais un ecran deja
-            // remplace ni un sous-ecran du jeu.
-            if (!(current instanceof TitleScreen)) return;
+            /* Deux ecrans d'origine sont remplaces, et deux seulement.
+
+               Aucun risque de boucle : EverGreenScreen et
+               EverGreenMultiplayerScreen etendent Screen directement, pas
+               TitleScreen ni MultiplayerScreen. Un ecran deja remplace ne
+               correspond donc a aucun des deux tests ci-dessous.
+
+               Le multijoueur est observe ici en plus d'etre ouvert
+               directement par le bouton du menu : Minecraft y revient aussi
+               tout seul — apres une deconnexion, ou depuis l'ecran de
+               connexion quand elle echoue. Ne traiter que le bouton
+               laisserait reapparaitre la liste vanilla dans ces cas-la,
+               c'est-a-dire exactement quand le joueur la regarde le plus
+               attentivement. */
+            final Screen remplacant;
+            if (current instanceof TitleScreen) {
+                remplacant = new EverGreenScreen(current);
+            } else if (current instanceof MultiplayerScreen) {
+                /* Parent : le menu EverGreen, pas l'ecran vanilla qu'on
+                   vient d'ecarter — sinon « Retour » y ramenerait, et il
+                   serait remplace a son tour au battement suivant. */
+                remplacant = new EverGreenMultiplayerScreen(new EverGreenScreen(null));
+            } else {
+                return;
+            }
 
             swapping = true;
             try {
-                client.setScreen(new EverGreenScreen(current));
+                client.setScreen(remplacant);
                 failures = 0;
             } finally {
                 swapping = false;

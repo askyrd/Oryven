@@ -359,9 +359,30 @@ if not javac:
     sys.exit(0)
 
 stub_dir = os.path.join(ROOT, "build", "apistubs")
-if not os.path.isdir(stub_dir):
-    subprocess.run([sys.executable, os.path.join(ROOT, "tools", "make-api-stubs.py")],
-                   check=True, capture_output=True)
+generateur = os.path.join(ROOT, "tools", "make-api-stubs.py")
+
+# Regenerer si les stubs manquent OU si le generateur a change depuis.
+#
+# La condition etait « si le dossier n'existe pas », et cela suffisait a
+# rendre le generateur inerte : ajouter une classe dans make-api-stubs.py
+# ne produisait rien tant que personne n'effacait build/ a la main. On
+# obtenait alors « cannot find symbol » sur une classe pourtant declaree
+# juste a cote — et on la cherchait dans le generateur, ou elle etait.
+#
+# C'est la meme forme de panne que le jar de mods perime : un artefact
+# construit une fois, jamais revu, et plus rien qui signale l'ecart.
+def stubs_perimes():
+    if not os.path.isdir(stub_dir):
+        return True
+    plus_recent = 0
+    for base, _, files in os.walk(stub_dir):
+        for f in files:
+            plus_recent = max(plus_recent, os.path.getmtime(os.path.join(base, f)))
+    return os.path.getmtime(generateur) > plus_recent
+
+if stubs_perimes():
+    shutil.rmtree(stub_dir, ignore_errors=True)
+    subprocess.run([sys.executable, generateur], check=True, capture_output=True)
 
 sources = []
 for base, _, files in os.walk(stub_dir):
@@ -386,6 +407,64 @@ if proc.returncode != 0:
 produced = sum(1 for b, _, fs in os.walk(os.path.join(out_dir, "fr"))
                  for f in fs if f.endswith(".class"))
 print(f"Compilation : {produced} classes produites, aucune erreur.")
+# ---------------------------------------------------------------------------
+# Tests d'execution
+# ---------------------------------------------------------------------------
+#
+# La compilation ci-dessus ne prouve que la forme : elle dit que le code
+# s'assemble, jamais qu'il calcule juste. Les rares morceaux de logique pure
+# de ce depot — ceux qui ne touchent a aucune classe de Minecraft — peuvent,
+# eux, etre reellement executes ici. On ne s'en prive pas.
+#
+# AdresseServeur en fait partie, et merite l'exercice : le launcher s'est
+# deja fait avoir exactement sur ce decoupage (un split(":") qui casse toute
+# adresse IPv6), avec pour seul symptome une connexion « injoignable ».
+
+tests_dir = os.path.join(ROOT, "tests")
+test_out = os.path.join(ROOT, "build", "test-classes")
+
+runnables = []
+if os.path.isdir(tests_dir):
+    for f in sorted(os.listdir(tests_dir)):
+        if not f.endswith("Test.java"):
+            continue
+        chemin = os.path.join(tests_dir, f)
+        src = open(chemin, encoding="utf-8").read()
+        # Un fichier sans main() n'est pas executable seul : l'ancien
+        # WireTest visait un mod 1.21 disparu et ne compile plus. On ne
+        # tente que ce qui a une chance d'aboutir, et on le dit.
+        if "public static void main(" not in src:
+            continue
+        runnables.append((f[:-len(".java")], chemin))
+
+if runnables:
+    print()
+    shutil.rmtree(test_out, ignore_errors=True)
+    os.makedirs(test_out, exist_ok=True)
+
+    for nom, chemin in runnables:
+        c = subprocess.run(
+            ["javac", "-nowarn", "-d", test_out, "-cp", out_dir, chemin],
+            capture_output=True, text=True)
+        if c.returncode != 0:
+            print("TEST NON COMPILE : " + nom)
+            for ligne in c.stderr.strip().splitlines():
+                if not ligne.startswith("Picked up"):
+                    print("  " + ligne)
+            sys.exit(1)
+
+        r = subprocess.run(
+            ["java", "-cp", out_dir + os.pathsep + test_out, nom],
+            capture_output=True, text=True)
+        for ligne in r.stdout.strip().splitlines():
+            print(ligne)
+        if r.returncode != 0:
+            for ligne in r.stderr.strip().splitlines():
+                if not ligne.startswith("Picked up"):
+                    print("  " + ligne)
+            print("\nTEST EN ECHEC : " + nom)
+            sys.exit(1)
+
 print("Rappel : compile contre des declarations d'API reconstituees,")
 print("         pas contre les vraies classes de Minecraft.")
 sys.exit(0)

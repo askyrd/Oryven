@@ -5,7 +5,6 @@ import fr.evergreen.mods.EverGreenModsEntrypoint;
 import fr.evergreen.mods.compat.DrawContext;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
 import net.minecraft.client.gui.screen.SettingsScreen;
 import net.minecraft.client.gui.screen.world.SelectWorldScreen;
 import net.minecraft.client.util.Window;
@@ -178,7 +177,13 @@ public class EverGreenScreen extends Screen {
         List<RailItem> items = new ArrayList<RailItem>();
         items.add(new RailItem("Accueil", null, true));
         items.add(new RailItem("Multijoueur",
-            new Runnable() { public void run() { mc.setScreen(new MultiplayerScreen(EverGreenScreen.this)); } },
+            /* L'ecran EverGreen, pas MultiplayerScreen : c'est ici que se
+               joue le remplacement demande. TitleScreenSwapper rattrape les
+               autres chemins d'acces (retour de deconnexion, echec de
+               connexion), mais passer directement par le notre evite au
+               joueur de voir l'ecran vanilla apparaitre puis disparaitre le
+               temps d'un battement. */
+            new Runnable() { public void run() { mc.setScreen(new EverGreenMultiplayerScreen(EverGreenScreen.this)); } },
             false));
         items.add(new RailItem("Cosmetiques",
             new Runnable() { public void run() { showNotice("Les cosmetiques se gerent dans le launcher."); } },
@@ -269,7 +274,7 @@ public class EverGreenScreen extends Screen {
 
         Runnable[] actions = {
             new Runnable() { public void run() { mc.setScreen(new SelectWorldScreen(EverGreenScreen.this)); } },
-            new Runnable() { public void run() { mc.setScreen(new MultiplayerScreen(EverGreenScreen.this)); } },
+            new Runnable() { public void run() { mc.setScreen(new EverGreenMultiplayerScreen(EverGreenScreen.this)); } },
             new Runnable() { public void run() { mc.setScreen(new SettingsScreen(EverGreenScreen.this, mc.options)); } },
         };
 

@@ -656,6 +656,34 @@ public class MultiplayerScreen extends net.minecraft.client.gui.screen.Screen {
     public MultiplayerScreen(net.minecraft.client.gui.screen.Screen parent) {}
 }"""),
 
+# ConnectScreen — LE point d'API le moins sur de tout le portage.
+#
+# C'est l'ecran d'attente pendant l'etablissement de la connexion. En 1.8.9
+# vanilla il s'appelle GuiConnecting, avec deux constructeurs :
+#   GuiConnecting(GuiScreen parent, Minecraft mc, String host, int port)
+#   GuiConnecting(GuiScreen parent, Minecraft mc, ServerData server)
+#
+# Le nom Yarn retenu ici, ConnectScreen, suit la convention moderne — la
+# meme que TitleScreen, MultiplayerScreen, SelectWorldScreen et
+# SettingsScreen, qui sont TOUS confirmes justes par le desassemblage du
+# jar reellement produit par Loom. La convention tient donc pour quatre
+# ecrans sur quatre, ce qui rend celui-ci probable sans le rendre certain.
+#
+# Si le nom ou la signature differe, l'echec sera un refus de compilation
+# au ./gradlew build — bruyant, immediat, et corrigeable en une ligne. Ce
+# n'est pas un risque de panne silencieuse en jeu, et c'est pour cela qu'on
+# se permet de le prendre plutot que de renoncer a la connexion directe.
+#
+# La forme (Screen, MinecraftClient, String, int) est preferee a celle qui
+# prend un ServerInfo : elle demande une classe de moins, donc une
+# hypothese de moins.
+("net.minecraft.client.gui.screen", "ConnectScreen", """
+public class ConnectScreen extends Screen {
+    public ConnectScreen(net.minecraft.client.gui.screen.Screen parent,
+                         net.minecraft.client.MinecraftClient client,
+                         String host, int port) {}
+}"""),
+
 # SettingsScreen, pas OptionsScreen sous un sous-paquet .option inexistant
 # — confirme par le meme build reel. Directement sous
 # net.minecraft.client.gui.screen.

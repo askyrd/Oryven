@@ -40,6 +40,14 @@ public final class ModManager {
     private static boolean loaded = false;
     private static String apiEndpoint = "";
 
+    /* Serveurs declares dans le launcher, dans l'ordre ou le joueur les a
+       ranges. Lus dans le MEME config.json que les mods : c'est le fichier
+       du launcher, et « servers » y est deja ecrit par l'onglet Serveurs
+       (voir renderServers() dans renderer/app.js). Aucun nouveau canal a
+       inventer, et surtout aucune seconde liste a tenir a jour — celle du
+       launcher et celle du jeu sont litteralement la meme. */
+    private static final java.util.List<String> servers = new java.util.ArrayList<String>();
+
     private ModManager() {
     }
 
@@ -103,6 +111,33 @@ public final class ModManager {
                 }
             }
 
+            /* La liste de serveurs. Absente ou malformee, on repart d'une
+               liste vide : l'ecran multijoueur affiche alors son message
+               « aucun serveur », ce qui est exact et lisible. Une entree
+               abimee au milieu d'une liste saine ne doit pas emporter les
+               autres — d'ou le try par element. */
+            servers.clear();
+            if (root.has("servers") && root.get("servers").isJsonArray()) {
+                com.google.gson.JsonArray arr = root.getAsJsonArray("servers");
+                for (int i = 0; i < arr.size(); i++) {
+                    try {
+                        String addr = arr.get(i).getAsString();
+                        if (addr != null) {
+                            addr = addr.trim();
+                            // Meme plafond que parseServerAddress cote launcher
+                            // (core/ServerAddress.js) : au-dela, ce n'est pas
+                            // une adresse mais une chaine egaree.
+                            if (addr.length() > 0 && addr.length() <= 260 && !servers.contains(addr)) {
+                                servers.add(addr);
+                            }
+                        }
+                    } catch (RuntimeException ignored) {
+                        EverGreenModsEntrypoint.LOGGER.warn(
+                            "Entree de serveur illisible a l'index " + i + " — ignoree.");
+                    }
+                }
+            }
+
             if (root.has("apiEndpoint")) {
                 try {
                     apiEndpoint = root.get("apiEndpoint").getAsString();
@@ -124,6 +159,17 @@ public final class ModManager {
 
     public static String apiEndpoint() {
         return apiEndpoint;
+    }
+
+    /**
+     * Serveurs declares dans le launcher.
+     *
+     * Copie defensive : l'ecran multijoueur itere dessus pendant le rendu,
+     * et une relecture de configuration au meme instant remplacerait la
+     * liste sous ses pieds.
+     */
+    public static java.util.List<String> servers() {
+        return new java.util.ArrayList<String>(servers);
     }
 
     public static boolean isModEnabled(String modId) {

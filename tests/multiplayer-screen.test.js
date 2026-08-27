@@ -1,0 +1,159 @@
+"use strict";
+
+/* L'ecran multijoueur EverGreen remplace-t-il vraiment celui de Minecraft ?
+ *
+ * ------------------------------------------------------------------------
+ * Ce que ce test peut dire, et ce qu'il ne peut pas
+ * ------------------------------------------------------------------------
+ *
+ * Il ne lance pas Minecraft — rien ici ne le peut. Il verifie le CABLAGE :
+ * qu'aucun chemin ne mene encore a l'ecran d'origine, que les deux listes
+ * de serveurs n'en font qu'une, et que le remplacement ne peut pas boucler.
+ *
+ * Ce sont des proprietes structurelles, et elles se verifient dans la
+ * source. Elles ne prouvent pas que l'ecran s'affiche joliment ; elles
+ * prouvent qu'on ne peut pas retomber sur la liste vanilla, ce qui est
+ * precisement ce qui etait demande.
+ */
+
+const fs = require("fs");
+const path = require("path");
+const ROOT = path.resolve(__dirname, "..");
+const SCREEN = path.join(ROOT, "mods-source/src/main/java/fr/evergreen/mods/screen");
+
+let fails = 0;
+const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
+
+/* Les fichiers sont tres commentes : une recherche brute compterait surtout
+   de la prose, et « MultiplayerScreen » apparait dans les explications sans
+   y designer un appel. On retire donc les commentaires avant toute
+   assertion structurelle. */
+const sansCommentaires = (s) =>
+  s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+
+const lire = (f) => fs.readFileSync(path.join(SCREEN, f), "utf8");
+
+console.log("\n=== L'ecran EverGreen existe et remplace le bon ecran ===");
+{
+  ok(fs.existsSync(path.join(SCREEN, "EverGreenMultiplayerScreen.java")),
+     "EverGreenMultiplayerScreen.java existe");
+
+  const ecran = sansCommentaires(lire("EverGreenMultiplayerScreen.java"));
+
+  /* Il doit etendre Screen, PAS MultiplayerScreen. En heriter ferait boucler
+     le remplacement : le swapper verrait un MultiplayerScreen, le
+     remplacerait par un MultiplayerScreen, indefiniment — le jeu se figerait
+     sur un ecran qui clignote. */
+  ok(/class EverGreenMultiplayerScreen extends Screen\b/.test(ecran),
+     "il etend Screen directement (sinon le remplacement boucle)");
+  ok(!/extends MultiplayerScreen/.test(ecran),
+     "il n'herite pas de l'ecran qu'il remplace");
+}
+
+console.log("\n=== Plus aucun chemin ne mene a la liste vanilla ===");
+{
+  /* Trois chemins menaient a MultiplayerScreen : le rail de navigation, le
+     bouton central, et le retour automatique de Minecraft apres une
+     deconnexion. Les trois doivent etre couverts — en rater un suffit a
+     faire reapparaitre l'ecran d'origine, et c'est justement au retour de
+     deconnexion que le joueur le regarde le plus attentivement. */
+  const menu = sansCommentaires(lire("EverGreenScreen.java"));
+
+  ok(!/new MultiplayerScreen\s*\(/.test(menu),
+     "le menu principal n'ouvre plus jamais l'ecran d'origine");
+
+  const ouvertures = (menu.match(/new EverGreenMultiplayerScreen\s*\(/g) || []).length;
+  ok(ouvertures >= 2,
+     "le rail ET le bouton central ouvrent l'ecran EverGreen : " + ouvertures + " points d'entree");
+
+  /* L'import du vanilla ne doit plus trainer : le laisser ferait croire, a
+     la relecture, que l'ecran d'origine est encore atteignable d'ici. */
+  ok(!/import .*\.MultiplayerScreen;/.test(menu),
+     "l'import de l'ecran d'origine a disparu du menu");
+}
+
+console.log("\n=== Le retour de deconnexion est rattrape ===");
+{
+  const swap = sansCommentaires(lire("TitleScreenSwapper.java"));
+
+  ok(/instanceof MultiplayerScreen/.test(swap),
+     "le swapper surveille aussi l'ecran multijoueur d'origine");
+  ok(/new EverGreenMultiplayerScreen\s*\(/.test(swap),
+     "et le remplace par le notre");
+
+  /* Le remplacant ne doit jamais recevoir l'ecran vanilla comme parent :
+     « Retour » y ramenerait, et le swapper le remplacerait au battement
+     suivant — le joueur verrait un aller-retour au lieu d'un retour. */
+  ok(/new EverGreenMultiplayerScreen\(new EverGreenScreen\(/.test(swap),
+     "son parent est le menu EverGreen, pas l'ecran d'origine");
+
+  // Le garde-fou anti-boucle doit rester.
+  ok(/swapping/.test(swap), "le garde-fou anti-boucle est toujours la");
+}
+
+console.log("\n=== Il n'y a qu'une seule liste de serveurs ===");
+{
+  /* Le mod lit le config.json DU LAUNCHER, la meme cle « servers » que
+     l'onglet Serveurs ecrit. C'est ce qui garantit qu'un serveur ajoute
+     dans le launcher apparait en jeu sans synchronisation, sans import, et
+     surtout sans possibilite de divergence entre deux listes. */
+  const mm = sansCommentaires(
+    fs.readFileSync(path.join(ROOT, "mods-source/src/main/java/fr/evergreen/mods/ModManager.java"), "utf8"));
+
+  ok(/root\.has\("servers"\)/.test(mm), "ModManager lit la cle « servers »");
+  ok(/public static java\.util\.List<String> servers\(\)/.test(mm),
+     "et l'expose aux ecrans");
+
+  /* Copie defensive : l'ecran itere dessus pendant le rendu, et le bouton
+     « Actualiser » peut relire la configuration au meme instant. Rendre la
+     liste interne ferait remplacer la collection sous les pieds du rendu. */
+  ok(/return new java\.util\.ArrayList<String>\(servers\)/.test(mm),
+     "en copie, pas la liste interne");
+
+  const app = fs.readFileSync(path.join(ROOT, "renderer/app.js"), "utf8");
+  ok(/cfg\.servers/.test(app), "le launcher ecrit bien dans cette meme cle");
+
+  const ecran = sansCommentaires(lire("EverGreenMultiplayerScreen.java"));
+  ok(/ModManager\.servers\(\)/.test(ecran), "l'ecran s'en sert comme source unique");
+  ok(/ModManager\.loadConfig\(\)/.test(ecran),
+     "et sait relire la configuration sans redemarrer le jeu");
+}
+
+console.log("\n=== L'analyse d'adresse est sortie de l'ecran ===");
+{
+  /* De l'analyse de texte pure dans une classe qui herite de Screen ne
+     s'exerce qu'en chargeant Minecraft. Sortie, elle se teste par un appel
+     de methode — voir mods-source/tests/AdresseServeurTest.java, qui
+     rejoue les cas de tests/server-address.test.js. */
+  ok(fs.existsSync(path.join(SCREEN, "AdresseServeur.java")),
+     "AdresseServeur.java est une classe a part");
+
+  const ecran = sansCommentaires(lire("EverGreenMultiplayerScreen.java"));
+  ok(/AdresseServeur\.(hote|port)\(/.test(ecran), "l'ecran s'en sert");
+  ok(!/Integer\.parseInt/.test(ecran),
+     "et n'analyse plus rien lui-meme");
+
+  const t = path.join(ROOT, "mods-source/tests/AdresseServeurTest.java");
+  ok(fs.existsSync(t), "un test l'exerce reellement");
+  const src = fs.readFileSync(t, "utf8");
+  ok(/\[::1\]:25565/.test(src),
+     "et couvre le cas IPv6 qui avait piege le launcher");
+}
+
+console.log("\n=== Une connexion qui echoue ne casse pas l'ecran ===");
+{
+  const ecran = sansCommentaires(lire("EverGreenMultiplayerScreen.java"));
+
+  /* Le joueur doit pouvoir essayer un autre serveur. Une exception laissee
+     remonter depuis un clic ferait tomber l'ecran entier. */
+  const bloc = ecran.slice(ecran.indexOf("private void rejoindre"));
+  ok(/catch \(Throwable/.test(bloc.slice(0, 900)),
+     "rejoindre() rattrape tout et affiche un message");
+
+  const clic = ecran.slice(ecran.indexOf("mouseClicked"));
+  ok(/catch \(Throwable/.test(clic.slice(0, 700)),
+     "une action de clic en echec n'emporte pas l'ecran");
+}
+
+console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
+process.exitCode = fails ? 1 : 0;
