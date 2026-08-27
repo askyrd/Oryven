@@ -504,8 +504,15 @@
       <div class="lic-id-row"><span>UUID</span><strong id="licGateUuid"></strong></div>
     </div>
 
+    <!--
+      Aucune sortie vers le hors-ligne ici. Elle y figurait, et c'etait une
+      erreur : le hors-ligne ne verifiait aucune licence, donc le bouton
+      offrait le contournement en un clic a la personne meme qu'on bloque.
+      Le hors-ligne est desormais reserve aux comptes administrateurs (voir
+      game-launch), et n'a plus rien a faire sur cet ecran.
+    -->
     <div class="lic-actions">
-      <button class="btn ghost tight" id="licGateOffline">Passer en hors-ligne</button>
+      <button class="btn ghost tight" id="licGateQuit">Quitter</button>
       <button class="btn tight" id="licGateRetry">Reverifier</button>
     </div>
   </div>

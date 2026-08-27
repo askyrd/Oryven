@@ -844,6 +844,94 @@ Ces points ont été examinés et n'appellent aucune correction. Les consigner
 
 ---
 
+## Contrôle d'accès — refonte (27/08)
+
+Demande : personne ne doit pouvoir utiliser le launcher sans licence, les
+tentatives doivent être visibles côté Base44, et les licences restent
+accordées à la main.
+
+### Le trou qui vidait l'objectif de sa substance
+
+**Le mode hors-ligne ne vérifiait aucune licence.** `main.js` ne lançait le
+contrôle que dans la branche `mode === "msa"` ; la branche `else` fabriquait
+une session `legacy` sans rien vérifier. Basculer le réglage dans les Options
+suffisait donc à jouer sans licence — le contrôle entier était contournable
+par un menu déroulant.
+
+Pire : le barrage de licence que j'avais ajouté quelques heures plus tôt
+offrait un bouton **« Passer en hors-ligne »**, soit le contournement en un
+clic, proposé exactement à la personne qu'on venait de bloquer. Erreur de ma
+part, retirée.
+
+**Fermé** : le hors-ligne exige désormais d'avoir prouvé, *dans la session
+courante du launcher*, une licence portant `admin: true`. Le drapeau vit en
+mémoire (`adminVerifie`) et jamais dans `config.json` — un fichier se
+modifie, l'état d'un processus non — et retombe à faux à chaque démarrage.
+
+**Limite à ne pas se cacher** : aucun contrôle côté client n'arrête quelqu'un
+qui modifie le launcher lui-même. Ceci ferme le contournement à portée de
+réglage, pas celui à portée d'éditeur de texte. **Le seul contrôle qui tienne
+vraiment est côté serveur Minecraft** (liste blanche / plugin), pas ici.
+
+### Séparation demande / licence
+
+L'inscription automatique écrite plus tôt dans `LicenceJoueur` a été
+**retirée** : y créer une ligne, même `actif: false`, se lit comme « une
+licence a été créée ». Nouvelle entité **`DemandeAcces`** à la place —
+`LicenceJoueur` ne contient plus que ce qu'un administrateur a accordé
+lui-même, et le relais n'y écrit jamais (vérifié : une seule référence,
+en lecture).
+
+`DemandeAcces` est le registre de **tout** compte ayant tenté une connexion,
+licencié ou non. Écrire aussi pour les licenciés n'est pas un détail : sans
+cela, un compte déjà licencié n'aurait aucune ligne où poser un
+bannissement. Champs : uuid, pseudo, première et dernière tentative,
+compteur, `banni`, `motif_ban`.
+
+Créée avec une **RLS admin sur les quatre opérations** dès le départ —
+contrairement aux six entités du constat N2. C'est aussi le test empirique
+qui manquait à N2 : si le relais continue d'y écrire une fois déployé, la
+clé de service passe bien outre les RLS, et les six autres peuvent être
+verrouillées sans risque.
+
+### Bannissement
+
+`banni` est lu **avant** la licence. L'ordre inverse laisserait un banni
+jouer jusqu'à ce qu'on pense aussi à lui retirer sa licence. Un ban ne
+touche pas la licence : les deux états restent séparés, donc lever le ban
+rend l'accès sans rien avoir à réaccorder.
+
+Si le registre est injoignable, on **ne bloque pas** dessus : un bannissement
+raté laisse passer un indésirable, alors que refuser tout le monde parce que
+cette lecture échoue coupe le launcher à l'ensemble des joueurs. Le second
+coût est le plus grand, et la licence reste vérifiée juste après.
+
+### Statuts renvoyés
+
+`pending`, `expired`, `banned`, `active` — plutôt qu'un « non »
+indifférencié. Chacun appelle une action différente du joueur, donc un
+message différent : patienter, demander un renouvellement, contester.
+
+### Réserve — une voie jamais exercée en réel
+
+Le compteur de tentatives passe par `base44Patch` (qui envoie un **PUT**),
+signalé dans le worker comme **jamais exercé contre le vrai backend**. Si
+Base44 attend autre chose, la mise à jour échouera silencieusement — elle est
+non bloquante. Dégradation prévisible et bénigne : le joueur apparaît quand
+même au registre (le `POST` de création, lui, est éprouvé), mais avec un
+compteur figé à 1 et une « dernière tentative » qui ne bouge plus. À vérifier
+au premier déploiement, en relançant deux fois avec un compte non licencié.
+
+### Ce qui existait déjà
+
+L'historique des tentatives demandé existe depuis le début :
+`JournalConnexion` enregistre chaque vérification avec `autorise`/`refuse`,
+l'horodatage et la licence au moment. Rien à ajouter.
+
+`npm test` : 810 assertions, sortie 0.
+
+---
+
 ## Historique — la reprise, dans l'ordre où elle s'est faite
 
 Trace de la séquence, pour qui veut comprendre comment on est arrivé à l'état

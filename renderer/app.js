@@ -258,13 +258,17 @@ function renderAccount() {
 
 const LIC_MESSAGES = {
   pending: (n) =>
-    `Le compte ${n} n'a pas encore de licence EverGreen. Ta demande vient d'etre `
-    + `enregistree automatiquement : un administrateur doit maintenant l'activer. `
+    `Le compte ${n} n'a pas de licence EverGreen. Ta tentative a ete `
+    + `enregistree : un administrateur doit maintenant t'accorder une licence. `
     + `Transmets-lui les identifiants ci-dessous, puis reverifie.`,
   expired: (n) =>
     `La licence du compte ${n} a expire. Demande un renouvellement a un `
     + `administrateur, puis reverifie.`,
-  signed_out:
+  banned: (n, motif) =>
+    `Le compte ${n} est banni du launcher EverGreen.`
+    + (motif ? ` Motif : ${motif}` : "")
+    + ` Si tu penses qu'il s'agit d'une erreur, contacte un administrateur.`,
+  signed_out: () =>
     "Session Microsoft absente. Reconnecte-toi pour verifier ta licence.",
 };
 
@@ -300,11 +304,15 @@ async function checkLicenceGate() {
     $("licGateId").hidden = true;
   } else {
     gate.classList.remove("outage");
-    $("licGateTitle").textContent = r.status === "expired"
-      ? "Licence expiree" : "Aucune licence EverGreen";
-    $("licGateMsg").textContent = typeof LIC_MESSAGES[r.status] === "function"
-      ? LIC_MESSAGES[r.status](nom)
-      : (LIC_MESSAGES[r.status] || LIC_MESSAGES.pending(nom));
+    const TITRES = {
+      expired: "Licence expiree",
+      banned: "Compte banni",
+      signed_out: "Session absente",
+    };
+    $("licGateTitle").textContent = TITRES[r.status] || "Aucune licence EverGreen";
+
+    const msg = LIC_MESSAGES[r.status] || LIC_MESSAGES.pending;
+    $("licGateMsg").textContent = msg(nom, r.motif);
 
     // Les identifiants a transmettre. Sans eux, « contacte un
     // administrateur » ne dit pas quoi lui donner.
@@ -328,16 +336,12 @@ $("licGateRetry").addEventListener("click", async () => {
   b.textContent = "Reverifier";
 });
 
-/* Sortie de secours : le hors-ligne ne demande aucune licence. Sans elle,
-   un joueur en attente n'aurait plus qu'a fermer la fenetre. */
-$("licGateOffline").addEventListener("click", async () => {
-  await eg.cfgSet({ authMode: "offline" });
-  cfg = await eg.cfgGet();
-  closeLicGate();
-  renderAccount();
-  refreshLaunch();
-  if (!cfg.account || !cfg.account.name) openPseudoSheet();
-});
+/* Il n'y a volontairement pas de sortie vers le hors-ligne : celui-ci est
+   reserve aux comptes administrateurs (voir game-launch), et un bouton
+   proposant de le rejoindre ici ne ferait qu'annoncer un contournement qui
+   n'existe plus. Reste donc quitter, ou reverifier apres avoir obtenu une
+   licence. */
+$("licGateQuit").addEventListener("click", () => eg.winClose());
 
 const ov = $("ov");
 function openSheet() {

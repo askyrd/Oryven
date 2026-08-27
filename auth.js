@@ -395,6 +395,8 @@ async function checkLicense(accessToken) {
       licensed: !!res.body.licensed,
       status: res.body.status || (res.body.licensed ? "active" : "pending"),
       licence: res.body.licence || null,
+      motif: res.body.motif || null,          // motif du bannissement
+      admin: res.body.admin === true,         // autorise le mode hors-ligne
     };
   } catch (e) {
     return { ok: false, licensed: false, error: "Verification de licence indisponible : " + e.message };

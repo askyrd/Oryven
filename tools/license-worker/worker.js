@@ -268,6 +268,33 @@ async function handleCheckLicense(request, env, ctx, id) {
   const uuid = id.uuid;
   const pseudo = id.name;
 
+  /* Le registre des comptes vus, consulte AVANT la licence : un
+     bannissement doit primer, y compris sur une licence encore active.
+     L'ordre inverse laisserait un banni jouer jusqu'a ce qu'on pense aussi
+     a lui retirer sa licence. */
+  let demande = null;
+  try {
+    const demandes = await base44Get(env, "/entities/DemandeAcces", { minecraft_uuid: uuid });
+    demande = Array.isArray(demandes) && demandes.length ? demandes[0] : null;
+  } catch (e) {
+    /* Registre injoignable : on ne bloque pas dessus. Un bannissement rate
+       laisse passer un indesirable ; refuser tout le monde parce que cette
+       lecture echoue coupe le launcher a l'ensemble des joueurs. Le second
+       cout est plus grand, et la licence reste verifiee juste apres. */
+    console.error("check-license (registre):", e.message);
+  }
+
+  if (demande && demande.banni === true) {
+    await noterTentative(env, ctx, demande, uuid, pseudo);
+    await logConnexion(env, ctx, uuid, pseudo, "refuse", "banni");
+    return json({
+      ok: true,
+      licensed: false,
+      status: "banned",
+      motif: demande.motif_ban || null,
+    });
+  }
+
   let records;
   try {
     records = await base44Get(env, "/entities/LicenceJoueur", { minecraft_uuid: uuid });
@@ -285,42 +312,24 @@ async function handleCheckLicense(request, env, ctx, id) {
      demandant un renouvellement. */
   let status;
   if (licensed) status = "active";
-  else if (record && record.actif !== true) status = "pending";
-  else if (record) status = "expired";
-  else status = "pending";   // aucun enregistrement : on vient d'en creer un
+  else if (!record) status = "pending";           // jamais licencie
+  else if (record.actif !== true) status = "pending";
+  else status = "expired";
 
-  /* Inscription automatique du joueur inconnu, en attente.
+  /* Trace de la tentative dans le registre.
    *
-   * Sans elle, un nouveau joueur est invisible : il se voit refuser l'acces
-   * et l'administrateur n'a aucun moyen d'apprendre qu'il a essaye, sinon en
-   * fouillant le journal des connexions. Le joueur doit alors se signaler
-   * lui-meme, par un canal exterieur au launcher.
+   * AUCUNE licence n'est creee ici : LicenceJoueur ne contient que ce qu'un
+   * administrateur a accorde lui-meme. Le registre est une liste de gens
+   * qui ont essaye, pas une liste de gens qui ont le droit — c'est ce qui
+   * separe « visible dans la console » de « autorise a jouer ».
+   *
+   * Ecrit pour TOUT joueur, licencie ou non : c'est ce qui permet de bannir
+   * un compte deja licencie, qui sans cela n'aurait aucune ligne ou poser
+   * le drapeau.
    *
    * L'UUID et le pseudo viennent du jeton valide par Mojang (voir plus
-   * haut) : on ne peut donc s'inscrire que sous sa propre identite, jamais
-   * preremplir la table au nom d'un autre.
-   *
-   * `actif: false` : la ligne creee ne donne aucun droit. C'est une demande
-   * visible dans la console, pas une licence — la bascule reste un geste
-   * d'administrateur.
-   *
-   * Non bloquant, comme le journal : si l'ecriture echoue, le joueur recoit
-   * quand meme sa reponse (refus), et retentera au prochain lancement. Faire
-   * dependre la reponse de cette ecriture transformerait une panne
-   * d'inscription en panne de verification. */
-  if (!record) {
-    const inscription = base44Post(env, "/entities/LicenceJoueur", {
-      minecraft_uuid: uuid,
-      pseudo,
-      licence: "En attente",
-      actif: false,
-      date_octroi: new Date().toISOString().slice(0, 10),
-      notes: "Inscription automatique au premier lancement.",
-    }).catch((e) => console.error("inscription LicenceJoueur:", e.message));
-
-    if (ctx && ctx.waitUntil) ctx.waitUntil(inscription);
-    else await inscription;
-  }
+   * haut) : on ne peut donc s'inscrire que sous sa propre identite. */
+  await noterTentative(env, ctx, demande, uuid, pseudo);
 
   await logConnexion(
     env, ctx, uuid, pseudo,
@@ -333,7 +342,46 @@ async function handleCheckLicense(request, env, ctx, id) {
     licensed,
     status,
     licence: licensed ? record.licence : null,
+    /* Autorise le mode hors-ligne du launcher, seul mode qui ne verifie
+       aucune licence. Renvoye uniquement pour un compte licencie : un
+       joueur sans licence ne peut pas etre administrateur. */
+    admin: licensed && record.admin === true,
   });
+}
+
+/**
+ * Inscrit ou met a jour la tentative dans le registre des comptes vus.
+ *
+ * Non bloquant, comme le journal des connexions : si l'ecriture echoue, le
+ * joueur recoit quand meme sa reponse et retentera au prochain lancement.
+ * Faire dependre la reponse de cette ecriture transformerait une panne du
+ * registre en panne de verification de licence.
+ *
+ * Le compteur est lu puis reecrit, sans transaction : deux lancements
+ * simultanes peuvent en perdre un. Sans importance — il sert a distinguer
+ * un joueur qui insiste d'un curieux de passage, pas a compter juste.
+ */
+async function noterTentative(env, ctx, demande, uuid, pseudo) {
+  const maintenant = new Date().toISOString();
+
+  const ecriture = (demande
+    ? base44Patch(env, "/entities/DemandeAcces/" + demande.id, {
+        pseudo,                                    // il a pu changer depuis
+        derniere_tentative: maintenant,
+        tentatives: (Number(demande.tentatives) || 0) + 1,
+      })
+    : base44Post(env, "/entities/DemandeAcces", {
+        minecraft_uuid: uuid,
+        pseudo,
+        premiere_tentative: maintenant,
+        derniere_tentative: maintenant,
+        tentatives: 1,
+        banni: false,
+      })
+  ).catch((e) => console.error("DemandeAcces:", e.message));
+
+  if (ctx && ctx.waitUntil) ctx.waitUntil(ecriture);
+  else await ecriture;
 }
 
 /* ------------------------------------------------------------------------

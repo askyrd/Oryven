@@ -955,20 +955,40 @@ ipcMain.handle("game-launch", async (_e, versionId) => {
     }
     sess = liveSession;
 
-    /* --- Licence EverGreen : uniquement en mode connecte ---
-       Le hors-ligne (pseudo libre, sans identite Microsoft verifiee) reste
-       volontairement hors de ce controle : il n'y a rien de fiable a y
-       verifier, et c'est deja le mode qu'on utilise pour tester sans
-       dependre du relais. */
     const lic = await auth.checkLicense(sess.accessToken);
+    adminVerifie = lic.licensed === true && lic.admin === true;
+
     if (!lic.licensed) {
       return {
         ok: false,
-        error: lic.error ||
-          "Ce compte Microsoft n'a pas de licence EverGreen. Contacte un administrateur pour en obtenir une.",
+        error: lic.error || messageRefus(lic),
       };
     }
   } else {
+    /* --- Hors-ligne : reserve aux comptes administrateurs ---
+     *
+     * Ce mode ne verifie aucune licence — c'est sa raison d'etre, et
+     * c'etait donc jusqu'ici un contournement complet du controle : il
+     * suffisait de basculer le reglage dans les Options pour jouer sans
+     * licence.
+     *
+     * Il faut desormais avoir prouve, DANS CETTE SESSION du launcher,
+     * qu'on detient une licence marquee `admin`. Le drapeau vit en memoire
+     * et jamais dans config.json : un fichier se modifie, pas l'etat d'un
+     * processus.
+     *
+     * Limite a garder en tete : aucun controle cote client n'arrete
+     * quelqu'un qui modifie le launcher lui-meme. Ceci ferme le
+     * contournement a portee de reglage, pas celui a portee d'editeur de
+     * code. Le seul controle qui tienne vraiment est cote serveur
+     * Minecraft (liste blanche), pas ici. */
+    if (!adminVerifie) {
+      return {
+        ok: false,
+        error: "Le mode hors-ligne est reserve aux comptes administrateurs. "
+             + "Connecte-toi avec ton compte Microsoft pour jouer.",
+      };
+    }
     sess = { name: cfg.account.name, uuid: cfg.account.uuid, accessToken: "0", type: "legacy" };
   }
 
@@ -1127,6 +1147,26 @@ async function reconcileServerCosmetics(uuid) {
  * pas une autorisation. Un controle d'interface ne protege rien — il
  * informe.
  */
+/* Droit d'employer le mode hors-ligne, gagne en prouvant une licence
+   `admin` pendant CETTE session du launcher. En memoire seulement : un
+   drapeau ecrit dans config.json se modifierait a la main, ce qui rendrait
+   le controle decoratif. Remis a faux a chaque demarrage, par construction. */
+let adminVerifie = false;
+
+/** Message de refus adapte au motif, plutot qu'un « non » indifferencie. */
+function messageRefus(lic) {
+  if (lic.status === "banned") {
+    return "Ce compte est banni du launcher EverGreen."
+         + (lic.motif ? " Motif : " + lic.motif : "");
+  }
+  if (lic.status === "expired") {
+    return "La licence EverGreen de ce compte a expire. "
+         + "Demande un renouvellement a un administrateur.";
+  }
+  return "Ce compte Microsoft n'a pas de licence EverGreen. "
+       + "Ta demande a ete enregistree : un administrateur doit l'accepter.";
+}
+
 ipcMain.handle("license-status", async () => {
   if ((cfg.authMode || "offline") !== "msa") {
     // Le hors-ligne n'a pas d'identite verifiable : rien a verifier, et
@@ -1137,12 +1177,18 @@ ipcMain.handle("license-status", async () => {
     return { ok: false, applicable: true, licensed: false, status: "signed_out" };
   }
   const lic = await auth.checkLicense(liveSession.accessToken);
+  // Le droit au hors-ligne se gagne ici aussi : c'est le premier controle
+  // de la session, bien avant que le joueur clique sur Jouer.
+  adminVerifie = lic.licensed === true && lic.admin === true;
+
   return {
     ok: lic.ok !== false,
     applicable: true,
     licensed: !!lic.licensed,
     status: lic.status || (lic.licensed ? "active" : "pending"),
     licence: lic.licence || null,
+    motif: lic.motif || null,
+    admin: lic.admin === true,
     error: lic.error || null,
   };
 });

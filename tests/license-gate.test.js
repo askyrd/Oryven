@@ -1,20 +1,15 @@
 "use strict";
 
-/* Inscription automatique en attente, et motif du refus.
+/* Registre des tentatives, bannissement, et droit au mode hors-ligne.
  *
- * Avant : un joueur inconnu se voyait refuser l'acces, et l'administrateur
- * n'avait aucun moyen d'apprendre qu'il avait essaye — sinon en fouillant le
- * journal des connexions. Le joueur devait se signaler par un canal
- * exterieur au launcher.
+ * Regle centrale : LicenceJoueur ne contient QUE des licences accordees a la
+ * main par un administrateur. Le relais n'y ecrit jamais. Une tentative de
+ * connexion laisse une trace ailleurs — DemandeAcces — qui n'accorde aucun
+ * droit. C'est ce qui separe « visible dans la console » de « autorise a
+ * jouer », et le test le verifie a chaque etape.
  *
- * Maintenant : le relais cree une ligne LicenceJoueur « En attente »
- * (actif: false) au premier passage, et renvoie un `status` qui dit pourquoi
- * l'acces est refuse — « pending » se resout en patientant, « expired » en
- * demandant un renouvellement. Deux reactions differentes, donc deux
- * messages differents.
- *
- * Ce qui compte le plus ici : une ligne creee ne donne AUCUN droit. Si elle
- * en donnait, n'importe quel compte Minecraft s'auto-licencierait. */
+ * Le bannissement se lit AVANT la licence : l'ordre inverse laisserait un
+ * banni jouer jusqu'a ce qu'on pense aussi a lui retirer sa licence. */
 
 const path = require("path");
 const { pathToFileURL } = require("url");
@@ -41,131 +36,162 @@ const UUID_NEW = "22222222-2222-4222-8222-222222222222";
     return { fake, env: { BASE44_API_KEY: "test", PRESENCE: createFakeKv() } };
   }
 
-  /* Le faux Base44 expose ses tables sous `entities`, chacune une Map creee
-     paresseusement : absente tant que rien n'y a ete ecrit. */
-  const licences = (fake) => [...(fake.entities.LicenceJoueur || new Map()).values()];
+  /* Les tables du faux Base44 sont des Map creees paresseusement : absentes
+     tant que rien n'y a ete ecrit. */
+  const table = (fake, nom) => [...(fake.entities[nom] || new Map()).values()];
+  const licences = (f) => table(f, "LicenceJoueur");
+  const demandes = (f) => table(f, "DemandeAcces");
 
-  console.log("\n=== Joueur inconnu : inscrit en attente, mais refuse ===");
+  const verifier = (env) =>
+    worker.fetch(relayReq("/check-license", {}, T_NEW), env, ctx).then((r) => r.json());
+
+  /** Accorde une licence a la main, comme le ferait l'administrateur. */
+  function accorder(fake, extra) {
+    return fake.seed("LicenceJoueur", Object.assign({
+      minecraft_uuid: UUID_NEW,
+      pseudo: "Nouveau",
+      licence: "MembreEverGreen",
+      actif: true,
+      date_octroi: "2026-01-01",
+    }, extra || {}));
+  }
+
+  console.log("\n=== Joueur inconnu : trace, mais AUCUNE licence creee ===");
   {
     const { fake, env } = relaisNeuf();
-
-    const avant = licences(fake).length;
-    ok(avant === 0, "aucune licence au depart : " + avant);
-
-    const res = await worker.fetch(relayReq("/check-license", {}, T_NEW), env, ctx);
-    const body = await res.json();
+    const body = await verifier(env);
 
     ok(body.ok === true, "la requete aboutit");
-    ok(body.licensed === false, "l'acces reste REFUSE — une inscription n'est pas une licence");
-    ok(body.status === "pending", "le motif est transmis : " + body.status);
-    ok(body.licence === null, "aucun nom de licence renvoye");
+    ok(body.licensed === false, "acces refuse");
+    ok(body.status === "pending", "motif transmis : " + body.status);
 
-    const apres = licences(fake);
-    ok(apres.length === 1, "une ligne a ete creee : " + apres.length);
+    /* Le point que l'utilisateur a explicitement demande : rien ne doit
+       apparaitre dans la table des licences. */
+    ok(licences(fake).length === 0,
+       "AUCUNE licence creee automatiquement : " + licences(fake).length);
 
-    if (apres.length === 1) {
-      const rec = apres[0];
-      /* Le point central : `actif` doit etre faux. Une inscription qui
-         donnerait des droits ferait de chaque compte Minecraft son propre
-         administrateur. */
-      ok(rec.actif === false, "actif: false — la ligne ne donne aucun droit");
-      ok(rec.minecraft_uuid === UUID_NEW, "UUID pris du jeton valide, pas du corps");
-      ok(rec.pseudo === "Nouveau", "pseudo pris du jeton valide");
-      ok(typeof rec.date_octroi === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rec.date_octroi),
-         "date_octroi au format date (champ requis par le schema) : " + rec.date_octroi);
-      ok(typeof rec.licence === "string" && rec.licence.length > 0,
-         "licence renseignee (champ requis par le schema) : " + rec.licence);
+    const d = demandes(fake);
+    ok(d.length === 1, "une demande enregistree : " + d.length);
+    if (d.length === 1) {
+      ok(d[0].minecraft_uuid === UUID_NEW, "UUID pris du jeton valide, pas du corps");
+      ok(d[0].pseudo === "Nouveau", "pseudo pris du jeton valide");
+      ok(d[0].banni === false, "non banni par defaut");
+      ok(d[0].tentatives === 1, "compteur a 1 : " + d[0].tentatives);
+      ok(typeof d[0].premiere_tentative === "string", "premiere tentative horodatee");
     }
   }
 
-  console.log("\n=== Deuxieme passage : aucune ligne en double ===");
+  console.log("\n=== Tentatives repetees : une seule ligne, compteur qui monte ===");
   {
     const { fake, env } = relaisNeuf();
+    for (let i = 0; i < 3; i++) await verifier(env);
 
-    for (let i = 0; i < 3; i++) {
-      await worker.fetch(relayReq("/check-license", {}, T_NEW), env, ctx);
-    }
-
-    /* Sans le test d'existence, chaque lancement du launcher ajouterait une
-       ligne — la table se remplirait de doublons pour un seul joueur. */
-    ok(licences(fake).length === 1,
-       "toujours une seule ligne apres trois passages : " + licences(fake).length);
+    const d = demandes(fake);
+    ok(d.length === 1, "toujours une seule ligne : " + d.length);
+    ok(d[0].tentatives === 3, "compteur a 3 : " + d[0].tentatives);
+    ok(licences(fake).length === 0, "toujours aucune licence creee");
   }
 
-  console.log("\n=== Une fois activee par un administrateur : acces accorde ===");
+  console.log("\n=== Licence accordee a la main : acces ouvert ===");
   {
     const { fake, env } = relaisNeuf();
+    accorder(fake);
 
-    await worker.fetch(relayReq("/check-license", {}, T_NEW), env, ctx);
-    const rec = licences(fake)[0];
+    const body = await verifier(env);
+    ok(body.licensed === true, "acces accorde");
+    ok(body.status === "active", "statut : " + body.status);
+    ok(body.licence === "MembreEverGreen", "nom renvoye : " + body.licence);
+    ok(body.admin === false, "pas administrateur par defaut");
 
-    // Le geste de l'administrateur, simule : bascule de actif.
-    rec.actif = true;
-    rec.licence = "MembreEverGreen";
+    /* Le registre trace AUSSI les joueurs licencies : sans cela, un compte
+       deja licencie n'aurait aucune ligne ou poser un bannissement. */
+    ok(demandes(fake).length === 1, "le joueur licencie figure au registre");
+  }
 
-    const res = await worker.fetch(relayReq("/check-license", {}, T_NEW), env, ctx);
-    const body = await res.json();
+  console.log("\n=== Bannissement : prime sur une licence active ===");
+  {
+    const { fake, env } = relaisNeuf();
+    accorder(fake);
+    await verifier(env);                       // cree la ligne de registre
 
-    ok(body.licensed === true, "acces accorde apres activation");
-    ok(body.status === "active", "statut actif : " + body.status);
-    ok(body.licence === "MembreEverGreen", "nom de la licence renvoye : " + body.licence);
-    ok(licences(fake).length === 1, "aucune ligne ajoutee au passage accorde");
+    const d = demandes(fake)[0];
+    d.banni = true;
+    d.motif_ban = "Triche";
+
+    const body = await verifier(env);
+    ok(body.licensed === false,
+       "REFUSE malgre une licence active — le ban prime");
+    ok(body.status === "banned", "statut : " + body.status);
+    ok(body.motif === "Triche", "motif transmis au launcher : " + body.motif);
+    ok(licences(fake).length === 1 && licences(fake)[0].actif === true,
+       "la licence n'a pas ete touchee : le ban est un etat separe");
+  }
+
+  console.log("\n=== Levee du ban : l'acces revient sans retoucher la licence ===");
+  {
+    const { fake, env } = relaisNeuf();
+    accorder(fake);
+    await verifier(env);
+    const d = demandes(fake)[0];
+
+    d.banni = true;
+    ok((await verifier(env)).licensed === false, "refuse pendant le ban");
+
+    d.banni = false;
+    const body = await verifier(env);
+    ok(body.licensed === true, "acces retrouve apres levee du ban");
+    ok(body.status === "active", "statut : " + body.status);
+  }
+
+  console.log("\n=== Drapeau administrateur : autorise le mode hors-ligne ===");
+  {
+    const { fake, env } = relaisNeuf();
+    accorder(fake, { admin: true });
+
+    const body = await verifier(env);
+    ok(body.licensed === true, "licencie");
+    ok(body.admin === true, "drapeau administrateur transmis");
+  }
+
+  console.log("\n=== Un compte sans licence ne peut pas etre administrateur ===");
+  {
+    const { fake, env } = relaisNeuf();
+    /* Licence presente mais suspendue, et pourtant marquee admin : le
+       drapeau ne doit pas survivre a la perte de la licence, sinon
+       suspendre un compte lui laisserait le mode qui ne verifie rien. */
+    accorder(fake, { admin: true, actif: false });
+
+    const body = await verifier(env);
+    ok(body.licensed === false, "acces refuse (licence suspendue)");
+    ok(body.admin === false,
+       "admin retombe a faux : le hors-ligne se ferme avec la licence");
   }
 
   console.log("\n=== Licence expiree : motif distinct de l'attente ===");
   {
     const { fake, env } = relaisNeuf();
+    accorder(fake, { date_expiration: "2020-01-01" });
 
-    await worker.fetch(relayReq("/check-license", {}, T_NEW), env, ctx);
-    const rec = licences(fake)[0];
-    rec.actif = true;
-    rec.licence = "MembreEverGreen";
-    rec.date_expiration = "2020-01-01";      // largement passee
-
-    const res = await worker.fetch(relayReq("/check-license", {}, T_NEW), env, ctx);
-    const body = await res.json();
-
-    ok(body.licensed === false, "acces refuse quand la licence a expire");
-    ok(body.status === "expired",
-       "motif « expired », pas « pending » : " + body.status);
+    const body = await verifier(env);
+    ok(body.licensed === false, "acces refuse");
+    ok(body.status === "expired", "motif « expired » : " + body.status);
+    ok(body.admin === false, "pas administrateur");
   }
 
-  console.log("\n=== Suspension : actif remis a faux ===");
+  console.log("\n=== Sans jeton valide : rien n'est ecrit nulle part ===");
   {
     const { fake, env } = relaisNeuf();
 
-    await worker.fetch(relayReq("/check-license", {}, T_NEW), env, ctx);
-    const rec = licences(fake)[0];
-    rec.actif = true;
-    rec.licence = "MembreEverGreen";
-
-    let body = await (await worker.fetch(relayReq("/check-license", {}, T_NEW), env, ctx)).json();
-    ok(body.licensed === true, "accordee avant suspension");
-
-    // `actif` sert justement a suspendre sans supprimer (voir le schema).
-    rec.actif = false;
-
-    body = await (await worker.fetch(relayReq("/check-license", {}, T_NEW), env, ctx)).json();
-    ok(body.licensed === false, "refusee apres suspension");
-    ok(body.status === "pending", "statut retombe en attente : " + body.status);
-  }
-
-  console.log("\n=== Sans jeton valide : rien n'est cree ===");
-  {
-    const { fake, env } = relaisNeuf();
-
-    /* Le point de securite : l'inscription passe par une route
-       authentifiee. Sans jeton, aucune ligne ne doit apparaitre — sinon
-       n'importe qui preremplirait la table au nom d'autrui. */
     const res = await worker.fetch(relayReq("/check-license", {}, null), env, ctx);
     ok(res.status === 401, "refus d'authentification : " + res.status);
-    ok(licences(fake).length === 0,
-       "aucune ligne creee sans jeton : " + licences(fake).length);
 
     const res2 = await worker.fetch(relayReq("/check-license", {}, "jeton-bidon"), env, ctx);
     ok(res2.status === 401, "jeton invalide refuse : " + res2.status);
-    ok(licences(fake).length === 0,
-       "toujours aucune ligne : " + licences(fake).length);
+
+    /* Sans cette garantie, n'importe qui preremplirait le registre au nom
+       d'autrui — et un pseudo forge y deviendrait une identite plausible. */
+    ok(demandes(fake).length === 0, "aucune demande : " + demandes(fake).length);
+    ok(licences(fake).length === 0, "aucune licence : " + licences(fake).length);
   }
 
   global.fetch = realFetch;
