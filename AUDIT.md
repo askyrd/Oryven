@@ -1136,6 +1136,215 @@ relais ne compense cela.
 
 ---
 
+## Quatrième audit — sécurité, stabilité, infrastructure (27/08)
+
+Demande : « rien ne passe à travers notre sécurité ou notre œil », et « que
+tout fonctionne ». Trois axes, donc, et le troisième — l'infrastructure —
+n'avait jamais été regardé sérieusement. C'est là que se trouvaient les deux
+constats les plus graves de la journée.
+
+### N2 — la question ouverte depuis trois audits est tranchée
+
+Les trois audits précédents la posaient sans pouvoir y répondre : un compte
+Base44 quelconque peut-il lire et écrire les entités du launcher ? Elle
+restait marquée « présumé, non vérifié », ce qui est une façon polie de dire
+qu'on ne savait pas.
+
+Elle est vérifiée. Le protocole, parce qu'il vaut la peine d'être répété :
+
+Le compte `askyrdcom@gmail.com` a le rôle `user`, pas `admin` — l'admin est
+`askyrdcommu6359@gmail.com`. Deux chemins d'accès existent donc côté outils :
+l'API du constructeur, qui répond avec les droits du propriétaire, et l'API
+applicative, qui répond « as the authenticated app user, with row-level
+security enforced ». Les faire diverger, c'est mesurer la RLS.
+
+| Entité | RLS | API constructeur | API applicative (rôle `user`) |
+|---|---|---|---|
+| `ApiKey` | admin seul | 1 ligne | **0 ligne** |
+| `LicenceJoueur` | *aucune* | 1 ligne | **1 ligne** |
+
+La RLS est donc bien appliquée — `ApiKey` le prouve — et `LicenceJoueur`
+était bel et bien lisible par n'importe quel compte applicatif. Le constat
+n'est plus une hypothèse.
+
+Confirmation par un second test, en avant/après cette fois : `JournalConnexion`
+rendait 4 lignes à un compte `user`. Après pose de la règle, la même requête
+en rend 0. La règle mord, et ce qu'elle bloquait était bien accessible.
+
+L'écriture n'a pas pu être testée — la sonde a été refusée par la politique
+d'outillage. Le constat honnête est donc : **lecture ouverte, prouvée ;
+écriture ouverte, très probable** (c'est le même bloc `rls` absent qui régit
+les quatre opérations) mais non démontrée.
+
+**Cinq entités fermées** en admin seul : `JournalConnexion`, `PlayerCosmetic`,
+`PlayerWallet`, `CoinTransaction`, `Friendship`. Aucun joueur n'accède jamais
+à Base44 directement — tout passe par le relais avec la clé de service — donc
+admin seul est exactement la bonne règle.
+
+**`LicenceJoueur` est volontairement laissée ouverte pour l'instant.** Ce
+n'est pas un oubli, c'est le seul point de l'audit où j'ai refusé de prendre
+le risque tout seul, et il faut dire pourquoi.
+
+Le maillon non vérifié est celui-ci : *la clé de service du relais
+contourne-t-elle la RLS ?* C'est la conception normale de Base44, et rien
+n'indique le contraire — mais rien ne le prouve non plus, et je n'ai aucun
+moyen de le tester d'ici (la clé n'est pas dans le dépôt, et c'est bien).
+
+Or la vérification de licence **échoue en fermé**. Si la clé de service ne
+contournait pas la RLS, verrouiller `LicenceJoueur` ne dégraderait pas le
+service : il mettrait **tout le monde dehors, immédiatement**, toi compris.
+Les cinq entités déjà fermées, elles, échouent proprement : les cosmétiques,
+le portefeuille ou les amis cesseraient de fonctionner, le launcher
+continuerait de lancer le jeu.
+
+D'où la mise en scène : les cinq inoffensives d'abord, et `JournalConnexion`
+comme canari. Le relais y écrit une ligne à **chaque** vérification de
+licence, et cette écriture est délibérément non bloquante — un échec est
+capté et journalisé, sans jamais faire échouer la vérification.
+
+**Ce que tu as à faire, et c'est tout :** lance le launcher une fois, puis
+dis-le-moi. Si une nouvelle ligne apparaît dans `JournalConnexion`, la clé de
+service contourne la RLS, et je ferme `LicenceJoueur` dans la foulée. Si
+aucune ligne n'apparaît, je lève les cinq règles et on prend un autre chemin.
+Dans les deux cas rien n'est cassé entre-temps.
+
+### N3 — le coût en opérations KV, ou la panne qui n'arrive qu'en cas de succès
+
+Le constat le plus sérieux de l'audit, et celui qu'aucun test fonctionnel ne
+pouvait révéler : la fonction de présence était correcte, elle rendait
+toujours la bonne réponse — et elle épuisait le quota Cloudflare KV du plan
+gratuit d'autant plus vite que le serveur avait du monde.
+
+**Lectures — le coût croissait au carré du nombre de joueurs.** Chaque client
+demande la présence de *tous* les joueurs du serveur, et KV n'a pas de lecture
+groupée : une lecture par UUID. Avec P joueurs, ce sont P clients qui
+demandent P UUID, toutes les 20 secondes.
+
+```
+P = 10   ->    18 000 lectures/h   quota (100 000/j) atteint en  5 h 30
+P = 20   ->    72 000 lectures/h   quota atteint en                1 h 24
+P = 50   ->   450 000 lectures/h   quota atteint en                  13 min
+```
+
+Un serveur qui marche bien tombait donc en une après-midi, et la cause
+n'aurait ressemblé à rien de connu : tout le code est juste.
+
+Correction : un cache de 30 s dans l'isolat du Worker. Les P clients demandent
+les *mêmes* P UUID quasi simultanément ; une lecture par UUID et par fenêtre
+les sert tous. Le coût redevient linéaire — **20 fois moins à 20 joueurs,
+mesuré, pas estimé** (`tests/presence-quota.test.js`). L'annonce et le départ
+invalident l'entrée, donc une arrivée comme un départ restent immédiatement
+visibles.
+
+Le cache vit dans un isolat que Cloudflare recycle sans prévenir. Les deux
+protections doivent donc suffire **séparément**, sinon on n'en a qu'une en
+croyant en avoir deux : le rafraîchissement du mod passe aussi de 20 s à 60 s.
+
+**Écritures — deux annonceurs, et un compteur plus cher que ce qu'il gardait.**
+Le launcher et le mod annonçaient chacun toutes les 45 s. Chaque annonce
+coûtait deux écritures : l'entrée de présence, plus une écriture du compteur
+de débit. Soit 160 écritures par joueur-heure, pour un quota d'environ mille
+par jour — **six heures de jeu à un seul joueur** suffisaient à l'épuiser.
+
+Le compteur de débit était le point absurde : sur la route au volume
+structurellement le plus élevé, le garde coûtait exactement aussi cher que ce
+qu'il gardait. `/v1/presence`, `/v1/check` et `/v1/health` ne touchent ni
+Base44 ni Mojang — les abuser ne coûte que du temps processeur, déjà facturé
+par Cloudflare. Elles passent à un compteur en mémoire d'isolat : imparfait
+(il repart à zéro au recyclage), mais il écrête la rafale et n'écrit rien.
+
+Cadence portée à 150 s pour un TTL de 330 s : **48 écritures par joueur-heure**
+au lieu de 160, et deux annonces perdues tolérées avant l'oubli au lieu d'une
+seule. Une requête perdue ne fait plus clignoter le joueur.
+
+### N4 — le champ `server` était faux, sans conséquence, ce qui est le problème
+
+Le launcher annonce `server: ""` (il ignore à quel serveur le joueur finira
+par se connecter) ; le mod annonce le vrai. Les deux écrivent la même clé
+pendant toute la partie : le dernier écrivain gagnait, et le champ valait ce
+que valait l'ordonnancement.
+
+Ce champ n'est lu nulle part aujourd'hui. La conséquence est donc nulle — et
+c'est précisément pourquoi il fallait le corriger maintenant : le jour où
+quelque chose s'en servira, la panne sera muette et personne ne pensera à
+regarder là.
+
+Une annonce sans serveur ne dit plus « aucun serveur », elle ne dit rien : la
+valeur connue est conservée. Le départ explicite et l'expiration restent les
+seules façons d'effacer.
+
+### N5 — stabilité : le launcher pouvait s'évaporer sans laisser de trace
+
+`main.js` n'installait aucun gestionnaire `unhandledRejection`. Depuis Node 15,
+une promesse rejetée que personne ne rattrape **termine le processus**. Du
+point de vue du joueur : la fenêtre disparaît, d'un coup, sans message, au
+milieu de ce qu'il faisait. Et il ne reste rien à nous envoyer.
+
+Chaque tâche de fond a bien son propre `catch` — vérifié une par une :
+`ApiManager._announce`, `SaveManager.save`, `LocalApi.start`. Le filet ne les
+remplace pas ; il couvre le chemin qu'on aura oublié, ou celui qu'une future
+modification découvrira.
+
+Les deux cas sont traités différemment, et c'est le fond du sujet :
+
+- un **rejet** non rattrapé laisse le processus parfaitement sain. Rien ne
+  justifie de tuer le launcher : on note, on continue ;
+- une **exception** non rattrapée interrompt une pile au milieu de son
+  travail. On note, on enregistre la progression, et on sort — continuer
+  risquerait d'écrire des données à moitié modifiées.
+
+Le journal (`erreurs.log`) est borné : une erreur qui se répète en boucle
+remplirait sinon le disque du joueur en une nuit. Et l'écriture est protégée —
+une exception dans le gestionnaire d'exceptions ne laisse aucune issue.
+
+### Vérifications qui n'ont rien donné
+
+Dites, parce qu'un audit qui ne liste que ses trouvailles ne dit pas où il a
+regardé :
+
+- **Câblage IPC** : 40 canaux exposés, 40 traités. Aucun orphelin des deux côtés.
+- **Câblage DOM** : 107 identifiants référencés par `app.js`, tous présents
+  dans `index.html`.
+- **Tâches de fond** : chacune a son `catch`, et `SaveManager` écrit de façon
+  atomique.
+- **`LauncherVersion`** : l'entité porte `file_url` et `checksum`, mais rien ne
+  la consomme. Aucune surface d'exécution de code distant aujourd'hui — à
+  regarder de près le jour où la mise à jour automatique sera branchée.
+- **Codes promotionnels** : aucun code en clair dans le dépôt (empreintes
+  SHA-256 seulement).
+
+### Deux points qui te reviennent
+
+1. **Ton compte quotidien n'est pas admin.** `askyrdcom@gmail.com` a le rôle
+   `user` ; l'admin est `askyrdcommu6359@gmail.com`. Comme `DemandeAcces` est
+   réservée aux admins, **tu ne vois pas la liste d'attente** — celle que tu
+   as demandée — depuis ton compte habituel. Même chose maintenant pour les
+   cinq entités fermées. Soit tu passes par le compte admin, soit tu montes
+   `askyrdcom@gmail.com` en `admin` dans le tableau de bord Base44.
+
+2. **Ta ligne `LicenceJoueur` n'a pas `admin: true`.** Le champ a été ajouté
+   après sa création, donc elle vaut `false` par défaut. Sans lui, le mode
+   hors-ligne du launcher te refusera — c'est le seul mode qui contourne le
+   contrôle de licence, et il est réservé aux comptes qui portent ce drapeau.
+
+### Ce que l'audit n'a pas pu couvrir
+
+- **L'écriture** sur les entités Base44 non protégées : sonde refusée par la
+  politique d'outillage. Lecture prouvée, écriture supposée.
+- **La clé de service face à la RLS** : non testable d'ici. C'est l'objet du
+  canari décrit plus haut.
+- **`base44Patch` (PUT)** : toujours jamais exercé contre le vrai Base44. Un
+  échec y figerait silencieusement le compteur de tentatives de `DemandeAcces`
+  à 1. Le premier lancement le dira aussi.
+- **Le fichier de l'app Base44** : lecture réservée au plan Builder. L'audit a
+  porté sur les schémas et les données, pas sur le code de l'app.
+
+`npm test` : 912 assertions et deux fichiers neufs
+(`tests/presence-quota.test.js`, `tests/process-guard.test.js`), sortie 0.
+43 mods et 7 mixins compilent.
+
+---
+
 ## Historique — la reprise, dans l'ordre où elle s'est faite
 
 Trace de la séquence, pour qui veut comprendre comment on est arrivé à l'état
