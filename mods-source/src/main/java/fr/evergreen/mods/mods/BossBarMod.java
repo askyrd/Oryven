@@ -1,0 +1,151 @@
+package fr.evergreen.mods.mods;
+
+import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.compat.DrawContext;
+import fr.evergreen.mods.compat.RenderTickCounter;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
+
+/**
+ * Recapitulatif chiffre de la sante du boss en cours.
+ *
+ * La barre native indique une progression visuelle sans valeur. Face a un
+ * boss a plusieurs phases, savoir qu'il reste 12 % change la decision de
+ * rester ou de fuir.
+ *
+ * ------------------------------------------------------------------------
+ * Version reduite par rapport a la 1.21 — et pourquoi
+ * ------------------------------------------------------------------------
+ *
+ * La version 1.21 lisait la liste des barres de boss du jeu
+ * (BossBarHud.bossBars, via un accesseur de mixin) et affichait une ligne
+ * par barre, teintee de la couleur choisie par le serveur. Rien de tout
+ * cela n'existe en 1.8.9 :
+ *
+ *  - le systeme generique de barres de boss — plusieurs barres simultanees,
+ *    couleurs, styles, la commande /bossbar — est une addition de la 1.9 ;
+ *  - avant, seuls le Dragon de l'Ender et le Wither affichaient une barre,
+ *    tenue dans une structure statique unique (un nom, un pourcentage),
+ *    sans notion de couleur ni de barres multiples.
+ *
+ * Ce mod affiche donc UNE ligne, sans couleur de barre : le maximum de ce
+ * que cette version du jeu peut fournir.
+ *
+ * ------------------------------------------------------------------------
+ * Pourquoi lire l'entite plutot que la structure de barre du jeu
+ * ------------------------------------------------------------------------
+ *
+ * La voie directe serait de lire cette structure statique 1.8.9. Elle est
+ * ecartee : son nom exact sous les mappings Yarn de LegacyFabric n'est pas
+ * verifiable depuis l'environnement qui a ecrit ce fichier, et le deviner
+ * ferait echouer la compilation de TOUT le jar — donc des quarante-deux
+ * autres mods qui, eux, fonctionnent.
+ *
+ * La reflexion ne reglerait rien : Fabric remappe les references de classes
+ * a l'execution, mais pas les chaines de caracteres. Un Class.forName() sur
+ * un nom Yarn marcherait en developpement et echouerait sur le jar remappe,
+ * ce qui est pire qu'une erreur de compilation — un echec silencieux, en
+ * production seulement.
+ *
+ * On lit donc l'entite elle-meme, avec exactement les memes appels que
+ * CosmeticKillEffectMod et NametagMod, deja en service : parcours de
+ * client.world.getEntities(), getHealth(), getMaxHealth(), distanceTo().
+ * Aucun nom de classe nouveau, aucune hypothese neuve.
+ *
+ * ------------------------------------------------------------------------
+ * Comment un boss est reconnu, et la limite que cela impose
+ * ------------------------------------------------------------------------
+ *
+ * Par sa sante maximale. En 1.8.9 vanilla, le Dragon de l'Ender monte a 200
+ * et le Wither a 300 ; la creature ordinaire la plus resistante est le
+ * Golem de fer, a 100. Un seuil a BOSS_MIN_HEALTH separe donc proprement
+ * les deux groupes.
+ *
+ * Limite assumee : un serveur qui donne 400 points de vie a une creature
+ * quelconque la verrait apparaitre ici comme un boss. C'est faux, mais sans
+ * consequence — une ligne de texte en trop, jamais un plantage — et
+ * l'alternative (identifier le type d'entite par son nom de classe) tombe
+ * exactement dans le piege du remappage decrit plus haut.
+ */
+public class BossBarMod extends HudMod {
+
+    /**
+     * Seuil de sante maximale au-dela duquel une creature est traitee comme
+     * un boss. Entre le Golem de fer (100) et le Dragon (200).
+     */
+    private static final float BOSS_MIN_HEALTH = 150f;
+
+    /** Portee de recherche, en blocs. Au-dela, le boss n'est pas a l'ecran. */
+    private static final double RANGE = 128.0;
+
+    /** Borne le travail par image : on ne parcourt jamais tout le monde. */
+    private static final int MAX_SCANNED = 300;
+
+    public BossBarMod() {
+        this.x = 400;
+        this.y = 25;
+        this.color = 0xB4D4A8;
+    }
+
+    @Override
+    public void render(DrawContext context, RenderTickCounter tickCounter) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null || client.world == null) return;
+        if (client.options != null && client.options.hudHidden) return;
+
+        LivingEntity boss = null;
+        float bossHealth = 0f;
+        float bossMax = 0f;
+
+        int scanned = 0;
+        for (Entity e : client.world.getEntities()) {
+            if (scanned >= MAX_SCANNED) break;
+            scanned++;
+
+            if (!(e instanceof LivingEntity)) continue;
+            if (e == client.player) continue;
+
+            LivingEntity living = (LivingEntity) e;
+            float max = living.getMaxHealth();
+            if (max < BOSS_MIN_HEALTH) continue;
+
+            // Un boss deja mort ne doit pas rester affiche a 0 % pendant
+            // toute son animation de disparition.
+            float health = living.getHealth();
+            if (health <= 0f) continue;
+
+            if (client.player.distanceTo(e) > RANGE) continue;
+
+            // Le plus proche gagne : avec deux boss en vue — cas rare mais
+            // possible sur un serveur — afficher celui qu'on combat
+            // vraisemblablement est plus utile qu'afficher le premier venu.
+            if (boss == null || client.player.distanceTo(e) < client.player.distanceTo(boss)) {
+                boss = living;
+                bossHealth = health;
+                bossMax = max;
+            }
+        }
+
+        if (boss == null) return;
+
+        int pct = bossMax > 0f ? Math.round((bossHealth / bossMax) * 100f) : 0;
+
+        // La couleur porte l'urgence, le chiffre porte le detail — meme
+        // convention que NametagMod pour la distance de frappe.
+        int tint = pct <= 25 ? 0xE27C72 : this.color;
+
+        drawText(context, "Boss  " + Math.round(bossHealth) + " / "
+                          + Math.round(bossMax) + "  (" + pct + "%)",
+                 this.x, this.y, tint);
+    }
+
+    @Override
+    public void tick() {
+    }
+
+    @Override
+    public String getModId() {
+        return "bossbar";
+    }
+}

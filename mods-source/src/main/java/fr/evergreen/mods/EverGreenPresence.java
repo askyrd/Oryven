@@ -102,7 +102,20 @@ public final class EverGreenPresence {
             return;
         }
 
-        endpoint = apiBase.endsWith("/") ? apiBase.substring(0, apiBase.length() - 1) : apiBase;
+        String base = apiBase.trim();
+        if (!isAcceptable(base)) {
+            // Ce qui part d'ici, c'est l'UUID, le pseudo et le serveur
+            // courant du joueur. Le launcher filtre deja cette adresse a
+            // l'ecriture, mais config.json est un fichier ordinaire : rien
+            // n'empeche de l'editer a la main, ou un autre programme de le
+            // faire. On refuse donc une seconde fois, la ou la donnee part
+            // vraiment.
+            EverGreenModsEntrypoint.LOGGER.warn(
+                "Adresse d'API refusee (https attendu hors bouclage) — badge desactive.");
+            return;
+        }
+
+        endpoint = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
 
         // Fil unique et demon : le jeu doit pouvoir se fermer sans attendre
         // qu'une requete en cours se termine.
@@ -120,6 +133,35 @@ public final class EverGreenPresence {
             6, REFRESH_SEC, TimeUnit.SECONDS);
 
         EverGreenModsEntrypoint.LOGGER.info("Presence EverGreen active sur " + endpoint);
+    }
+
+    /**
+     * L'adresse est-elle sure pour y envoyer l'identite du joueur ?
+     *
+     * https partout, sauf sur le bouclage ou http est admis : l'API locale
+     * du launcher (core/LocalApi.js) ecoute en http sur 127.0.0.1 et son
+     * trafic ne quitte jamais la machine. Meme regle que celle appliquee a
+     * l'ecriture cote launcher — les deux doivent rester d'accord.
+     */
+    static boolean isAcceptable(String base) {
+        if (base == null) return false;
+        String lower = base.toLowerCase(java.util.Locale.ROOT);
+
+        if (lower.startsWith("https://")) return true;
+        if (!lower.startsWith("http://")) return false;
+
+        // Hote du http:// — jusqu'au premier '/', ':' ou fin de chaine.
+        String rest = lower.substring("http://".length());
+        int cut = rest.length();
+        for (int i = 0; i < rest.length(); i++) {
+            char c = rest.charAt(i);
+            if (c == '/' || c == ':') { cut = i; break; }
+        }
+        String host = rest.substring(0, cut);
+
+        return host.equals("127.0.0.1")
+            || host.equals("localhost")
+            || host.equals("[::1]");
     }
 
     public static void stop() {

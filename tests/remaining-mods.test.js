@@ -142,7 +142,7 @@ console.log("\n=== autotext : touches lues directement, pas de KeyBindingHelper 
      "lecture directe du clavier LWJGL2, comme FreelookMod/ZoomMod");
 }
 
-console.log("\n=== hitdelay et bossbar : absents du jeu avant la 1.9, pas des portages manques ===");
+console.log("\n=== hitdelay : seul mod absent du jeu avant la 1.9 ===");
 {
   const mm = read("ModManager.java");
   const app = fs.readFileSync(ROOT + "/renderer/app.js", "utf8");
@@ -151,13 +151,42 @@ console.log("\n=== hitdelay et bossbar : absents du jeu avant la 1.9, pas des po
   ok(unavailM !== null, "liste UNAVAILABLE trouvee");
   if (unavailM) {
     const ids = [...unavailM[1].matchAll(/"([a-z]+)"/g)].map((x) => x[1]).sort();
-    ok(JSON.stringify(ids) === JSON.stringify(["bossbar", "hitdelay"]),
-       "UNAVAILABLE ne contient plus que bossbar et hitdelay : " + ids.join(", "));
+    ok(JSON.stringify(ids) === JSON.stringify(["hitdelay"]),
+       "UNAVAILABLE ne contient plus que hitdelay : " + ids.join(", "));
   }
 
   // Le motif documente doit etre la 1.9, pas juste "pas encore porte" —
-  // pour ne pas laisser croire qu'un futur portage les debloquera.
+  // pour ne pas laisser croire qu'un futur portage le debloquera.
   ok(/1\.9/.test(mm), "ModManager explique l'absence par la 1.9, pas par un manque de temps");
+}
+
+console.log("\n=== bossbar : version reduite, sans nouveau nom de classe devine ===");
+{
+  const src = stripComments(read("mods/BossBarMod.java"));
+
+  /* Le point central de ce portage : il n'introduit AUCUN nom de classe
+     Minecraft que les mods deja en service n'utilisent pas. Une structure
+     de barre de boss 1.8.9 devinee ferait echouer la compilation du jar
+     entier — donc des quarante-deux autres mods qui, eux, marchent. */
+  ok(!/BossBarHud|ClientBossBar|BossStatus|BossBars/.test(src),
+     "ne reference aucune structure de barre de boss (nom non verifiable ici)");
+  ok(!/@Mixin|@Accessor/.test(src), "aucun mixin ni accesseur");
+
+  // La reflexion serait pire qu'une erreur de compilation : Fabric remappe
+  // les references de classes a l'execution, jamais les chaines. Un
+  // Class.forName() sur un nom Yarn marcherait en dev et echouerait sur le
+  // jar remappe — un echec silencieux, en production seulement.
+  ok(!/Class\.forName|getDeclaredField|getDeclaredMethod/.test(src),
+     "aucune reflexion (les chaines ne sont pas remappees par Fabric)");
+
+  // Il lit l'entite, exactement comme CosmeticKillEffectMod/NametagMod.
+  ok(/getEntities\(\)/.test(src) && /getMaxHealth\(\)/.test(src) && /getHealth\(\)/.test(src),
+     "lit l'entite via getEntities/getHealth/getMaxHealth, deja prouves ailleurs");
+
+  // Le travail par image doit rester borne : getEntities() peut etre long.
+  ok(/MAX_SCANNED/.test(src), "parcours borne par image");
+
+  ok(/reg\("bossbar"/.test(read("ModManager.java")), "bossbar est enregistre");
 }
 
 console.log("\n=== Enregistrement : chaque mod porte l'est bien dans ModManager ===");

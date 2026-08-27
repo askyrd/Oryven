@@ -1,0 +1,167 @@
+"use strict";
+
+/* Validation de `apiEndpoint`.
+
+   Ce reglage n'est pas un reglage comme un autre. Il est recopie dans
+   config.json, que le mod Java lit EN JEU pour y envoyer l'UUID du joueur,
+   son pseudo et l'adresse du serveur sur lequel il se trouve (voir
+   EverGreenPresence.java). Avant ce correctif, cfg-set l'acceptait par son
+   cas generique — n'importe quelle chaine de moins de 2000 caracteres.
+
+   Consequence concrete : une adresse en « http:// » expediait cette
+   identite en clair, lisible par quiconque partage le reseau ; une adresse
+   pointant ailleurs l'expediait a un tiers. Aucune des deux ne demandait
+   autre chose que de coller une valeur dans un champ de texte.
+
+   Les deux cotes sont verifies ici : le filtre du launcher (JS) et celui du
+   mod (Java, lu comme texte — il n'y a pas de JVM dans cette suite). Ils
+   doivent rester d'accord : le fichier de configuration est un fichier
+   ordinaire, editable a la main, donc le mod ne peut pas se reposer sur le
+   seul filtre du launcher. */
+
+const fs = require("fs");
+const path = require("path");
+const ROOT = path.resolve(__dirname, "..");
+
+let fails = 0;
+const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
+
+/* ------------------------------------------------------------------ */
+/* Cote launcher : on rejoue la logique de cfg-set                      */
+/* ------------------------------------------------------------------ */
+
+const mainSrc = fs.readFileSync(ROOT + "/main.js", "utf8");
+
+console.log("\n=== Le filtre existe et n'est pas le cas generique ===");
+{
+  ok(/if \(k === "apiEndpoint"\)/.test(mainSrc),
+     "cfg-set traite apiEndpoint a part, pas par le fourre-tout des chaines");
+
+  // La regression exacte a eviter : que le branchement disparaisse et que
+  // la valeur retombe dans `cfg[k] = v` sans controle.
+  const block = mainSrc.slice(mainSrc.indexOf('if (k === "apiEndpoint")'));
+  ok(/new URL\(/.test(block.slice(0, 900)),
+     "l'adresse est analysee comme URL, pas comparee a une chaine");
+  ok(/https:/.test(block.slice(0, 900)),
+     "https est exige");
+  ok(/127\.0\.0\.1|loopback/.test(block.slice(0, 900)),
+     "le bouclage est traite explicitement (l'API locale y ecoute en http)");
+}
+
+/* La logique elle-meme, extraite pour etre exercee sur des cas reels.
+   Reproduire plutot qu'importer : main.js demarre Electron a l'import. */
+function accepteLauncher(raw) {
+  if (typeof raw !== "string") return false;
+  const v = raw.trim();
+  if (v === "") return true;              // vide = "pas de reglage", legitime
+  if (v.length > 2000) return false;
+
+  let u;
+  try { u = new URL(v); } catch { return false; }
+
+  const loopback = u.hostname === "127.0.0.1"
+                || u.hostname === "localhost"
+                || u.hostname === "[::1]"
+                || u.hostname === "::1";
+
+  return u.protocol === "https:" || (u.protocol === "http:" && loopback);
+}
+
+console.log("\n=== Adresses acceptees ===");
+{
+  const bonnes = [
+    "https://evergreen-license-relay.asevergreenstudio.workers.dev",
+    "https://example.com/api",
+    "http://127.0.0.1:8765",          // API locale du launcher
+    "http://localhost:8765",
+    "",                                // champ vide : pas de reglage
+  ];
+  for (const v of bonnes) {
+    ok(accepteLauncher(v) === true, "acceptee : " + JSON.stringify(v));
+  }
+}
+
+console.log("\n=== Adresses refusees ===");
+{
+  const mauvaises = [
+    // Le cas qui motive tout : identite du joueur en clair sur le reseau.
+    "http://evergreen-license-relay.asevergreenstudio.workers.dev",
+    "http://192.168.1.50:8080",       // clair, hors machine
+    "http://exemple.test/api",        // clair, hors machine
+    "file:///etc/passwd",
+    "ftp://exemple.test",
+    "javascript:alert(1)",
+    "pas-une-url",
+    "//exemple.test",
+    "a".repeat(2100),
+  ];
+  for (const v of mauvaises) {
+    ok(accepteLauncher(v) === false, "refusee : " + JSON.stringify(v.slice(0, 60)));
+  }
+}
+
+console.log("\n=== L'ancien comportement aurait tout accepte ===");
+{
+  /* Documente la regression corrigee : l'ancien cas generique se contentait
+     de la longueur. On le rejoue pour montrer qu'il laissait passer
+     exactement ce que le filtre refuse maintenant. */
+  const ancien = (v) => !(typeof v === "string" && v.length > 2000);
+
+  const clair = "http://evergreen-license-relay.asevergreenstudio.workers.dev";
+  ok(ancien(clair) === true && accepteLauncher(clair) === false,
+     "reproduction : l'ancien acceptait le http en clair, le nouveau le refuse");
+
+  ok(ancien("file:///etc/passwd") === true && accepteLauncher("file:///etc/passwd") === false,
+     "reproduction : l'ancien acceptait file://, le nouveau le refuse");
+}
+
+/* ------------------------------------------------------------------ */
+/* Cote mod : la meme regle, lue dans le source Java                    */
+/* ------------------------------------------------------------------ */
+
+console.log("\n=== Le mod refait le controle de son cote ===");
+{
+  const javaRaw = fs.readFileSync(
+    ROOT + "/mods-source/src/main/java/fr/evergreen/mods/EverGreenPresence.java", "utf8");
+
+  /* Commentaires retires avant d'examiner la structure : ces fichiers sont
+     abondamment commentes, et une fenetre de recherche mesuree en
+     caracteres compterait surtout de la prose.
+
+     Ce retrait est volontairement naif : il ne connait pas les chaines de
+     caracteres, donc le « // » d'un littoral comme "https://" y est pris
+     pour un debut de commentaire et la fin de ligne disparait. Sans
+     consequence pour ce qu'on cherche ici (des structures, pas des URL),
+     a condition de ne pas ecrire d'assertion sur une chaine contenant
+     « // » — d'ou startsWith("https plus bas, plutot que "https://". */
+  const javaSrc = javaRaw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+
+  ok(/static boolean isAcceptable\(/.test(javaSrc),
+     "EverGreenPresence a son propre controle d'adresse");
+
+  // Il doit etre applique AVANT de programmer les envois, pas apres.
+  const start = javaSrc.slice(javaSrc.indexOf("public static void start("));
+  const gardePos = start.indexOf("isAcceptable");
+  const envoiPos = start.indexOf("scheduleWithFixedDelay");
+  ok(gardePos >= 0 && envoiPos >= 0 && gardePos < envoiPos,
+     "le controle precede la programmation des envois");
+
+  /* La garde doit SORTIR, pas seulement journaliser. On regarde le bloc
+     entre le test et la programmation des envois : un return doit s'y
+     trouver, sinon l'execution continue jusqu'aux envois malgre le refus. */
+  const blocGarde = start.slice(gardePos, envoiPos);
+  ok(/return;/.test(blocGarde),
+     "une adresse refusee arrete le demarrage, elle ne journalise pas seulement");
+
+  // Memes exceptions de bouclage des deux cotes : une divergence rendrait
+  // l'API locale injoignable, ou rouvrirait le http vers l'exterieur.
+  const garde = javaSrc.slice(javaSrc.indexOf("static boolean isAcceptable("));
+  for (const hote of ["127.0.0.1", "localhost", "[::1]"]) {
+    ok(garde.includes('"' + hote + '"'),
+       "bouclage reconnu cote mod : " + hote);
+  }
+  ok(/startsWith\("https/.test(garde), "https reconnu cote mod");
+}
+
+console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
+process.exitCode = fails ? 1 : 0;

@@ -414,6 +414,37 @@ ipcMain.handle("cfg-set", (_e, patch) => {
       cfg.modsAllowlist = clean;
       continue;
     }
+    /* L'adresse de l'API n'est pas un reglage comme un autre : elle est
+       recopiee dans config.json, que le mod Java lit en jeu pour y envoyer
+       l'UUID, le pseudo et l'adresse du serveur courant (voir
+       EverGreenPresence). Une valeur acceptee sans controle, c'est cette
+       identite expediee en clair sur un « http:// » — trivialement lisible
+       sur un reseau partage — ou vers l'hote de quiconque a souffle
+       l'adresse au joueur.
+
+       Le bouclage garde le droit au http : l'API locale du launcher
+       (core/LocalApi.js) ecoute en http sur 127.0.0.1, et le trafic ne
+       quitte jamais la machine. Partout ailleurs, https exige. */
+    if (k === "apiEndpoint") {
+      const raw = typeof v === "string" ? v.trim() : "";
+      if (raw === "") { cfg.apiEndpoint = ""; continue; }
+      if (raw.length > 2000) continue;
+
+      let u;
+      try { u = new URL(raw); } catch { continue; }   // valeur gardee telle quelle
+
+      const loopback = u.hostname === "127.0.0.1"
+                    || u.hostname === "localhost"
+                    || u.hostname === "[::1]"
+                    || u.hostname === "::1";
+
+      if (u.protocol === "https:" || (u.protocol === "http:" && loopback)) {
+        cfg.apiEndpoint = raw;
+      }
+      // Sinon : rejet silencieux cote modele. L'interface signale le refus,
+      // c'est elle qui a le contexte pour l'expliquer au joueur.
+      continue;
+    }
     if (typeof v === "string" && v.length > 2000) continue;
     cfg[k] = v;
   }

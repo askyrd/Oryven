@@ -123,18 +123,17 @@ const MOD_CATALOG = [
    verifie. */
 const ALWAYS_ON = new Set(["titlescreen", "tabbadge"]);
 
-/* Mods du catalogue qui ne tournent pas dans le jar 1.8.9 livre — deux
-   fonctionnalites absentes du jeu avant la 1.9, pas des portages
-   incomplets : le cooldown d'attaque (hitdelay) et la barre de boss
-   generique multi-instances (bossbar — seul le combat du Dragon de l'Ender
-   avait une barre en 1.8.9, codee en dur pour ce seul affrontement, pas un
-   systeme qu'un mod peut lire). Tout le reste du catalogue est porte.
+/* Mods du catalogue qui ne tournent pas dans le jar 1.8.9 livre. Un seul :
+   hitdelay. Le cooldown d'attaque qu'il affiche est une addition de la 1.9
+   (Combat Update) — en 1.8.9 tous les coups portent des degats pleins quel
+   que soit le rythme, il n'existe aucune valeur a afficher. Ce n'est pas un
+   portage incomplet, c'est une fonctionnalite absente du jeu.
 
    Doit rester aligne sur le commentaire de ModManager.registerAll() (1.8.9)
-   — un test le verifie. Elles restent au catalogue, grisees, plutot que
+   — un test le verifie. La carte reste au catalogue, grisee, plutot que
    disparaitre sans explication — une bascule qui s'evapore est plus
    deroutante qu'une carte inerte qui dit pourquoi. */
-const UNAVAILABLE = new Set(["bossbar", "hitdelay"]);
+const UNAVAILABLE = new Set(["hitdelay"]);
 
 const RECOMMENDED = ["waypoints","coords","fps","ping","clock","togglesprint","zoom","freelook","crosshair","armorstatus","keystrokes","cps"];
 

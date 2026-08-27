@@ -164,16 +164,20 @@ public final class ModManager {
     /**
      * Mods portes en 1.8.9.
      *
-     * Deux constats restent en dehors de cette liste, et de UNAVAILABLE
-     * cote launcher (renderer/app.js) — pas des portages incomplets, des
-     * fonctionnalites absentes de cette version du jeu :
-     *  - hitdelay : le cooldown d'attaque qu'il affiche n'existe pas avant
-     *    la 1.9 — rien a porter ;
-     *  - bossbar : la barre de boss generique et multi-instances (couleurs,
-     *    /bossbar, plusieurs barres a l'ecran) est elle aussi une addition
-     *    de la 1.9. Avant, seul le combat contre le Dragon de l'Ender avait
-     *    une barre, codee en dur pour ce seul affrontement — pas un systeme
-     *    reutilisable qu'un mod pourrait lire.
+     * Un seul mod reste en dehors de cette liste, et de UNAVAILABLE cote
+     * launcher (renderer/app.js) — pas un portage incomplet, une
+     * fonctionnalite absente de cette version du jeu :
+     *  - hitdelay : le cooldown d'attaque qu'il affiche est une addition de
+     *    la 1.9 (Combat Update). En 1.8.9 tous les coups portent des degats
+     *    pleins quel que soit le rythme : il n'existe aucune valeur a
+     *    afficher, rien a porter.
+     *
+     * bossbar est porte en version REDUITE : une seule ligne, sans couleur
+     * de barre. Le systeme generique multi-barres colorees est bien une
+     * addition de la 1.9, mais la 1.8.9 affiche une barre pour le Dragon et
+     * le Wither — de quoi tirer un nom et un pourcentage. Voir l'en-tete de
+     * BossBarMod pour ce qui est perdu et pourquoi il lit l'entite plutot
+     * que la structure de barre du jeu.
      *
      * Tout le reste a ete porte, avec un niveau de confiance tres inegal
      * selon les fichiers — voir AUDIT.md, section « Portage des mods
@@ -227,6 +231,7 @@ public final class ModManager {
         reg("itemcounter",  ItemCounterMod::new);
         reg("hitcolor",     HitColorMod::new);
         reg("damagetint",   DamageTintMod::new);
+        reg("bossbar",      BossBarMod::new);
 
         /* --- Confort de jeu --- */
         reg("togglesprint", ToggleSprintMod::new);
