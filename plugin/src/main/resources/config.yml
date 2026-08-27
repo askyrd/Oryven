@@ -53,3 +53,14 @@ licence:
   # mais un bannissement ou une licence retiree met d'autant plus longtemps
   # a prendre effet. Cinq minutes est un compromis raisonnable.
   cache_seconds: 300
+
+  # NOTE IMPORTANTE — online-mode
+  #
+  # Ce controle repose entierement sur l'UUID du joueur. En
+  # « online-mode: false » (server.properties), Minecraft ne recoit pas
+  # l'UUID de Mojang : il le DERIVE du pseudo. Se connecter sous le pseudo
+  # d'un joueur licencie suffit alors a heriter de son acces, sans rien
+  # modifier ni contourner.
+  #
+  # Le plugin refuse donc d'activer le controle dans ce mode, et le dit
+  # bruyamment au demarrage, plutot que de le faire croire actif.

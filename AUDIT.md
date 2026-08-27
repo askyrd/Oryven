@@ -1047,6 +1047,95 @@ atteint. Nommé ici pour ne pas le redécouvrir.
 
 ---
 
+## Durcissement anti-« crack » (27/08)
+
+Demande : rendre le contournement de licence beaucoup plus difficile, face à
+des joueurs qui chercheront un « EverGreen crack ».
+
+### Ce qui a été écarté, et pourquoi
+
+**L'obfuscation du launcher.** Elle aurait été du théâtre. Un crack n'a même
+pas besoin de modifier le launcher : il suffit de lancer Minecraft
+autrement. Obscurcir le JavaScript se défait en minutes, et rend le
+débogage plus difficile pour nous en permanence. Le coût est réel, le gain
+imaginaire.
+
+**Les auto-vérifications d'intégrité côté client.** Un client modifié
+modifie aussi la vérification. On ne se contrôle pas soi-même.
+
+Le seul contrôle qu'un crack ne peut pas emporter est celui que le joueur
+ne détient pas — celui du serveur. C'est donc là que cette passe a porté.
+
+### D1 — Le contrôle refuse de tourner en `online-mode: false`
+
+Le trou le plus simple qui existait, et il ne demandait **aucune
+modification de quoi que ce soit**.
+
+Tout le contrôle repose sur l'UUID. Or en `online-mode: false`, Minecraft ne
+reçoit pas l'UUID de Mojang : il le **dérive du pseudo**. Se connecter sous
+le pseudo d'un joueur licencié suffisait donc à hériter de son accès — en
+tapant un nom, sans rien casser.
+
+Le plugin détecte désormais ce mode et **refuse d'activer le contrôle**, en
+le disant au niveau `severe` avec la marche à suivre. Ne pas activer vaut
+mieux que faire croire actif : un garde qu'on franchit en changeant de
+pseudo est pire qu'un garde absent, parce qu'on cesse de surveiller.
+
+Le test vérifie que la branche précède la construction du garde et
+qu'elle appartient à la même chaîne `else if` — un contrôle placé après, ou
+dans un bloc indépendant, laisserait le garde s'enregistrer quand même.
+
+### D2 — Revue périodique des joueurs connectés
+
+Le contrôle d'entrée ne disait rien de la suite. Bannir un joueur en pleine
+partie ne produisait rien tant qu'il ne se déconnectait pas — et quelqu'un
+qui vient d'être banni a toutes les raisons de rester connecté.
+
+Une tâche périodique (calée sur la durée du cache) réexamine les connectés
+et expulse ceux qui n'ont plus le droit d'être là.
+
+Deux points de conception qui font toute la différence :
+
+- **`revoir()` ne lit jamais le cache.** Passer par lui resservirait le
+  verdict qui a laissé le joueur entrer, et le bannissement resterait sans
+  effet jusqu'à expiration — la revue tournerait pour rien. Vérifié par un
+  test, lui-même vérifié en réintroduisant la faute.
+- **Une panne n'expulse personne.** `revoir()` renvoie `null` — « je ne sais
+  pas » — distinct d'un refus, et l'appelant n'en fait rien. Sans cette
+  nuance, une coupure du relais déclencherait une vague d'expulsions de
+  joueurs parfaitement en règle.
+
+L'expulsion elle-même repasse par le fil principal : toucher à l'état d'un
+joueur depuis un fil secondaire est précisément ce qui corrompt un serveur
+au lieu de l'aider.
+
+### Où en est réellement la difficulté de contourner
+
+| Voie | Coût pour l'attaquant | État |
+|---|---|---|
+| Se connecter sous le pseudo d'un licencié | Nul | **Fermé** (D1) |
+| Rester connecté après un ban | Nul | **Fermé** (D2) |
+| Basculer le launcher en hors-ligne | Nul | Fermé (passe précédente) |
+| Éditer `config.json` | Faible | Fermé (contrôle en mémoire) |
+| Patcher `app.asar` | Faible — build **non signé** | Ouvert, sans effet sur le serveur |
+| Utiliser un autre launcher | Nul | Ouvert, sans effet sur le serveur |
+| Voler la clé de serveur ou de service | Élevé | Ouvert |
+| Écrire dans Base44 directement | **Inconnu — voir N2** | **À traiter** |
+
+Les deux voies « ouvertes sans effet sur le serveur » le sont par
+construction : elles donnent un launcher modifié, pas un accès. C'est
+exactement ce que le contrôle serveur devait produire.
+
+**Le maillon qui reste le plus faible n'est aucune de ces voies : c'est
+N2.** Si un compte quelconque peut écrire dans `LicenceJoueur` par l'API de
+Base44, il s'accorde une licence et tout ce qui précède tombe — le serveur
+la lira comme authentique. Aucun durcissement côté launcher, plugin ou
+relais ne compense cela.
+
+`npm test` : 856 assertions, sortie 0. 43 mods et 7 mixins compilent.
+
+---
+
 ## Historique — la reprise, dans l'ordre où elle s'est faite
 
 Trace de la séquence, pour qui veut comprendre comment on est arrivé à l'état

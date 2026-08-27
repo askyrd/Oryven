@@ -80,9 +80,10 @@ public class LicenceGuard implements Listener {
     private final Map<UUID, Verdict> cache = new ConcurrentHashMap<UUID, Verdict>();
     private final long cacheMs;
 
-    private static final class Verdict {
-        final boolean autorise;
-        final String motif;
+    /** Public : la revue periodique, dans EverGreenPlugin, le consulte. */
+    public static final class Verdict {
+        public final boolean autorise;
+        public final String motif;
         final long expire;
 
         Verdict(boolean autorise, String motif, long expire) {
@@ -239,6 +240,30 @@ public class LicenceGuard implements Listener {
         int ferme = json.indexOf('"', ouvre + 1);
         if (ferme < 0) return null;
         return json.substring(ouvre + 1, ferme);
+    }
+
+    /**
+     * Reexamine un joueur deja connecte, SANS consulter le cache.
+     *
+     * C'est le point entier de la revue periodique : passer par le cache
+     * resservirait le verdict qui l'a laisse entrer, et un bannissement
+     * prononce entre-temps n'aurait aucun effet avant l'expiration. On
+     * interroge donc le relais pour de bon, et on rafraichit le cache au
+     * passage.
+     *
+     * Renvoie null si le relais n'a pas repondu — cas volontairement
+     * distinct d'un refus : une panne ne doit pas se traduire par une vague
+     * d'expulsions de joueurs parfaitement en regle. L'appelant ne fait rien
+     * de null, et la revue suivante retentera.
+     */
+    public Verdict revoir(UUID uuid) {
+        if (uuid == null) return null;
+
+        Verdict frais = interroger(uuid, System.currentTimeMillis());
+        if (frais == null) return null;
+
+        cache.put(uuid, frais);
+        return frais;
     }
 
     /** Oublie un verdict — a appeler quand une licence vient de changer. */

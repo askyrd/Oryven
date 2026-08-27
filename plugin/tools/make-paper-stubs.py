@@ -33,6 +33,11 @@ public class Server {
     public org.bukkit.scheduler.BukkitScheduler getScheduler() { return null; }
     public org.bukkit.plugin.messaging.Messenger getMessenger() { return null; }
     public org.bukkit.plugin.PluginManager getPluginManager() { return null; }
+    /* online-mode du server.properties. Faux, l'UUID d'un joueur derive de
+       son pseudo au lieu d'etre celui de son compte Mojang : n'importe qui
+       peut alors se presenter sous l'identite d'un joueur licencie, ce qui
+       annule tout controle fonde sur l'UUID. */
+    public boolean getOnlineMode() { return true; }
 }"""),
 
 ("org.bukkit.entity", "Player", """
@@ -41,6 +46,7 @@ public interface Player {
     java.util.UUID getUniqueId();
     void sendPluginMessage(org.bukkit.plugin.Plugin source, String channel, byte[] message);
     boolean isOnline();
+    void kickPlayer(String message);
 }"""),
 
 ("org.bukkit.plugin", "Plugin", """
@@ -77,6 +83,7 @@ public class FileConfiguration {
 ("org.bukkit.scheduler", "BukkitScheduler", """
 public interface BukkitScheduler {
     BukkitTask runTaskTimerAsynchronously(org.bukkit.plugin.Plugin p, Runnable r, long delay, long period);
+    BukkitTask runTask(org.bukkit.plugin.Plugin p, Runnable r);
     void cancelTasks(org.bukkit.plugin.Plugin p);
 }"""),
 

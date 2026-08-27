@@ -74,6 +74,9 @@ public class EverGreenPlugin extends JavaPlugin implements Listener {
     private int consecutiveFailures = 0;
     private boolean degraded = false;
 
+    /** Controle de licence, ou null s'il n'a pas pu etre active. */
+    private LicenceGuard garde = null;
+
     /* ------------------------------------------------------------------ */
 
     @Override
@@ -108,18 +111,61 @@ public class EverGreenPlugin extends JavaPlugin implements Listener {
          * une fois `licence.server_key` renseignee. */
         if (getConfig().getBoolean("licence.enabled", false)) {
             String cle = getConfig().getString("licence.server_key", "");
-            if (cle == null || cle.isBlank()) {
+
+            /* online-mode est la condition SANS LAQUELLE rien de ce qui suit
+             * ne vaut. Le controle repose entierement sur l'UUID ; or en
+             * mode hors-ligne, Minecraft ne le recoit pas de Mojang, il le
+             * DERIVE du pseudo. N'importe qui se connectant sous le pseudo
+             * d'un joueur licencie obtient donc son UUID, et avec lui son
+             * acces — sans rien casser, sans rien modifier, en tapant un nom.
+             *
+             * C'est exactement le « crack » le plus simple qui soit. On
+             * refuse donc de demarrer le controle plutot que de le faire
+             * croire actif : un garde qu'on peut franchir en changeant de
+             * pseudo est pire qu'une absence de garde, parce qu'on cesse de
+             * surveiller. */
+            if (!getServer().getOnlineMode()) {
+                getLogger().severe(
+                    "===============================================================");
+                getLogger().severe(
+                    "CONTROLE DE LICENCE NON ACTIVE : le serveur tourne en "
+                    + "online-mode: false.");
+                getLogger().severe(
+                    "Dans ce mode l'UUID d'un joueur est derive de son pseudo et non "
+                    + "fourni par Mojang : il suffit de se connecter sous le pseudo "
+                    + "d'un joueur licencie pour heriter de son acces.");
+                getLogger().severe(
+                    "Passe online-mode a true dans server.properties, puis redemarre.");
+                getLogger().severe(
+                    "===============================================================");
+            } else if (cle == null || cle.isBlank()) {
                 getLogger().severe(
                     "licence.enabled est vrai mais licence.server_key est vide — "
                     + "controle d'acces NON active. Pose la cle, puis recharge.");
             } else {
-                LicenceGuard garde = new LicenceGuard(
-                    getLogger(), http, endpoint, cle,
-                    getConfig().getBoolean("licence.strict", true),
-                    getConfig().getLong("licence.cache_seconds", 300L));
+                boolean strict = getConfig().getBoolean("licence.strict", true);
+                long cacheSec = getConfig().getLong("licence.cache_seconds", 300L);
+
+                garde = new LicenceGuard(getLogger(), http, endpoint, cle, strict, cacheSec);
                 getServer().getPluginManager().registerEvents(garde, this);
+
+                /* Revoir les joueurs DEJA connectes, periodiquement.
+                 *
+                 * Le controle a l'entree ne dit rien de ce qui suit : un
+                 * joueur banni en pleine partie garde son acces jusqu'a ce
+                 * qu'il se deconnecte de lui-meme — c'est-a-dire jamais, s'il
+                 * comprend l'interet de rester. Cette tache le rattrape.
+                 *
+                 * Meme periode que le cache : plus court n'apporterait rien
+                 * (les verdicts memorises seraient resservis), plus long
+                 * allongerait le sursis. */
+                long periodeTicks = Math.max(20L * 30, 20L * cacheSec);
+                getServer().getScheduler().runTaskTimerAsynchronously(
+                    this, this::revoirConnectes, periodeTicks, periodeTicks);
+
                 getLogger().info("Controle de licence actif ("
-                    + (getConfig().getBoolean("licence.strict", true) ? "strict" : "souple") + ").");
+                    + (strict ? "strict" : "souple") + ", revue toutes les "
+                    + (periodeTicks / 20) + " s).");
             }
         } else {
             getLogger().warning(
@@ -138,6 +184,47 @@ public class EverGreenPlugin extends JavaPlugin implements Listener {
 
         getLogger().info("EverGreen actif — API " + endpoint
             + (enabledSync ? "" : " (synchronisation desactivee)"));
+    }
+
+    /**
+     * Revoit les joueurs deja connectes et expulse ceux qui n'ont plus le
+     * droit d'etre la.
+     *
+     * Sans elle, le controle d'entree ne couvre que l'instant de la
+     * connexion : bannir un joueur en pleine partie ne produit rien tant
+     * qu'il ne se deconnecte pas — et quelqu'un qui vient d'etre banni a
+     * toutes les raisons de rester connecte le plus longtemps possible.
+     *
+     * Tourne hors du fil principal, comme la synchronisation : chaque joueur
+     * peut couter un appel reseau, et bloquer le fil principal le temps de
+     * les enchainer figerait le serveur pour tout le monde.
+     */
+    private void revoirConnectes() {
+        if (garde == null) return;
+
+        for (Player p : getServer().getOnlinePlayers()) {
+            if (p == null || p.getUniqueId() == null || !p.isOnline()) continue;
+
+            LicenceGuard.Verdict v = garde.revoir(p.getUniqueId());
+            if (v == null || v.autorise) continue;
+
+            final Player cible = p;
+            final String motif = v.motif;
+
+            /* L'expulsion DOIT repasser par le fil principal : toucher a
+               l'etat d'un joueur depuis un autre fil est precisement le
+               genre de chose qui corrompt le serveur au lieu de l'aider. */
+            getServer().getScheduler().runTask(this, new Runnable() {
+                public void run() {
+                    if (cible.isOnline()) {
+                        cible.kickPlayer(motif != null ? motif
+                            : "Ton acces EverGreen n'est plus valide.");
+                    }
+                }
+            });
+
+            getLogger().info("Joueur expulse apres revue : " + cible.getName());
+        }
     }
 
     @Override
