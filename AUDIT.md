@@ -601,6 +601,110 @@ journalisé.
 
 ---
 
+## Portage des mods restants (27/08)
+
+Demande explicite, hors périmètre de sécurité comme le menu-titre : porter
+tous les mods encore marqués indisponibles en 1.8.9, plutôt qu'un sous-
+ensemble. Fait, sauf deux fonctionnalités qui n'existent pas dans le jeu
+avant la 1.9 — pas des portages incomplets, rien à porter :
+
+- **hitdelay** — le cooldown d'attaque qu'il affiche est une addition de la
+  1.9 (Combat Update).
+- **bossbar** — la barre de boss générique et multi-instances (`/bossbar`,
+  plusieurs couleurs, plusieurs barres à l'écran) est elle aussi de la 1.9.
+  Avant, seul le combat du Dragon de l'Ender affichait une barre, codée en
+  dur pour ce seul affrontement — pas un système qu'un mod peut lire.
+
+Les deux restent dans `UNAVAILABLE`, avec ce motif documenté au lieu de
+« pas encore porté ».
+
+### Ce qui est porté, par niveau de confiance
+
+**Haute — aucun mixin, aucun réseau, seulement des méthodes déjà stables en
+1.8.9 :**
+- `nametag` (joueurs proches, distance/santé)
+- `cosmeticfx` (particules : aura, traînée, empreintes)
+- `cosmetickill` (gerbe de particules à l'élimination)
+- `cosmeticcrosshair` (ornement de viseur)
+
+**Moyenne — un changement de mécanisme connu, pas une hypothèse :**
+- `autotext` — `KeyBindingHelper`/`KeyBinding` (API `fabric-key-binding-
+  api-v1`, documentée inutilisable pour cette version dans `build.gradle`)
+  remplacés par la lecture directe du clavier LWJGL2
+  (`org.lwjgl.input.Keyboard.isKeyDown`), le même mécanisme que
+  `FreelookMod`/`ZoomMod`, déjà en service. Contrepartie assumée : huit
+  touches fixes du pavé numérique, non rebindables depuis Options — aucun
+  module de liaison de touches disponible pour LegacyFabric 1.8.9.
+
+**Basse — nouveaux mixins dont la cible réelle n'a jamais été confrontée à
+un vrai build depuis cet environnement :**
+- `tooltip` (`ItemStackTooltipMixin`, vise `ItemStack.getTooltip(PlayerEntity,
+  boolean)` — la forme la plus ancienne connue de cette méthode, avant
+  `TooltipContext`/`TooltipType`, ajoutés en 1.20.5)
+- `chat` (`ChatHudMixin`, vise `ChatHud.addMessage(Text)`)
+- `tabbadge` (`PlayerListHudMixin`, vise `PlayerListHud.getPlayerName(...)`)
+- `cosmeticcape` (`PlayerCapeMixin`, vise `getCapeTexture()` — **pas** une
+  reprise du `getSkinTextures()`/`SkinTextures` de la 1.21 : cette
+  unification texture+cape+élytre en un seul objet est très probablement
+  postérieure à 1.8.9, donc reprendre cette forme telle quelle aurait eu de
+  bonnes chances d'être non seulement une mauvaise signature, mais un
+  concept absent de cette version — d'où un objectif différent, pas juste
+  une correction de nom)
+
+**Nouveau filet de sécurité pour cette catégorie** : chaque injecteur de ces
+quatre mixins passe `require = 0` (ajouté à la déclaration `@Inject`/
+`@ModifyVariable` dans `tools/make-api-stubs.py`, absent du reste du
+projet jusqu'ici). Sans lui, un mixin dont la cible ne correspond à rien de
+réel ferait échouer l'application de **tous** les mixins du mod au
+chargement — exactement le risque que ce projet évite partout ailleurs, mais
+jusqu'ici seulement en évitant les cibles incertaines, jamais rencontré pour
+une cible dont on ne peut pas confirmer l'existence du tout. `require = 0`
+rend l'échec silencieux pour ce mixin précis : le mod entier continue de se
+charger, seule cette fonctionnalité reste inerte.
+
+**`tabbadge` s'appuie en plus sur `EverGreenPresence`**, réécrite pour Java
+8 : `java.net.http.HttpClient`/`HttpRequest`/`HttpResponse` (utilisés par la
+1.21) sont apparus en Java 11, absents du JDK 8 qu'impose `--release 8`
+(voir `build.gradle`) quel que soit le JDK utilisé pour compiler. Remplacés
+par `java.net.HttpURLConnection`, disponible depuis toujours. Le canal
+réseau maison `EverGreenNetworking` (réception des diffusions du plugin,
+API `PayloadTypeRegistry`/`CustomPayload` introduite en 1.20.5) n'est pas
+porté : c'était déjà documenté comme une pure optimisation — « si aucune
+diffusion n'arrive, le client continue simplement d'interroger l'API
+lui-même ». Ce chemin de repli est désormais le seul chemin ; l'économie de
+requêtes se perd, la fonction reste entière.
+
+**`titlescreen` et `tabbadge` rejoignent `ALWAYS_ON`** (obligatoires,
+masqués du catalogue Mods) — demandé explicitement : ce sont les deux mods
+qui font qu'une partie se reconnaît comme EverGreen (menu, repère TAB),
+contrairement aux cosmétiques achetés en boutique ou aux mods de confort
+(tooltip, chat, nametag, autotext), qui restent des réglages ordinaires.
+
+**Syntaxe Java 14+/16+** (`switch` expressions avec `->`, `instanceof` avec
+motif) présente dans plusieurs fichiers 1.21 d'origine, remplacée
+systématiquement par des formes Java 8 : `--release 8` les rejette
+indépendamment de toute question d'API Minecraft, quel que soit le JDK
+utilisé pour compiler.
+
+### Vérification
+
+`python3 tools/check-mods.py` : 82 classes, 0 erreur, contre des
+déclarations d'API reconstituées et corrigées en conséquence
+(`DynamicTexture`/`getCapeTexture` plutôt que `NativeImage`/
+`SkinTextures`, `require()` ajouté sur `@Inject`/`@ModifyVariable`,
+`PlayerListHud.getPlayerName`, `ChatHud.addMessage`,
+`ItemStack.getTooltip`). `npm test` : 639 assertions, sortie 0.
+
+**Rien de tout cela n'est confirmé en jeu.** Même limite que le menu-titre,
+en pire : au moins quatre cibles de mixin sont des suppositions, pas des
+corrections de détail sur une structure déjà vérifiée. `require = 0` change
+ce que donne une supposition fausse — un mod inerte plutôt qu'un jeu qui ne
+démarre pas — mais ne la rend pas juste. À confirmer par un vrai
+`./gradlew build` puis un lancement réel, comme pour le menu-titre : les
+deux portages attendent la même vérification, sur la même machine.
+
+---
+
 ## Historique — la reprise, dans l'ordre où elle s'est faite
 
 Trace de la séquence, pour qui veut comprendre comment on est arrivé à l'état
