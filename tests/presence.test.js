@@ -52,8 +52,26 @@ function req(pathname, body, method = "POST") {
   {
     const r = await worker.fetch(req("/v1/presence", { uuid: ALICE, name: "Alice", version: "1.21.1", server: "mc.exemple.net:25565" }), env, ctx);
     const d = await r.json();
-    ok(d.ok === true && d.ttl === 90, "annonce acceptee, ttl : " + d.ttl);
-    ok(env.PRESENCE.lastPutOpts.expirationTtl === 90, "TTL transmis a KV : " + env.PRESENCE.lastPutOpts.expirationTtl);
+    ok(d.ok === true, "annonce acceptee");
+
+    /* Le TTL annonce doit etre celui reellement pose dans KV : c'est sur
+       cette valeur que les deux annonceurs reglent leur cadence, et une
+       reponse qui mentirait les ferait renouveler trop tard. */
+    ok(d.ttl === env.PRESENCE.lastPutOpts.expirationTtl,
+       "le TTL annonce est celui pose dans KV : " + d.ttl);
+
+    /* Ce test comparait autrefois a 90 en dur. La valeur a change, et
+       c'est le nombre en dur qui a echoue — pas le comportement. On
+       verifie donc la propriete qui compte vraiment : le TTL doit laisser
+       passer au moins deux renouvellements manques.
+
+       Sans cette marge, une seule requete perdue fait disparaitre le
+       joueur de la liste jusqu'a l'annonce suivante — il clignote. Avec
+       elle, il faut deux echecs consecutifs. */
+    const { RENEW_MS } = require("../core/ApiManager");
+    ok(d.ttl * 1000 >= RENEW_MS * 2,
+       "le TTL tolere deux annonces perdues : " + d.ttl + " s pour un renouvellement toutes les "
+       + (RENEW_MS / 1000) + " s");
   }
 
   console.log("\n=== Rejets ===");

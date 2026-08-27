@@ -33,15 +33,22 @@ const ALICE = "11111111-1111-4111-8111-111111111111";
     return { fake, mojang, env: { BASE44_API_KEY: "test", PRESENCE: createFakeKv() } };
   }
 
-  console.log("\n=== Le debit est ecrete par adresse ===");
+  console.log("\n=== Le debit des routes couteuses est ecrete par adresse ===");
   {
+    /* Une route « couteuse » est une route qui consomme Base44 ou Mojang a
+       chaque appel. Son ecretage passe par KV, avec un plafond serre.
+
+       Ce test visait autrefois /v1/health. Cette route est depuis passee au
+       compteur en memoire, au plafond bien plus large : le test continuait
+       de passer sans rien mesurer du limiteur KV. On l'exerce donc sur une
+       route reellement couteuse. */
     const { env } = relaisNeuf();
     let dernier = null;
     let refusA = 0;
 
     /* 70 requetes depuis la meme adresse, pour un plafond de 60 par minute. */
     for (let i = 0; i < 70; i++) {
-      dernier = await worker.fetch(relayReq("/v1/health", {}, null, { method: "GET", ip: "198.51.100.7" }), env, ctx);
+      dernier = await worker.fetch(relayReq("/check-license", {}, T_ALICE, { ip: "198.51.100.7" }), env, ctx);
       if (dernier.status === 429) refusA++;
     }
     ok(refusA > 0, "au-dela du plafond, les requetes sont refusees : " + refusA + " refus sur 70");
@@ -52,8 +59,54 @@ const ALICE = "11111111-1111-4111-8111-111111111111";
 
     /* Une autre adresse n'est pas penalisee par la premiere : sans cela, un
        seul joueur bruyant mettrait tout le monde dehors. */
-    const autre = await worker.fetch(relayReq("/v1/health", {}, null, { method: "GET", ip: "198.51.100.8" }), env, ctx);
+    const autre = await worker.fetch(relayReq("/check-license", {}, T_ALICE, { ip: "198.51.100.8" }), env, ctx);
     ok(autre.status === 200, "une autre adresse passe toujours : " + autre.status);
+  }
+
+  console.log("\n=== Les routes de lecture sont ecretees sans ecrire dans KV ===");
+  {
+    /* Pourquoi deux limiteurs.
+
+       Le plan gratuit de Workers KV plafonne les ECRITURES autour de mille
+       par jour. Or le limiteur KV ecrit a chaque requete admise. Sur
+       /v1/check — que le mod interroge toutes les vingt secondes — cela
+       faisait 180 ecritures par joueur et par heure rien qu'en comptage :
+       le quota d'une journee entiere partait en six heures de jeu a un
+       seul joueur, et le relais tombait pour tout le monde. Le compteur
+       coutait plus cher que l'abus qu'il devait contenir.
+
+       Ces deux routes ne touchent ni Base44 ni Mojang : les abuser ne coute
+       que du temps processeur, deja facture par Cloudflare. Un compteur en
+       memoire d'isolat suffit — imparfait (il se remet a zero quand
+       l'isolat est recycle, et chaque isolat compte de son cote), mais il
+       ecrete la rafale, et surtout il n'ecrit rien. */
+    const { env } = relaisNeuf();
+
+    for (let i = 0; i < 100; i++) {
+      await worker.fetch(relayReq("/v1/health", {}, null, { method: "GET", ip: "198.51.100.20" }), env, ctx);
+    }
+    ok(env.PRESENCE._keys().filter((k) => k.startsWith("rl:")).length === 0,
+       "cent lectures n'ont produit aucun compteur dans KV");
+
+    /* Le plafond memoire reste un plafond : au-dela, la rafale est refusee.
+       On depasse volontairement les 240 admises par fenetre. */
+    let refus = 0;
+    let dernier = null;
+    for (let i = 0; i < 260; i++) {
+      dernier = await worker.fetch(relayReq("/v1/health", {}, null, { method: "GET", ip: "198.51.100.21" }), env, ctx);
+      if (dernier.status === 429) refus++;
+    }
+    ok(refus > 0, "une rafale finit quand meme par etre refusee : " + refus + " refus sur 260");
+    ok((await dernier.json()).error === "trop_de_requetes", "avec le meme motif explicite");
+
+    /* Meme au-dela du plafond, aucune ecriture : c'etait tout l'objet du
+       changement. Un refus qui ecrit coute autant qu'une admission. */
+    ok(env.PRESENCE._keys().filter((k) => k.startsWith("rl:")).length === 0,
+       "les refus non plus n'ecrivent pas dans KV");
+
+    /* Et l'isolement par adresse tient aussi ici. */
+    const autre = await worker.fetch(relayReq("/v1/health", {}, null, { method: "GET", ip: "198.51.100.22" }), env, ctx);
+    ok(autre.status === 200, "une adresse voisine n'est pas emportee : " + autre.status);
   }
 
   console.log("\n=== L'ecretage precede la validation du jeton ===");

@@ -889,11 +889,117 @@ async function handleShopOwned(request, env, ctx, id) {
  * d'autre ne doit jamais reposer sur cette presence.
  */
 
-const PRESENCE_TTL_SEC = 90;
+/* Duree de vie d'une annonce, et cadence a laquelle les deux annonceurs
+   (le launcher et le mod en jeu) la renouvellent.
+
+   C'etait 90 s pour un renouvellement toutes les 45 s. Chaque annonce est
+   une ECRITURE KV, et le plan gratuit en plafonne un millier par jour :
+   deux annonceurs a 45 s consommaient 160 ecritures par joueur et par
+   heure, soit le quota d'une journee entiere en six heures de jeu a un
+   seul joueur. La marge etait donc nulle avant meme le deuxieme joueur.
+
+   Le TTL passe a 330 s pour un renouvellement toutes les 150 s : la
+   presence peut avoir jusqu'a deux minutes et demie de retard, ce qui
+   n'a aucune importance pour une icone « en ligne », et l'addition tombe
+   a 48 ecritures par joueur-heure. Le rapport 330/150 laisse deux
+   renouvellements manques avant l'oubli — une requete perdue ne fait plus
+   clignoter le joueur.
+
+   Les trois valeurs doivent rester d'accord : ANNOUNCE_SEC dans
+   mods-source/.../EverGreenPresence.java et RENEW_MS dans
+   core/ApiManager.js, toutes deux nettement sous ce TTL. */
+const PRESENCE_TTL_SEC = 330;
 const PRESENCE_NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
 
 function presenceKey(uuid) {
   return "p:" + uuid;
+}
+
+/* ------------------------------------------------------------------------
+ * Cache de presence en memoire d'isolat
+ * ------------------------------------------------------------------------
+ *
+ * Sans lui, /v1/check coute un nombre de lectures KV QUADRATIQUE en
+ * nombre de joueurs connectes.
+ *
+ * Le calcul, parce qu'il n'est pas evident : chaque client interroge la
+ * route pour la liste entiere des joueurs du serveur. Avec P joueurs, ce
+ * sont P clients qui demandent chacun P UUID, et KV n'a pas de lecture
+ * groupee — chaque UUID est une lecture. Soit P² lectures par tour de
+ * rafraichissement.
+ *
+ *     P = 10   ->    18 000 lectures/h    quota atteint en  5 h 30
+ *     P = 20   ->    72 000 lectures/h    quota atteint en  1 h 24
+ *     P = 50   ->   450 000 lectures/h    quota atteint en    13 min
+ *
+ * (100 000 lectures/jour sur le plan gratuit.) Le serveur devenait donc
+ * d'autant plus vite injoignable qu'il avait du succes.
+ *
+ * Ce cache casse la quadratique : les P clients demandent les MEMES P
+ * UUID, quasiment en meme temps. Une seule lecture par UUID et par
+ * fenetre suffit a les servir tous, ce qui ramene le cout a P lectures
+ * par fenetre — lineaire.
+ *
+ * Ses limites, parce qu'il faut les connaitre pour ne pas s'appuyer
+ * dessus a tort :
+ *
+ *  - il vit dans l'isolat, que Cloudflare recycle sans prevenir ;
+ *  - plusieurs isolats peuvent servir en parallele, chacun avec le sien.
+ *
+ * Les deux ne coutent que des lectures supplementaires, jamais une
+ * reponse fausse dans le sens dangereux : une entree expiree est relue,
+ * jamais servie. Et la donnee elle-meme est decorative (un badge), donc
+ * un badge en retard de dix secondes n'a aucune consequence. */
+/* Trente secondes, et non dix.
+ *
+ * Le calcul apres cache, a vingt joueurs rafraichissant toutes les 60 s :
+ * les requetes arrivent en continu, une toutes les trois secondes environ.
+ * Chaque fenetre de cache coute une lecture par UUID, quel que soit le
+ * nombre de clients servis pendant cette fenetre. Le cout horaire est donc
+ * P x (3600 / fenetre) :
+ *
+ *     fenetre 10 s   ->   7 200 lectures/h   quota en 14 h
+ *     fenetre 30 s   ->   2 400 lectures/h   quota en 41 h
+ *
+ * Ce qu'on paie en echange : une presence peut avoir jusqu'a trente
+ * secondes de retard pour un client servi par un AUTRE isolat que celui
+ * qui a vu l'annonce. Dans l'isolat qui l'a vue, il n'y a aucun retard —
+ * l'annonce et le depart invalident l'entree directement.
+ *
+ * Trente secondes restent tres en dessous de la granularite de la donnee
+ * elle-meme : elle est renouvelee toutes les 150 s et vit 330 s. Un cache
+ * plus fin que sa source ne rend rien de plus juste, il coute seulement
+ * plus cher. */
+const PRESENCE_CACHE_MS = 30000;
+const presenceCache = new Map();
+
+async function presenceVue(env, uuid) {
+  const maintenant = Date.now();
+  const e = presenceCache.get(uuid);
+  if (e && e.exp > maintenant) return e.la;
+
+  const v = await env.PRESENCE.get(presenceKey(uuid));
+  const la = v !== null && v !== undefined;
+
+  /* Purge par balayage plutot que par minuteur : un Worker n'a pas de fil
+     de fond, et une Map sans borne finirait par saturer la memoire de
+     l'isolat sur un serveur tres frequente. */
+  if (presenceCache.size > 4000) {
+    for (const [k, x] of presenceCache) {
+      if (x.exp <= maintenant) presenceCache.delete(k);
+    }
+    if (presenceCache.size > 4000) presenceCache.clear();
+  }
+
+  presenceCache.set(uuid, { la, exp: maintenant + PRESENCE_CACHE_MS });
+  return la;
+}
+
+/* L'annonce et le depart doivent invalider le cache : sans cela, un joueur
+   qui vient de se connecter resterait invisible dix secondes de plus, et
+   surtout un joueur parti resterait affiche. */
+function presenceOublier(uuid) {
+  presenceCache.delete(uuid);
 }
 
 async function handlePresenceAnnounce(request, env) {
@@ -908,9 +1014,37 @@ async function handlePresenceAnnounce(request, env) {
   if (!UUID_RE.test(uuid)) return json({ ok: false, error: "invalid_uuid" }, 400);
   if (!PRESENCE_NAME_RE.test(name)) return json({ ok: false, error: "invalid_name" }, 400);
 
-  await env.PRESENCE.put(presenceKey(uuid), JSON.stringify({ uuid, name, version, server, seen: Date.now() }), {
+  /* Deux annonceurs ecrivent cette meme cle pendant toute la partie : le
+     launcher (core/ApiManager.js), qui ne sait pas a quel serveur le
+     joueur a fini par se connecter et envoie donc server:"", et le mod en
+     jeu, qui le sait. Le dernier ecrivain gagnait : le launcher effacait
+     regulierement le serveur que le mod venait de rapporter, et le champ
+     valait ce que valait le hasard de l'ordonnancement.
+
+     Ce champ n'est lu nulle part aujourd'hui — la consequence est donc
+     nulle a ce jour. Mais il est faux, et il le serait silencieusement le
+     jour ou quelque chose s'en servirait : c'est le moment de le reparer,
+     pas apres.
+
+     Regle : une annonce sans serveur ne dit pas « aucun serveur », elle ne
+     dit rien. On conserve alors ce qu'on savait. Le depart explicite
+     (DELETE) et l'expiration restent les seules facons d'effacer. */
+  let retenu = server;
+  if (!retenu) {
+    try {
+      const avant = await env.PRESENCE.get(presenceKey(uuid));
+      if (avant) retenu = String(JSON.parse(avant).server || "");
+    } catch {
+      /* Entree illisible : on repart de la valeur vide, ce qui est
+         exactement l'etat d'avant ce correctif. Jamais un echec ici ne
+         doit faire echouer l'annonce. */
+    }
+  }
+
+  await env.PRESENCE.put(presenceKey(uuid), JSON.stringify({ uuid, name, version, server: retenu, seen: Date.now() }), {
     expirationTtl: PRESENCE_TTL_SEC,
   });
+  presenceOublier(uuid);
 
   return json({ ok: true, ttl: PRESENCE_TTL_SEC });
 }
@@ -920,6 +1054,7 @@ async function handlePresenceDepart(request, env) {
   const uuid = String(url.searchParams.get("uuid") || "").trim().toLowerCase();
   if (!UUID_RE.test(uuid)) return json({ ok: false, error: "invalid_uuid" }, 400);
   await env.PRESENCE.delete(presenceKey(uuid));
+  presenceOublier(uuid);
   return json({ ok: true, removed: true });
 }
 
@@ -937,8 +1072,7 @@ async function handlePresenceCheck(request, env) {
   const valid = asked.map((u) => String(u).trim().toLowerCase()).filter((u) => UUID_RE.test(u));
 
   const found = await Promise.all(valid.map(async (u) => {
-    const v = await env.PRESENCE.get(presenceKey(u));
-    return v ? u : null;
+    return (await presenceVue(env, u)) ? u : null;
   }));
   const users = found.filter(Boolean);
 
@@ -977,6 +1111,48 @@ async function rateLimited(env, key) {
        de compteur en panne de service. */
   }
   return false;
+}
+
+/* ------------------------------------------------------------------------
+ * Ecretage sans ecriture, pour les routes qui ne font que lire
+ * ------------------------------------------------------------------------
+ *
+ * Le compteur ci-dessus ecrit dans KV a CHAQUE requete. C'est justifie pour
+ * une route qui appelle Base44 ou Mojang avec la cle de service : l'ecriture
+ * protege une ressource bien plus rare qu'elle.
+ *
+ * Ca ne l'est pas pour /v1/check et /v1/health, qui ne touchent ni l'un ni
+ * l'autre. Les ecreter par KV coutait alors PLUS cher que l'abus redoute :
+ * le mod interroge /v1/check toutes les vingt secondes, soit 180 ecritures
+ * par joueur et par heure, uniquement pour compter. Sur le plan gratuit
+ * (1000 ecritures par jour), deux heures de jeu cumulees saturaient le
+ * quota et faisaient tomber TOUT le reste — y compris la verification de
+ * licence, qui echoue en ferme.
+ *
+ * Ce compteur-ci vit en memoire de l'isolat. Il est donc approximatif : un
+ * meme client reparti sur plusieurs isolats est compte plusieurs fois, et
+ * la memoire disparait a la recyclage. Sans importance ici — il ne protege
+ * pas une ressource rare, il empeche seulement qu'un client emballe boucle
+ * sans fin. Le plafond est large pour cette raison.
+ */
+const memoireCompteurs = new Map();
+const RATE_MAX_LECTURE = 240;   // 4/s en moyenne : tres au-dessus du normal
+
+function rateLimitedMemoire(key) {
+  const fenetre = Math.floor(Date.now() / (RATE_WINDOW_SEC * 1000));
+  const bucket = key + ":" + fenetre;
+
+  /* Purge des fenetres passees. Sans elle, la Map croit avec le nombre
+     d'adresses vues depuis le demarrage de l'isolat. */
+  if (memoireCompteurs.size > 5000) {
+    for (const k of memoireCompteurs.keys()) {
+      if (!k.endsWith(":" + fenetre)) memoireCompteurs.delete(k);
+    }
+  }
+
+  const n = (memoireCompteurs.get(bucket) || 0) + 1;
+  memoireCompteurs.set(bucket, n);
+  return n > RATE_MAX_LECTURE;
 }
 
 /* ------------------------------------------------------------------------
@@ -1092,9 +1268,17 @@ const ROUTES = {
   "/promo/redeem":         { auth: true, POST: handlePromoRedeem },
   "/shop/buy":             { auth: true, POST: handleShopBuy },
   "/shop/owned":           { auth: true, POST: handleShopOwned },
-  "/v1/presence":          { POST: handlePresenceAnnounce, DELETE: handlePresenceDepart },
-  "/v1/check":             { POST: handlePresenceCheck },
-  "/v1/health":            { GET: handlePresenceHealth },
+  /* lecture: true — ne touche ni Base44 ni Mojang, donc ecrete en memoire
+     plutot que par une ecriture KV. Voir rateLimitedMemoire.
+
+     /v1/presence en fait partie bien qu'elle ecrive : ce qu'elle ecrit,
+     c'est UNE entree de presence. Lui ajouter une ecriture de compteur
+     doublait le cout de la seule route dont le volume est structurellement
+     eleve — le compteur coutait exactement aussi cher que ce qu'il
+     protegeait. */
+  "/v1/presence":          { lecture: true, POST: handlePresenceAnnounce, DELETE: handlePresenceDepart },
+  "/v1/check":             { lecture: true, POST: handlePresenceCheck },
+  "/v1/health":            { lecture: true, GET: handlePresenceHealth },
 };
 
 export default {
@@ -1115,9 +1299,16 @@ export default {
 
     /* Ecretage avant l'authentification : valider un jeton coute un appel
        chez Mojang, qu'une rafale ne doit pas pouvoir declencher en boucle.
-       On compte donc par adresse, la seule chose connue a ce stade. */
+       On compte donc par adresse, la seule chose connue a ce stade.
+
+       Les routes `lecture` ne consomment ni Base44 ni Mojang : les ecreter
+       par une ecriture KV coutait plus cher que l'abus redoute (voir
+       rateLimitedMemoire). Elles passent par le compteur en memoire. */
     const ip = request.headers.get("CF-Connecting-IP") || "inconnue";
-    if (await rateLimited(env, ip)) {
+    const trop = route.lecture
+      ? rateLimitedMemoire(ip)
+      : await rateLimited(env, ip);
+    if (trop) {
       return json({ ok: false, error: "trop_de_requetes" }, 429);
     }
 

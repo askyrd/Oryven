@@ -30,24 +30,37 @@ function createFakeKv(now = () => Date.now()) {
     return !entry.expiresAt || entry.expiresAt > now();
   }
 
+  /* Compteurs d'acces.
+   *
+   * Cloudflare KV facture — et surtout plafonne — a l'operation, pas a la
+   * taille : environ mille ecritures et cent mille lectures par jour sur
+   * le plan gratuit. Le nombre d'appels EST donc une propriete a tester,
+   * au meme titre qu'un resultat. Une route correcte qui lit cent fois
+   * trop met le service a genoux aussi surement qu'une route fausse. */
+  const compte = { lectures: 0, ecritures: 0, suppressions: 0 };
+
   return {
     async get(key) {
+      compte.lectures++;
       const e = map.get(key);
       if (!e) return null;
       if (!vivant(e)) { map.delete(key); return null; }
       return e.value;
     },
     async put(key, value, opts = {}) {
+      compte.ecritures++;
       map.set(key, {
         value: String(value),
         expiresAt: opts.expirationTtl ? now() + opts.expirationTtl * 1000 : null,
       });
     },
-    async delete(key) { map.delete(key); },
+    async delete(key) { compte.suppressions++; map.delete(key); },
 
     /* Pour les assertions : ce que le relais a reellement pose. */
     _keys() { return [...map.keys()].filter((k) => vivant(map.get(k))); },
     _size() { return this._keys().length; },
+    _compte() { return { ...compte }; },
+    _remiseAZero() { compte.lectures = 0; compte.ecritures = 0; compte.suppressions = 0; },
   };
 }
 

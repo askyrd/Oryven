@@ -239,6 +239,90 @@ function createWindow() {
 }
 
 /* ================================================================== */
+/* Filet de securite du processus principal                            */
+/* ================================================================== */
+
+/*
+ * Ce que fait Node quand personne n'attrape.
+ *
+ * Depuis Node 15, une promesse rejetee que personne ne rattrape TERMINE le
+ * processus. Dans un launcher Electron, cela veut dire : la fenetre
+ * disparait, d'un coup, sans message, sans journal, au milieu de ce que le
+ * joueur etait en train de faire. Du point de vue de l'utilisateur, le
+ * programme n'a pas plante — il s'est evapore. Et il n'y a rien a nous
+ * envoyer pour comprendre.
+ *
+ * Chaque tache de fond a bien son propre catch aujourd'hui : l'annonce de
+ * presence, la sauvegarde, l'API locale. Ce filet ne les remplace pas et
+ * n'excuse pas de s'en passer. Il couvre le chemin qu'on aura oublie —
+ * celui qui n'existe pas encore, ou celui qu'une future modification
+ * decouvrira.
+ *
+ * Les deux cas ne se traitent pas pareil :
+ *
+ *  - un REJET non rattrape laisse le processus dans un etat parfaitement
+ *    sain. Rien ne justifie de tuer le launcher : on note et on continue.
+ *
+ *  - une EXCEPTION non rattrapee, elle, interrompt une pile au milieu de
+ *    son travail. Ce qu'elle laisse derriere n'est pas fiable. On note, on
+ *    tente d'enregistrer ce qui peut l'etre, et on s'arrete : continuer
+ *    risquerait d'ecrire des donnees a moitie modifiees.
+ */
+
+const CRASH_LOG = path.join(DATA_DIR, "erreurs.log");
+
+/** Taille au-dela de laquelle le journal repart de zero. */
+const CRASH_LOG_MAX = 256 * 1024;
+
+function noterIncident(genre, erreur) {
+  const quand = new Date().toISOString();
+  const detail = (erreur && (erreur.stack || erreur.message)) || String(erreur);
+  const ligne = "[" + quand + "] " + genre + "\n" + detail + "\n\n";
+
+  // La console d'abord : c'est le seul canal qui marche a coup sur, y
+  // compris si le disque est plein ou le dossier illisible.
+  console.error(genre + " —", detail);
+
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    /* Journal borne. Sans borne, une erreur qui se repete en boucle — un
+       minuteur qui echoue toutes les quelques secondes, typiquement —
+       remplit le disque du joueur en une nuit. */
+    try {
+      if (fs.statSync(CRASH_LOG).size > CRASH_LOG_MAX) fs.unlinkSync(CRASH_LOG);
+    } catch { /* pas encore de journal : rien a faire */ }
+    fs.appendFileSync(CRASH_LOG, ligne);
+  } catch {
+    /* Le filet de securite ne doit jamais etre lui-meme une source de
+       panne : si on ne peut pas ecrire, la console a deja recu le message. */
+  }
+
+  // Et dans le journal visible du launcher, si une fenetre existe encore.
+  try {
+    if (win && !win.isDestroyed()) {
+      win.webContents.send("game-log", "[EverGreen] " + genre + " : " + detail.split("\n")[0]);
+    }
+  } catch { /* fenetre en cours de destruction */ }
+}
+
+process.on("unhandledRejection", (raison) => {
+  noterIncident("Promesse rejetee sans rattrapage", raison);
+});
+
+process.on("uncaughtException", (e) => {
+  noterIncident("Exception non rattrapee", e);
+
+  /* Ce qui peut encore etre sauve, avant de partir. Chacun sous son
+     propre try : un enregistrement qui echoue ne doit pas empecher les
+     suivants — c'est le dernier moment ou ils peuvent s'executer. */
+  try { playtime.stop(); } catch {}
+  try { saveMgr.flush(); } catch {}
+  try { if (child) child.kill(); } catch {}
+
+  app.exit(1);
+});
+
+/* ================================================================== */
 /* Durcissement global                                                 */
 /* ================================================================== */
 

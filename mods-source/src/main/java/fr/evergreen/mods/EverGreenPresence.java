@@ -72,11 +72,34 @@ import java.util.concurrent.TimeUnit;
  */
 public final class EverGreenPresence {
 
-    /** Renouvellement de l'annonce. Le serveur oublie au bout de 90 s. */
-    private static final long ANNOUNCE_SEC = 45;
+    /* Renouvellement de l'annonce. Le relais oublie au bout de
+       PRESENCE_TTL_SEC = 330 s (tools/license-worker/worker.js) : les deux
+       valeurs doivent rester d'accord.
 
-    /** Rafraichissement de la liste des porteurs de badge. */
-    private static final long REFRESH_SEC = 20;
+       C'etait 45 s pour un TTL de 90 s. Chaque annonce est une ecriture
+       dans Cloudflare KV, plafonnee a environ mille par jour sur le plan
+       gratuit — et le launcher annonce lui aussi, en parallele. Le quota
+       d'une journee partait donc en six heures de jeu a un seul joueur. */
+    private static final long ANNOUNCE_SEC = 150;
+
+    /* Rafraichissement de la liste des porteurs de badge.
+
+       C'etait 20 s, et c'etait la depense la plus lourde de tout le
+       systeme — la seule dont le cout croisse au CARRE du nombre de
+       joueurs. Chaque client demande la liste entiere des joueurs du
+       serveur, et le relais fait une lecture KV par UUID demande : avec P
+       joueurs, ce sont P clients qui demandent P UUID, soit P² lectures
+       par tour. A vingt joueurs, les 100 000 lectures quotidiennes du plan
+       gratuit partaient en une heure et demie.
+
+       Le relais met desormais ces lectures en cache (voir presenceVue),
+       ce qui casse la quadratique a lui seul. Cette valeur reste relevee
+       parce que les deux protections doivent tenir separement : le cache
+       vit dans un isolat que Cloudflare peut recycler a tout moment.
+
+       Ce qu'on y perd : un badge peut mettre une minute a apparaitre.
+       C'est une icone a cote d'un pseudo. */
+    private static final long REFRESH_SEC = 60;
 
     private static final int TIMEOUT_MS = 6000;
 

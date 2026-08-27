@@ -29,8 +29,18 @@ const http = require("http");
 const https = require("https");
 const { URL } = require("url");
 
-/** Renouvellement. L'API oublie au bout de quatre-vingt-dix secondes. */
-const RENEW_MS = 45000;
+/* Renouvellement de l'annonce. L'API oublie au bout de PRESENCE_TTL_SEC,
+   soit 330 s (tools/license-worker/worker.js) : ces deux valeurs doivent
+   rester d'accord, et celle-ci nettement sous celle-la.
+
+   C'etait 45 s pour un TTL de 90 s. Chaque annonce est une ecriture dans
+   Cloudflare KV, dont le plan gratuit plafonne a environ mille par jour ;
+   et nous annoncons DEUX fois, ici et depuis le mod en jeu. A 45 s cela
+   faisait 160 ecritures par joueur et par heure : le quota d'une journee
+   entiere partait en six heures de jeu a un seul joueur, apres quoi plus
+   personne n'apparaissait en ligne. Le rapport 330/150 tolere deux
+   annonces perdues avant l'oubli, au lieu d'une seule auparavant. */
+const RENEW_MS = 150000;
 
 /** Delai maximal d'une requete. Court : rien n'attend cette reponse. */
 const TIMEOUT_MS = 5000;
