@@ -8,6 +8,7 @@
  * ecrites dans deux langages et testees separement.
  */
 import fr.evergreen.plugin.PresenceCodec;
+import fr.evergreen.plugin.LicenceGuard;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -95,6 +96,57 @@ public class ContractTest {
            "plafond respecte");
 
         ok(PresenceCodec.buildCheckBody(null, 10).equals("{\"uuids\":[]}"), "entree nulle");
+
+        /* ---------------------------------------------------------------- *
+         * Revue groupee : lecture de la reponse de /v1/access
+         *
+         * Le plugin n'embarque pas d'analyseur JSON : il delimite le bloc de
+         * chaque UUID en comptant les accolades. Ce qui doit tenir, c'est
+         * qu'un bloc ne deborde jamais sur le suivant — sinon le verdict
+         * d'un joueur s'appliquerait a un autre, ce qui en expulserait un
+         * qui n'a rien demande.
+         * ---------------------------------------------------------------- */
+        System.out.println("\n=== Lecture de la revue groupee ===");
+
+        String a = "11111111-1111-4111-8111-111111111111";
+        String b = "22222222-2222-4222-8222-222222222222";
+        String c = "33333333-3333-4333-8333-333333333333";
+
+        String lot = "{\"ok\":true,\"results\":{"
+            + "\"" + a + "\":{\"licensed\":true,\"banned\":false,\"motif\":null},"
+            + "\"" + b + "\":{\"licensed\":false,\"banned\":true,\"motif\":\"triche\"},"
+            + "\"" + c + "\":{\"licensed\":false,\"banned\":false,\"motif\":null}}}";
+
+        String blocA = LicenceGuard.blocDe(lot, a);
+        String blocB = LicenceGuard.blocDe(lot, b);
+        String blocC = LicenceGuard.blocDe(lot, c);
+
+        ok(blocA != null && LicenceGuard.champBooleen(blocA, "licensed"),
+           "le premier joueur est lu comme licencie");
+        ok(blocA != null && !LicenceGuard.champBooleen(blocA, "banned"),
+           "et son bloc ne deborde pas sur le banni qui suit");
+        ok(blocB != null && LicenceGuard.champBooleen(blocB, "banned"),
+           "le deuxieme est lu comme banni");
+        ok(blocB != null && "triche".equals(LicenceGuard.champTexte(blocB, "motif")),
+           "avec son motif : " + (blocB == null ? "-" : LicenceGuard.champTexte(blocB, "motif")));
+        ok(blocC != null && !LicenceGuard.champBooleen(blocC, "licensed")
+                         && !LicenceGuard.champBooleen(blocC, "banned"),
+           "le troisieme n'est ni licencie ni banni");
+
+        ok(LicenceGuard.blocDe(lot, "44444444-4444-4444-8444-444444444444") == null,
+           "un joueur absent de la reponse rend null, jamais un verdict par defaut");
+
+        /* Accolades imbriquees : le comptage doit tenir, sinon le bloc est
+           tronque et les champs qui suivent sont perdus. */
+        String imbrique = "{\"results\":{\"" + a + "\":{\"licensed\":true,\"extra\":{\"x\":1},"
+                        + "\"banned\":false}}}";
+        String blocI = LicenceGuard.blocDe(imbrique, a);
+        ok(blocI != null && blocI.endsWith("}") && LicenceGuard.champBooleen(blocI, "licensed"),
+           "un objet imbrique ne tronque pas le bloc");
+
+        ok(LicenceGuard.blocDe(null, a) == null, "entree nulle");
+        ok(LicenceGuard.blocDe("{\"results\":{}}", a) == null, "resultats vides");
+        ok(LicenceGuard.blocDe("{\"" + a + "\":", a) == null, "reponse tronquee");
 
         System.out.println();
         System.out.println(fails == 0 ? "Tous les tests passent" : fails + " test(s) en echec");

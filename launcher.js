@@ -20,13 +20,21 @@ const RESOURCES = "https://resources.download.minecraft.net";
 
 /* Domaines autorises pour tout telechargement. Empeche un manifeste
    detourne de faire pointer le launcher vers un serveur arbitraire. */
-const ALLOWED_HOSTS = new Set([
+/* Hotes de Mojang. Distingues du reste de la liste blanche parce qu'ils
+   seuls peuvent servir un fichier sans empreinte : le contenu y est fige et
+   publie par l'organisation qui publie aussi les manifestes. Voir
+   ensureFile. */
+const MOJANG_HOSTS = new Set([
   "launchermeta.mojang.com",
   "piston-meta.mojang.com",
   "piston-data.mojang.com",
   "libraries.minecraft.net",
   "resources.download.minecraft.net",
   "launcher.mojang.com",
+]);
+
+const ALLOWED_HOSTS = new Set([
+  ...MOJANG_HOSTS,
 
   /* Depots de modding. Un profil Fabric declare ses propres bibliotheques,
      hebergees hors de chez Mojang : sans ces entrees, le telechargement est
@@ -114,7 +122,32 @@ async function ensureFile(urlStr, dest, expectedSha1, expectedSize) {
     } catch { /* on retelecharge */ }
   }
 
-  assertHost(urlStr);
+  const u = assertHost(urlStr);
+
+  /* Empreinte exigee hors de chez Mojang.
+   *
+   * Un fichier telecharge sans empreinte n'a pour garantie que TLS et la
+   * liste blanche d'hotes. Cela suffit pour les serveurs de Mojang, dont
+   * le contenu est fige et signe par la meme organisation qui publie les
+   * manifestes : l'ancrage de confiance y est la connexion elle-meme.
+   *
+   * Cela ne suffit pas pour un depot public. Maven Central figure dans la
+   * liste blanche parce que Fabric y puise ASM ; mais Maven Central heberge
+   * tout ce que le monde y publie, et une coordonnee qui pointerait
+   * ailleurs y serait servie en https tout aussi valablement. Sur ces
+   * hotes, l'empreinte n'est plus un confort de detection de corruption :
+   * c'est la seule chose qui dit QUEL fichier on accepte.
+   *
+   * Les manifestes Fabric declarent bien un sha1 ; refuser en son absence
+   * ne retire donc aucun cas legitime connu, et ferme celui ou un
+   * manifeste modifie omettrait l'empreinte pour echapper au controle. */
+  if (!expectedSha1 && !MOJANG_HOSTS.has(u.hostname)) {
+    throw new Error(
+      "Telechargement refuse : " + path.basename(dest) + " est servi par "
+      + u.hostname + " sans empreinte SHA-1. Hors des serveurs Mojang, "
+      + "une empreinte est exigee.");
+  }
+
   fs.mkdirSync(path.dirname(dest), { recursive: true });
 
   await new Promise((resolve, reject) => {

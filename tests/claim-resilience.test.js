@@ -26,6 +26,10 @@ const eg = {
   cfgGet: async () => ({ mods: {}, servers: [], authMode: "offline" }),
   cfgSet: async (p) => p,
   appInfo: async () => ({ version: "1.11.0", electron: "27", node: "18", chrome: "118", platform: "win32", dataDir: "C:\\d" }),
+  /* Le launcher previent le joueur quand sa version est depassee. Le
+     stub rend « a jour » : ces tests portent sur autre chose, et un
+     bandeau de mise a jour parasiterait leurs assertions de journal. */
+  versionCheck: async () => ({ ok: true, courante: "1.11.0", aJour: true }),
   versionsList: async () => ({ ok: true, versions: [] }),
   authRestore: async () => ({ ok: false }),
   onWinState: () => {}, onAuthCode: () => {}, onAuthTick: () => {},

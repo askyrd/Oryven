@@ -29,18 +29,28 @@ const http = require("http");
 const https = require("https");
 const { URL } = require("url");
 
-/* Renouvellement de l'annonce. L'API oublie au bout de PRESENCE_TTL_SEC,
-   soit 330 s (tools/license-worker/worker.js) : ces deux valeurs doivent
-   rester d'accord, et celle-ci nettement sous celle-la.
+/* Renouvellement de l'annonce.
 
-   C'etait 45 s pour un TTL de 90 s. Chaque annonce est une ecriture dans
-   Cloudflare KV, dont le plan gratuit plafonne a environ mille par jour ;
-   et nous annoncons DEUX fois, ici et depuis le mod en jeu. A 45 s cela
-   faisait 160 ecritures par joueur et par heure : le quota d'une journee
-   entiere partait en six heures de jeu a un seul joueur, apres quoi plus
-   personne n'apparaissait en ligne. Le rapport 330/150 tolere deux
-   annonces perdues avant l'oubli, au lieu d'une seule auparavant. */
-const RENEW_MS = 150000;
+   Chaque annonce est une ecriture dans Cloudflare KV, dont le plan gratuit
+   plafonne a environ mille par jour — et nous annoncons DEUX fois, ici et
+   depuis le mod en jeu. L'histoire de cette constante est celle de ce
+   plafond :
+
+     45 s  / TTL  90 s, deux annonceurs   ->  160 ecritures/joueur-heure
+     150 s / TTL 330 s, deux annonceurs   ->   48 ecritures/joueur-heure
+     300 s / TTL 900 s, dedupliquees      ->   12 ecritures/joueur-heure
+
+   Le dernier palier ne vient pas seulement de l'espacement : le relais
+   ignore desormais une annonce identique et recente (PRESENCE_REFRESH_MS),
+   si bien que le second annonceur ne coute plus rien. Environ 83
+   joueur-heures par jour tiennent dans le quota gratuit, contre 21 avant.
+
+   Trois valeurs doivent rester d'accord, et celle-ci nettement sous le
+   TTL : PRESENCE_TTL_SEC et PRESENCE_REFRESH_MS dans
+   tools/license-worker/worker.js, et ANNOUNCE_SEC dans
+   mods-source/.../EverGreenPresence.java. Le rapport 900/300 tolere deux
+   annonces perdues avant l'oubli. */
+const RENEW_MS = 300000;
 
 /** Delai maximal d'une requete. Court : rien n'attend cette reponse. */
 const TIMEOUT_MS = 5000;
@@ -52,9 +62,13 @@ class ApiManager {
    *                                options prenne effet sans redemarrage
    * @param {object}   logger
    */
-  constructor(getEndpoint, logger = console) {
+  constructor(getEndpoint, logger = console, getPresenceToken = () => null) {
     this.getEndpoint = getEndpoint;
     this.log = logger;
+    /* Jeton de presence, relu a chaque requete : il est frappe apres la
+       connexion Microsoft, donc parfois APRES le demarrage de cette classe.
+       Le figer au constructeur donnerait une session qui n'annonce jamais. */
+    this.getPresenceToken = getPresenceToken;
 
     this.session = null;
     this.timer = null;
@@ -100,8 +114,15 @@ class ApiManager {
     const uuid = this.session.uuid;
     this.session = null;
 
-    // Depart explicite : sans lui, la presence subsiste jusqu'a expiration et
-    // le joueur reste affiche une minute et demie apres avoir quitte.
+    /* Depart explicite : sans lui, la presence subsiste jusqu'a expiration
+       et le joueur reste affiche un quart d'heure apres avoir quitte.
+
+       L'?uuid= reste dans le chemin, mais il n'a plus le meme statut selon
+       l'interlocuteur : le RELAIS ne le lit plus du tout — il derive
+       l'identite du jeton, ce qui est precisement ce qui empeche d'effacer
+       la presence d'autrui — tandis que l'API LOCALE (core/LocalApi.js,
+       api/server.js), qui ecoute sur le bouclage et ne connait pas de
+       jeton, s'en sert encore. Une seule requete satisfait les deux. */
     this._request("DELETE", "/v1/presence?uuid=" + encodeURIComponent(uuid), null)
       .catch(() => { /* le TTL fera le menage */ });
   }
@@ -152,15 +173,24 @@ class ApiManager {
       const payload = body ? JSON.stringify(body) : null;
       const mod = url.protocol === "https:" ? https : http;
 
+      const headers = {};
+      if (payload) {
+        headers["content-type"] = "application/json";
+        headers["content-length"] = Buffer.byteLength(payload);
+      }
+      /* Le relais exige desormais ce jeton pour annoncer comme pour partir :
+         sans lui, l'annonce etait une ecriture gratuite offerte a tous, et le
+         depart acceptait l'UUID de n'importe qui. */
+      const jeton = this.getPresenceToken();
+      if (jeton) headers["x-evergreen-presence"] = jeton;
+
       const req = mod.request({
         method,
         hostname: url.hostname,
         port: url.port,
         path: url.pathname + url.search,
         timeout: TIMEOUT_MS,
-        headers: payload
-          ? { "content-type": "application/json", "content-length": Buffer.byteLength(payload) }
-          : {},
+        headers,
       }, (res) => {
         // On ne lit pas le corps mais il faut le consommer, sinon la socket
         // reste ouverte et le pool finit par saturer.

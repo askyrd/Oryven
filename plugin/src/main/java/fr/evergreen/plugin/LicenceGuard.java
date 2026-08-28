@@ -208,13 +208,19 @@ public class LicenceGuard implements Listener {
     /* ------------------------------------------------------------------ */
     /* Lecture JSON minimale
      *
+     * Ces trois methodes sont publiques pour une seule raison : ContractTest
+     * les exerce directement. C'est deliberé — elles portent la lecture des
+     * verdicts, et une erreur d'analyse ici expulse des joueurs en regle.
+     * Mieux vaut les rendre atteignables par les tests que les laisser
+     * fermees et non couvertes.
+     *
      * Le plugin n'embarque aucune bibliotheque JSON, et la reponse a une
      * forme fixe que nous produisons nous-memes (voir handleServerAccess
      * dans le worker). Deux champs booleens et un texte : une dependance
      * entiere pour cela serait disproportionnee.
      * ------------------------------------------------------------------ */
 
-    static boolean champBooleen(String json, String cle) {
+    public static boolean champBooleen(String json, String cle) {
         if (json == null) return false;
         int i = json.indexOf("\"" + cle + "\"");
         if (i < 0) return false;
@@ -228,7 +234,7 @@ public class LicenceGuard implements Listener {
         return json.startsWith("true", j);
     }
 
-    static String champTexte(String json, String cle) {
+    public static String champTexte(String json, String cle) {
         if (json == null) return null;
         int i = json.indexOf("\"" + cle + "\"");
         if (i < 0) return null;
@@ -264,6 +270,136 @@ public class LicenceGuard implements Listener {
 
         cache.put(uuid, frais);
         return frais;
+    }
+
+    /**
+     * Revoit toute une liste de joueurs en UNE seule requete.
+     *
+     * Pourquoi ce n'est pas qu'une optimisation
+     * ------------------------------------------------------------------
+     *
+     * revoir() ne consulte volontairement pas le cache — c'est tout l'objet
+     * de la revue periodique, et cela ne doit pas changer : passer par le
+     * cache resservirait le verdict qui a laisse le joueur entrer, et un
+     * bannissement prononce en pleine partie n'aurait aucun effet avant
+     * l'expiration.
+     *
+     * Mais un appel par joueur, c'etait 288 requetes par joueur et par jour
+     * depuis LA MEME adresse — celle du serveur. L'ecretage du relais compte
+     * par adresse : au-dela de sa soixantaine par minute, la revue se
+     * faisait refuser ses propres requetes, et chacune d'elles coutait au
+     * passage une ecriture dans un quota quotidien qui n'en offre qu'un
+     * millier pour tout le service.
+     *
+     * Une requete porte desormais toute la liste. La fraicheur du verdict
+     * est identique — aucun cache n'est consulte — pour un cout divise par
+     * le nombre de joueurs connectes.
+     *
+     * Renvoie les verdicts obtenus, indexes par UUID. Un joueur ABSENT de
+     * la carte est un joueur dont le verdict n'a pas pu etre etabli : c'est
+     * volontairement indistinct d'une panne, et l'appelant ne doit rien en
+     * conclure — surtout pas une expulsion.
+     */
+    public Map<UUID, Verdict> revoirTous(java.util.Collection<UUID> uuids) {
+        Map<UUID, Verdict> sortie = new java.util.HashMap<UUID, Verdict>();
+        if (uuids == null || uuids.isEmpty()) return sortie;
+
+        final long maintenant = System.currentTimeMillis();
+
+        StringBuilder corps = new StringBuilder("{\"uuids\":[");
+        int n = 0;
+        for (UUID u : uuids) {
+            if (u == null) continue;
+            if (n > 0) corps.append(',');
+            corps.append('"').append(u).append('"');
+            n++;
+        }
+        corps.append("]}");
+        if (n == 0) return sortie;
+
+        String json;
+        try {
+            HttpRequest req = HttpRequest.newBuilder(URI.create(endpoint + "/v1/access"))
+                .timeout(Duration.ofSeconds(10))
+                .header("content-type", "application/json")
+                .header("X-EverGreen-Server-Key", serverKey)
+                .POST(HttpRequest.BodyPublishers.ofString(corps.toString()))
+                .build();
+
+            HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
+            if (res.statusCode() == 401) {
+                log.warning("Cle de serveur refusee par le relais — revue periodique sans effet.");
+                return sortie;
+            }
+            if (res.statusCode() != 200) return sortie;
+            json = res.body();
+        } catch (Exception e) {
+            return sortie;
+        }
+
+        /* Un relais anterieur a la forme groupee ignore "uuids" et repond au
+           singulier. On le detecte a l'absence de "results" et on retombe
+           sur les appels unitaires plutot que de croire la revue faite. */
+        if (json == null || json.indexOf("\"results\"") < 0) {
+            for (UUID u : uuids) {
+                Verdict v = revoir(u);
+                if (v != null) sortie.put(u, v);
+            }
+            return sortie;
+        }
+
+        for (UUID u : uuids) {
+            if (u == null) continue;
+            String bloc = blocDe(json, u.toString());
+            if (bloc == null) continue;      // absent = verdict non etabli
+
+            Verdict v;
+            if (champBooleen(bloc, "banned")) {
+                String motif = champTexte(bloc, "motif");
+                v = new Verdict(false,
+                    "Ton acces a EverGreen a ete revoque."
+                    + (motif == null || motif.isEmpty() ? "" : "\n" + motif),
+                    maintenant + cacheMs);
+            } else if (champBooleen(bloc, "licensed")) {
+                v = new Verdict(true, null, maintenant + cacheMs);
+            } else {
+                v = new Verdict(false,
+                    "Ce serveur est reserve aux membres EverGreen.\n"
+                    + "Lance le launcher EverGreen pour demander un acces.",
+                    maintenant + cacheMs);
+            }
+
+            cache.put(u, v);
+            sortie.put(u, v);
+        }
+        return sortie;
+    }
+
+    /**
+     * Extrait le sous-objet associe a un UUID dans la reponse groupee.
+     *
+     * Meme raison qu'ailleurs dans ce fichier de ne pas embarquer une
+     * bibliotheque JSON : la forme est fixe et c'est nous qui la produisons.
+     * On se contente de delimiter les accolades du bloc, en les comptant
+     * pour ne pas s'arreter sur une accolade imbriquee.
+     */
+    public static String blocDe(String json, String uuid) {
+        if (json == null) return null;
+        int i = json.indexOf("\"" + uuid + "\"");
+        if (i < 0) return null;
+        int ouvre = json.indexOf('{', i);
+        if (ouvre < 0) return null;
+
+        int profondeur = 0;
+        for (int j = ouvre; j < json.length(); j++) {
+            char c = json.charAt(j);
+            if (c == '{') profondeur++;
+            else if (c == '}') {
+                profondeur--;
+                if (profondeur == 0) return json.substring(ouvre, j + 1);
+            }
+        }
+        return null;
     }
 
     /** Oublie un verdict — a appeler quand une licence vient de changer. */

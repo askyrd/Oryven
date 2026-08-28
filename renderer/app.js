@@ -1187,6 +1187,28 @@ document.addEventListener("keydown", (e) => {
 
   pushLog("EverGreen v" + (info.version || "?") + " pret.", "sys");
 
+  /* Verification de version — sans attendre, et sans jamais bloquer.
+     Le launcher n'avait aucun moyen de signaler qu'il etait perime : chaque
+     exemplaire installe restait fige sur sa version pour toujours, et aucun
+     correctif ne pouvait atteindre personne.
+
+     On informe, on ne met pas a jour tout seul : tant que l'executable
+     n'est pas signe, suivre une adresse de telechargement dictee par une
+     reponse reseau donnerait la machine du joueur a quiconque prendrait le
+     controle de cette reponse. */
+  eg.versionCheck().then((v) => {
+    if (!v || v.indisponible) return;
+
+    if (v.obsolete) {
+      pushLog("Cette version du launcher a ete retiree (v" + v.courante
+        + "). Mets-le a jour : v" + v.derniere, "err");
+    } else if (!v.aJour) {
+      pushLog("Une nouvelle version est disponible : v" + v.derniere
+        + " (tu es en v" + v.courante + ").", "sys");
+    }
+    if ((v.obsolete || !v.aJour) && v.notes) pushLog(v.notes, "sys");
+  }).catch(() => { /* jamais bloquant : une panne de relais ne regarde pas le joueur */ });
+
   if (cfg.authMode === "msa" && cfg.hasSecret) {
     try {
       const r = await eg.authRestore();

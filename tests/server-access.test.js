@@ -167,6 +167,117 @@ const CLE = "cle-de-serveur-longue-et-aleatoire";
     ok(body.ok === false, "ok:false — le plugin sait que ce n'est pas un verdict");
   }
 
+  console.log("\n=== La revue groupee : un appel pour tous les joueurs ===");
+  {
+    /* Ce que ce lot corrige.
+     *
+     * La revue periodique du plugin repasse sur TOUS les joueurs connectes,
+     * sans consulter le cache — c'est voulu, sans quoi un bannissement
+     * prononce en pleine partie n'aurait aucun effet. Mais un appel par
+     * joueur, c'etait 288 requetes par joueur et par jour, toutes depuis la
+     * MEME adresse (celle du serveur) : au-dela de la soixantaine par
+     * minute, la revue se faisait refuser ses propres appels.
+     *
+     * Un seul appel porte desormais toute la liste. La fraicheur est
+     * identique, le cout est divise par le nombre de joueurs. */
+    const { env, fake } = relaisNeuf();
+    /* C doit differer de UUID : c'est deja la valeur de la constante du
+       fichier, et le reutiliser ici bannissait le joueur cense etre
+       licencie — le test echouait alors sur ses propres donnees. */
+    const A = UUID;
+    const B = "22222222-2222-4222-8222-222222222222";
+    const C = "44444444-4444-4444-8444-444444444444";
+
+    licencier(fake);                                    // A : licencie
+    fake.seed("LicenceJoueur", { minecraft_uuid: B, pseudo: "Bob",
+                                 licence: "MembreEverGreen", actif: false });
+    fake.seed("DemandeAcces", { minecraft_uuid: C, banni: true, motif_ban: "triche" });
+
+    const req = new Request("https://relais.test/v1/access", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-EverGreen-Server-Key": CLE,
+                 "CF-Connecting-IP": "1.1.9.1" },
+      body: JSON.stringify({ uuids: [A, B, C] }),
+    });
+    const d = await (await worker.fetch(req, env, ctx)).json();
+
+    ok(d.ok === true && d.results, "reponse groupee rendue");
+    ok(d.results[A] && d.results[A].licensed === true, "le licencie est autorise");
+    ok(d.results[B] && d.results[B].licensed === false, "l'inactif est refuse");
+    ok(d.results[C] && d.results[C].banned === true, "le banni est signale banni");
+    ok(d.results[C] && d.results[C].motif === "triche",
+       "avec son motif : " + (d.results[C] || {}).motif);
+
+    /* Le meme resultat qu'un appel unitaire : si les deux formes divergeaient,
+       la revue et l'entree ne diraient pas la meme chose du meme joueur. */
+    const seul = await (await demander(env, B, CLE, "1.1.9.2")).json();
+    ok(seul.licensed === d.results[B].licensed,
+       "forme unitaire et forme groupee s'accordent");
+  }
+
+  console.log("\n=== La revue groupee ne consomme pas le quota d'ecritures ===");
+  {
+    /* C'etait la cause premiere du depassement : l'ecretage de cette route
+       passait par un compteur ECRIT dans KV, une fois par appel. Le compteur
+       coutait donc trois cents ecritures par joueur et par jour pour proteger
+       une route deja verrouillee par une cle de serveur — un inconnu se fait
+       refuser en 401 sans jamais toucher Base44. */
+    const { env, fake } = relaisNeuf();
+    licencier(fake);
+
+    env.PRESENCE._remiseAZero();
+    for (let i = 0; i < 25; i++) await demander(env, UUID, CLE, "1.1.10.1");
+
+    const c = env.PRESENCE._compte();
+    ok(c.ecritures === 0,
+       "vingt-cinq verifications d'acces, aucune ecriture KV : " + c.ecritures);
+    ok(env.PRESENCE._keys().filter((k) => k.startsWith("rl:")).length === 0,
+       "et aucun compteur de debit pose dans KV");
+  }
+
+  console.log("\n=== Le lot borne sa taille et refuse le vide ===");
+  {
+    const { env, fake } = relaisNeuf();
+    licencier(fake);
+
+    const vide = new Request("https://relais.test/v1/access", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-EverGreen-Server-Key": CLE,
+                 "CF-Connecting-IP": "1.1.11.1" },
+      body: JSON.stringify({ uuids: ["pas-un-uuid", ""] }),
+    });
+    ok((await worker.fetch(vide, env, ctx)).status === 400,
+       "un lot sans aucun UUID valide est refuse");
+
+    /* Un lot demesure ne doit pas se traduire par un millier d'appels a
+       Base44 : c'est notre propre backend qu'il faut proteger ici. */
+    const enorme = [];
+    for (let i = 0; i < 500; i++) {
+      enorme.push("aaaaaaaa-0000-4000-8000-" + String(i).padStart(12, "0"));
+    }
+    const gros = new Request("https://relais.test/v1/access", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-EverGreen-Server-Key": CLE,
+                 "CF-Connecting-IP": "1.1.11.2" },
+      body: JSON.stringify({ uuids: enorme }),
+    });
+    const dg = await (await worker.fetch(gros, env, ctx)).json();
+    ok(Object.keys(dg.results || {}).length <= 200,
+       "le lot est plafonne : " + Object.keys(dg.results || {}).length + " verdicts pour 500 demandes");
+  }
+
+  console.log("\n=== La cle reste exigee sur la forme groupee ===");
+  {
+    const { env } = relaisNeuf();
+    const req = new Request("https://relais.test/v1/access", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "1.1.12.1" },
+      body: JSON.stringify({ uuids: [UUID] }),
+    });
+    ok((await worker.fetch(req, env, ctx)).status === 401,
+       "un lot sans cle est refuse comme le reste");
+  }
+
   global.fetch = realFetch;
   console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
   process.exitCode = fails ? 1 : 0;

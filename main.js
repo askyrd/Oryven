@@ -119,8 +119,12 @@ const localApi = new LocalApi(console);
    recours si le relais est injoignable. */
 const SHARED_PRESENCE_URL = "https://evergreen-license-relay.asevergreenstudio.workers.dev";
 
+/* Le troisieme argument est lu a CHAQUE requete, jamais capture ici : le
+   jeton de presence n'existe qu'apres la connexion Microsoft, donc bien
+   apres cette ligne. Voir obtenirJetonPresence(). */
 const api = new ApiManager(
-  () => cfg.apiEndpoint || SHARED_PRESENCE_URL || localApi.endpoint || "", console);
+  () => cfg.apiEndpoint || SHARED_PRESENCE_URL || localApi.endpoint || "", console,
+  () => presenceToken);
 
 /* Construit a la demande : le dossier de jeu est modifiable dans les
    options, et un gestionnaire garde en cache un chemin qui pourrait ne plus
@@ -478,7 +482,72 @@ ipcMain.handle("cfg-set", (_e, patch) => {
       cfg.servers = v.filter((x) => typeof x === "string" && x.length < 260).slice(0, 100);
       continue;
     }
-    if (k === "mods") { if (v && typeof v === "object") cfg.mods = v; continue; }
+    /* Etat d'activation des mods : un objet de booleens, rien d'autre.
+       Il etait accepte tel quel — n'importe quelle forme, n'importe quelle
+       taille, n'importe quelle profondeur — puis ecrit dans config.json et
+       reanalyse a chaque demarrage. Un objet volumineux ou profondement
+       imbrique s'y installait durablement. */
+    if (k === "mods") {
+      if (!v || typeof v !== "object" || Array.isArray(v)) continue;
+      const propres = {};
+      for (const nom of Object.keys(v).slice(0, 200)) {
+        if (typeof nom === "string" && nom.length < 64 && typeof v[nom] === "boolean") {
+          propres[nom] = v[nom];
+        }
+      }
+      cfg.mods = propres;
+      continue;
+    }
+
+    /* Chemin du binaire Java.
+     *
+     * Il etait accepte sur sa seule longueur, puis EXECUTE au lancement.
+     * Le renderer n'est pas la menace ici — c'est notre propre code, sous
+     * CSP stricte. Le vecteur est local : tout processus capable d'ecrire
+     * dans config.json obtenait l'execution d'un binaire de son choix au
+     * prochain lancement, sous l'identite du joueur et a l'abri derriere un
+     * demarrage de jeu parfaitement legitime.
+     *
+     * On exige donc un chemin absolu, sans metacaracteres d'interpreteur,
+     * dont le nom de fichier est bien celui d'un Java. Cela n'arrete pas
+     * quelqu'un qui deposerait son binaire sous le nom « java.exe » — rien
+     * cote client ne le peut — mais cela ferme le detournement en une ligne
+     * de config, qui etait la vraie facilite. */
+    if (k === "javaPath") {
+      /* Une valeur qui n'est pas une chaine est IGNOREE, pas traitee comme
+         une chaine vide : effacer le reglage du joueur parce qu'on lui a
+         envoye un nombre serait une facon discrete de lui faire perdre sa
+         configuration. Seule une chaine vide veut dire « efface ». */
+      if (typeof v !== "string") continue;
+      const brut = v.trim();
+      if (brut === "") { cfg.javaPath = ""; continue; }
+      if (brut.length > 512) continue;
+      if (/[;&|`$\n\r<>"']/.test(brut)) continue;
+      if (!path.isAbsolute(brut)) continue;
+      const base = path.basename(brut).toLowerCase();
+      if (base !== "java" && base !== "java.exe" && base !== "javaw.exe") continue;
+      cfg.javaPath = brut;
+      continue;
+    }
+
+    /* Dossier de jeu : absolu, sans traversee. Il sert de racine a tout ce
+       que le launcher ecrit — versions, bibliotheques, mods, sauvegardes. */
+    if (k === "gameDir") {
+      if (typeof v !== "string") continue;
+      const brut = v.trim();
+      if (brut === "") { cfg.gameDir = ""; continue; }
+      if (brut.length > 512) continue;
+      if (/[;&|`$\n\r<>"']/.test(brut)) continue;
+      if (!path.isAbsolute(brut)) continue;
+      /* Le « .. » se cherche dans le chemin TEL QU'ECRIT, jamais apres
+         normalisation : normalize() resout justement les traversees, si
+         bien que « /home/x/../../etc » lui ressort « /etc » — plus aucun
+         « .. » a trouver, et le controle ne controlait rien. Ce qu'on veut
+         refuser, c'est l'intention d'echapper, pas seulement son resultat. */
+      if (brut.split(/[/\\]/).includes("..")) continue;
+      cfg.gameDir = brut;
+      continue;
+    }
     /* Liste blanche des jars du dossier mods. Elle etait lue en trois
        endroits mais absente de cette liste et ecrite nulle part : elle valait
        donc toujours undefined, et le controle « bloquer les mods inconnus »
@@ -805,6 +874,75 @@ ipcMain.handle("app-info", () => ({
   dataDir: DATA_DIR,
 }));
 
+
+/* ================================================================== */
+/* IPC : version publiee                                               */
+/* ================================================================== */
+
+/*
+ * Le launcher n'avait aucun moyen de savoir qu'il etait perime, ni le
+ * joueur de l'apprendre. Chaque exemplaire installe restait fige sur sa
+ * version pour toujours.
+ *
+ * Ceci n'est pas une mise a jour automatique, et c'est deliberé : tant que
+ * l'executable n'est pas signe, telecharger et lancer ce qu'une reponse
+ * reseau designe reviendrait a donner la machine de tous les joueurs a
+ * quiconque prendrait le controle de cette reponse. Une empreinte ne
+ * prouverait que l'integrite du transfert, jamais l'origine du fichier.
+ *
+ * On informe donc, et on laisse le joueur decider. C'est le maximum
+ * defendable sans certificat de signature — et deja tout ce qui manquait
+ * pour qu'un correctif puisse atteindre quelqu'un.
+ */
+
+const VERSION_URL =
+  "https://evergreen-license-relay.asevergreenstudio.workers.dev/v1/version";
+
+/** Compare deux versions « x.y.z ». Rend <0, 0 ou >0. */
+function comparerVersions(a, b) {
+  const na = String(a || "").split(".").map((n) => parseInt(n, 10) || 0);
+  const nb = String(b || "").split(".").map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(na.length, nb.length); i++) {
+    const d = (na[i] || 0) - (nb[i] || 0);
+    if (d !== 0) return d < 0 ? -1 : 1;
+  }
+  return 0;
+}
+
+ipcMain.handle("version-check", async () => {
+  const courante = app.getVersion();
+  try {
+    const r = await auth.getJson(VERSION_URL);
+    if (!r || r.ok !== true || !r.version) {
+      return { ok: true, courante, aJour: true, indisponible: true };
+    }
+
+    const retard = comparerVersions(courante, r.version) < 0;
+    /* Une version minimale posee au-dessus de la notre veut dire que
+       celle-ci a ete retiree : c'est le seul levier pour couper d'un coup
+       une version dont on decouvre qu'elle est dangereuse. */
+    const obsolete = !!r.minimum && comparerVersions(courante, r.minimum) < 0;
+
+    return {
+      ok: true,
+      courante,
+      derniere: r.version,
+      aJour: !retard,
+      obsolete,
+      /* L'adresse n'est transmise que si elle est https et sur un domaine
+         qu'on ouvrirait de toute facon : elle finit dans openExternal, qui
+         la revalide, mais mieux vaut ne pas promener une adresse qu'on
+         sait deja mauvaise jusque dans l'interface. */
+      url: typeof r.url === "string" && /^https:\/\//.test(r.url) ? r.url : "",
+      notes: typeof r.notes === "string" ? r.notes.slice(0, 2000) : "",
+    };
+  } catch (e) {
+    /* Une verification qui echoue ne doit jamais empecher de jouer : le
+       relais peut etre injoignable pour mille raisons qui ne regardent pas
+       le joueur. */
+    return { ok: true, courante, aJour: true, indisponible: true, error: e.message };
+  }
+});
 /* ================================================================== */
 /* IPC : authentification                                              */
 /* ================================================================== */
@@ -879,6 +1017,9 @@ ipcMain.handle("auth-login", async (_e, opts) => {
     writeCfg(cfg);
     if (r.refreshToken) saveSecret(r.refreshToken);
     liveSession = { name: r.profile.name, uuid: r.profile.uuid, accessToken: r.mcToken, type: "msa" };
+    /* Sans attendre : le jeton de presence ne sert qu'au badge, et une
+       connexion reussie ne doit pas se faire retarder par lui. */
+    obtenirJetonPresence().catch(() => {});
     return { ok: true, account: cfg.account, encrypted: !!cfg.secretEncrypted };
   } catch (err) {
     return { ok: false, error: err.message };
@@ -961,6 +1102,7 @@ ipcMain.handle("auth-restore", async () => {
     writeCfg(cfg);
     if (r.refreshToken) saveSecret(r.refreshToken);
     liveSession = { name: r.profile.name, uuid: r.profile.uuid, accessToken: r.mcToken, type: "msa" };
+    obtenirJetonPresence().catch(() => {});
     return { ok: true, account: cfg.account };
   } catch (e) {
     return { ok: false, error: e.message };
@@ -980,6 +1122,10 @@ ipcMain.handle("auth-logout", () => {
      tant que le launcher restait ouvert. Se deconnecter doit cesser de
      publier, immediatement. */
   api.stop();
+  /* Le jeton de presence survivrait sinon a la deconnexion, dans config.json
+     comme en memoire : il resterait utilisable pour annoncer au nom du
+     compte qu'on vient de quitter. */
+  oublierJetonPresence();
 
   return { ok: true };
 });
@@ -1103,10 +1249,28 @@ ipcMain.handle("game-launch", async (_e, versionId) => {
      launcher. La preference de l'utilisateur n'est pas ecrasee, elle est
      seulement completee quand elle est absente. */
   const effectiveApi = cfg.apiEndpoint || SHARED_PRESENCE_URL || localApi.endpoint || "";
+  let cfgAEcrire = false;
   if (effectiveApi && cfg.apiEndpoint !== effectiveApi) {
     cfg.apiEndpoint = effectiveApi;
-    writeCfg(cfg);
+    cfgAEcrire = true;
   }
+
+  /* Le jeton de presence part dans config.json, seul canal entre le launcher
+     et le mod. Il est frappe a la connexion ; s'il manque — session restauree
+     avant l'ajout de cette fonction, relais injoignable a ce moment-la — on
+     retente maintenant, tant qu'a lancer une partie.
+
+     La cle est retiree quand il n'y a pas de jeton : un jeton perime laisse
+     dans le fichier ferait echouer chaque annonce du mod en 401, sans que
+     personne comprenne pourquoi. */
+  if (liveSession && !presenceToken) await obtenirJetonPresence();
+  if (cfg.presenceToken !== (presenceToken || undefined)) {
+    if (presenceToken) cfg.presenceToken = presenceToken;
+    else delete cfg.presenceToken;
+    cfgAEcrire = true;
+  }
+
+  if (cfgAEcrire) writeCfg(cfg);
 
   /* Les cosmetiques equipes sont ecrits juste avant le lancement, et non a
      l'achat : le joueur peut avoir change d'equipement depuis la derniere
@@ -1202,6 +1366,50 @@ function relayPost(url, body) {
 const friends = createFriendsClient(relayPost);
 const walletRelay = createWalletClient(relayPost);
 const cosmeticRelay = createCosmeticClient(relayPost);
+
+/* ------------------------------------------------------------------ */
+/* Jeton de presence                                                   */
+/* ------------------------------------------------------------------ */
+
+/*
+ * L'annonce de presence n'exigeait rien : n'importe qui pouvait annoncer
+ * l'UUID de n'importe qui, et surtout consommer le quota d'ecritures KV du
+ * relais sans meme avoir de compte. Le relais frappe desormais un jeton lie
+ * a l'identite deja prouvee par Mojang.
+ *
+ * Ce jeton n'a rien a voir avec le jeton Minecraft, et c'est voulu : il est
+ * ecrit dans config.json, que le mod Java lit en jeu. Le jeton Minecraft,
+ * lui, n'a rien a faire dans un fichier — il donne acces au compte entier,
+ * quand celui-ci ne permet que d'annoncer une presence.
+ *
+ * Il vit en memoire pour le launcher, et sur disque pour le mod. Un echec
+ * de frappe n'empeche rien : on perd le badge, pas la partie.
+ */
+let presenceToken = null;
+
+const PRESENCE_TOKEN_URL =
+  "https://evergreen-license-relay.asevergreenstudio.workers.dev/v1/presence-token";
+
+async function obtenirJetonPresence() {
+  if (!liveSession) return null;
+  try {
+    const r = await relayPost(PRESENCE_TOKEN_URL, {});
+    if (r.status !== 200 || !r.body || !r.body.token) return null;
+    presenceToken = r.body.token;
+    return presenceToken;
+  } catch (e) {
+    console.warn("Jeton de presence non obtenu — le badge restera invisible.", e.message);
+    return null;
+  }
+}
+
+function oublierJetonPresence() {
+  presenceToken = null;
+  if (cfg.presenceToken) {
+    delete cfg.presenceToken;
+    try { writeCfg(cfg); } catch { /* sans consequence */ }
+  }
+}
 
 /* Reconciliation ponctuelle : au premier acces boutique d'une session
    Microsoft, on rapatrie les pieces possedees cote serveur (achetees depuis

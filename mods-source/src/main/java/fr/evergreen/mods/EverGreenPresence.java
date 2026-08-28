@@ -80,7 +80,14 @@ public final class EverGreenPresence {
        dans Cloudflare KV, plafonnee a environ mille par jour sur le plan
        gratuit — et le launcher annonce lui aussi, en parallele. Le quota
        d'une journee partait donc en six heures de jeu a un seul joueur. */
-    private static final long ANNOUNCE_SEC = 150;
+    /* Doit rester d'accord avec PRESENCE_TTL_SEC (900 s) et
+       PRESENCE_REFRESH_MS dans tools/license-worker/worker.js, et avec
+       RENEW_MS dans core/ApiManager.js. Chaque annonce est une ecriture
+       Cloudflare KV, dont le plan gratuit plafonne a un millier par jour ;
+       le relais ignore desormais une annonce identique et recente, si bien
+       que le launcher et le mod ne coutent plus qu'une ecriture par periode
+       a eux deux. */
+    private static final long ANNOUNCE_SEC = 300;
 
     /* Rafraichissement de la liste des porteurs de badge.
 
@@ -305,6 +312,14 @@ public final class EverGreenPresence {
             conn.setDoOutput(true);
             conn.setInstanceFollowRedirects(false);
             conn.setRequestProperty("content-type", "application/json; charset=utf-8");
+            /* Le relais refuse l'annonce sans ce jeton. Absent — launcher
+               anterieur, ou session hors-ligne — on envoie quand meme :
+               l'API locale, elle, n'en demande pas, et c'est elle qui sert
+               de repli. Le badge est perdu, jamais la partie. */
+            String jeton = ModManager.presenceToken();
+            if (jeton != null && !jeton.isEmpty()) {
+                conn.setRequestProperty("X-EverGreen-Presence", jeton);
+            }
 
             byte[] data = jsonBody.getBytes(StandardCharsets.UTF_8);
             OutputStream out = conn.getOutputStream();

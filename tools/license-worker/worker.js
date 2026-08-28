@@ -52,8 +52,26 @@ const PROMO_BY_HASH = new Map(
   (promoHashes.entries || []).map((e) => [e.hash.toLowerCase(), e])
 );
 
-const BASE44_BASE_URL =
+/* Adresse du backend metier.
+ *
+ * Elle se pose desormais en variable d'environnement Worker :
+ *
+ *   npx wrangler secret put BASE44_BASE_URL      (ou une [vars] non secrete)
+ *
+ * La valeur ci-dessous n'est qu'un dernier recours, et c'est une adresse de
+ * PREVISUALISATION : rien ne garantit qu'elle reste jointe au meme deploiement,
+ * ni qu'elle survive. Tant qu'elle sert, le relais entier — licence, monnaie,
+ * boutique, amis — depend d'une URL que personne ne s'est engage a maintenir.
+ * La renseigner dans l'environnement est donc la vraie correction ; ce repli
+ * n'existe que pour ne pas casser un deploiement en place le jour du
+ * changement. */
+const BASE44_URL_DEFAUT =
   "https://preview--splendid-cloud-node-core.base44.app/api/apps/6a8c0e2378a8b69db89af254";
+
+function base44Base(env) {
+  const pose = env && typeof env.BASE44_BASE_URL === "string" ? env.BASE44_BASE_URL.trim() : "";
+  return pose || BASE44_URL_DEFAUT;
+}
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -166,7 +184,7 @@ function json(data, status = 200) {
 }
 
 async function base44Get(env, path, query) {
-  const url = new URL(BASE44_BASE_URL + path);
+  const url = new URL(base44Base(env) + path);
   if (query) url.searchParams.set("q", JSON.stringify(query));
   const res = await fetch(url, { headers: { api_key: env.BASE44_API_KEY } });
   if (!res.ok) throw new Error("Base44 GET " + path + " -> " + res.status);
@@ -174,7 +192,7 @@ async function base44Get(env, path, query) {
 }
 
 async function base44Post(env, path, body) {
-  const res = await fetch(BASE44_BASE_URL + path, {
+  const res = await fetch(base44Base(env) + path, {
     method: "POST",
     headers: { api_key: env.BASE44_API_KEY, "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -184,7 +202,7 @@ async function base44Post(env, path, body) {
 }
 
 async function base44Patch(env, path, body) {
-  const res = await fetch(BASE44_BASE_URL + path, {
+  const res = await fetch(base44Base(env) + path, {
     method: "PUT",
     headers: { api_key: env.BASE44_API_KEY, "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -194,7 +212,7 @@ async function base44Patch(env, path, body) {
 }
 
 async function base44Delete(env, path) {
-  const res = await fetch(BASE44_BASE_URL + path, {
+  const res = await fetch(base44Base(env) + path, {
     method: "DELETE",
     headers: { api_key: env.BASE44_API_KEY },
   });
@@ -908,11 +926,98 @@ async function handleShopOwned(request, env, ctx, id) {
    Les trois valeurs doivent rester d'accord : ANNOUNCE_SEC dans
    mods-source/.../EverGreenPresence.java et RENEW_MS dans
    core/ApiManager.js, toutes deux nettement sous ce TTL. */
-const PRESENCE_TTL_SEC = 330;
+/* Revision : 900 s de duree de vie pour un renouvellement toutes les 300 s.
+   Avec la deduplication d'ecriture ci-dessous (voir handlePresenceAnnounce),
+   les deux annonceurs ne coutent plus qu'UNE ecriture par periode :
+
+       avant, 330/150 et deux annonceurs   ->   48 ecritures/joueur-heure
+       apres, 900/300 et deduplication     ->   12 ecritures/joueur-heure
+
+   Soit environ 83 joueur-heures par jour dans le millier d'ecritures du
+   plan gratuit, contre 21 auparavant. Ce qu'on paie : un badge peut
+   persister jusqu'a quinze minutes apres une fermeture brutale du jeu. Un
+   depart propre l'efface immediatement (DELETE), donc le cas ne se presente
+   qu'apres un plantage ou une coupure. */
+const PRESENCE_TTL_SEC = 900;
+
+/* En deca de cet age, une annonce identique n'est pas reecrite. Doit rester
+   nettement sous PRESENCE_TTL_SEC : c'est ce rapport qui garantit qu'une
+   requete perdue ne fait pas disparaitre le badge. */
+const PRESENCE_REFRESH_MS = 300000;
+
 const PRESENCE_NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
 
 function presenceKey(uuid) {
   return "p:" + uuid;
+}
+
+/* ------------------------------------------------------------------------
+ * Jeton de presence
+ * ------------------------------------------------------------------------
+ *
+ * L'annonce etait ouverte a tous. Le raisonnement d'origine — « le badge
+ * est decoratif, rien ne repose dessus » — tenait sur le contenu, mais pas
+ * sur le COUT : chaque annonce est une ecriture KV, et le plan gratuit en
+ * plafonne un millier par jour. Une route d'ecriture non authentifiee, meme
+ * decorative, est donc un robinet que n'importe qui peut ouvrir sur le
+ * quota de tout le monde. Le DELETE, lui, acceptait un UUID quelconque :
+ * effacer le badge d'un autre joueur ne demandait qu'une requete.
+ *
+ * Pourquoi un jeton dedie plutot que le jeton Mojang
+ * ------------------------------------------------------------------------
+ *
+ * Parce que l'annonceur en jeu est le mod Java, qui n'a pas le jeton du
+ * launcher sous la main — c'etait la raison meme de laisser la route
+ * ouverte. On garde donc cette contrainte et on la contourne proprement :
+ * le launcher, qui EST authentifie, demande au relais un jeton de session
+ * lie a son identite verifiee, et le depose dans config.json. Le mod le lit
+ * et le presente. Il ne prouve rien d'autre que « le launcher EverGreen de
+ * ce joueur m'a delivre ceci », ce qui est exactement ce qu'il faut ici.
+ *
+ * L'UUID et le pseudo viennent desormais du jeton, jamais du corps : on ne
+ * peut plus annoncer ni effacer la presence d'autrui, meme en connaissant
+ * son UUID.
+ *
+ * Cout : une ecriture KV par session de launcher, contre les 240 par minute
+ * et par adresse qu'un inconnu pouvait declencher auparavant. */
+const PRESENCE_TOKEN_TTL_SEC = 12 * 3600;
+
+function presenceTokenKey(empreinte) {
+  return "pt:" + empreinte;
+}
+
+/** Frappe un jeton de presence pour l'identite deja prouvee par Mojang. */
+async function handlePresenceToken(request, env, ctx, id) {
+  const brut = new Uint8Array(32);
+  crypto.getRandomValues(brut);
+  const jeton = [...brut].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+  await env.PRESENCE.put(
+    presenceTokenKey(await sha256Hex(jeton)),
+    JSON.stringify({ uuid: id.uuid, name: id.name }),
+    { expirationTtl: PRESENCE_TOKEN_TTL_SEC });
+
+  return json({ ok: true, token: jeton, ttl: PRESENCE_TOKEN_TTL_SEC });
+}
+
+/**
+ * Rend { uuid, name } si l'en-tete porte un jeton de presence valide.
+ *
+ * Comme pour le jeton Mojang, c'est l'EMPREINTE qui sert de cle : le jeton
+ * lui-meme ne doit exister nulle part au repos.
+ */
+async function identitePresence(request, env) {
+  const jeton = (request.headers.get("X-EverGreen-Presence") || "").trim();
+  if (!jeton || jeton.length > 128 || !/^[0-9a-f]+$/i.test(jeton)) return null;
+
+  try {
+    const brut = await env.PRESENCE.get(presenceTokenKey(await sha256Hex(jeton)));
+    if (!brut) return null;
+    const id = JSON.parse(brut);
+    return UUID_RE.test(id.uuid || "") ? id : null;
+  } catch {
+    return null;
+  }
 }
 
 /* ------------------------------------------------------------------------
@@ -1003,11 +1108,17 @@ function presenceOublier(uuid) {
 }
 
 async function handlePresenceAnnounce(request, env) {
+  const id = await identitePresence(request, env);
+  if (!id) return unauthorized();
+
   let body;
   try { body = await request.json(); } catch { return json({ ok: false, error: "bad_json" }, 400); }
 
-  const uuid = String(body.uuid || "").trim().toLowerCase();
-  const name = String(body.name || "");
+  /* L'identite vient du jeton, jamais du corps. Ce que le corps peut encore
+     dire, c'est ce que le jeton ne sait pas : la version lancee et le
+     serveur rejoint. */
+  const uuid = id.uuid;
+  const name = id.name;
   const version = String(body.version || "").slice(0, 24);
   const server = String(body.server || "").slice(0, 255).trim().toLowerCase().replace(/:25565$/, "");
 
@@ -1029,16 +1140,39 @@ async function handlePresenceAnnounce(request, env) {
      Regle : une annonce sans serveur ne dit pas « aucun serveur », elle ne
      dit rien. On conserve alors ce qu'on savait. Le depart explicite
      (DELETE) et l'expiration restent les seules facons d'effacer. */
+  let avant = null;
+  try {
+    const brut = await env.PRESENCE.get(presenceKey(uuid));
+    if (brut) avant = JSON.parse(brut);
+  } catch {
+    /* Entree illisible : on repart de la valeur vide, ce qui est
+       exactement l'etat d'avant ce correctif. Jamais un echec ici ne
+       doit faire echouer l'annonce. */
+  }
+
   let retenu = server;
-  if (!retenu) {
-    try {
-      const avant = await env.PRESENCE.get(presenceKey(uuid));
-      if (avant) retenu = String(JSON.parse(avant).server || "");
-    } catch {
-      /* Entree illisible : on repart de la valeur vide, ce qui est
-         exactement l'etat d'avant ce correctif. Jamais un echec ici ne
-         doit faire echouer l'annonce. */
-    }
+  if (!retenu && avant) retenu = String(avant.server || "");
+
+  /* Deduplication des ecritures.
+
+     Les deux annonceurs disent la meme chose au meme rythme : sans ce
+     controle, la presence coute exactement le double de ce qu'elle vaut.
+     Une lecture KV est cent fois plus abondante qu'une ecriture (100 000
+     contre 1 000 par jour sur le plan gratuit) — echanger l'une contre
+     l'autre est donc toujours gagnant.
+
+     On n'ecrit que si le contenu a change, ou si l'entree a assez vieilli
+     pour qu'il faille reellement rafraichir son expiration. Le seuil est
+     largement sous le TTL : il reste deux renouvellements de marge avant
+     l'oubli, donc une requete perdue ne fait pas clignoter le joueur. */
+  const identique = avant
+    && avant.name === name
+    && avant.version === version
+    && String(avant.server || "") === retenu;
+  const age = avant && Number.isFinite(avant.seen) ? Date.now() - avant.seen : Infinity;
+
+  if (identique && age < PRESENCE_REFRESH_MS) {
+    return json({ ok: true, ttl: PRESENCE_TTL_SEC, refreshed: false });
   }
 
   await env.PRESENCE.put(presenceKey(uuid), JSON.stringify({ uuid, name, version, server: retenu, seen: Date.now() }), {
@@ -1046,15 +1180,19 @@ async function handlePresenceAnnounce(request, env) {
   });
   presenceOublier(uuid);
 
-  return json({ ok: true, ttl: PRESENCE_TTL_SEC });
+  return json({ ok: true, ttl: PRESENCE_TTL_SEC, refreshed: true });
 }
 
 async function handlePresenceDepart(request, env) {
-  const url = new URL(request.url);
-  const uuid = String(url.searchParams.get("uuid") || "").trim().toLowerCase();
-  if (!UUID_RE.test(uuid)) return json({ ok: false, error: "invalid_uuid" }, 400);
-  await env.PRESENCE.delete(presenceKey(uuid));
-  presenceOublier(uuid);
+  /* L'UUID etait lu dans la chaine de requete : n'importe qui pouvait donc
+     effacer la presence de n'importe qui. Il vient desormais du jeton, et
+     le parametre ?uuid= n'est plus lu du tout — on ne peut effacer que la
+     sienne. */
+  const id = await identitePresence(request, env);
+  if (!id) return unauthorized();
+
+  await env.PRESENCE.delete(presenceKey(id.uuid));
+  presenceOublier(id.uuid);
   return json({ ok: true, removed: true });
 }
 
@@ -1200,9 +1338,31 @@ async function handleServerAccess(request, env) {
   let body;
   try { body = await request.json(); } catch { return json({ ok: false, error: "bad_json" }, 400); }
 
+  /* Forme groupee : la revue periodique du plugin repasse sur TOUS les
+     joueurs connectes a chaque tour. Un appel par joueur, c'etait 288
+     requetes par joueur et par jour — et autant d'ecritures KV rien que
+     pour les compter, ce qui saturait le quota quotidien des quatre
+     joueurs. Un seul appel porte desormais toute la liste.
+
+     La forme unitaire reste acceptee : un plugin non mis a jour continue
+     de fonctionner sans changement. */
+  if (Array.isArray(body.uuids)) {
+    return handleServerAccessLot(env, body.uuids);
+  }
+
   const uuid = String(body.uuid || "").trim().toLowerCase();
   if (!UUID_RE.test(uuid)) return json({ ok: false, error: "invalid_uuid" }, 400);
 
+  const v = await verdictAcces(env, uuid);
+  return json({ ok: true, licensed: v.licensed, banned: v.banned, motif: v.motif });
+}
+
+/**
+ * Verdict pour un UUID. Leve si le backend est injoignable — cas
+ * volontairement distinct d'un refus, et traite differemment par les deux
+ * appelants.
+ */
+async function verdictAcces(env, uuid) {
   let banni = false;
   let motif = null;
   try {
@@ -1213,23 +1373,137 @@ async function handleServerAccess(request, env) {
     console.error("access (registre):", e.message);
   }
 
-  if (banni) return json({ ok: true, licensed: false, banned: true, motif });
+  if (banni) return { licensed: false, banned: true, motif };
+
+  /* Backend injoignable : on le DIT, au lieu de renvoyer « non licencie ».
+     Le plugin decide alors selon son propre reglage `strict` — c'est a
+     l'exploitant du serveur de choisir entre laisser entrer pendant une
+     panne et fermer la porte, pas au relais de trancher pour lui. */
+  const records = await base44Get(env, "/entities/LicenceJoueur", { minecraft_uuid: uuid });
+  const record = Array.isArray(records) && records.length ? records[0] : null;
+
+  return {
+    licensed: !!record && record.actif === true && !isExpired(record.date_expiration),
+    banned: false,
+    motif: null,
+  };
+}
+
+/* ------------------------------------------------------------------------
+ * Version publiee du launcher
+ * ------------------------------------------------------------------------
+ *
+ * Il n'existait AUCUN mecanisme de mise a jour. L'entite LauncherVersion
+ * existait cote Base44, mais rien ne la lisait : chaque exemplaire installe
+ * etait definitivement fige sur sa version, et aucun correctif — y compris
+ * ceux de cet audit — ne pouvait atteindre un joueur.
+ *
+ * Cette route ne fait pas une mise a jour automatique. Elle en est le
+ * premier etage, et le seul qui puisse etre pose sans certificat de
+ * signature : le launcher demande « quelle est la derniere version ? » et
+ * previent le joueur quand la sienne est en retard.
+ *
+ * Ce qu'il ne faut PAS en faire tant que la signature n'existe pas :
+ * telecharger et executer ce que cette route designe. Une empreinte ne
+ * prouve que l'integrite du transfert, jamais l'origine du fichier — qui
+ * controlerait la reponse controlerait la machine de tous les joueurs.
+ * L'adresse est donc affichee au joueur, jamais suivie automatiquement.
+ *
+ * Ouverte, et sans cout : elle ne dit rien de plus qu'une page de
+ * telechargement publique, un launcher trop ancien n'a par definition pas
+ * encore de jeton, et la reponse est mise en cache en memoire d'isolat pour
+ * ne pas interroger Base44 a chaque demarrage de chaque joueur.
+ */
+const VERSION_CACHE_MS = 300000;
+let versionCache = { a: 0, valeur: null };
+
+async function handleLauncherVersion(request, env) {
+  const maintenant = Date.now();
+  if (versionCache.valeur && maintenant - versionCache.a < VERSION_CACHE_MS) {
+    return json(versionCache.valeur);
+  }
 
   let record = null;
   try {
-    const records = await base44Get(env, "/entities/LicenceJoueur", { minecraft_uuid: uuid });
-    record = Array.isArray(records) && records.length ? records[0] : null;
+    const rows = await base44Get(env, "/entities/LauncherVersion", {});
+    if (Array.isArray(rows) && rows.length) {
+      /* La plus recente au sens de la date de publication, jamais la
+         premiere rendue : l'ordre de Base44 n'est pas garanti. */
+      record = rows.slice().sort((x, y) =>
+        String(y.date_publication || "").localeCompare(String(x.date_publication || "")))[0];
+    }
   } catch (e) {
-    /* Backend injoignable : on le DIT, au lieu de renvoyer « non licencie ».
-       Le plugin decide alors selon son propre reglage `strict` — c'est a
-       l'exploitant du serveur de choisir entre laisser entrer pendant une
-       panne et fermer la porte, pas au relais de trancher pour lui. */
-    console.error("access:", e.message);
+    console.error("version:", e.message);
     return json({ ok: false, error: "backend_unreachable" }, 502);
   }
 
-  const licensed = !!record && record.actif === true && !isExpired(record.date_expiration);
-  return json({ ok: true, licensed, banned: false, motif: null });
+  if (!record) return json({ ok: true, version: null });
+
+  const valeur = {
+    ok: true,
+    version: String(record.version || "").slice(0, 32),
+    /* Version minimale en deca de laquelle le launcher doit refuser de
+       jouer : seul levier permettant de retirer d'un coup une version dont
+       on decouvre qu'elle est dangereuse. */
+    minimum: String(record.version_minimale || "").slice(0, 32),
+    url: String(record.url_telechargement || "").slice(0, 500),
+    notes: String(record.notes || "").slice(0, 2000),
+  };
+
+  versionCache = { a: maintenant, valeur };
+  return json(valeur);
+}
+
+/** Plafond de la forme groupee. Au-dela, le plugin decoupe. */
+const ACCESS_LOT_MAX = 200;
+
+/**
+ * Revue groupee.
+ *
+ * Ce qui est economise ici, c'est le TRANSPORT — une requete au lieu de N,
+ * donc une seule prise dans l'ecretage au lieu de N. Les interrogations de
+ * Base44 restent unitaires : leur regrouper demanderait une requete `$in`
+ * dont je n'ai pas pu verifier le dialecte cote Base44, et un filtre mal
+ * forme renverrait silencieusement le mauvais ensemble de joueurs. Le gain
+ * de quota etant deja acquis par le transport, ce raffinement peut attendre
+ * d'etre verifie pour de bon.
+ *
+ * Concurrence bornee : lancer 200 requetes de front vers Base44 ferait de
+ * la revue une petite attaque par deni de service contre notre propre
+ * backend.
+ */
+async function handleServerAccessLot(env, bruts) {
+  const uuids = [];
+  for (const b of bruts.slice(0, ACCESS_LOT_MAX)) {
+    const u = String(b || "").trim().toLowerCase();
+    if (UUID_RE.test(u) && !uuids.includes(u)) uuids.push(u);
+  }
+  if (!uuids.length) return json({ ok: false, error: "invalid_uuid" }, 400);
+
+  const results = {};
+  let injoignable = false;
+  const FRONT = 5;
+
+  for (let i = 0; i < uuids.length; i += FRONT) {
+    const tranche = uuids.slice(i, i + FRONT);
+    await Promise.all(tranche.map(async (u) => {
+      try {
+        results[u] = await verdictAcces(env, u);
+      } catch (e) {
+        /* Un joueur dont le verdict n'a pas pu etre etabli est ABSENT de la
+           reponse, jamais present avec un verdict par defaut. Le plugin
+           traite l'absence comme une panne pour ce joueur-la, et applique sa
+           propre politique — exactement comme pour un appel unitaire rate. */
+        console.error("access (lot):", e.message);
+        injoignable = true;
+      }
+    }));
+  }
+
+  if (!Object.keys(results).length && injoignable) {
+    return json({ ok: false, error: "backend_unreachable" }, 502);
+  }
+  return json({ ok: true, results });
 }
 
 /**
@@ -1257,7 +1531,19 @@ function egalConstant(a, b) {
    /v1/access n'a pas `auth: true` : elle porte sa propre authentification
    par cle de serveur (voir handleServerAccess). */
 const ROUTES = {
-  "/v1/access":            { POST: handleServerAccess },
+  /* lecture: true — non parce qu'elle ne lit que, mais parce que son
+     ecretage ne doit rien coter en ecritures KV.
+
+     C'etait la source principale du depassement de quota : le compteur
+     persistant ecrivait une fois par appel, et la revue periodique du
+     plugin appelle une fois par joueur connecte et par tour. Le compteur
+     coutait donc trois cents ecritures par joueur et par jour pour proteger
+     une route qui, elle, est deja verrouillee par une cle de serveur : un
+     inconnu se fait refuser en 401 sans jamais toucher Base44. L'ecretage
+     n'y sert qu'a borner un serveur legitime mal regle, ce que le compteur
+     memoire fait tres bien. */
+  "/v1/access":            { lecture: true, POST: handleServerAccess },
+  "/v1/presence-token":    { auth: true, POST: handlePresenceToken },
   "/check-license":        { auth: true, POST: handleCheckLicense },
   "/friends/request":      { auth: true, POST: handleFriendsRequest },
   "/friends/respond":      { auth: true, POST: handleFriendsRespond },
@@ -1279,6 +1565,7 @@ const ROUTES = {
   "/v1/presence":          { lecture: true, POST: handlePresenceAnnounce, DELETE: handlePresenceDepart },
   "/v1/check":             { lecture: true, POST: handlePresenceCheck },
   "/v1/health":            { lecture: true, GET: handlePresenceHealth },
+  "/v1/version":           { lecture: true, GET: handleLauncherVersion },
 };
 
 export default {

@@ -126,6 +126,12 @@ function relayReq(pathname, body, token, opts = {}) {
      uns les autres. */
   headers.set("cf-connecting-ip", opts.ip || "203.0.113.1");
 
+  /* En-tetes libres : la presence et l'acces serveur ne s'authentifient pas
+     par Authorization mais par un en-tete qui leur est propre. */
+  for (const [k, v] of Object.entries(opts.headers || {})) {
+    headers.set(String(k).toLowerCase(), v);
+  }
+
   return {
     url: "https://relay.test" + pathname,
     method: opts.method || "POST",
@@ -134,7 +140,23 @@ function relayReq(pathname, body, token, opts = {}) {
   };
 }
 
+/**
+ * Frappe un jeton de presence pour un joueur deja connu de Mojang.
+ *
+ * L'annonce de presence n'est plus ouverte : elle exige un jeton delivre par
+ * le relais a une identite deja prouvee. Les tests qui annoncent une
+ * presence doivent donc en passer par la, exactement comme le launcher.
+ */
+async function jetonPresence(worker, env, ctx, tokenMojang) {
+  const r = await worker.fetch(
+    relayReq("/v1/presence-token", {}, tokenMojang, { ip: "203.0.113.200" }), env, ctx);
+  const d = await r.json();
+  if (!d.token) throw new Error("jeton de presence non delivre : " + JSON.stringify(d));
+  return d.token;
+}
+
 module.exports = {
+  jetonPresence,
   createFakeKv,
   createFakeMojang,
   createRelayFetch,

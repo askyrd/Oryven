@@ -85,4 +85,5 @@ contextBridge.exposeInMainWorld("eg", {
   /* Divers */
   openExternal:  (u)     => ipcRenderer.invoke("open-external", u),
   appInfo:       ()      => ipcRenderer.invoke("app-info"),
+  versionCheck:  ()      => ipcRenderer.invoke("version-check"),
 });

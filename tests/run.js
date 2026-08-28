@@ -115,6 +115,10 @@ const eg = {
   ]}),
   openExternal: async () => ({ ok: true }),
   appInfo: async () => ({ version: "1.2.0", electron: "27.0.0", node: "18", chrome: "118", platform: "win32", dataDir: "C:\\d" }),
+  /* Le launcher previent le joueur quand sa version est depassee. Le
+     stub rend « a jour » : ces tests portent sur autre chose, et un
+     bandeau de mise a jour parasiterait leurs assertions de journal. */
+  versionCheck: async () => ({ ok: true, courante: "1.2.0", aJour: true }),
 };
 
 const dom = new JSDOM(html, {

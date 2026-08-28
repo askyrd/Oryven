@@ -40,7 +40,7 @@
 const path = require("path");
 const { pathToFileURL } = require("url");
 const ROOT = path.resolve(__dirname, "..");
-const { createFakeKv, createFakeMojang, createRelayFetch, relayReq } = require("./helpers/fake-relay");
+const { createFakeKv, createFakeMojang, createRelayFetch, relayReq, jetonPresence } = require("./helpers/fake-relay");
 const { createFakeBase44 } = require("./helpers/fake-base44");
 
 let fails = 0;
@@ -81,19 +81,32 @@ const UUID_RE_TEST = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0
 
   function relaisNeuf() {
     const fake = createFakeBase44();
-    global.fetch = createRelayFetch(createFakeMojang(), fake);
-    return { env: { BASE44_API_KEY: "test", PRESENCE: createFakeKv() } };
+    const mojang = createFakeMojang();
+    global.fetch = createRelayFetch(mojang, fake);
+    return { env: { BASE44_API_KEY: "test", PRESENCE: createFakeKv() }, mojang };
+  }
+
+  /* L'annonce n'est plus ouverte : elle exige un jeton delivre par le relais
+     a une identite deja prouvee chez Mojang. Ce raccourci fait, pour un
+     joueur de test, exactement ce que le launcher fait pour un vrai — et
+     rend l'en-tete a poser sur les annonces qui suivent. */
+  async function annonceur(env, mojang, uuid, nom) {
+    const jetonMojang = "mj-" + uuid;
+    mojang.joueur(jetonMojang, uuid, nom);
+    const jeton = await jetonPresence(worker, env, ctx, jetonMojang);
+    return { "x-evergreen-presence": jeton };
   }
 
   console.log("\n=== Une annonce coute UNE ecriture, pas deux ===");
   {
-    const { env } = relaisNeuf();
+    const { env, mojang } = relaisNeuf();
     const [u] = uuidsDe("aa1", 1);
 
     ok(UUID_RE_TEST.test(u), "les UUID fabriques ici ont la forme attendue : " + u);
 
+    const h = await annonceur(env, mojang, u, "Alice");
     env.PRESENCE._remiseAZero();
-    await worker.fetch(relayReq("/v1/presence", { uuid: u, name: "Alice", server: "mc.test" }, null, { ip: "203.0.113.50" }), env, ctx);
+    await worker.fetch(relayReq("/v1/presence", { server: "mc.test" }, null, { ip: "203.0.113.50", headers: h }), env, ctx);
 
     const c = env.PRESENCE._compte();
     /* La seule ecriture legitime est l'entree de presence elle-meme. Le
@@ -107,12 +120,13 @@ const UUID_RE_TEST = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0
   {
     /* On rejoue le scenario reel : P joueurs presents, et les P clients
        qui demandent chacun la liste entiere. Sans cache, c'est P². */
-    const { env } = relaisNeuf();
+    const { env, mojang } = relaisNeuf();
     const P = 20;
     const joueurs = uuidsDe("bb2", P);
 
     for (let i = 0; i < P; i++) {
-      const r = await worker.fetch(relayReq("/v1/presence", { uuid: joueurs[i], name: "Joueur" + i }, null, { ip: "203.0.113.51" }), env, ctx);
+      const h = await annonceur(env, mojang, joueurs[i], "Joueur" + i);
+      const r = await worker.fetch(relayReq("/v1/presence", {}, null, { ip: "203.0.113.51", headers: h }), env, ctx);
       if (r.status !== 200) { ok(false, "annonce " + i + " refusee : " + r.status); break; }
     }
     ok(env.PRESENCE._keys().filter((k) => k.startsWith("p:")).length === P,
@@ -144,15 +158,16 @@ const UUID_RE_TEST = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0
        compte est « encore la alors qu'il est parti » — un joueur affiche
        en ligne apres avoir quitte. Le depart doit donc oublier l'entree
        en cache, pas seulement celle de KV. */
-    const { env } = relaisNeuf();
+    const { env, mojang } = relaisNeuf();
     const [u] = uuidsDe("cc3", 1);
+    const h = await annonceur(env, mojang, u, "Alice");
 
-    await worker.fetch(relayReq("/v1/presence", { uuid: u, name: "Alice" }, null, { ip: "203.0.113.60" }), env, ctx);
+    await worker.fetch(relayReq("/v1/presence", {}, null, { ip: "203.0.113.60", headers: h }), env, ctx);
 
     let d = await (await worker.fetch(relayReq("/v1/check", { uuids: [u] }, null, { ip: "203.0.113.60" }), env, ctx)).json();
     ok(d.count === 1, "presente apres l'annonce");
 
-    await worker.fetch(relayReq("/v1/presence?uuid=" + u, null, null, { method: "DELETE", ip: "203.0.113.60" }), env, ctx);
+    await worker.fetch(relayReq("/v1/presence?uuid=" + u, null, null, { method: "DELETE", ip: "203.0.113.60", headers: h }), env, ctx);
 
     d = await (await worker.fetch(relayReq("/v1/check", { uuids: [u] }, null, { ip: "203.0.113.60" }), env, ctx)).json();
     ok(d.count === 0, "absente immediatement apres le depart : " + d.count);
@@ -163,13 +178,14 @@ const UUID_RE_TEST = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0
     /* L'autre sens : le cache a retenu « absent », puis le joueur arrive.
        Sans invalidation a l'annonce, il resterait invisible le temps du
        cache alors qu'il vient d'annoncer sa presence. */
-    const { env } = relaisNeuf();
+    const { env, mojang } = relaisNeuf();
     const [u] = uuidsDe("dd4", 1);
+    const h = await annonceur(env, mojang, u, "Bob");
 
     let d = await (await worker.fetch(relayReq("/v1/check", { uuids: [u] }, null, { ip: "203.0.113.61" }), env, ctx)).json();
     ok(d.count === 0, "absente avant toute annonce");
 
-    await worker.fetch(relayReq("/v1/presence", { uuid: u, name: "Bob" }, null, { ip: "203.0.113.61" }), env, ctx);
+    await worker.fetch(relayReq("/v1/presence", {}, null, { ip: "203.0.113.61", headers: h }), env, ctx);
 
     d = await (await worker.fetch(relayReq("/v1/check", { uuids: [u] }, null, { ip: "203.0.113.61" }), env, ctx)).json();
     ok(d.count === 1, "presente immediatement apres l'annonce : " + d.count);
@@ -186,13 +202,14 @@ const UUID_RE_TEST = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0
        jour. C'est precisement pourquoi il fallait le corriger maintenant
        — le jour ou quelque chose s'en servira, la panne sera muette et
        personne ne pensera a regarder ici. */
-    const { env } = relaisNeuf();
+    const { env, mojang } = relaisNeuf();
     const [u] = uuidsDe("ee5", 1);
+    const h = await annonceur(env, mojang, u, "Alice");
 
     // Le mod annonce le vrai serveur.
-    await worker.fetch(relayReq("/v1/presence", { uuid: u, name: "Alice", server: "mc.evergreen.fr" }, null, { ip: "203.0.113.62" }), env, ctx);
+    await worker.fetch(relayReq("/v1/presence", { server: "mc.evergreen.fr" }, null, { ip: "203.0.113.62", headers: h }), env, ctx);
     // Le launcher repasse derriere, sans serveur.
-    await worker.fetch(relayReq("/v1/presence", { uuid: u, name: "Alice", server: "" }, null, { ip: "203.0.113.62" }), env, ctx);
+    await worker.fetch(relayReq("/v1/presence", { server: "" }, null, { ip: "203.0.113.62", headers: h }), env, ctx);
 
     const brut = await env.PRESENCE.get("p:" + u);
     ok(JSON.parse(brut).server === "mc.evergreen.fr",
@@ -200,7 +217,7 @@ const UUID_RE_TEST = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0
 
     /* Mais un vrai changement de serveur doit passer : conserver ne veut
        pas dire figer. */
-    await worker.fetch(relayReq("/v1/presence", { uuid: u, name: "Alice", server: "autre.serveur.net" }, null, { ip: "203.0.113.62" }), env, ctx);
+    await worker.fetch(relayReq("/v1/presence", { server: "autre.serveur.net" }, null, { ip: "203.0.113.62", headers: h }), env, ctx);
     const apres = JSON.parse(await env.PRESENCE.get("p:" + u));
     ok(apres.server === "autre.serveur.net", "un changement reel est bien pris : " + apres.server);
   }

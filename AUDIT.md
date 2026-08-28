@@ -1659,3 +1659,182 @@ achevée, en entier :
 Il ne reste rien de cette séquence. F2 et F5 sont les deux seuls constats de
 tout le rapport qui n'ont pas de correctif — et ils n'en attendent pas un,
 étant des compromis voulus plutôt que des bugs.
+
+---
+
+# Cinquième audit — 28 août 2026
+
+Version 1.22.0, commit `6257ae9`. Périmètre : la totalité du projet —
+launcher Electron, relais Cloudflare, Base44, plugin Paper, mods Fabric,
+chaîne de distribution.
+
+## Le constat d'ensemble
+
+**Le code client est solide ; l'infrastructure ne l'était pas.** Les trois
+problèmes bloquants trouvés ne sont pas des failles de code : ce sont un
+dimensionnement, une route laissée ouverte, et un artefact périmé.
+
+Score global : **61/100** avant correction. Sécurité 15/20, stabilité 8/10,
+tests 4/5 — mais infrastructure 3/10 et mises à jour 3/10.
+
+## C1 — Le quota Cloudflare KV était dépassé par conception
+
+`/v1/access` passait par le limiteur de débit *persistant* : une lecture et
+une **écriture** KV à chaque appel, rien que pour compter. En face,
+`LicenceGuard.revoir()` court-circuitait délibérément le cache — c'est
+l'objet même de la revue périodique, sans quoi un bannissement prononcé en
+pleine partie n'aurait aucun effet — et le plugin appelait donc une fois par
+joueur connecté et par tour, toutes requêtes partant de la même adresse.
+
+    3 joueurs   ->    864 écritures/jour   sous le seuil
+    4 joueurs   ->  1 152 écritures/jour   quota gratuit dépassé
+    20 joueurs  ->  5 760 écritures/jour   ~6× le quota
+    60 joueurs  -> 17 280 écritures/jour   ~17× le quota
+
+L'effet en cascade était le vrai danger : quand les écritures sont épuisées,
+`rateLimited()` attrape l'erreur et laisse passer. L'écrêtage disparaissait
+donc exactement au moment où le service était sous tension, laissant la clé
+de service Base44 sans aucune protection de débit.
+
+**Correction — en deux temps, et surtout pas celui qu'on croit.**
+
+Le réflexe serait de faire respecter le cache par `revoir()`. C'était une
+fausse bonne idée : cela aurait refermé le trou de quota en rouvrant celui
+que la revue existe pour couvrir. Le coût ne venait pas de la fraîcheur du
+verdict, il venait du **transport**.
+
+1. `LicenceGuard.revoirTous()` porte toute la liste des joueurs en **une
+   seule requête**. Aucun cache n'est consulté : la fraîcheur est identique,
+   le coût est divisé par le nombre de joueurs. Un relais antérieur, qui
+   ignorerait `uuids`, est détecté à l'absence de `results` et on retombe
+   sur les appels unitaires plutôt que de croire la revue faite.
+2. `/v1/access` passe au compteur **en mémoire** (`lecture: true`). La route
+   est déjà verrouillée par une clé de serveur : un inconnu se fait refuser
+   en 401 sans jamais toucher Base44. L'écrêtage n'y sert qu'à borner un
+   serveur légitime mal réglé, ce que le compteur mémoire fait très bien —
+   sans consommer une seule écriture.
+
+Vérifié : vingt-cinq vérifications d'accès, **zéro écriture KV**.
+
+## C2 — Écriture KV ouverte à tous sur `/v1/presence`
+
+La route était non authentifiée, choix assumé et documenté : le badge est
+décoratif, et le mod Java n'a pas le jeton du launcher sous la main. Le
+raisonnement tenait sur le **contenu** mais pas sur le **coût**. Chaque
+annonce est une écriture KV, protégée par un compteur en mémoire d'isolat —
+240 par minute et par adresse, remis à zéro à chaque recyclage. Une seule
+machine, sans compte ni jeton, épuisait le quota quotidien en quatre
+minutes. Le `DELETE`, lui, acceptait un UUID arbitraire : effacer le badge
+d'un autre joueur ne demandait qu'une requête.
+
+**Correction.** Le relais frappe un **jeton de présence** lié à l'identité
+déjà prouvée par Mojang (`POST /v1/presence-token`, authentifié). Le
+launcher le dépose dans `config.json` ; le mod l'y lit et le présente. Ce
+jeton n'a rien à voir avec le jeton Minecraft, et c'est délibéré : il finit
+dans un fichier, il ne doit donc permettre qu'une chose. L'UUID et le pseudo
+viennent désormais du jeton, jamais du corps — le paramètre `?uuid=` n'est
+plus lu du tout.
+
+Coût : une écriture KV par session de launcher, contre les 240 par minute
+qu'un inconnu pouvait déclencher.
+
+**Au passage, le volume.** TTL 330 s → 900 s, cadence 150 s → 300 s, et
+surtout le relais ignore une annonce identique et récente. Les deux
+annonceurs ne coûtent plus qu'une écriture par période :
+
+    avant : 48 écritures/joueur-heure   ->  21 joueur-heures/jour
+    après : 12 écritures/joueur-heure   ->  83 joueur-heures/jour
+
+## C3 — Le jar de mods livré est périmé (NON CORRIGÉ)
+
+Le garde-fou fait son travail : `npm test` sort en code 1 et nomme les 18
+classes manquantes. **Le jar est cohérent en interne** — son propre
+`evergreen.mixins.json` ne déclare que les 3 mixins qu'il contient, donc
+Minecraft démarre normalement. Ce n'est pas un plantage, c'est une
+régression fonctionnelle silencieuse.
+
+Absents du produit distribué : `EverGreenMultiplayerScreen` et
+`AdresseServeur` (l'écran multijoueur construit à la session précédente),
+`EverGreenPresence` (l'annonce en jeu n'a jamais lieu), `TabBadgeMod` — que
+le launcher force pourtant en « toujours actif » — les capes, les
+cosmétiques, le chat, les infobulles, les nametags.
+
+**Reconstruction impossible ici** : `fabric-loom 1.7.4` n'est résolvable ni
+hors-ligne ni via les dépôts joignables depuis cet environnement. Vérifié,
+le build échoue au chargement du plugin Gradle.
+
+    cd mods-source && ./gradlew build
+    cp build/libs/evergreen-mods-1.0.0.jar ../assets/mods/
+    npm test          # doit être vert AVANT tout npm run dist
+
+## Autres corrections apportées
+
+**H1 — Il n'existait aucun mécanisme de mise à jour.** L'entité
+`LauncherVersion` existait côté Base44 ; rien ne la lisait. Chaque
+exemplaire installé était figé pour toujours, et aucun correctif de ce
+rapport n'aurait pu atteindre un joueur. Ajouté : `GET /v1/version` et un
+signalement au démarrage. **Volontairement pas de mise à jour automatique** :
+tant que l'exécutable n'est pas signé, suivre une adresse de téléchargement
+dictée par une réponse réseau donnerait la machine de tous les joueurs à
+quiconque prendrait le contrôle de cette réponse. Une empreinte ne prouve
+que l'intégrité du transfert, jamais l'origine du fichier.
+
+**H2 — Exécutable non signé.** Le point d'accroche est en place dans
+`build-exe.js` (`EVERGREEN_SIGN_PFX` / `EVERGREEN_SIGN_PASSWORD`), et la
+construction le **dit bruyamment** quand il manque. Il reste à acquérir un
+certificat — impossible depuis ici. Ce n'est pas cosmétique : sans
+signature, le fusible `EnableEmbeddedAsarIntegrityValidation` perd son
+ancrage, puisque rien n'empêche de modifier le binaire *et* l'empreinte
+qu'il compare.
+
+**H4 — Backend sur une URL `preview--`.** `BASE44_BASE_URL` se pose
+désormais en variable d'environnement Worker ; la valeur en dur n'est plus
+qu'un repli, et le commentaire dit pourquoi il faut s'en débarrasser.
+
+**H5 — `javaPath` et `gameDir` sans validation.** `javaPath` était accepté
+sur sa seule longueur, puis **exécuté**. La menace n'est pas le renderer —
+c'est notre code, sous CSP stricte — elle est locale : tout processus
+capable d'écrire dans `config.json` obtenait l'exécution d'un binaire de son
+choix au prochain lancement, derrière un démarrage de jeu légitime.
+Désormais : chemin absolu, sans métacaractères, nom de fichier vérifié.
+
+Deux défauts ont été trouvés par les tests écrits pour l'occasion, et
+corrigés dans le code plutôt que dans le test : une valeur non-chaîne
+*effaçait* le réglage au lieu d'être ignorée, et `path.normalize()` résolvait
+les `..` avant qu'on les cherche — `/home/x/../../etc` passait donc le
+contrôle. Le `..` se cherche maintenant dans le chemin tel qu'écrit.
+
+**M5 — `mods` accepté sans contrainte.** Objet de booléens, noms courts,
+200 clés au plus.
+
+**M7 — Bibliothèques sans empreinte.** Une empreinte est maintenant exigée
+hors des serveurs Mojang. `repo1.maven.org` figure dans la liste blanche
+parce que Fabric y puise ASM, mais Maven Central héberge tout ce que le
+monde y publie : là, l'empreinte n'est pas un confort de détection de
+corruption, c'est la seule chose qui dit quel fichier on accepte.
+
+## Ce qui reste ouvert
+
+| Constat | Pourquoi ce n'est pas corrigé ici |
+|---|---|
+| **C3** jar périmé | `fabric-loom` inaccessible depuis cet environnement — machine avec réseau requise |
+| **H2** signature | Nécessite un certificat de signature de code ; le point d'accroche est prêt |
+| **H3** rétention `JournalConnexion` | Demande une entité Base44 dédiée pour l'index pseudo → UUID ; le connecteur était indisponible |
+| **M1** supervision | Sonde et alertes externes — hors dépôt |
+| **M4** sauvegardes | Infrastructure — hors dépôt |
+| **F2** CORS `*` | Compromis voulu, correct tant qu'aucune route ne s'authentifie par cookie ou par IP. **Invariant à préserver.** |
+
+**Non vérifiable dans cette session** : les permissions RLS Base44 en
+vigueur (connecteur déconnecté en cours d'audit — le verrouillage admin
+avait été appliqué à une passe précédente mais n'a **pas** été reconfirmé en
+direct), le comportement réel en jeu, les mesures de performance, la
+configuration Cloudflare et DNS, la réaction de SmartScreen.
+
+## État des tests
+
+**1047 assertions passent** (988 avant), 3 en échec — toutes les trois sur
+le jar périmé (C3). Couverture ajoutée : lecture de la revue groupée côté
+plugin (débordement de bloc JSON, imbrication, joueur absent), authentification
+de la présence (annonce et départ sans jeton, jeton inconnu, et surtout le
+jeton d'Alice qui n'efface pas Bob), coût KV de `/v1/access`, plafond du lot,
+et validation de `javaPath` / `gameDir` / `mods`.

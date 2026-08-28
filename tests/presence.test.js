@@ -2,7 +2,7 @@
 const path = require("path");
 const { pathToFileURL } = require("url");
 const ROOT = path.resolve(__dirname, "..");
-const { relayReq } = require("./helpers/fake-relay");
+const { relayReq, createFakeMojang, createRelayFetch, jetonPresence } = require("./helpers/fake-relay");
 
 /* Meme methode que friends/wallet, mais la presence n'est pas stockee dans
    Base44 (voir le commentaire dans worker.js) : elle vit dans Cloudflare KV,
@@ -33,11 +33,19 @@ function createFakeKV() {
   };
 }
 
-/* La presence reste ouverte (le badge est decoratif, et c'est le mod Java en
-   jeu qui l'annonce), mais elle passe par le meme repartiteur : il lui faut
-   donc de vrais en-tetes, ne serait-ce que pour le compteur de debit. */
-function req(pathname, body, method = "POST") {
-  return relayReq(pathname, body, null, { method });
+/* La presence n'est plus ouverte.
+ *
+ * Elle l'etait, au motif que le badge est decoratif et que le mod Java, qui
+ * l'annonce en jeu, n'a pas le jeton du launcher sous la main. Le raisonnement
+ * tenait sur le CONTENU mais pas sur le COUT : chaque annonce est une ecriture
+ * KV, et le plan gratuit en plafonne un millier par jour. Une route d'ecriture
+ * ouverte, meme decorative, est un robinet que n'importe qui peut ouvrir sur le
+ * quota de tout le monde.
+ *
+ * Le launcher, lui, est authentifie : il demande un jeton de presence lie a son
+ * identite Mojang et le transmet au mod. Ces tests font la meme chose. */
+function req(pathname, body, method = "POST", headers = {}) {
+  return relayReq(pathname, body, null, { method, headers });
 }
 
 (async () => {
@@ -48,9 +56,16 @@ function req(pathname, body, method = "POST") {
   const ALICE = "11111111-1111-4111-8111-111111111111";
   const BOB   = "22222222-2222-4222-8222-222222222222";
 
+  const realFetch = global.fetch;
+  const mojang = createFakeMojang();
+  mojang.joueur("mj-alice", ALICE, "Alice");
+  global.fetch = createRelayFetch(mojang, { fetch: async () => { throw new Error("Base44 non attendu ici"); } });
+
+  const hAlice = { "x-evergreen-presence": await jetonPresence(worker, env, ctx, "mj-alice") };
+
   console.log("\n=== Annonce ===");
   {
-    const r = await worker.fetch(req("/v1/presence", { uuid: ALICE, name: "Alice", version: "1.21.1", server: "mc.exemple.net:25565" }), env, ctx);
+    const r = await worker.fetch(req("/v1/presence", { version: "1.21.1", server: "mc.exemple.net:25565" }, "POST", hAlice), env, ctx);
     const d = await r.json();
     ok(d.ok === true, "annonce acceptee");
 
@@ -76,13 +91,44 @@ function req(pathname, body, method = "POST") {
 
   console.log("\n=== Rejets ===");
   {
-    let r = await worker.fetch(req("/v1/presence", { uuid: "pas-un-uuid", name: "Alice" }), env, ctx);
+    /* Sans jeton, plus rien ne passe : c'etait la faille. L'UUID et le
+       pseudo ne sont plus lus dans le corps du tout — les declarer n'a
+       aucun effet, ce que les deux premiers cas verifient. */
+    let r = await worker.fetch(req("/v1/presence", { uuid: BOB, name: "Bob" }), env, ctx);
     let d = await r.json();
-    ok(r.status === 400 && d.error === "invalid_uuid", "uuid invalide refuse : " + d.error);
+    ok(r.status === 401 && d.error === "non_authentifie",
+       "annonce sans jeton refusee : " + r.status + " " + d.error);
 
-    r = await worker.fetch(req("/v1/presence", { uuid: BOB, name: "a" }), env, ctx);
-    d = await r.json();
-    ok(r.status === 400 && d.error === "invalid_name", "pseudo trop court refuse : " + d.error);
+    r = await worker.fetch(req("/v1/presence", { uuid: BOB, name: "Bob" }, "POST",
+                               { "x-evergreen-presence": "ff".repeat(32) }), env, ctx);
+    ok(r.status === 401, "annonce avec un jeton inconnu refusee : " + r.status);
+
+    r = await worker.fetch(req("/v1/presence?uuid=" + BOB, null, "DELETE"), env, ctx);
+    ok(r.status === 401, "depart sans jeton refuse : " + r.status);
+
+    /* Le point qui compte vraiment.
+     *
+     * Avant, le DELETE lisait l'UUID dans ?uuid= : effacer le badge de
+     * n'importe qui ne demandait qu'une requete. On rejoue exactement cette
+     * attaque — Alice, munie de son propre jeton, demande la suppression de
+     * BOB — et on verifie que Bob survit. Le parametre est ignore ; ce que
+     * le relais efface, c'est la presence du porteur du jeton, donc Alice.
+     */
+    mojang.joueur("mj-bob", BOB, "Bob");
+    const hBob = { "x-evergreen-presence": await jetonPresence(worker, env, ctx, "mj-bob") };
+    await worker.fetch(req("/v1/presence", {}, "POST", hBob), env, ctx);
+
+    await worker.fetch(req("/v1/presence?uuid=" + BOB, null, "DELETE", hAlice), env, ctx);
+
+    const vu = await (await worker.fetch(req("/v1/check", { uuids: [ALICE, BOB] }), env, ctx)).json();
+    ok(vu.users.includes(BOB),
+       "Bob survit a une suppression demandee avec le jeton d'Alice");
+    ok(!vu.users.includes(ALICE),
+       "et c'est bien Alice, porteuse du jeton, qui a ete effacee");
+
+    // On remet les deux en place pour les sections suivantes.
+    await worker.fetch(req("/v1/presence", { version: "1.21.1", server: "mc.exemple.net:25565" }, "POST", hAlice), env, ctx);
+    await worker.fetch(req("/v1/presence?uuid=" + BOB, null, "DELETE", hBob), env, ctx);
   }
 
   console.log("\n=== Verification groupee ===");
@@ -96,7 +142,7 @@ function req(pathname, body, method = "POST") {
 
   console.log("\n=== Depart ===");
   {
-    const r = await worker.fetch(req("/v1/presence?uuid=" + ALICE, null, "DELETE"), env, ctx);
+    const r = await worker.fetch(req("/v1/presence?uuid=" + ALICE, null, "DELETE", hAlice), env, ctx);
     const d = await r.json();
     ok(d.ok === true && d.removed === true, "depart accepte");
 

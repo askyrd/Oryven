@@ -72,6 +72,13 @@ function postJson(url, obj, extraHeaders = {}) {
   });
 }
 
+/** GET JSON. Rend le corps analyse, ou leve si le code n'est pas 200. */
+async function getJson(url, extraHeaders = {}) {
+  const res = await request(url, { method: "GET", headers: extraHeaders });
+  if (res.status !== 200) throw new Error("HTTP " + res.status + " sur " + url);
+  return res.body;
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ------------------------------------------------------------------ */
@@ -414,4 +421,4 @@ function bearer(accessToken) {
   return { Authorization: "Bearer " + accessToken };
 }
 
-module.exports = { login, refresh, checkLicense, postJson, bearer };
+module.exports = { login, refresh, checkLicense, postJson, getJson, bearer };

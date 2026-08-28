@@ -173,6 +173,78 @@ async function durcir(exe) {
   console.log("  durcissement : fusibles Electron graves");
   console.log("    RunAsNode, --inspect, NODE_OPTIONS : desactives");
   console.log("    integrite d'app.asar + chargement depuis l'archive : exiges");
+
+  await signer(exe);
+}
+
+/* ------------------------------------------------------------------------
+ * Signature Authenticode
+ * ------------------------------------------------------------------------
+ *
+ * Pourquoi elle compte plus qu'il n'y parait.
+ *
+ * D'abord SmartScreen : un binaire non signe declenche un avertissement
+ * « editeur inconnu » a CHAQUE installation. L'effet pervers n'est pas le
+ * clic supplementaire, c'est ce qu'il enseigne — on apprend au joueur a
+ * passer outre les avertissements de Windows pour lancer EverGreen, ce qui
+ * est exactement le reflexe qu'un jour un faux EverGreen exploitera.
+ *
+ * Ensuite, et surtout : le fusible EnableEmbeddedAsarIntegrityValidation
+ * grave ci-dessus perd son ancrage sans signature. Il fait refuser le
+ * demarrage si app.asar ne correspond plus a l'empreinte gravee dans le
+ * binaire — mais rien n'empeche de modifier le binaire ET l'empreinte qu'il
+ * compare. C'est la signature qui rend le binaire lui-meme infalsifiable ;
+ * sans elle, le controle d'integrite verifie une reference que l'attaquant
+ * controle aussi.
+ *
+ * La signature n'est pas faite ici faute de certificat : il n'y en a pas
+ * dans ce depot, et il ne doit surtout pas y en avoir. On lit donc
+ * l'emplacement et le mot de passe dans l'environnement, et on le DIT
+ * bruyamment quand ils manquent, plutot que de produire en silence un
+ * binaire que Windows presentera comme suspect.
+ */
+async function signer(exe) {
+  const pfx = process.env.EVERGREEN_SIGN_PFX || "";
+  const mdp = process.env.EVERGREEN_SIGN_PASSWORD || "";
+
+  if (!pfx) {
+    console.log("");
+    console.log("  ATTENTION — binaire NON SIGNE.");
+    console.log("    Windows affichera « editeur inconnu » a chaque installation,");
+    console.log("    et le controle d'integrite d'app.asar perd son ancrage.");
+    console.log("    Pour signer : poser EVERGREEN_SIGN_PFX (chemin du certificat)");
+    console.log("    et EVERGREEN_SIGN_PASSWORD, puis relancer `npm run dist`.");
+    console.log("");
+    return;
+  }
+
+  if (!fs.existsSync(pfx)) {
+    throw new Error("Certificat introuvable : " + pfx
+      + " — construction interrompue plutot que de livrer un binaire non signe "
+      + "alors que la signature etait demandee.");
+  }
+
+  const { execFileSync } = require("child_process");
+  const args = [
+    "sign", "/fd", "SHA256",
+    "/tr", "http://timestamp.digicert.com", "/td", "SHA256",
+    "/f", pfx,
+  ];
+  if (mdp) args.push("/p", mdp);
+  args.push(exe);
+
+  try {
+    /* signtool n'existe que sur Windows, avec le SDK installe. Sur une
+       autre plateforme, osslsigncode fait le meme travail — mais le choix
+       revient a celui qui construit, pas a ce script : echouer clairement
+       vaut mieux que deviner. */
+    execFileSync("signtool", args, { stdio: "inherit" });
+    console.log("  signature : Authenticode apposee");
+  } catch (e) {
+    throw new Error("Signature echouee (" + e.message + "). La construction "
+      + "s'arrete : un binaire a moitie signe est pire qu'un binaire "
+      + "franchement non signe.");
+  }
 }
 
 (async () => {

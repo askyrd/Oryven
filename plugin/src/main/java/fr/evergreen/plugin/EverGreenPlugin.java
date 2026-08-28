@@ -202,13 +202,34 @@ public class EverGreenPlugin extends JavaPlugin implements Listener {
     private void revoirConnectes() {
         if (garde == null) return;
 
+        /* Une seule requete pour tout le monde, au lieu d'une par joueur.
+
+           Ce n'etait pas qu'une depense inutile : toutes ces requetes
+           partaient de la meme adresse — celle du serveur — et l'ecretage du
+           relais compte par adresse. Au-dela d'une soixantaine par minute,
+           la revue se faisait refuser ses propres appels, et chacun coutait
+           une ecriture dans un quota quotidien partage par tout le service.
+           Voir LicenceGuard.revoirTous. */
+        java.util.List<java.util.UUID> presents = new java.util.ArrayList<java.util.UUID>();
+        java.util.Map<java.util.UUID, Player> parUuid = new java.util.HashMap<java.util.UUID, Player>();
         for (Player p : getServer().getOnlinePlayers()) {
             if (p == null || p.getUniqueId() == null || !p.isOnline()) continue;
+            presents.add(p.getUniqueId());
+            parUuid.put(p.getUniqueId(), p);
+        }
+        if (presents.isEmpty()) return;
 
-            LicenceGuard.Verdict v = garde.revoir(p.getUniqueId());
+        java.util.Map<java.util.UUID, LicenceGuard.Verdict> verdicts = garde.revoirTous(presents);
+
+        for (java.util.Map.Entry<java.util.UUID, LicenceGuard.Verdict> e : verdicts.entrySet()) {
+            LicenceGuard.Verdict v = e.getValue();
+            /* Un verdict absent de la carte n'est pas un refus : c'est un
+               verdict qu'on n'a pas pu etablir. On ne touche pas au joueur —
+               la revue suivante retentera. */
             if (v == null || v.autorise) continue;
 
-            final Player cible = p;
+            final Player cible = parUuid.get(e.getKey());
+            if (cible == null || !cible.isOnline()) continue;
             final String motif = v.motif;
 
             /* L'expulsion DOIT repasser par le fil principal : toucher a

@@ -40,6 +40,20 @@ public final class ModManager {
     private static boolean loaded = false;
     private static String apiEndpoint = "";
 
+    /* Jeton de presence, depose dans config.json par le launcher.
+
+       L'annonce de presence n'est plus ouverte : le relais exige un jeton
+       lie a une identite deja prouvee chez Mojang. Le mod n'a pas le jeton
+       Minecraft du joueur sous la main — c'etait la raison pour laquelle la
+       route etait restee ouverte — mais il n'en a pas besoin : le launcher,
+       lui, est authentifie, et lui transmet ce jeton-ci par le seul canal
+       qui existe entre eux, config.json.
+
+       Ce jeton ne permet que d'annoncer une presence. Le jeton Minecraft,
+       qui donne acces au compte entier, n'est jamais ecrit dans un
+       fichier. */
+    private static String presenceToken = "";
+
     /* Serveurs declares dans le launcher, dans l'ordre ou le joueur les a
        ranges. Lus dans le MEME config.json que les mods : c'est le fichier
        du launcher, et « servers » y est deja ecrit par l'onglet Serveurs
@@ -138,6 +152,16 @@ public final class ModManager {
                 }
             }
 
+            if (root.has("presenceToken")) {
+                try {
+                    presenceToken = root.get("presenceToken").getAsString();
+                } catch (Exception e) {
+                    presenceToken = "";
+                }
+            } else {
+                presenceToken = "";
+            }
+
             if (root.has("apiEndpoint")) {
                 try {
                     apiEndpoint = root.get("apiEndpoint").getAsString();
@@ -159,6 +183,11 @@ public final class ModManager {
 
     public static String apiEndpoint() {
         return apiEndpoint;
+    }
+
+    /** Jeton de presence, ou chaine vide si le launcher n'en a pas depose. */
+    public static String presenceToken() {
+        return presenceToken;
     }
 
     /**
