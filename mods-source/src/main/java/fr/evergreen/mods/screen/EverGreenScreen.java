@@ -2,6 +2,7 @@ package fr.evergreen.mods.screen;
 
 import fr.evergreen.mods.CosmeticState;
 import fr.evergreen.mods.EverGreenModsEntrypoint;
+import fr.evergreen.mods.ModManager;
 import fr.evergreen.mods.compat.DrawContext;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
@@ -29,18 +30,52 @@ import java.util.List;
  * reste affiche — le jeu demarre toujours.
  *
  * ------------------------------------------------------------------------
+ * La mise en page
+ * ------------------------------------------------------------------------
+ *
+ * Une PILE CENTREE, et non plus trois colonnes. C'est la difference de fond
+ * avec la version precedente : elle repartissait l'ecran en un large rail de
+ * navigation a gauche, un centre, et une colonne de statistiques a droite.
+ * Trois zones de meme poids, donc aucune ou poser le regard.
+ *
+ * Ici, le centre porte tout : la marque, puis une colonne de boutons de
+ * largeur egale. Les bords ne portent que ce qui est secondaire — le rail
+ * des serveurs a gauche, le compte et les pieces en haut a droite, un
+ * resume des cosmetiques en bas a droite.
+ *
+ * Un seul bouton est accentue, « BOUTIQUE ». Deux accents se neutralisent :
+ * si tout ressort, plus rien ne ressort.
+ *
+ * ------------------------------------------------------------------------
+ * Le fond : pourquoi il n'y a pas d'image
+ * ------------------------------------------------------------------------
+ *
+ * Le dessiner demanderait de LIER une texture puis de tracer un quad
+ * texture — deux points d'API dont la forme exacte en 1.8.9 n'est pas
+ * verifiable ici : ce projet compile contre des declarations RECONSTITUEES
+ * (mods-source/tools/make-api-stubs.py), pas contre les vraies classes de
+ * Minecraft. Ecrire un bouchon pour une methode devinee reviendrait a se
+ * donner raison tout seul : le build passerait, et le jeu leverait un
+ * NoSuchMethodError a l'ouverture du menu — c'est-a-dire au demarrage.
+ *
+ * CapeTexture couvre la moitie verifiee du chemin (ImageIO, DynamicTexture,
+ * registerTexture rendent bien un Identifier). C'est la moitie DESSIN qui
+ * manque : la cape est tracee par le rendu de Minecraft, jamais par nous.
+ *
+ * Le fond est donc construit avec ce qui est verifie — degrade, vignette,
+ * lueur — et le point d'accroche est isole dans drawFond().
+ *
+ * ------------------------------------------------------------------------
  * Les boutons appellent les ecrans du jeu
  * ------------------------------------------------------------------------
  *
- * « Solo » ouvre le veritable ecran de selection de monde, « Multijoueur »
- * la veritable liste de serveurs. On ne reimplemente rien : reecrire ces
- * ecrans reviendrait a maintenir une copie de Minecraft qui se perimerait a
- * chaque version.
+ * « Solo » ouvre le veritable ecran de selection de monde, « Options » les
+ * vrais reglages. On ne reimplemente rien : reecrire ces ecrans reviendrait
+ * a maintenir une copie de Minecraft qui se perimerait a chaque version.
  *
- * Les entrees propres au launcher — Cosmetiques, Boutique — n'ont pas
- * d'equivalent en jeu. Elles affichent une indication plutot que d'ouvrir
- * un ecran vide : la boutique vit dans le launcher, et un ecran de boutique
- * en jeu demanderait de rejouer tout l'achat sans clavier confortable.
+ * Les entrees propres au launcher — Cosmetiques, Boutique, Mods, Captures —
+ * n'ont pas d'equivalent en jeu. Elles affichent une indication plutot que
+ * d'ouvrir un ecran vide.
  *
  * ------------------------------------------------------------------------
  * Difference avec la version 1.21 — ce qui reste a confirmer en jeu
@@ -65,10 +100,17 @@ import java.util.List;
  */
 public class EverGreenScreen extends Screen {
 
-    /* Disposition, en pixels d'interface. */
-    private static final int RAIL_W = 172;
-    private static final int SIDE_W = 240;
-    private static final int PAD = 14;
+    private static final int PAD = 16;
+
+    /** Rail des serveurs. Memes mesures que l'ecran multijoueur, a dessein. */
+    private static final int RAIL_W   = 54;
+    private static final int TILE     = 38;
+    private static final int TILE_GAP = 6;
+
+    /** Pile centrale. */
+    private static final int BTN_W  = 300;
+    private static final int BTN_H  = 26;
+    private static final int BTN_GAP = 6;
 
     private final Screen parent;
 
@@ -88,20 +130,12 @@ public class EverGreenScreen extends Screen {
         }
     }
 
-    /** Element du rail de navigation. */
-    private static final class RailItem {
-        final String label;
-        final Runnable action;
-        final boolean active;
-
-        RailItem(String label, Runnable action, boolean active) {
-            this.label = label; this.action = action; this.active = active;
-        }
-    }
-
     /** Message passager affiche en bas, pour les entrees sans ecran en jeu. */
     private String notice = null;
     private long noticeUntil = 0;
+
+    /** Premiere pastille de serveur affichee. */
+    private int railOffset = 0;
 
     public EverGreenScreen(Screen parent) {
         this.parent = parent;
@@ -143,241 +177,327 @@ public class EverGreenScreen extends Screen {
         // zone calculee une seule fois deviendrait fausse.
         hotspots.clear();
 
-        drawBackdrop(ctx);
+        drawFond(ctx);
         drawRail(ctx, mouseX, mouseY);
-        drawCentre(ctx, mouseX, mouseY);
-        drawSide(ctx);
-        drawFooter(ctx);
+        drawMarque(ctx);
+        drawPile(ctx, mouseX, mouseY);
+        drawCoinHautDroit(ctx, mouseX, mouseY);
+        drawCarteCosmetiques(ctx);
+        drawPied(ctx);
     }
 
-    /** Fond : degrade sombre et voile, pour que le texte tienne partout. */
-    private void drawBackdrop(DrawContext ctx) {
+    /**
+     * Fond.
+     *
+     * Seul endroit a changer le jour ou le dessin de texture sera confirme
+     * en 1.8.9 : il suffira d'y tracer l'image et de garder ce qui suit en
+     * repli, pour la fois ou elle manquerait.
+     *
+     * Trois couches, parce qu'un aplat n'a pas de profondeur : un degrade
+     * vertical, une vignette laterale qui assombrit les bords, et une lueur
+     * derriere la marque qui porte le regard vers le centre.
+     */
+    private void drawFond(DrawContext ctx) {
         Draw.vGradient(ctx, 0, 0, width, height, Draw.BARK, Draw.NEEDLE);
 
-        // Halo tres discret derriere le centre, pour asseoir le logo.
-        int cx = (RAIL_W + width - SIDE_W) / 2;
-        Draw.glow(ctx, cx - 120, 40, 240, 120, Draw.LICHEN, 4);
+        /* Vignette : deux degrades horizontaux vers les bords. Le noir est
+           pose en transparence croissante, pas en aplat, sinon les bords
+           deviennent des barres franches au lieu d'un assombrissement. */
+        int sombre = Draw.alpha(0xFF000000, 90);
+        int rien   = Draw.alpha(0xFF000000, 0);
+        int marge  = Math.max(40, width / 6);
+        Draw.hGradient(ctx, 0, 0, marge, height, sombre, rien);
+        Draw.hGradient(ctx, width - marge, 0, marge, height, rien, sombre);
+
+        int cx = centreX();
+        Draw.glow(ctx, cx - 150, 24, 300, 110, Draw.LICHEN, 3);
+    }
+
+    /** Axe de la pile centrale : centre de la zone hors rail. */
+    private int centreX() {
+        return RAIL_W + (width - RAIL_W) / 2;
     }
 
     /* ------------------------------------------------------------------ */
-    /* Rail de navigation                                                  */
+    /* Rail des serveurs                                                   */
     /* ------------------------------------------------------------------ */
 
+    private int railVisibles() {
+        int dispo = height - 76 - 40;
+        if (dispo <= 0) return 0;
+        return Math.max(0, dispo / (TILE + TILE_GAP));
+    }
+
+    /**
+     * Rail de serveurs, identique a celui de l'ecran multijoueur.
+     *
+     * Ce n'est pas une repetition inutile : c'est ce qui fait que les deux
+     * ecrans se reconnaissent comme un meme client. Un joueur qui apprend le
+     * rail ici le retrouve la-bas, au meme endroit, avec les memes gestes.
+     *
+     * Les serveurs viennent du config.json du launcher — la meme et unique
+     * liste, jamais une copie (voir EverGreenMultiplayerScreen).
+     */
     private void drawRail(DrawContext ctx, int mouseX, int mouseY) {
         Draw.rect(ctx, 0, 0, RAIL_W, height, Draw.alpha(Draw.BARK, 235));
         Draw.rect(ctx, RAIL_W - 1, 0, 1, height, Draw.RULE);
 
-        // Marque, en haut du rail
-        Draw.text(ctx, "EVERGREEN", PAD, 22, Draw.FROST);
-        Draw.text(ctx, "C L I E N T", PAD, 34, Draw.LICHEN);
-        Draw.rect(ctx, PAD, 48, 40, 1, Draw.EMBER);
+        final List<String> serveurs = ModManager.servers();
+        if (serveurs.isEmpty()) return;
 
+        int visibles = railVisibles();
+        int maxOffset = Math.max(0, serveurs.size() - visibles);
+        if (railOffset > maxOffset) railOffset = maxOffset;
+        if (railOffset < 0) railOffset = 0;
+
+        int x = (RAIL_W - TILE) / 2;
+        int y = 76;
+        for (int i = railOffset; i < serveurs.size() && i < railOffset + visibles; i++) {
+            final String addr = serveurs.get(i);
+            boolean survol = Draw.hover(mouseX, mouseY, x, y, TILE, TILE);
+
+            Draw.roundRect(ctx, x, y, TILE, TILE, 3,
+                survol ? Draw.alpha(Draw.MOSS, 210) : Draw.alpha(Draw.NEEDLE, 210));
+            Draw.outline(ctx, x, y, TILE, TILE, survol ? Draw.LICHEN : Draw.RULE);
+
+            /* L'initiale tient lieu d'icone. Les vraies favicones demandent
+               de pinguer chaque serveur — du reseau sur le fil de rendu, et
+               une API non confirmee. L'initiale distingue deja les entrees
+               d'un coup d'oeil, ce qui est ce qu'on demande a un rail. */
+            String nom = AdresseServeur.nomAffiche(addr);
+            Draw.centered(ctx, nom.length() > 0 ? nom.substring(0, 1).toUpperCase() : "?",
+                          x + TILE / 2, y + TILE / 2 - 4,
+                          survol ? Draw.FROST : Draw.HAZE);
+
+            final MinecraftClient mc = this.client;
+            hotspots.add(new Hotspot(x, y, TILE, TILE, new Runnable() {
+                public void run() {
+                    /* Un clic sur un serveur ouvre l'ecran multijoueur, il
+                       ne se connecte pas directement : partir en connexion
+                       sur un simple clic de rail serait une action lourde
+                       declenchee par un geste leger. */
+                    mc.setScreen(new EverGreenMultiplayerScreen(EverGreenScreen.this));
+                }
+            }, addr));
+
+            y += TILE + TILE_GAP;
+        }
+
+        // Reperes de defilement, seulement s'il y a vraiment quelque chose
+        // au-dela : une fleche qui ne mene nulle part est un mensonge.
+        if (railOffset > 0) {
+            Draw.centered(ctx, "▲", RAIL_W / 2, 64, Draw.MUTE);
+        }
+        if (railOffset + visibles < serveurs.size()) {
+            Draw.centered(ctx, "▼", RAIL_W / 2, height - 34, Draw.MUTE);
+        }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Marque                                                              */
+    /* ------------------------------------------------------------------ */
+
+    private void drawMarque(DrawContext ctx) {
+        int cx = centreX();
+
+        Draw.centered(ctx, "EVERGREEN", cx, 44, Draw.FROST);
+
+        /* La feuille du logo, en escalier. Draw ne trace que des rectangles
+           alignes sur les axes : une diagonale se compose. Cinq marches
+           suffisent a la lire comme une feuille a cette taille, et rien de
+           plus fin ne serait visible. */
+        int lx = cx + Draw.width("EVERGREEN") / 2 + 4;
+        for (int k = 0; k < 5; k++) {
+            Draw.rect(ctx, lx + k, 40 + k, 2, 2, Draw.LICHEN);
+        }
+
+        Draw.centered(ctx, "P L A Y   ·   C R E A T E   ·   E X P L O R E",
+                      cx, 60, Draw.LICHEN_D);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Pile centrale                                                       */
+    /* ------------------------------------------------------------------ */
+
+    private void drawPile(DrawContext ctx, int mouseX, int mouseY) {
         final MinecraftClient mc = this.client;
+        final int cx = centreX();
+        final int bw = Math.min(BTN_W, Math.max(160, width - RAIL_W - PAD * 4));
+        final int bx = cx - bw / 2;
+        int by = 84;
 
-        List<RailItem> items = new ArrayList<RailItem>();
-        items.add(new RailItem("Accueil", null, true));
-        items.add(new RailItem("Multijoueur",
+        by = bouton(ctx, "Solo", bx, by, bw, mouseX, mouseY, false,
+            new Runnable() { public void run() {
+                mc.setScreen(new SelectWorldScreen(EverGreenScreen.this)); } });
+
+        by = bouton(ctx, "Multijoueur", bx, by, bw, mouseX, mouseY, false,
             /* L'ecran EverGreen, pas MultiplayerScreen : c'est ici que se
                joue le remplacement demande. TitleScreenSwapper rattrape les
                autres chemins d'acces (retour de deconnexion, echec de
                connexion), mais passer directement par le notre evite au
                joueur de voir l'ecran vanilla apparaitre puis disparaitre le
                temps d'un battement. */
-            new Runnable() { public void run() { mc.setScreen(new EverGreenMultiplayerScreen(EverGreenScreen.this)); } },
-            false));
-        items.add(new RailItem("Cosmetiques",
-            new Runnable() { public void run() { showNotice("Les cosmetiques se gerent dans le launcher."); } },
-            false));
-        items.add(new RailItem("Boutique",
-            new Runnable() { public void run() { showNotice("La boutique se trouve dans le launcher."); } },
-            false));
-        items.add(new RailItem("Mods",
-            new Runnable() { public void run() { showNotice("Les mods se reglent dans le launcher."); } },
-            false));
-        items.add(new RailItem("Parametres",
-            new Runnable() { public void run() { mc.setScreen(new SettingsScreen(EverGreenScreen.this, mc.options)); } },
-            false));
-        items.add(new RailItem("Quitter",
-            new Runnable() { public void run() { mc.scheduleStop(); } },
-            false));
+            new Runnable() { public void run() {
+                mc.setScreen(new EverGreenMultiplayerScreen(EverGreenScreen.this)); } });
 
-        int y = 76;
-        for (RailItem item : items) {
-            final int h = 26;
-            boolean hovered = Draw.hover(mouseX, mouseY, 8, y, RAIL_W - 16, h);
+        by = bouton(ctx, "Mods", bx, by, bw, mouseX, mouseY, false,
+            new Runnable() { public void run() {
+                showNotice("Les mods se reglent dans le launcher."); } });
 
-            if (item.active) {
-                Draw.roundRect(ctx, 8, y, RAIL_W - 16, h, 3, Draw.alpha(Draw.LICHEN, 26));
-                Draw.rect(ctx, 8, y, 2, h, Draw.LICHEN);
-            } else if (hovered) {
-                Draw.roundRect(ctx, 8, y, RAIL_W - 16, h, 3, Draw.alpha(Draw.FROST, 14));
-            }
+        by = bouton(ctx, "Cosmetiques", bx, by, bw, mouseX, mouseY, false,
+            new Runnable() { public void run() {
+                showNotice("Les cosmetiques se gerent dans le launcher."); } });
 
-            int colour = item.active ? Draw.LICHEN : (hovered ? Draw.FROST : Draw.HAZE);
-            Draw.text(ctx, item.label.toUpperCase(), 22, y + 9, colour);
+        by = bouton(ctx, "Captures", bx, by, bw, mouseX, mouseY, false,
+            new Runnable() { public void run() {
+                showNotice("Les captures sont dans le dossier screenshots du jeu."); } });
 
-            if (item.action != null) {
-                hotspots.add(new Hotspot(8, y, RAIL_W - 16, h, item.action, item.label));
-            }
-            y += 30;
-        }
+        // Seul accent de l'ecran.
+        by = bouton(ctx, "BOUTIQUE", bx, by, bw, mouseX, mouseY, true,
+            new Runnable() { public void run() {
+                showNotice("La boutique se trouve dans le launcher."); } });
 
-        drawAccountCard(ctx);
+        /* Quitter, detache du reste. L'ecart n'est pas decoratif : c'est ce
+           qui evite de le cliquer en visant le bouton du dessus. */
+        by += 12;
+        bouton(ctx, "Quitter", bx, by, bw, mouseX, mouseY, false,
+            new Runnable() { public void run() { mc.scheduleStop(); } });
     }
 
     /**
-     * Carte de compte et solde, en bas du rail.
-     *
-     * Le solde vient du fichier ecrit par le launcher. Il n'est pas
-     * modifiable ici : acheter en jeu demanderait de rejouer toute la
-     * boutique sans clavier confortable, pour un gain nul.
+     * Un bouton de la pile. Rend l'ordonnee du suivant, pour que la colonne
+     * se compose sans que chaque appelant refasse l'addition.
      */
-    private void drawAccountCard(DrawContext ctx) {
-        final int cardH = 40;
-        final int y = height - cardH * 2 - PAD - 8;
+    private int bouton(DrawContext ctx, String label, int x, int y, int w,
+                       int mouseX, int mouseY, boolean primaire, Runnable action) {
+        boolean survol = Draw.hover(mouseX, mouseY, x, y, w, BTN_H);
 
-        Draw.panel(ctx, 8, y, RAIL_W - 16, cardH, Draw.NEEDLE, Draw.RULE);
+        int fond, bord, texte;
+        if (primaire) {
+            fond  = survol ? Draw.alpha(Draw.LICHEN, 80) : Draw.alpha(Draw.LICHEN, 52);
+            bord  = Draw.LICHEN;
+            texte = Draw.FROST;
+        } else {
+            fond  = survol ? Draw.alpha(Draw.MOSS, 225) : Draw.alpha(Draw.NEEDLE, 205);
+            bord  = survol ? Draw.LICHEN_D : Draw.RULE;
+            texte = survol ? Draw.FROST : Draw.HAZE;
+        }
 
-        String name = client != null && client.player != null
-            ? client.player.getGameProfile().getName()
-            : "Joueur";
-        Draw.text(ctx, Draw.truncate(name, RAIL_W - 40), 18, y + 10, Draw.FROST);
-        Draw.text(ctx, "EverGreen", 18, y + 23, Draw.LICHEN);
+        Draw.roundRect(ctx, x, y, w, BTN_H, 3, fond);
+        Draw.outline(ctx, x, y, w, BTN_H, bord);
+        Draw.centered(ctx, label, x + w / 2, y + (BTN_H - 8) / 2, texte);
 
-        // Ever Coins
-        final int cy = y + cardH + 8;
-        Draw.panel(ctx, 8, cy, RAIL_W - 16, cardH, Draw.NEEDLE, Draw.RULE);
-        Draw.text(ctx, String.valueOf(CosmeticState.coins()), 18, cy + 10, Draw.EMBER);
-        Draw.text(ctx, "EVER COINS", 18, cy + 23, Draw.MUTE);
+        hotspots.add(new Hotspot(x, y, w, BTN_H, action, label));
+        return y + BTN_H + BTN_GAP;
     }
 
     /* ------------------------------------------------------------------ */
-    /* Centre                                                              */
+    /* Coin haut droit : compte et pieces                                  */
     /* ------------------------------------------------------------------ */
 
-    private void drawCentre(DrawContext ctx, int mouseX, int mouseY) {
-        final int left = RAIL_W;
-        final int right = width - SIDE_W;
-        final int cx = (left + right) / 2;
-
-        Draw.centered(ctx, "EVERGREEN", cx, 62, Draw.FROST);
-        Draw.centered(ctx, "C L I E N T", cx, 76, Draw.LICHEN);
-        Draw.centered(ctx, "Choisis un mode de jeu pour commencer.", cx, 100, Draw.HAZE);
-
+    private void drawCoinHautDroit(DrawContext ctx, int mouseX, int mouseY) {
         final MinecraftClient mc = this.client;
 
-        String[][] entries = {
-            { "SOLO", "Jouer en solo et decouvrir des mondes" },
-            { "MULTIJOUEUR", "Rejoindre un serveur" },
-            { "OPTIONS", "Reglages du jeu" },
-        };
+        // Options, la ou le mockup place l'engrenage.
+        int ow = Draw.width("Options") + 18;
+        int ox = width - PAD - ow;
+        boolean survolO = Draw.hover(mouseX, mouseY, ox, 18, ow, 20);
+        Draw.roundRect(ctx, ox, 18, ow, 20, 3,
+            survolO ? Draw.alpha(Draw.MOSS, 225) : Draw.alpha(Draw.NEEDLE, 210));
+        Draw.outline(ctx, ox, 18, ow, 20, survolO ? Draw.LICHEN_D : Draw.RULE);
+        Draw.centered(ctx, "Options", ox + ow / 2, 24, survolO ? Draw.FROST : Draw.HAZE);
+        hotspots.add(new Hotspot(ox, 18, ow, 20, new Runnable() {
+            public void run() { mc.setScreen(new SettingsScreen(EverGreenScreen.this, mc.options)); }
+        }, "Options"));
 
-        Runnable[] actions = {
-            new Runnable() { public void run() { mc.setScreen(new SelectWorldScreen(EverGreenScreen.this)); } },
-            new Runnable() { public void run() { mc.setScreen(new EverGreenMultiplayerScreen(EverGreenScreen.this)); } },
-            new Runnable() { public void run() { mc.setScreen(new SettingsScreen(EverGreenScreen.this, mc.options)); } },
-        };
-
-        final int bw = Math.min(360, right - left - PAD * 4);
-        final int bh = 44;
-        final int bx = cx - bw / 2;
-        int by = 124;
-
-        for (int i = 0; i < entries.length; i++) {
-            boolean hovered = Draw.hover(mouseX, mouseY, bx, by, bw, bh);
-
-            // Le premier bouton porte l'accent : c'est l'action attendue en
-            // arrivant, et la braise est reservee a l'action dans toute la
-            // charte EverGreen.
-            boolean primary = i == 0;
-
-            Draw.roundRect(ctx, bx, by, bw, bh, 3,
-                hovered ? Draw.MOSS : Draw.NEEDLE);
-            Draw.outline(ctx, bx, by, bw, bh,
-                primary ? (hovered ? Draw.EMBER : Draw.RULE)
-                        : (hovered ? Draw.LICHEN_D : Draw.RULE));
-
-            if (primary) Draw.rect(ctx, bx, by, 2, bh, Draw.EMBER);
-
-            Draw.text(ctx, entries[i][0], bx + 16, by + 12, Draw.FROST);
-            Draw.text(ctx, entries[i][1], bx + 16, by + 26, Draw.MUTE);
-
-            // Chevron a droite, compose de deux segments.
-            int ax = bx + bw - 20, ay = by + bh / 2;
-            int arrow = hovered ? Draw.LICHEN : Draw.MUTE;
-            for (int k = 0; k < 4; k++) {
-                Draw.rect(ctx, ax + k, ay - 4 + k, 1, 1, arrow);
-                Draw.rect(ctx, ax + k, ay + 4 - k, 1, 1, arrow);
-            }
-
-            hotspots.add(new Hotspot(bx, by, bw, bh, actions[i], entries[i][0]));
-            by += bh + 10;
+        // Pastille de compte, a gauche des options.
+        String pseudo = pseudoCourant();
+        if (pseudo != null) {
+            /* Tronque avant de mesurer : ce texte vient du config.json du
+               launcher, pas du jeu. Un pseudo hors-ligne demesure ferait
+               grandir la pastille jusqu'a sortir de l'ecran par la gauche,
+               en recouvrant le bouton Options au passage. */
+            pseudo = Draw.truncate(pseudo, 110);
+            int pw = Draw.width(pseudo) + 22;
+            int px = ox - 8 - pw;
+            Draw.roundRect(ctx, px, 18, pw, 20, 3, Draw.alpha(Draw.NEEDLE, 220));
+            Draw.outline(ctx, px, 18, pw, 20, Draw.RULE);
+            Draw.rect(ctx, px + 7, 24, 7, 7, Draw.LICHEN);      // tete stylisee
+            Draw.text(ctx, pseudo, px + 19, 25, Draw.FROST);
         }
+
+        // Solde, sous les deux.
+        String pieces = CosmeticState.coins() + " EC";
+        int cw = Draw.width(pieces) + 18;
+        int cxp = width - PAD - cw;
+        Draw.roundRect(ctx, cxp, 42, cw, 18, 3, Draw.alpha(Draw.NEEDLE, 200));
+        Draw.outline(ctx, cxp, 42, cw, 18, Draw.RULE);
+        Draw.centered(ctx, pieces, cxp + cw / 2, 47, Draw.EMBER);
+    }
+
+    /**
+     * Pseudo affiche, ou null s'il n'est pas connu.
+     *
+     * Il vient du config.json du launcher, pas de Minecraft. Sur cet ecran
+     * il n'y a pas de joueur — client.player est nul, et c'est par lui que
+     * le reste du projet obtient le pseudo (voir EverGreenPresence). L'API
+     * de session du client l'exposerait, mais sa forme n'est pas confirmee
+     * pour la 1.8.9 : ce serait un point d'API devine, pour une decoration.
+     */
+    private String pseudoCourant() {
+        String n = ModManager.pseudo();
+        return (n == null || n.length() == 0) ? null : n;
     }
 
     /* ------------------------------------------------------------------ */
-    /* Colonne de droite                                                   */
+    /* Carte des cosmetiques, en bas a droite                              */
     /* ------------------------------------------------------------------ */
 
-    private void drawSide(DrawContext ctx) {
-        final int x = width - SIDE_W + PAD;
-        final int w = SIDE_W - PAD * 2;
-        int y = 40;
+    /**
+     * A la place de la carte promotionnelle du mockup : le meme bloc, au
+     * meme endroit, mais avec des chiffres vrais plutot qu'une image.
+     *
+     * On n'affiche rien si le joueur n'a aucune piece — une carte qui
+     * annonce zero occupe de la place pour ne rien dire.
+     */
+    private void drawCarteCosmetiques(DrawContext ctx) {
+        int n = CosmeticState.count();
+        if (n <= 0) return;
 
-        // Etat de la session
-        Draw.panel(ctx, x, y, w, 92, Draw.NEEDLE, Draw.RULE);
-        Draw.text(ctx, "ETAT DU CLIENT", x + 12, y + 12, Draw.LICHEN);
-        Draw.rect(ctx, x + 12, y + 26, w - 24, 1, Draw.RULE);
+        int w = 150, h = 52;
+        int x = width - PAD - w;
+        int y = height - 34 - h;
 
-        int ry = y + 34;
-        row(ctx, x + 12, ry, w - 24, "Cosmetiques",
-            String.valueOf(CosmeticState.count()));
-        ry += 14;
-        row(ctx, x + 12, ry, w - 24, "Cape",
-            CosmeticState.has("cape") ? "equipee" : "aucune");
-        ry += 14;
-        row(ctx, x + 12, ry, w - 24, "Non rendus",
-            String.valueOf(CosmeticState.notRendered()));
+        Draw.roundRect(ctx, x, y, w, h, 3, Draw.alpha(Draw.NEEDLE, 215));
+        Draw.outline(ctx, x, y, w, h, Draw.RULE);
+        Draw.rect(ctx, x, y, 2, h, Draw.LICHEN);
 
-        y += 104;
-
-        // Rappel : ce qui ne se regle que dans le launcher
-        Draw.panel(ctx, x, y, w, 76, Draw.NEEDLE, Draw.RULE);
-        Draw.text(ctx, "DANS LE LAUNCHER", x + 12, y + 12, Draw.LICHEN);
-        Draw.rect(ctx, x + 12, y + 26, w - 24, 1, Draw.RULE);
-        Draw.textNoShadow(ctx, "Boutique, cosmetiques,", x + 12, y + 34, Draw.HAZE);
-        Draw.textNoShadow(ctx, "mods et shaders se reglent", x + 12, y + 46, Draw.HAZE);
-        Draw.textNoShadow(ctx, "avant de lancer la partie.", x + 12, y + 58, Draw.HAZE);
-    }
-
-    /** Ligne « libelle .... valeur », alignee a droite. */
-    private void row(DrawContext ctx, int x, int y, int w, String key, String value) {
-        Draw.textNoShadow(ctx, key, x, y, Draw.MUTE);
-        Draw.textNoShadow(ctx, value, x + w - Draw.width(value), y, Draw.FROST);
+        Draw.text(ctx, "COLLECTION", x + 12, y + 11, Draw.LICHEN);
+        Draw.textNoShadow(ctx, n + (n > 1 ? " pieces" : " piece"), x + 12, y + 25, Draw.FROST);
+        Draw.textNoShadow(ctx,
+            CosmeticState.has("cape") ? "Cape equipee" : "Aucune cape",
+            x + 12, y + 37, Draw.MUTE);
     }
 
     /* ------------------------------------------------------------------ */
     /* Pied de page                                                        */
     /* ------------------------------------------------------------------ */
 
-    private void drawFooter(DrawContext ctx) {
-        Draw.rect(ctx, RAIL_W, height - 22, width - RAIL_W, 1, Draw.RULE);
+    private void drawPied(DrawContext ctx) {
+        int cx = centreX();
 
         String version = "Minecraft "
             + (client != null && client.getGameVersion() != null
                 ? client.getGameVersion() : "");
-        Draw.textNoShadow(ctx, version, RAIL_W + PAD, height - 15, Draw.MUTE);
+        Draw.centered(ctx, "EverGreen Client", cx, height - 30, Draw.alpha(Draw.LICHEN, 190));
+        Draw.centered(ctx, version, cx, height - 18, Draw.alpha(Draw.MUTE, 150));
 
-        String right = "EverGreen Client";
-        Draw.textNoShadow(ctx, right, width - Draw.width(right) - PAD, height - 15, Draw.MUTE);
-
-        // Message passager, au centre
+        // Message passager, juste au-dessus du pied.
         if (notice != null) {
             if (System.currentTimeMillis() > noticeUntil) {
                 notice = null;
             } else {
-                int cx = (RAIL_W + width) / 2;
-                Draw.centered(ctx, notice, cx, height - 40, Draw.EMBER);
+                Draw.centered(ctx, notice, cx, height - 48, Draw.EMBER);
             }
         }
     }
@@ -423,5 +543,14 @@ public class EverGreenScreen extends Screen {
             return;
         }
         super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    /** Molette : defilement du rail des serveurs. */
+    public void defiler(int crans) {
+        if (crans == 0) return;
+        railOffset -= crans;
+        if (railOffset < 0) railOffset = 0;
+        int max = Math.max(0, ModManager.servers().size() - railVisibles());
+        if (railOffset > max) railOffset = max;
     }
 }

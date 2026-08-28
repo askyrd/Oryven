@@ -174,6 +174,52 @@ console.log("\n=== Palette identique au launcher ===");
   }
 }
 
+console.log("\n=== Le menu titre suit le langage visuel du client ===");
+{
+  /* La refonte : une PILE CENTREE, et non plus trois colonnes de meme
+     poids (rail large a gauche, centre, statistiques a droite) — une mise
+     en page ou le regard n'avait nulle part ou se poser.
+
+     On verifie la STRUCTURE, pas le rendu : aucun test ne peut ouvrir une
+     fenetre Minecraft ici. Ce qui est verifiable, c'est qu'on n'est pas
+     revenu par megarde a la disposition d'avant. */
+
+  ok(/drawPile/.test(screen), "les entrees forment une pile centrale");
+  ok(/drawMarque/.test(screen), "la marque est dessinee a part, au-dessus");
+  ok(/P L A Y/.test(screen), "la signature du client accompagne la marque");
+
+  /* Un seul accent sur tout l'ecran. Deux se neutraliseraient : si tout
+     ressort, plus rien ne ressort. Le parametre `primaire` de bouton() en
+     est le seul porteur. */
+  const primaires = (screen.match(/mouseX, mouseY, true,/g) || []).length;
+  ok(primaires === 1,
+     "une seule action accentuee sur tout l'ecran : " + primaires);
+
+  /* Quitter doit rester detache du reste : colle aux autres, il se clique
+     en visant le bouton du dessus. */
+  ok(/by \+= 12;/.test(screen),
+     "« Quitter » est separe de la pile par un ecart");
+
+  /* Le rail est le meme que celui de l'ecran multijoueur — c'est ce qui
+     fait que les deux ecrans se reconnaissent comme un meme client. */
+  ok(/RAIL_W\s*=\s*54/.test(screen) && /drawRail/.test(screen),
+     "le rail des serveurs a les memes mesures que l'ecran multijoueur");
+  ok(/ModManager\.servers\(\)/.test(screen),
+     "et il tire ses serveurs de la meme et unique liste");
+
+  /* Le fond doit garder ses couches : un simple vGradient laisserait un
+     aplat sans profondeur. */
+  ok(/hGradient/.test(screen) && /glow/.test(screen),
+     "le fond a une vignette et une lueur, pas seulement un degrade");
+
+  /* Le pseudo vient du launcher : sur cet ecran client.player est nul, et
+     l'API de session n'est pas confirmee pour la 1.8.9. */
+  ok(!/getSession\s*\(/.test(screen),
+     "aucune API de session non confirmee n'est appelee");
+  ok(/ModManager\.pseudo\(\)/.test(screen),
+     "le pseudo vient du config.json du launcher");
+}
+
 console.log("\n=== Primitives de dessin ===");
 {
   // DrawContext ne trace que des rectangles : tout le reste se compose.
