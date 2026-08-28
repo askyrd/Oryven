@@ -54,6 +54,20 @@ public final class ModManager {
        fichier. */
     private static String presenceToken = "";
 
+    /* Pseudo du compte connecte, tel que le launcher l'a ecrit.
+
+       Pourquoi ne pas le demander a Minecraft : sur un ECRAN DE MENU, il
+       n'y a pas de joueur — client.player est nul, et c'est par lui que le
+       reste du projet obtient le pseudo (voir EverGreenPresence). La
+       session du client l'expose bien, mais par une API dont la forme n'est
+       pas confirmee pour la 1.8.9, et ce projet ne compile pas contre les
+       vraies classes de Minecraft.
+
+       Le launcher, lui, connait ce pseudo — c'est meme lui qui le donne au
+       jeu au lancement. Le relire ici s'appuie sur du deja verifie plutot
+       que d'ajouter un point d'API devine. */
+    private static String pseudo = "";
+
     /* Serveurs declares dans le launcher, dans l'ordre ou le joueur les a
        ranges. Lus dans le MEME config.json que les mods : c'est le fichier
        du launcher, et « servers » y est deja ecrit par l'onglet Serveurs
@@ -152,6 +166,20 @@ public final class ModManager {
                 }
             }
 
+            /* account.name : le launcher ecrit l'objet `account` avec le
+               profil Microsoft ou hors-ligne retenu. */
+            pseudo = "";
+            if (root.has("account") && root.get("account").isJsonObject()) {
+                JsonObject compte = root.getAsJsonObject("account");
+                if (compte.has("name")) {
+                    try {
+                        pseudo = compte.get("name").getAsString();
+                    } catch (Exception e) {
+                        pseudo = "";
+                    }
+                }
+            }
+
             if (root.has("presenceToken")) {
                 try {
                     presenceToken = root.get("presenceToken").getAsString();
@@ -183,6 +211,11 @@ public final class ModManager {
 
     public static String apiEndpoint() {
         return apiEndpoint;
+    }
+
+    /** Pseudo du compte connecte, ou chaine vide si le launcher n'en a pas ecrit. */
+    public static String pseudo() {
+        return pseudo;
     }
 
     /** Jeton de presence, ou chaine vide si le launcher n'en a pas depose. */

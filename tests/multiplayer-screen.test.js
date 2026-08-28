@@ -155,5 +155,61 @@ console.log("\n=== Une connexion qui echoue ne casse pas l'ecran ===");
      "une action de clic en echec n'emporte pas l'ecran");
 }
 
+console.log("\n=== La mise en page suit le langage visuel du client ===");
+{
+  /* Le menu doit se reconnaitre comme EverGreen au premier coup d'oeil, et
+     non comme une liste posee sur un fond vert. Les reperes ci-dessous sont
+     ceux du mockup, et ceux du menu titre : rail a gauche, accent unique sur
+     l'action principale, pastille de compte, version en pied.
+
+     On verifie la STRUCTURE, pas le rendu — aucun test ne peut ouvrir une
+     fenetre Minecraft ici. Ce qui est verifiable, c'est qu'on n'est pas
+     revenu par megarde a l'empilement de lignes d'avant. */
+  const src = lire("EverGreenMultiplayerScreen.java");
+
+  ok(/RAIL_W/.test(src) && /drawRail/.test(src),
+     "un rail vertical porte les serveurs, comme dans le menu titre");
+  ok(/drawPastille/.test(src),
+     "les serveurs sont des pastilles, plus des lignes pleine largeur");
+  ok(/drawPanneau/.test(src),
+     "un panneau central montre le serveur choisi");
+
+  /* Un seul accent. Deux boutons primaires se neutraliseraient — c'est la
+     regle que suit le mockup avec son unique bouton STORE en vert. */
+  const primaires = (src.match(/mouseX, mouseY, true,/g) || []).length;
+  ok(primaires === 1,
+     "une seule action primaire sur tout l'ecran : " + primaires);
+
+  ok(/pseudoCourant/.test(src), "une pastille de compte est affichee");
+  ok(/drawPied/.test(src), "la version figure en pied d'ecran");
+
+  /* Le fond doit garder ses couches : un simple vGradient laisserait un
+     aplat sans profondeur, ce qui est exactement ce qu'on corrigeait. */
+  ok(/hGradient/.test(src) && /glow/.test(src),
+     "le fond a une vignette et une lueur, pas seulement un degrade");
+}
+
+console.log("\n=== Le pseudo vient du launcher, pas d'une API devinee ===");
+{
+  /* Sur un ecran de menu, client.player est nul — or c'est par lui que le
+     reste du projet obtient le pseudo. L'API de session du client
+     l'exposerait, mais sa forme n'est pas confirmee pour la 1.8.9, et ce
+     projet compile contre des declarations reconstituees : un bouchon ecrit
+     pour une methode devinee ferait passer le build et lever un
+     NoSuchMethodError en jeu. On relit donc le config.json du launcher. */
+  const src = lire("EverGreenMultiplayerScreen.java");
+  const mm  = fs.readFileSync(path.join(ROOT,
+    "mods-source/src/main/java/fr/evergreen/mods/ModManager.java"), "utf8");
+
+  ok(!/getSession\s*\(/.test(src),
+     "l'ecran n'appelle aucune API de session non confirmee");
+  ok(/ModManager\.pseudo\(\)/.test(src),
+     "il lit le pseudo par ModManager");
+  ok(/public static String pseudo\(\)/.test(mm),
+     "que ModManager expose bien");
+  ok(/root\.has\("account"\)/.test(mm),
+     "et qu'il tire de la cle `account` du config.json du launcher");
+}
+
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
 process.exitCode = fails ? 1 : 0;
