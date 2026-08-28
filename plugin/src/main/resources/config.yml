@@ -2,6 +2,11 @@
 
 api:
   # Adresse de l'API de presence. Doit etre joignable depuis le serveur.
+  #
+  # IMPORTANT quand licence.enabled vaut true : cette adresse DOIT etre en
+  # https (sauf sur 127.0.0.1). Un verdict de licence qui circule en clair
+  # peut etre remplace par quiconque se trouve sur le chemin reseau. Le
+  # plugin refuse d'activer le controle sinon, et le dit au demarrage.
   endpoint: "http://localhost:8787"
 
   # Mettre a false pour desactiver toute communication reseau sans
@@ -33,7 +38,22 @@ licence:
   # Cle partagee avec le relais. Cote relais :
   #   npx wrangler secret put SERVER_KEY
   # Elle doit etre longue et aleatoire, et ne jamais etre distribuee aux
-  # joueurs : elle permet d'interroger l'etat de n'importe quel UUID.
+  # joueurs.
+  #
+  # Elle sert desormais a DEUX choses :
+  #
+  #   1. interroger le relais (en-tete X-EverGreen-Server-Key) ;
+  #   2. VERIFIER LA SIGNATURE des verdicts recus.
+  #
+  # Le second point est ce qui rend le controle difficile a contourner. Le
+  # plugin ne croit plus un verdict parce qu'il arrive par HTTP 200 : il le
+  # croit parce qu'il porte un HMAC-SHA256 que seul le detenteur de cette
+  # cle peut produire. Un faux relais, un detournement DNS ou une position
+  # sur le chemin reseau ne suffisent donc plus — sans la cle, on ne sait
+  # pas signer, et le plugin refuse.
+  #
+  # Corollaire : qui obtient cette cle peut fabriquer des verdicts. Elle ne
+  # doit exister que sur le serveur et dans les secrets du relais.
   server_key: ""
 
   # Que faire quand le relais ne repond pas.
@@ -46,6 +66,21 @@ licence:
   # Le cache attenue les deux cas : un joueur verifie recemment continue
   # d'entrer sans que le relais soit consulte.
   strict: true
+
+  # Duree TOTALE pendant laquelle un verdict deja accorde survit a une panne
+  # du relais, comptee depuis la PREMIERE panne — pas depuis la derniere.
+  #
+  # Ce plafond ferme le contournement le plus simple qui existait, et le seul
+  # qui ne demandait pas de toucher au code : le verdict memorise etait
+  # prolonge d'un cache entier a chaque echec, sans limite. Il suffisait
+  # d'entrer une fois legitimement, puis de couper le serveur du relais —
+  # une regle de pare-feu, une ligne dans /etc/hosts, un enregistrement DNS —
+  # pour garder son acces indefiniment. Le controle devenait d'autant plus
+  # permissif que la panne durait.
+  #
+  # Passe ce delai, `strict` reprend la main. Quinze minutes laissent passer
+  # une panne reelle sans ouvrir une fenetre exploitable.
+  grace_seconds: 900
 
   # Duree de memorisation d'un verdict, en secondes.
   #

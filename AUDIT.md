@@ -1838,3 +1838,117 @@ plugin (débordement de bloc JSON, imbrication, joueur absent), authentification
 de la présence (annonce et départ sans jeton, jeton inconnu, et surtout le
 jeton d'Alice qui n'efface pas Bob), coût KV de `/v1/access`, plafond du lot,
 et validation de `javaPath` / `gameDir` / `mods`.
+
+---
+
+# Durcissement du contrôle de licence — 28 août 2026
+
+Demande : rendre le contournement de licence aussi difficile que possible.
+
+## Ce qu'il faut établir d'abord
+
+**Le contrôle côté launcher ne peut pas être rendu difficile.** Pas
+« difficile à faire », *impossible en principe* : les fichiers du jeu sont
+sur le disque du joueur, et le launcher officiel de Mojang lance le même
+Minecraft et rejoint le même serveur. Il n'y a même pas à contourner quoi
+que ce soit — il suffit de ne pas utiliser EverGreen. Obfusquer, chiffrer,
+ajouter des vérifications d'intégrité dans le launcher ne déplace rien :
+tout cela protège un chemin que l'attaquant n'emprunte pas.
+
+Le serveur est le seul passage obligé. **Tout le durcissement va donc là**,
+et c'est ce qui suit.
+
+## La faille principale : le plugin croyait le transport
+
+`LicenceGuard` acceptait tout corps HTTP 200 disant `"licensed": true`. Sa
+seule garantie était TLS — or l'adresse du relais est un **réglage**,
+`api.endpoint` dans `config.yml`, dont la valeur par défaut est un
+`http://localhost:8787` **en clair**. Trois contournements en découlaient,
+et aucun ne demandait de modifier une ligne de code :
+
+1. pointer l'adresse vers un faux relais qui répond toujours oui ;
+2. se placer sur le chemin réseau quand l'adresse est en `http` ;
+3. détourner le DNS de l'hôte du relais.
+
+Dans les trois cas le serveur accueillait n'importe qui, en croyant vérifier.
+
+**Correction — signature HMAC-SHA256 des verdicts.** Le relais signe
+`v1|nonce|uuid|licensed|banned|émis_à` avec la clé de serveur, déjà partagée
+entre les deux. Le plugin vérifie avant de croire quoi que ce soit.
+
+La confiance passe ainsi du **transport** vers un **secret que ni le relais
+ni le plugin ne transmettent jamais** — la clé ne sert qu'à signer et à
+vérifier. Un faux relais peut répondre ce qu'il veut : sans la clé, il ne
+sait pas signer.
+
+**Le nonce, contre le rejeu.** Signer seul ne suffirait pas : un verdict
+« autorisé » capturé une fois pourrait être resservi indéfiniment. Le plugin
+envoie un aléa à chaque requête, le relais l'inclut dans ce qu'il signe. Une
+réponse ne vaut que pour la question qui l'a provoquée. Un horodatage borne
+en plus l'âge accepté à deux minutes.
+
+**Sens de l'échec.** Une signature absente ou invalide rend `null`, c'est-à-dire
+« relais injoignable » — jamais « autorisé ». Un verdict qu'on ne peut pas
+authentifier ne vaut pas mieux que pas de verdict du tout.
+
+## La deuxième faille : la grâce était illimitée
+
+`verdictPour()` prolongeait un verdict autorisé d'un cache entier **à chaque
+échec**, sans limite. Il suffisait donc d'entrer une fois légitimement, puis
+de couper le serveur du relais — une règle de pare-feu, une ligne dans
+`/etc/hosts`, un enregistrement DNS — pour conserver son accès
+indéfiniment. Le contrôle se sabotait tout seul : plus la panne durait, plus
+il était permissif.
+
+C'était, en pratique, le crack le plus simple contre un serveur en
+production, et il ne demandait aucune compétence particulière.
+
+**Correction.** La prolongation est comptée depuis la **première** panne
+observée pour ce joueur, pas depuis la dernière, et plafonnée par
+`licence.grace_seconds` (900 s par défaut). Passé ce délai, `strict` reprend
+la main. Une réponse réussie remet le compteur à zéro.
+
+## La troisième : l'adresse en clair était acceptée en silence
+
+Le plugin refuse désormais d'activer le contrôle si `api.endpoint` n'est pas
+en `https://` (sauf sur le bouclage), et le dit bruyamment au démarrage.
+La signature couvre déjà ce cas — mais un réglage qui expose gratuitement
+n'a aucune raison d'être accepté sans rien dire.
+
+## Ce qui protège quoi, désormais
+
+| Tentative | Ce qui l'arrête |
+|---|---|
+| Ne pas utiliser le launcher EverGreen | Contrôle serveur sur l'UUID Mojang |
+| Se connecter sous le pseudo d'un licencié | Refus de démarrer en `online-mode: false` |
+| Faux relais / DNS détourné / MITM | **Signature HMAC** — sans la clé, pas de verdict crédible |
+| Rejouer un verdict « autorisé » capturé | **Nonce** par requête + âge maximal de 2 min |
+| Couper le serveur du relais et rester | **Grâce bornée** à 900 s depuis la première panne |
+| Rester connecté après un bannissement | Revue périodique, sans cache, toutes les 300 s |
+| Modifier le launcher | Sans effet — le verdict vient du serveur |
+
+## La limite, dite franchement
+
+**Qui détient la clé de serveur peut fabriquer des verdicts.** C'est voulu :
+la clé *est* l'autorisation d'exploiter un serveur EverGreen. Elle ne doit
+exister que sur le serveur et dans les secrets du relais, et sa fuite est le
+seul scénario qui remet tout en cause. C'est un secret d'exploitant, jamais
+un secret de joueur.
+
+De même, un exploitant peut toujours désactiver le plugin sur *son* serveur.
+Aucun contrôle ne l'en empêchera — mais il ne compromet alors que le sien.
+
+## Tests
+
+**1071 assertions passent** (1047 avant). Le test qui compte le plus :
+`plugin/tools/vecteurs-signature.mjs` produit des vecteurs avec le **vrai**
+code du Worker, et `ContractTest` vérifie que le HMAC Java les reproduit à
+l'identique — c'est le seul endroit du système où deux langages doivent
+s'accorder au caractère près, et un désaccord ne se verrait pas autrement :
+les signatures cesseraient simplement de concorder et le serveur se
+fermerait à tout le monde.
+
+Vérifié également : changer le nonce, le joueur, le verdict, l'horodatage ou
+la clé change la signature ; une signature ne se transporte pas d'un joueur
+à l'autre dans un lot ; un verdict capturé ne se replace pas sur un autre
+nonce.

@@ -145,8 +145,36 @@ public class EverGreenPlugin extends JavaPlugin implements Listener {
             } else {
                 boolean strict = getConfig().getBoolean("licence.strict", true);
                 long cacheSec = getConfig().getLong("licence.cache_seconds", 300L);
+                long graceSec = getConfig().getLong("licence.grace_seconds", 900L);
 
-                garde = new LicenceGuard(getLogger(), http, endpoint, cle, strict, cacheSec);
+                /* Adresse du relais : https exige, sauf sur le bouclage.
+                 *
+                 * En clair, le verdict circule en clair : qui se place sur
+                 * le chemin reseau repond « autorise » a la place du relais.
+                 * La signature HMAC rattrape deja ce cas — mais un reglage
+                 * qui expose gratuitement n'a aucune raison d'etre accepte
+                 * en silence, et la defense en profondeur commence par ne
+                 * pas ouvrir la premiere porte. */
+                String hote = endpoint.replaceFirst("^https?://", "").replaceFirst("[:/].*$", "");
+                boolean bouclage = hote.equals("127.0.0.1") || hote.equals("localhost")
+                                || hote.equals("::1") || hote.equals("[::1]");
+                if (!endpoint.startsWith("https://") && !bouclage) {
+                    getLogger().severe(
+                        "===============================================================");
+                    getLogger().severe(
+                        "CONTROLE DE LICENCE NON ACTIVE : api.endpoint n'est pas en https "
+                        + "(" + endpoint + ").");
+                    getLogger().severe(
+                        "Un verdict qui circule en clair peut etre remplace par quiconque "
+                        + "se trouve sur le chemin reseau.");
+                    getLogger().severe(
+                        "Passe l'adresse en https://, puis recharge.");
+                    getLogger().severe(
+                        "===============================================================");
+                } else {
+
+                garde = new LicenceGuard(getLogger(), http, endpoint, cle, strict,
+                                         cacheSec, graceSec);
                 getServer().getPluginManager().registerEvents(garde, this);
 
                 /* Revoir les joueurs DEJA connectes, periodiquement.
@@ -165,7 +193,9 @@ public class EverGreenPlugin extends JavaPlugin implements Listener {
 
                 getLogger().info("Controle de licence actif ("
                     + (strict ? "strict" : "souple") + ", revue toutes les "
-                    + (periodeTicks / 20) + " s).");
+                    + (periodeTicks / 20) + " s, grace de " + graceSec + " s, "
+                    + "verdicts signes).");
+                }
             }
         } else {
             getLogger().warning(

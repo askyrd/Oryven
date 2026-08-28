@@ -148,6 +148,78 @@ public class ContractTest {
         ok(LicenceGuard.blocDe("{\"results\":{}}", a) == null, "resultats vides");
         ok(LicenceGuard.blocDe("{\"" + a + "\":", a) == null, "reponse tronquee");
 
+        /* ---------------------------------------------------------------- *
+         * Signature des verdicts
+         *
+         * Le point le plus fragile de tout le dispositif : la chaine signee
+         * est reconstruite des DEUX cotes, en JavaScript et en Java. Un
+         * separateur de plus, un ordre different, un booleen ecrit
+         * autrement, et plus aucune signature ne concorde — le serveur se
+         * fermerait alors a tout le monde, sans que rien n'indique pourquoi.
+         *
+         * Les vecteurs ci-dessous sont produits par le vrai code du Worker
+         * (tools/license-worker/worker.js) et rejoues ici. C'est le seul
+         * moyen de verifier que les deux moities s'accordent, puisqu'elles
+         * sont ecrites dans deux langages et testees separement.
+         * ---------------------------------------------------------------- */
+        System.out.println("\n=== Signature des verdicts ===");
+
+        String secret = Files.readString(Path.of(args[2])).trim();
+        String[] vect = Files.readString(Path.of(args[3])).trim().split("\n");
+
+        int concordent = 0;
+        for (String ligne : vect) {
+            // nonce \t uuid \t licensed \t banned \t emisA \t signature-attendue
+            String[] ch = ligne.split("\t");
+            if (ch.length != 6) continue;
+            String calcule = LicenceGuard.hmac(secret, LicenceGuard.chaineSignee(
+                ch[0], ch[1], "1".equals(ch[2]), "1".equals(ch[3]), ch[4]));
+            if (calcule.equals(ch[5])) concordent++;
+            else System.out.println("      ecart sur " + ch[1] + " : " + calcule + " != " + ch[5]);
+        }
+        ok(vect.length > 0 && concordent == vect.length,
+           "les " + vect.length + " signatures du Worker sont reproduites a l'identique : "
+           + concordent + "/" + vect.length);
+
+        /* La chaine elle-meme, pour que l'ecart soit lisible si un jour il
+           apparait — comparer deux HMAC ne dit jamais OU ils divergent. */
+        ok(LicenceGuard.chaineSignee("abc", "11111111-1111-4111-8111-111111111111", true, false, "1700000000000")
+             .equals("v1|abc|11111111-1111-4111-8111-111111111111|1|0|1700000000000"),
+           "forme canonique : " + LicenceGuard.chaineSignee("abc", "u", true, false, "1"));
+
+        /* Une signature ne doit valoir que pour SON nonce, SON joueur et
+           SON verdict. Chaque variation doit casser la verification —
+           sinon le rejeu redevient possible. */
+        String base = LicenceGuard.hmac(secret,
+            LicenceGuard.chaineSignee("n1", "u1", true, false, "1700000000000"));
+        ok(!base.equals(LicenceGuard.hmac(secret,
+            LicenceGuard.chaineSignee("n2", "u1", true, false, "1700000000000"))),
+           "changer le nonce change la signature");
+        ok(!base.equals(LicenceGuard.hmac(secret,
+            LicenceGuard.chaineSignee("n1", "u2", true, false, "1700000000000"))),
+           "changer le joueur change la signature");
+        ok(!base.equals(LicenceGuard.hmac(secret,
+            LicenceGuard.chaineSignee("n1", "u1", false, false, "1700000000000"))),
+           "passer de licencie a non licencie change la signature");
+        ok(!base.equals(LicenceGuard.hmac(secret,
+            LicenceGuard.chaineSignee("n1", "u1", true, false, "1700000000001"))),
+           "changer l'horodatage change la signature");
+        ok(!base.equals(LicenceGuard.hmac("autre-cle",
+            LicenceGuard.chaineSignee("n1", "u1", true, false, "1700000000000"))),
+           "sans la bonne cle, la signature ne peut pas etre produite");
+
+        ok(LicenceGuard.egalConstant("abc", "abc"), "comparaison constante : egaux");
+        ok(!LicenceGuard.egalConstant("abc", "abd"), "comparaison constante : differents");
+        ok(!LicenceGuard.egalConstant("abc", "ab"), "comparaison constante : longueurs differentes");
+        ok(!LicenceGuard.egalConstant(null, "abc"), "comparaison constante : null");
+
+        System.out.println("\n=== Lecture d'un champ numerique ===");
+        ok("1700000000000".equals(LicenceGuard.champNombre("{\"emis_a\":1700000000000}", "emis_a")),
+           "emis_a lu sans guillemets");
+        ok(LicenceGuard.champNombre("{\"emis_a\":\"x\"}", "emis_a") == null,
+           "une valeur non numerique rend null");
+        ok(LicenceGuard.champNombre("{}", "emis_a") == null, "champ absent");
+
         System.out.println();
         System.out.println(fails == 0 ? "Tous les tests passent" : fails + " test(s) en echec");
         System.exit(fails == 0 ? 0 : 1);

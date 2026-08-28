@@ -36,8 +36,16 @@ echo "   $(find build/classes/fr -name '*.class' | wc -l) classes"
 echo "== Tests de contrat =="
 sh tests/capture.sh >/dev/null 2>&1 || {
   echo "   capture impossible — l'API Node doit etre lancable"; exit 1; }
+# Vecteurs de signature produits par le VRAI code du relais : c'est ainsi
+# qu'on verifie que le HMAC du plugin (Java) reproduit exactement celui du
+# Worker (JavaScript). Un desaccord entre les deux ne se verrait pas
+# autrement — les signatures cesseraient de concorder, et le serveur se
+# fermerait a tout le monde sans message utile.
+node tools/vecteurs-signature.mjs /tmp/eg-secret.txt /tmp/eg-vect.tsv
+
 javac -d build/classes -cp build/classes tests/ContractTest.java
-java -cp build/classes ContractTest /tmp/api-users.json /tmp/api-empty.json
+java -cp build/classes ContractTest /tmp/api-users.json /tmp/api-empty.json \
+     /tmp/eg-secret.txt /tmp/eg-vect.tsv
 
 echo "== Jar =="
 mkdir -p build/libs

@@ -25,7 +25,11 @@ const CLE = "cle-de-serveur-longue-et-aleatoire";
 
 (async () => {
   const realFetch = global.fetch;
-  const worker = (await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href)).default;
+  const mod = await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href);
+  const worker = mod.default;
+  /* Le VRAI signataire du relais, pas une reimplementation : un test qui
+     recalculerait la signature de son cote ne verifierait que lui-meme. */
+  const { signerVerdict } = mod;
   const ctx = { waitUntil: (p) => p };
 
   function relaisNeuf(cleConfiguree = CLE) {
@@ -276,6 +280,92 @@ const CLE = "cle-de-serveur-longue-et-aleatoire";
     });
     ok((await worker.fetch(req, env, ctx)).status === 401,
        "un lot sans cle est refuse comme le reste");
+  }
+
+  console.log("\n=== Le verdict est signe, et ne vaut que pour sa question ===");
+  {
+    /* Ce que la signature ferme.
+     *
+     * Le plugin croyait tout corps 200 disant licensed:true. Sa seule
+     * garantie etait le transport — or l'adresse du relais est un reglage,
+     * dont la valeur par defaut est un http:// en clair. Pointer l'adresse
+     * vers un faux relais, se placer sur le chemin reseau, detourner le
+     * DNS : trois contournements, aucun ne demandant de modifier une ligne
+     * de code.
+     *
+     * Le HMAC deplace la confiance vers la cle de serveur, que ni le relais
+     * ni le plugin ne transmettent jamais. Un faux relais peut repondre ce
+     * qu'il veut : sans la cle, il ne sait pas signer. */
+    const { env, fake } = relaisNeuf();
+    licencier(fake);
+
+    const demanderSigne = async (nonce, ip) => {
+      const req = new Request("https://relais.test/v1/access", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-EverGreen-Server-Key": CLE,
+                   "CF-Connecting-IP": ip },
+        body: JSON.stringify({ uuid: UUID, nonce }),
+      });
+      return (await worker.fetch(req, env, ctx)).json();
+    };
+
+    const d1 = await demanderSigne("nonce-un", "1.1.13.1");
+    ok(typeof d1.sig === "string" && d1.sig.length === 64,
+       "le verdict porte une signature de 64 hex : " + String(d1.sig).slice(0, 16) + "...");
+    ok(Number.isFinite(d1.emis_a), "et un horodatage : " + d1.emis_a);
+
+    /* La signature doit etre reproductible avec la cle, et seulement avec
+       elle : c'est exactement ce que fait le plugin pour verifier. */
+    const attendue = await signerVerdict(CLE, "nonce-un", UUID,
+      { licensed: d1.licensed, banned: d1.banned }, d1.emis_a);
+    ok(attendue === d1.sig, "la signature se reproduit avec la cle de serveur");
+
+    const avecAutreCle = await signerVerdict("mauvaise-cle", "nonce-un", UUID,
+      { licensed: d1.licensed, banned: d1.banned }, d1.emis_a);
+    ok(avecAutreCle !== d1.sig, "elle ne se reproduit pas sans la bonne cle");
+
+    /* Le nonce interdit le rejeu : une reponse capturee ne vaut que pour la
+       question qui l'a provoquee. Sans lui, un relais hostile pourrait
+       resservir indefiniment un « autorise » enregistre une fois. */
+    const d2 = await demanderSigne("nonce-deux", "1.1.13.2");
+    ok(d2.sig !== d1.sig, "deux nonces donnent deux signatures differentes");
+
+    const rejoue = await signerVerdict(CLE, "nonce-deux", UUID,
+      { licensed: d1.licensed, banned: d1.banned }, d1.emis_a);
+    ok(rejoue !== d2.sig,
+       "un verdict capture ne se replace pas sur un autre nonce");
+  }
+
+  console.log("\n=== Chaque verdict du lot est signe individuellement ===");
+  {
+    /* Sinon une signature valable pour un joueur autoriserait tout le lot. */
+    const { env, fake } = relaisNeuf();
+    const A = UUID;
+    const B = "22222222-2222-4222-8222-222222222222";
+    licencier(fake);
+
+    const req = new Request("https://relais.test/v1/access", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-EverGreen-Server-Key": CLE,
+                 "CF-Connecting-IP": "1.1.14.1" },
+      body: JSON.stringify({ uuids: [A, B], nonce: "lot-nonce" }),
+    });
+    const d = await (await worker.fetch(req, env, ctx)).json();
+
+    ok(d.results[A].sig && d.results[B].sig, "les deux verdicts sont signes");
+    ok(d.results[A].sig !== d.results[B].sig,
+       "et leurs signatures different — celle de l'un n'autorise pas l'autre");
+
+    const attA = await signerVerdict(CLE, "lot-nonce", A,
+      { licensed: d.results[A].licensed, banned: d.results[A].banned }, d.results[A].emis_a);
+    ok(attA === d.results[A].sig, "la signature du licencie se verifie");
+
+    /* Le point qui compte : la signature du joueur autorise, replacee sur le
+       joueur non autorise, ne doit pas verifier. */
+    const croisee = await signerVerdict(CLE, "lot-nonce", B,
+      { licensed: d.results[A].licensed, banned: d.results[A].banned }, d.results[A].emis_a);
+    ok(croisee !== d.results[A].sig,
+       "une signature ne se transporte pas d'un joueur a l'autre");
   }
 
   global.fetch = realFetch;

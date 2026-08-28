@@ -1346,15 +1346,94 @@ async function handleServerAccess(request, env) {
 
      La forme unitaire reste acceptee : un plugin non mis a jour continue
      de fonctionner sans changement. */
+  /* Alea fourni par le plugin, reproduit dans ce qui est signe : sans lui,
+     une reponse « autorise » capturee une fois se rejouerait indefiniment.
+     Absent (plugin anterieur), on signe sur chaine vide — la signature vaut
+     alors contre la falsification, pas contre le rejeu. */
+  const nonce = String(body.nonce || "").slice(0, 64).replace(/[^A-Za-z0-9_-]/g, "");
+
   if (Array.isArray(body.uuids)) {
-    return handleServerAccessLot(env, body.uuids);
+    return handleServerAccessLot(env, body.uuids, attendue, nonce);
   }
 
   const uuid = String(body.uuid || "").trim().toLowerCase();
   if (!UUID_RE.test(uuid)) return json({ ok: false, error: "invalid_uuid" }, 400);
 
   const v = await verdictAcces(env, uuid);
-  return json({ ok: true, licensed: v.licensed, banned: v.banned, motif: v.motif });
+  const emisA = Date.now();
+  return json({
+    ok: true, licensed: v.licensed, banned: v.banned, motif: v.motif,
+    emis_a: emisA,
+    sig: await signerVerdict(attendue, nonce, uuid, v, emisA),
+  });
+}
+
+/* ------------------------------------------------------------------------
+ * Signature des verdicts
+ * ------------------------------------------------------------------------
+ *
+ * Le probleme que cela resout, et qu'aucune couche de transport ne resout.
+ *
+ * Le plugin croyait tout corps HTTP 200 qui disait `"licensed": true`. Sa
+ * seule garantie etait donc TLS — et l'adresse du relais est un REGLAGE,
+ * dans le config.yml du serveur, dont la valeur par defaut est un
+ * `http://localhost:8787` en clair. Trois facons d'en profiter, aucune ne
+ * demandant de modifier une ligne de code :
+ *
+ *   - pointer l'adresse vers un faux relais qui repond toujours oui ;
+ *   - se placer sur le chemin reseau quand l'adresse est en http ;
+ *   - detourner le DNS de l'hote du relais.
+ *
+ * Dans les trois cas, le serveur accueille qui l'on veut, en croyant
+ * verifier.
+ *
+ * La signature deplace la confiance du TRANSPORT vers un SECRET que ni le
+ * relais ni le plugin ne transmettent jamais : la cle de serveur, deja
+ * partagee entre les deux. Un verdict n'est cru que s'il porte un HMAC
+ * calculable uniquement avec cette cle. Un faux relais peut alors repondre
+ * ce qu'il veut : sans la cle, il ne sait pas signer, et le plugin refuse.
+ *
+ * Le nonce, contre le rejeu
+ * ------------------------------------------------------------------------
+ *
+ * Signer seul ne suffirait pas : un verdict « autorise » capture une fois
+ * pourrait etre resservi indefiniment par un relais hostile. Le plugin
+ * envoie donc un alea a chaque requete, et le relais l'inclut dans ce qu'il
+ * signe. Une reponse ne vaut alors que pour LA question qui l'a provoquee.
+ *
+ * Ce que cela ne fait pas : proteger l'exploitant du serveur contre
+ * lui-meme. Qui detient la cle peut signer. C'est voulu — la cle EST
+ * l'autorisation d'exploiter un serveur EverGreen.
+ */
+const SIG_VERSION = "v1";
+
+async function cleHmac(secret) {
+  return crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+}
+
+/* Chaine canonique. Le plugin la reconstruit a l'identique : tout ecart —
+   un separateur, un ordre, un booleen ecrit autrement — invalide la
+   signature et fait echouer la verification en FERMANT la porte. C'est le
+   bon sens de l'echec, mais cela veut dire que les deux moities doivent
+   rester rigoureusement d'accord. Voir LicenceGuard.chaineSignee. */
+/* Exportees nommement — en plus du gestionnaire par defaut — pour que
+   plugin/tests/ContractTest puisse verifier que le Java reproduit la MEME
+   signature. C'est le seul endroit du systeme ou deux langages doivent
+   s'accorder au caractere pres ; un test qui reimplementerait la chaine de
+   son cote ne prouverait rien. */
+export function chaineSignee(nonce, uuid, licensed, banned, emisA) {
+  return [SIG_VERSION, nonce, uuid, licensed ? "1" : "0", banned ? "1" : "0", String(emisA)]
+    .join("|");
+}
+
+export async function signerVerdict(secret, nonce, uuid, v, emisA) {
+  const cle = await cleHmac(secret);
+  const brut = await crypto.subtle.sign(
+    "HMAC", cle,
+    new TextEncoder().encode(chaineSignee(nonce, uuid, v.licensed, v.banned, emisA)));
+  return [...new Uint8Array(brut)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 /**
@@ -1472,7 +1551,7 @@ const ACCESS_LOT_MAX = 200;
  * la revue une petite attaque par deni de service contre notre propre
  * backend.
  */
-async function handleServerAccessLot(env, bruts) {
+async function handleServerAccessLot(env, bruts, secret, nonce) {
   const uuids = [];
   for (const b of bruts.slice(0, ACCESS_LOT_MAX)) {
     const u = String(b || "").trim().toLowerCase();
@@ -1488,7 +1567,13 @@ async function handleServerAccessLot(env, bruts) {
     const tranche = uuids.slice(i, i + FRONT);
     await Promise.all(tranche.map(async (u) => {
       try {
-        results[u] = await verdictAcces(env, u);
+        const v = await verdictAcces(env, u);
+        const emisA = Date.now();
+        results[u] = {
+          licensed: v.licensed, banned: v.banned, motif: v.motif,
+          emis_a: emisA,
+          sig: await signerVerdict(secret, nonce, u, v, emisA),
+        };
       } catch (e) {
         /* Un joueur dont le verdict n'a pas pu etre etabli est ABSENT de la
            reponse, jamais present avec un verdict par defaut. Le plugin

@@ -5,11 +5,16 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -80,6 +85,31 @@ public class LicenceGuard implements Listener {
     private final Map<UUID, Verdict> cache = new ConcurrentHashMap<UUID, Verdict>();
     private final long cacheMs;
 
+    /**
+     * Duree TOTALE pendant laquelle un verdict peut survivre a une panne du
+     * relais.
+     *
+     * Ce plafond ferme le contournement le plus simple qui restait, et le
+     * seul qui ne demandait pas de toucher au code : le verdict memorise
+     * etait prolonge d'un cache entier A CHAQUE echec, sans limite. Il
+     * suffisait donc d'entrer une fois legitimement, puis de couper le
+     * serveur du relais — une regle de pare-feu, une ligne dans /etc/hosts,
+     * un enregistrement DNS — pour conserver son acces indefiniment. Le
+     * controle se sabotait tout seul : plus la panne durait, plus il etait
+     * permissif.
+     *
+     * Desormais la prolongation est comptee depuis la PREMIERE panne
+     * observee pour ce joueur, pas depuis la derniere. Passe ce delai, le
+     * reglage `strict` reprend la main.
+     */
+    private final long graceMaxMs;
+
+    /** Premiere panne observee par joueur, pour borner la grace ci-dessus. */
+    private final Map<UUID, Long> premiereePanne = new ConcurrentHashMap<UUID, Long>();
+
+    /** Source d'alea des nonces. Reutilisee : SecureRandom est couteux a creer. */
+    private final SecureRandom alea = new SecureRandom();
+
     /** Public : la revue periodique, dans EverGreenPlugin, le consulte. */
     public static final class Verdict {
         public final boolean autorise;
@@ -94,13 +124,15 @@ public class LicenceGuard implements Listener {
     }
 
     public LicenceGuard(Logger log, HttpClient http, String endpoint,
-                        String serverKey, boolean strict, long cacheSeconds) {
+                        String serverKey, boolean strict, long cacheSeconds,
+                        long graceSeconds) {
         this.log = log;
         this.http = http;
         this.endpoint = endpoint;
         this.serverKey = serverKey;
         this.strict = strict;
         this.cacheMs = Math.max(0L, cacheSeconds) * 1000L;
+        this.graceMaxMs = Math.max(0L, graceSeconds) * 1000L;
     }
 
     /* ------------------------------------------------------------------ */
@@ -136,15 +168,39 @@ public class LicenceGuard implements Listener {
         Verdict frais = interroger(uuid, maintenant);
         if (frais != null) {
             cache.put(uuid, frais);
+            /* Le relais a repondu : la fenetre de grace repart de zero pour
+               la prochaine panne. Sans cet oubli, une panne ancienne
+               continuerait de compter contre un joueur des annees plus
+               tard. */
+            premiereePanne.remove(uuid);
             return frais;
         }
 
         /* Relais injoignable. Un verdict expire vaut mieux qu'un coup de
-           des : s'il autorisait, on prolonge plutot que de fermer la porte
-           a un joueur legitime pour une panne qui ne le concerne pas. */
+           des : s'il autorisait, on prolonge plutot que de fermer la porte a
+           un joueur legitime pour une panne qui ne le concerne pas.
+
+           Mais la prolongation est BORNEE, et comptee depuis la premiere
+           panne — pas depuis la derniere. Sans cette borne, prolonger a
+           chaque echec revenait a offrir un acces perpetuel a qui savait
+           couper son serveur du relais, ce qui ne demande ni competence ni
+           modification de code. */
         if (connu != null && connu.autorise) {
-            log.warning("Relais injoignable — verdict memorise prolonge pour " + uuid);
-            return new Verdict(true, null, maintenant + cacheMs);
+            Long depuis = premiereePanne.get(uuid);
+            if (depuis == null) {
+                depuis = Long.valueOf(maintenant);
+                premiereePanne.put(uuid, depuis);
+            }
+
+            long ecoule = maintenant - depuis.longValue();
+            if (ecoule <= graceMaxMs) {
+                log.warning("Relais injoignable — verdict prolonge pour " + uuid
+                    + " (" + (ecoule / 1000) + " s de grace sur " + (graceMaxMs / 1000) + ")");
+                return new Verdict(true, null, maintenant + cacheMs);
+            }
+
+            log.warning("Relais injoignable depuis plus de " + (graceMaxMs / 1000)
+                + " s — la grace est epuisee pour " + uuid);
         }
 
         if (strict) {
@@ -161,12 +217,15 @@ public class LicenceGuard implements Listener {
      * — cas distinct d'un refus, et traite differemment par l'appelant.
      */
     private Verdict interroger(UUID uuid, long maintenant) {
+        final String nonce = nouveauNonce();
+
         try {
             HttpRequest req = HttpRequest.newBuilder(URI.create(endpoint + "/v1/access"))
                 .timeout(Duration.ofSeconds(5))
                 .header("content-type", "application/json")
                 .header("X-EverGreen-Server-Key", serverKey)
-                .POST(HttpRequest.BodyPublishers.ofString("{\"uuid\":\"" + uuid + "\"}"))
+                .POST(HttpRequest.BodyPublishers.ofString(
+                    "{\"uuid\":\"" + uuid + "\",\"nonce\":\"" + nonce + "\"}"))
                 .build();
 
             HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
@@ -182,6 +241,18 @@ public class LicenceGuard implements Listener {
 
             String corps = res.body();
             if (corps == null || !champBooleen(corps, "ok")) return null;
+
+            /* Rien n'est cru avant que la signature ne soit verifiee. Un
+               echec ici rend null — donc « relais injoignable », jamais
+               « autorise ». C'est le sens d'echec qui compte : un verdict
+               qu'on ne peut pas authentifier ne vaut pas mieux que pas de
+               verdict du tout. */
+            if (!verdictAuthentique(corps, nonce, uuid.toString())) {
+                log.severe("Verdict REFUSE : signature absente ou invalide pour " + uuid
+                    + ". Le relais n'a pas prouve qu'il detient la cle de serveur — "
+                    + "adresse detournee, relais perime, ou cle desaccordee.");
+                return null;
+            }
 
             if (champBooleen(corps, "banned")) {
                 String motif = champTexte(corps, "motif");
@@ -203,6 +274,133 @@ public class LicenceGuard implements Listener {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Authenticite du verdict
+     *
+     * Pourquoi TLS ne suffisait pas.
+     *
+     * Le plugin croyait tout corps HTTP 200 disant `"licensed": true`. Or
+     * l'adresse du relais est un REGLAGE — `api.endpoint` dans config.yml,
+     * dont la valeur par defaut est un `http://localhost:8787` en clair.
+     * Trois contournements en decoulaient, aucun ne demandant de modifier
+     * une ligne de code :
+     *
+     *   1. pointer l'adresse vers un faux relais qui repond toujours oui ;
+     *   2. se placer sur le chemin reseau quand l'adresse est en http ;
+     *   3. detourner le DNS de l'hote du relais.
+     *
+     * Le HMAC deplace la confiance du transport vers la cle de serveur, que
+     * ni le relais ni le plugin ne transmettent jamais — elle ne sert qu'a
+     * signer et a verifier. Un faux relais peut repondre ce qu'il veut :
+     * sans la cle, il ne sait pas produire la signature.
+     *
+     * Le nonce, lui, interdit le rejeu : un verdict « autorise » capture
+     * une fois ne vaut que pour la question qui l'a provoque.
+     * ------------------------------------------------------------------ */
+
+    /** Alea a usage unique, joint a la question et reproduit dans la reponse. */
+    private String nouveauNonce() {
+        byte[] b = new byte[16];
+        alea.nextBytes(b);
+        StringBuilder sb = new StringBuilder(32);
+        for (byte x : b) sb.append(Character.forDigit((x >> 4) & 0xF, 16))
+                           .append(Character.forDigit(x & 0xF, 16));
+        return sb.toString();
+    }
+
+    /**
+     * Chaine canonique signee. Doit rester le miroir EXACT de chaineSignee()
+     * dans tools/license-worker/worker.js : un separateur de plus, un ordre
+     * different, un booleen ecrit autrement, et plus aucune signature ne
+     * concorde — le serveur se fermerait alors a tout le monde.
+     */
+    public static String chaineSignee(String nonce, String uuid,
+                                      boolean licensed, boolean banned, String emisA) {
+        return "v1|" + nonce + "|" + uuid + "|"
+             + (licensed ? "1" : "0") + "|" + (banned ? "1" : "0") + "|" + emisA;
+    }
+
+    /** HMAC-SHA256 en hexadecimal minuscule. */
+    public static String hmac(String secret, String message) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] brut = mac.doFinal(message.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(64);
+            for (byte b : brut) sb.append(Character.forDigit((b >> 4) & 0xF, 16))
+                                  .append(Character.forDigit(b & 0xF, 16));
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /**
+     * Comparaison a duree constante.
+     *
+     * Une comparaison ordinaire s'arrete au premier caractere different, ce
+     * qui laisse fuir la longueur du prefixe correct. Le reseau noie
+     * largement cet ecart ici, mais l'ecrire correctement ne coute rien —
+     * et c'est le genre de detail qu'on ne revient jamais corriger.
+     */
+    public static boolean egalConstant(String a, String b) {
+        if (a == null || b == null || a.length() != b.length()) return false;
+        int diff = 0;
+        for (int i = 0; i < a.length(); i++) diff |= a.charAt(i) ^ b.charAt(i);
+        return diff == 0;
+    }
+
+    /** Age maximal d'un verdict signe. Borne le rejeu si le nonce manquait. */
+    private static final long AGE_MAX_MS = 120000L;
+
+    /**
+     * Verifie qu'un bloc de verdict porte bien la signature du detenteur de
+     * la cle, pour CE nonce et CE joueur.
+     *
+     * Rend false a la moindre anomalie : signature absente, invalide, ou
+     * horodatage trop ancien. L'appelant traite ce false comme une panne du
+     * relais, pas comme un refus — mais surtout, jamais comme un accord.
+     */
+    boolean verdictAuthentique(String bloc, String nonce, String uuid) {
+        if (bloc == null || serverKey == null || serverKey.isEmpty()) return false;
+
+        String sig = champTexte(bloc, "sig");
+        if (sig == null || sig.isEmpty()) return false;
+
+        String emisA = champNombre(bloc, "emis_a");
+        if (emisA == null) return false;
+
+        /* Un verdict trop vieux est refuse meme s'il est correctement signe :
+           le nonce couvre deja le rejeu, ceci couvre le cas ou un plugin
+           anterieur n'en envoyait pas. */
+        try {
+            long age = System.currentTimeMillis() - Long.parseLong(emisA);
+            if (age > AGE_MAX_MS || age < -AGE_MAX_MS) return false;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+
+        String attendue = hmac(serverKey, chaineSignee(
+            nonce, uuid, champBooleen(bloc, "licensed"), champBooleen(bloc, "banned"), emisA));
+
+        return !attendue.isEmpty() && egalConstant(attendue, sig);
+    }
+
+    /** Lit un champ numerique brut (non entoure de guillemets). */
+    public static String champNombre(String json, String cle) {
+        if (json == null) return null;
+        int i = json.indexOf("\"" + cle + "\"");
+        if (i < 0) return null;
+        int deuxPoints = json.indexOf(':', i);
+        if (deuxPoints < 0) return null;
+
+        int j = deuxPoints + 1;
+        while (j < json.length() && Character.isWhitespace(json.charAt(j))) j++;
+        int debut = j;
+        while (j < json.length() && (Character.isDigit(json.charAt(j)) || json.charAt(j) == '-')) j++;
+        return j > debut ? json.substring(debut, j) : null;
     }
 
     /* ------------------------------------------------------------------ */
@@ -306,7 +504,10 @@ public class LicenceGuard implements Listener {
 
         final long maintenant = System.currentTimeMillis();
 
-        StringBuilder corps = new StringBuilder("{\"uuids\":[");
+        final String nonce = nouveauNonce();
+
+        StringBuilder corps = new StringBuilder("{\"nonce\":\"");
+        corps.append(nonce).append("\",\"uuids\":[");
         int n = 0;
         for (UUID u : uuids) {
             if (u == null) continue;
@@ -353,6 +554,16 @@ public class LicenceGuard implements Listener {
             String bloc = blocDe(json, u.toString());
             if (bloc == null) continue;      // absent = verdict non etabli
 
+            /* Chaque verdict du lot est signe individuellement : un bloc
+               qui ne s'authentifie pas est traite comme absent, donc comme
+               une panne pour ce joueur-la. On ne se sert jamais d'un
+               verdict qu'on ne peut pas attribuer au detenteur de la cle —
+               et surtout on n'expulse personne sur cette base. */
+            if (!verdictAuthentique(bloc, nonce, u.toString())) {
+                log.severe("Verdict de revue REFUSE : signature invalide pour " + u);
+                continue;
+            }
+
             Verdict v;
             if (champBooleen(bloc, "banned")) {
                 String motif = champTexte(bloc, "motif");
@@ -370,6 +581,7 @@ public class LicenceGuard implements Listener {
             }
 
             cache.put(u, v);
+            premiereePanne.remove(u);
             sortie.put(u, v);
         }
         return sortie;
@@ -405,9 +617,11 @@ public class LicenceGuard implements Listener {
     /** Oublie un verdict — a appeler quand une licence vient de changer. */
     public void oublier(UUID uuid) {
         cache.remove(uuid);
+        premiereePanne.remove(uuid);
     }
 
     public void viderCache() {
         cache.clear();
+        premiereePanne.clear();
     }
 }
