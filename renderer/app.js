@@ -983,8 +983,8 @@ async function renderFriends() {
   incomingBox.textContent = "";
   outgoingBox.textContent = "";
   listBox.textContent = "";
-  incomingTitle.style.display = "none";
-  outgoingTitle.style.display = "none";
+  incomingTitle.hidden = true;
+  outgoingTitle.hidden = true;
 
   const res = await eg.friendsList();
   if (!res.ok) {
@@ -996,11 +996,11 @@ async function renderFriends() {
   }
 
   if (res.incoming && res.incoming.length) {
-    incomingTitle.style.display = "";
+    incomingTitle.hidden = false;
     res.incoming.forEach((f) => incomingBox.appendChild(friendRow(f, "incoming")));
   }
   if (res.outgoing && res.outgoing.length) {
-    outgoingTitle.style.display = "";
+    outgoingTitle.hidden = false;
     res.outgoing.forEach((f) => outgoingBox.appendChild(friendRow(f, "outgoing")));
   }
 

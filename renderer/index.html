@@ -316,10 +316,10 @@
         </div>
         <div class="board" id="friendState"></div>
 
-        <h2 class="sec" id="friendIncomingTitle" style="display:none">Demandes recues</h2>
+        <h2 class="sec" id="friendIncomingTitle" hidden>Demandes recues</h2>
         <div class="srvlist" id="friendIncoming"></div>
 
-        <h2 class="sec" id="friendOutgoingTitle" style="display:none">Demandes envoyees</h2>
+        <h2 class="sec" id="friendOutgoingTitle" hidden>Demandes envoyees</h2>
         <div class="srvlist" id="friendOutgoing"></div>
 
         <h2 class="sec">Amis</h2>
@@ -464,8 +464,6 @@
   </div>
 </div>
 
-<script type="module" src="locker-bridge.js"></script>
-<script src="app.js"></script>
 <!-- Reclamer un code -->
 <div class="modal" id="claimModal" hidden>
   <div class="modal-card">
@@ -520,6 +518,23 @@
 
 <!-- Notifications -->
 <div class="toasts" id="toasts" aria-live="polite"></div>
+
+<!--
+  Les scripts sont EN FIN DE DOCUMENT, pas au milieu.
+
+  Ils etaient places juste avant le barrage de licence (#licGate) et les
+  modales qui le suivent. app.js n'etant pas differe, il s'executait donc
+  avant que ces elements existent : $("licGateRetry") valait null, et
+  l'exception qui suivait interrompait TOUT le script — plus de compte, plus
+  de liste de versions, plus d'actualites, plus de mods. Une interface
+  entierement vide pour un seul bouton pas encore analyse.
+
+  Les mettre ici rend l'ordre correct par construction : tout le balisage
+  est lu avant la premiere ligne de script, quel que soit ce qu'on ajoute
+  plus tard au document.
+-->
+<script type="module" src="locker-bridge.js"></script>
+<script src="app.js"></script>
 
 </body>
 </html>

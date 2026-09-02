@@ -1212,7 +1212,7 @@ ipcMain.handle("game-launch", async (_e, versionId) => {
      * contournement a portee de reglage, pas celui a portee d'editeur de
      * code. Le seul controle qui tienne vraiment est cote serveur
      * Minecraft (liste blanche), pas ici. */
-    if (!adminVerifie) {
+    if (!adminVerifie && !devHorsLigne) {
       return {
         ok: false,
         error: "Le mode hors-ligne est reserve aux comptes administrateurs. "
@@ -1285,9 +1285,41 @@ ipcMain.handle("game-launch", async (_e, versionId) => {
     console.error("Cosmetiques non transmis au jeu.", e);
   }
 
+  /* Lancer le PROFIL Fabric, pas la version nue.
+   *
+   * Le launcher savait installer LegacyFabric et y copier le jar de mods,
+   * mais lancait ensuite « 1.8.9 » tel quel — c'est-a-dire Minecraft vanilla,
+   * sans chargeur. Aucun mod EverGreen ne demarrait donc jamais, quel que
+   * soit ce que montrait l'ecran Mods : le journal du jeu ne contenait pas
+   * une seule ligne Fabric. L'ecran annoncait « installe : oui » en toute
+   * bonne foi — il decrivait l'installation, que personne n'utilisait.
+   *
+   * On ne bascule que si le profil existe vraiment sur le disque : un profil
+   * absent ferait echouer le lancement, alors que la version nue, elle,
+   * demarre toujours. Perdre les mods vaut mieux que ne pas jouer. */
+  let versionLancee = versionId;
+  try {
+    const st = fabricInst().status(versionId);
+    const profil = (st.installedProfiles || [])
+      .filter((p) => p.mcVersion === versionId)
+      .sort((a, b) => String(a.loaderVersion).localeCompare(String(b.loaderVersion)))
+      .pop();
+
+    if (profil && profil.profile && st.modsWork) {
+      versionLancee = profil.profile;
+      console.log("Lancement via le chargeur de mods : " + versionLancee);
+    } else if (!profil) {
+      console.log("Aucun profil Fabric pour " + versionId
+                + " — lancement sans chargeur, les mods EverGreen resteront inactifs.");
+    }
+  } catch (e) {
+    // Le lancement doit rester possible meme si cette detection echoue.
+    console.error("Detection du profil Fabric impossible.", e);
+  }
+
   try {
     const r = await gameLauncher.launch({
-      gameDir, versionId, session: sess,
+      gameDir, versionId: versionLancee, session: sess,
       ramMin: cfg.ramMin || "2G", ramMax: cfg.ramMax || "4G",
       javaPath: cfg.javaPath || null,
       extraJvm,
@@ -1444,6 +1476,35 @@ async function reconcileServerCosmetics(uuid) {
    drapeau ecrit dans config.json se modifierait a la main, ce qui rendrait
    le controle decoratif. Remis a faux a chaque demarrage, par construction. */
 let adminVerifie = false;
+
+/* Echappatoire de DEVELOPPEMENT pour le mode hors-ligne.
+ *
+ * Le controle ci-dessus a un angle mort : le droit au hors-ligne ne
+ * s'obtient qu'en prouvant une licence `admin` par une connexion Microsoft.
+ * Qui n'a pas d'identifiants Azure — le cas quand on developpe le launcher
+ * lui-meme — ne peut donc JAMAIS lancer le jeu, dans aucun mode. Le controle
+ * ne bloque plus seulement le contournement, il bloque le travail.
+ *
+ * Deux verrous, cumulatifs, pour que cette sortie n'affaiblisse rien :
+ *
+ *  - `!app.isPackaged` : vrai uniquement lorsque le launcher tourne depuis
+ *    les sources (`npm start`). Dans le .exe remis aux joueurs, isPackaged
+ *    vaut true et cette branche est morte — elle ne leur sert a rien, meme
+ *    en posant la variable.
+ *  - `EVERGREEN_DEV_OFFLINE=1` : rien ne s'ouvre par accident au seul motif
+ *    qu'on travaille depuis les sources ; il faut le demander.
+ *
+ * Ce qui protege reellement reste inchange : la liste blanche du serveur
+ * Minecraft. Aucun controle cote client n'arrete qui modifie le client. */
+const devHorsLigne =
+  !app.isPackaged && process.env.EVERGREEN_DEV_OFFLINE === "1";
+
+if (devHorsLigne) {
+  console.warn(
+    "[dev] EVERGREEN_DEV_OFFLINE=1 — mode hors-ligne autorise sans licence "
+    + "admin. Execution depuis les sources uniquement ; sans effet une fois "
+    + "empaquete.");
+}
 
 /** Message de refus adapte au motif, plutot qu'un « non » indifferencie. */
 function messageRefus(lic) {

@@ -33,18 +33,31 @@ const MOJANG_HOSTS = new Set([
   "launcher.mojang.com",
 ]);
 
-const ALLOWED_HOSTS = new Set([
-  ...MOJANG_HOSTS,
-
-  /* Depots de modding. Un profil Fabric declare ses propres bibliotheques,
-     hebergees hors de chez Mojang : sans ces entrees, le telechargement est
-     refuse et le jeu ne se lance pas, alors meme que le profil est
-     correctement installe. Maven Central figure ici parce que Fabric y
-     puise certaines dependances communes (ASM, notamment). */
+/* Depots OFFICIELS de Fabric/LegacyFabric. Distingues de Maven Central pour
+   la meme raison qui distingue les hotes Mojang du reste : ce qu'ils servent
+   est publie par l'organisation qui publie aussi les profils de version qui
+   y renvoient. Un depot public generaliste n'offre pas cette garantie. */
+const FABRIC_HOSTS = new Set([
   "maven.fabricmc.net",
   "meta.fabricmc.net",
   "maven.legacyfabric.net",
   "meta.legacyfabric.net",
+
+  /* Ou maven.legacyfabric.net redirige reellement ses artefacts (302) :
+     meme domaine racine, meme organisation. Sans cette entree, la
+     revalidation d'hote a chaque saut — voulue — refuse la redirection et
+     le chargeur ne s'installe pas. */
+  "repo.legacyfabric.net",
+]);
+
+const ALLOWED_HOSTS = new Set([
+  ...MOJANG_HOSTS,
+  ...FABRIC_HOSTS,
+
+  /* Maven Central : Fabric y puise certaines dependances communes (ASM,
+     notamment). Autorise comme SOURCE, mais jamais sans empreinte — voir
+     ensureFile : c'est un depot generaliste, pas un hote de premiere
+     partie. */
   "repo1.maven.org",
 ]);
 
@@ -96,6 +109,68 @@ function getJson(urlStr) {
   });
 }
 
+/* Empreinte publiee A COTE de l'artefact par le depot lui-meme.
+ *
+ * Tout depot Maven sert un fichier <artefact>.sha1 aux cotes de l'artefact.
+ * Les manifestes Fabric, eux, n'declarent pas toujours l'empreinte de leurs
+ * bibliotheques — le profil LegacyFabric 1.8.9 omet celle d'ASM, ce qui
+ * faisait refuser le telechargement et empechait purement et simplement de
+ * lancer le jeu avec le chargeur de mods.
+ *
+ * Ce que cela apporte, et ce que cela n'apporte pas : l'empreinte venant du
+ * meme hote que l'artefact, elle ne prouve rien contre un depot hostile —
+ * qui servirait les deux. Elle lie en revanche l'artefact recu a ce que le
+ * depot declare servir sous cette coordonnee, et ecarte la corruption en
+ * transit. C'est pour cela qu'elle ne suffit pas seule : voir la regle
+ * d'hote dans ensureFile.
+ *
+ * Renvoie null a la moindre anomalie — reseau, format, statut : l'absence
+ * d'empreinte se traite en amont, elle ne doit jamais valoir acceptation. */
+async function sha1Publiee(urlStr) {
+  try {
+    /* Meme suivi de redirection que le telechargement, et pour la meme
+       raison : les depots Fabric repondent 302 sur certains artefacts, donc
+       aussi sur leurs .sha1. Sans cela, l'empreinte serait silencieusement
+       perdue — et c'est precisement le cas ou l'on VEUT verifier. Chaque
+       saut repasse par assertHost. */
+    const texte = await new Promise((resolve, reject) => {
+      const MAX_SAUTS = 5;
+
+      const demander = (cible, sauts) => {
+        try { assertHost(cible); } catch (e) { return reject(e); }
+
+        const req = https.get(cible, (res) => {
+          const code = res.statusCode;
+
+          if (code >= 300 && code < 400 && res.headers.location) {
+            res.resume();
+            if (sauts >= MAX_SAUTS) return reject(new Error("Trop de redirections"));
+            return demander(new URL(res.headers.location, cible).toString(), sauts + 1);
+          }
+
+          if (code !== 200) { res.resume(); return reject(new Error("HTTP " + code)); }
+
+          let d = "";
+          res.setEncoding("utf8");
+          res.on("data", (c) => { d += c; if (d.length > 200) req.destroy(); });
+          res.on("end", () => resolve(d));
+        });
+
+        req.on("error", reject);
+        req.setTimeout(15000, () => req.destroy(new Error("Delai depasse")));
+      };
+
+      demander(urlStr + ".sha1", 0);
+    });
+
+    // Le fichier contient l'empreinte, parfois suivie du nom de l'artefact.
+    const m = String(texte).trim().match(/^([0-9a-f]{40})\b/i);
+    return m ? m[1].toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
 function sha1File(file) {
   return new Promise((resolve, reject) => {
     const h = crypto.createHash("sha1");
@@ -141,11 +216,31 @@ async function ensureFile(urlStr, dest, expectedSha1, expectedSize) {
    * Les manifestes Fabric declarent bien un sha1 ; refuser en son absence
    * ne retire donc aucun cas legitime connu, et ferme celui ou un
    * manifeste modifie omettrait l'empreinte pour echapper au controle. */
+  /* Le manifeste n'a pas declare d'empreinte : on demande au depot la
+     sienne, publiee a cote de l'artefact. Cela couvre le cas reel qui
+     bloquait le lancement — les profils Fabric ne declarent pas toujours le
+     sha1 de leurs bibliotheques, contrairement a ce que supposait la regle
+     ci-dessus. */
   if (!expectedSha1 && !MOJANG_HOSTS.has(u.hostname)) {
+    expectedSha1 = await sha1Publiee(urlStr);
+  }
+
+  /* Sans empreinte d'aucune sorte, seul un hote de PREMIERE PARTIE passe.
+   *
+   * Mojang et les depots officiels de Fabric partagent le meme ancrage de
+   * confiance : le contenu y est publie par l'organisation qui publie aussi
+   * les manifestes qui y renvoient. La connexion elle-meme fait foi.
+   *
+   * Maven Central, lui, reste soumis a l'empreinte, et c'est toute la
+   * difference : il heberge ce que le monde entier y publie, donc une
+   * coordonnee detournee y serait servie en https tout aussi valablement.
+   * L'empreinte y est la seule chose qui dise QUEL fichier on accepte. */
+  if (!expectedSha1 && !MOJANG_HOSTS.has(u.hostname) && !FABRIC_HOSTS.has(u.hostname)) {
     throw new Error(
       "Telechargement refuse : " + path.basename(dest) + " est servi par "
-      + u.hostname + " sans empreinte SHA-1. Hors des serveurs Mojang, "
-      + "une empreinte est exigee.");
+      + u.hostname + " sans empreinte SHA-1, ni dans le manifeste ni publiee "
+      + "par le depot. Hors des serveurs de premiere partie, une empreinte "
+      + "est exigee.");
   }
 
   fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -153,19 +248,64 @@ async function ensureFile(urlStr, dest, expectedSha1, expectedSize) {
   await new Promise((resolve, reject) => {
     const tmp = dest + ".part";
     const out = fs.createWriteStream(tmp);
-    const req = https.get(urlStr, (res) => {
-      if (res.statusCode !== 200) {
-        res.resume(); out.close();
-        fs.existsSync(tmp) && fs.unlinkSync(tmp);
-        return reject(new Error("HTTP " + res.statusCode + " sur " + urlStr));
+
+    const echouer = (e) => {
+      out.close();
+      fs.existsSync(tmp) && fs.unlinkSync(tmp);
+      reject(e);
+    };
+
+    /* Les redirections doivent etre suivies, mais jamais a l'aveugle.
+     *
+     * maven.legacyfabric.net repond 302 sur ses artefacts (intermediary,
+     * notamment) : refuser tout ce qui n'est pas 200 rendait le chargeur de
+     * mods impossible a installer, sans que rien n'indique qu'il s'agissait
+     * d'une simple redirection.
+     *
+     * Chaque saut repasse par assertHost : une redirection est un choix fait
+     * par le serveur distant, et sans ce controle elle offrirait exactement
+     * le contournement que la liste blanche existe pour fermer — il
+     * suffirait de rediriger vers l'hote de son choix. Le nombre de sauts
+     * est borne pour ne pas tourner en boucle. */
+    const MAX_SAUTS = 5;
+
+    const demander = (cible, sauts) => {
+      let u2;
+      try {
+        u2 = assertHost(cible);
+      } catch (e) {
+        return echouer(e);
       }
-      res.pipe(out);
-      out.on("finish", () => {
-        out.close(() => { try { fs.renameSync(tmp, dest); resolve(); } catch (e) { reject(e); } });
+
+      const req = https.get(cible, (res) => {
+        const code = res.statusCode;
+
+        if (code >= 300 && code < 400 && res.headers.location) {
+          res.resume();
+          if (sauts >= MAX_SAUTS) {
+            return echouer(new Error("Trop de redirections pour " + urlStr));
+          }
+          // Une Location relative se resout contre l'URL courante.
+          return demander(new URL(res.headers.location, cible).toString(), sauts + 1);
+        }
+
+        if (code !== 200) {
+          res.resume();
+          return echouer(new Error("HTTP " + code + " sur " + cible));
+        }
+
+        void u2;
+        res.pipe(out);
+        out.on("finish", () => {
+          out.close(() => { try { fs.renameSync(tmp, dest); resolve(); } catch (e) { reject(e); } });
+        });
       });
-    });
-    req.on("error", (e) => { out.close(); fs.existsSync(tmp) && fs.unlinkSync(tmp); reject(e); });
-    req.setTimeout(60000, () => req.destroy(new Error("Delai depasse : " + urlStr)));
+
+      req.on("error", echouer);
+      req.setTimeout(60000, () => req.destroy(new Error("Delai depasse : " + cible)));
+    };
+
+    demander(urlStr, 0);
   });
 
   if (expectedSha1) {
@@ -639,9 +779,43 @@ async function resolveVersionJson(gameDir, versionId) {
   return json;
 }
 
+/* Coordonnee d'une bibliotheque, VERSION EXCLUE.
+ *
+ * `name` vaut "groupe:artefact:version" (parfois suivi d'un classificateur).
+ * Deux entrees qui ne different que par la version designent la meme
+ * bibliotheque : c'est exactement ce qu'un profil de modding fait quand il
+ * remplace celle du jeu par la sienne. */
+function coordonnee(nom) {
+  const p = String(nom || "").split(":");
+  if (p.length < 2) return String(nom || "");
+  // Groupe:artefact, plus le classificateur s'il y en a un (natives).
+  return p.length > 3 ? p[0] + ":" + p[1] + ":" + p[3] : p[0] + ":" + p[1];
+}
+
 function mergeVersion(parent, child) {
   const out = Object.assign({}, parent, child);
-  out.libraries = (child.libraries || []).concat(parent.libraries || []);
+
+  /* Une seule version par bibliotheque, celle de l'ENFANT.
+   *
+   * La simple concatenation laissait cohabiter deux LWJGL sur le classpath :
+   * celui de Mojang (2.9.4) et celui, corrige, de LegacyFabric
+   * (2.9.4+legacyfabric.17). Le jeu se lancait, chargeait Fabric et nos
+   * mods, puis mourait a l'ouverture de la fenetre sur un
+   * IncompatibleClassChangeError — une classe venue d'un jar, sa classe
+   * interne venue de l'autre.
+   *
+   * L'enfant l'emporte parce que c'est le profil le plus specifique : s'il
+   * redeclare une bibliotheque du jeu, c'est precisement pour la remplacer.
+   * Il est place en tete, donc « la premiere occurrence gagne » suffit. */
+  const vues = new Set();
+  out.libraries = (child.libraries || [])
+    .concat(parent.libraries || [])
+    .filter((l) => {
+      const cle = coordonnee(l && l.name);
+      if (vues.has(cle)) return false;
+      vues.add(cle);
+      return true;
+    });
   if (parent.arguments || child.arguments) {
     out.arguments = {
       game: ((parent.arguments && parent.arguments.game) || []).concat((child.arguments && child.arguments.game) || []),
