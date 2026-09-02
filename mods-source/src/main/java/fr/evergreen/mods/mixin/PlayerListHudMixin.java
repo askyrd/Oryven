@@ -4,6 +4,7 @@ import fr.evergreen.mods.EverGreenPresence;
 import fr.evergreen.mods.ModManager;
 import net.minecraft.client.gui.hud.PlayerListHud;
 import net.minecraft.client.network.PlayerListEntry;
+import net.minecraft.text.LiteralText;
 import net.minecraft.text.Text;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -53,7 +54,7 @@ public class PlayerListHudMixin {
             Text original = cir.getReturnValue();
             if (original == null) return;
 
-            cir.setReturnValue(Text.literal(MARK + original.getString()));
+            cir.setReturnValue(new LiteralText(MARK + original.asFormattedString()));
 
         } catch (Throwable t) {
             // Cette methode est appelee pour chaque joueur, a chaque image.

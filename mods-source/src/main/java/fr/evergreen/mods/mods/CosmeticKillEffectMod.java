@@ -7,8 +7,7 @@ import fr.evergreen.mods.compat.RenderTickCounter;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
-import net.minecraft.particle.ParticleEffect;
-import net.minecraft.particle.ParticleTypes;
+import net.minecraft.client.particle.ParticleType;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -75,12 +74,12 @@ public class CosmeticKillEffectMod extends HudMod {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || client.world == null) return;
 
-        final ParticleEffect effect = particleFor(piece.style);
+        final ParticleType effect = particleFor(piece.style);
 
         int seen = 0;
         final Map<Integer, Float> current = new HashMap<Integer, Float>();
 
-        for (Entity e : client.world.getEntities()) {
+        for (Entity e : client.world.getLoadedEntities()) {
             if (seen >= MAX_TRACKED) break;
             if (!(e instanceof LivingEntity)) continue;
             LivingEntity living = (LivingEntity) e;
@@ -88,7 +87,7 @@ public class CosmeticKillEffectMod extends HudMod {
             if (client.player.distanceTo(e) > RANGE) continue;
 
             seen++;
-            final int id = e.getId();
+            final int id = e.getEntityId();
             final float health = living.getHealth();
             current.put(id, health);
 
@@ -105,7 +104,7 @@ public class CosmeticKillEffectMod extends HudMod {
         lastHealth.putAll(current);
     }
 
-    private void burst(MinecraftClient client, Entity e, ParticleEffect effect) {
+    private void burst(MinecraftClient client, Entity e, ParticleType effect) {
         for (int i = 0; i < BURST; i++) {
             // Vitesses tirees autour de zero : la gerbe s'ouvre dans toutes
             // les directions plutot que de monter en colonne.
@@ -114,24 +113,27 @@ public class CosmeticKillEffectMod extends HudMod {
             double vz = (Math.random() - 0.5) * 0.25;
 
             client.world.addParticle(effect,
-                e.getX(), e.getY() + 0.9, e.getZ(), vx, vy, vz);
+                e.x, e.y + 0.9, e.z, vx, vy, vz);
         }
     }
 
-    private static ParticleEffect particleFor(String style) {
-        if (style == null) return ParticleTypes.CRIT;
+    /* Memes equivalences que CosmeticParticlesMod : les particules visees
+       (SNOWFLAKE, CHERRY_LEAVES, ELECTRIC_SPARK...) sont toutes 1.13+, donc
+       remplacees par la plus proche des quarante-deux de la 1.8.9. */
+    private static ParticleType particleFor(String style) {
+        if (style == null) return ParticleType.CRIT;
         switch (style) {
-            case "fire": case "dragon":   return ParticleTypes.FLAME;
-            case "shadow":                return ParticleTypes.SOUL_FIRE_FLAME;
-            case "ice": case "crystal":   return ParticleTypes.SNOWFLAKE;
-            case "lightning": case "neon":return ParticleTypes.ELECTRIC_SPARK;
-            case "sakura":                return ParticleTypes.CHERRY_LEAVES;
-            case "mystic":                return ParticleTypes.ENCHANT;
-            case "galaxy":                return ParticleTypes.PORTAL;
-            case "ocean":                 return ParticleTypes.BUBBLE;
-            case "nature": case "forest": case "emerald": return ParticleTypes.HAPPY_VILLAGER;
-            case "cyber":                 return ParticleTypes.WAX_ON;
-            default:                      return ParticleTypes.CRIT;
+            case "fire": case "dragon":   return ParticleType.FIRE;
+            case "shadow":                return ParticleType.SMOKE_LARGE;
+            case "ice": case "crystal":   return ParticleType.SNOW_SHOVEL;
+            case "lightning": case "neon":return ParticleType.CRIT_MAGIC;
+            case "sakura":                return ParticleType.SPELL;
+            case "mystic":                return ParticleType.ENCHANTMENT_TABLE;
+            case "galaxy":                return ParticleType.NETHER_PORTAL;
+            case "ocean":                 return ParticleType.BUBBLE;
+            case "nature": case "forest": case "emerald": return ParticleType.HAPPY_VILLAGER;
+            case "cyber":                 return ParticleType.CRIT_MAGIC;
+            default:                      return ParticleType.CRIT;
         }
     }
 

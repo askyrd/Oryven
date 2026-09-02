@@ -38,10 +38,23 @@ if (manquants.length) {
   process.exit(0);
 }
 
+/* shell: true est obligatoire sous Windows, pas cosmetique.
+ *
+ * Depuis le correctif CVE-2024-27980, Node refuse de lancer un .cmd ou un
+ * .bat par spawnSync sans passer par le shell : l'appel echoue avec EINVAL
+ * avant meme de demarrer npm. Le symptome est trompeur — status null, aucune
+ * sortie, et ce script sortait alors en 1 comme si les tests Java avaient
+ * echoue, alors qu'ils n'avaient jamais tourne. `npm run test:java` lance a
+ * la main passait pourtant, ce qui rendait la panne d'autant plus opaque. */
 const r = spawnSync(
   process.platform === "win32" ? "npm.cmd" : "npm",
   ["run", "test:java"],
-  { stdio: "inherit" }
+  { stdio: "inherit", shell: process.platform === "win32" }
 );
+
+if (r.error) {
+  console.error("[test:java] lancement impossible : " + r.error.message);
+  process.exit(1);
+}
 
 process.exit(r.status === null ? 1 : r.status);

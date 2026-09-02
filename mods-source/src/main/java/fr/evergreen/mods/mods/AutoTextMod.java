@@ -143,12 +143,12 @@ public class AutoTextMod extends HudMod {
         if (client.player == null || client.player.networkHandler == null) return;
 
         try {
-            if (text.startsWith("/")) {
-                // La partie commande s'envoie sans la barre oblique.
-                client.player.networkHandler.sendChatCommand(text.substring(1));
-            } else {
-                client.player.networkHandler.sendChatMessage(text);
-            }
+            /* Un seul chemin en 1.8.9 : ClientPlayerEntity.sendChatMessage()
+               prend la chaine brute, barre oblique comprise — le serveur
+               distingue lui-meme commande et message. La separation
+               message/commande cote client (sendChatCommand) n'arrive que
+               bien plus tard, avec les commandes signees. */
+            client.player.sendChatMessage(text);
             lastSend = now;
             notify("Envoye");
         } catch (Exception e) {

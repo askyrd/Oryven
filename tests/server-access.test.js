@@ -330,9 +330,19 @@ const CLE = "cle-de-serveur-longue-et-aleatoire";
     const d2 = await demanderSigne("nonce-deux", "1.1.13.2");
     ok(d2.sig !== d1.sig, "deux nonces donnent deux signatures differentes");
 
-    const rejoue = await signerVerdict(CLE, "nonce-deux", UUID,
-      { licensed: d1.licensed, banned: d1.banned }, d1.emis_a);
-    ok(rejoue !== d2.sig,
+    /* Formulation deterministe de la propriete visee : la signature CAPTUREE
+       (d1.sig) ne vaut pas pour nonce-deux — on la compare a celle que le
+       plugin calculera reellement pour cette question-la.
+
+       L'ancienne version resignait nonce-deux avec l'horodatage de d1 et
+       exigeait une difference : quand les deux requetes tombaient dans la
+       meme milliseconde, d1.emis_a == d2.emis_a et la signature recalculee
+       etait legitimement identique a d2.sig. Le test echouait donc au hasard,
+       sur une egalite attendue — pas sur un defaut du relais. */
+    const attendueD2 = await signerVerdict(CLE, "nonce-deux", UUID,
+      { licensed: d2.licensed, banned: d2.banned }, d2.emis_a);
+    ok(attendueD2 === d2.sig, "le verdict de nonce-deux se verifie pour nonce-deux");
+    ok(d1.sig !== attendueD2,
        "un verdict capture ne se replace pas sur un autre nonce");
   }
 

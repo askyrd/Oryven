@@ -47,8 +47,13 @@ public class NametagMod extends HudMod {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || client.world == null) return;
 
+        /* world.playerEntities est une List<PlayerEntity> en 1.8.9 (il n'y a
+           pas de getPlayers() renvoyant deja le type client) : on filtre donc
+           sur le type avant de garder l'entree. */
         List<AbstractClientPlayerEntity> near = new ArrayList<AbstractClientPlayerEntity>();
-        for (AbstractClientPlayerEntity p : client.world.getPlayers()) {
+        for (PlayerEntity raw : client.world.playerEntities) {
+            if (!(raw instanceof AbstractClientPlayerEntity)) continue;
+            AbstractClientPlayerEntity p = (AbstractClientPlayerEntity) raw;
             if (p == client.player) continue;
             if (p.isSpectator()) continue;
             if (client.player.distanceTo(p) > RANGE) continue;

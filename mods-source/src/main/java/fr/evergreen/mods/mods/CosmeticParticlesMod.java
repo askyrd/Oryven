@@ -6,9 +6,7 @@ import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.player.ClientPlayerEntity;
-import net.minecraft.particle.ParticleEffect;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.particle.ParticleType;
 
 /**
  * Cosmetiques a particules : aura, trainee, empreintes.
@@ -72,27 +70,32 @@ public class CosmeticParticlesMod extends HudMod {
      * — retombe sur une particule neutre plutot que de ne rien afficher :
      * le joueur a paye pour un effet, il doit en voir un.
      */
-    private static ParticleEffect particleFor(String style) {
-        if (style == null) return ParticleTypes.END_ROD;
+    private static ParticleType particleFor(String style) {
+        if (style == null) return ParticleType.FIREWORK_SPARK;
 
+        /* La moitie du catalogue vise des particules posterieures a la
+           1.8.9 (END_ROD, SNOWFLAKE, CHERRY_LEAVES... toutes 1.13+). Chacune
+           retombe ici sur la plus proche des quarante-deux que cette version
+           connait : l'effet reste distinct d'un style a l'autre, ce qui est
+           ce que le joueur a achete, meme si la forme exacte differe. */
         switch (style) {
-            case "fire":      return ParticleTypes.FLAME;
-            case "shadow":    return ParticleTypes.SOUL_FIRE_FLAME;
-            case "ice":       return ParticleTypes.SNOWFLAKE;
-            case "crystal":   return ParticleTypes.END_ROD;
-            case "nature":    return ParticleTypes.HAPPY_VILLAGER;
-            case "forest":    return ParticleTypes.COMPOSTER;
-            case "lightning": return ParticleTypes.ELECTRIC_SPARK;
-            case "sakura":    return ParticleTypes.CHERRY_LEAVES;
-            case "mystic":    return ParticleTypes.ENCHANT;
-            case "galaxy":    return ParticleTypes.PORTAL;
-            case "dragon":    return ParticleTypes.DRIPPING_LAVA;
-            case "ocean":     return ParticleTypes.BUBBLE;
-            case "neon":      return ParticleTypes.GLOW;
-            case "cyber":     return ParticleTypes.WAX_ON;
-            case "rainbow":   return ParticleTypes.CRIT;
-            case "emerald":   return ParticleTypes.HAPPY_VILLAGER;
-            default:          return ParticleTypes.END_ROD;
+            case "fire":      return ParticleType.FIRE;
+            case "shadow":    return ParticleType.SMOKE_LARGE;
+            case "ice":       return ParticleType.SNOW_SHOVEL;
+            case "crystal":   return ParticleType.FIREWORK_SPARK;
+            case "nature":    return ParticleType.HAPPY_VILLAGER;
+            case "forest":    return ParticleType.TOWN_AURA;
+            case "lightning": return ParticleType.CRIT_MAGIC;
+            case "sakura":    return ParticleType.SPELL;
+            case "mystic":    return ParticleType.ENCHANTMENT_TABLE;
+            case "galaxy":    return ParticleType.NETHER_PORTAL;
+            case "dragon":    return ParticleType.LAVA_DRIP;
+            case "ocean":     return ParticleType.BUBBLE;
+            case "neon":      return ParticleType.FIREWORK_SPARK;
+            case "cyber":     return ParticleType.CRIT_MAGIC;
+            case "rainbow":   return ParticleType.CRIT;
+            case "emerald":   return ParticleType.HAPPY_VILLAGER;
+            default:          return ParticleType.FIREWORK_SPARK;
         }
     }
 
@@ -120,18 +123,21 @@ public class CosmeticParticlesMod extends HudMod {
         // Empreintes : au sol uniquement. En vol ou en nage, des empreintes
         // n'auraient aucun sens.
         CosmeticState.Piece step = CosmeticState.get("footstep");
-        if (step != null && tick % STEP_EVERY == 0 && isMoving(p) && p.isOnGround()) {
+        if (step != null && tick % STEP_EVERY == 0 && isMoving(p) && p.onGround) {
             emitAtFeet(client, p, particleFor(step.style));
         }
     }
 
+    /* Position et vitesse sont des CHAMPS publics en 1.8.9 (x/y/z,
+       velocityX/Y/Z) : ni getX()/getY()/getZ(), ni getVelocity() renvoyant un
+       Vec3d, ni onGround en accesseur — tous introduits bien plus tard. */
     private static boolean isMoving(ClientPlayerEntity p) {
-        Vec3d v = p.getVelocity();
-        if (v == null) return false;
-        return v.horizontalLengthSquared() > MOVE_THRESHOLD;
+        double vx = p.velocityX;
+        double vz = p.velocityZ;
+        return (vx * vx + vz * vz) > MOVE_THRESHOLD;
     }
 
-    private void emitRing(MinecraftClient client, ClientPlayerEntity p, ParticleEffect effect) {
+    private void emitRing(MinecraftClient client, ClientPlayerEntity p, ParticleType effect) {
         // Trois points repartis sur le cercle, decales a chaque emission :
         // l'anneau se dessine progressivement au lieu de clignoter.
         final int points = 3;
@@ -141,27 +147,24 @@ public class CosmeticParticlesMod extends HudMod {
             double angle = phase + (Math.PI * 2 * i / points);
             double radius = 0.8;
             client.world.addParticle(effect,
-                p.getX() + Math.cos(angle) * radius,
-                p.getY() + 0.9 + Math.sin(phase * 1.7) * 0.25,
-                p.getZ() + Math.sin(angle) * radius,
+                p.x + Math.cos(angle) * radius,
+                p.y + 0.9 + Math.sin(phase * 1.7) * 0.25,
+                p.z + Math.sin(angle) * radius,
                 0, 0.01, 0);
         }
     }
 
-    private void emitBehind(MinecraftClient client, ClientPlayerEntity p, ParticleEffect effect) {
-        Vec3d v = p.getVelocity();
-        if (v == null) return;
-
+    private void emitBehind(MinecraftClient client, ClientPlayerEntity p, ParticleType effect) {
         // Emission a l'oppose du deplacement, pour que la trainee suive
         // reellement plutot que d'entourer le joueur.
         client.world.addParticle(effect,
-            p.getX() - v.x * 2, p.getY() + 0.4, p.getZ() - v.z * 2,
-            -v.x * 0.2, 0.02, -v.z * 0.2);
+            p.x - p.velocityX * 2, p.y + 0.4, p.z - p.velocityZ * 2,
+            -p.velocityX * 0.2, 0.02, -p.velocityZ * 0.2);
     }
 
-    private void emitAtFeet(MinecraftClient client, ClientPlayerEntity p, ParticleEffect effect) {
+    private void emitAtFeet(MinecraftClient client, ClientPlayerEntity p, ParticleType effect) {
         client.world.addParticle(effect,
-            p.getX(), p.getY() + 0.05, p.getZ(),
+            p.x, p.y + 0.05, p.z,
             0, 0.01, 0);
     }
 

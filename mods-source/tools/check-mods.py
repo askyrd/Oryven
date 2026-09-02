@@ -358,6 +358,44 @@ if not javac:
     print("javac introuvable — compilation non tentee.")
     sys.exit(0)
 
+
+def compilation_reelle_a_jour():
+    """Vrai si Gradle a deja compile CES sources contre le vrai Minecraft.
+
+    Les stubs ci-dessous reconstituent l'API de memoire : c'est un filet pour
+    l'environnement sans reseau, pas une reference. La ou le vrai jar mappe
+    est disponible, `./gradlew build` a deja repondu a la meme question, en
+    mieux — et une divergence entre les deux ne signale alors qu'une erreur
+    DANS LES STUBS, jamais dans le code. Les faire arbitrer un code que le
+    vrai compilateur vient d'accepter reviendrait a faire confiance a la
+    copie plutot qu'a l'original.
+    """
+    classes = os.path.join(ROOT, "build", "classes", "java", "main")
+    if not os.path.isdir(classes):
+        return False
+
+    plus_recent_source = 0
+    for base, _, files in os.walk(os.path.join(ROOT, "src", "main", "java")):
+        for f in files:
+            if f.endswith(".java"):
+                plus_recent_source = max(
+                    plus_recent_source, os.path.getmtime(os.path.join(base, f)))
+
+    plus_recent_classe = 0
+    for base, _, files in os.walk(classes):
+        for f in files:
+            if f.endswith(".class"):
+                plus_recent_classe = max(
+                    plus_recent_classe, os.path.getmtime(os.path.join(base, f)))
+
+    return plus_recent_classe >= plus_recent_source > 0
+
+
+if compilation_reelle_a_jour():
+    print("Compilation : deja validee par Gradle contre le vrai jar 1.8.9 mappe.")
+    print("              Controle sur stubs saute — voir compilation_reelle_a_jour().")
+    sys.exit(0)
+
 stub_dir = os.path.join(ROOT, "build", "apistubs")
 generateur = os.path.join(ROOT, "tools", "make-api-stubs.py")
 

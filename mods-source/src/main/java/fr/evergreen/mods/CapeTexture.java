@@ -1,7 +1,7 @@
 package fr.evergreen.mods;
 
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.texture.DynamicTexture;
+import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.util.Identifier;
 
 import javax.imageio.ImageIO;
@@ -39,15 +39,16 @@ import java.nio.file.Path;
  * distincts limite la part non verifiable au strict minimum.
  *
  * ------------------------------------------------------------------------
- * Portage 1.21 -> 1.8.9 : DynamicTexture, pas NativeImage
+ * Portage 1.21 -> 1.8.9 : NativeImageBackedTexture(BufferedImage)
  * ------------------------------------------------------------------------
  *
- * NativeImage/NativeImageBackedTexture sont des noms Yarn tardifs (rendu
- * moderne, texture GPU directe). DynamicTexture — construite a partir d'un
- * BufferedImage AWT decode par javax.imageio, disponible dans le JDK depuis
- * toujours — est la voie de chargement de texture la plus ancienne et la
- * plus stable de Minecraft : la meilleure hypothese ici, mais non confirmee
- * par un vrai build depuis cet environnement.
+ * Confirme par un vrai build Gradle contre le jar 1.8.9 mappe (LegacyFabric
+ * Yarn build 604) : NativeImageBackedTexture existe deja a cette version, et
+ * expose justement un constructeur direct depuis un BufferedImage AWT —
+ * pas besoin de NativeImage (introduit bien plus tard). L'enregistrement se
+ * fait via TextureManager.loadTexture(Identifier, Texture), pas
+ * registerTexture — absent de cette API — et Identifier n'a pas de fabrique
+ * statique of() ici, seulement les constructeurs publics.
  */
 public final class CapeTexture {
 
@@ -82,8 +83,8 @@ public final class CapeTexture {
             MinecraftClient client = MinecraftClient.getInstance();
             if (client == null || client.getTextureManager() == null) return null;
 
-            Identifier newId = Identifier.of("evergreen", "textures/cape.png");
-            client.getTextureManager().registerTexture(newId, new DynamicTexture(image));
+            Identifier newId = new Identifier("evergreen", "textures/cape.png");
+            client.getTextureManager().loadTexture(newId, new NativeImageBackedTexture(image));
 
             id = newId;
             EverGreenModsEntrypoint.LOGGER.info("Cape EverGreen chargee.");
@@ -112,7 +113,7 @@ public final class CapeTexture {
         MinecraftClient client = MinecraftClient.getInstance();
         if (id != null && client != null && client.getTextureManager() != null) {
             try {
-                client.getTextureManager().destroyTexture(id);
+                client.getTextureManager().close(id);
             } catch (Exception ignored) {
                 // La destruction est un nettoyage, pas une obligation.
             }

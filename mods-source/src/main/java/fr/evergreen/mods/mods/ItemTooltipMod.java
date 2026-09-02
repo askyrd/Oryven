@@ -5,6 +5,7 @@ import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.text.LiteralText;
 import net.minecraft.text.Text;
 
 import java.util.List;
@@ -43,21 +44,21 @@ public class ItemTooltipMod extends HudMod {
      * complete, on ne reconstruit rien.
      */
     public static void appendLines(ItemStack stack, List<Text> lines) {
-        if (stack == null || stack.isEmpty() || lines == null) return;
+        if (stack == null || lines == null) return;
 
         if (stack.isDamageable()) {
             int max = stack.getMaxDamage();
             int left = max - stack.getDamage();
             int pct = max > 0 ? (left * 100) / max : 0;
-            lines.add(Text.literal(
+            lines.add(new LiteralText(
                 "Durabilite : " + left + " / " + max + " (" + pct + "%)"));
         }
 
         if (stack.count > 1) {
-            lines.add(Text.literal("Quantite : " + stack.count));
+            lines.add(new LiteralText("Quantite : " + stack.count));
         }
 
-        lines.add(Text.literal(stack.getTranslationKey()));
+        lines.add(new LiteralText(stack.getTranslationKey()));
     }
 
     /* Le mod n'a pas de presence a l'ecran : tout se joue dans l'infobulle. */

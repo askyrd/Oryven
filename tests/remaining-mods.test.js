@@ -94,7 +94,7 @@ console.log("\n=== require = 0 sur les mixins dont la cible n'est pas confirmee 
     ["mixin/ItemStackTooltipMixin.java", "getTooltip"],
     ["mixin/ChatHudMixin.java", "addMessage"],
     ["mixin/PlayerListHudMixin.java", "getPlayerName"],
-    ["mixin/PlayerCapeMixin.java", "getCapeTexture"],
+    ["mixin/PlayerCapeMixin.java", "getCapeId"],
   ];
 
   for (const [file, targetMethod] of uncertain) {
@@ -122,15 +122,22 @@ console.log("\n=== cosmeticcape : objectif different, pas juste une correction d
   const mixinCode = stripComments(mixin);
   ok(!/SkinTextures/.test(mixinCode),
      "PlayerCapeMixin n'utilise pas SkinTextures (unification tres probablement posterieure a 1.8.9)");
-  ok(mixinCode.includes("getCapeTexture"),
-     "vise getCapeTexture(), forme plus ancienne d'un Identifier de cape separe");
+  /* getCapeId(), pas getCapeTexture() : verifie par javap sur le jar mappe
+     et confirme par le refmap du jar livre (mods-jar.test.js), qui ne
+     resolvait aucune cible tant que l'ancien nom devine etait vise. */
+  ok(mixinCode.includes("getCapeId"),
+     "vise getCapeId(), le nom reel de l'Identifier de cape en 1.8.9");
 
   const capeTexture = read("CapeTexture.java");
   const capeTextureCode = stripComments(capeTexture);
-  ok(!/NativeImage\b/.test(capeTextureCode),
-     "CapeTexture n'utilise pas NativeImage (nom Yarn tardif)");
-  ok(/DynamicTexture/.test(capeTextureCode) && /BufferedImage/.test(capeTextureCode),
-     "CapeTexture charge via DynamicTexture/BufferedImage (voie historique la plus stable)");
+  /* NativeImageBackedTexture existe DEJA en 1.8.9 et prend directement un
+     BufferedImage — c'est DynamicTexture qui n'existe pas sous ce nom ici.
+     L'hypothese inverse etait la supposition d'origine, invalidee par le
+     premier vrai build Gradle. */
+  ok(!/\bNativeImage\b/.test(capeTextureCode),
+     "CapeTexture n'utilise pas NativeImage seul (type distinct, bien posterieur)");
+  ok(/NativeImageBackedTexture/.test(capeTextureCode) && /BufferedImage/.test(capeTextureCode),
+     "CapeTexture charge via NativeImageBackedTexture(BufferedImage)");
 }
 
 console.log("\n=== autotext : touches lues directement, pas de KeyBindingHelper ===");
@@ -179,11 +186,13 @@ console.log("\n=== bossbar : version reduite, sans nouveau nom de classe devine 
   ok(!/Class\.forName|getDeclaredField|getDeclaredMethod/.test(src),
      "aucune reflexion (les chaines ne sont pas remappees par Fabric)");
 
-  // Il lit l'entite, exactement comme CosmeticKillEffectMod/NametagMod.
-  ok(/getEntities\(\)/.test(src) && /getMaxHealth\(\)/.test(src) && /getHealth\(\)/.test(src),
-     "lit l'entite via getEntities/getHealth/getMaxHealth, deja prouves ailleurs");
+  /* Il lit l'entite, exactement comme CosmeticKillEffectMod/NametagMod.
+     getLoadedEntities() et non getEntities() : c'est le nom reel en 1.8.9,
+     etabli par le premier vrai build (ItemPhysicsMod l'utilisait deja). */
+  ok(/getLoadedEntities\(\)/.test(src) && /getMaxHealth\(\)/.test(src) && /getHealth\(\)/.test(src),
+     "lit l'entite via getLoadedEntities/getHealth/getMaxHealth, deja prouves ailleurs");
 
-  // Le travail par image doit rester borne : getEntities() peut etre long.
+  // Le travail par image doit rester borne : la liste peut etre longue.
   ok(/MAX_SCANNED/.test(src), "parcours borne par image");
 
   ok(/reg\("bossbar"/.test(read("ModManager.java")), "bossbar est enregistre");

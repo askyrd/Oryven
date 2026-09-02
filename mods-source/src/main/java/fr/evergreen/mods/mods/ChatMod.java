@@ -3,6 +3,7 @@ package fr.evergreen.mods.mods;
 import fr.evergreen.mods.HudMod;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
+import net.minecraft.text.LiteralText;
 import net.minecraft.text.Text;
 
 import java.time.LocalTime;
@@ -35,7 +36,7 @@ public class ChatMod extends HudMod {
      */
     public static Text decorate(Text original) {
         if (original == null) return null;
-        return Text.literal("[" + LocalTime.now().format(STAMP) + "] " + original.getString());
+        return new LiteralText("[" + LocalTime.now().format(STAMP) + "] " + original.asFormattedString());
     }
 
     @Override

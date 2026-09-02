@@ -51,7 +51,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(AbstractClientPlayerEntity.class)
 public abstract class PlayerCapeMixin {
 
-    @Inject(method = "getCapeTexture", at = @At("RETURN"), cancellable = true, require = 0)
+    /* Nom reel en 1.8.9 : getCapeId(), pas getCapeTexture() — confirme par
+       javap sur le jar mappe, et par le refmap qui ne resolvait aucune cible
+       tant que l'ancien nom etait vise (tests/mods-jar.test.js le verifie). */
+    @Inject(method = "getCapeId", at = @At("RETURN"), cancellable = true, require = 0)
     private void evergreen$applyCape(CallbackInfoReturnable<Identifier> cir) {
         try {
             if (!ModManager.isModEnabled("cosmeticcape")) return;

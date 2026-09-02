@@ -50,7 +50,7 @@ import net.minecraft.entity.LivingEntity;
  *
  * On lit donc l'entite elle-meme, avec exactement les memes appels que
  * CosmeticKillEffectMod et NametagMod, deja en service : parcours de
- * client.world.getEntities(), getHealth(), getMaxHealth(), distanceTo().
+ * client.world.getLoadedEntities(), getHealth(), getMaxHealth(), distanceTo().
  * Aucun nom de classe nouveau, aucune hypothese neuve.
  *
  * ------------------------------------------------------------------------
@@ -99,7 +99,7 @@ public class BossBarMod extends HudMod {
         float bossMax = 0f;
 
         int scanned = 0;
-        for (Entity e : client.world.getEntities()) {
+        for (Entity e : client.world.getLoadedEntities()) {
             if (scanned >= MAX_SCANNED) break;
             scanned++;
 
