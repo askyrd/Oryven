@@ -205,7 +205,25 @@ function createWindow() {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,      // interface isolee du contexte Node
       nodeIntegration: false,      // aucun require() cote interface
-      sandbox: false,              // requis pour le preload avec require
+
+      /* Bac a sable du systeme d'exploitation, pas seulement d'Electron.
+       *
+       * Il etait a false, avec pour justification « requis pour le preload
+       * avec require ». C'etait faux : un preload sous bac a sable a bien
+       * acces a require("electron"), et preload.js ne demande rien d'autre
+       * — ni fs, ni path, ni process. La contrainte invoquee n'existait
+       * pas ; seul le cout de la verifier l'avait fait accepter.
+       *
+       * Ce que cela change : contextIsolation et nodeIntegration:false
+       * empechent l'interface d'ATTEINDRE Node. Le bac a sable, lui,
+       * suppose qu'elle y arrive quand meme — par une faille du moteur de
+       * rendu, seule voie serieuse restante — et l'enferme alors dans un
+       * processus prive de syscalls. C'est la difference entre « on a
+       * ferme toutes les portes » et « meme entre, on ne fait rien ».
+       *
+       * Rien ici ne s'y oppose : tout ce que fait l'interface passe deja
+       * par des messages IPC valides cote principal. */
+      sandbox: true,
       webviewTag: false,
       enableBlinkFeatures: "",
       spellcheck: false,
