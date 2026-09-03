@@ -36,7 +36,7 @@ const req = (p, body, token = T_ALICE) => relayReq(p, body, token);
   global.fetch = createRelayFetch(mojang, fake);
 
   const worker = (await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href)).default;
-  const env = { BASE44_API_KEY: "test", PRESENCE: createFakeKv() };
+  const env = { BASE44_API_KEY: "test", PRESENCE_SECRET: "secret-de-presence-pour-les-tests", PRESENCE: createFakeKv() };
   const ctx = { waitUntil: (p) => p };
 
   mojang.joueur(T_ALICE, ALICE, "Alice");

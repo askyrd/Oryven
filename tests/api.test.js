@@ -171,6 +171,68 @@ const U3 = "33333333-3333-4333-8333-333333333333";
     ok(!mgr.active, "session fermee");
   }
 
+  console.log("\n=== Reliaison DNS : seule la boucle locale est un hote admis ===");
+  {
+    /* Pourquoi ce test existe.
+     *
+     * L'API n'ecoute que sur 127.0.0.1 et n'authentifie personne. Le
+     * raisonnement « donc seuls les programmes de la machine y accedent »
+     * est faux, et c'est un classique : une page web peut faire pointer son
+     * propre domaine vers 127.0.0.1 (reliaison DNS). Le navigateur la
+     * considere alors de meme origine que l'API et la laisse LIRE les
+     * reponses.
+     *
+     * Ce qui fuirait n'est pas anodin : /v1/server rend l'UUID Minecraft et
+     * le pseudo des joueurs presents, remis a un site quelconque visite
+     * pendant que le launcher tourne.
+     *
+     * L'en-tete Host est ce que la reliaison ne peut pas falsifier : il
+     * porte le nom ecrit dans l'adresse, donc celui du site attaquant. */
+    /* fetch() interdit de poser soi-meme l'en-tete Host — c'est un
+       « forbidden header name » du standard. Une premiere version de ce
+       test s'en servait quand meme : la requete partait avec le bon Host,
+       le serveur repondait 200, et le test annoncait un echec du garde qui
+       n'existait pas. On descend donc au client HTTP brut, seul capable de
+       reproduire ce qu'envoie reellement un navigateur reliaisonne. */
+    const http = require("http");
+    const port = server.address().port;
+
+    function avecHote(hote, chemin) {
+      return new Promise((resolve, reject) => {
+        const rq = http.request(
+          { host: "127.0.0.1", port, path: chemin, method: "GET", headers: { Host: hote } },
+          (rs) => {
+            let corps = "";
+            rs.on("data", (c) => { corps += c; });
+            rs.on("end", () => resolve({ status: rs.statusCode, corps }));
+          });
+        rq.on("error", reject);
+        rq.end();
+      });
+    }
+
+    let r = await avecHote("evil.example.com", "/v1/health");
+    ok(r.status === 403, "un Host etranger est refuse : " + r.status);
+    ok(JSON.parse(r.corps).error === "hote non autorise", "avec un motif explicite");
+
+    /* La route qui compte vraiment : celle qui rendrait l'UUID et le
+       pseudo. */
+    r = await avecHote("evil.example.com", "/v1/server?address=mc.exemple.net");
+    ok(r.status === 403, "et surtout /v1/server, qui porte les UUID : " + r.status);
+
+    /* Un nom qui CONTIENT la boucle sans en etre ne doit pas passer non
+       plus : c'est l'erreur classique du controle par sous-chaine. */
+    r = await avecHote("127.0.0.1.evil.example.com", "/v1/health");
+    ok(r.status === 403, "un nom qui imite la boucle est refuse : " + r.status);
+
+    /* Le refus ne doit pas emporter les appelants legitimes : le mod et le
+       plugin appellent par la boucle, sous ses trois noms. */
+    for (const hote of ["127.0.0.1", "localhost", "[::1]"]) {
+      const bon = await avecHote(hote + ":" + port, "/v1/health");
+      ok(bon.status === 200, "l'hote de boucle « " + hote + " » passe : " + bon.status);
+    }
+  }
+
   server.close();
   console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
   process.exitCode = fails ? 1 : 0;

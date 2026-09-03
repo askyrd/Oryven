@@ -978,46 +978,139 @@ function presenceKey(uuid) {
  * peut plus annoncer ni effacer la presence d'autrui, meme en connaissant
  * son UUID.
  *
- * Cout : une ecriture KV par session de launcher, contre les 240 par minute
- * et par adresse qu'un inconnu pouvait declencher auparavant. */
+ * Cout : zero ecriture, zero lecture. Voir le bloc « sans etat » ci-dessous.
+ *
+ * ------------------------------------------------------------------------
+ * Pourquoi le jeton est SANS ETAT
+ * ------------------------------------------------------------------------
+ *
+ * La premiere version rangeait l'empreinte du jeton dans KV. C'etait le
+ * reflexe correct pour un jeton de session ordinaire — et c'etait faux ici,
+ * pour une raison mesurable :
+ *
+ *   - frapper un jeton = 1 ecriture KV ;
+ *   - chaque annonce = 1 lecture KV rien que pour relire l'identite,
+ *     avant meme l'ecriture de la presence elle-meme.
+ *
+ * Or l'annonce est, par construction, la route au volume le plus eleve du
+ * relais (un joueur connecte annonce toutes les 150 s). On payait donc en
+ * lectures la verification d'un jeton dont le contenu tient en soixante
+ * octets, et en ecritures une frappe qui ne conserve rien d'utile.
+ *
+ * Un jeton signe porte son propre contenu et sa propre date de peremption :
+ * le relais le verifie en recalculant le HMAC, sans rien demander a
+ * personne. Le secret ne quitte jamais le relais, donc nul ne peut en
+ * fabriquer un — c'est exactement la garantie que donnait KV, au meme prix
+ * cryptographique et a cout de stockage nul.
+ *
+ * Ce que l'on perd, et qu'il faut assumer
+ * ------------------------------------------------------------------------
+ *
+ * La revocation avant echeance. Un jeton emis reste valable jusqu'a sa date
+ * (douze heures), meme si le joueur est banni entre-temps. C'est acceptable
+ * ICI et nulle part ailleurs : ce jeton n'ouvre que l'annonce d'un badge de
+ * presence pour SA PROPRE identite. Il ne donne acces ni au portefeuille,
+ * ni a la boutique, ni a la licence — toutes ces routes passent par
+ * `auth: true`, donc par le jeton Mojang, revocable, lui.
+ *
+ * En clair : le pire qu'un jeton vole permette est d'afficher « en ligne »
+ * un joueur qui ne l'est pas, jusqu'a douze heures. Le stockage KV ne
+ * protegeait d'ailleurs pas davantage — rien ne supprimait jamais une
+ * empreinte avant son expiration.
+ */
 const PRESENCE_TOKEN_TTL_SEC = 12 * 3600;
 
-function presenceTokenKey(empreinte) {
-  return "pt:" + empreinte;
+/* Version dans la chaine signee ET dans le jeton : le jour ou le format
+   change, les anciens jetons cessent de valider au lieu d'etre relus de
+   travers. */
+const PT_VERSION = "pt1";
+
+/* Secret dedie si l'exploitant en pose un, cle de serveur sinon.
+ *
+ * La cle de serveur est deja un secret du relais, partage avec le plugin.
+ * S'en servir ici n'affaiblit rien tant que les deux usages sont separes
+ * par un domaine distinct : la chaine de presence commence par « pt1| », la
+ * chaine de verdict par « v1| ». Aucun jeton de presence ne peut donc etre
+ * resservi comme signature de verdict, ni l'inverse.
+ *
+ * S'il manque les deux, la presence est desactivee — echec FERME : pas de
+ * badge, plutot qu'un jeton signe par la chaine vide. */
+function secretPresence(env) {
+  return (env && (env.PRESENCE_SECRET || env.SERVER_KEY)) || "";
+}
+
+function b64urlEncoder(texte) {
+  const octets = new TextEncoder().encode(texte);
+  let bin = "";
+  for (const o of octets) bin += String.fromCharCode(o);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function b64urlDecoder(s) {
+  const b = s.replace(/-/g, "+").replace(/_/g, "/");
+  const bin = atob(b + "=".repeat((4 - (b.length % 4)) % 4));
+  const octets = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) octets[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(octets);
+}
+
+async function hmacHex(secret, message) {
+  const cle = await cleHmac(secret);
+  const brut = await crypto.subtle.sign("HMAC", cle, new TextEncoder().encode(message));
+  return [...new Uint8Array(brut)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/* Exportees pour les tests : ils doivent pouvoir frapper un jeton et
+   verifier qu'un jeton bricole est refuse, sans passer par Mojang. */
+export async function frapperJetonPresence(secret, uuid, name, expireA) {
+  const charge = b64urlEncoder(JSON.stringify({ u: uuid, n: name || "", x: expireA }));
+  return PT_VERSION + "." + charge + "." + (await hmacHex(secret, PT_VERSION + "|" + charge));
+}
+
+/**
+ * Rend { uuid, name } si le jeton est authentique et non perime, null sinon.
+ *
+ * L'ordre compte : on verifie la SIGNATURE avant de decoder la charge. Sans
+ * cela, on ferait tourner un decodeur base64 puis un analyseur JSON sur des
+ * octets choisis par l'attaquant — surface d'attaque gratuite pour rien.
+ */
+export async function lireJetonPresence(secret, jeton, maintenant = Date.now()) {
+  if (!secret || typeof jeton !== "string" || jeton.length > 512) return null;
+
+  const parts = jeton.split(".");
+  if (parts.length !== 3) return null;
+  const [version, charge, signature] = parts;
+  if (version !== PT_VERSION) return null;
+  if (!/^[A-Za-z0-9_-]{1,400}$/.test(charge)) return null;
+  if (!/^[0-9a-f]{64}$/.test(signature)) return null;
+
+  const attendue = await hmacHex(secret, version + "|" + charge);
+  if (!egalConstant(signature, attendue)) return null;
+
+  let d;
+  try { d = JSON.parse(b64urlDecoder(charge)); } catch { return null; }
+  if (!d || typeof d !== "object") return null;
+  if (!UUID_RE.test(d.u || "")) return null;
+  if (typeof d.x !== "number" || !(d.x > maintenant)) return null;
+
+  return { uuid: d.u, name: typeof d.n === "string" ? d.n : "" };
 }
 
 /** Frappe un jeton de presence pour l'identite deja prouvee par Mojang. */
 async function handlePresenceToken(request, env, ctx, id) {
-  const brut = new Uint8Array(32);
-  crypto.getRandomValues(brut);
-  const jeton = [...brut].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const secret = secretPresence(env);
+  if (!secret) return json({ ok: false, error: "presence_indisponible" }, 503);
 
-  await env.PRESENCE.put(
-    presenceTokenKey(await sha256Hex(jeton)),
-    JSON.stringify({ uuid: id.uuid, name: id.name }),
-    { expirationTtl: PRESENCE_TOKEN_TTL_SEC });
-
+  const jeton = await frapperJetonPresence(
+    secret, id.uuid, id.name, Date.now() + PRESENCE_TOKEN_TTL_SEC * 1000);
   return json({ ok: true, token: jeton, ttl: PRESENCE_TOKEN_TTL_SEC });
 }
 
-/**
- * Rend { uuid, name } si l'en-tete porte un jeton de presence valide.
- *
- * Comme pour le jeton Mojang, c'est l'EMPREINTE qui sert de cle : le jeton
- * lui-meme ne doit exister nulle part au repos.
- */
+/** Identite portee par l'en-tete de presence, sans aucun acces a KV. */
 async function identitePresence(request, env) {
-  const jeton = (request.headers.get("X-EverGreen-Presence") || "").trim();
-  if (!jeton || jeton.length > 128 || !/^[0-9a-f]+$/i.test(jeton)) return null;
-
-  try {
-    const brut = await env.PRESENCE.get(presenceTokenKey(await sha256Hex(jeton)));
-    if (!brut) return null;
-    const id = JSON.parse(brut);
-    return UUID_RE.test(id.uuid || "") ? id : null;
-  } catch {
-    return null;
-  }
+  return await lireJetonPresence(
+    secretPresence(env),
+    (request.headers.get("X-EverGreen-Presence") || "").trim());
 }
 
 /* ------------------------------------------------------------------------
@@ -1225,58 +1318,81 @@ async function handlePresenceHealth(request, env) {
  * Limitation de debit
  * ------------------------------------------------------------------------
  *
- * Chaque requete ici declenche plusieurs appels Base44 AVEC LA CLE DE
- * SERVICE. Sans plafond, le relais est un amplificateur gratuit vers le
- * backend : quota epuise, facture, et surtout verification de licence en
- * panne — laquelle echoue en ferme cote launcher, donc plus personne ne
- * lance le jeu.
+ * Chaque route authentifiee declenche un appel chez Mojang, puis plusieurs
+ * chez Base44 AVEC LA CLE DE SERVICE. Sans plafond, le relais est un
+ * amplificateur gratuit vers le backend : quota epuise, facture, et surtout
+ * verification de licence en panne — laquelle echoue en FERME cote
+ * launcher, donc plus personne ne lance le jeu.
  *
- * Le compteur vit dans KV, par tranche d'une minute. Sa coherence eventuelle
- * le rend approximatif sous rafale distribuee ; c'est sans importance ici,
- * l'objectif etant d'ecreter, pas de compter juste.
- */
-const RATE_MAX = 60;
-const RATE_WINDOW_SEC = 60;
-
-async function rateLimited(env, key) {
-  const bucket = "rl:" + key + ":" + Math.floor(Date.now() / (RATE_WINDOW_SEC * 1000));
-  try {
-    const n = Number(await env.PRESENCE.get(bucket)) || 0;
-    if (n >= RATE_MAX) return true;
-    await env.PRESENCE.put(bucket, String(n + 1), { expirationTtl: RATE_WINDOW_SEC * 2 });
-  } catch {
-    /* KV indisponible : on laisse passer. Refuser transformerait une panne
-       de compteur en panne de service. */
-  }
-  return false;
-}
-
-/* ------------------------------------------------------------------------
- * Ecretage sans ecriture, pour les routes qui ne font que lire
+ * ------------------------------------------------------------------------
+ * Pourquoi le compteur n'est plus dans KV
  * ------------------------------------------------------------------------
  *
- * Le compteur ci-dessus ecrit dans KV a CHAQUE requete. C'est justifie pour
- * une route qui appelle Base44 ou Mojang avec la cle de service : l'ecriture
- * protege une ressource bien plus rare qu'elle.
+ * Il y etait, et c'etait la faille la plus grave du relais — introduite
+ * par le correctif meme qui devait proteger le quota.
  *
- * Ca ne l'est pas pour /v1/check et /v1/health, qui ne touchent ni l'un ni
- * l'autre. Les ecreter par KV coutait alors PLUS cher que l'abus redoute :
- * le mod interroge /v1/check toutes les vingt secondes, soit 180 ecritures
- * par joueur et par heure, uniquement pour compter. Sur le plan gratuit
- * (1000 ecritures par jour), deux heures de jeu cumulees saturaient le
- * quota et faisaient tomber TOUT le reste — y compris la verification de
- * licence, qui echoue en ferme.
+ * L'ecretage tourne AVANT l'authentification, et c'est voulu : valider un
+ * jeton coute un appel chez Mojang, qu'une rafale ne doit pas pouvoir
+ * declencher en boucle. Mais le compteur KV ECRIVAIT a chaque requete
+ * admise. Donc n'importe qui, sans le moindre identifiant, en frappant une
+ * route authentifiee avec un jeton bidon :
  *
- * Ce compteur-ci vit en memoire de l'isolat. Il est donc approximatif : un
- * meme client reparti sur plusieurs isolats est compte plusieurs fois, et
- * la memoire disparait a la recyclage. Sans importance ici — il ne protege
- * pas une ressource rare, il empeche seulement qu'un client emballe boucle
- * sans fin. Le plafond est large pour cette raison.
+ *     60 requetes/min admises par le compteur  =  60 ecritures/min
+ *     soit 86 400 ecritures/jour depuis UNE SEULE adresse
+ *     contre un quota de 1 000 ecritures/jour sur le plan gratuit
+ *
+ * Le quota d'une journee partait donc en dix-sept secondes, depuis une
+ * adresse, sans compte, sans licence. Et une fois KV en depassement, le
+ * `catch` du compteur laisse passer — l'ecretage disparaissait au moment
+ * precis ou il aurait servi.
+ *
+ * Le compteur payait ainsi, en ressource rare, la protection d'une
+ * ressource moins rare : exactement l'inversion a ne jamais ecrire.
+ *
+ * Ce que le compteur en memoire fait aussi bien, et ce qu'il fait moins
+ * bien
+ * ------------------------------------------------------------------------
+ *
+ * Aussi bien : contenir un client emballe ou une rafale depuis une adresse.
+ * Cloudflare route une adresse donnee vers un petit nombre d'isolats du
+ * meme centre ; le compteur les voit passer.
+ *
+ * Moins bien : un attaquant qui repartit sa charge sur assez d'isolats voit
+ * son plafond effectif se multiplier. Mais le compteur KV ne protegeait pas
+ * de cela non plus — sa coherence eventuelle le rend faux sous rafale
+ * distribuee, et une attaque reellement distribuee change d'adresse, ce qui
+ * met en defaut TOUT ecretage par adresse, quel que soit son support.
+ *
+ * Le plafond serre reste donc sur les routes couteuses, le plafond large
+ * sur les routes qui ne consomment que du temps processeur. Ce qui
+ * disparait, c'est uniquement le prix : plus une seule ecriture.
+ *
+ * L'echec en ferme reste possible cote Mojang et Base44 : ces deux-la ont
+ * leurs propres plafonds, et un abus soutenu s'y heurtera. C'est le bon
+ * ordre — la panne touche alors le service abuse, pas le quota partage dont
+ * depend la verification de licence de tous les joueurs.
  */
-const memoireCompteurs = new Map();
-const RATE_MAX_LECTURE = 240;   // 4/s en moyenne : tres au-dessus du normal
+const RATE_WINDOW_SEC = 60;
 
-function rateLimitedMemoire(key) {
+/* Routes couteuses : Mojang + Base44 a chaque appel. Un joueur normal en
+   fait quelques-unes par minute au plus. */
+const RATE_MAX = 60;
+
+/* Routes qui ne touchent ni l'un ni l'autre (/v1/check toutes les 20 s,
+   /v1/presence toutes les 150 s, /v1/health, /v1/version). Le plafond est
+   large parce qu'il ne protege pas une ressource rare : il empeche
+   seulement un client emballe de boucler sans fin. */
+const RATE_MAX_LECTURE = 240;
+
+/* Compteur par adresse et par fenetre, en memoire de l'isolat.
+ *
+ * Approximatif par construction : remis a zero au recyclage de l'isolat, et
+ * chaque isolat compte de son cote. Sans importance — voir ci-dessus. Ce
+ * qu'il garantit, lui, c'est qu'aucune requete refusee ou admise ne coute
+ * la moindre ecriture. */
+const memoireCompteurs = new Map();
+
+function rateLimitedMemoire(key, plafond) {
   const fenetre = Math.floor(Date.now() / (RATE_WINDOW_SEC * 1000));
   const bucket = key + ":" + fenetre;
 
@@ -1286,11 +1402,15 @@ function rateLimitedMemoire(key) {
     for (const k of memoireCompteurs.keys()) {
       if (!k.endsWith(":" + fenetre)) memoireCompteurs.delete(k);
     }
+    /* Toutes les entrees appartiennent a la fenetre courante : la purge
+       n'a rien rendu. On repart de zero plutot que de laisser la memoire
+       de l'isolat croitre sans borne sous rafale distribuee. */
+    if (memoireCompteurs.size > 5000) memoireCompteurs.clear();
   }
 
   const n = (memoireCompteurs.get(bucket) || 0) + 1;
   memoireCompteurs.set(bucket, n);
-  return n > RATE_MAX_LECTURE;
+  return n > plafond;
 }
 
 /* ------------------------------------------------------------------------
@@ -1609,24 +1729,21 @@ function egalConstant(a, b) {
 /* `auth: true` exige un jeton Minecraft valide ; l'identite qui en decoule
    est passee au gestionnaire, qui n'a plus a lire d'UUID dans le corps.
 
-   La presence reste ouverte : le badge est decoratif, et il est annonce par
-   le mod Java en jeu, qui n'a pas le jeton du launcher sous la main. Rien
-   d'autre ne doit jamais reposer dessus.
+   La presence n'a pas `auth: true` mais n'est plus ouverte pour autant :
+   elle exige un jeton de presence signe (X-EverGreen-Presence), frappe par
+   /v1/presence-token pour une identite deja prouvee chez Mojang. C'est ce
+   detour qui permet au mod Java, qui n'a pas le jeton Mojang du launcher
+   sous la main, de s'authentifier quand meme.
 
    /v1/access n'a pas `auth: true` : elle porte sa propre authentification
    par cle de serveur (voir handleServerAccess). */
 const ROUTES = {
-  /* lecture: true — non parce qu'elle ne lit que, mais parce que son
-     ecretage ne doit rien coter en ecritures KV.
-
-     C'etait la source principale du depassement de quota : le compteur
-     persistant ecrivait une fois par appel, et la revue periodique du
-     plugin appelle une fois par joueur connecte et par tour. Le compteur
-     coutait donc trois cents ecritures par joueur et par jour pour proteger
-     une route qui, elle, est deja verrouillee par une cle de serveur : un
-     inconnu se fait refuser en 401 sans jamais toucher Base44. L'ecretage
-     n'y sert qu'a borner un serveur legitime mal regle, ce que le compteur
-     memoire fait tres bien. */
+  /* lecture: true — non parce qu'elle ne lit que, mais parce qu'elle merite
+     le plafond large : la revue periodique du plugin l'appelle une fois par
+     tour pour TOUS les joueurs connectes, et elle porte sa propre
+     authentification par cle de serveur (voir handleServerAccess). Un
+     inconnu s'y fait refuser en 401 sans jamais toucher Base44 ; l'ecretage
+     n'y borne qu'un serveur legitime mal regle. */
   "/v1/access":            { lecture: true, POST: handleServerAccess },
   "/v1/presence-token":    { auth: true, POST: handlePresenceToken },
   "/check-license":        { auth: true, POST: handleCheckLicense },
@@ -1639,14 +1756,13 @@ const ROUTES = {
   "/promo/redeem":         { auth: true, POST: handlePromoRedeem },
   "/shop/buy":             { auth: true, POST: handleShopBuy },
   "/shop/owned":           { auth: true, POST: handleShopOwned },
-  /* lecture: true — ne touche ni Base44 ni Mojang, donc ecrete en memoire
-     plutot que par une ecriture KV. Voir rateLimitedMemoire.
+  /* lecture: true — ne touche ni Base44 ni Mojang, donc plafond large.
 
      /v1/presence en fait partie bien qu'elle ecrive : ce qu'elle ecrit,
-     c'est UNE entree de presence. Lui ajouter une ecriture de compteur
-     doublait le cout de la seule route dont le volume est structurellement
-     eleve — le compteur coutait exactement aussi cher que ce qu'il
-     protegeait. */
+     c'est UNE entree de presence, deduplicée, et elle exige un jeton de
+     presence signe. C'est la seule route dont le volume est
+     structurellement eleve ; c'est aussi celle ou une ecriture de comptage
+     aurait coute exactement aussi cher que ce qu'elle protege. */
   "/v1/presence":          { lecture: true, POST: handlePresenceAnnounce, DELETE: handlePresenceDepart },
   "/v1/check":             { lecture: true, POST: handlePresenceCheck },
   "/v1/health":            { lecture: true, GET: handlePresenceHealth },
@@ -1673,13 +1789,15 @@ export default {
        chez Mojang, qu'une rafale ne doit pas pouvoir declencher en boucle.
        On compte donc par adresse, la seule chose connue a ce stade.
 
-       Les routes `lecture` ne consomment ni Base44 ni Mojang : les ecreter
-       par une ecriture KV coutait plus cher que l'abus redoute (voir
-       rateLimitedMemoire). Elles passent par le compteur en memoire. */
+       Et parce qu'il tourne avant l'authentification, il ne doit RIEN
+       couter : tout ce qu'il consomme, un inconnu peut le consommer. C'est
+       la raison pour laquelle les deux plafonds passent par le compteur en
+       memoire — voir le bloc « Pourquoi le compteur n'est plus dans KV ».
+
+       Les routes `lecture` gardent un plafond plus large : elles ne
+       consomment ni Base44 ni Mojang. */
     const ip = request.headers.get("CF-Connecting-IP") || "inconnue";
-    const trop = route.lecture
-      ? rateLimitedMemoire(ip)
-      : await rateLimited(env, ip);
+    const trop = rateLimitedMemoire(ip, route.lecture ? RATE_MAX_LECTURE : RATE_MAX);
     if (trop) {
       return json({ ok: false, error: "trop_de_requetes" }, 429);
     }

@@ -50,7 +50,7 @@ function req(pathname, body, method = "POST", headers = {}) {
 
 (async () => {
   const worker = (await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href)).default;
-  const env = { BASE44_API_KEY: "test", PRESENCE: createFakeKV() };
+  const env = { BASE44_API_KEY: "test", PRESENCE_SECRET: "secret-de-presence-pour-les-tests", PRESENCE: createFakeKV() };
   const ctx = { waitUntil: (p) => p };
 
   const ALICE = "11111111-1111-4111-8111-111111111111";
@@ -129,6 +129,61 @@ function req(pathname, body, method = "POST", headers = {}) {
     // On remet les deux en place pour les sections suivantes.
     await worker.fetch(req("/v1/presence", { version: "1.21.1", server: "mc.exemple.net:25565" }, "POST", hAlice), env, ctx);
     await worker.fetch(req("/v1/presence?uuid=" + BOB, null, "DELETE", hBob), env, ctx);
+  }
+
+  console.log("\n=== Le jeton signe ne se fabrique pas, ne se bricole pas, ne dure pas ===");
+  {
+    /* Le jeton ne vit plus dans KV : sa validite ne tient qu'a sa
+       signature. Toute la securite de la presence repose donc sur ces
+       quatre refus. S'ils tombent, n'importe qui annonce n'importe quelle
+       identite — et c'est la premiere fois dans ce systeme qu'un secret
+       remplace un stockage. */
+    const { frapperJetonPresence, lireJetonPresence } = await import(
+      pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href);
+
+    const SECRET = env.PRESENCE_SECRET;
+    const bon = await frapperJetonPresence(SECRET, ALICE, "Alice", Date.now() + 60000);
+
+    ok((await lireJetonPresence(SECRET, bon)) !== null,
+       "un jeton authentique et frais est accepte");
+
+    /* 1. Fabrication sans le secret. C'est l'attaque de base : je connais
+          le format, j'invente la charge utile. */
+    const forge = await frapperJetonPresence("mauvais-secret", BOB, "Bob", Date.now() + 60000);
+    ok((await lireJetonPresence(SECRET, forge)) === null,
+       "un jeton signe avec un autre secret est refuse");
+
+    /* 2. Bricolage de la charge en gardant la signature : on remplace
+          l'identite d'Alice par celle de Bob. */
+    const [v, , sig] = bon.split(".");
+    const chargeBob = Buffer.from(JSON.stringify({ u: BOB, n: "Bob", x: Date.now() + 60000 }))
+      .toString("base64url");
+    ok((await lireJetonPresence(SECRET, v + "." + chargeBob + "." + sig)) === null,
+       "une charge remplacee sous une signature valide est refusee");
+
+    /* 3. Peremption. Un jeton sans etat ne peut pas etre revoque : sa date
+          EST sa seule limite. Si elle n'est pas verifiee, il est eternel. */
+    const perime = await frapperJetonPresence(SECRET, ALICE, "Alice", Date.now() - 1000);
+    ok((await lireJetonPresence(SECRET, perime)) === null,
+       "un jeton perime est refuse");
+
+    /* 4. Et le refus doit tenir de bout en bout, pas seulement dans la
+          fonction : on presente le jeton forge a la vraie route. */
+    const r = await worker.fetch(
+      req("/v1/presence", {}, "POST", { "x-evergreen-presence": forge }), env, ctx);
+    ok(r.status === 401, "la route refuse le jeton forge : " + r.status);
+
+    const vu = await (await worker.fetch(req("/v1/check", { uuids: [BOB] }), env, ctx)).json();
+    ok(!vu.users.includes(BOB), "et rien n'a ete annonce au nom de Bob");
+
+    /* 5. Sans secret configure, la presence se ferme au lieu de signer avec
+          la chaine vide — un secret vide serait connu de tout le monde. */
+    const sansSecret = { ...env, PRESENCE_SECRET: undefined, SERVER_KEY: undefined };
+    const rs = await worker.fetch(
+      relayReq("/v1/presence-token", {}, "mj-alice", { ip: "203.0.113.99" }), sansSecret, ctx);
+    ok(rs.status === 503, "sans secret, la frappe repond 503 : " + rs.status);
+    ok((await lireJetonPresence("", bon)) === null,
+       "et aucun jeton n'est accepte avec un secret vide");
   }
 
   console.log("\n=== Verification groupee ===");

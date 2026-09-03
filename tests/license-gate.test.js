@@ -33,7 +33,7 @@ const UUID_NEW = "22222222-2222-4222-8222-222222222222";
     const mojang = createFakeMojang();
     mojang.joueur(T_NEW, UUID_NEW, "Nouveau");
     global.fetch = createRelayFetch(mojang, fake);
-    return { fake, env: { BASE44_API_KEY: "test", PRESENCE: createFakeKv() } };
+    return { fake, env: { BASE44_API_KEY: "test", PRESENCE_SECRET: "secret-de-presence-pour-les-tests", PRESENCE: createFakeKv() } };
   }
 
   /* Les tables du faux Base44 sont des Map creees paresseusement : absentes

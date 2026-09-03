@@ -83,7 +83,7 @@ const UUID_RE_TEST = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0
     const fake = createFakeBase44();
     const mojang = createFakeMojang();
     global.fetch = createRelayFetch(mojang, fake);
-    return { env: { BASE44_API_KEY: "test", PRESENCE: createFakeKv() }, mojang };
+    return { env: { BASE44_API_KEY: "test", PRESENCE_SECRET: "secret-de-presence-pour-les-tests", PRESENCE: createFakeKv() }, mojang };
   }
 
   /* L'annonce n'est plus ouverte : elle exige un jeton delivre par le relais
@@ -268,6 +268,113 @@ const UUID_RE_TEST = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0
     ok(annonceMod * 2 <= ttl && annonceLauncher * 2 <= ttl,
        "les deux annonceurs tolerent une annonce perdue (mod " + annonceMod
        + " s, launcher " + annonceLauncher + " s, ttl " + ttl + " s)");
+  }
+
+  console.log("\n=== Ecreter ne doit rien couter : sinon l'inconnu paie avec NOTRE quota ===");
+  {
+    /* La faille que cette section fige, parce qu'elle etait reelle et
+       qu'elle venait d'un correctif de securite precedent.
+     *
+     * L'ecretage tourne AVANT l'authentification — a raison : valider un
+     * jeton coute un appel chez Mojang. Mais le compteur ecrivait alors
+     * dans KV a chaque requete admise. Consequence, mesuree et non
+     * supposee :
+     *
+     *     60 requetes/min admises  =  60 ecritures/min
+     *     86 400 ecritures/jour depuis UNE adresse, SANS aucun identifiant
+     *     contre 1 000 ecritures/jour de quota
+     *
+     * Le quota d'une journee entiere partait en dix-sept secondes, et une
+     * fois KV en depassement le compteur echouait en OUVERT : l'ecretage
+     * disparaissait au moment precis ou il servait. Un garde qui se paie
+     * sur la ressource qu'il garde n'est pas un garde. */
+    const { env } = relaisNeuf();
+
+    /* Jeton volontairement inconnu de Mojang : c'est le scenario de
+       l'attaquant, qui n'a rien a presenter. */
+    for (let i = 0; i < 80; i++) {
+      await worker.fetch(relayReq("/check-license", {}, "jeton-bidon", { ip: "198.51.100.90" }), env, ctx);
+    }
+
+    const c = env.PRESENCE._compte();
+    ok(c.ecritures === 0,
+       "quatre-vingts requetes non authentifiees n'ecrivent rien : " + c.ecritures);
+    ok(env.PRESENCE._keys().filter((k) => k.startsWith("rl:")).length === 0,
+       "aucun compteur de debit ne subsiste dans KV");
+
+    /* Et l'ecretage fonctionne toujours : gratuit ne veut pas dire absent. */
+    const r = await worker.fetch(relayReq("/check-license", {}, "jeton-bidon", { ip: "198.51.100.90" }), env, ctx);
+    ok(r.status === 429, "au-dela du plafond, c'est bien un refus : " + r.status);
+  }
+
+  console.log("\n=== Frapper un jeton de presence ne coute aucune operation KV ===");
+  {
+    /* Premiere version : une ecriture par frappe, plus une lecture par
+       annonce pour relire l'identite. Or l'annonce est la route au volume
+       structurellement le plus eleve du relais — on payait en lectures la
+       verification d'un jeton de soixante octets.
+     *
+     * Le jeton porte desormais son contenu et sa date de peremption, signes
+     * par un secret qui ne quitte jamais le relais. */
+    const { env, mojang } = relaisNeuf();
+    const [u] = uuidsDe("ff6", 1);
+    mojang.joueur("mj-frappe", u, "Alice");
+
+    env.PRESENCE._remiseAZero();
+    const r = await worker.fetch(
+      relayReq("/v1/presence-token", {}, "mj-frappe", { ip: "203.0.113.70" }), env, ctx);
+    const d = await r.json();
+
+    ok(r.status === 200 && typeof d.token === "string" && d.token.length > 0,
+       "la frappe delivre bien un jeton");
+
+    /* Aucune cle « pt: » : le jeton n'existe nulle part au repos. C'est
+       cela qui est fige ici. */
+    ok(env.PRESENCE._keys().filter((k) => k.startsWith("pt:")).length === 0,
+       "aucune empreinte de jeton n'est conservee au repos");
+
+    /* L'unique operation restante est le cache d'identite Mojang (« id: »),
+       ecrit une fois par jeton Microsoft et par tranche de cinq minutes.
+     *
+       Celle-la est saine, et la difference est la seule qui compte : elle
+       exige un jeton Microsoft VALIDE. Un inconnu ne peut donc pas la
+       declencher — le prix est borne par le nombre de comptes reels, pas
+       par le debit d'un attaquant. Et ce qu'elle achete est plus rare
+       qu'elle : un appel evite chez Mojang. */
+    const c = env.PRESENCE._compte();
+    const posees = env.PRESENCE._keys().filter((k) => k.startsWith("id:"));
+    ok(c.ecritures === posees.length,
+       "la seule ecriture est le cache d'identite Mojang : " + c.ecritures
+       + " ecriture(s), " + posees.length + " cle(s) « id: »");
+    ok(c.ecritures <= 1, "et il n'y en a qu'une : " + c.ecritures);
+
+    /* Preuve que ce cout ne se repete pas : la frappe suivante, avec le
+       meme jeton Microsoft, n'ecrit plus rien du tout. */
+    env.PRESENCE._remiseAZero();
+    await worker.fetch(
+      relayReq("/v1/presence-token", {}, "mj-frappe", { ip: "203.0.113.70" }), env, ctx);
+    ok(env.PRESENCE._compte().ecritures === 0,
+       "une seconde frappe n'ecrit rien : " + env.PRESENCE._compte().ecritures);
+  }
+
+  console.log("\n=== Verifier un jeton de presence ne coute aucune lecture KV ===");
+  {
+    const { env, mojang } = relaisNeuf();
+    const [u] = uuidsDe("aa7", 1);
+    const h = await annonceur(env, mojang, u, "Alice");
+
+    env.PRESENCE._remiseAZero();
+    const r = await worker.fetch(
+      relayReq("/v1/presence", { server: "mc.test" }, null, { ip: "203.0.113.71", headers: h }), env, ctx);
+    ok(r.status === 200, "l'annonce est acceptee : " + r.status);
+
+    const c = env.PRESENCE._compte();
+    /* La seule lecture legitime est celle de l'entree de presence
+       elle-meme, qui sert a la deduplication d'ecriture. Verifier
+       l'identite, lui, ne demande plus rien. */
+    ok(c.lectures <= 1,
+       "au plus une lecture pour une annonce authentifiee : " + c.lectures);
+    ok(c.ecritures === 1, "et toujours une seule ecriture : " + c.ecritures);
   }
 
   global.fetch = realFetch;

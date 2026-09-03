@@ -259,8 +259,50 @@ function createApi(options = {}) {
     res.end(payload);
   };
 
+  /* ----------------------------------------------------------------------
+   * Nom d'hote admis
+   * ----------------------------------------------------------------------
+   *
+   * L'API n'ecoute que sur la boucle locale et n'authentifie personne — ce
+   * qui suffirait si « joignable depuis 127.0.0.1 » voulait dire « joignable
+   * seulement par un programme deja present sur la machine ». Ce n'est pas
+   * le cas : une page web ordinaire peut faire pointer SON PROPRE domaine
+   * vers 127.0.0.1 (reliaison DNS), et le navigateur la considere alors
+   * comme de meme origine que l'API. La page lit ce qu'elle veut.
+   *
+   * Ce qu'elle lirait ici n'est pas rien : /v1/server rend l'UUID Minecraft
+   * ET le pseudo des joueurs presents. C'est une donnee personnelle, remise
+   * a un site quelconque visite pendant que le launcher tourne.
+   *
+   * La parade tient en une ligne, et c'est la seule qui marche : la
+   * reliaison DNS ne peut pas changer l'en-tete Host, qui porte le nom
+   * ecrit dans l'adresse. Le mod et le plugin appellent l'API par son
+   * adresse de boucle ; un navigateur reliaisonne, lui, envoie le nom du
+   * site attaquant. On refuse tout ce qui n'est pas la boucle.
+   *
+   * Un Host absent est admis : HTTP/1.0 n'en impose pas, et les clients
+   * Java du mod et du plugin passent par la boucle de toute facon. Aucun
+   * navigateur n'omet cet en-tete.
+   */
+  const HOTES_ADMIS = new Set(["127.0.0.1", "localhost", "::1", "[::1]", ""]);
+
+  function hoteAdmis(brut) {
+    const hote = String(brut || "").trim().toLowerCase();
+    /* Port retire, crochets IPv6 conserves puis compares tels quels : on
+       compare a une liste fermee, jamais par « contient ». */
+    const sansPort = hote.startsWith("[")
+      ? hote.slice(0, hote.indexOf("]") + 1)
+      : hote.replace(/:\d+$/, "");
+    return HOTES_ADMIS.has(sansPort);
+  }
+
   const server = http.createServer(async (req, res) => {
     const ip = req.socket.remoteAddress || "?";
+
+    if (!hoteAdmis(req.headers.host)) {
+      store.stats.rejected++;
+      return json(res, 403, { error: "hote non autorise" });
+    }
 
     if (!limiter.allow(ip)) {
       store.stats.rejected++;

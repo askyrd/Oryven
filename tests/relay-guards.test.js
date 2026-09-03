@@ -30,7 +30,7 @@ const ALICE = "11111111-1111-4111-8111-111111111111";
     const mojang = createFakeMojang();
     mojang.joueur(T_ALICE, ALICE, "Alice");
     global.fetch = createRelayFetch(mojang, fake);
-    return { fake, mojang, env: { BASE44_API_KEY: "test", PRESENCE: createFakeKv() } };
+    return { fake, mojang, env: { BASE44_API_KEY: "test", PRESENCE_SECRET: "secret-de-presence-pour-les-tests", PRESENCE: createFakeKv() } };
   }
 
   console.log("\n=== Le debit des routes couteuses est ecrete par adresse ===");

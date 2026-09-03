@@ -12,6 +12,22 @@ compatibility_date = "2026-08-24"
 # lisible, meme par toi, une fois enregistre — seul le Worker peut s'en
 # servir a l'execution.
 
+# Cle du serveur Minecraft : partagee avec le plugin (config.yml), elle
+# authentifie /v1/access ET signe les verdicts de licence.
+#
+#   npx wrangler secret put SERVER_KEY
+#
+# Secret de signature des jetons de presence. Optionnel : a defaut, le
+# relais retombe sur SERVER_KEY (les deux usages sont separes par un
+# prefixe de domaine, « pt1| » contre « v1| », donc aucun jeton ne peut
+# etre resservi comme signature de verdict).
+#
+#   npx wrangler secret put PRESENCE_SECRET
+#
+# Si NI l'un NI l'autre n'est pose, /v1/presence-token repond 503 et le
+# badge de presence est simplement absent — echec ferme, jamais un jeton
+# signe par la chaine vide.
+
 # Presence (badge EverGreen) : stockage ephemere, PAS dans Base44 — voir le
 # commentaire au-dessus de handlePresenceAnnounce dans worker.js. A creer
 # une seule fois avant le premier deploiement :
