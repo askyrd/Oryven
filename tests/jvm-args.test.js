@@ -97,12 +97,13 @@ console.log("\n=== Filtrage du profil de version (screenProfileJvmArgs) ===");
      que screenJvmArgs rejetterait a tort. */
 
   const CP = "/verifie/par/le/launcher/classpath.jar";
+  const NAT = "/verifie/par/le/launcher/natives";
 
   {
     const r = screenProfileJvmArgs(
-      ["-Djava.library.path=/natives", "-cp", CP], CP);
+      ["-Djava.library.path=" + NAT, "-cp", CP], CP, NAT);
     ok(r.rejected.length === 0, "le -cp legitime du profil n'est pas bloque");
-    ok(r.kept.join(" ") === "-Djava.library.path=/natives -cp " + CP,
+    ok(r.kept.join(" ") === "-Djava.library.path=" + NAT + " -cp " + CP,
        "conserve dans l'ordre : " + r.kept.join(" "));
   }
 
@@ -155,6 +156,91 @@ console.log("\n=== Filtrage du profil de version (screenProfileJvmArgs) ===");
     ok(r.kept.join(" ") === "-Xms1G", "survit a un -cp sans valeur : " + r.kept.join(" "));
     ok(r.rejected.includes("-cp"), "signale comme rejete : " + r.rejected.join(" "));
   }
+}
+
+console.log("\n=== Les trois contournements qui annulaient toute la liste ===");
+{
+  /* Ceux-ci ne sont pas deduits de la documentation : ils ont ete
+     REPRODUITS contre un vrai JDK 21, avec un agent Java qui imprime une
+     ligne au demarrage. Les trois l'ont fait imprimer alors qu'aucun motif
+     interdit n'apparaissait dans les arguments.
+
+     Le detail qui les rend interessants : la liste ci-dessus cherche des
+     NOMS d'options. Ces trois-la n'en portent aucun — ils font venir les
+     options d'ailleurs (un fichier), ou changent le classpath par un
+     detour (une propriete systeme). Un filtre par motif ne peut les
+     attraper que si quelqu'un a pense a les chercher. */
+  const contournements = {
+    "@/tmp/args.txt":
+      "fichier d'arguments : la JVM le remplace par son contenu, "
+      + "donc par -javaagent sans qu'aucun motif ne le voie",
+    "@relatif.txt":
+      "meme chose en chemin relatif",
+    "-XX:VMOptionsFile=/tmp/vmopts.txt":
+      "meme mecanisme, autre orthographe",
+    "-Djava.class.path=/tmp/evil.jar":
+      "remplace le -cp du launcher : mesure faite, la classe principale "
+      + "legitime devient introuvable",
+    "-Dsun.boot.class.path=/tmp/evil.jar":
+      "forme historique du meme detour",
+    "-Djava.library.path=/tmp/evil":
+      "dossier des natifs : LWJGL y charge du code natif, sans passer par "
+      + "la moindre classe Java",
+  };
+
+  const r = screenJvmArgs(Object.keys(contournements));
+  for (const [arg, pourquoi] of Object.entries(contournements)) {
+    ok(r.rejected.includes(arg), "bloque (" + pourquoi.slice(0, 60) + "...) : " + arg);
+  }
+  ok(r.kept.length === 0, "aucun des six n'est conserve");
+
+  /* La casse et la forme accolee ne doivent pas ouvrir de porte laterale. */
+  const variantes = screenJvmArgs([
+    "-XX:VMOPTIONSFILE=/tmp/x", "-DJAVA.CLASS.PATH=/tmp/x", "-Djava.library.path=/x",
+  ]);
+  ok(variantes.rejected.length === 3,
+     "les variantes de casse sont bloquees aussi : " + variantes.rejected.length + "/3");
+
+  /* Et le contre-sens a eviter : un argument benin qui commence par une
+     arobase n'existe pas — mais un argument qui en CONTIENT une, si. */
+  const benin = screenJvmArgs(["-Dfoo=bar@baz", "-Xmx4G"]);
+  ok(benin.rejected.length === 0,
+     "une arobase au milieu d'un argument ne le rend pas suspect : "
+     + benin.rejected.join(" "));
+}
+
+console.log("\n=== Le profil : meme regle, sauf la ou la valeur decide ===");
+{
+  const CP = "/verifie/par/le/launcher/classpath.jar";
+  const NAT = "/verifie/par/le/launcher/natives";
+
+  /* Les trois contournements n'ont aucune raison d'exister dans un profil
+     Mojang, Fabric ou LegacyFabric : ils y sont interdits sans exception. */
+  const r = screenProfileJvmArgs(
+    ["@/tmp/args.txt", "-XX:VMOptionsFile=/tmp/x", "-Djava.class.path=/tmp/evil",
+     "-cp", CP], CP, NAT);
+  ok(r.kept.join(" ") === "-cp " + CP,
+     "seul le classpath legitime survit : " + r.kept.join(" "));
+  ok(r.rejected.length === 3, "les trois sont rejetes : " + r.rejected.length);
+
+  /* -Djava.library.path, lui, EST legitime dans un profil : c'est
+     ${natives_directory}. On lui applique donc la regle du classpath —
+     seule la valeur calculee par le launcher passe — plutot que
+     l'interdiction seche, qui fermerait le jeu. */
+  const bon = screenProfileJvmArgs(["-Djava.library.path=" + NAT], CP, NAT);
+  ok(bon.rejected.length === 0 && bon.kept.length === 1,
+     "le dossier de natives du launcher est accepte");
+
+  const mauvais = screenProfileJvmArgs(["-Djava.library.path=/tmp/evil"], CP, NAT);
+  ok(mauvais.rejected.includes("-Djava.library.path=/tmp/evil"),
+     "un autre dossier de natives est rejete");
+
+  /* Sans dossier de reference, on refuse : le sens d'echec compte. Un
+     profil sans natifs n'en a pas besoin ; un appel qui aurait « oublie »
+     de passer le dossier ne doit pas devenir un blanc-seing. */
+  const sansRef = screenProfileJvmArgs(["-Djava.library.path=" + NAT], CP, null);
+  ok(sansRef.rejected.length === 1,
+     "sans dossier de reference, on refuse plutot que d'admettre");
 }
 
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));

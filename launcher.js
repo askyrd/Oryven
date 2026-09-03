@@ -599,11 +599,17 @@ async function resolveJava(opts, vj, onProgress) {
 /* Anti-falsification                                                  */
 /* ------------------------------------------------------------------ */
 
-/**
- * Refuse tout argument JVM permettant d'injecter du code dans le processus
- * Minecraft (agents Java, instrumentation, chargement de bibliotheques natives).
+/* ------------------------------------------------------------------------
+ * Motifs interdits partout, quelle qu'en soit la provenance
+ * ------------------------------------------------------------------------
+ *
+ * Ni les options de l'utilisateur (cfg.extraJvm) ni les arguments du profil
+ * de version n'ont jamais de raison legitime de contenir ceci. Le profil est
+ * lu localement sans verification d'empreinte des qu'il existe deja sur le
+ * disque (resolveVersionJson) : il n'est donc pas plus digne de confiance
+ * que ce que l'utilisateur tape.
  */
-const FORBIDDEN_JVM_PATTERNS = [
+const FORBIDDEN_JVM_COMMUN = [
   /^-javaagent:/i,
   /^-agentlib:/i,
   /^-agentpath:/i,
@@ -627,12 +633,70 @@ const FORBIDDEN_JVM_PATTERNS = [
   /^-Xrun/i,                    // ancienne forme de -agentlib
   /^-XX:\+?TraceClassLoading/i,
 
-  /* Le classpath est construit par le launcher a partir du profil de
-     version ; un argument qui le redefinit ferait charger n'importe quel
-     jar avant ceux de Minecraft. */
+  /* ----------------------------------------------------------------------
+   * Les trois contournements qui rendaient toute la liste ci-dessus inutile
+   * ----------------------------------------------------------------------
+   *
+   * Verifies contre un vrai JDK 21, pas deduits de la documentation.
+   *
+   *   @fichier            — la JVM remplace l'argument par le CONTENU du
+   *                         fichier, decoupe en arguments. Un fichier
+   *                         contenant « -javaagent:... » injecte donc
+   *                         l'agent sans qu'aucun motif ci-dessus ne voie
+   *                         passer la moindre chaine suspecte. Mesure :
+   *                         l'agent s'execute.
+   *
+   *   -XX:VMOptionsFile=  — meme mecanisme, autre orthographe. Mesure :
+   *                         l'agent s'execute.
+   *
+   *   -Djava.class.path=  — cette propriete N'EST PAS decorative : place
+   *                         apres le -cp du launcher, elle le REMPLACE.
+   *                         Mesure : la classe principale legitime devient
+   *                         introuvable, donc le chemin de classes servi a
+   *                         la JVM est bien celui de l'attaquant. La regle
+   *                         « seul le classpath calcule par le launcher est
+   *                         accepte » etait donc contournable par une
+   *                         simple propriete systeme.
+   *
+   * Aucun profil legitime (Mojang, Fabric, LegacyFabric) n'emploie l'un des
+   * trois : ils sont interdits des deux cotes, sans exception de valeur. */
+  /^@/,
+  /^-XX:VMOptionsFile/i,
+  /^-Djava\.class\.path/i,
+  /^-Dsun\.boot\.class\.path/i,
+];
+
+/* ------------------------------------------------------------------------
+ * Motifs dont la VALEUR decide, et non le nom
+ * ------------------------------------------------------------------------
+ *
+ * Ceux-ci sont indispensables a un profil legitime — le launcher lui-meme
+ * les pose. Les interdire fermerait le jeu. Mais ils n'ont, dans les
+ * options de l'utilisateur, aucune raison d'apparaitre : ce qu'il y met ne
+ * peut que remplacer ce que le launcher a calcule.
+ *
+ * D'ou le partage : interdiction seche cote utilisateur, verification de la
+ * valeur cote profil (voir screenProfileJvmArgs).
+ *
+ *   -cp / -classpath        le chemin de classes construit a partir des
+ *                           fichiers verifies ;
+ *   -Djava.library.path     le dossier des bibliotheques natives extraites
+ *                           par le launcher. LWJGL y charge du code natif :
+ *                           le detourner vaut execution de code arbitraire,
+ *                           sans passer par la moindre classe Java.
+ */
+const FORBIDDEN_JVM_VALEUR_VERIFIEE = [
   /^-c(p|lasspath)$/i,
   /^--class-path/i,
+  /^-Djava\.library\.path/i,
 ];
+
+/**
+ * Refuse tout argument JVM permettant d'injecter du code dans le processus
+ * Minecraft (agents Java, instrumentation, chargement de bibliotheques
+ * natives, redefinition du chemin de classes).
+ */
+const FORBIDDEN_JVM_PATTERNS = FORBIDDEN_JVM_COMMUN.concat(FORBIDDEN_JVM_VALEUR_VERIFIEE);
 
 function screenJvmArgs(list) {
   const rejected = [];
@@ -644,29 +708,14 @@ function screenJvmArgs(list) {
   return { kept, rejected };
 }
 
-/* screenJvmArgs() ne s'appliquait qu'aux options de l'utilisateur
-   (cfg.extraJvm). Les arguments JVM du PROFIL de version lui-meme
-   (vj.arguments.jvm) ne passaient par aucun filtre : ils viennent d'un
-   fichier local lu sans verification d'empreinte des qu'il existe deja sur
-   le disque (resolveVersionJson, ci-dessus — necessaire pour les profils de
-   modding, absents des manifestes officiels). Un profil pose a la main
-   pouvait donc y glisser -javaagent, --add-opens, ou n'importe quel
-   argument de FORBIDDEN_JVM_PATTERNS, en contournant entierement le
-   filtrage — la protection existait, mais seulement pour la moitie des
-   arguments qui atteignent la JVM.
+/* Cote profil, on ne retire que les motifs communs : les trois autres sont
+   traites par valeur dans screenProfileJvmArgs.
 
-   Un profil legitime (Mojang ou Fabric) contient toujours EXACTEMENT une
-   paire -cp/${classpath}, jamais bloquee par FORBIDDEN_JVM_PATTERNS pour
-   cette raison precise. On ne peut donc pas reutiliser screenJvmArgs tel
-   quel ici : sa regle anti-cp rejetterait ce couple parfaitement legitime.
-   La regle qui s'applique au profil est plus fine — pas « aucun -cp »,
-   mais « seule la valeur que LE LAUNCHER a lui-meme calculee peut suivre
-   -cp » : toute autre valeur, ou tout doublon, est retiree. C'est ce que
-   demandait FORBIDDEN_JVM_PATTERNS sans pouvoir le dire aussi precisement
-   pour extraJvm, qui n'a jamais a contenir -cp du tout. */
-const PROFILE_FORBIDDEN_PATTERNS = FORBIDDEN_JVM_PATTERNS.filter(
-  (re) => !/-c\(p\|lasspath\)|--class-path/.test(re.source)
-);
+   La composition remplace un `filter` sur le SOURCE des expressions
+   regulieres — qui tenait tant que personne ne reecrivait une regle. Ce
+   n'est pas de l'elegance : ajouter un motif a la mauvaise liste ouvrait
+   une porte, ou fermait le jeu, sans que rien ne le signale. */
+const PROFILE_FORBIDDEN_PATTERNS = FORBIDDEN_JVM_COMMUN;
 
 /**
  * Filtre les arguments JVM ISSUS DU PROFIL DE VERSION, apres substitution
@@ -675,9 +724,11 @@ const PROFILE_FORBIDDEN_PATTERNS = FORBIDDEN_JVM_PATTERNS.filter(
  * @param {string[]} list             arguments deja substitues (collectArgs)
  * @param {string}   trustedClasspath le classpath REELLEMENT calcule par le
  *                                    launcher a partir des fichiers verifies
+ * @param {string}   trustedNativesDir le dossier de natives REELLEMENT extrait
+ *                                    par le launcher (extractNatives)
  * @returns {{kept: string[], rejected: string[]}}
  */
-function screenProfileJvmArgs(list, trustedClasspath) {
+function screenProfileJvmArgs(list, trustedClasspath, trustedNativesDir) {
   const rejected = [];
   const kept = [];
 
@@ -702,6 +753,26 @@ function screenProfileJvmArgs(list, trustedClasspath) {
       // Forme longue avec valeur accolee : jamais produite par un profil
       // legitime (Mojang/Fabric utilisent toujours -cp <valeur separee>).
       rejected.push(a);
+      continue;
+    }
+
+    /* Dossier des bibliotheques natives.
+     *
+     * Un profil legitime le pose — c'est ${natives_directory}, substitue
+     * juste avant par le dossier que le launcher vient d'extraire. Mais
+     * LWJGL y charge du code NATIF : le detourner vaut execution de code
+     * arbitraire sans passer par la moindre classe Java, donc sans que rien
+     * de ce qui precede ne s'en apercoive. On applique la meme regle qu'au
+     * classpath : seule la valeur que le launcher a lui-meme calculee est
+     * acceptee.
+     *
+     * Sans dossier de reference (appel de test, ou preparation qui n'a
+     * extrait aucun natif), on refuse plutot que d'admettre : c'est le sens
+     * d'echec qui compte, et un profil sans natifs n'en a pas besoin. */
+    if (/^-Djava\.library\.path/i.test(a)) {
+      const valeur = a.slice(a.indexOf("=") + 1);
+      if (trustedNativesDir && a.includes("=") && valeur === trustedNativesDir) kept.push(a);
+      else rejected.push(a);
       continue;
     }
 
@@ -1133,7 +1204,7 @@ async function launch(opts, onProgress, onLog, onExit) {
      ou --add-opens en toute impunite, ou dupliquer -cp avec une valeur
      differente pour faire charger d'autres classes avant celles de
      Minecraft. */
-  const screenedProfile = screenProfileJvmArgs(jvm, cp);
+  const screenedProfile = screenProfileJvmArgs(jvm, cp, prep.nativeDir);
   if (screenedProfile.rejected.length) {
     onLog && onLog("[EverGreen] Arguments JVM du profil refuses (injection de code) : "
                    + screenedProfile.rejected.join(" "));
