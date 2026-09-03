@@ -224,17 +224,21 @@ public class KeyBindingHelper {
         net.minecraft.client.option.KeyBinding b) { return b; }
 }"""),
 
-# --- Minecraft : texte ---
+# Text/LiteralText, pas Text.literal()/MutableText : la 1.8.9 precede le
+# systeme de composants introduit en 1.13. Text y est l'interface que le
+# rendu consomme (asFormattedString(), pas getString() — nomme apres le
+# support des codes de formatage a l'ancienne, section-sign compris), et
+# LiteralText sa seule implementation concrete utile ici, construite
+# directement avec new plutot que via une fabrique statique.
 ("net.minecraft.text", "Text", """
 public interface Text {
-    String getString();
-    static MutableText literal(String s) { return null; }
+    String asFormattedString();
 }"""),
 
-("net.minecraft.text", "MutableText", """
-public interface MutableText extends Text {
-    MutableText formatted(net.minecraft.util.Formatting f);
-    MutableText append(Text t);
+("net.minecraft.text", "LiteralText", """
+public class LiteralText implements Text {
+    public LiteralText(String s) {}
+    public String asFormattedString() { return null; }
 }"""),
 
 ("net.minecraft.util", "Formatting", """
@@ -269,10 +273,13 @@ public class BlockPos {
     public int getZ() { return 0; }
 }"""),
 
+# Constructeur classique (String, String), pas de of() statique : la
+# fabrique statique est un ajout tardif de commodite, absent en 1.8.9 —
+# CapeTexture construit son identifiant avec new Identifier(...).
 ("net.minecraft.util", "Identifier", """
 public class Identifier {
+    public Identifier(String namespace, String path) {}
     public String toString() { return ""; }
-    public static Identifier of(String namespace, String path) { return null; }
 }"""),
 
 # --- Minecraft : registres ---
@@ -322,6 +329,12 @@ public class ItemStack {
 ("net.minecraft.entity", "Entity", """
 public class Entity {
     public int getId() { return 0; }
+    /* Nom reel en 1.8.9, confirme par le premier vrai build Gradle :
+       getEntityId(), pas getId() — CosmeticKillEffectMod l'appelle tel
+       quel. Les deux stubs coexistent : rien ne prouve que getId() ne soit
+       plus utilise ailleurs, et un stub en trop n'a jamais fait echouer
+       une compilation. */
+    public int getEntityId() { return 0; }
     public java.util.UUID getUuid() { return null; }
     public boolean isAlive() { return true; }
     public boolean isRemoved() { return false; }
@@ -336,6 +349,11 @@ public class Entity {
        accesseurs. */
     public double x, y, z;
     public float yaw, pitch;
+    /* Champs publics, meme raison que x/y/z ci-dessus : CosmeticParticlesMod
+       les lit directement sur un ClientPlayerEntity (donc herites d'ici),
+       pas via getVelocity()/isOnGround() — introduits plus tard. */
+    public double velocityX, velocityY, velocityZ;
+    public boolean onGround;
     public int getBlockX() { return 0; }
     public int getBlockY() { return 0; }
     public int getBlockZ() { return 0; }
@@ -456,7 +474,10 @@ public class ClientWorld extends net.minecraft.world.World {
     /* Nom d'origine en 1.8.9 : ItemPhysicsMod parcourt les items au sol
        ainsi, pas via getEntities() + filtre. */
     public java.util.List<net.minecraft.entity.Entity> getLoadedEntities() { return null; }
-    public void addParticle(net.minecraft.particle.ParticleEffect effect,
+    /* Champ public, meme forme : pas de getPlayers() qui renverrait deja le
+       type client — NametagMod filtre lui-meme sur AbstractClientPlayerEntity. */
+    public java.util.List<net.minecraft.entity.player.PlayerEntity> playerEntities;
+    public void addParticle(net.minecraft.client.particle.ParticleType effect,
                             double x, double y, double z,
                             double vx, double vy, double vz) {}
 }"""),
@@ -618,6 +639,11 @@ public class AbstractClientPlayerEntity extends net.minecraft.entity.player.Play
 ("net.minecraft.entity.player", "ClientPlayerEntity", """
 public class ClientPlayerEntity extends net.minecraft.client.network.AbstractClientPlayerEntity {
     public net.minecraft.client.network.ClientPlayNetworkHandler networkHandler;
+    /* Seul chemin en 1.8.9, confirme par le premier vrai build Gradle :
+       la chaine brute, barre oblique comprise — le serveur distingue
+       lui-meme commande et message. sendChatCommand(), separe, n'arrive
+       qu'avec les commandes signees, bien plus tard. Voir AutoTextMod. */
+    public void sendChatMessage(String text) {}
 }"""),
 
 ("net.minecraft.client.gui.screen", "Screen", """
@@ -751,49 +777,39 @@ public class NativeImage {
     public static NativeImage read(java.io.InputStream in) throws java.io.IOException { return null; }
 }"""),
 
+# Confirme par le premier vrai build Gradle contre le jar mappe : en
+# 1.8.9, NativeImageBackedTexture se construit directement depuis un
+# BufferedImage AWT — le nom moderne (NativeImage/NativeImageBackedTexture)
+# recouvre ici une implementation plus ancienne, sans le detour par
+# NativeImage que son nom suggere. C'est cette classe que CapeTexture
+# utilise, via javax.imageio pour la lecture disque.
 ("net.minecraft.client.texture", "NativeImageBackedTexture", """
 public class NativeImageBackedTexture {
-    public NativeImageBackedTexture(NativeImage image) {}
+    public NativeImageBackedTexture(java.awt.image.BufferedImage image) {}
     public void upload() {}
 }"""),
 
-# DynamicTexture, pas NativeImageBackedTexture, pour le portage 1.8.9 de
-# la cape : NativeImage/NativeImageBackedTexture sont des noms Yarn tardifs
-# (rendu moderne). DynamicTexture, construite a partir d'un BufferedImage
-# AWT via javax.imageio, est la voie de chargement de texture disque a
-# disque la plus ancienne et la plus stable de Minecraft — la meilleure
-# hypothese disponible sans acces au vrai jeu. Voir CapeTexture.java.
-("net.minecraft.client.texture", "DynamicTexture", """
-public class DynamicTexture {
-    public DynamicTexture(java.awt.image.BufferedImage image) {}
-}"""),
-
+# loadTexture()/close(), pas registerTexture()/destroyTexture() : ces
+# derniers sont les noms 1.21. CapeTexture appelle loadTexture() pour
+# poser la cape et close() pour l'oublier au changement de fichier.
 ("net.minecraft.client.texture", "TextureManager", """
 public class TextureManager {
-    public void registerTexture(net.minecraft.util.Identifier id, Object texture) {}
-    public void destroyTexture(net.minecraft.util.Identifier id) {}
+    public void loadTexture(net.minecraft.util.Identifier id, Object texture) {}
+    public void close(net.minecraft.util.Identifier id) {}
 }"""),
 
-("net.minecraft.particle", "ParticleEffect", "public interface ParticleEffect {}"),
-
-("net.minecraft.particle", "ParticleTypes", """
-public class ParticleTypes {
-    public static final ParticleEffect FLAME = null;
-    public static final ParticleEffect SOUL_FIRE_FLAME = null;
-    public static final ParticleEffect SNOWFLAKE = null;
-    public static final ParticleEffect END_ROD = null;
-    public static final ParticleEffect HAPPY_VILLAGER = null;
-    public static final ParticleEffect ELECTRIC_SPARK = null;
-    public static final ParticleEffect CHERRY_LEAVES = null;
-    public static final ParticleEffect ENCHANT = null;
-    public static final ParticleEffect PORTAL = null;
-    public static final ParticleEffect CRIT = null;
-    public static final ParticleEffect BUBBLE = null;
-    public static final ParticleEffect SMOKE = null;
-    public static final ParticleEffect COMPOSTER = null;
-    public static final ParticleEffect GLOW = null;
-    public static final ParticleEffect WAX_ON = null;
-    public static final ParticleEffect DRIPPING_LAVA = null;
+# ParticleType, pas ParticleEffect/ParticleTypes : ces deux derniers sont
+# les noms 1.21 (registre extensible, effet = instance). La 1.8.9 vise un
+# ENUM ferme sur net.minecraft.client.particle — pas de registre, pas
+# d'instance a construire. CosmeticKillEffectMod et CosmeticParticlesMod
+# choisissent, pour chaque style de boutique, le membre le plus proche
+# parmi les quarante-deux que possede cette version ; les constantes
+# ci-dessous sont exactement celles que ces deux mods referencent.
+("net.minecraft.client.particle", "ParticleType", """
+public enum ParticleType {
+    CRIT, CRIT_MAGIC, FIRE, SMOKE_LARGE, SNOW_SHOVEL, SPELL,
+    ENCHANTMENT_TABLE, NETHER_PORTAL, BUBBLE, HAPPY_VILLAGER,
+    FIREWORK_SPARK, TOWN_AURA, LAVA_DRIP;
 }"""),
 
 # --- Reseau : reception des messages de plugin ---
