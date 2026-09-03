@@ -2077,3 +2077,275 @@ environnement :
 
 ⚠️ **L'ordre de déploiement reste critique** : le Worker **avant** le
 plugin. `./deploy.sh` l'impose et refuse l'ordre inverse.
+
+---
+
+# Septième audit — 3 septembre 2026
+
+**Demande** : « Refait encore une fois, et met toute tes capacités sur la
+sécurité. »
+
+## Ce que cet audit dit de lui-même
+
+Six constats, dont **quatre étaient les miens** : introduits par les
+correctifs de sécurité des audits précédents, ou laissés ouverts par un
+filtre que j'avais écrit et cru complet.
+
+Ce n'est pas une coïncidence, et c'est le résultat le plus utile de ce
+passage : un correctif de sécurité déplace une contrainte, il ne la supprime
+pas. Le compteur de débit protégeait le backend en dépensant le quota KV. Le
+jeton de présence fermait une route ouverte en la rendant coûteuse. Le filtre
+d'arguments JVM interdisait des NOMS d'options, sans voir les mécanismes qui
+n'en portent aucun.
+
+Deux règles de méthode ont servi ici, et elles ont toutes deux payé :
+
+- **Mesurer, pas déduire.** Les trois contournements JVM ont été reproduits
+  contre un vrai JDK 21 avec un agent qui imprime une ligne au démarrage.
+  Le coût KV a été compté sur le vrai Worker. Le bac à sable Electron a été
+  vérifié en faisant tourner un vrai Electron.
+- **Ne pas croire un commentaire qui justifie une faiblesse.** `sandbox:
+  false` portait « requis pour le preload avec require ». C'était faux.
+
+---
+
+## S1 — Amplification d'écritures KV sur toutes les routes authentifiées 🔴
+
+**Où** : `tools/license-worker/worker.js`, ancien `rateLimited()`.
+
+**Ce qui se passait.** L'écrêtage tourne avant l'authentification, à raison :
+valider un jeton coûte un appel chez Mojang, qu'une rafale ne doit pas
+pouvoir déclencher en boucle. Mais le compteur **écrivait dans KV à chaque
+requête admise**.
+
+**Mesure** (script exécuté contre le Worker réel, un seul IP, jeton bidon) :
+
+```
+frappes acceptées en une minute depuis UNE adresse : 60
+écritures KV consommées                            : 121
+→ extrapolation sur 24 h                           : 174 240 écritures
+→ quota du plan gratuit                            : 1 000 écritures/jour
+→ quota épuisé en                                  : 0,1 minute
+```
+
+**Impact.** Le quota d'une journée entière part en dix-sept secondes, depuis
+une seule adresse, **sans compte, sans licence, sans rien présenter**. Et une
+fois KV en dépassement, le `catch` du compteur laisse passer : l'écrêtage
+disparaissait au moment précis où il servait. Le service qui tombe avec le
+quota inclut la vérification de licence — laquelle échoue en fermé côté
+launcher, donc plus personne ne lance le jeu.
+
+**Correctif.** Les deux plafonds passent au compteur en mémoire d'isolat.
+Un garde qui se paie sur la ressource qu'il garde n'est pas un garde.
+
+**Ce qu'on perd, dit franchement** : un attaquant réparti sur assez d'isolats
+voit son plafond effectif se multiplier. Mais le compteur KV ne protégeait
+pas de cela non plus — sa cohérence éventuelle le rend faux sous rafale
+distribuée, et une attaque réellement distribuée change d'adresse, ce qui met
+en défaut *tout* écrêtage par adresse, quel qu'en soit le support.
+
+---
+
+## S2 — Le jeton de présence coûtait une écriture et une lecture 🟠
+
+**Où** : `handlePresenceToken` / `identitePresence`.
+
+Frapper un jeton = 1 écriture KV. Chaque annonce = 1 lecture KV **rien que
+pour relire l'identité**, avant l'écriture de la présence elle-même. Or
+l'annonce est, par construction, la route au volume le plus élevé du relais.
+
+**Correctif** : jeton **sans état**. Contenu et péremption portés par le
+jeton, signés HMAC-SHA256 avec `PRESENCE_SECRET` (à défaut `SERVER_KEY`,
+séparés par un préfixe de domaine `pt1|` contre `v1|`, de sorte qu'aucun
+jeton de présence ne puisse servir de signature de verdict). Zéro écriture,
+zéro lecture. Sans secret configuré : 503, pas de badge — jamais un jeton
+signé par la chaîne vide.
+
+**Ce qu'on perd** : la révocation avant échéance (12 h). Acceptable **ici et
+nulle part ailleurs** — ce jeton n'ouvre que l'annonce d'un badge pour sa
+propre identité ; portefeuille, boutique et licence passent tous par
+`auth: true`, donc par le jeton Mojang, révocable. Et le stockage KV ne
+protégeait pas davantage : rien n'y supprimait jamais une empreinte avant son
+expiration.
+
+---
+
+## S3 — Trois contournements du filtre d'arguments JVM 🔴
+
+**Où** : `launcher.js`, `FORBIDDEN_JVM_PATTERNS`.
+
+Le filtre cherche des **noms** d'options : `-javaagent`, `--add-opens`,
+`-Xbootclasspath`. Trois arguments n'en portent aucun et obtiennent le même
+résultat. **Reproduits contre un vrai JDK 21**, avec un agent Java qui
+imprime une ligne au démarrage :
+
+| Argument | Mécanisme | Mesure |
+|---|---|---|
+| `@fichier` | la JVM remplace l'argument par le **contenu** du fichier, découpé en arguments | `AGENT EXECUTE` |
+| `-XX:VMOptionsFile=` | même mécanisme, autre orthographe | `AGENT EXECUTE` |
+| `-Djava.class.path=` | placée **après** le `-cp` du launcher, elle le remplace | la classe principale légitime devient introuvable |
+
+Le troisième est le plus intéressant : la règle « seul le classpath calculé
+par le launcher est accepté », posée au sixième audit, était contournable par
+une simple propriété système.
+
+**Quatrième trouvaille du même passage** : `-Djava.library.path` n'était
+filtré **nulle part**. LWJGL y charge du code natif — le détourner vaut
+exécution de code arbitraire sans passer par la moindre classe Java, donc
+sans que rien du filtre ne s'en aperçoive.
+
+**Correctif.** Les trois premiers sont interdits des deux côtés (options de
+l'utilisateur et arguments du profil) : aucun profil Mojang, Fabric ou
+LegacyFabric ne les emploie. `-Djava.library.path` est légitime dans un
+profil — c'est `${natives_directory}` — donc il reçoit la règle du
+classpath : seule la valeur que le launcher a lui-même extraite passe, et
+sans dossier de référence on refuse plutôt qu'on admet.
+
+`PROFILE_FORBIDDEN_PATTERNS` ne se dérive plus par un `filter` sur le
+**source** des expressions régulières : ajouter un motif à la mauvaise liste
+ouvrait une porte, ou fermait le jeu, sans que rien ne le signale.
+
+---
+
+## S4 — Le masquage des jetons lâchait sur les jetons longs 🟠
+
+**Où** : `launcher.js`, relais des journaux du jeu vers l'écran Journal.
+
+Trois défauts, tous invisibles à l'usage :
+
+1. Le masquage se faisait **par morceau reçu** de stdout, dont les frontières
+   sont arbitraires. Un jeton coupé entre deux événements `data` ne
+   correspondait à aucune expression et passait en clair. Le détail qui rend
+   la faille pénible : elle épargne les jetons courts et frappe les longs,
+   qui sont justement les vrais — un essai à la main avec une valeur bidon de
+   vingt caractères ne la reproduit jamais.
+2. La règle « valeur derrière un mot-clé » n'admettait pas le guillemet
+   **fermant** du mot-clé. Or la forme la plus courante dans un journal réel
+   est un corps JSON recopié — `{"access_token":"…"}` — où le mot-clé est
+   suivi d'un guillemet **avant** les deux-points. Elle ne mordait donc pas
+   sur le cas fréquent, tout en mordant sur `access_token: …` que personne
+   n'écrit. *Trouvé par le test, corrigé dans le code.*
+3. Le jeton de présence (`pt1.…`) n'était couvert par aucune règle.
+
+L'écran Journal est exactement ce qu'un joueur copie-colle pour demander de
+l'aide sur un forum. Le jeton de session donne accès au compte Microsoft.
+
+**Correctif** : relais **par ligne** avec vidage à la fermeture (la dernière
+ligne d'un plantage est souvent la seule intéressante), guillemet fermant
+admis, règle pour `pt1.`. Les deux fonctions vivaient à l'intérieur de
+`launch()`, donc hors d'atteinte de tout test — c'est ce qui avait laissé
+passer les trois. Elles sont au niveau du module et exportées pour cette
+seule raison.
+
+---
+
+## S5 — Reliaison DNS sur l'API locale 🟡
+
+**Où** : `api/server.js`.
+
+L'API n'écoute que sur `127.0.0.1` et n'authentifie personne. Le raisonnement
+« donc seuls les programmes de la machine y accèdent » est faux : une page
+web ordinaire peut faire pointer **son propre domaine** vers `127.0.0.1`
+(reliaison DNS), et le navigateur la considère alors de même origine.
+
+Ce qui fuirait n'est pas anodin : `/v1/server` rend l'**UUID Minecraft et le
+pseudo** des joueurs présents — donnée personnelle, remise à un site
+quelconque visité pendant que le launcher tourne.
+
+**Correctif** : contrôle de l'en-tête `Host`, que la reliaison ne peut pas
+falsifier — il porte le nom écrit dans l'adresse, donc celui du site
+attaquant. Liste fermée (`127.0.0.1`, `localhost`, `::1`), jamais un test par
+sous-chaîne.
+
+---
+
+## S6 — Bac à sable Electron désactivé sur une justification fausse 🟡
+
+`sandbox: false` portait en commentaire « requis pour le preload avec
+require ». **Vérifié plutôt que cru** : un preload sous bac à sable a bien
+accès à `require("electron")`, et `preload.js` ne demande rien d'autre — ni
+`fs`, ni `path`, ni `process`. La contrainte invoquée n'existait pas ; seul
+le coût de la vérifier l'avait fait accepter.
+
+**Vérification faite** en lançant un vrai Electron avec ce preload sous
+`sandbox: true` : les 49 fonctions du pont sont exposées et un aller-retour
+IPC réel aboutit. *(La première sonde disait le contraire — elle interrogeait
+`window.evergreen` et `getCfg`, quand le pont s'appelle `eg` et la méthode
+`cfgGet`. C'était la sonde qui était fausse, pas le code. Consigné parce
+qu'une sonde fausse qui annonce un échec fait abandonner un correctif
+correct.)*
+
+`contextIsolation` et `nodeIntegration: false` empêchent l'interface
+d'**atteindre** Node. Le bac à sable suppose qu'elle y arrive quand même —
+par une faille du moteur de rendu, seule voie sérieuse restante — et
+l'enferme dans un processus privé de syscalls.
+
+---
+
+## Ce qui a été vérifié sans rien trouver
+
+Chaque ligne ci-dessous a été ouverte et lue, pas supposée :
+
+- **IDOR sur l'amitié** : `handleFriendsRespond` vérifie
+  `record.addressee_id !== uuid → 403` ; `handleFriendsRemove` vérifie
+  demandeur-ou-destinataire. Aucune route authentifiée ne lit l'identité de
+  l'appelant dans le corps de la requête.
+- **Injection dans les requêtes Base44** : les filtres passent par
+  `JSON.stringify`, et toute valeur venue du corps est coercée par `String()`
+  — un objet devient `[object Object]`, pas un opérateur.
+- **Nonce des verdicts** : le plugin produit 32 caractères hexadécimaux, dans
+  le jeu de caractères et sous la limite que le relais applique. La
+  désinfection côté relais ne peut donc pas désaccorder les deux signatures.
+- **Liste blanche des hôtes de téléchargement** : `assertHost` compare à un
+  `Set` par égalité exacte — pas de `endsWith`, donc pas de
+  `mojang.com.attaquant.net`.
+- **Jeton de rafraîchissement** : `safeStorage` (DPAPI/Keychain), et **refus
+  d'écrire en clair** si le chiffrement OS est indisponible.
+- **Système de mise à jour** : informatif seulement. Tant que l'exécutable
+  n'est pas signé, télécharger et lancer ce qu'une réponse réseau désigne
+  reviendrait à donner la machine de tous les joueurs à qui prendrait le
+  contrôle de cette réponse. Choix délibéré, correctement documenté.
+- **`shader-select` / `shader-remove`** : le nom est cherché dans la liste
+  réelle des paquets, jamais concaténé à un chemin. Pas de traversée.
+- **Ouverture externe** : `https` exigé, liste fermée de domaines.
+- **Plugin en clair** : refuse d'activer le contrôle de licence si
+  `api.endpoint` n'est pas en `https` hors bouclage, et le dit bruyamment.
+- **Grâce bornée** : comptée depuis la **première** panne, remise à zéro sur
+  succès. Couper le serveur du relais n'offre plus d'accès perpétuel.
+- **Secrets dans le dépôt** : aucun. La seule occurrence est une constante de
+  test explicitement nommée.
+- **Dépendances** : `npm audit --omit=dev` → 0 vulnérabilité.
+
+## État des tests
+
+**1 230 assertions, 0 échec.** Deux fichiers nouveaux :
+
+- `tests/electron-hardening.test.js` (26 assertions) — aucun test ne pinnait
+  les drapeaux de durcissement. Les retirer ne casse **rien de visible** :
+  l'application démarre, l'interface s'affiche, tous les autres tests
+  passent, et une faille du moteur de rendu atteint Node. C'est la définition
+  d'une régression à rendre bruyante.
+- `tests/log-scrub.test.js` — cinq formes de jeton masquées, six lignes de
+  journal ordinaires laissées lisibles (un masquage trop large pousse à
+  désactiver le journal), la coupure entre morceaux, le tampon qui ne fuit ni
+  ne perd rien.
+
+Et, dans les fichiers existants : le coût KV de la frappe et de l'annonce
+figé à zéro, quatre refus de jeton forgé, le garde de reliaison exercé au
+client HTTP brut, les six vecteurs JVM et leurs variantes de casse.
+
+## Ce qui reste ouvert
+
+Inchangé, et hors de portée depuis cet environnement :
+
+| Constat | Blocage |
+|---|---|
+| **Worker Cloudflare non déployé** | `api.cloudflare.com` bloqué, aucun identifiant |
+| **`PRESENCE_SECRET` non posé** | Se pose au déploiement (`wrangler secret put`) ; à défaut, `SERVER_KEY` sert |
+| **Plugin non installé** | Demande un accès au serveur Minecraft |
+| **Binaire non signé** | Demande un certificat ; le point d'accroche est prêt |
+| **Rétention `JournalConnexion`** | Demande une entité Base44 dédiée |
+| **Supervision, sauvegardes** | Hors dépôt |
+
+⚠️ **L'ordre de déploiement reste critique** : le Worker **avant** le plugin.
+`./deploy.sh` l'impose et refuse l'ordre inverse.
