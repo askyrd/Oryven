@@ -600,6 +600,91 @@ async function resolveJava(opts, vj, onProgress) {
 /* ------------------------------------------------------------------ */
 
 /* ------------------------------------------------------------------------
+ * Masquage des jetons dans les journaux du jeu
+ * ------------------------------------------------------------------------
+ *
+ * Les journaux du jeu sont relayes tels quels vers l'ecran Journal. Or
+ * Minecraft, ses mods et ses bibliotheques y ecrivent parfois le jeton de
+ * session — notamment lors d'une erreur d'authentification, ou la requete
+ * complete est parfois recopiee.
+ *
+ * Ce jeton donne acces au compte. L'ecran Journal etant precisement ce
+ * qu'un joueur copie pour demander de l'aide sur un forum, le masquer n'est
+ * pas theorique.
+ *
+ * Au niveau du module, et exporte, pour une raison : un masquage de secrets
+ * qu'aucun test ne peut atteindre ne se verifie qu'en lisant le code — et
+ * une regle qui ne mord plus (une expression trop stricte, un ordre de
+ * remplacement inverse) ne se voit alors nulle part.
+ */
+function masquerJetons(ligne) {
+  let s = String(ligne);
+
+  /* Le jeton passe en argument de lancement d'abord : cette regle consomme
+     la valeur entiere. La traiter apres les autres laissait un fragment
+     orphelin, la premiere regle ayant deja remplace une partie de la
+     valeur par un marqueur que la seconde ne reconnaissait plus. */
+  s = s.replace(/(--accessToken\s+)\S+/gi, "$1[masque]");
+
+  // Jetons JWT (trois segments base64url separes par des points), forme
+  // utilisee par les jetons Minecraft et Microsoft.
+  s = s.replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,
+                "[jeton masque]");
+
+  /* Valeur suivant un mot-cle explicite, quelle que soit la ponctuation.
+   *
+   * Le guillemet FERMANT du mot-cle a ete ajoute apres coup, et il fallait
+   * un test pour s'en apercevoir : la forme la plus courante dans un
+   * journal reel est un corps JSON recopie tel quel —
+   * {"access_token":"..."} — ou le mot-cle est suivi d'un guillemet AVANT
+   * les deux-points. L'expression n'admettait qu'un guillemet apres, donc
+   * elle ne mordait pas sur le cas le plus frequent, tout en mordant
+   * parfaitement sur « access_token: ... » que personne n'ecrit. */
+  s = s.replace(/\b(accessToken|access_token|refresh_token|bearer)\b["']?\s*[:=]?\s*["']?([A-Za-z0-9._-]{16,})/gi,
+                "$1 [masque]");
+
+  /* Jeton de presence (voir /v1/presence-token du relais). Il ne donne que
+     l'annonce d'un badge, mais il vit douze heures et identifie son
+     porteur : il n'a rien a faire dans un journal recopie sur un forum. */
+  s = s.replace(/\bpt1\.[A-Za-z0-9_-]{8,}\.[0-9a-f]{64}\b/g, "[jeton de presence masque]");
+
+  return s;
+}
+
+/* Le masquage se fait par LIGNE, pas par morceau recu.
+ *
+ * stdout arrive en morceaux dont les frontieres sont arbitraires : rien ne
+ * garantit qu'un jeton tombe entier dans l'un d'eux. Coupe en deux entre
+ * deux evenements « data », il ne correspondait a aucune expression et
+ * passait donc EN CLAIR — le masquage tenait sur les jetons courts et
+ * lachait justement sur les longs, qui sont les vrais.
+ *
+ * On accumule donc jusqu'au saut de ligne, on masque des lignes entieres,
+ * et on vide le reste a la fermeture du flux pour ne pas perdre la derniere
+ * ligne d'un plantage, souvent la seule interessante.
+ */
+function relaisParLignes(onLog) {
+  const emettre = (t) => { if (onLog) onLog(masquerJetons(t).trimEnd()); };
+
+  return function brancher(flux) {
+    let reste = "";
+    flux.on("data", (d) => {
+      reste += d;
+      let i;
+      while ((i = reste.indexOf("\n")) !== -1) {
+        emettre(reste.slice(0, i));
+        reste = reste.slice(i + 1);
+      }
+      /* Une ligne demesuree (une trace de pile sur une seule ligne, un
+         journal binaire) ne doit pas faire croitre ce tampon sans fin. On
+         la rend telle quelle, masquee, et on repart de zero. */
+      if (reste.length > 65536) { emettre(reste); reste = ""; }
+    });
+    flux.on("end", () => { if (reste) { emettre(reste); reste = ""; } });
+  };
+}
+
+/* ------------------------------------------------------------------------
  * Motifs interdits partout, quelle qu'en soit la provenance
  * ------------------------------------------------------------------------
  *
@@ -1250,38 +1335,10 @@ async function launch(opts, onProgress, onLog, onExit) {
 
   child.stdout.setEncoding("utf8");
   child.stderr.setEncoding("utf8");
-  /* Les journaux du jeu sont relayes tels quels vers l'ecran Journal. Or
-     Minecraft, ses mods et ses bibliotheques y ecrivent parfois le jeton de
-     session — notamment lors d'une erreur d'authentification, ou la requete
-     complete est parfois recopiee.
-     
-     Ce jeton donne acces au compte. L'ecran Journal etant precisement ce
-     qu'un joueur copie pour demander de l'aide sur un forum, le masquer
-     n'est pas theorique. On remplace donc toute suite qui ressemble a un
-     jeton avant l'affichage. */
-  const scrub = (line) => {
-    let s = String(line);
 
-    /* Le jeton passe en argument de lancement d'abord : cette regle consomme
-       la valeur entiere. La traiter apres les autres laissait un fragment
-       orphelin, la premiere regle ayant deja remplace une partie de la
-       valeur par un marqueur que la seconde ne reconnaissait plus. */
-    s = s.replace(/(--accessToken\s+)\S+/gi, "$1[masque]");
-
-    // Jetons JWT (trois segments base64url separes par des points), forme
-    // utilisee par les jetons Minecraft et Microsoft.
-    s = s.replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,
-                  "[jeton masque]");
-
-    // Valeur suivant un mot-cle explicite, quelle que soit la ponctuation.
-    s = s.replace(/\b(accessToken|access_token|refresh_token|bearer)\b\s*[:=]?\s*["']?([A-Za-z0-9._-]{16,})/gi,
-                  "$1 [masque]");
-
-    return s;
-  };
-
-  child.stdout.on("data", (d) => onLog && onLog(scrub(d).trimEnd()));
-  child.stderr.on("data", (d) => onLog && onLog(scrub(d).trimEnd()));
+  const parLignes = relaisParLignes(onLog);
+  parLignes(child.stdout);
+  parLignes(child.stderr);
   child.on("exit", (code) => onExit && onExit(code));
   child.on("error", (e) => { onLog && onLog("[EverGreen] Erreur : " + e.message); onExit && onExit(-1); });
 
@@ -1301,6 +1358,7 @@ async function launch(opts, onProgress, onLog, onExit) {
    normaux). Une regression y serait a nouveau invisible jusqu'au tout
    dernier instant. */
 module.exports = { launch, prepare, findJava, resolveJava, scanModsFolder, screenJvmArgs,
+                    masquerJetons, relaisParLignes,
                     screenProfileJvmArgs, extractNatives, runtime, resolveOnPath,
                     WINDOWS_JAVA_ROOTS, BUILTIN_MOD_RE, mavenPath,
                     mergeVersion, coordonnee };
