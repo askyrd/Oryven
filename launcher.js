@@ -203,7 +203,7 @@ async function ensureFile(urlStr, dest, expectedSha1, expectedSize) {
    *
    * Un fichier telecharge sans empreinte n'a pour garantie que TLS et la
    * liste blanche d'hotes. Cela suffit pour les serveurs de Mojang, dont
-   * le contenu est fige et signe par la meme organisation qui publie les
+   * le contenu est fige et publie par la meme organisation que les
    * manifestes : l'ancrage de confiance y est la connexion elle-meme.
    *
    * Cela ne suffit pas pour un depot public. Maven Central figure dans la
@@ -213,14 +213,20 @@ async function ensureFile(urlStr, dest, expectedSha1, expectedSize) {
    * hotes, l'empreinte n'est plus un confort de detection de corruption :
    * c'est la seule chose qui dit QUEL fichier on accepte.
    *
-   * Les manifestes Fabric declarent bien un sha1 ; refuser en son absence
-   * ne retire donc aucun cas legitime connu, et ferme celui ou un
-   * manifeste modifie omettrait l'empreinte pour echapper au controle. */
-  /* Le manifeste n'a pas declare d'empreinte : on demande au depot la
-     sienne, publiee a cote de l'artefact. Cela couvre le cas reel qui
-     bloquait le lancement — les profils Fabric ne declarent pas toujours le
-     sha1 de leurs bibliotheques, contrairement a ce que supposait la regle
-     ci-dessus. */
+   * Une premiere version de cette regle refusait tout artefact sans sha1
+   * declare AU MANIFESTE, en supposant que les profils Fabric en declarent
+   * toujours un. Cette supposition est fausse : le profil LegacyFabric
+   * 1.8.9 omet celui d'ASM, et la regle empechait donc purement et
+   * simplement d'installer le chargeur de mods. On demande alors au depot
+   * l'empreinte qu'il publie a cote de l'artefact (tout depot Maven sert un
+   * fichier <artefact>.sha1).
+   *
+   * Ce que cette empreinte apporte, et ce qu'elle n'apporte pas : venant du
+   * meme hote que l'artefact, elle ne prouve rien face a un depot hostile —
+   * qui servirait les deux de facon coherente. Elle lie l'artefact recu a ce
+   * que le depot declare servir sous cette coordonnee, et ecarte la
+   * corruption en transit. C'est pourquoi elle ne remplace pas la regle
+   * d'hote ci-dessous, elle la complete. */
   if (!expectedSha1 && !MOJANG_HOSTS.has(u.hostname)) {
     expectedSha1 = await sha1Publiee(urlStr);
   }
@@ -270,9 +276,11 @@ async function ensureFile(urlStr, dest, expectedSha1, expectedSize) {
     const MAX_SAUTS = 5;
 
     const demander = (cible, sauts) => {
-      let u2;
+      /* Appelee pour son effet de bord : elle leve si l'hote ou le schema
+         sortent de la liste blanche. Sa valeur de retour ne sert a rien
+         ici — c'est le refus qui compte. */
       try {
-        u2 = assertHost(cible);
+        assertHost(cible);
       } catch (e) {
         return echouer(e);
       }
@@ -294,7 +302,6 @@ async function ensureFile(urlStr, dest, expectedSha1, expectedSize) {
           return echouer(new Error("HTTP " + code + " sur " + cible));
         }
 
-        void u2;
         res.pipe(out);
         out.on("finish", () => {
           out.close(() => { try { fs.renameSync(tmp, dest); resolve(); } catch (e) { reject(e); } });
@@ -1215,6 +1222,14 @@ async function launch(opts, onProgress, onLog, onExit) {
   return { pid: child.pid, process: child, java: chosen, mods, rejectedJvm: screened.rejected };
 }
 
+/* mergeVersion et coordonnee sont exportees pour etre TESTEES, pas pour etre
+   appelees d'ailleurs. Elles portent la deduplication des bibliotheques —
+   le correctif du crash le plus couteux a diagnostiquer de toute la chaine
+   (deux LWJGL sur le classpath, IncompatibleClassChangeError a l'ouverture
+   de la fenetre, apres un demarrage et un chargement de mods parfaitement
+   normaux). Une regression y serait a nouveau invisible jusqu'au tout
+   dernier instant. */
 module.exports = { launch, prepare, findJava, resolveJava, scanModsFolder, screenJvmArgs,
                     screenProfileJvmArgs, extractNatives, runtime, resolveOnPath,
-                    WINDOWS_JAVA_ROOTS, BUILTIN_MOD_RE, mavenPath };
+                    WINDOWS_JAVA_ROOTS, BUILTIN_MOD_RE, mavenPath,
+                    mergeVersion, coordonnee };

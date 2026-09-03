@@ -58,9 +58,17 @@ import java.util.List;
  * donner raison tout seul : le build passerait, et le jeu leverait un
  * NoSuchMethodError a l'ouverture du menu — c'est-a-dire au demarrage.
  *
- * CapeTexture couvre la moitie verifiee du chemin (ImageIO, DynamicTexture,
- * registerTexture rendent bien un Identifier). C'est la moitie DESSIN qui
- * manque : la cape est tracee par le rendu de Minecraft, jamais par nous.
+ * CapeTexture couvre la moitie verifiee du chemin : ImageIO,
+ * NativeImageBackedTexture(BufferedImage) et TextureManager.loadTexture()
+ * rendent bien un Identifier, et ces trois noms sont desormais confirmes
+ * par un vrai build Gradle contre le jar 1.8.9 mappe. C'est la moitie
+ * DESSIN qui manque : la cape est tracee par le rendu de Minecraft, jamais
+ * par nous.
+ *
+ * Ce qui a change depuis : le build reel est maintenant possible (voir
+ * mods-source/build.sh). Le fond en image n'est donc plus hors de portee —
+ * il demande d'ecrire la liaison de texture et le quad, puis de laisser le
+ * compilateur trancher. C'est un travail a faire, non plus un inconnu.
  *
  * Le fond est donc construit avec ce qui est verifie — degrade, vignette,
  * lueur — et le point d'accroche est isole dans drawFond().

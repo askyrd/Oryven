@@ -1,0 +1,127 @@
+"use strict";
+
+/* La seule porte volontaire de contournement de licence du launcher.
+ *
+ * ------------------------------------------------------------------------
+ * Ce qu'elle est, et pourquoi elle existe
+ * ------------------------------------------------------------------------
+ *
+ * Le mode hors-ligne ne verifie aucune licence — c'est sa raison d'etre. Il
+ * est donc reserve aux comptes ayant prouve une licence `admin` par une
+ * connexion Microsoft, PENDANT la session en cours (`adminVerifie`, un
+ * drapeau en memoire, jamais dans un fichier).
+ *
+ * Ce controle a un angle mort : qui developpe le launcher lui-meme n'a pas
+ * forcement d'identifiants Azure, et se retrouve incapable de lancer le jeu
+ * dans AUCUN mode. La porte `EVERGREEN_DEV_OFFLINE=1` existe pour ce cas.
+ *
+ * ------------------------------------------------------------------------
+ * Pourquoi elle merite un test a elle seule
+ * ------------------------------------------------------------------------
+ *
+ * Parce que c'est, par construction, un contournement de licence ecrit
+ * volontairement dans le code — et qu'il ne tient qu'a une condition :
+ * `!app.isPackaged`. Dans le .exe remis aux joueurs, isPackaged vaut true et
+ * la branche est morte.
+ *
+ * Retirer cette condition, ou la remplacer par une variable seule, ouvrirait
+ * le mode hors-ligne a tous les joueurs — sans qu'aucun test existant ne
+ * bronche, sans que rien ne change a l'ecran, et sans qu'on s'en apercoive
+ * autrement qu'en constatant que la licence ne sert plus a rien.
+ *
+ * Ce fichier n'execute pas main.js (il demarre Electron a l'import) : il lit
+ * la source, comme tests/api-endpoint.test.js et tests/cfg-validation.test.js
+ * le font pour les regles de cfg-set.
+ */
+
+const fs = require("fs");
+const path = require("path");
+const ROOT = path.resolve(__dirname, "..");
+
+let fails = 0;
+const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
+
+const src = fs.readFileSync(path.join(ROOT, "main.js"), "utf8");
+
+console.log("\n=== La porte est fermee dans le launcher empaquete ===");
+{
+  const decl = src.slice(src.indexOf("const devHorsLigne"),
+                         src.indexOf("const devHorsLigne") + 260);
+
+  ok(decl.length > 20, "la porte est declaree dans main.js");
+
+  /* Les deux verrous, cumulatifs. Le premier est celui qui compte : il rend
+     la branche morte dans le binaire distribue. */
+  ok(/!app\.isPackaged/.test(decl),
+     "elle exige de tourner depuis les sources (!app.isPackaged)");
+  ok(/EVERGREEN_DEV_OFFLINE/.test(decl),
+     "et une variable d'environnement explicite");
+  ok(/&&/.test(decl),
+     "les deux conditions sont cumulatives (ET), jamais alternatives");
+
+  /* La regression exacte a eviter : que le ET devienne un OU, ce qui
+     suffirait a ouvrir le mode hors-ligne a tout le monde. */
+  ok(!/\|\|/.test(decl),
+     "aucun OU dans la condition — un seul verrou suffirait a tout ouvrir");
+
+  /* `const`, pas `let` : une valeur figee au demarrage ne peut pas etre
+     rebasculee en cours de session par un autre chemin du code. */
+  ok(/^const devHorsLigne/m.test(src),
+     "la valeur est figee au demarrage (const), pas modifiable ensuite");
+}
+
+console.log("\n=== Elle ne relache que le mode hors-ligne ===");
+{
+  /* Le controle du mode hors-ligne, tel qu'il est reellement ecrit. */
+  const garde = src.match(/if \(!adminVerifie && !devHorsLigne\)/);
+  ok(garde !== null,
+     "le mode hors-ligne exige adminVerifie OU la porte de developpement");
+
+  /* Et surtout : elle ne doit toucher a RIEN d'autre. Le mode Microsoft
+     verifie la licence aupres du relais a chaque lancement ; si la porte
+     s'y invitait, elle contournerait le controle pour de vrai. */
+  const occurrences = (src.match(/devHorsLigne/g) || []).length;
+  ok(occurrences === 3,
+     "elle n'apparait qu'a trois endroits (declaration, avertissement, garde) : "
+     + occurrences);
+
+  const avantVerif = src.slice(0, src.indexOf("const lic = await auth.checkLicense"));
+  ok(!/devHorsLigne[\s\S]{0,200}checkLicense/.test(avantVerif),
+     "elle ne court-circuite pas la verification de licence Microsoft");
+}
+
+console.log("\n=== Le mode Microsoft reste verifie sans condition ===");
+{
+  /* Ce que la porte ne doit jamais affaiblir : en mode `msa`, la licence est
+     demandee au relais a CHAQUE lancement, et un refus arrete le lancement. */
+  ok(/const lic = await auth\.checkLicense\(sess\.accessToken\)/.test(src),
+     "la licence est verifiee aupres du relais au lancement");
+  ok(/if \(!lic\.licensed\)/.test(src),
+     "un refus de licence arrete le lancement");
+
+  /* adminVerifie se GAGNE par cette verification, il ne se pose pas
+     autrement — sinon le mode hors-ligne s'ouvrirait par un autre chemin. */
+  const poses = src.match(/adminVerifie\s*=/g) || [];
+  ok(poses.length === 3,
+     "adminVerifie n'est affecte qu'a trois endroits (init + deux verifications) : "
+     + poses.length);
+  ok(!/adminVerifie\s*=\s*true\s*;/.test(src),
+     "il n'est jamais pose a `true` en dur : il se deduit du verdict du relais");
+}
+
+console.log("\n=== Rien de tout cela n'atteint le disque ===");
+{
+  /* Un drapeau ecrit dans config.json se modifierait a la main, ce qui
+     rendrait le controle purement decoratif. */
+  ok(!/cfg\.adminVerifie|adminVerifie.*writeCfg|"adminVerifie"/.test(src),
+     "adminVerifie ne va jamais dans config.json");
+
+  const cles = src.slice(src.indexOf("const ALLOWED_KEYS"),
+                         src.indexOf("function publicCfg()"));
+  ok(!/adminVerifie|devHorsLigne|offlineOk/.test(cles),
+     "l'interface ne peut poser aucun de ces drapeaux par cfg-set");
+}
+
+console.log("\n--- Erreurs ---");
+console.log(fails === 0 ? "  aucune" : "  " + fails);
+if (fails > 0) process.exit(1);

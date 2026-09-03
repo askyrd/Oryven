@@ -1952,3 +1952,128 @@ Vérifié également : changer le nonce, le joueur, le verdict, l'horodatage ou
 la clé change la signature ; une signature ne se transporte pas d'un joueur
 à l'autre dans un lot ; un verdict capturé ne se replace pas sur un autre
 nonce.
+
+---
+
+# Sixième audit — 3 septembre 2026
+
+Périmètre : tout le code écrit depuis le cinquième audit (`f6ab829`), soit
+2 152 lignes ajoutées sur 34 fichiers — dont deux commits d'une autre
+session (`af69d39`, `4a95a69`) qui n'avaient jamais été relus.
+
+État de départ : 1 104 tests au vert. État final : **1 147 au vert**.
+
+## Le contexte a changé, et c'est le point important
+
+Le cinquième audit concluait sur trois blocages, dont deux étaient des
+limites d'environnement. Une session disposant d'un vrai accès réseau les a
+levés : le jar de mods a été reconstruit contre le **vrai** jar 1.8.9 mappé,
+et cinq bugs ont été trouvés — dont celui qui expliquait tout le reste : **le
+launcher installait LegacyFabric mais lançait Minecraft vanilla**. Aucun mod
+EverGreen n'avait jamais tourné, quels que soient les correctifs apportés au
+code des mods.
+
+Cet audit porte donc sur du code neuf, écrit vite, sous la pression d'un
+diagnostic difficile — exactement le profil où les défauts subsistent.
+
+## Ce qui a été trouvé
+
+### 🟠 Le mauvais chargeur de mods était choisi
+
+`main.js` triait les profils Fabric installés par `localeCompare`, puis
+prenait le dernier. Or `localeCompare` compare des **caractères** :
+« 0.19.3 » s'y classe **avant** « 0.9.0 », parce qu'au deuxième segment le
+caractère « 1 » précède « 9 ». Le launcher retenait donc le chargeur le
+**plus ancien** en croyant prendre le plus récent.
+
+Invisible en pratique — un seul profil est installé aujourd'hui. Le défaut
+se serait manifesté chez le premier joueur en ayant deux, sous la forme la
+moins reconnaissable qui soit : des mods qui ne se chargent pas, sans que
+rien n'indique que le launcher a simplement choisi le mauvais.
+
+**Correction.** `comparerVersionsLoader()` dans `core/FabricInstaller.js`,
+comparaison numérique segment par segment. L'écriture de son test a révélé
+une seconde erreur, dans ma propre correction : je confondais « segment
+absent » et « segment textuel ». La distinction s'inverse selon le contexte
+— `0.19` < `0.19.1` (un segment de moins est antérieur) mais `1.0` > `1.0-rc`
+(la version finale vient après sa pré-version). Corrigé dans le code, pas
+dans le test.
+
+### 🟠 Deux correctifs critiques sans aucun test
+
+**La déduplication des bibliothèques** — le correctif du crash le plus
+coûteux à diagnostiquer de tout le projet (deux LWJGL sur le classpath,
+`IncompatibleClassChangeError` à l'ouverture de la fenêtre, après un
+démarrage et un chargement de mods parfaitement normaux) — n'avait aucune
+couverture. Une régression y serait à nouveau invisible jusqu'au tout
+dernier instant.
+
+`tests/version-merge.test.js` la couvre désormais, avec en particulier
+l'assertion qui manquerait le plus : **les natives du profil parent
+survivent**. Une déduplication trop large passerait tous les autres tests
+tout en rendant le jeu impossible à lancer — Minecraft sans natives n'ouvre
+pas de fenêtre.
+
+**La porte `EVERGREEN_DEV_OFFLINE`** — un contournement de licence écrit
+volontairement dans le code, inerte uniquement grâce à `!app.isPackaged` —
+n'avait aucun garde non plus. Retirer cette condition ouvrirait le mode
+hors-ligne à tous les joueurs, sans qu'aucun test ne bronche et sans que
+rien ne change à l'écran.
+
+`tests/dev-offline-gate.test.js` vérifie que les deux verrous restent
+cumulatifs (jamais un `||`), que la valeur reste figée au démarrage
+(`const`), que la porte n'apparaît qu'aux trois endroits attendus, qu'elle
+ne court-circuite pas la vérification de licence Microsoft, et qu'aucun de
+ces drapeaux n'atteint jamais `config.json`.
+
+### 🟡 Documentation contredisant le code
+
+`ensureFile` portait deux commentaires adjacents dont le second réfutait
+explicitement la prémisse du premier (« les manifestes Fabric déclarent bien
+un sha1 » — c'est faux, le profil LegacyFabric omet celui d'ASM). Dans un
+projet dont les commentaires servent de registre de raisonnement, une
+prémisse fausse documentée comme un fait est un vrai défaut. Réécrit en un
+seul bloc qui dit ce que l'empreinte publiée par le dépôt apporte — et ce
+qu'elle n'apporte pas : venant du même hôte que l'artefact, elle ne prouve
+rien face à un dépôt hostile.
+
+Deux commentaires des écrans nommaient encore `DynamicTexture` et
+`registerTexture`, API remplacées depuis par `NativeImageBackedTexture` et
+`loadTexture`. Plus important que le nom : ces commentaires affirmaient que
+le dessin de texture est *invérifiable*. Ce n'est plus vrai — le build réel
+existe maintenant. Le fond en image n'est plus un inconnu, c'est un travail
+à faire.
+
+## Ce qui a été vérifié sans rien trouver
+
+- **Suivi des redirections** (nouveau) : `assertHost` est bien réappliqué à
+  **chaque** saut, ce qui referme le contournement qu'une redirection
+  offrirait sinon à la liste blanche. Nombre de sauts borné.
+- **Politique d'empreinte** : Maven Central reste soumis à une empreinte ;
+  seuls Mojang et les dépôts Fabric de première partie en sont dispensés.
+- **CSP** : aucun attribut `style=` ni balise `<style>` inline ne subsiste
+  dans le HTML — ils seraient silencieusement bloqués. Les 9 usages de
+  `.style.` en JavaScript passent par le CSSOM, que la CSP autorise.
+- **Cohérence de version** : `lastVersion` et l'annonce de présence portent
+  bien la version nue, pas le profil Fabric — l'interface ne dérive pas.
+- **Déduplication et natives** : `coordonnee()` préserve le classificateur,
+  donc une native ne peut pas être écrasée par l'artefact nu.
+- **Dépendances** : `npm audit --omit=dev` → 0 vulnérabilité.
+- **Secrets** : aucun dans les 2 152 lignes nouvelles (la seule occurrence
+  est une constante de test explicitement nommée « de-test »).
+
+## Ce qui reste ouvert
+
+Inchangé depuis le cinquième audit, et hors de portée depuis cet
+environnement :
+
+| Constat | Blocage |
+|---|---|
+| **Worker Cloudflare non déployé** | `api.cloudflare.com` bloqué, aucun identifiant |
+| **Plugin non installé** | Demande un accès au serveur Minecraft |
+| **Binaire non signé** (H2) | Demande un certificat ; le point d'accroche est prêt |
+| **Rétention `JournalConnexion`** (H3) | Demande une entité Base44 dédiée |
+| **Supervision, sauvegardes** (M1, M4) | Hors dépôt |
+
+⚠️ **L'ordre de déploiement reste critique** : le Worker **avant** le
+plugin. `./deploy.sh` l'impose et refuse l'ordre inverse.

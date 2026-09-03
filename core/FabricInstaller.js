@@ -412,4 +412,69 @@ class FabricInstaller {
   }
 }
 
-module.exports = { FabricInstaller, MIN_SUPPORTED, MIN_LEGACY, MODS_VERSION };
+/**
+ * Compare deux versions de chargeur, segment numerique par segment numerique.
+ *
+ * Pourquoi pas localeCompare, qui etait employe jusqu'ici.
+ *
+ * Parce qu'il compare des CARACTERES. « 0.19.3 » et « 0.9.0 » s'y ordonnent
+ * comme deux mots : au deuxieme segment, le caractere « 1 » precede « 9 »,
+ * donc 0.19.3 passe AVANT 0.9.0 — et le code qui prenait la derniere entree
+ * retenait le chargeur le PLUS ANCIEN en croyant prendre le plus recent.
+ *
+ * Le defaut est reste invisible parce qu'un seul profil est installe en
+ * pratique. Il se serait manifeste au premier joueur en ayant deux, sous la
+ * forme la moins reconnaissable qui soit : des mods qui ne se chargent pas,
+ * ou un chargeur incompatible avec le jar de mods, sans que rien ne dise que
+ * le launcher a simplement choisi le mauvais.
+ *
+ * Les suffixes non numeriques (« 0.19.3+build.2 ») sont compares en dernier
+ * recours comme du texte : ils ne departagent que des versions numeriquement
+ * egales, ou l'ordre lexical vaut autant qu'un autre.
+ */
+function comparerVersionsLoader(a, b) {
+  const decouper = (v) => String(v == null ? "" : v).split(/[.+-]/);
+  const A = decouper(a);
+  const B = decouper(b);
+
+  for (let i = 0; i < Math.max(A.length, B.length); i++) {
+    const aPresent = i < A.length;
+    const bPresent = i < B.length;
+
+    const na = aPresent ? parseInt(A[i], 10) : NaN;
+    const nb = bPresent ? parseInt(B[i], 10) : NaN;
+    const aNum = Number.isFinite(na);
+    const bNum = Number.isFinite(nb);
+
+    if (aNum && bNum) {
+      if (na !== nb) return na < nb ? -1 : 1;
+      continue;
+    }
+
+    /* Un segment ABSENT ne se traite pas comme un segment vide, et la
+       distinction n'est pas cosmetique — elle s'inverse selon ce qu'il y a
+       en face :
+         0.19  contre 0.19.1  -> l'absent est PLUS PETIT (une version de
+                                 moins est anterieure) ;
+         1.0   contre 1.0-rc  -> l'absent est PLUS GRAND (la version finale
+                                 vient apres sa pre-version).
+       Les traiter tous deux comme "" donnait le second cas a l'envers. */
+    if (aPresent !== bPresent) {
+      const presentEstNumerique = aPresent ? aNum : bNum;
+      if (presentEstNumerique) return aPresent ? 1 : -1;   // 0.19.1 > 0.19
+      return aPresent ? -1 : 1;                            // 1.0 > 1.0-rc
+    }
+
+    /* Numerique contre textuel, tous deux presents : le numerique
+       l'emporte (« 1.0.2 » apres « 1.0.rc »). */
+    if (aNum !== bNum) return aNum ? 1 : -1;
+
+    if (A[i] !== B[i]) return A[i] < B[i] ? -1 : 1;
+  }
+  return 0;
+}
+
+module.exports = {
+  FabricInstaller, MIN_SUPPORTED, MIN_LEGACY, MODS_VERSION,
+  comparerVersionsLoader,
+};

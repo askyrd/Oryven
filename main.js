@@ -77,7 +77,7 @@ const { PromoCodeManager, LocalCodeSource } = require("./core/PromoCodeManager")
 const { CosmeticManager, ShopManager } = require("./core/ShopManager");
 const { ApiManager } = require("./core/ApiManager");
 const { ShaderManager } = require("./core/ShaderManager");
-const { FabricInstaller } = require("./core/FabricInstaller");
+const { FabricInstaller, comparerVersionsLoader } = require("./core/FabricInstaller");
 const { CosmeticInstaller } = require("./core/CosmeticInstaller");
 const { LocalApi } = require("./core/LocalApi");
 const { createFriendsClient } = require("./core/FriendsManager");
@@ -1302,7 +1302,11 @@ ipcMain.handle("game-launch", async (_e, versionId) => {
     const st = fabricInst().status(versionId);
     const profil = (st.installedProfiles || [])
       .filter((p) => p.mcVersion === versionId)
-      .sort((a, b) => String(a.loaderVersion).localeCompare(String(b.loaderVersion)))
+      /* Ordre NUMERIQUE, pas lexical : localeCompare classait « 0.19.3 »
+         avant « 0.9.0 » (le caractere « 1 » precede « 9 »), donc .pop()
+         retenait le chargeur le plus ancien en croyant prendre le plus
+         recent. Voir comparerVersionsLoader. */
+      .sort((a, b) => comparerVersionsLoader(a.loaderVersion, b.loaderVersion))
       .pop();
 
     if (profil && profil.profile && st.modsWork) {
