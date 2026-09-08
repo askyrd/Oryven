@@ -349,8 +349,12 @@ public class EverGreenScreen extends Screen {
                 mc.setScreen(new EverGreenMultiplayerScreen(EverGreenScreen.this)); } });
 
         by = bouton(ctx, "Mods", bx, by, bw, mouseX, mouseY, false,
+            /* Il affichait « Les mods se reglent dans le launcher. » —
+               c'est-a-dire : quitte ta partie, va ailleurs, reviens. Pour un
+               reglage d'affichage qu'on veut juger en regardant l'ecran de
+               jeu, c'etait le pire des allers-retours. */
             new Runnable() { public void run() {
-                showNotice("Les mods se reglent dans le launcher."); } });
+                mc.setScreen(new EverGreenModsScreen(EverGreenScreen.this)); } });
 
         by = bouton(ctx, "Cosmetiques", bx, by, bw, mouseX, mouseY, false,
             new Runnable() { public void run() {

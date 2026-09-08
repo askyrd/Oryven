@@ -64,6 +64,17 @@ public final class ModManager {
     private static String localApi = "";
     private static String localToken = "";
 
+    /* Noms lisibles, ecrits par le launcher dans config.json.
+     *
+     * Le catalogue est tenu a un SEUL endroit (core/mod-catalog.json, cote
+     * launcher) et transmis ici. En tenir une seconde copie en Java aurait
+     * derive sans que rien ne le signale — deux noms pour le meme mod, ou un
+     * mod absent d'un seul cote.
+     *
+     * Absent, l'ecran retombe sur l'identifiant : « fps » plutot que rien.
+     * Moins joli, jamais vide. */
+    private static final Map<String, String> nomsMods = new HashMap<String, String>();
+
     /* Jeton de presence, depose dans config.json par le launcher.
 
        L'annonce de presence n'est plus ouverte : le relais exige un jeton
@@ -226,6 +237,20 @@ public final class ModManager {
                demarre. On les remet donc a vide a chaque relecture plutot
                que de garder les precedentes : une adresse morte ferait
                echouer chaque bascule sans que personne comprenne pourquoi. */
+            nomsMods.clear();
+            if (root.has("modsCatalog") && root.get("modsCatalog").isJsonObject()) {
+                JsonObject cat = root.getAsJsonObject("modsCatalog");
+                for (Map.Entry<String, com.google.gson.JsonElement> e : cat.entrySet()) {
+                    try {
+                        nomsMods.put(e.getKey(), e.getValue().getAsString());
+                    } catch (RuntimeException ignored) {
+                        /* Une entree illisible ne doit pas emporter les
+                           autres : l'ecran retombera sur l'identifiant pour
+                           celle-la seulement. */
+                    }
+                }
+            }
+
             localApi = "";
             localToken = "";
             if (root.has("localApi") && root.has("localToken")) {
@@ -304,6 +329,12 @@ public final class ModManager {
     /* ------------------------------------------------------------------ */
     /* Reglage en jeu                                                      */
     /* ------------------------------------------------------------------ */
+
+    /** Nom lisible d'un mod, ou son identifiant a defaut. */
+    public static String nomMod(String modId) {
+        String n = nomsMods.get(modId);
+        return (n != null && n.length() > 0) ? n : modId;
+    }
 
     /** Tous les mods portes, dans l'ordre des sections de registerAll(). */
     public static java.util.List<String> modsConnus() {

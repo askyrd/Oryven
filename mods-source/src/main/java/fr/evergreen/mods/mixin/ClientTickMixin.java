@@ -1,5 +1,6 @@
 package fr.evergreen.mods.mixin;
 
+import fr.evergreen.mods.screen.RaccourciReglages;
 import fr.evergreen.mods.screen.TitleScreenSwapper;
 import net.minecraft.client.MinecraftClient;
 import org.spongepowered.asm.mixin.Mixin;
@@ -25,5 +26,11 @@ public class ClientTickMixin {
     @Inject(method = "tick()V", at = @At("HEAD"))
     private void evergreen$titleScreenTick(CallbackInfo ci) {
         TitleScreenSwapper.onTick();
+
+        /* Meme battement, meme raison : le raccourci qui ouvre les reglages
+           en pleine partie doit etre lu partout, y compris la ou aucun HUD
+           ne rend. Le brancher ici evite un second mixin — donc un second
+           risque de faire echouer le demarrage du jeu. */
+        RaccourciReglages.onTick();
     }
 }

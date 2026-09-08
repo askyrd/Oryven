@@ -1,0 +1,216 @@
+"use strict";
+
+/* L'ecran de reglage des mods EN JEU.
+ *
+ * ------------------------------------------------------------------------
+ * Ce que ces tests peuvent, et ce qu'ils ne peuvent pas
+ * ------------------------------------------------------------------------
+ *
+ * Ils lisent la SOURCE. Ni Minecraft ni fenetre ici : on ne peut pas ouvrir
+ * l'ecran, cliquer une ligne et regarder un mod s'allumer. Le controle de
+ * compilation (mods-source/tools/check-mods.py) verifie deja que le code
+ * tient debout ; ce fichier verifie les DECISIONS qu'un compilateur ne voit
+ * pas, et dont chacune a une facon silencieuse de mal tourner :
+ *
+ *  - un mod eteint qui n'est plus construit du tout, et l'ecran ne peut
+ *    plus rien rallumer ;
+ *  - une seconde liste de noms en Java, qui derive de celle du launcher ;
+ *  - un raccourci lu a l'etat plutot qu'au front, qui empile vingt ecrans
+ *    par seconde ;
+ *  - une bascule annulee parce que le launcher n'a pas repondu, alors que
+ *    le joueur vient de la voir prendre effet.
+ */
+
+const fs = require("fs");
+const path = require("path");
+const ROOT = path.resolve(__dirname, "..");
+const SRC = ROOT + "/mods-source/src/main/java/fr/evergreen/mods";
+const read = (p) => fs.readFileSync(path.join(SRC, p), "utf8");
+
+let fails = 0;
+const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
+
+/* Retire commentaires et chaines litterales avant d'affirmer quoi que ce
+ * soit sur le CODE.
+ *
+ * Sans cela, deux assertions de ce fichier passaient sur mes propres
+ * commentaires : celui qui explique « il y avait ici un
+ * if (!isModEnabled(id)) return; » et celui qui rappelle l'ancien message
+ * « Les mods se reglent dans le launcher ». Elles auraient donc continue de
+ * passer si quelqu'un remettait la ligne ou le message — c'est-a-dire
+ * exactement dans le cas qu'elles sont censees attraper.
+ *
+ * Un test qu'un commentaire peut satisfaire n'est pas un test. */
+function codeSeul(src) {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, " ")   // blocs
+    .replace(/\/\/[^\n]*/g, " ")          // lignes
+    .replace(/"(?:[^"\\]|\\.)*"/g, '""'); // chaines litterales
+}
+
+const mm     = read("ModManager.java");
+const ecran  = read("screen/EverGreenModsScreen.java");
+const menu   = read("screen/EverGreenScreen.java");
+const touche = read("screen/RaccourciReglages.java");
+const rendu  = read("HudRenderer.java");
+
+console.log("\n=== Un mod eteint existe quand meme en memoire ===");
+{
+  /* La regression exacte a eviter, parce qu'elle etait la et qu'elle
+     annulait toute la fonctionnalite : reg() commencait par
+     « if (!isModEnabled(id)) return; ». Un mod eteint au demarrage n'etait
+     jamais construit, donc l'allumer en jeu ne pouvait rien faire — il n'y
+     avait rien a allumer. Et rien ne l'aurait signale : l'ecran se serait
+     affiche, la pastille aurait bascule, et le mod serait reste absent. */
+  const bloc = codeSeul(mm.slice(mm.indexOf("private static void reg("),
+                                 mm.indexOf("public static void registerAll()")));
+
+  ok(!/if \(!isModEnabled\(id\)\)\s*return;/.test(bloc),
+     "reg() ne saute plus la construction d'un mod eteint");
+  ok(/connus\.add\(id\)/.test(bloc),
+     "et il enregistre l'identifiant, meme eteint");
+
+  /* Le garde ci-dessus lit le code SANS les commentaires. On le prouve,
+     sinon une expression trop permissive rendrait le nettoyage inutile
+     sans que personne s'en apercoive. */
+  ok(/if \(!isModEnabled\(id\)\)\s*return;/.test(
+       mm.slice(mm.indexOf("private static void reg("),
+                mm.indexOf("public static void registerAll()"))),
+     "la phrase existe bien dans le commentaire — c'est donc le nettoyage qui la retire");
+
+  /* Ce qui rend ce choix sans cout : le renderer filtre deja a chaque
+     image. Si quelqu'un retirait CE filtre-la, tous les mods eteints se
+     mettraient a dessiner. */
+  ok((rendu.match(/if \(!mod\.isEnabled\(\)\) continue;/g) || []).length === 2,
+     "HudRenderer filtre bien a l'etat courant, au rendu ET au tick");
+}
+
+console.log("\n=== Les noms viennent du launcher, pas d'une seconde liste ===");
+{
+  /* Une table de noms en Java aurait derive de core/mod-catalog.json sans
+     que rien ne le signale : deux noms pour le meme mod, ou un mod absent
+     d'un seul cote. Le launcher transmet, le mod affiche. */
+  ok(/nomsMods/.test(mm) && /root\.has\("modsCatalog"\)/.test(mm),
+     "les noms sont lus dans config.json, ecrits par le launcher");
+  ok(/return \(n != null && n\.length\(\) > 0\) \? n : modId;/.test(mm),
+     "un nom manquant retombe sur l'identifiant, jamais sur du vide");
+  ok(/ModManager\.nomMod\(/.test(ecran),
+     "l'ecran passe par ce point unique");
+
+  /* Et le catalogue cote launcher doit couvrir tout ce que le Java
+     enregistre : c'est la seule chose qui garde les deux d'accord. */
+  const catalogue = new Set(
+    require(ROOT + "/core/mod-catalog.json").flatMap((g) => g.items.map((m) => m.id)));
+  const enregistres = [...mm.matchAll(/^\s*reg\("([a-z0-9_]+)"/gm)].map((x) => x[1]);
+
+  ok(enregistres.length > 30, "des mods sont bien enregistres : " + enregistres.length);
+  const absents = enregistres.filter((id) => !catalogue.has(id));
+  ok(absents.length === 0,
+     "chaque mod enregistre a un nom au catalogue"
+     + (absents.length ? " — manquants : " + absents.join(", ") : ""));
+}
+
+console.log("\n=== La bascule est immediate, et honnete quand elle ne dure pas ===");
+{
+  const bloc = mm.slice(mm.indexOf("public static boolean setModEnabled"),
+                        mm.indexOf("private static boolean persister"));
+
+  /* L'ordre compte : on change la carte AVANT de tenter de persister. Un
+     aller-retour reseau prealable ferait attendre le joueur pour un effet
+     purement local. */
+  ok(bloc.indexOf("enabled.put") < bloc.indexOf("persister("),
+     "la carte en memoire change avant tout appel reseau");
+
+  ok(/if \(!reglable\(modId\)\) return false;/.test(bloc),
+     "un mod permanent ou inconnu n'est pas basculable");
+
+  /* Et le cas qui compte vraiment : launcher injoignable. Le reglage reste
+     applique — le joueur l'a vu prendre effet — et l'ecran le dit au lieu
+     de faire semblant que tout va bien. */
+  ok(!/enabled\.remove|enabled\.put\(modId, Boolean\.valueOf\(!actif\)\)/.test(bloc),
+     "un echec de persistance n'annule pas ce que le joueur voit deja");
+  ok(/pour cette partie seulement/.test(ecran),
+     "l'ecran signale explicitement un reglage non retenu");
+}
+
+console.log("\n=== Le jeu demande, le launcher ecrit ===");
+{
+  const bloc = mm.slice(mm.indexOf("private static boolean persister"));
+
+  ok(/X-EverGreen-Local/.test(bloc), "la demande porte le jeton local");
+  ok(/\/v1\/settings\/mod/.test(bloc), "et vise la route de reglages");
+
+  /* Le mod ne doit JAMAIS ecrire config.json lui-meme : le launcher en
+     garde une copie en memoire et la reecrit entiere. Deux ecrivains, et le
+     dernier a fermer efface l'autre sans un mot. */
+  ok(!/Files\.write|FileWriter|newBufferedWriter/.test(mm),
+     "ModManager ne contient aucune ecriture de fichier");
+
+  /* Le jeton autorise a modifier les reglages : il ne part que vers la
+     boucle locale. */
+  ok(/adresse\.startsWith\("http:\/\/127\.0\.0\.1:"\)/.test(mm),
+     "l'adresse d'API locale est bornee a la boucle");
+  ok(/reglages en jeu desactives/.test(mm),
+     "et une adresse hors boucle desactive la fonction plutot que d'envoyer le jeton");
+}
+
+console.log("\n=== Le raccourci n'empile pas les ecrans ===");
+{
+  /* onTick() tourne vingt fois par seconde. Tester « la touche est
+     enfoncee » ouvrirait l'ecran a chaque battement pendant l'appui, et le
+     joueur aurait une pile d'ecrans a fermer un par un. */
+  ok(/enfonceeAvant/.test(touche) && /enfoncee && !enfonceeAvant/.test(touche),
+     "l'ouverture se fait au front montant, pas a l'etat courant");
+
+  ok(/if \(client\.currentScreen != null\) return;/.test(touche),
+     "aucun ecran ne s'impose par-dessus un ecran deja ouvert");
+  ok(/if \(client\.player == null\) return;/.test(touche),
+     "et rien ne s'ouvre hors partie — le menu a deja son bouton");
+
+  /* catch(Throwable) et non catch(Exception) : une classe absente leve une
+     Error, et elle figerait la boucle de battement de Minecraft. */
+  ok(/catch \(Throwable/.test(touche),
+     "une Error ne remonte pas dans la boucle de battement du jeu");
+
+  /* Aucun mixin nouveau : le raccourci se branche sur le battement qui
+     existe deja. Un mixin qui rate sa cible empeche Minecraft de demarrer,
+     ce qui serait hors de proportion pour une commodite d'acces. */
+  const mixin = fs.readFileSync(path.join(SRC, "mixin/ClientTickMixin.java"), "utf8");
+  ok(/RaccourciReglages\.onTick\(\);/.test(mixin),
+     "il est appele depuis le battement existant");
+  const mixins = fs.readdirSync(path.join(SRC, "mixin"));
+  ok(mixins.length === 7,
+     "aucun mixin n'a ete ajoute pour cela : " + mixins.length);
+}
+
+console.log("\n=== L'ecran remplace bien le message qui renvoyait au launcher ===");
+{
+  ok(/mc\.setScreen\(new EverGreenModsScreen\(EverGreenScreen\.this\)\)/.test(menu),
+     "le bouton Mods ouvre l'ecran");
+  ok(!/Les mods se reglent dans le launcher/.test(codeSeul(menu)),
+     "et n'affiche plus « les mods se reglent dans le launcher »");
+
+  /* En partie, cet ecran DOIT mettre le jeu en pause — contrairement au
+     menu principal, ou il n'y a pas de monde qui tourne. Sans cela, on se
+     fait tuer en consultant ses reglages. */
+  ok(/shouldPauseGame\(\) \{\s*return true;/.test(ecran),
+     "l'ecran met le jeu en pause");
+  ok(/shouldPauseGame\(\) \{\s*return false;/.test(menu),
+     "le menu principal, lui, ne le fait pas — il n'y a rien a mettre en pause");
+}
+
+console.log("\n=== Les mods permanents sont montres, pas caches ===");
+{
+  /* Difference volontaire avec l'interface du launcher, qui les masque : la
+     ils sont au milieu de cartes reglables et suggereraient un reglage.
+     Ici l'ecran sert aussi a consulter ce que le client fait tourner — un
+     joueur qui cherche « pourquoi je ne peux pas retirer le badge du TAB »
+     doit trouver la reponse, pas une absence. */
+  ok(/TOUJOURS/.test(ecran), "un mod permanent est affiche et marque");
+  ok(/if \(!reglable\)/.test(ecran) && ecran.indexOf("if (!reglable)") < ecran.indexOf("hotspots.add"),
+     "et il n'est pas cliquable : la zone n'est meme pas creee");
+}
+
+console.log("\n--- Erreurs ---");
+console.log(fails === 0 ? "  aucune" : "  " + fails);
+if (fails > 0) process.exit(1);

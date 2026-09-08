@@ -128,6 +128,10 @@ public class Keyboard {
     public static boolean isKeyDown(int keyCode) { return false; }
     public static final int KEY_C = 46;
     public static final int KEY_LMENU = 56;
+    /* MAJ DROITE : ouvre les reglages EverGreen en partie
+       (RaccourciReglages). 0x36 en code d'analyse DirectInput, comme
+       KEY_LMENU ci-dessus (0x38) et KEY_C (0x2E) — meme table. */
+    public static final int KEY_RSHIFT = 54;
     /* Pave numerique : AutoTextMod y assigne ses huit macros par defaut.
        Codes DirectInput/LWJGL2 standards, stables depuis les tout premiers
        Minecraft moddes (Forge 1.6-1.12) — non lus dans un fichier de
