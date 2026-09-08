@@ -40,6 +40,30 @@ public final class ModManager {
     private static boolean loaded = false;
     private static String apiEndpoint = "";
 
+    /* Identifiants de tous les mods portes, dans l'ordre d'enregistrement.
+     *
+     * `enabled` ne suffit pas a dresser la liste : il ne contient que ce que
+     * le launcher a ecrit dans config.json. Un mod jamais touche dans les
+     * options n'y figure pas, et l'ecran de reglages en jeu ne l'afficherait
+     * donc jamais — precisement celui que le joueur cherche a decouvrir.
+     *
+     * LinkedHashSet et non HashSet : l'ordre d'enregistrement est celui des
+     * sections de registerAll (reperes, combat, rendu...), et c'est le seul
+     * regroupement sense qu'on ait. Un ordre de hachage melangerait tout. */
+    private static final java.util.Set<String> connus =
+        new java.util.LinkedHashSet<String>();
+
+    /* Adresse et jeton de l'API LOCALE du launcher, pour les reglages faits
+     * en jeu.
+     *
+     * Distincts d'apiEndpoint a dessein : celui-la pointe par defaut vers le
+     * relais partage, seule facon de voir le badge des AUTRES joueurs. Un
+     * reglage, lui, ne concerne que le launcher de cette machine — l'envoyer
+     * au relais n'aurait aucun sens, et lui confier le jeton local encore
+     * moins. */
+    private static String localApi = "";
+    private static String localToken = "";
+
     /* Jeton de presence, depose dans config.json par le launcher.
 
        L'annonce de presence n'est plus ouverte : le relais exige un jeton
@@ -198,6 +222,34 @@ public final class ModManager {
                 }
             }
 
+            /* Le launcher retire ces deux cles quand son API locale n'a pas
+               demarre. On les remet donc a vide a chaque relecture plutot
+               que de garder les precedentes : une adresse morte ferait
+               echouer chaque bascule sans que personne comprenne pourquoi. */
+            localApi = "";
+            localToken = "";
+            if (root.has("localApi") && root.has("localToken")) {
+                try {
+                    String adresse = root.get("localApi").getAsString();
+                    String jeton = root.get("localToken").getAsString();
+                    /* Boucle locale uniquement. Le jeton autorise a modifier
+                       les reglages : l'envoyer ailleurs qu'a 127.0.0.1 le
+                       remettrait a qui a souffle l'adresse. */
+                    if (adresse.startsWith("http://127.0.0.1:")
+                            || adresse.startsWith("http://localhost:")) {
+                        localApi = adresse;
+                        localToken = jeton;
+                    } else {
+                        EverGreenModsEntrypoint.LOGGER.warn(
+                            "Adresse d'API locale hors boucle refusee (" + adresse
+                            + ") — reglages en jeu desactives.");
+                    }
+                } catch (RuntimeException ignored) {
+                    localApi = "";
+                    localToken = "";
+                }
+            }
+
             long active = 0;
             for (Boolean v : enabled.values()) if (v) active++;
             EverGreenModsEntrypoint.LOGGER.info(
@@ -250,11 +302,130 @@ public final class ModManager {
     }
 
     /* ------------------------------------------------------------------ */
+    /* Reglage en jeu                                                      */
+    /* ------------------------------------------------------------------ */
+
+    /** Tous les mods portes, dans l'ordre des sections de registerAll(). */
+    public static java.util.List<String> modsConnus() {
+        return new java.util.ArrayList<String>(connus);
+    }
+
+    /** Vrai si le joueur peut regler ce mod en jeu. */
+    public static boolean reglable(String modId) {
+        return connus.contains(modId) && !ALWAYS_ON.contains(modId);
+    }
+
+    /**
+     * Bascule un mod depuis le jeu.
+     *
+     * Deux effets, dans cet ordre, et l'ordre compte :
+     *
+     *   1. la carte en memoire change — l'effet est IMMEDIAT, parce que
+     *      HudRenderer relit isEnabled() a chaque frame ;
+     *   2. le launcher est prevenu, pour que le reglage survive a la partie.
+     *
+     * Si le launcher ne repond pas, on garde quand meme (1) : le joueur a vu
+     * son reglage prendre effet, le lui reprendre parce qu'une requete a
+     * echoue serait pire que de le perdre au prochain demarrage. La valeur
+     * de retour dit lequel des deux cas s'est produit, pour que l'ecran
+     * puisse le signaler honnetement.
+     *
+     * @return true si le reglage est aussi PERSISTE, false s'il n'est
+     *         qu'en memoire pour cette partie.
+     */
+    public static boolean setModEnabled(String modId, boolean actif) {
+        if (!reglable(modId)) return false;
+
+        enabled.put(modId, Boolean.valueOf(actif));
+        return persister(modId, actif);
+    }
+
+    /**
+     * Transmet le reglage au launcher, seul ecrivain de config.json.
+     *
+     * Pourquoi ne pas ecrire le fichier directement : le launcher en garde
+     * une copie en memoire et la reecrit entiere a chaque changement. Deux
+     * ecrivains, et le dernier a fermer efface l'autre — sans un mot, ce qui
+     * est la pire forme de perte de reglages.
+     */
+    private static boolean persister(String modId, boolean actif) {
+        if (localApi.isEmpty() || localToken.isEmpty()) {
+            EverGreenModsEntrypoint.LOGGER.warn(
+                "Aucune API locale declaree — « " + modId
+                + " » est bascule pour cette partie seulement.");
+            return false;
+        }
+
+        java.net.HttpURLConnection conn = null;
+        try {
+            /* HttpURLConnection et non java.net.http.HttpClient : ce dernier
+               est apparu en Java 11, et le mod compile sous --release 8
+               (voir build.gradle). Meme choix que EverGreenPresence. */
+            conn = (java.net.HttpURLConnection)
+                new java.net.URL(localApi + "/v1/settings/mod").openConnection();
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(2000);
+            conn.setReadTimeout(2000);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setRequestProperty("X-EverGreen-Local", localToken);
+
+            String corps = "{\"id\":\"" + modId + "\",\"enabled\":" + actif + "}";
+            conn.getOutputStream().write(corps.getBytes(StandardCharsets.UTF_8));
+            conn.getOutputStream().flush();
+
+            int code = conn.getResponseCode();
+            if (code == 200) return true;
+
+            EverGreenModsEntrypoint.LOGGER.warn(
+                "Le launcher a refuse le reglage de « " + modId + " » (HTTP " + code
+                + ") — bascule pour cette partie seulement.");
+            return false;
+
+        } catch (IOException e) {
+            EverGreenModsEntrypoint.LOGGER.warn(
+                "Launcher injoignable — « " + modId + " » est bascule pour cette "
+                + "partie seulement (" + e.getMessage() + ").");
+            return false;
+        } catch (RuntimeException e) {
+            /* error et non warn : une exception d'execution ici n'est pas un
+               launcher absent (deja traite au-dessus), c'est un defaut de ce
+               code. La trace vaut d'etre imprimee — et Log n'expose de toute
+               facon la forme a deux arguments que sur error(). */
+            EverGreenModsEntrypoint.LOGGER.error(
+                "Reglage de « " + modId + " » non transmis.", e);
+            return false;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    /* ------------------------------------------------------------------ */
     /* Enregistrement                                                      */
     /* ------------------------------------------------------------------ */
 
     private static void reg(String id, Supplier<HudMod> factory) {
-        if (!isModEnabled(id)) return;
+        /* Le mod est construit MEME s'il est eteint.
+         *
+         * Il y avait ici un « if (!isModEnabled(id)) return; ». C'etait
+         * l'unique chose qui empechait de regler les mods en jeu : un mod
+         * eteint au demarrage n'existait pas en memoire, donc l'allumer en
+         * cours de partie ne pouvait rien faire — il n'y avait rien a
+         * allumer.
+         *
+         * Et ce filtre etait deja redondant : HudRenderer teste
+         * mod.isEnabled() a CHAQUE frame et a chaque tick (voir ses boucles
+         * de rendu et de tick). Un mod eteint construit ne dessine rien et
+         * ne bat pas. Ce qu'on paie a le construire quand meme, c'est un
+         * objet en memoire par mod — quelques dizaines d'octets, une fois.
+         *
+         * Ce qu'on aurait paye si le projet utilisait de vraies KeyBinding
+         * Fabric : les touches des mods eteints apparaitraient dans les
+         * options du jeu. Ce n'est pas le cas ici — faute de module
+         * republie pour la 1.8.9, tous les mods lisent des touches fixes
+         * par LWJGL (voir ZoomMod, FreelookMod), et registerKeys() ne fait
+         * rien nulle part. */
+        connus.add(id);
         try {
             HudMod mod = factory.get();
             mod.registerKeys();

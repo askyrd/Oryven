@@ -193,6 +193,45 @@ console.log("\n=== Le jeton de presence ne fuit pas vers l'interface ===");
                              mainSrc.indexOf("function publicCfg()"));
   ok(!cles.includes("presenceToken"),
      "et cfg-set ne laisse pas l'interface le poser elle-meme");
+
+  /* Meme regle pour le jeton de l'API locale, et pour une raison plus
+     forte : celui-la autorise a MODIFIER les reglages. S'il transitait par
+     publicCfg(), il se lirait dans le processus de rendu — c'est-a-dire a
+     un endroit ou une faille du moteur de rendu suffirait a l'obtenir,
+     alors qu'il n'a de sens que sur le disque, pour le mod. */
+  ok(!bloc.includes("localToken"),
+     "publicCfg() ne renvoie pas le jeton de l'API locale");
+  ok(!cles.includes("localToken") && !cles.includes("localApi"),
+     "et cfg-set ne laisse poser ni le jeton local ni son adresse");
+}
+
+console.log("\n=== Le launcher reste seul ecrivain de config.json ===");
+{
+  /* Le mod tourne dans un autre processus et lit le MEME config.json. S'il
+     y ecrivait aussi, deux ecrivains se disputeraient un fichier dont le
+     launcher garde une copie en memoire : le dernier a fermer gagnerait, et
+     le joueur perdrait sans un mot ce qu'il vient de regler dans l'autre.
+
+     D'ou le detour par l'API locale : le jeu DEMANDE, le launcher applique.
+     Ces assertions figent ce sens-la. */
+  ok(/function appliquerReglageMod\(id, actif\)/.test(mainSrc),
+     "le launcher expose un point d'application des reglages du jeu");
+  ok(/onReglage: \(id, actif\) => appliquerReglageMod\(id, actif\)/.test(mainSrc),
+     "et l'API locale le lui transmet, plutot que d'ecrire elle-meme");
+
+  const app = mainSrc.slice(mainSrc.indexOf("function appliquerReglageMod"),
+                            mainSrc.indexOf("/* Construit a la demande"));
+
+  /* Un identifiant inconnu est refuse, jamais ajoute : sans cela le jeu
+     ferait grossir config.json de cles que rien ne lit. */
+  ok(/hasOwnProperty\.call\(mods, id\)/.test(app),
+     "un identifiant inconnu du launcher est refuse plutot qu'ajoute");
+  ok(/typeof actif !== "boolean"/.test(app),
+     "l'etat doit etre un booleen, pas une valeur qu'on interprete");
+  ok(/writeCfg\(cfg\)/.test(app),
+     "le changement est bien persiste");
+  ok(/mods-changed/.test(app),
+     "et l'interface est prevenue, pour que les deux ecrans ne se contredisent pas");
 }
 
 console.log("\n--- Erreurs ---");

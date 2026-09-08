@@ -38,11 +38,22 @@ const { createApi } = require("../api/server");
 const DEFAULT_PORT = 8787;
 
 class LocalApi {
-  constructor(logger = console) {
+  /**
+   * @param {object} logger
+   * @param {object} opts
+   * @param {string}   opts.token     jeton partage exige par les routes d'ecriture
+   * @param {Function} opts.onReglage (id, actif) => {ok} — applique un reglage
+   *                                  demande depuis le jeu. Le launcher reste
+   *                                  seul ecrivain de config.json ; voir le
+   *                                  rappel dans api/server.js.
+   */
+  constructor(logger = console, opts = {}) {
     this.log = logger;
     this.server = null;
     this.port = null;
     this.error = null;
+    this.token = typeof opts.token === "string" ? opts.token : "";
+    this.onReglage = typeof opts.onReglage === "function" ? opts.onReglage : null;
   }
 
   get running() {
@@ -66,7 +77,11 @@ class LocalApi {
     if (this.server) return { ok: true, endpoint: this.endpoint, alreadyRunning: true };
 
     try {
-      const { server } = createApi({ logger: this.log });
+      const { server } = createApi({
+        logger: this.log,
+        token: this.token,
+        onReglage: this.onReglage,
+      });
 
       return new Promise((resolve) => {
         server.once("error", (e) => {

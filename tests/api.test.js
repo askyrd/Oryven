@@ -233,6 +233,148 @@ const U3 = "33333333-3333-4333-8333-333333333333";
     }
   }
 
+  console.log("\n=== Reglages depuis le jeu : la route exige le jeton local ===");
+  {
+    /* Pourquoi un jeton sur une API qui n'ecoute que la boucle locale.
+     *
+     * Tant que cette API ne portait qu'un badge decoratif, ne rien exiger
+     * se defendait. Ca cesse des qu'elle accepte de MODIFIER les reglages
+     * du launcher — et bientot de depenser des pieces.
+     *
+     * Une route d'ecriture n'est pas fermee parce qu'elle est locale : une
+     * page web peut lui poster une requete simple sans jamais pouvoir en
+     * lire la reponse, ce qui suffit a basculer un reglage. Le controle
+     * d'hote ferme la reliaison DNS ; il ne ferme pas ce cas-la.
+     *
+     * Ce que le jeton protege, dit franchement : ce qui ne peut PAS lire un
+     * fichier du disque. Un programme local malveillant, lui, lira
+     * config.json — mais il peut de toute facon editer config.json
+     * directement, sans passer par l'API. */
+    const JETON = "a".repeat(64);
+    const vus = [];
+    const api = createApi({
+      logger: quiet,
+      token: JETON,
+      onReglage: (id, actif) => {
+        if (id === "inconnu") return { ok: false, error: "mod inconnu du launcher" };
+        vus.push([id, actif]);
+        return { ok: true };
+      },
+    });
+    await new Promise((r) => api.server.listen(0, r));
+    const b = "http://127.0.0.1:" + api.server.address().port;
+
+    const poste = (corps, jeton) => fetch(b + "/v1/settings/mod", {
+      method: "POST",
+      headers: Object.assign({ "content-type": "application/json" },
+                             jeton === null ? {} : { "x-evergreen-local": jeton }),
+      body: JSON.stringify(corps),
+    });
+
+    let r = await poste({ id: "fps", enabled: false }, null);
+    ok(r.status === 401, "sans jeton : refuse (" + r.status + ")");
+
+    r = await poste({ id: "fps", enabled: false }, "b".repeat(64));
+    ok(r.status === 401, "avec un mauvais jeton : refuse (" + r.status + ")");
+
+    /* Un jeton de la bonne longueur mais faux, et un jeton tronque : la
+       comparaison a duree constante commence par la longueur, et un test
+       qui n'exercerait qu'un seul des deux cas laisserait passer une
+       comparaison ecrite a moitie. */
+    r = await poste({ id: "fps", enabled: false }, JETON.slice(0, 32));
+    ok(r.status === 401, "avec un jeton tronque : refuse (" + r.status + ")");
+
+    ok(vus.length === 0, "aucun reglage n'a ete applique par ces trois-la");
+
+    r = await poste({ id: "fps", enabled: false }, JETON);
+    ok(r.status === 200, "avec le bon jeton : accepte (" + r.status + ")");
+    ok(vus.length === 1 && vus[0][0] === "fps" && vus[0][1] === false,
+       "et le launcher a bien recu la demande : " + JSON.stringify(vus));
+
+    console.log("\n=== La route valide ce qu'elle transmet ===");
+
+    /* Le launcher revalide de son cote (voir appliquerReglageMod) : ces
+       bornes-ci evitent seulement de lui transmettre n'importe quoi. Deux
+       gardes qui se doublent, a dessein — celui d'en face n'est pas le seul
+       appelant possible. */
+    for (const [quoi, corps] of [
+      ["identifiant vide",        { id: "", enabled: true }],
+      ["identifiant en chemin",   { id: "../fps", enabled: true }],
+      ["identifiant en majuscules", { id: "FPS", enabled: true }],
+      ["identifiant demesure",    { id: "x".repeat(80), enabled: true }],
+      ["etat non booleen",        { id: "fps", enabled: "true" }],
+      ["etat absent",             { id: "fps" }],
+      ["etat numerique",          { id: "fps", enabled: 1 }],
+    ]) {
+      const rr = await poste(corps, JETON);
+      ok(rr.status === 400, quoi + " : refuse (" + rr.status + ")");
+    }
+
+    ok(vus.length === 1, "aucune de ces entrees n'a atteint le launcher : " + vus.length);
+
+    /* Un refus du launcher est recopie tel quel, pas transforme en succes. */
+    r = await poste({ id: "inconnu", enabled: true }, JETON);
+    ok(r.status === 400 && (await r.json()).error === "mod inconnu du launcher",
+       "un refus du launcher remonte au jeu avec son motif");
+
+    /* Et le controle d'hote s'applique AUSSI a cette route : le jeton et le
+       garde de reliaison se cumulent, ils ne se remplacent pas. */
+    const http2 = require("http");
+    const statutAvecHote = await new Promise((resolve, reject) => {
+      const rq = http2.request({
+        host: "127.0.0.1", port: api.server.address().port,
+        path: "/v1/settings/mod", method: "POST",
+        headers: { Host: "evil.example.com", "content-type": "application/json",
+                   "x-evergreen-local": JETON },
+      }, (rs) => { rs.resume(); resolve(rs.statusCode); });
+      rq.on("error", reject);
+      rq.end(JSON.stringify({ id: "fps", enabled: true }));
+    });
+    ok(statutAvecHote === 403,
+       "un Host etranger est refuse meme avec le bon jeton : " + statutAvecHote);
+
+    api.server.close();
+  }
+
+  console.log("\n=== Sans launcher a l'ecoute, la route le dit ===");
+  {
+    /* `npm run api` lance cette API toute seule. Elle n'a alors personne a
+       qui transmettre : repondre 200 ecrirait dans le vide et ferait croire
+       au joueur que son reglage est pris. */
+    const JETON = "c".repeat(64);
+    const api = createApi({ logger: quiet, token: JETON });
+    await new Promise((r) => api.server.listen(0, r));
+    const b = "http://127.0.0.1:" + api.server.address().port;
+
+    const r = await fetch(b + "/v1/settings/mod", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-evergreen-local": JETON },
+      body: JSON.stringify({ id: "fps", enabled: true }),
+    });
+    ok(r.status === 501, "501 plutot qu'un faux succes : " + r.status);
+    api.server.close();
+  }
+
+  console.log("\n=== Sans jeton configure, rien ne passe ===");
+  {
+    /* Echec ferme : une API demarree sans jeton ne doit pas devenir une
+       API ouverte en ecriture. La chaine vide n'est un jeton pour
+       personne. */
+    const api = createApi({ logger: quiet, onReglage: () => ({ ok: true }) });
+    await new Promise((r) => api.server.listen(0, r));
+    const b = "http://127.0.0.1:" + api.server.address().port;
+
+    for (const jeton of ["", "n'importe quoi"]) {
+      const r = await fetch(b + "/v1/settings/mod", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-evergreen-local": jeton },
+        body: JSON.stringify({ id: "fps", enabled: true }),
+      });
+      ok(r.status === 401, "refuse (jeton « " + jeton + " ») : " + r.status);
+    }
+    api.server.close();
+  }
+
   server.close();
   console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
   process.exitCode = fails ? 1 : 0;

@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld("eg", {
 
   /* Configuration */
   cfgGet:        ()      => ipcRenderer.invoke("cfg-get"),
+  modCatalog:    ()      => ipcRenderer.invoke("mod-catalog"),
   cfgSet:        (patch) => ipcRenderer.invoke("cfg-set", patch),
 
   /* Authentification */

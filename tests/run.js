@@ -56,6 +56,9 @@ const eg = {
   winMin(){}, winMax(){}, winClose(){}, winSize(){},
   onWinState(cb){ handlers.win = cb; },
   cfgGet: async () => JSON.parse(JSON.stringify(cfgStore)),
+  /* Le vrai catalogue, pas un echantillon : l'ecran Mods est exerce sur
+     les 44 entrees reelles, donc sur les vrais identifiants. */
+  modCatalog: async () => require(ROOT + "/core/mod-catalog.json"),
   cfgSet: async (p) => { Object.assign(cfgStore, p); return { ok: true }; },
   authLogin: async () => ({ ok: true, account: cfgStore.account }),
   authRestore: async () => ({ ok: true, account: cfgStore.account }),

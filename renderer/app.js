@@ -52,64 +52,20 @@ const NEWS = [
   { d: "29/07/2026", t: "Fenetre redimensionnable, plein ecran par F11, taille memorisee entre les sessions." },
 ];
 
-const MOD_CATALOG = [
-  { cat: "Navigation", note: "Se reperer dans le monde", items: [
-    { id: "waypoints",   n: "Waypoints",     star: true, d: "Marquer base, farms, coffres" },
-    { id: "coords",      n: "Coordinates",   d: "Coordonnees, biome et direction" },
-    { id: "directionhud", n: "Direction HUD", d: "Boussole et angle de vue" },
-    { id: "coordshud",   n: "Bloc vise",     d: "Coordonnees du bloc en entiers" },
-    { id: "lightlevel",  n: "Light Level",   d: "Niveau de lumiere au sol" },
-  ]},
-  { cat: "PvP", note: "Compteurs et retours visuels", items: [
-    { id: "combo",       n: "Combo Counter", star: true, d: "Coups consecutifs" },
-    { id: "cps",         n: "CPS Counter",   d: "Clics par seconde" },
-    { id: "reach",       n: "Reach Display", d: "Distance de tes coups" },
-    { id: "keystrokes",  n: "Keystrokes",    d: "Touches WASD et clics" },
-    { id: "crosshair",   n: "Crosshair",     d: "Viseur personnalise" },
-    { id: "potionfx",    n: "Potion Effects",d: "Effets actifs" },
-    { id: "armorstatus", n: "Armor Status",  d: "Durabilite de l'armure" },
-    { id: "itemcounter", n: "Item Counter",  d: "Blocs, fleches, nourriture" },
-  ]},
-  { cat: "Affichage", note: "Informations a l'ecran", items: [
-    { id: "fps",         n: "FPS",           d: "Images par seconde" },
-    { id: "ping",        n: "Ping",          d: "Latence vers le serveur" },
-    { id: "clock",       n: "Clock",         d: "Heure locale" },
-    { id: "playtime",    n: "Playtime",      d: "Temps de session" },
-    { id: "memory",      n: "Memory Usage",  d: "RAM utilisee" },
-    { id: "scoreboard",  n: "Scoreboard",    d: "Tableau de scores" },
-    { id: "bossbar",     n: "Barres de boss",      d: "Barre de boss" },
-    { id: "tabeditor",   n: "Resume connectes",    d: "Liste des joueurs" },
-    { id: "itemphysics", n: "Objets au sol",  d: "Compte les objets et leur temps avant disparition" },
-  ]},
-  { cat: "Jouabilite", note: "Confort de jeu", items: [
-    { id: "togglesprint",n: "Toggle Sprint", star: true, d: "Course permanente" },
-    { id: "togglesneak", n: "Toggle Sneak",  d: "Accroupissement permanent" },
-    { id: "freelook",    n: "Freelook",      star: true, d: "Regarder sans tourner" },
-    { id: "zoom",        n: "Zoom",          star: true, d: "Zoom optique, touche maintenue" },
-    { id: "autotext",    n: "Macros texte",  star: true, d: "8 messages sur touche, anti-spam integre" },
-    { id: "hitcolor",    n: "Hit Color",     d: "Couleur des degats" },
-    { id: "hitdelay",    n: "Hit Delay",     d: "Delai entre les coups" },
-    { id: "damagetint",  n: "Damage Tint",   d: "Teinte a l'impact" },
-    { id: "motionblur",  n: "Effet de vitesse", d: "Vignette liee a la vitesse de rotation" },
-  ]},
-  { cat: "Interface", note: "Inventaire et chat", items: [
-    { id: "invhud",      n: "Inventory HUD", d: "Inventaire a l'ecran" },
-    { id: "potionhud",   n: "Potion HUD",    d: "Potions a l'ecran" },
-    { id: "tooltip",     n: "Item Tooltip",  d: "Infobulles enrichies" },
-    { id: "chat",        n: "Chat",          d: "Chat ameliore" },
-    { id: "tabbadge",    n: "Repere EverGreen", star: true, d: "Losange vert devant les joueurs EverGreen dans le TAB" },
-    { id: "titlescreen", n: "Menu EverGreen",  star: true, d: "Habille le menu principal de Minecraft aux couleurs du launcher" },
-    { id: "cosmeticcape", n: "Cape EverGreen", star: true, d: "Affiche en jeu la cape equipee dans la boutique" },
-    { id: "cosmeticfx",  n: "Effets cosmetiques", star: true, d: "Aura, trainee et empreintes equipees dans la boutique" },
-    { id: "cosmeticcrosshair", n: "Viseur cosmetique", d: "Ornement de viseur equipe dans la boutique" },
-    { id: "cosmetickill", n: "Effet d'elimination", d: "Gerbe de particules quand une creature meurt pres de toi" },
-    { id: "nametag",     n: "Joueurs proches",       d: "Etiquettes des joueurs" },
-  ]},
-  { cat: "Utilitaires", note: "Captures et enregistrement", items: [
-    { id: "screenshot",  n: "Screenshot Uploader", d: "Envoi rapide des captures" },
-    { id: "replay",      n: "Replay Mod",          d: "Enregistrement de parties" },
-  ]},
-];
+/* Catalogue des mods.
+ *
+ * Il etait ecrit ici, en dur. Il est desormais lu depuis
+ * core/mod-catalog.json, pour une raison qui n'apparait qu'avec les
+ * reglages en jeu : l'ecran Mods du MENU EN JEU a besoin des memes noms,
+ * et il est ecrit en Java. Deux listes a tenir d'accord, dans deux
+ * langages, sans que rien ne signale leur divergence — c'est exactement le
+ * genre de doublon qui finit par afficher deux noms differents pour le
+ * meme mod, ou par en oublier un des deux cotes.
+ *
+ * Une seule liste, donc, que le launcher lit et transmet au jeu par
+ * config.json — le meme canal que les serveurs et le pseudo, pour la meme
+ * raison (voir ModManager). */
+let MOD_CATALOG = [];
 
 /* Mods toujours actifs, non desactivables — l'identite du launcher, pas un
    reglage de confort. Un joueur ne doit pas pouvoir se retrouver sur le
@@ -1176,6 +1132,14 @@ document.addEventListener("keydown", (e) => {
 (async function start() {
   cfg = await eg.cfgGet();
   try { info = await eg.appInfo(); } catch { info = {}; }
+
+  /* Avant tout rendu : renderMods() et totalMods() le lisent, et un
+     catalogue vide afficherait un ecran Mods vide sans la moindre erreur —
+     panne muette, la pire a diagnostiquer. */
+  try { MOD_CATALOG = await eg.modCatalog(); } catch { MOD_CATALOG = []; }
+  if (!Array.isArray(MOD_CATALOG) || !MOD_CATALOG.length) {
+    pushLog("Catalogue des mods illisible — l'ecran Mods restera vide.", "bad");
+  }
 
   startPointerParallax();
   renderAccount();

@@ -247,6 +247,42 @@ function createApi(options = {}) {
   const store = options.store || new PresenceStore();
   const limiter = new RateLimiter(options.rateMax || 120, options.rateWindow || 60000);
   const log = options.logger || console;
+
+  /* ----------------------------------------------------------------------
+   * Reglages depuis le jeu
+   * ----------------------------------------------------------------------
+   *
+   * Le mod tourne dans un AUTRE processus que le launcher, et les deux
+   * ecrivent le meme config.json. Laisser le mod y ecrire directement
+   * poserait deux ecrivains sur un fichier dont le launcher garde une copie
+   * en memoire : le dernier a fermer gagnerait, et le joueur perdrait
+   * silencieusement ce qu'il vient de regler dans l'autre.
+   *
+   * Le launcher reste donc SEUL ecrivain. Le mod demande, le launcher
+   * applique — c'est ce que porte ce rappel.
+   *
+   * `onReglage` est fourni par main.js. Absent (API lancee seule par
+   * `npm run api`), la route repond 501 : elle n'a alors personne a qui
+   * transmettre, et pretendre le contraire ecrirait dans le vide. */
+  const onReglage = typeof options.onReglage === "function" ? options.onReglage : null;
+
+  /* Jeton partage, frappe par le launcher a chaque demarrage et depose dans
+     config.json. Voir le bloc « Jeton de l'API locale » dans main.js pour ce
+     qu'il protege exactement — et ce qu'il ne protege pas. */
+  const jetonLocal = typeof options.token === "string" ? options.token : "";
+
+  /* Comparaison a duree constante, comme cote relais. Le reseau noie
+     largement l'ecart sur une boucle locale, mais l'ecrire correctement ne
+     coute rien et evite d'avoir a se demander si c'est grave ici. */
+  function jetonValide(fourni) {
+    if (!jetonLocal || typeof fourni !== "string") return false;
+    if (fourni.length !== jetonLocal.length) return false;
+    let diff = 0;
+    for (let i = 0; i < fourni.length; i++) {
+      diff |= fourni.charCodeAt(i) ^ jetonLocal.charCodeAt(i);
+    }
+    return diff === 0;
+  }
   const startedAt = Date.now();
 
   const json = (res, code, body) => {
@@ -398,6 +434,43 @@ function createApi(options = {}) {
         stats: store.stats,
         persistence: "aucune — memoire seule",
       });
+    }
+
+    /* --- Reglages : le jeu demande, le launcher applique --- */
+    if (req.method === "POST" && url.pathname === "/v1/settings/mod") {
+      if (!jetonValide(req.headers["x-evergreen-local"])) {
+        store.stats.rejected++;
+        return json(res, 401, { error: "jeton local invalide" });
+      }
+      if (!onReglage) {
+        return json(res, 501, { error: "aucun launcher a l'ecoute" });
+      }
+
+      let body;
+      try {
+        body = JSON.parse(await readBody(req, 4096));
+      } catch (e) {
+        if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
+        return json(res, 400, { error: "corps illisible" });
+      }
+
+      /* Memes bornes que cfg-set cote launcher (voir la validation de
+         `mods` dans main.js) : un identifiant est un nom court, jamais un
+         chemin, et l'etat est un booleen — pas une valeur qu'on interprete
+         comme vraie. */
+      const id = typeof body.id === "string" ? body.id.trim() : "";
+      if (!id || id.length >= 64 || !/^[a-z0-9_]+$/.test(id)) {
+        return json(res, 400, { error: "identifiant invalide" });
+      }
+      if (typeof body.enabled !== "boolean") {
+        return json(res, 400, { error: "etat invalide" });
+      }
+
+      const r = onReglage(id, body.enabled);
+      if (!r || r.ok !== true) {
+        return json(res, 400, { error: (r && r.error) || "refuse" });
+      }
+      return json(res, 200, { ok: true, id, enabled: body.enabled });
     }
 
     json(res, 404, { error: "route inconnue" });

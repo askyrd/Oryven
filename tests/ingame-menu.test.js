@@ -24,6 +24,11 @@ const read = (p) => fs.readFileSync(path.join(SRC, p), "utf8");
 let fails = 0;
 const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
 
+/* Source unique du catalogue : le meme fichier que lit le launcher, et dont
+   il transmet les noms au jeu par config.json. */
+const CATALOGUE = require(ROOT + "/core/mod-catalog.json");
+const catalogue = new Set(CATALOGUE.flatMap((g) => g.items.map((m) => m.id)));
+
 const screen = read("screen/EverGreenScreen.java");
 const swapper = read("screen/TitleScreenSwapper.java");
 const draw = read("screen/Draw.java");
@@ -308,7 +313,10 @@ console.log("\n=== Mods toujours actifs : les deux listes s'accordent ===");
     // Chaque mod permanent doit exister au catalogue, sinon il ne
     // s'afficherait nulle part (meme masque, l'entree catalogue doit
     // subsister — c'est elle que le rendu filtre, pas l'inverse).
-    const catalogue = new Set([...app.matchAll(/\{ id: "([a-z]+)"/g)].map((x) => x[1]));
+    /* Le catalogue etait code en dur dans renderer/app.js ; il vit
+       desormais dans core/mod-catalog.json, lu par le launcher ET transmis
+       au jeu — l'ecran Mods du menu en jeu affiche les memes noms, et une
+       seconde liste en Java aurait derive sans que rien ne le signale. */
     const orphans = uiIds.filter((id) => !catalogue.has(id));
     ok(orphans.length === 0,
        "tous presents au catalogue" + (orphans.length ? " — " + orphans.join(", ") : ""));
@@ -340,7 +348,7 @@ console.log("\n=== Enregistrement et catalogue ===");
 
   ok(/reg\("titlescreen",\s*TitleScreenMod::new\)/.test(mm),
      "titlescreen est enregistre dans ModManager");
-  ok(/id: "titlescreen"/.test(app),
+  ok(catalogue.has("titlescreen"),
      "titlescreen figure au catalogue du launcher");
   ok(!/"titlescreen"/.test(app.match(/const UNAVAILABLE = new Set\(\[([\s\S]*?)\]\)/)[1]),
      "titlescreen n'est plus marque indisponible");

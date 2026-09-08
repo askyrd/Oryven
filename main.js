@@ -100,6 +100,36 @@ const promo = new PromoCodeManager(
 
 /* L'adresse est relue a chaque appel : un changement dans les options prend
    effet sans redemarrer le launcher. */
+/* ------------------------------------------------------------------------
+ * Jeton de l'API locale
+ * ------------------------------------------------------------------------
+ *
+ * L'API locale n'authentifiait personne. C'etait defendable tant qu'elle ne
+ * portait qu'un badge de presence decoratif ; ca cesse de l'etre des qu'elle
+ * accepte de MODIFIER les reglages du launcher — activer un mod, et bientot
+ * depenser des pieces.
+ *
+ * Une route d'ecriture ouverte sur la boucle locale n'est pas fermee parce
+ * qu'elle est locale : n'importe quel programme de la machine y accede, et
+ * une page web peut lui poster une requete simple sans jamais pouvoir lire
+ * la reponse. Le controle d'hote (api/server.js) ferme la reliaison DNS ;
+ * il ne ferme pas le reste.
+ *
+ * D'ou un jeton, frappe a chaque demarrage et depose dans config.json — le
+ * seul canal qui existe entre le launcher et le mod, celui qui porte deja
+ * le jeton de presence et le pseudo.
+ *
+ * Ce qu'il protege reellement, dit franchement : une page web, qui ne peut
+ * pas lire un fichier du disque. Il ne protege PAS d'un programme local
+ * malveillant, qui lirait config.json — mais celui-la peut de toute facon
+ * editer config.json directement, sans passer par l'API. Le jeton ne
+ * pretend donc pas a plus que ce qu'il fait : il empeche que la seule
+ * surface joignable SANS acces au disque soit une surface d'ecriture.
+ *
+ * Il change a chaque demarrage : un jeton fige dans le fichier survivrait a
+ * une fuite du fichier. */
+const localToken = require("crypto").randomBytes(32).toString("hex");
+
 /* API de presence locale, demarree avec le launcher.
    
    Elle etait auparavant a lancer a la main, et l'adresse a renseigner dans
@@ -108,7 +138,10 @@ const promo = new PromoCodeManager(
    Une adresse renseignee dans les options a la priorite : c'est ainsi qu'on
    pointe vers une API partagee, seule facon de voir le badge des autres
    joueurs. */
-const localApi = new LocalApi(console);
+const localApi = new LocalApi(console, {
+  token: localToken,
+  onReglage: (id, actif) => appliquerReglageMod(id, actif),
+});
 
 /* Par defaut, le badge passe desormais par le relais EverGreen (meme Worker
    que la licence et les amis, protocole /v1/presence + /v1/check inchange —
@@ -119,12 +152,61 @@ const localApi = new LocalApi(console);
    recours si le relais est injoignable. */
 const SHARED_PRESENCE_URL = "https://evergreen-license-relay.asevergreenstudio.workers.dev";
 
+
 /* Le troisieme argument est lu a CHAQUE requete, jamais capture ici : le
    jeton de presence n'existe qu'apres la connexion Microsoft, donc bien
    apres cette ligne. Voir obtenirJetonPresence(). */
 const api = new ApiManager(
   () => cfg.apiEndpoint || SHARED_PRESENCE_URL || localApi.endpoint || "", console,
   () => presenceToken);
+
+/**
+ * Applique un reglage de mod demande DEPUIS LE JEU.
+ *
+ * Le launcher reste seul ecrivain de config.json : le mod demande, on
+ * applique. Deux ecrivains sur un fichier dont le launcher garde une copie
+ * en memoire feraient perdre au joueur, sans le moindre message, ce qu'il
+ * vient de regler dans l'autre.
+ *
+ * L'interface est prevenue dans la foulee : un mod bascule en jeu doit se
+ * voir coche dans le launcher sans qu'on ait a le rouvrir, sinon les deux
+ * ecrans se contredisent et on ne sait plus lequel dit vrai.
+ *
+ * Rend { ok } ou { ok: false, error } — la route de l'API locale recopie ce
+ * refus tel quel.
+ */
+function appliquerReglageMod(id, actif) {
+  /* Meme validation que cfg-set : la route a deja verifie la forme, mais
+     elle n'est pas le seul appelant possible, et un garde qui depend de son
+     appelant n'est pas un garde. */
+  if (typeof id !== "string" || !id || id.length >= 64 || !/^[a-z0-9_]+$/.test(id)) {
+    return { ok: false, error: "identifiant invalide" };
+  }
+  if (typeof actif !== "boolean") return { ok: false, error: "etat invalide" };
+
+  const mods = (cfg.mods && typeof cfg.mods === "object" && !Array.isArray(cfg.mods))
+    ? cfg.mods : {};
+
+  /* Un identifiant inconnu du launcher est refuse plutot qu'ajoute : sans
+     cela, le jeu pourrait faire grossir config.json indefiniment avec des
+     cles que rien ne lit. La liste de reference est celle que l'interface
+     connait — elle est deja dans le fichier des le premier enregistrement
+     des options. */
+  if (!Object.prototype.hasOwnProperty.call(mods, id)) {
+    return { ok: false, error: "mod inconnu du launcher" };
+  }
+
+  if (mods[id] === actif) return { ok: true };   // rien a ecrire
+
+  mods[id] = actif;
+  cfg.mods = mods;
+  writeCfg(cfg);
+
+  for (const w of BrowserWindow.getAllWindows()) {
+    if (!w.isDestroyed()) w.webContents.send("mods-changed", { id, enabled: actif });
+  }
+  return { ok: true };
+}
 
 /* Construit a la demande : le dossier de jeu est modifiable dans les
    options, et un gestionnaire garde en cache un chemin qui pourrait ne plus
@@ -488,6 +570,21 @@ function publicCfg() {
     encryptionAvailable: safeStorage.isEncryptionAvailable(),
   };
 }
+
+/* Catalogue des mods : une seule liste pour les deux ecrans.
+ *
+ * L'interface du launcher et l'ecran Mods du menu EN JEU affichent les memes
+ * mods. La liste vivait dans renderer/app.js ; l'ecran en jeu est en Java.
+ * Deux listes dans deux langages, sans rien pour signaler leur divergence,
+ * finissent par afficher deux noms differents pour le meme mod — ou par en
+ * oublier un d'un seul cote.
+ *
+ * `require` d'un .json : Node l'analyse et le met en cache, donc le fichier
+ * n'est lu qu'une fois. Un JSON malforme ferait echouer le demarrage
+ * bruyamment, ce qui est le bon moment pour l'apprendre. */
+const MOD_CATALOG = require("./core/mod-catalog.json");
+
+ipcMain.handle("mod-catalog", () => MOD_CATALOG);
 
 ipcMain.handle("cfg-get", () => publicCfg());
 
@@ -1286,6 +1383,43 @@ ipcMain.handle("game-launch", async (_e, versionId) => {
     if (presenceToken) cfg.presenceToken = presenceToken;
     else delete cfg.presenceToken;
     cfgAEcrire = true;
+  }
+
+  /* Adresse et jeton de l'API LOCALE, pour les reglages en jeu.
+   *
+   * Distincts d'`apiEndpoint` a dessein : celui-la peut pointer vers le
+   * relais partage (c'est meme le defaut, seule facon de voir le badge des
+   * autres joueurs). Les reglages, eux, ne s'adressent qu'au launcher de
+   * CETTE machine — les envoyer au relais n'aurait aucun sens, et lui
+   * confier le jeton local encore moins.
+   *
+   * Ecrits juste avant le lancement plutot qu'au demarrage : c'est le seul
+   * moment ou l'on sait quel port l'API a reellement obtenu (8787 peut etre
+   * pris par une autre instance) et ou le jeu va relire le fichier. */
+  /* Noms lisibles des mods, pour l'ecran de reglages en jeu.
+   *
+   * Une carte plate identifiant -> nom, et rien d'autre : le mod n'a besoin
+   * ni des descriptions ni des categories, et config.json n'a pas a grossir
+   * de ce qu'il ne lit pas. */
+  const noms = {};
+  for (const groupe of MOD_CATALOG) {
+    for (const m of groupe.items) noms[m.id] = m.n;
+  }
+  if (JSON.stringify(cfg.modsCatalog) !== JSON.stringify(noms)) {
+    cfg.modsCatalog = noms;
+    cfgAEcrire = true;
+  }
+
+  const adresseLocale = localApi.endpoint;
+  if (adresseLocale) {
+    if (cfg.localApi !== adresseLocale) { cfg.localApi = adresseLocale; cfgAEcrire = true; }
+    if (cfg.localToken !== localToken)  { cfg.localToken = localToken;  cfgAEcrire = true; }
+  } else {
+    /* L'API n'a pas demarre : on retire le couple plutot que de laisser le
+       jeu frapper une adresse morte a chaque bascule, et echouer sans que
+       personne comprenne pourquoi. */
+    if (cfg.localApi !== undefined)   { delete cfg.localApi;   cfgAEcrire = true; }
+    if (cfg.localToken !== undefined) { delete cfg.localToken; cfgAEcrire = true; }
   }
 
   if (cfgAEcrire) writeCfg(cfg);
