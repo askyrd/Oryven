@@ -273,8 +273,13 @@ public class EverGreenModsScreen extends Screen {
         int py = y + (ROW_H - PILL_H) / 2;
 
         if (!reglable) {
+            /* Deux raisons distinctes de ne pas etre reglable, et les
+               confondre laisserait le joueur croire que « Replay » est
+               toujours actif alors qu'il ne fait rien du tout. */
+            boolean sansEffet = ModManager.indisponible(id);
             Draw.roundRect(ctx, px, py, PILL_W, PILL_H, 2, Draw.alpha(Draw.RULE, 90));
-            Draw.centered(ctx, "TOUJOURS", px + PILL_W / 2, py + 3, Draw.MUTE);
+            Draw.centered(ctx, sansEffet ? "INDISPONIBLE" : "TOUJOURS",
+                          px + PILL_W / 2, py + 3, Draw.MUTE);
             return;
         }
 

@@ -149,18 +149,49 @@ console.log("\n=== autotext : touches lues directement, pas de KeyBindingHelper 
      "lecture directe du clavier LWJGL2, comme FreelookMod/ZoomMod");
 }
 
-console.log("\n=== hitdelay : seul mod absent du jeu avant la 1.9 ===");
+console.log("\n=== Mods annonces indisponibles : la liste dit la verite ===");
 {
   const mm = read("ModManager.java");
   const app = fs.readFileSync(ROOT + "/renderer/app.js", "utf8");
+
+  /* La liste a grandi apres une revue mod par mod : hitcolor, replay et
+     screenshot etaient proposes a l'activation alors que leur code ne fait
+     rien (render et tick vides, ou une methode qui journalise sans agir et
+     que personne n'appelle). Ce test fige ce qui a ete VERIFIE — il faudra
+     retirer un identifiant d'ici le jour ou le mod fonctionnera vraiment. */
+  const attendus = ["hitcolor", "hitdelay", "replay", "screenshot"];
 
   const unavailM = app.match(/const UNAVAILABLE = new Set\(\[([\s\S]*?)\]\)/);
   ok(unavailM !== null, "liste UNAVAILABLE trouvee");
   if (unavailM) {
     const ids = [...unavailM[1].matchAll(/"([a-z]+)"/g)].map((x) => x[1]).sort();
-    ok(JSON.stringify(ids) === JSON.stringify(["hitdelay"]),
-       "UNAVAILABLE ne contient plus que hitdelay : " + ids.join(", "));
+    ok(JSON.stringify(ids) === JSON.stringify(attendus),
+       "le launcher declare les quatre : " + ids.join(", "));
   }
+
+  /* Les deux cotes doivent s'accorder : un mod grise dans le launcher mais
+     activable en jeu laisserait croire que le jeu sait faire ce que le
+     launcher refuse. */
+  const indispoM = mm.match(/INDISPONIBLES\s*=[\s\S]*?asList\(([\s\S]*?)\)\)\)/);
+  ok(indispoM !== null, "liste INDISPONIBLES trouvee cote mod");
+  if (indispoM) {
+    const ids = [...indispoM[1].matchAll(/"([a-z]+)"/g)].map((x) => x[1]).sort();
+    ok(JSON.stringify(ids) === JSON.stringify(["hitcolor", "replay", "screenshot"]),
+       "et le jeu refuse les memes (hitdelay n'y est pas enregistre) : " + ids.join(", "));
+  }
+
+  /* Un mod sans effet ne doit jamais se declarer actif, meme si un
+     config.json d'une version anterieure le porte a true. */
+  ok(/INDISPONIBLES\.contains\(modId\)\)\s*return false;/.test(mm),
+     "isModEnabled repond faux pour un mod sans effet");
+
+  /* Le scoreboard, lui, a ete REPARE plutot que declare indisponible : il
+     lit desormais le vrai tableau du serveur. */
+  const sb = stripComments(read("mods/ScoreboardMod.java"));
+  ok(/getScoreboard\(\)/.test(sb) && /getObjectiveForSlot/.test(sb),
+     "ScoreboardMod lit le vrai tableau du serveur");
+  ok(!/drawString\(context, "Scoreboard"\)/.test(sb),
+     "et n'affiche plus l'etiquette figee « Scoreboard »");
 
   // Le motif documente doit etre la 1.9, pas juste "pas encore porte" —
   // pour ne pas laisser croire qu'un futur portage le debloquera.

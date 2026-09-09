@@ -36,6 +36,19 @@ public final class ModManager {
         java.util.Collections.unmodifiableSet(new java.util.HashSet<String>(
             java.util.Arrays.asList("titlescreen", "tabbadge")));
 
+    /* Mods sans effet reel. Ils restent visibles — un joueur qui cherche
+       « pourquoi Replay ne fait rien » doit trouver la reponse, pas une
+       absence — mais ne sont plus activables, ici comme dans le launcher
+       (voir UNAVAILABLE dans renderer/app.js, qui porte le detail de la
+       verification de chacun).
+
+       Un mod qu'on peut allumer et qui ne fait rien est pire qu'un mod
+       absent : le joueur l'active, ne voit rien, et cherche ce qu'il a mal
+       regle. */
+    private static final java.util.Set<String> INDISPONIBLES =
+        java.util.Collections.unmodifiableSet(new java.util.HashSet<String>(
+            java.util.Arrays.asList("hitcolor", "replay", "screenshot")));
+
     private static final Map<String, Boolean> enabled = new HashMap<String, Boolean>();
     private static boolean loaded = false;
     private static String apiEndpoint = "";
@@ -312,6 +325,10 @@ public final class ModManager {
     }
 
     public static boolean isModEnabled(String modId) {
+        /* Avant tout le reste : un mod sans effet ne doit pas se dire actif,
+           meme si config.json le porte a true d'une version anterieure. */
+        if (INDISPONIBLES.contains(modId)) return false;
+
         if (ALWAYS_ON.contains(modId)) return true;
 
         if (!loaded) {
@@ -353,7 +370,14 @@ public final class ModManager {
 
     /** Vrai si le joueur peut regler ce mod en jeu. */
     public static boolean reglable(String modId) {
-        return connus.contains(modId) && !ALWAYS_ON.contains(modId);
+        return connus.contains(modId)
+            && !ALWAYS_ON.contains(modId)
+            && !INDISPONIBLES.contains(modId);
+    }
+
+    /** Vrai si ce mod figure au catalogue mais n'a aucun effet. */
+    public static boolean indisponible(String modId) {
+        return INDISPONIBLES.contains(modId);
     }
 
     /**

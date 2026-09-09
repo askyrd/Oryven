@@ -89,7 +89,27 @@ const ALWAYS_ON = new Set(["titlescreen", "tabbadge"]);
    — un test le verifie. La carte reste au catalogue, grisee, plutot que
    disparaitre sans explication — une bascule qui s'evapore est plus
    deroutante qu'une carte inerte qui dit pourquoi. */
-const UNAVAILABLE = new Set(["hitdelay"]);
+/* Mods au catalogue mais sans effet reel — declares comme tels plutot que
+   proposes a l'activation.
+
+   Un mod qu'on peut allumer et qui ne fait rien est pire qu'un mod absent :
+   le joueur l'active, ne voit rien, et cherche ce qu'il a mal regle. Les
+   trois ajoutes ici ont ete verifies un par un dans mods-source :
+
+   - hitcolor  : render() et tick() vides, litteralement aucune instruction.
+                 Ce qu'il promet (« couleur des degats ») est de toute facon
+                 deja rendu par damagetint, qui fonctionne.
+   - replay    : affiche un chronometre pour un enregistrement qui n'existe
+                 pas ; sa methode toggleRecording() n'est appelee de nulle
+                 part et rien n'enregistre quoi que ce soit.
+   - screenshot: sa methode takeScreenshot() ecrit « Screenshot saved » dans
+                 le journal. Elle ne prend aucune capture et n'envoie rien,
+                 et rien ne l'appelle non plus.
+
+   Les rendre reellement fonctionnels est un travail a part : un vrai mod de
+   replay est un projet en soi, et l'envoi de captures demande un service
+   pour les recevoir. */
+const UNAVAILABLE = new Set(["hitdelay", "hitcolor", "replay", "screenshot"]);
 
 const RECOMMENDED = ["waypoints","coords","fps","ping","clock","togglesprint","zoom","freelook","crosshair","armorstatus","keystrokes","cps"];
 
