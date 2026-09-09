@@ -33,15 +33,8 @@ connecté à GitHub** — c'est la limite des artefacts Actions.
 
 Les artefacts sont conservés 90 jours ; les releases, elles, ne périment pas.
 
-### Publier une nouvelle version
-
-Une étiquette `v…` déclenche la construction **et** la publication :
-
-```bash
-npm version minor --no-git-tag-version   # met à jour package.json
-git commit -am "Version 1.24.0" && git push
-git tag v1.24.0 && git push origin v1.24.0
-```
+Publier une nouvelle version tient en une étiquette `v…` — voir
+[Reprendre en local](#reprendre-en-local).
 
 ### Pourquoi ça passe par la CI
 
@@ -61,23 +54,67 @@ embarque.
 
 ---
 
-## Construire soi-même
+## Reprendre en local
+
+Tout le travail vit sur la branche **`claude/status-check-un7qio`**
+([PR #1](../../pull/1)). L'environnement de développement distant ne peut ni
+joindre les dépôts Maven de LegacyFabric, ni pousser autre chose que cette
+branche — deux choses qu'une machine ordinaire fait sans difficulté.
 
 ```bash
+git clone https://github.com/askyrd/EverGreen-Client.git
+cd EverGreen-Client
+git checkout claude/status-check-un7qio
 npm ci
-npm test          # 1284 assertions
-npm run dist      # produit dist/EverGreen Client-win32-x64/
 ```
 
-Le jar des mods, lui, demande un JDK 21 et un accès réseau ordinaire :
+### Publier une version téléchargeable
+
+C'est le geste qui manque, et il ne demande qu'une étiquette :
+
+```bash
+git tag v1.23.0
+git push origin v1.23.0
+```
+
+La CI construit le jar, empaquette le `.exe`, et publie une **release** avec
+l'archive attachée — un lien public, sans compte GitHub. Rien d'autre à
+faire.
+
+> Cette commande échoue depuis l'environnement distant (`403`) : ses
+> identifiants n'écrivent que sur la branche de travail. Depuis ton clone,
+> elle passe.
+
+### Lancer le launcher depuis les sources
+
+```bash
+npm start
+```
+
+Le jar des mods embarqué peut être en retard sur `mods-source/`. Pour le
+reconstruire (demande un JDK 21) :
 
 ```bash
 cd mods-source && ./gradlew build
 cp build/libs/evergreen-mods-1.0.0.jar ../assets/mods/
 ```
 
-`npm test` échouera tant que ce jar n'est pas à jour — c'est voulu
-(`tests/mods-jar.test.js`), et ça évite qu'un jar périmé parte en production.
+`npm test` échoue tant que ce jar n'est pas à jour — c'est voulu
+(`tests/mods-jar.test.js`) : ça évite qu'un jar périmé parte en production,
+auquel cas les mods manquants n'existeraient pas en jeu, sans la moindre
+erreur.
+
+---
+
+## Empaqueter soi-même
+
+```bash
+npm test          # 1284 assertions
+npm run dist      # produit dist/EverGreen Client-win32-x64/
+```
+
+Le binaire produit n'est pas signé. Pour le signer, poser `EVERGREEN_SIGN_PFX`
+(chemin du certificat) et `EVERGREEN_SIGN_PASSWORD`, puis relancer.
 
 ---
 
