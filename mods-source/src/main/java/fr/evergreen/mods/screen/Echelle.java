@@ -46,7 +46,7 @@ public final class Echelle {
     private static final int LARGEUR_PLANCHER = 420;
 
     /** Reduction appliquee quand la place le permet. */
-    private static final float FACTEUR = 0.4f;
+    private static final float FACTEUR = 0.6f;
 
     private Echelle() {
     }

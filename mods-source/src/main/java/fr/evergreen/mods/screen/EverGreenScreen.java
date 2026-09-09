@@ -172,8 +172,28 @@ public class EverGreenScreen extends Screen {
     }
 
     /* Pas d'equivalent de shouldCloseOnEsc() en 1.8.9 : Screen ne declare
-       aucun point d'extension pour ca ici. Sans ecran en dessous au demarrage
-       du jeu, Echap n'a de toute facon rien a fermer — rien a faire. */
+       aucun point d'extension pour ca ici. On traite donc la touche
+       directement — voir keyPressed. */
+
+    /**
+     * Echap ne fait rien sur cet ecran, et c'est ce qui supprime le
+     * clignotement.
+     *
+     * Le comportement par defaut de Screen en 1.8.9 est d'appeler
+     * setScreen(null) : l'ecran est retire immediatement, puis le jeu — sans
+     * monde ni ecran — en recree un au battement suivant. Entre les deux, des
+     * images sont rendues sans notre menu, et le menu d'origine reapparait le
+     * temps d'un souffle. C'est le cycle entier qu'il faut eviter, pas le
+     * rattraper : ici, Echap n'a rien a fermer puisqu'il n'y a aucun ecran en
+     * dessous.
+     *
+     * Le reste des touches suit son cours normal.
+     */
+    @Override
+    protected void keyPressed(char caractere, int touche) {
+        if (touche == 1) return;                 // Echap
+        super.keyPressed(caractere, touche);
+    }
 
     /* ------------------------------------------------------------------ */
     /* Rendu                                                               */
@@ -262,8 +282,11 @@ public class EverGreenScreen extends Screen {
     /* Marque                                                              */
     /* ------------------------------------------------------------------ */
 
-    /** Le nom porte par la marque, en un seul endroit. */
-    private static final String MARQUE = "EverGreen Studio";
+    /** Titre de l'ecran, en haut. */
+    private static final String MARQUE = "EverGreen Client";
+
+    /** Signature en pied : le studio, pas le produit. */
+    private static final String STUDIO = "EverGreen Studio";
 
     private void drawMarque(DrawContext ctx) {
         int cx = centreX();
@@ -528,7 +551,7 @@ public class EverGreenScreen extends Screen {
            ici (« Minecraft fabric-loader-0.19.3-1.8.9 ») : une information de
            diagnostic, utile une fois, affichee a chaque partie sous le nez du
            joueur. Elle reste consultable dans le launcher. */
-        Draw.centered(ctx, MARQUE, cx, height - 28, Draw.alpha(Draw.LICHEN, 190));
+        Draw.centered(ctx, STUDIO, cx, height - 28, Draw.alpha(Draw.LICHEN, 190));
 
         // Message passager, dans la bande que drawPile lui laisse libre.
         if (notice != null) {

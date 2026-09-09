@@ -492,6 +492,14 @@ public class EverGreenMultiplayerScreen extends Screen {
     @Override
     protected void keyPressed(char caractere, int touche) {
         if (!saisieActive) {
+            /* Hors saisie, Echap revient au menu EverGreen. Le defaut de
+               Screen en 1.8.9 est setScreen(null) : l'ecran disparait, le jeu
+               en recree un au battement suivant, et le menu d'origine se
+               montre entre les deux. */
+            if (touche == 1) {
+                retour();
+                return;
+            }
             super.keyPressed(caractere, touche);
             return;
         }

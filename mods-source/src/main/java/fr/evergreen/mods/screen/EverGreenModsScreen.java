@@ -400,4 +400,21 @@ public class EverGreenModsScreen extends Screen {
         int max = Math.max(0, ModManager.modsConnus().size() - visibles());
         if (offset > max) offset = max;
     }
+
+    /**
+     * Echap revient au menu EverGreen, jamais a l'ecran nul.
+     *
+     * Le defaut de Screen en 1.8.9 est setScreen(null) : l'ecran disparait,
+     * puis le jeu en recree un au battement suivant — et le menu d'origine
+     * apparait entre les deux. Revenir explicitement au parent evite ce
+     * passage par le vide.
+     */
+    @Override
+    protected void keyPressed(char caractere, int touche) {
+        if (touche == 1) {                       // Echap
+            this.client.setScreen(parent);
+            return;
+        }
+        super.keyPressed(caractere, touche);
+    }
 }

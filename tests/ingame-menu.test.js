@@ -217,8 +217,12 @@ console.log("\n=== Le menu titre suit le langage visuel du client ===");
      « P L A Y · C R E A T E · E X P L O R E » a ete retiree a la demande de
      l'auteur — elle ne disait rien que l'ecran ne montre, et poussait la
      pile vers le bas a chaque lancement. */
-  ok(/MARQUE\s*=\s*"EverGreen Studio"/.test(screen),
-     "la marque nomme le studio");
+  /* Le titre nomme le PRODUIT, le pied nomme le studio : c'est le client
+     qu'on lance, l'editeur n'a pas a occuper l'en-tete. */
+  ok(/MARQUE\s*=\s*"EverGreen Client"/.test(screen),
+     "le titre nomme le client");
+  ok(/STUDIO\s*=\s*"EverGreen Studio"/.test(screen),
+     "et le pied signe du studio");
   ok(!/P L A Y/.test(screen),
      "aucune devise sous la marque");
 
