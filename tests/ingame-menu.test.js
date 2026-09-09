@@ -191,7 +191,14 @@ console.log("\n=== Le menu titre suit le langage visuel du client ===");
 
   ok(/drawPile/.test(screen), "les entrees forment une pile centrale");
   ok(/drawMarque/.test(screen), "la marque est dessinee a part, au-dessus");
-  ok(/P L A Y/.test(screen), "la signature du client accompagne la marque");
+  /* La marque porte le nom du studio, et rien d'autre : la devise
+     « P L A Y · C R E A T E · E X P L O R E » a ete retiree a la demande de
+     l'auteur — elle ne disait rien que l'ecran ne montre, et poussait la
+     pile vers le bas a chaque lancement. */
+  ok(/MARQUE\s*=\s*"EverGreen Studio"/.test(screen),
+     "la marque nomme le studio");
+  ok(!/P L A Y/.test(screen),
+     "aucune devise sous la marque");
 
   /* Un seul accent sur tout l'ecran. Deux se neutraliseraient : si tout
      ressort, plus rien ne ressort. Le parametre `primaire` de bouton() en

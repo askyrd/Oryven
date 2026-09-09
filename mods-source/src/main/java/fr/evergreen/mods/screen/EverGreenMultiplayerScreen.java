@@ -490,6 +490,19 @@ public class EverGreenMultiplayerScreen extends Screen {
         }
     }
 
+
+    /**
+     * Molette : la liste des serveurs defile.
+     *
+     * Sans cette surcharge, defiler() n'etait jamais appele et la liste
+     * restait figee sur ce qui tenait a l'ecran (voir Molette).
+     */
+    @Override
+    public void handleMouse() {
+        super.handleMouse();
+        defiler(Molette.crans());
+    }
+
     /** Molette : defilement du rail. */
     public void defiler(int crans) {
         if (crans == 0) return;

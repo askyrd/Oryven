@@ -277,6 +277,19 @@ public class EverGreenAmisScreen extends Screen {
         super.mouseClicked(mouseX, mouseY, button);
     }
 
+
+    /**
+     * Molette : la liste des amis defile.
+     *
+     * Sans cette surcharge, defiler() n'etait jamais appele et la liste
+     * restait figee sur ce qui tenait a l'ecran (voir Molette).
+     */
+    @Override
+    public void handleMouse() {
+        super.handleMouse();
+        defiler(Molette.crans());
+    }
+
     public void defiler(int crans) {
         if (crans == 0) return;
         AmisEverGreen.Resultat r = resultat;

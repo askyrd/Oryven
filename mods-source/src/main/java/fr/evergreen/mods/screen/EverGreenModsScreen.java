@@ -77,9 +77,15 @@ public class EverGreenModsScreen extends Screen {
 
     private static final int PAD = 16;
 
-    /** Une ligne de la liste. */
-    private static final int ROW_H   = 22;
-    private static final int ROW_GAP = 3;
+    /* Une ligne de la liste.
+     *
+     * Resserree : a 22+3 pixels, six lignes seulement tenaient a l'ecran aux
+     * echelles d'interface courantes — sur quarante-trois mods, l'ecran
+     * donnait l'impression qu'il n'y en avait que six. La molette repare
+     * l'acces au reste (voir Molette), mais montrer davantage d'un coup evite
+     * d'avoir a defiler pour decouvrir que le catalogue existe. */
+    private static final int ROW_H   = 16;
+    private static final int ROW_GAP = 2;
 
     /** Pastille d'etat, a droite de chaque ligne. */
     private static final int PILL_W = 62;
@@ -338,6 +344,19 @@ public class EverGreenModsScreen extends Screen {
             return;
         }
         super.mouseClicked(mouseX, mouseY, button);
+    }
+
+
+    /**
+     * Molette : la liste des mods defile.
+     *
+     * Sans cette surcharge, defiler() n'etait jamais appele et la liste
+     * restait figee sur ce qui tenait a l'ecran (voir Molette).
+     */
+    @Override
+    public void handleMouse() {
+        super.handleMouse();
+        defiler(Molette.crans());
     }
 
     /** Molette : defilement de la liste. */

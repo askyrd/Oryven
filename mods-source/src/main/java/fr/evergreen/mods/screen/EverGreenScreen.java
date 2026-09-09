@@ -115,10 +115,12 @@ public class EverGreenScreen extends Screen {
     private static final int TILE     = 38;
     private static final int TILE_GAP = 6;
 
-    /** Pile centrale. */
-    private static final int BTN_W  = 300;
-    private static final int BTN_H  = 26;
-    private static final int BTN_GAP = 6;
+    /** Pile centrale. Mesures resserrees : l'ecran respire mieux, et la
+        reduction automatique de drawPile n'a plus a intervenir aux echelles
+        d'interface courantes. */
+    private static final int BTN_W  = 260;
+    private static final int BTN_H  = 22;
+    private static final int BTN_GAP = 5;
 
     private final Screen parent;
 
@@ -137,6 +139,9 @@ public class EverGreenScreen extends Screen {
             this.action = action; this.label = label;
         }
     }
+
+    /** Hauteur reservee sous la pile pour la ligne de message. */
+    private static final int LIGNE_NOTICE = 16;
 
     /** Message passager affiche en bas, pour les entrees sans ecran en jeu. */
     private String notice = null;
@@ -306,22 +311,27 @@ public class EverGreenScreen extends Screen {
     /* Marque                                                              */
     /* ------------------------------------------------------------------ */
 
+    /** Le nom porte par la marque, en un seul endroit. */
+    private static final String MARQUE = "EverGreen Studio";
+
     private void drawMarque(DrawContext ctx) {
         int cx = centreX();
 
-        Draw.centered(ctx, "EVERGREEN", cx, 44, Draw.FROST);
+        Draw.centered(ctx, MARQUE, cx, 40, Draw.FROST);
 
         /* La feuille du logo, en escalier. Draw ne trace que des rectangles
            alignes sur les axes : une diagonale se compose. Cinq marches
            suffisent a la lire comme une feuille a cette taille, et rien de
            plus fin ne serait visible. */
-        int lx = cx + Draw.width("EVERGREEN") / 2 + 4;
+        int lx = cx + Draw.width(MARQUE) / 2 + 4;
         for (int k = 0; k < 5; k++) {
-            Draw.rect(ctx, lx + k, 40 + k, 2, 2, Draw.LICHEN);
+            Draw.rect(ctx, lx + k, 36 + k, 2, 2, Draw.LICHEN);
         }
 
-        Draw.centered(ctx, "P L A Y   ·   C R E A T E   ·   E X P L O R E",
-                      cx, 60, Draw.LICHEN_D);
+        /* Un trait plutot qu'une devise. « PLAY · CREATE · EXPLORE » ne
+           disait rien que l'ecran ne montre deja, et poussait toute la pile
+           vers le bas pour le repeter a chaque lancement. */
+        Draw.rect(ctx, cx - 30, 54, 60, 1, Draw.alpha(Draw.LICHEN, 120));
     }
 
     /* ------------------------------------------------------------------ */
@@ -348,8 +358,13 @@ public class EverGreenScreen extends Screen {
          * resserre boutons et interlignes jusqu'a ce que l'ensemble y tienne.
          * En dessous d'une certaine taille on ne resserre plus : un bouton de
          * quatorze pixels reste cliquable, un bouton de six ne l'est pas. */
-        final int hautBande = 84;
-        final int basBande  = height - 40;
+        final int hautBande = 68;
+
+        /* Le bas reserve le pied ET la ligne de message. Sans cette seconde
+           reserve, « Les cosmetiques se gerent dans le launcher. » se
+           dessinait par-dessus le bouton « Quitter » : le message qui
+           explique remplacait le bouton qu'il fallait lire. */
+        final int basBande  = height - 40 - LIGNE_NOTICE;
         final int bande     = Math.max(0, basBande - hautBande);
 
         btnH   = BTN_H;
@@ -492,7 +507,10 @@ public class EverGreenScreen extends Screen {
         }
 
         // Solde, sous les deux.
-        String pieces = CosmeticState.coins() + " EC";
+        /* « EverCoins » en toutes lettres : « EC » n'a de sens que pour qui
+           connait deja la monnaie, c'est-a-dire pas le joueur qui la
+           decouvre au premier lancement. */
+        String pieces = CosmeticState.coins() + " EverCoins";
         int cw = Draw.width(pieces) + 18;
         int cxp = width - PAD - cw;
         Draw.roundRect(ctx, cxp, 42, cw, 18, 3, Draw.alpha(Draw.NEEDLE, 200));
@@ -551,18 +569,18 @@ public class EverGreenScreen extends Screen {
     private void drawPied(DrawContext ctx) {
         int cx = centreX();
 
-        String version = "Minecraft "
-            + (client != null && client.getGameVersion() != null
-                ? client.getGameVersion() : "");
-        Draw.centered(ctx, "EverGreen Client", cx, height - 30, Draw.alpha(Draw.LICHEN, 190));
-        Draw.centered(ctx, version, cx, height - 18, Draw.alpha(Draw.MUTE, 150));
+        /* Une seule ligne. La version du jeu et celle du chargeur figuraient
+           ici (« Minecraft fabric-loader-0.19.3-1.8.9 ») : une information de
+           diagnostic, utile une fois, affichee a chaque partie sous le nez du
+           joueur. Elle reste consultable dans le launcher. */
+        Draw.centered(ctx, MARQUE, cx, height - 20, Draw.alpha(Draw.LICHEN, 190));
 
-        // Message passager, juste au-dessus du pied.
+        // Message passager, dans la bande que drawPile lui laisse libre.
         if (notice != null) {
             if (System.currentTimeMillis() > noticeUntil) {
                 notice = null;
             } else {
-                Draw.centered(ctx, notice, cx, height - 48, Draw.EMBER);
+                Draw.centered(ctx, notice, cx, height - 36, Draw.EMBER);
             }
         }
     }
@@ -608,6 +626,19 @@ public class EverGreenScreen extends Screen {
             return;
         }
         super.mouseClicked(mouseX, mouseY, button);
+    }
+
+
+    /**
+     * Molette : le rail des serveurs defile.
+     *
+     * Sans cette surcharge, defiler() n'etait jamais appele et la liste
+     * restait figee sur ce qui tenait a l'ecran (voir Molette).
+     */
+    @Override
+    public void handleMouse() {
+        super.handleMouse();
+        defiler(Molette.crans());
     }
 
     /** Molette : defilement du rail des serveurs. */
