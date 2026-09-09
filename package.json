@@ -1,7 +1,7 @@
 {
   "name": "evergreen-client",
   "productName": "EverGreen Client",
-  "version": "1.22.0",
+  "version": "1.23.0",
   "description": "Launcher Minecraft custom - EverGreen Client",
   "main": "main.js",
   "scripts": {

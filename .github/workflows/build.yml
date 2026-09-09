@@ -1,0 +1,143 @@
+name: Construire le client
+
+# ----------------------------------------------------------------------------
+# Pourquoi ce workflow existe
+# ----------------------------------------------------------------------------
+#
+# Deux choses ne peuvent pas etre produites depuis l'environnement de
+# developpement distant, et ce sont exactement les deux qui manquent au
+# joueur :
+#
+#   1. LE JAR DES MODS. Fabric Loom telecharge ses mappings depuis
+#      maven.legacyfabric.net, le chargeur depuis maven.fabricmc.net, et le
+#      jar du jeu depuis Mojang. Les trois repondent 403 au CONNECT derriere
+#      la politique reseau de l'environnement. Sans reconstruction, le jar
+#      livre reste en retard sur la source : les fonctions ajoutees
+#      n'existent tout simplement pas en jeu, sans erreur ni avertissement
+#      (voir tests/mods-jar.test.js, qui transforme cette panne muette en
+#      test rouge).
+#
+#   2. LE .EXE. Il pese pres de 400 Mo decompresse. Le faire transiter par
+#      la conversation n'est pas possible, et le commiter dans le depot
+#      serait pire — un artefact de construction n'a rien a faire dans
+#      l'historique.
+#
+# Un runner GitHub a un reseau ordinaire. Il fait donc les deux, et publie
+# le resultat en artefacts telechargeables depuis l'onglet Actions.
+#
+# ----------------------------------------------------------------------------
+# L'ordre compte
+# ----------------------------------------------------------------------------
+#
+# Le jar est construit AVANT l'empaquetage, et copie dans assets/mods/ : le
+# .exe embarque ce dossier. Empaqueter d'abord livrerait un launcher avec le
+# jar perime du depot — c'est-a-dire precisement le bug que tout ceci vise.
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+# Lecture seule : ce workflow ne pousse rien et n'a besoin de rien d'autre.
+permissions:
+  contents: read
+
+jobs:
+  jar:
+    name: Jar des mods (1.8.9)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # Loom telecharge beaucoup et lentement. Le cache evite de refaire
+      # l'integralite a chaque poussee.
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            mods-source/.gradle
+          key: gradle-${{ runner.os }}-${{ hashFiles('mods-source/**/*.gradle', 'mods-source/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Construire
+        working-directory: mods-source
+        run: |
+          chmod +x gradlew
+          ./gradlew build --no-daemon --stacktrace
+
+      # Le jar produit doit porter la version que le launcher attend :
+      # FabricInstaller cherche un nom precis, et un nom different se traduit
+      # par « aucun mod installe », sans erreur.
+      - name: Verifier le nom du jar
+        working-directory: mods-source
+        run: |
+          attendu="evergreen-mods-$(grep -m1 '^mod_version' gradle.properties | cut -d= -f2 | tr -d ' ').jar"
+          echo "Attendu : $attendu"
+          test -f "build/libs/$attendu" || {
+            echo "::error::Jar attendu introuvable. Produit :"
+            ls -la build/libs/
+            exit 1
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evergreen-mods-jar
+          path: mods-source/build/libs/evergreen-mods-*.jar
+          if-no-files-found: error
+
+  exe:
+    name: Launcher Windows
+    runs-on: ubuntu-latest
+    # Le jar d'abord : c'est lui que le .exe doit embarquer.
+    needs: jar
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci
+
+      # Remplace le jar du depot par celui qui vient d'etre construit, avant
+      # tout empaquetage. Le `rm` d'abord : un ancien jar reste a cote du
+      # nouveau serait installe par le launcher au hasard du tri.
+      - uses: actions/download-artifact@v4
+        with:
+          name: evergreen-mods-jar
+          path: /tmp/jar
+      - name: Installer le jar fraichement construit
+        run: |
+          rm -f assets/mods/evergreen-mods-*.jar
+          cp /tmp/jar/evergreen-mods-*.jar assets/mods/
+          ls -la assets/mods/
+
+      # La suite complete, jar compris. C'est ici seulement que
+      # tests/mods-jar.test.js peut passer : il compare la source au jar, et
+      # le jar vient d'etre refait.
+      - name: Tests
+        run: npm test
+
+      - name: Empaqueter
+        run: npm run dist
+
+      - name: Compresser
+        run: |
+          cd dist
+          zip -rq "EverGreen-Client-win32-x64.zip" "EverGreen Client-win32-x64"
+          ls -lh *.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EverGreen-Client-windows
+          path: dist/EverGreen-Client-win32-x64.zip
+          if-no-files-found: error
