@@ -66,6 +66,22 @@ console.log("\n=== Aucun mixin : le jeu doit toujours demarrer ===");
      "son battement declenche la bascule");
   ok(swapper.includes("client.setScreen"),
      "l'ecran est remplace par setScreen, pas par injection");
+
+  /* Le battement seul rattrapait l'ecran APRES coup : jusqu'a 50 ms et
+     quelques images plus tard, d'ou le clignotement du menu vanilla au
+     demarrage et a chaque Echap. L'interception de setScreen supprime la
+     cause — l'ecran d'origine n'est jamais rendu. */
+  ok(/static Screen remplacer\(Screen /.test(swapper),
+     "un point de remplacement existe, en amont du battement");
+  ok(/catch \(Throwable/.test(swapper.slice(swapper.indexOf("static Screen remplacer"))),
+     "et il rend l'ecran demande tel quel a la moindre anomalie");
+
+  const tickMixin = fs.readFileSync(
+    ROOT + "/mods-source/src/main/java/fr/evergreen/mods/mixin/ClientTickMixin.java", "utf8");
+  ok(/@ModifyVariable[\s\S]{0,200}setScreen/.test(tickMixin),
+     "l'interception passe par setScreen, avant tout rendu");
+  ok(/@Mixin\(MinecraftClient\.class\)/.test(tickMixin),
+     "et vise MinecraftClient, pas un ecran — la regle du projet tient");
 }
 
 console.log("\n=== Surete de la bascule ===");

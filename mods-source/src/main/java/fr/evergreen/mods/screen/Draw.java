@@ -143,12 +143,25 @@ public final class Draw {
      */
     public static void glow(DrawContext ctx, int x, int y, int w, int h,
                             int colour, int spread) {
-        for (int i = spread; i > 0; i--) {
-            int alpha = (int) (60f * (1f - (float) i / spread));
-            if (alpha <= 0) continue;
-            outline(ctx, x - i, y - i, w + i * 2, h + i * 2,
-                    (alpha << 24) | (colour & 0xFFFFFF));
-        }
+        /* Une lueur, pas un cadre.
+         *
+         * Cette methode empilait des CONTOURS concentriques. Des traits, si
+         * pales soient-ils, se lisent comme une bordure : derriere la marque
+         * du menu, cela dessinait une boite bien visible qui mordait sur le
+         * premier bouton. Un halo n'a pas d'arete — il faut donc des surfaces
+         * degradees, pas des lignes.
+         *
+         * Deux degrades verticaux qui se rejoignent au milieu : transparent
+         * vers la couleur en haut, la couleur vers transparent en bas. Le
+         * resultat s'eteint dans le fond au lieu de le decouper. `spread`
+         * garde son role — il regle l'intensite. */
+        int alpha = Math.max(8, Math.min(46, spread * 12));
+        int centre = (alpha << 24) | (colour & 0xFFFFFF);
+        int rien   = colour & 0xFFFFFF;          // alpha nul
+
+        int moitie = Math.max(1, h / 2);
+        vGradient(ctx, x, y, w, moitie, rien, centre);
+        vGradient(ctx, x, y + moitie, w, h - moitie, centre, rien);
     }
 
     /* ------------------------------------------------------------------ */

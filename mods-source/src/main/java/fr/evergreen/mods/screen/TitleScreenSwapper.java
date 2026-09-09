@@ -86,6 +86,33 @@ public final class TitleScreenSwapper {
     private TitleScreenSwapper() {
     }
 
+    /**
+     * Remplace le menu AVANT qu'il soit pose, pas apres.
+     *
+     * onTick() ci-dessous rattrape l'ecran une fois affiche : il tourne au
+     * battement du jeu, soit jusqu'a cinquante millisecondes plus tard, et
+     * plusieurs images sont rendues entre-temps. D'ou le clignotement du menu
+     * vanilla au demarrage et a chaque Echap — bref, mais bien visible.
+     *
+     * Intercepter setScreen supprime la cause au lieu de la corriger apres
+     * coup : le menu d'origine n'est jamais construit ni rendu. La cible est
+     * MinecraftClient, pas TitleScreen — la regle du projet (aucun mixin sur
+     * un ecran) tient toujours, et c'est la classe ou nous injectons deja.
+     *
+     * Rend l'ecran demande tel quel a la moindre anomalie : ce point est
+     * traverse par TOUS les changements d'ecran du jeu, y compris pendant le
+     * chargement. Une exception ici casserait bien plus que notre menu.
+     */
+    public static Screen remplacer(Screen demande) {
+        try {
+            if (!(demande instanceof TitleScreen)) return demande;
+            if (!ModManager.isModEnabled("titlescreen")) return demande;
+            return new EverGreenScreen(demande);
+        } catch (Throwable t) {
+            return demande;
+        }
+    }
+
     public static void onTick() {
         if (!loggedFirstCall) {
             loggedFirstCall = true;
