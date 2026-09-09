@@ -100,7 +100,7 @@ import java.util.List;
  */
 public class EverGreenMultiplayerScreen extends Screen {
 
-    private static final int PAD      = 16;
+    private static final int PAD      = 24;
 
     /* Rail de gauche : largeur, et taille des pastilles.
      *
@@ -110,9 +110,9 @@ public class EverGreenMultiplayerScreen extends Screen {
      * devenues des lignes basses qui portent le NOM du serveur — c'est ce
      * qu'on cherche en les lisant, et cela tient dans moins de hauteur
      * qu'un carre. */
-    private static final int RAIL_W   = 96;
-    private static final int TILE     = 20;
-    private static final int TILE_GAP = 4;
+    private static final int RAIL_W   = 150;
+    private static final int TILE     = 30;
+    private static final int TILE_GAP = 6;
 
     private final Screen parent;
 
@@ -235,7 +235,7 @@ public class EverGreenMultiplayerScreen extends Screen {
     /* ------------------------------------------------------------------ */
 
     private int railVisibles() {
-        int dispo = height - 56 - 34;          // sous l'entete, au-dessus du pied
+        int dispo = height - 86 - 52;          // sous l'entete, au-dessus du pied
         if (dispo <= 0) return 0;
         return Math.max(0, dispo / (TILE + TILE_GAP));
     }
@@ -259,8 +259,8 @@ public class EverGreenMultiplayerScreen extends Screen {
         /* Les lignes commencent au bord gauche, avec une marge : centrer une
            ligne de texte large comme le rail ne laisserait rien de chaque
            cote. */
-        int x = 6;
-        int y = 56;
+        int x = 9;
+        int y = 86;
         for (int i = offset; i < servers.size() && i < offset + visibles; i++) {
             drawPastille(ctx, servers.get(i), i, x, y, mouseX, mouseY);
             y += TILE + TILE_GAP;
@@ -313,9 +313,9 @@ public class EverGreenMultiplayerScreen extends Screen {
     private void drawEntete(DrawContext ctx, int mouseX, int mouseY) {
         int x = RAIL_W + PAD;
 
-        Draw.text(ctx, "MULTIJOUEUR", x, 16, Draw.LICHEN);
-        Draw.text(ctx, "EverGreen Studio", x, 28, Draw.FROST);
-        Draw.rect(ctx, x, 40, 34, 1, Draw.EMBER);
+        Draw.text(ctx, "MULTIJOUEUR", x, 24, Draw.LICHEN);
+        Draw.text(ctx, "EverGreen Studio", x, 42, Draw.FROST);
+        Draw.rect(ctx, x, 60, 52, 1, Draw.EMBER);
 
         /* Pastille de compte, en haut a droite comme dans le mockup. Le
            pseudo vient de la session en cours, jamais d'un reglage : c'est
@@ -324,10 +324,10 @@ public class EverGreenMultiplayerScreen extends Screen {
         if (pseudo != null) {
             int pw = Draw.width(pseudo) + 18;
             int px = width - PAD - pw;
-            Draw.roundRect(ctx, px, 14, pw, 17, 3, Draw.alpha(Draw.NEEDLE, 220));
-            Draw.outline(ctx, px, 14, pw, 17, Draw.RULE);
-            Draw.rect(ctx, px + 6, 19, 6, 6, Draw.LICHEN);     // tete stylisee
-            Draw.text(ctx, pseudo, px + 16, 20, Draw.FROST);
+            Draw.roundRect(ctx, px, 20, pw, 26, 3, Draw.alpha(Draw.NEEDLE, 220));
+            Draw.outline(ctx, px, 20, pw, 26, Draw.RULE);
+            Draw.rect(ctx, px + 8, 28, 8, 8, Draw.LICHEN);     // tete stylisee
+            Draw.text(ctx, pseudo, px + 22, 29, Draw.FROST);
         }
     }
 
@@ -387,16 +387,16 @@ public class EverGreenMultiplayerScreen extends Screen {
            seul element accentue de l'ecran — comme le bouton STORE du
            mockup. Deux accents se neutraliseraient. */
         int by = y + cardH + 14;
-        bouton(ctx, "REJOINDRE", x, by, w, 30, mouseX, mouseY, true,
+        bouton(ctx, "REJOINDRE", x, by, w, 44, mouseX, mouseY, true,
                new Runnable() {
                    public void run() { rejoindre(servers.get(selected)); }
                });
 
         // Actions secondaires, discretes, sur une meme ligne.
-        int sy = by + 34;
+        int sy = by + 52;
         int sw = (w - 8) / 2;
-        bouton(ctx, "Actualiser", x, sy, sw, 18, mouseX, mouseY, false, actualiser());
-        bouton(ctx, "Retour", x + sw + 8, sy, sw, 18, mouseX, mouseY, false,
+        bouton(ctx, "Actualiser", x, sy, sw, 28, mouseX, mouseY, false, actualiser());
+        bouton(ctx, "Retour", x + sw + 8, sy, sw, 28, mouseX, mouseY, false,
                new Runnable() {
                    public void run() { retour(); }
                });
@@ -408,7 +408,7 @@ public class EverGreenMultiplayerScreen extends Screen {
          * adresse » et « EverGreen Client · Minecraft 1.8.9 » se
          * chevauchaient, illisibles tous les deux. En partant du bas, elle
          * garde toujours sa place au-dessus du pied. */
-        drawAjout(ctx, x, height - 30 - CHAMP_H, w, mouseX, mouseY);
+        drawAjout(ctx, x, height - 44 - CHAMP_H, w, mouseX, mouseY);
     }
 
     /* ------------------------------------------------------------------ */
@@ -419,7 +419,7 @@ public class EverGreenMultiplayerScreen extends Screen {
     private String saisie = "";
     private boolean saisieActive = false;
 
-    private static final int CHAMP_H = 18;
+    private static final int CHAMP_H = 28;
 
     /**
      * Champ de saisie et bouton d'ajout.
@@ -430,7 +430,7 @@ public class EverGreenMultiplayerScreen extends Screen {
      * partout d'un coup (voir ModManager.ajouterServeur).
      */
     private void drawAjout(DrawContext ctx, int x, int y, int w, int mouseX, int mouseY) {
-        final int bw = 62;
+        final int bw = 96;
         final int cw = w - bw - 6;
 
         boolean survolC = Draw.hover(mouseX, mouseY, x, y, cw, CHAMP_H);
@@ -542,7 +542,7 @@ public class EverGreenMultiplayerScreen extends Screen {
 
     private void drawPied(DrawContext ctx) {
         String s = "EverGreen Client · Minecraft 1.8.9";
-        Draw.centered(ctx, s, RAIL_W + (width - RAIL_W) / 2, height - 18, Draw.alpha(Draw.MUTE, 150));
+        Draw.centered(ctx, s, RAIL_W + (width - RAIL_W) / 2, height - 26, Draw.alpha(Draw.MUTE, 150));
     }
 
     /* ------------------------------------------------------------------ */

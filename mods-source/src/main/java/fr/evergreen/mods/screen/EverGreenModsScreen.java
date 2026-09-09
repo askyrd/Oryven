@@ -75,7 +75,7 @@ import java.util.List;
  */
 public class EverGreenModsScreen extends Screen {
 
-    private static final int PAD = 16;
+    private static final int PAD = 24;
 
     /* Une ligne de la liste.
      *
@@ -84,12 +84,12 @@ public class EverGreenModsScreen extends Screen {
      * donnait l'impression qu'il n'y en avait que six. La molette repare
      * l'acces au reste (voir Molette), mais montrer davantage d'un coup evite
      * d'avoir a defiler pour decouvrir que le catalogue existe. */
-    private static final int ROW_H   = 16;
-    private static final int ROW_GAP = 2;
+    private static final int ROW_H   = 24;
+    private static final int ROW_GAP = 3;
 
     /** Pastille d'etat, a droite de chaque ligne. */
-    private static final int PILL_W = 62;
-    private static final int PILL_H = 14;
+    private static final int PILL_W = 94;
+    private static final int PILL_H = 20;
 
     private final Screen parent;
 
