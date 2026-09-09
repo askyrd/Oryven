@@ -158,8 +158,14 @@ console.log("\n=== Comportement d'ecran ===");
   // Screen sont entieres, pas double. Un mouseClicked(double, double, int)
   // ne remplacerait rien du tout a l'execution reelle — il se contenterait
   // de surcharger, jamais d'ecraser la vraie methode.
-  ok(/mouseClicked\(int mouseX, int mouseY, int button\)/.test(screen),
+  /* Les TYPES, pas les noms : les parametres s'appellent desormais
+     mouseXReel/mouseYReel, parce que l'ecran est dessine dans un repere
+     agrandi et que les convertir avant usage est justement le point (voir
+     Echelle). Ce qui doit rester vrai, c'est qu'ils sont entiers. */
+  ok(/mouseClicked\(int \w+, int \w+, int button\)/.test(screen),
      "mouseClicked recoit des coordonnees entieres, pas double");
+  ok(/Echelle\.virtuel\(mouse/.test(screen),
+     "et elles sont converties dans le repere de dessin avant usage");
 }
 
 console.log("\n=== Palette identique au launcher ===");

@@ -140,6 +140,33 @@ public class EverGreenModsScreen extends Screen {
 
     @Override
     public void render(int mouseX, int mouseY, float delta) {
+        /* Rendu a une echelle plus fine que celle du jeu : la police du jeu
+           est unique et son corps vient du reglage « Interface » du joueur.
+           On dessine donc dans un repere agrandi qu'on reduit a l'affichage
+           — le texte occupe moins de place, la mise en page en gagne. Voir
+           Echelle. */
+        final float f = Echelle.facteur(this.width);
+        final int largeurReelle = this.width;
+        final int hauteurReelle = this.height;
+
+        Echelle.entrer(f);
+        this.width  = Echelle.virtuel(largeurReelle, f);
+        this.height = Echelle.virtuel(hauteurReelle, f);
+        try {
+            dessiner(Echelle.virtuel(mouseX, f), Echelle.virtuel(mouseY, f), delta);
+        } finally {
+            /* Restaure AVANT de sortir du repere : le reste du jeu lit ces
+               deux champs, et les lui laisser fausses ferait deriver tout ce
+               qui suit. Dans un finally, pour que ce soit vrai meme si le
+               rendu leve. */
+            this.width  = largeurReelle;
+            this.height = hauteurReelle;
+            Echelle.sortir(f);
+        }
+    }
+
+    /** Le rendu proprement dit, en coordonnees du repere agrandi. */
+    private void dessiner(int mouseX, int mouseY, float delta) {
         DrawContext ctx = new DrawContext(new Window(this.client));
         hotspots.clear();
 
@@ -321,9 +348,15 @@ public class EverGreenModsScreen extends Screen {
     /* ------------------------------------------------------------------ */
 
     @Override
-    protected void mouseClicked(int mouseX, int mouseY, int button) {
+    protected void mouseClicked(int mouseXReel, int mouseYReel, int button) {
+        /* Les clics arrivent dans le repere du jeu, l'ecran est dessine dans
+           le repere agrandi : sans cette conversion ils tomberaient a cote,
+           d'autant plus loin qu'on s'ecarte du coin haut gauche. */
+        final float f = Echelle.facteur(this.width);
+        final int mouseX = Echelle.virtuel(mouseXReel, f);
+        final int mouseY = Echelle.virtuel(mouseYReel, f);
         if (button != 0) {
-            super.mouseClicked(mouseX, mouseY, button);
+            super.mouseClicked(mouseXReel, mouseYReel, button);
             return;
         }
 
@@ -343,7 +376,7 @@ public class EverGreenModsScreen extends Screen {
             }
             return;
         }
-        super.mouseClicked(mouseX, mouseY, button);
+        super.mouseClicked(mouseXReel, mouseYReel, button);
     }
 
 
