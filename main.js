@@ -150,6 +150,35 @@ const localApi = new LocalApi(console, {
   onShaders: () => shaderMgr().status(),
   onShaderChoix: (pack) => shaderMgr().select(pack),
 
+  /* Boutique en jeu.
+   *
+   * Hors ligne, l'achat passe par le ShopManager local — le meme code que
+   * le bouton de l'onglet Boutique. En mode Microsoft il partira par le
+   * relais, comme aujourd'hui. Dans les deux cas c'est le launcher qui
+   * decide : le jeu demande, il ne debite rien lui-meme.
+   *
+   * On reutilise donc les memes fonctions, sans les dupliquer : deux
+   * chemins d'achat divergeraient un jour sur le prix ou sur la garde. */
+  onBoutique: () => {
+    /* shop.list() rend deja un tableau enrichi — owned, equipped, affordable
+       y sont calcules a partir du meme coffre et du meme solde que l'onglet
+       Boutique. Les recalculer ici ferait diverger les deux vues le jour ou
+       la regle changerait d'un cote. */
+    const items = shop.list({ sort: "name" }).map((it) => ({
+      id: it.id,
+      name: it.name,
+      price: it.price,
+      rarity: it.rarity,
+      owned: it.owned === true,
+      equipped: it.equipped === true,
+    }));
+    return { coins: currency.balance, items };
+  },
+  onAchat: (id) => shop.buy(id),
+  onEquiper: (id) => (cosmetics.owns(id)
+    ? cosmetics.equip(id)
+    : { ok: false, error: "non_possede", message: "Tu ne possedes pas cette piece." }),
+
   /* Le jeu ne peut pas interroger le relais lui-meme : la liste d'amis
      exige le jeton Minecraft, que seul le launcher detient et qui n'est
      jamais ecrit dans un fichier. Il demande donc ici, et on relaie. */

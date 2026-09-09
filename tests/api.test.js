@@ -317,6 +317,83 @@ const U3 = "33333333-3333-4333-8333-333333333333";
     ok(r.status === 400 && (await r.json()).error === "mod inconnu du launcher",
        "un refus du launcher remonte au jeu avec son motif");
 
+    console.log("\n=== Boutique depuis le jeu ===");
+    {
+      const achats = [];
+      const equipes = [];
+      const apiB = createApi({
+        logger: quiet,
+        token: JETON,
+        onBoutique: () => ({
+          coins: 1200,
+          items: [
+            { id: "cape_ombre", name: "Cape Ombre", price: 575, rarity: "EPIQUE",
+              owned: true, equipped: false, chemin: "C:\\secret\\cape.png" },
+            { id: "ailes_dragon", name: "Ailes Dragon", price: 1425, rarity: "LEGENDAIRE",
+              owned: false, equipped: false },
+          ],
+        }),
+        onAchat: (id) => (id === "ailes_dragon"
+          ? { ok: false, error: "solde_insuffisant", message: "Il te manque 225 Ever Coins." }
+          : { ok: true, balance: 625, message: "achetee" }),
+        onEquiper: (id) => ({ ok: true, message: "equipee" }),
+      });
+      await new Promise((rr) => apiB.server.listen(0, rr));
+      const bb = "http://127.0.0.1:" + apiB.server.address().port;
+
+      let rb = await fetch(bb + "/v1/shop");
+      ok(rb.status === 401, "catalogue sans jeton : refuse (" + rb.status + ")");
+
+      rb = await fetch(bb + "/v1/shop", { headers: { "x-evergreen-local": JETON } });
+      ok(rb.status === 200, "catalogue avec jeton : accepte (" + rb.status + ")");
+      const cat = await rb.json();
+      ok(cat.coins === 1200, "le solde est transmis : " + cat.coins);
+      ok(cat.items.length === 2 && cat.items[0].id === "cape_ombre",
+         "les pieces aussi : " + cat.items.length);
+
+      /* Le catalogue du launcher porte des chemins de fichiers : seuls les
+         champs d'affichage doivent traverser. */
+      ok(!/secret/.test(JSON.stringify(cat)),
+         "aucun chemin de fichier n'est transmis au jeu");
+
+      const posteB = (chemin, corps, jeton) => fetch(bb + chemin, {
+        method: "POST",
+        headers: Object.assign({ "content-type": "application/json" },
+                               jeton === null ? {} : { "x-evergreen-local": jeton }),
+        body: JSON.stringify(corps),
+      });
+
+      rb = await posteB("/v1/shop/buy", { id: "cape_ombre" }, null);
+      ok(rb.status === 401, "achat sans jeton : refuse (" + rb.status + ")");
+
+      for (const [quoi, corps] of [
+        ["piece vide",      { id: "" }],
+        ["piece absente",   {}],
+        ["piece non texte", { id: 3 }],
+        ["piece demesuree", { id: "x".repeat(120) }],
+      ]) {
+        const rr = await posteB("/v1/shop/buy", corps, JETON);
+        ok(rr.status === 400, quoi + " : refuse (" + rr.status + ")");
+      }
+
+      rb = await posteB("/v1/shop/buy", { id: "cape_ombre" }, JETON);
+      const okAchat = await rb.json();
+      ok(rb.status === 200 && okAchat.coins === 625,
+         "un achat accepte renvoie le nouveau solde : " + okAchat.coins);
+
+      /* Le refus du launcher est deja redige pour un joueur : il doit
+         arriver tel quel, pas se transformer en « erreur 400 ». */
+      rb = await posteB("/v1/shop/buy", { id: "ailes_dragon" }, JETON);
+      const refus = await rb.json();
+      ok(rb.status === 400 && refus.message === "Il te manque 225 Ever Coins.",
+         "un refus garde son message pour le joueur : " + refus.message);
+
+      rb = await posteB("/v1/shop/equip", { id: "cape_ombre" }, JETON);
+      ok(rb.status === 200, "equiper une piece possedee : accepte (" + rb.status + ")");
+
+      await new Promise((rr) => apiB.server.close(rr));
+    }
+
     console.log("\n=== Shaders : consultation et choix depuis le jeu ===");
     {
       const choisis = [];

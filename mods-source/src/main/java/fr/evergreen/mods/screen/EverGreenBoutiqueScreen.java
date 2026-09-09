@@ -1,0 +1,298 @@
+package fr.evergreen.mods.screen;
+
+import fr.evergreen.mods.BoutiqueEverGreen;
+import fr.evergreen.mods.compat.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.util.Window;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Boutique de cosmetiques, en jeu.
+ *
+ * ------------------------------------------------------------------------
+ * Ce qu'elle permet, et sur quel serveur
+ * ------------------------------------------------------------------------
+ *
+ * Acheter et equiper sans quitter la partie. C'etait la demande : sur un
+ * serveur de survie, changer de cape ne devrait pas couter sa place.
+ *
+ * Hors ligne, l'achat passe par le launcher lui-meme et fonctionne des
+ * maintenant. En mode Microsoft il passera par le relais, comme dans
+ * l'onglet Boutique — c'est le launcher qui tranche, pas cet ecran.
+ *
+ * ------------------------------------------------------------------------
+ * Ce qu'elle ne montre pas
+ * ------------------------------------------------------------------------
+ *
+ * Pas d'apercu 3D. Le launcher en a un ; le reproduire ici demanderait de
+ * rendre un modele de joueur dans un ecran, avec les textures des pieces —
+ * un travail de rendu a part entiere, pour une decision que le nom, la
+ * rarete et le prix suffisent a prendre.
+ *
+ * Le catalogue est long (plus de deux cents pieces) : la molette defile, et
+ * le compteur en tete dit ou l'on se trouve, pour qu'on ne croie pas la
+ * liste terminee au premier ecran.
+ */
+public class EverGreenBoutiqueScreen extends Screen {
+
+    private static final int PAD    = 24;
+    private static final int ROW_H  = 24;
+    private static final int ROW_GAP = 3;
+
+    private final Screen parent;
+    private final List<Hotspot> hotspots = new ArrayList<Hotspot>();
+
+    private BoutiqueEverGreen.Etat etat;
+    private int offset = 0;
+
+    private String notice = null;
+    private long noticeUntil = 0;
+
+    private static final class Hotspot {
+        final int x, y, w, h;
+        final Runnable action;
+
+        Hotspot(int x, int y, int w, int h, Runnable action) {
+            this.x = x; this.y = y; this.w = w; this.h = h; this.action = action;
+        }
+    }
+
+    public EverGreenBoutiqueScreen(Screen parent) {
+        this.parent = parent;
+        this.etat = BoutiqueEverGreen.etat();
+    }
+
+    /** En pleine partie : on met le jeu en pause, comme l'ecran des mods. */
+    @Override
+    public boolean shouldPauseGame() {
+        return true;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Rendu                                                               */
+    /* ------------------------------------------------------------------ */
+
+    @Override
+    public void render(int mouseX, int mouseY, float delta) {
+        final float f = Echelle.facteur(this.width);
+        final int largeurReelle = this.width;
+        final int hauteurReelle = this.height;
+
+        Echelle.entrer(f);
+        this.width  = Echelle.virtuel(largeurReelle, f);
+        this.height = Echelle.virtuel(hauteurReelle, f);
+        try {
+            dessiner(Echelle.virtuel(mouseX, f), Echelle.virtuel(mouseY, f), delta);
+        } finally {
+            this.width  = largeurReelle;
+            this.height = hauteurReelle;
+            Echelle.sortir(f);
+        }
+    }
+
+    private void dessiner(int mouseX, int mouseY, float delta) {
+        DrawContext ctx = new DrawContext(new Window(this.client));
+        hotspots.clear();
+
+        Draw.vGradient(ctx, 0, 0, width, height, Draw.BARK, Draw.NEEDLE);
+
+        Draw.text(ctx, "BOUTIQUE", PAD, 24, Draw.FROST);
+
+        if (etat != null) {
+            String solde = etat.coins + " EverCoins";
+            Draw.text(ctx, solde, width - PAD - Draw.width(solde), 24, Draw.EMBER);
+
+            int total = etat.pieces.size();
+            int premier = Math.min(offset + 1, total);
+            int dernier = Math.min(offset + visibles(), total);
+            Draw.text(ctx, premier + "–" + dernier + " sur " + total, PAD, 40, Draw.MUTE);
+        }
+
+        Draw.rect(ctx, PAD, 54, width - PAD * 2, 1, Draw.RULE);
+
+        drawListe(ctx, mouseX, mouseY);
+        drawPied(ctx, mouseX, mouseY);
+    }
+
+    private int listeY() {
+        return 68;
+    }
+
+    private int visibles() {
+        int dispo = height - listeY() - 52;
+        if (dispo <= 0) return 0;
+        return Math.max(1, dispo / (ROW_H + ROW_GAP));
+    }
+
+    private void drawListe(DrawContext ctx, int mouseX, int mouseY) {
+        if (etat == null) {
+            Draw.centered(ctx, "Launcher injoignable — la boutique a besoin de lui.",
+                          width / 2, height / 2 - 4, Draw.MUTE);
+            return;
+        }
+        if (etat.pieces.isEmpty()) {
+            Draw.centered(ctx, "Catalogue vide.", width / 2, height / 2 - 4, Draw.MUTE);
+            return;
+        }
+
+        int n = visibles();
+        int max = Math.max(0, etat.pieces.size() - n);
+        if (offset > max) offset = max;
+        if (offset < 0) offset = 0;
+
+        int y = listeY();
+        for (int i = offset; i < etat.pieces.size() && i < offset + n; i++) {
+            drawLigne(ctx, etat.pieces.get(i), y, mouseX, mouseY);
+            y += ROW_H + ROW_GAP;
+        }
+
+        if (offset > 0) Draw.centered(ctx, "▲", width / 2, listeY() - 12, Draw.MUTE);
+        if (offset < max) Draw.centered(ctx, "▼", width / 2, height - 46, Draw.MUTE);
+    }
+
+    private void drawLigne(DrawContext ctx, final BoutiqueEverGreen.Piece p,
+                           int y, int mouseX, int mouseY) {
+        int x = PAD;
+        int w = width - PAD * 2;
+        int bw = 92;                      // largeur du bouton d'action
+
+        boolean survol = Draw.hover(mouseX, mouseY, x, y, w, ROW_H);
+
+        Draw.roundRect(ctx, x, y, w, ROW_H, 2,
+            survol ? Draw.alpha(Draw.MOSS, 190) : Draw.alpha(Draw.NEEDLE, 200));
+        Draw.outline(ctx, x, y, w, ROW_H, p.equipee ? Draw.LICHEN : Draw.RULE);
+        Draw.rect(ctx, x, y, 2, ROW_H, p.equipee ? Draw.LICHEN : Draw.RULE);
+
+        int texteY = y + (ROW_H - 8) / 2;
+        Draw.text(ctx, Draw.truncate(p.nom, w - bw - 150), x + 10, texteY,
+                  p.possedee ? Draw.FROST : Draw.HAZE);
+
+        /* La rarete a sa place propre : mise a la suite du nom, elle
+           bougerait a chaque ligne et deviendrait illisible en colonne. */
+        Draw.text(ctx, p.rarete, x + w - bw - 140, texteY, Draw.MUTE);
+
+        String prix = p.possedee ? "possedee" : (p.prix + " EC");
+        Draw.text(ctx, prix, x + w - bw - 70, texteY,
+                  p.possedee ? Draw.LICHEN_D : Draw.EMBER);
+
+        /* Une seule action par ligne, celle qui a du sens dans l'etat
+           courant : acheter ce qu'on n'a pas, equiper ce qu'on a. */
+        final String libelle = p.equipee ? "EQUIPEE" : (p.possedee ? "Equiper" : "Acheter");
+        int bx = x + w - bw - 6;
+        int by = y + (ROW_H - 16) / 2;
+
+        boolean cliquable = !p.equipee;
+        boolean survolB = cliquable && Draw.hover(mouseX, mouseY, bx, by, bw, 16);
+
+        Draw.roundRect(ctx, bx, by, bw, 16, 2,
+            p.equipee ? Draw.alpha(Draw.RULE, 90)
+                      : (survolB ? Draw.alpha(Draw.LICHEN, 70) : Draw.alpha(Draw.MOSS, 210)));
+        Draw.outline(ctx, bx, by, bw, 16, p.equipee ? Draw.RULE : Draw.LICHEN_D);
+        Draw.centered(ctx, libelle, bx + bw / 2, by + 4,
+                      p.equipee ? Draw.MUTE : Draw.FROST);
+
+        if (cliquable) {
+            hotspots.add(new Hotspot(bx, by, bw, 16, new Runnable() {
+                public void run() { agir(p); }
+            }));
+        }
+    }
+
+    private void agir(BoutiqueEverGreen.Piece p) {
+        String erreur = p.possedee
+            ? BoutiqueEverGreen.equiper(p.id)
+            : BoutiqueEverGreen.acheter(p.id);
+
+        if (erreur != null) {
+            montrerNotice(erreur);
+            return;
+        }
+
+        /* On relit le catalogue plutot que de modifier la ligne en memoire :
+           un achat change aussi le solde, et peut changer l'equipement. Le
+           launcher fait foi. */
+        etat = BoutiqueEverGreen.etat();
+        montrerNotice(p.possedee ? p.nom + " equipee." : p.nom + " achetee.");
+    }
+
+    private void drawPied(DrawContext ctx, int mouseX, int mouseY) {
+        if (notice != null) {
+            if (System.currentTimeMillis() > noticeUntil) notice = null;
+            else Draw.centered(ctx, notice, width / 2, height - 44, Draw.EMBER);
+        }
+
+        int bw = 120, bh = 22;
+        int bx = width - PAD - bw;
+        int by = height - 30 - bh;
+
+        boolean survol = Draw.hover(mouseX, mouseY, bx, by, bw, bh);
+        Draw.roundRect(ctx, bx, by, bw, bh, 3,
+            survol ? Draw.alpha(Draw.MOSS, 225) : Draw.alpha(Draw.NEEDLE, 210));
+        Draw.outline(ctx, bx, by, bw, bh, survol ? Draw.LICHEN_D : Draw.RULE);
+        Draw.centered(ctx, "Retour", bx + bw / 2, by + (bh - 8) / 2,
+                      survol ? Draw.FROST : Draw.HAZE);
+        hotspots.add(new Hotspot(bx, by, bw, bh, new Runnable() {
+            public void run() { client.setScreen(parent); }
+        }));
+    }
+
+    private void montrerNotice(String message) {
+        notice = message;
+        noticeUntil = System.currentTimeMillis() + 3600;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Interaction                                                         */
+    /* ------------------------------------------------------------------ */
+
+    @Override
+    protected void mouseClicked(int mouseXReel, int mouseYReel, int button) {
+        final float f = Echelle.facteur(this.width);
+        final int mouseX = Echelle.virtuel(mouseXReel, f);
+        final int mouseY = Echelle.virtuel(mouseYReel, f);
+
+        if (button != 0) {
+            super.mouseClicked(mouseXReel, mouseYReel, button);
+            return;
+        }
+
+        for (int i = hotspots.size() - 1; i >= 0; i--) {
+            Hotspot h = hotspots.get(i);
+            if (!Draw.hover(mouseX, mouseY, h.x, h.y, h.w, h.h)) continue;
+            try {
+                h.action.run();
+            } catch (Exception e) {
+                montrerNotice("Action indisponible.");
+            }
+            return;
+        }
+        super.mouseClicked(mouseXReel, mouseYReel, button);
+    }
+
+    /** Molette : le catalogue defile — deux cents pieces ne tiennent pas. */
+    @Override
+    public void handleMouse() {
+        super.handleMouse();
+        defiler(Molette.crans());
+    }
+
+    public void defiler(int crans) {
+        if (crans == 0 || etat == null) return;
+        offset -= crans;
+        if (offset < 0) offset = 0;
+        int max = Math.max(0, etat.pieces.size() - visibles());
+        if (offset > max) offset = max;
+    }
+
+    /** Echap revient au menu, jamais a l'ecran nul (voir EverGreenScreen). */
+    @Override
+    protected void keyPressed(char caractere, int touche) {
+        if (touche == 1) {
+            this.client.setScreen(parent);
+            return;
+        }
+        super.keyPressed(caractere, touche);
+    }
+}

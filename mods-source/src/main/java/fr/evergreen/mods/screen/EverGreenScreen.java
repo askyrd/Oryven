@@ -392,8 +392,11 @@ public class EverGreenScreen extends Screen {
                 mc.setScreen(new EverGreenShadersScreen(EverGreenScreen.this)); } });
 
         by = bouton(ctx, "Cosmetiques", bx, by, bw, mouseX, mouseY, false,
+            /* Meme ecran que la boutique : ce que le joueur possede y est
+               marque « possedee » et s'equipe d'un clic. Deux ecrans pour
+               un catalogue et son sous-ensemble n'apporteraient rien. */
             new Runnable() { public void run() {
-                showNotice("Les cosmetiques se gerent dans le launcher."); } });
+                mc.setScreen(new EverGreenBoutiqueScreen(EverGreenScreen.this)); } });
 
         by = bouton(ctx, "Captures", bx, by, bw, mouseX, mouseY, false,
             new Runnable() { public void run() {
@@ -401,8 +404,11 @@ public class EverGreenScreen extends Screen {
 
         // Seul accent de l'ecran.
         by = bouton(ctx, "BOUTIQUE", bx, by, bw, mouseX, mouseY, true,
+            /* Elle vit ici desormais : acheter et equiper sans quitter la
+               partie, ce qui etait tout l'interet — sur un serveur de
+               survie, changer de cape ne devrait pas couter sa place. */
             new Runnable() { public void run() {
-                showNotice("La boutique se trouve dans le launcher."); } });
+                mc.setScreen(new EverGreenBoutiqueScreen(EverGreenScreen.this)); } });
 
         /* Quitter, detache du reste. L'ecart n'est pas decoratif : c'est ce
            qui evite de le cliquer en visant le bouton du dessus. */

@@ -268,6 +268,9 @@ function createApi(options = {}) {
   const onServeur = typeof options.onServeur === "function" ? options.onServeur : null;
   const onShaders = typeof options.onShaders === "function" ? options.onShaders : null;
   const onShaderChoix = typeof options.onShaderChoix === "function" ? options.onShaderChoix : null;
+  const onBoutique = typeof options.onBoutique === "function" ? options.onBoutique : null;
+  const onAchat = typeof options.onAchat === "function" ? options.onAchat : null;
+  const onEquiper = typeof options.onEquiper === "function" ? options.onEquiper : null;
 
   /* Relais vers les routes du launcher qui exigent le jeton MOJANG.
    *
@@ -520,6 +523,90 @@ function createApi(options = {}) {
         return json(res, 400, { error: (r && r.error) || "refuse" });
       }
       return json(res, 200, { ok: true, id, enabled: body.enabled });
+    }
+
+    /* --- Boutique : catalogue, achat, equipement --- */
+    if (req.method === "GET" && url.pathname === "/v1/shop") {
+      if (!jetonValide(req.headers["x-evergreen-local"])) {
+        store.stats.rejected++;
+        return json(res, 401, { error: "jeton local invalide" });
+      }
+      if (!onBoutique) return json(res, 501, { error: "aucun launcher a l'ecoute" });
+
+      let etat;
+      try {
+        etat = onBoutique();
+      } catch (e) {
+        log.warn("Boutique indisponible : " + (e && e.message));
+        return json(res, 502, { error: "indisponible" });
+      }
+
+      /* Champs choisis un par un. Le catalogue du launcher porte aussi des
+         chemins de fichiers et des donnees de rendu dont le jeu n'a que
+         faire : ne recopier que ce qui s'affiche evite qu'un ajout au
+         catalogue se retrouve un jour transmis sans qu'on l'ait voulu. */
+      const items = (etat && Array.isArray(etat.items) ? etat.items : [])
+        .map((it) => ({
+          id: String(it.id || ""),
+          name: String(it.name || ""),
+          price: Number(it.price) || 0,
+          rarity: String(it.rarity || ""),
+          owned: it.owned === true,
+          equipped: it.equipped === true,
+        }))
+        .filter((it) => it.id.length > 0);
+
+      return json(res, 200, {
+        ok: true,
+        coins: Number(etat && etat.coins) || 0,
+        items,
+      });
+    }
+
+    if (req.method === "POST"
+        && (url.pathname === "/v1/shop/buy" || url.pathname === "/v1/shop/equip")) {
+      if (!jetonValide(req.headers["x-evergreen-local"])) {
+        store.stats.rejected++;
+        return json(res, 401, { error: "jeton local invalide" });
+      }
+
+      const achat = url.pathname === "/v1/shop/buy";
+      const cible = achat ? onAchat : onEquiper;
+      if (!cible) return json(res, 501, { error: "aucun launcher a l'ecoute" });
+
+      let body;
+      try {
+        body = JSON.parse(await readBody(req, 4096));
+      } catch (e) {
+        if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
+        return json(res, 400, { error: "corps illisible" });
+      }
+
+      const id = typeof body.id === "string" ? body.id.trim() : "";
+      if (!id || id.length > 80) return json(res, 400, { error: "piece invalide" });
+
+      let r;
+      try {
+        r = await cible(id);
+      } catch (e) {
+        log.warn("Boutique : action refusee — " + (e && e.message));
+        return json(res, 502, { error: "indisponible" });
+      }
+
+      if (!r || r.ok !== true) {
+        /* Le message du launcher est deja redige pour un joueur (« Il te
+           manque 120 Ever Coins ») : on le transmet tel quel plutot que de
+           le remplacer par un motif technique. */
+        return json(res, 400, {
+          error: (r && r.error) || "refuse",
+          message: (r && r.message) || null,
+        });
+      }
+      return json(res, 200, {
+        ok: true,
+        coins: r.balance != null ? r.balance : null,
+        message: r.message || null,
+      });
     }
 
     /* --- Shaders : consultation, puis choix --- */

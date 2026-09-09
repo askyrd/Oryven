@@ -46,6 +46,9 @@ class LocalApi {
    * @param {Function} opts.onServeur (adresse) => {ok} — ajoute un serveur
    * @param {Function} opts.onShaders () => etat — packs de shaders
    * @param {Function} opts.onShaderChoix (pack|null) => {ok} — choisit un pack
+   * @param {Function} opts.onBoutique () => {coins, items} — catalogue
+   * @param {Function} opts.onAchat (id) => {ok} — achete une piece
+   * @param {Function} opts.onEquiper (id) => {ok} — equipe une piece
    *                                  demande depuis le jeu. Le launcher reste
    *                                  seul ecrivain de config.json ; voir le
    *                                  rappel dans api/server.js.
@@ -60,6 +63,9 @@ class LocalApi {
     this.onServeur = typeof opts.onServeur === "function" ? opts.onServeur : null;
     this.onShaders = typeof opts.onShaders === "function" ? opts.onShaders : null;
     this.onShaderChoix = typeof opts.onShaderChoix === "function" ? opts.onShaderChoix : null;
+    this.onBoutique = typeof opts.onBoutique === "function" ? opts.onBoutique : null;
+    this.onAchat = typeof opts.onAchat === "function" ? opts.onAchat : null;
+    this.onEquiper = typeof opts.onEquiper === "function" ? opts.onEquiper : null;
     this.onAmis = typeof opts.onAmis === "function" ? opts.onAmis : null;
   }
 
@@ -91,6 +97,9 @@ class LocalApi {
         onServeur: this.onServeur,
         onShaders: this.onShaders,
         onShaderChoix: this.onShaderChoix,
+        onBoutique: this.onBoutique,
+        onAchat: this.onAchat,
+        onEquiper: this.onEquiper,
         onAmis: this.onAmis,
       });
 
