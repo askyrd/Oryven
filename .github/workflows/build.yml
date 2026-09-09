@@ -36,9 +36,17 @@ name: Construire le client
 on:
   push:
     branches: ["**"]
+    # Une etiquette « v… » publie en plus une release : c'est le seul moyen
+    # d'obtenir un lien de telechargement DIRECT. Les artefacts ci-dessous
+    # exigent d'etre connecte a GitHub — pratique pour qui developpe,
+    # inutilisable pour un joueur a qui l'on envoie un lien.
+    tags: ["v*"]
   workflow_dispatch:
 
-# Lecture seule : ce workflow ne pousse rien et n'a besoin de rien d'autre.
+# Ecriture uniquement pour publier la release. Les deux premieres taches
+# n'en ont pas besoin et le declarent tache par tache plutot qu'ici : un
+# droit accorde globalement s'etend a tout ce qui tourne, y compris aux
+# actions tierces.
 permissions:
   contents: read
 
@@ -141,3 +149,43 @@ jobs:
           name: EverGreen-Client-windows
           path: dist/EverGreen-Client-win32-x64.zip
           if-no-files-found: error
+
+  release:
+    name: Publier la release
+    runs-on: ubuntu-latest
+    needs: exe
+    # Uniquement sur une etiquette. Une release par poussee remplirait la
+    # page de versions dont aucune n'a ete choisie par personne.
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    steps:
+      # Pour les notes de version. Rien d'autre du depot n'est utilise ici.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/release-notes.md
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: EverGreen-Client-windows
+          path: livraison
+
+      # Le nom porte la version : un fichier « EverGreen-Client-win32-x64.zip »
+      # dans le dossier de telechargements ne dit pas laquelle on a prise.
+      - name: Nommer l'archive
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          mv livraison/EverGreen-Client-win32-x64.zip \
+             "livraison/EverGreen-Client-${version}-win32-x64.zip"
+          ls -lh livraison/
+
+      - name: Publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "EverGreen Client ${GITHUB_REF_NAME#v}" \
+            --notes-file .github/release-notes.md \
+            livraison/*.zip

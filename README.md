@@ -8,8 +8,19 @@ boutique de cosmétiques, liste d'amis et contrôle de licence.
 ## Télécharger le launcher
 
 Le `.exe` n'est **pas** dans le dépôt : c'est un artefact de construction de
-près de 400 Mo, il n'a rien à faire dans l'historique. Il est reconstruit à
-chaque poussée par GitHub Actions.
+près de 400 Mo, il n'a rien à faire dans l'historique.
+
+### Le plus simple — la dernière version publiée
+
+**[Page des releases](../../releases/latest)** → le `.zip` sous *Assets*.
+
+Lien direct, sans compte GitHub, ouvrable depuis n'importe quel appareil.
+Décompresse et lance `EverGreen Client.exe`.
+
+### La toute dernière construction
+
+Chaque poussée en produit une, mais son téléchargement **exige d'être
+connecté à GitHub** — c'est la limite des artefacts Actions.
 
 1. Onglet **[Actions](../../actions/workflows/build.yml)** du dépôt
 2. Clique la dernière exécution **verte** de « Construire le client »
@@ -20,8 +31,17 @@ chaque poussée par GitHub Actions.
 > n'est pas signé, faute de certificat. Clique « Informations
 > complémentaires » → « Exécuter quand même ».
 
-Les artefacts sont conservés 90 jours. Au-delà, relance le workflow depuis
-l'onglet Actions (bouton « Run workflow ») pour en produire un neuf.
+Les artefacts sont conservés 90 jours ; les releases, elles, ne périment pas.
+
+### Publier une nouvelle version
+
+Une étiquette `v…` déclenche la construction **et** la publication :
+
+```bash
+npm version minor --no-git-tag-version   # met à jour package.json
+git commit -am "Version 1.24.0" && git push
+git tag v1.24.0 && git push origin v1.24.0
+```
 
 ### Pourquoi ça passe par la CI
 
