@@ -383,6 +383,14 @@ public class EverGreenScreen extends Screen {
             new Runnable() { public void run() {
                 mc.setScreen(new EverGreenAmisScreen(EverGreenScreen.this)); } });
 
+        by = bouton(ctx, "Shaders", bx, by, bw, mouseX, mouseY, false,
+            /* Le choix s'ecrit d'ici, mais ne prend effet qu'au prochain
+               lancement : le mod de shaders lit sa configuration au
+               demarrage. L'ecran le dit, plutot que de laisser le joueur
+               conclure que son clic n'a rien fait. */
+            new Runnable() { public void run() {
+                mc.setScreen(new EverGreenShadersScreen(EverGreenScreen.this)); } });
+
         by = bouton(ctx, "Cosmetiques", bx, by, bw, mouseX, mouseY, false,
             new Runnable() { public void run() {
                 showNotice("Les cosmetiques se gerent dans le launcher."); } });
@@ -404,7 +412,7 @@ public class EverGreenScreen extends Screen {
     }
 
     /** Nombre de boutons de la pile, et l'ecart qui detache « Quitter ». */
-    private static final int PILE_BOUTONS = 8;
+    private static final int PILE_BOUTONS = 9;   // « Shaders » en plus
     private static final int PILE_ECART   = 12;
 
     /* Mesures effectives du rendu courant, calculees par drawPile a partir de

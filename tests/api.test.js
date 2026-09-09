@@ -317,6 +317,86 @@ const U3 = "33333333-3333-4333-8333-333333333333";
     ok(r.status === 400 && (await r.json()).error === "mod inconnu du launcher",
        "un refus du launcher remonte au jeu avec son motif");
 
+    console.log("\n=== Shaders : consultation et choix depuis le jeu ===");
+    {
+      const choisis = [];
+      const apiSh = createApi({
+        logger: quiet,
+        token: JETON,
+        onShaders: () => ({
+          gameDir: "C:\\secret\\chemin",          // ne doit PAS ressortir
+          packsDir: "C:\\secret\\packs",
+          installed: true,
+          packs: [{ name: "BSL", path: "C:\\secret\\packs\\BSL" }, { name: "Sildurs" }],
+          current: { enabled: true, pack: "BSL" },
+        }),
+        onShaderChoix: (pack) => {
+          if (pack === "inconnu") return { ok: false, error: "pack inconnu" };
+          choisis.push(pack);
+          return { ok: true };
+        },
+      });
+      await new Promise((rr) => apiSh.server.listen(0, rr));
+      const bh = "http://127.0.0.1:" + apiSh.server.address().port;
+
+      let rs = await fetch(bh + "/v1/shaders");
+      ok(rs.status === 401, "lecture sans jeton : refuse (" + rs.status + ")");
+
+      rs = await fetch(bh + "/v1/shaders", { headers: { "x-evergreen-local": JETON } });
+      ok(rs.status === 200, "lecture avec jeton : acceptee (" + rs.status + ")");
+      const etat = await rs.json();
+      ok(etat.packs.length === 2 && etat.packs[0].name === "BSL",
+         "les packs sont transmis : " + JSON.stringify(etat.packs));
+      ok(etat.enabled === true && etat.pack === "BSL",
+         "et le pack actif aussi : " + etat.pack);
+
+      /* Les chemins absolus de la machine n'ont rien a faire dans une
+         reponse que le jeu recoit : un jeton local vole ne doit pas
+         renseigner sur l'arborescence du joueur. */
+      const brut = JSON.stringify(etat);
+      ok(!/secret/.test(brut), "aucun chemin de la machine n'est transmis");
+
+      const posteSh = (corps, jeton) => fetch(bh + "/v1/settings/shader", {
+        method: "POST",
+        headers: Object.assign({ "content-type": "application/json" },
+                               jeton === null ? {} : { "x-evergreen-local": jeton }),
+        body: JSON.stringify(corps),
+      });
+
+      rs = await posteSh({ pack: "BSL" }, null);
+      ok(rs.status === 401, "choix sans jeton : refuse (" + rs.status + ")");
+      ok(choisis.length === 0, "et rien n'a atteint le launcher");
+
+      /* Un nom de pack est un nom de DOSSIER. Sans ce garde, « ../ »
+         designerait un dossier hors des packs. */
+      for (const [quoi, corps] of [
+        ["pack vide",        { pack: "" }],
+        ["pack non texte",   { pack: 7 }],
+        ["pack en chemin",   { pack: "../../evil" }],
+        ["pack avec barre",  { pack: "dossier/pack" }],
+        ["pack demesure",    { pack: "x".repeat(200) }],
+      ]) {
+        const rr = await posteSh(corps, JETON);
+        ok(rr.status === 400, quoi + " : refuse (" + rr.status + ")");
+      }
+      ok(choisis.length === 0, "aucune de ces entrees n'a atteint le launcher");
+
+      rs = await posteSh({ pack: "Sildurs" }, JETON);
+      ok(rs.status === 200 && choisis[0] === "Sildurs",
+         "un pack valide est transmis : " + JSON.stringify(choisis));
+
+      /* null n'est pas une absence de choix : c'est « eteins les shaders ». */
+      rs = await posteSh({ pack: null }, JETON);
+      ok(rs.status === 200 && choisis[1] === null,
+         "null eteint les shaders, et vaut choix : " + JSON.stringify(choisis[1]));
+
+      rs = await posteSh({ pack: "inconnu" }, JETON);
+      ok(rs.status === 400 && (await rs.json()).error === "pack inconnu",
+         "un refus du launcher remonte avec son motif");
+
+      await new Promise((rr) => apiSh.server.close(rr));
+    }
+
     console.log("\n=== Ajout d'un serveur depuis le jeu ===");
     {
       /* Meme regle d'acces que le reglage des mods : cette route ECRIT dans

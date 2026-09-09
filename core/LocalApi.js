@@ -44,6 +44,8 @@ class LocalApi {
    * @param {string}   opts.token     jeton partage exige par les routes d'ecriture
    * @param {Function} opts.onReglage (id, actif) => {ok} — applique un reglage
    * @param {Function} opts.onServeur (adresse) => {ok} — ajoute un serveur
+   * @param {Function} opts.onShaders () => etat — packs de shaders
+   * @param {Function} opts.onShaderChoix (pack|null) => {ok} — choisit un pack
    *                                  demande depuis le jeu. Le launcher reste
    *                                  seul ecrivain de config.json ; voir le
    *                                  rappel dans api/server.js.
@@ -56,6 +58,8 @@ class LocalApi {
     this.token = typeof opts.token === "string" ? opts.token : "";
     this.onReglage = typeof opts.onReglage === "function" ? opts.onReglage : null;
     this.onServeur = typeof opts.onServeur === "function" ? opts.onServeur : null;
+    this.onShaders = typeof opts.onShaders === "function" ? opts.onShaders : null;
+    this.onShaderChoix = typeof opts.onShaderChoix === "function" ? opts.onShaderChoix : null;
     this.onAmis = typeof opts.onAmis === "function" ? opts.onAmis : null;
   }
 
@@ -85,6 +89,8 @@ class LocalApi {
         token: this.token,
         onReglage: this.onReglage,
         onServeur: this.onServeur,
+        onShaders: this.onShaders,
+        onShaderChoix: this.onShaderChoix,
         onAmis: this.onAmis,
       });
 

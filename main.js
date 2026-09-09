@@ -143,6 +143,13 @@ const localApi = new LocalApi(console, {
   onReglage: (id, actif) => appliquerReglageMod(id, actif),
   onServeur: (adresse) => appliquerAjoutServeur(adresse),
 
+  /* Shaders : le jeu consulte et choisit, le launcher ecrit. Le mod de
+     shaders lit sa configuration au DEMARRAGE — le choix vaut donc pour
+     la prochaine partie, et l'ecran en jeu le dit plutot que de laisser
+     croire a un effet immediat. */
+  onShaders: () => shaderMgr().status(),
+  onShaderChoix: (pack) => shaderMgr().select(pack),
+
   /* Le jeu ne peut pas interroger le relais lui-meme : la liste d'amis
      exige le jeton Minecraft, que seul le launcher detient et qui n'est
      jamais ecrit dans un fichier. Il demande donc ici, et on relaie. */

@@ -266,6 +266,8 @@ function createApi(options = {}) {
    * transmettre, et pretendre le contraire ecrirait dans le vide. */
   const onReglage = typeof options.onReglage === "function" ? options.onReglage : null;
   const onServeur = typeof options.onServeur === "function" ? options.onServeur : null;
+  const onShaders = typeof options.onShaders === "function" ? options.onShaders : null;
+  const onShaderChoix = typeof options.onShaderChoix === "function" ? options.onShaderChoix : null;
 
   /* Relais vers les routes du launcher qui exigent le jeton MOJANG.
    *
@@ -518,6 +520,75 @@ function createApi(options = {}) {
         return json(res, 400, { error: (r && r.error) || "refuse" });
       }
       return json(res, 200, { ok: true, id, enabled: body.enabled });
+    }
+
+    /* --- Shaders : consultation, puis choix --- */
+    if (req.method === "GET" && url.pathname === "/v1/shaders") {
+      if (!jetonValide(req.headers["x-evergreen-local"])) {
+        store.stats.rejected++;
+        return json(res, 401, { error: "jeton local invalide" });
+      }
+      if (!onShaders) return json(res, 501, { error: "aucun launcher a l'ecoute" });
+
+      let etat;
+      try {
+        etat = onShaders();
+      } catch (e) {
+        log.warn("Etat des shaders indisponible : " + (e && e.message));
+        return json(res, 502, { error: "indisponible" });
+      }
+
+      /* On ne recopie pas l'etat complet : il porte les chemins absolus du
+         dossier de jeu et du dossier de packs. Le jeu n'a besoin que des noms
+         et de ce qui est actif — transmettre le reste elargirait sans raison
+         ce qu'un jeton local vole revelerait de la machine. */
+      const packs = (etat && Array.isArray(etat.packs) ? etat.packs : [])
+        .map((p) => ({ name: String(p && p.name || "") }))
+        .filter((p) => p.name.length > 0);
+      const courant = (etat && etat.current) || {};
+
+      return json(res, 200, {
+        ok: true,
+        packs,
+        enabled: courant.enabled === true,
+        pack: courant.enabled === true ? (courant.pack || null) : null,
+        installe: !!(etat && etat.installed),
+      });
+    }
+
+    if (req.method === "POST" && url.pathname === "/v1/settings/shader") {
+      if (!jetonValide(req.headers["x-evergreen-local"])) {
+        store.stats.rejected++;
+        return json(res, 401, { error: "jeton local invalide" });
+      }
+      if (!onShaderChoix) return json(res, 501, { error: "aucun launcher a l'ecoute" });
+
+      let body;
+      try {
+        body = JSON.parse(await readBody(req, 4096));
+      } catch (e) {
+        if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
+        return json(res, 400, { error: "corps illisible" });
+      }
+
+      /* `pack: null` eteint les shaders — c'est un choix valide, pas une
+         absence de choix. On distingue donc null d'un nom vide. */
+      let pack = null;
+      if (body.pack !== null && body.pack !== undefined) {
+        if (typeof body.pack !== "string") return json(res, 400, { error: "pack invalide" });
+        pack = body.pack.trim();
+        /* Un nom de pack est un nom de dossier : jamais un chemin. Sans ce
+           garde, « ../../ » choisirait un dossier hors des packs. */
+        if (!pack || pack.length > 120 || /[\\/]|\.\./.test(pack)) {
+          return json(res, 400, { error: "pack invalide" });
+        }
+      }
+
+      const r = onShaderChoix(pack);
+      if (!r || r.ok !== true) {
+        return json(res, 400, { error: (r && r.error) || "refuse" });
+      }
+      return json(res, 200, { ok: true, pack, enabled: pack !== null });
     }
 
     /* --- Ajout d'un serveur, demande depuis l'ecran multijoueur en jeu --- */
