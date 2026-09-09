@@ -54,6 +54,32 @@ embarque.
 
 ---
 
+## Reprendre depuis une session distante — à lire en premier
+
+Deux choses que l'environnement distant **ne peut pas faire**, et qu'il ne
+faut donc pas retenter en boucle :
+
+1. **Reconstruire le jar des mods.** `maven.legacyfabric.net`,
+   `maven.fabricmc.net` et `*.mojang.com` répondent 403 au CONNECT derrière
+   la politique réseau. Sans reconstruction, le jar livré prend du retard sur
+   `mods-source/` et **les fonctions ajoutées n'existent pas en jeu, sans
+   erreur ni avertissement** — c'est précisément ce que `npm test` transforme
+   en test rouge (`tests/mods-jar.test.js`). Si ce test échoue, ne le
+   contourne pas : il dit la vérité.
+2. **Pousser autre chose que la branche de travail** (403 également).
+
+Donc : toute modification de `mods-source/` doit être **compilée sur une
+machine ordinaire** avant d'être jugée en jeu. Le travail du 09-10/09/2026 a
+été fait ainsi, et chaque correction a été vérifiée dans le vrai Minecraft,
+pas seulement compilée.
+
+Autre piège rencontré : le manifeste Azure et l'éditeur du portail
+**mentent sur ce qui est enregistré** — recharger l'URL ne recharge pas le
+panneau. Vérifier une sauvegarde uniquement par *Abandonner* puis
+*Télécharger*, jamais en relisant l'éditeur à l'écran.
+
+---
+
 ## Reprendre en local
 
 Tout le travail vit sur la branche **`claude/status-check-un7qio`**
@@ -120,17 +146,64 @@ Le binaire produit n'est pas signé. Pour le signer, poser `EVERGREEN_SIGN_PFX`
 
 ## Ce qui marche, et ce qui attend
 
+*Vérifié le 10/09/2026, en lançant réellement le jeu — pas déduit du code.*
+
 | | État |
 |---|---|
 | Launcher, mods, boutique, cosmétiques | fonctionnel |
-| Réglage des mods **en jeu** (menu ou MAJ DROITE) | fonctionnel |
-| Liste d'amis consultable en jeu | fonctionnel |
-| Connexion Microsoft | **bloquée** — aucune application Azure valide (voir `GUIDE-AZURE.md`) |
-| Relais Cloudflare (licence, amis, présence) | non déployé |
+| Menu EverGreen **en jeu** (remplace le menu vanilla) | fonctionnel |
+| Réglage des mods en jeu (menu ou MAJ DROITE) | fonctionnel |
+| **Boutique en jeu** — acheter et équiper sans quitter la partie | fonctionnel **hors ligne** |
+| **Shaders en jeu** — choisir un pack | fonctionnel ; effet **au prochain lancement** |
+| **Ajout d'un serveur en jeu** | fonctionnel |
+| Liste d'amis consultable en jeu | **exige une session Microsoft** |
+| Relais Cloudflare (licence, monnaie, amis, présence) | **déployé et vivant** |
+| Application Azure | configurée et valide |
+| Connexion Microsoft | **bloquée par Mojang** — voir ci-dessous |
 | Plugin serveur | non installé |
 | Signature du binaire | demande un certificat |
 
 Le mode hors-ligne fonctionne sans rien de tout cela.
+
+### Le seul vrai blocage : l'approbation de Mojang
+
+La chaîne d'authentification va maintenant jusqu'au bout — compte Microsoft,
+Xbox Live, XSTS — et se fait refuser au dernier maillon :
+
+```
+POST https://api.minecraftservices.com/authentication/login_with_xbox
+→ 403
+```
+
+Mojang exige que toute application tierce soit **approuvée** avant de pouvoir
+authentifier des comptes Minecraft. Le formulaire
+([aka.ms/AppRegInfo](https://aka.ms/AppRegInfo)) a été envoyé le 09/09/2026 ;
+les demandes y sont examinées chaque semaine.
+
+**Aucun réglage Azure ne contourne cela, et aucun code non plus.** Tant que
+l'approbation n'est pas accordée, `liveSession` ne peut pas exister : les
+amis, le portefeuille serveur et le badge de présence restent muets, et le
+tableau de bord Base44 reste vide. Ce n'est pas une panne — c'est le
+comportement attendu, et les écrans le disent.
+
+En attendant, `EVERGREEN_DEV_OFFLINE=1` permet de tout tester hors ligne
+(voir `npm start` plus haut).
+
+### Trois mods déclarés indisponibles, après vérification un par un
+
+`hitcolor`, `replay` et `screenshot` figuraient au catalogue comme
+activables alors que leur code ne fait rien : `render()` et `tick()` vides
+pour le premier, un chronomètre sans enregistrement pour le deuxième, une
+méthode qui journalise sans capturer pour le troisième — et que personne
+n'appelle. Ils restent **visibles mais non activables**, marqués
+`INDISPONIBLE`.
+
+`scoreboard`, lui, a été réparé plutôt que retiré : il lit désormais le vrai
+tableau du serveur.
+
+Le détail de chaque vérification est dans `renderer/app.js` (constante
+`UNAVAILABLE`) et figé par `tests/remaining-mods.test.js` — un identifiant
+quitte cette liste le jour où le mod fonctionne réellement.
 
 ---
 
