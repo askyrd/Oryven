@@ -272,8 +272,9 @@ public class EverGreenScreen extends Screen {
                de pinguer chaque serveur — du reseau sur le fil de rendu, et
                une API non confirmee. L'initiale distingue deja les entrees
                d'un coup d'oeil, ce qui est ce qu'on demande a un rail. */
-            String nom = AdresseServeur.nomAffiche(addr);
-            Draw.centered(ctx, nom.length() > 0 ? nom.substring(0, 1).toUpperCase() : "?",
+            /* L'initiale du MOT-CLE, pas celle de l'adresse : « play.… » les
+               ferait toutes commencer par la meme lettre. */
+            Draw.centered(ctx, AdresseServeur.initiale(addr),
                           x + TILE / 2, y + TILE / 2 - 4,
                           survol ? Draw.FROST : Draw.HAZE);
 
@@ -332,7 +333,35 @@ public class EverGreenScreen extends Screen {
         final int cx = centreX();
         final int bw = Math.min(BTN_W, Math.max(160, width - RAIL_W - PAD * 4));
         final int bx = cx - bw / 2;
-        int by = 84;
+
+        /* La pile s'ajuste a la hauteur disponible, elle ne la suppose pas.
+         *
+         * Avec des mesures figees, les huit boutons occupaient toujours 346
+         * pixels quelle que soit la fenetre. Au-dela d'une echelle d'interface
+         * de 2, la hauteur utile tombe sous ce seuil et les derniers boutons
+         * se dessinaient PAR-DESSUS le pied de page : deux textes superposes,
+         * illisibles, et un « Quitter » qu'on ne pouvait plus viser. Ce
+         * n'etait pas un defaut de gout mais d'utilisabilite, et il
+         * n'apparaissait que chez ceux qui jouent en grande echelle.
+         *
+         * On mesure donc la bande libre entre la marque et le pied, puis on
+         * resserre boutons et interlignes jusqu'a ce que l'ensemble y tienne.
+         * En dessous d'une certaine taille on ne resserre plus : un bouton de
+         * quatorze pixels reste cliquable, un bouton de six ne l'est pas. */
+        final int hautBande = 84;
+        final int basBande  = height - 40;
+        final int bande     = Math.max(0, basBande - hautBande);
+
+        btnH   = BTN_H;
+        btnGap = BTN_GAP;
+        while (hauteurPile() > bande && (btnH > 14 || btnGap > 2)) {
+            if (btnGap > 2) btnGap--;
+            else            btnH--;
+        }
+
+        /* Centrage vertical dans la bande restante : sur un grand ecran, la
+           pile flottait en haut avec un vide sous elle. */
+        int by = hautBande + Math.max(0, (bande - hauteurPile()) / 2);
 
         by = bouton(ctx, "Solo", bx, by, bw, mouseX, mouseY, false,
             new Runnable() { public void run() {
@@ -380,9 +409,24 @@ public class EverGreenScreen extends Screen {
 
         /* Quitter, detache du reste. L'ecart n'est pas decoratif : c'est ce
            qui evite de le cliquer en visant le bouton du dessus. */
-        by += 12;
+        by += PILE_ECART;
         bouton(ctx, "Quitter", bx, by, bw, mouseX, mouseY, false,
             new Runnable() { public void run() { mc.scheduleStop(); } });
+    }
+
+    /** Nombre de boutons de la pile, et l'ecart qui detache « Quitter ». */
+    private static final int PILE_BOUTONS = 8;
+    private static final int PILE_ECART   = 12;
+
+    /* Mesures effectives du rendu courant, calculees par drawPile a partir de
+       la place disponible. Champs plutot que parametres : bouton() est appele
+       huit fois et les traverserait tous sans jamais s'en servir autrement. */
+    private int btnH   = BTN_H;
+    private int btnGap = BTN_GAP;
+
+    /** Hauteur qu'occupe la pile avec les mesures courantes. */
+    private int hauteurPile() {
+        return PILE_BOUTONS * btnH + (PILE_BOUTONS - 1) * btnGap + PILE_ECART;
     }
 
     /**
@@ -391,7 +435,7 @@ public class EverGreenScreen extends Screen {
      */
     private int bouton(DrawContext ctx, String label, int x, int y, int w,
                        int mouseX, int mouseY, boolean primaire, Runnable action) {
-        boolean survol = Draw.hover(mouseX, mouseY, x, y, w, BTN_H);
+        boolean survol = Draw.hover(mouseX, mouseY, x, y, w, btnH);
 
         int fond, bord, texte;
         if (primaire) {
@@ -404,12 +448,12 @@ public class EverGreenScreen extends Screen {
             texte = survol ? Draw.FROST : Draw.HAZE;
         }
 
-        Draw.roundRect(ctx, x, y, w, BTN_H, 3, fond);
-        Draw.outline(ctx, x, y, w, BTN_H, bord);
-        Draw.centered(ctx, label, x + w / 2, y + (BTN_H - 8) / 2, texte);
+        Draw.roundRect(ctx, x, y, w, btnH, 3, fond);
+        Draw.outline(ctx, x, y, w, btnH, bord);
+        Draw.centered(ctx, label, x + w / 2, y + (btnH - 8) / 2, texte);
 
-        hotspots.add(new Hotspot(x, y, w, BTN_H, action, label));
-        return y + BTN_H + BTN_GAP;
+        hotspots.add(new Hotspot(x, y, w, btnH, action, label));
+        return y + btnH + btnGap;
     }
 
     /* ------------------------------------------------------------------ */

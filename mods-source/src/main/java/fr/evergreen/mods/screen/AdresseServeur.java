@@ -115,4 +115,50 @@ public final class AdresseServeur {
         if (h == null || h.length() == 0) return addr == null ? "" : addr;
         return Character.toUpperCase(h.charAt(0)) + h.substring(1);
     }
+
+    /* Sous-domaines qui ne disent rien du serveur : presque toutes les
+       adresses Minecraft commencent par l'un d'eux. */
+    private static final String[] PREFIXES_MUETS = {
+        "play.", "mc.", "join.", "server.", "serveur.", "eu.", "fr.", "www.",
+    };
+
+    /**
+     * Le mot qui identifie vraiment le serveur, sans son sous-domaine ni son
+     * extension : « play.planetpvp.fr » donne « Planetpvp ».
+     *
+     * nomAffiche() garde l'adresse entiere et convient pour une ligne de
+     * liste. Elle ne convient pas a une pastille d'une seule lettre : deux
+     * serveurs sur trois commencent par « play. », donc tous affichaient la
+     * meme initiale « P » et le rail ne distinguait plus rien — c'est ce que
+     * montrait le menu en jeu, avec deux pastilles identiques.
+     */
+    public static String motCle(String addr) {
+        String h = hote(addr);
+        if (h == null || h.length() == 0) return addr == null ? "" : addr;
+
+        String bas = h.toLowerCase(java.util.Locale.ROOT);
+        for (int i = 0; i < PREFIXES_MUETS.length; i++) {
+            if (bas.startsWith(PREFIXES_MUETS[i])) {
+                h = h.substring(PREFIXES_MUETS[i].length());
+                break;
+            }
+        }
+
+        /* On coupe a l'extension, pas au premier point : « planetpvp.co.uk »
+           doit donner « planetpvp », pas « planetpvp.co ». */
+        int point = h.indexOf('.');
+        if (point > 0) h = h.substring(0, point);
+
+        if (h.length() == 0) return nomAffiche(addr);
+        return Character.toUpperCase(h.charAt(0)) + h.substring(1);
+    }
+
+    /**
+     * Initiale a poser sur une pastille de rail. Toujours un seul caractere,
+     * jamais vide : une pastille sans lettre se lit comme un serveur casse.
+     */
+    public static String initiale(String addr) {
+        String mot = motCle(addr);
+        return mot.length() > 0 ? mot.substring(0, 1).toUpperCase(java.util.Locale.ROOT) : "?";
+    }
 }

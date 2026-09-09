@@ -202,7 +202,10 @@ console.log("\n=== Le menu titre suit le langage visuel du client ===");
 
   /* Quitter doit rester detache du reste : colle aux autres, il se clique
      en visant le bouton du dessus. */
-  ok(/by \+= 12;/.test(screen),
+  /* On verifie l'ecart, pas sa valeur ecrite en clair : elle porte
+     desormais un nom (PILE_ECART), et un test qui cherche « 12 » casserait
+     au premier renommage sans qu'aucun comportement ait change. */
+  ok(/by \+= PILE_ECART;/.test(screen) && /PILE_ECART\s*=\s*[1-9]/.test(screen),
      "« Quitter » est separe de la pile par un ecart");
 
   /* Le rail est le meme que celui de l'ecran multijoueur — c'est ce qui
