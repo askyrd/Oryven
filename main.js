@@ -141,6 +141,7 @@ const localToken = require("crypto").randomBytes(32).toString("hex");
 const localApi = new LocalApi(console, {
   token: localToken,
   onReglage: (id, actif) => appliquerReglageMod(id, actif),
+  onServeur: (adresse) => appliquerAjoutServeur(adresse),
 
   /* Le jeu ne peut pas interroger le relais lui-meme : la liste d'amis
      exige le jeton Minecraft, que seul le launcher detient et qui n'est
@@ -212,6 +213,57 @@ function appliquerReglageMod(id, actif) {
 
   for (const w of BrowserWindow.getAllWindows()) {
     if (!w.isDestroyed()) w.webContents.send("mods-changed", { id, enabled: actif });
+  }
+  return { ok: true };
+}
+
+/** Nombre de serveurs qu'on accepte de garder dans config.json. */
+const MAX_SERVEURS = 64;
+
+/**
+ * Ajoute un serveur a la liste du launcher, a la demande du jeu.
+ *
+ * Le joueur devait jusqu'ici quitter sa partie, ajouter l'adresse dans
+ * l'onglet Serveurs, puis relancer : trois gestes et un aller-retour pour
+ * une ligne de texte. L'ecran multijoueur en jeu peut desormais l'ecrire
+ * directement, dans la MEME liste — il n'y a toujours qu'un seul
+ * config.json, donc aucune synchronisation a tenir.
+ *
+ * Rend { ok } ou { ok: false, error }, que la route recopie tel quel.
+ */
+function appliquerAjoutServeur(adresse) {
+  if (typeof adresse !== "string") return { ok: false, error: "adresse invalide" };
+  const brut = adresse.trim();
+  if (!brut || brut.length > 120) return { ok: false, error: "adresse invalide" };
+
+  /* Meme validation que l'onglet Serveurs du launcher : une adresse venue du
+     jeu n'a pas droit a un controle plus indulgent que celle tapee dans
+     l'interface. */
+  const parsed = parseServerAddress(brut);
+  if (!parsed || parsed.ok === false) {
+    return { ok: false, error: (parsed && parsed.error) || "adresse invalide" };
+  }
+
+  const liste = Array.isArray(cfg.servers) ? cfg.servers.slice() : [];
+
+  /* Doublon : on repond ok. L'adresse EST dans la liste, ce que le joueur
+     voulait ; renvoyer une erreur ferait passer un souhait deja exauce pour
+     un echec. */
+  if (liste.some((s) => String(s).trim().toLowerCase() === brut.toLowerCase())) {
+    return { ok: true, deja: true };
+  }
+
+  /* Borne : sans elle, le jeu pourrait faire grossir config.json sans fin. */
+  if (liste.length >= MAX_SERVEURS) {
+    return { ok: false, error: "liste de serveurs pleine" };
+  }
+
+  liste.push(brut);
+  cfg.servers = liste;
+  writeCfg(cfg);
+
+  for (const w of BrowserWindow.getAllWindows()) {
+    if (!w.isDestroyed()) w.webContents.send("servers-changed", { servers: liste });
   }
   return { ok: true };
 }

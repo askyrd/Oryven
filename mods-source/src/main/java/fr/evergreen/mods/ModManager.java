@@ -441,6 +441,82 @@ public final class ModManager {
         }
     }
 
+    /**
+     * Demande au launcher d'ajouter un serveur a SA liste.
+     *
+     * Le joueur devait sinon quitter la partie, ouvrir l'onglet Serveurs,
+     * saisir l'adresse, puis relancer le jeu pour la voir apparaitre. La
+     * liste etant unique — le config.json du launcher, jamais une copie —
+     * l'ecrire d'ici la rend visible partout, sans synchronisation.
+     *
+     * Rend null si tout s'est bien passe, sinon le message a montrer au
+     * joueur. On ne modifie PAS la liste en memoire ici : c'est le launcher
+     * qui fait foi, et relire apres coup evite d'afficher un serveur que le
+     * fichier n'aurait finalement pas accepte.
+     */
+    public static String ajouterServeur(String adresse) {
+        if (adresse == null || adresse.trim().length() == 0) {
+            return "Adresse vide.";
+        }
+        final String brut = adresse.trim();
+
+        if (localApi == null || localApi.length() == 0
+            || localToken == null || localToken.length() == 0) {
+            return "Launcher injoignable.";
+        }
+
+        java.net.HttpURLConnection conn = null;
+        try {
+            conn = (java.net.HttpURLConnection)
+                new java.net.URL(localApi + "/v1/settings/server").openConnection();
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(2000);
+            conn.setReadTimeout(2000);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setRequestProperty("X-EverGreen-Local", localToken);
+
+            /* L'adresse est echappee : une guillemet dans la saisie couperait
+               le JSON en deux et ferait refuser une adresse pourtant valide
+               — ou pire, en ferait passer une autre. */
+            String corps = "{\"address\":\"" + echapperJson(brut) + "\"}";
+            conn.getOutputStream().write(corps.getBytes(StandardCharsets.UTF_8));
+            conn.getOutputStream().flush();
+
+            int code = conn.getResponseCode();
+            if (code == 200) {
+                /* On relit le fichier plutot que d'ajouter l'adresse a la
+                   liste en memoire : le launcher vient de l'ecrire, et c'est
+                   lui qui fait foi. Cela evite d'afficher un serveur que le
+                   fichier n'aurait finalement pas retenu — et cela rattrape
+                   au passage tout ce qui aurait change a cote. */
+                loadConfig();
+                return null;
+            }
+            if (code == 400) return "Adresse refusee par le launcher.";
+            return "Le launcher a refuse (HTTP " + code + ").";
+
+        } catch (IOException e) {
+            return "Launcher injoignable.";
+        } catch (RuntimeException e) {
+            EverGreenModsEntrypoint.LOGGER.error("Ajout de serveur non transmis.", e);
+            return "Ajout impossible.";
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    /** Echappe le strict necessaire pour une valeur JSON sur une ligne. */
+    private static String echapperJson(String s) {
+        StringBuilder b = new StringBuilder(s.length() + 8);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '"' || c == '\\') b.append('\\').append(c);
+            else if (c >= ' ') b.append(c);
+        }
+        return b.toString();
+    }
+
     /* ------------------------------------------------------------------ */
     /* Enregistrement                                                      */
     /* ------------------------------------------------------------------ */

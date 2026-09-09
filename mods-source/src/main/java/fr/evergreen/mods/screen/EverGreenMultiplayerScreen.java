@@ -102,10 +102,17 @@ public class EverGreenMultiplayerScreen extends Screen {
 
     private static final int PAD      = 16;
 
-    /** Rail de gauche : largeur, et taille des pastilles. */
-    private static final int RAIL_W   = 54;
-    private static final int TILE     = 38;
-    private static final int TILE_GAP = 6;
+    /* Rail de gauche : largeur, et taille des pastilles.
+     *
+     * Les pastilles etaient des carres de 38 portant une initiale. Sur
+     * quatre serveurs commencant tous par « play. », cela donnait quatre
+     * « P » identiques : un rail qui ne distinguait rien. Elles sont
+     * devenues des lignes basses qui portent le NOM du serveur — c'est ce
+     * qu'on cherche en les lisant, et cela tient dans moins de hauteur
+     * qu'un carre. */
+    private static final int RAIL_W   = 96;
+    private static final int TILE     = 20;
+    private static final int TILE_GAP = 4;
 
     private final Screen parent;
 
@@ -201,7 +208,7 @@ public class EverGreenMultiplayerScreen extends Screen {
     /* ------------------------------------------------------------------ */
 
     private int railVisibles() {
-        int dispo = height - 76 - 40;          // sous l'entete, au-dessus du pied
+        int dispo = height - 56 - 34;          // sous l'entete, au-dessus du pied
         if (dispo <= 0) return 0;
         return Math.max(0, dispo / (TILE + TILE_GAP));
     }
@@ -222,8 +229,11 @@ public class EverGreenMultiplayerScreen extends Screen {
         if (offset > maxOffset) offset = maxOffset;
         if (offset < 0) offset = 0;
 
-        int x = (RAIL_W - TILE) / 2;
-        int y = 76;
+        /* Les lignes commencent au bord gauche, avec une marge : centrer une
+           ligne de texte large comme le rail ne laisserait rien de chaque
+           cote. */
+        int x = 6;
+        int y = 56;
         for (int i = offset; i < servers.size() && i < offset + visibles; i++) {
             drawPastille(ctx, servers.get(i), i, x, y, mouseX, mouseY);
             y += TILE + TILE_GAP;
@@ -249,27 +259,22 @@ public class EverGreenMultiplayerScreen extends Screen {
         Draw.roundRect(ctx, x, y, TILE, TILE, 3, fond);
         Draw.outline(ctx, x, y, TILE, TILE, actif ? Draw.LICHEN : Draw.RULE);
 
-        /* L'initiale tient lieu d'icone. Le mockup montre les vraies
-           favicones des serveurs ; les obtenir demande de pinguer chaque
-           serveur pour recuperer son PNG encode, donc du reseau sur le fil
-           de rendu et une API non confirmee (voir l'en-tete). L'initiale
-           distingue deja les entrees d'un coup d'oeil, ce qui est ce qu'on
-           demande a un rail. */
-        String nom = AdresseServeur.nomAffiche(addr);
-        String initiale = nom.length() > 0
-            ? nom.substring(0, 1).toUpperCase()
-            : "?";
-        Draw.centered(ctx, initiale, x + TILE / 2, y + TILE / 2 - 4,
-                      actif ? Draw.FROST : Draw.HAZE);
+        /* Le NOM, pas une initiale. Les vraies favicones demanderaient de
+           pinguer chaque serveur pour recuperer son PNG encode — du reseau
+           sur le fil de rendu, et une API non confirmee (voir l'en-tete).
+           Le nom, lui, se lit directement dans l'adresse et distingue les
+           entrees sans rien interroger. */
+        String nom = AdresseServeur.motCle(addr);
+        Draw.text(ctx, Draw.truncate(nom, RAIL_W - 22), x + 6, y + (TILE - 8) / 2,
+                  actif ? Draw.FROST : Draw.HAZE);
 
-        /* Point de choix, en haut a droite de la pastille — la place qu'il
-           occupe dans le mockup. Il ne dit pas « en ligne » : rien ici n'a
-           interroge le serveur, et l'affirmer serait faux. */
+        /* Point de choix, a droite de la ligne. Il ne dit pas « en ligne » :
+           rien ici n'a interroge le serveur, et l'affirmer serait faux. */
         if (actif) {
-            Draw.rect(ctx, x + TILE - 8, y + 4, 4, 4, Draw.LICHEN);
+            Draw.rect(ctx, x + RAIL_W - 22, y + TILE / 2 - 2, 4, 4, Draw.LICHEN);
         }
 
-        hotspots.add(new Hotspot(x, y, TILE, TILE, new Runnable() {
+        hotspots.add(new Hotspot(x, y, RAIL_W - 12, TILE, new Runnable() {
             public void run() { selected = index; }
         }));
     }
@@ -281,21 +286,21 @@ public class EverGreenMultiplayerScreen extends Screen {
     private void drawEntete(DrawContext ctx, int mouseX, int mouseY) {
         int x = RAIL_W + PAD;
 
-        Draw.text(ctx, "M U L T I J O U E U R", x, 24, Draw.LICHEN);
-        Draw.text(ctx, "EVERGREEN", x, 38, Draw.FROST);
-        Draw.rect(ctx, x, 54, 40, 1, Draw.EMBER);
+        Draw.text(ctx, "MULTIJOUEUR", x, 16, Draw.LICHEN);
+        Draw.text(ctx, "EverGreen Studio", x, 28, Draw.FROST);
+        Draw.rect(ctx, x, 40, 34, 1, Draw.EMBER);
 
         /* Pastille de compte, en haut a droite comme dans le mockup. Le
            pseudo vient de la session en cours, jamais d'un reglage : c'est
            celui sous lequel le joueur se connectera vraiment. */
         String pseudo = pseudoCourant();
         if (pseudo != null) {
-            int pw = Draw.width(pseudo) + 20;
+            int pw = Draw.width(pseudo) + 18;
             int px = width - PAD - pw;
-            Draw.roundRect(ctx, px, 20, pw, 22, 3, Draw.alpha(Draw.NEEDLE, 220));
-            Draw.outline(ctx, px, 20, pw, 22, Draw.RULE);
-            Draw.rect(ctx, px + 7, 27, 7, 7, Draw.LICHEN);     // tete stylisee
-            Draw.text(ctx, pseudo, px + 18, 27, Draw.FROST);
+            Draw.roundRect(ctx, px, 14, pw, 17, 3, Draw.alpha(Draw.NEEDLE, 220));
+            Draw.outline(ctx, px, 14, pw, 17, Draw.RULE);
+            Draw.rect(ctx, px + 6, 19, 6, 6, Draw.LICHEN);     // tete stylisee
+            Draw.text(ctx, pseudo, px + 16, 20, Draw.FROST);
         }
     }
 
@@ -361,13 +366,121 @@ public class EverGreenMultiplayerScreen extends Screen {
                });
 
         // Actions secondaires, discretes, sur une meme ligne.
-        int sy = by + 38;
+        int sy = by + 34;
         int sw = (w - 8) / 2;
-        bouton(ctx, "Actualiser", x, sy, sw, 22, mouseX, mouseY, false, actualiser());
-        bouton(ctx, "Retour", x + sw + 8, sy, sw, 22, mouseX, mouseY, false,
+        bouton(ctx, "Actualiser", x, sy, sw, 18, mouseX, mouseY, false, actualiser());
+        bouton(ctx, "Retour", x + sw + 8, sy, sw, 18, mouseX, mouseY, false,
                new Runnable() {
                    public void run() { retour(); }
                });
+
+        drawAjout(ctx, x, sy + 26, w, mouseX, mouseY);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Ajout d'un serveur, sans quitter la partie                          */
+    /* ------------------------------------------------------------------ */
+
+    /** Adresse en cours de saisie, et si le champ a le focus. */
+    private String saisie = "";
+    private boolean saisieActive = false;
+
+    private static final int CHAMP_H = 18;
+
+    /**
+     * Champ de saisie et bouton d'ajout.
+     *
+     * Ajouter un serveur imposait jusqu'ici de quitter la partie, d'ouvrir
+     * l'onglet Serveurs du launcher, puis de relancer le jeu. La liste etant
+     * unique — le config.json du launcher — l'ecrire d'ici la met a jour
+     * partout d'un coup (voir ModManager.ajouterServeur).
+     */
+    private void drawAjout(DrawContext ctx, int x, int y, int w, int mouseX, int mouseY) {
+        final int bw = 62;
+        final int cw = w - bw - 6;
+
+        boolean survolC = Draw.hover(mouseX, mouseY, x, y, cw, CHAMP_H);
+        Draw.roundRect(ctx, x, y, cw, CHAMP_H, 2, Draw.alpha(Draw.BARK, 220));
+        Draw.outline(ctx, x, y, cw, CHAMP_H,
+            saisieActive ? Draw.LICHEN : (survolC ? Draw.LICHEN_D : Draw.RULE));
+
+        /* Un intitule dans le champ tant qu'il est vide : sans lui, un
+           rectangle vide n'annonce pas ce qu'on attend. */
+        String affiche = saisie.length() > 0 ? saisie : "ajouter une adresse…";
+        int couleur = saisie.length() > 0 ? Draw.FROST : Draw.MUTE;
+        Draw.text(ctx, Draw.truncate(affiche, cw - 12), x + 6, y + (CHAMP_H - 8) / 2, couleur);
+
+        // Curseur clignotant, seulement quand le champ ecoute vraiment.
+        if (saisieActive && (System.currentTimeMillis() / 500) % 2 == 0) {
+            int cx = x + 6 + Draw.width(Draw.truncate(saisie, cw - 12)) + 1;
+            Draw.rect(ctx, cx, y + 4, 1, CHAMP_H - 8, Draw.LICHEN);
+        }
+
+        hotspots.add(new Hotspot(x, y, cw, CHAMP_H, new Runnable() {
+            public void run() { saisieActive = true; }
+        }));
+
+        bouton(ctx, "Ajouter", x + cw + 6, y, bw, CHAMP_H, mouseX, mouseY, false,
+               new Runnable() { public void run() { validerAjout(); } });
+    }
+
+    /** Envoie la saisie au launcher, et rend compte dans les deux cas. */
+    private void validerAjout() {
+        String addr = saisie.trim();
+        if (addr.length() == 0) {
+            montrerNotice("Saisis une adresse avant d'ajouter.");
+            return;
+        }
+
+        String erreur = ModManager.ajouterServeur(addr);
+        if (erreur != null) {
+            montrerNotice(erreur);
+            return;
+        }
+
+        /* Le launcher a ecrit : on relit sa liste, on met en avant le serveur
+           qui vient d'etre ajoute, et on vide le champ. */
+        servers = ModManager.servers();
+        int i = servers.indexOf(addr);
+        selected = i >= 0 ? i : (servers.isEmpty() ? -1 : servers.size() - 1);
+        saisie = "";
+        saisieActive = false;
+        montrerNotice(AdresseServeur.motCle(addr) + " ajoute a ta liste.");
+    }
+
+    /**
+     * Saisie au clavier, quand le champ a le focus.
+     *
+     * En 1.8.9 il n'y a pas de widget de champ texte reutilisable ici : on
+     * lit les touches nous-memes. Echap et Entree sont traitees avant tout le
+     * reste, sinon Echap fermerait l'ecran en pleine saisie.
+     */
+    @Override
+    protected void keyPressed(char caractere, int touche) {
+        if (!saisieActive) {
+            super.keyPressed(caractere, touche);
+            return;
+        }
+
+        if (touche == 1) {                    // Echap : on rend la main au champ
+            saisieActive = false;
+            return;
+        }
+        if (touche == 28 || touche == 156) {  // Entree (pave principal ou numerique)
+            validerAjout();
+            return;
+        }
+        if (touche == 14) {                   // Retour arriere
+            if (saisie.length() > 0) saisie = saisie.substring(0, saisie.length() - 1);
+            return;
+        }
+
+        /* Une adresse tient largement en 120 signes, et c'est aussi la borne
+           que l'API locale applique : refuser ici evite de faire saisir un
+           texte qui serait rejete a l'envoi. */
+        if (saisie.length() < 120 && caractere >= ' ' && caractere != 127) {
+            saisie = saisie + caractere;
+        }
     }
 
     /**

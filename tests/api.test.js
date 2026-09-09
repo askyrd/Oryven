@@ -317,6 +317,85 @@ const U3 = "33333333-3333-4333-8333-333333333333";
     ok(r.status === 400 && (await r.json()).error === "mod inconnu du launcher",
        "un refus du launcher remonte au jeu avec son motif");
 
+    console.log("\n=== Ajout d'un serveur depuis le jeu ===");
+    {
+      /* Meme regle d'acces que le reglage des mods : cette route ECRIT dans
+         le config.json du launcher. Sans jeton, elle doit rester fermee —
+         sinon n'importe quoi tournant sur la machine ajouterait des serveurs
+         a la liste du joueur. */
+      const recus = [];
+      const apiS = createApi({
+        logger: quiet,
+        token: JETON,
+        onServeur: (adresse) => {
+          if (adresse === "refuse.example") return { ok: false, error: "adresse invalide" };
+          recus.push(adresse);
+          return { ok: true };
+        },
+      });
+      await new Promise((rr) => apiS.server.listen(0, rr));
+      const bs = "http://127.0.0.1:" + apiS.server.address().port;
+
+      const posteS = (corps, jeton) => fetch(bs + "/v1/settings/server", {
+        method: "POST",
+        headers: Object.assign({ "content-type": "application/json" },
+                               jeton === null ? {} : { "x-evergreen-local": jeton }),
+        body: JSON.stringify(corps),
+      });
+
+      let rs = await posteS({ address: "play.exemple.fr" }, null);
+      ok(rs.status === 401, "sans jeton : refuse (" + rs.status + ")");
+
+      rs = await posteS({ address: "play.exemple.fr" }, "c".repeat(64));
+      ok(rs.status === 401, "avec un mauvais jeton : refuse (" + rs.status + ")");
+
+      ok(recus.length === 0, "et rien n'a atteint le launcher : " + recus.length);
+
+      for (const [quoi, corps] of [
+        ["adresse vide",      { address: "" }],
+        ["adresse absente",   {}],
+        ["adresse non texte", { address: 42 }],
+        ["adresse demesuree", { address: "x".repeat(200) }],
+      ]) {
+        const rr = await posteS(corps, JETON);
+        ok(rr.status === 400, quoi + " : refuse (" + rr.status + ")");
+      }
+
+      ok(recus.length === 0, "aucune de ces entrees n'a atteint le launcher");
+
+      rs = await posteS({ address: "play.exemple.fr" }, JETON);
+      ok(rs.status === 200, "avec le bon jeton : accepte (" + rs.status + ")");
+      ok(recus.length === 1 && recus[0] === "play.exemple.fr",
+         "le launcher a recu l'adresse : " + JSON.stringify(recus));
+
+      /* L'espace autour est retire avant transmission : sans cela, la meme
+         adresse saisie avec un espace ferait un doublon dans la liste. */
+      rs = await posteS({ address: "   play.autre.fr  " }, JETON);
+      ok(rs.status === 200 && recus[1] === "play.autre.fr",
+         "l'adresse est nettoyee avant d'etre transmise : " + JSON.stringify(recus[1]));
+
+      /* Le refus du launcher — c'est lui qui porte la vraie validation
+         d'adresse — remonte au jeu, il n'est pas mue en succes. */
+      rs = await posteS({ address: "refuse.example" }, JETON);
+      ok(rs.status === 400 && (await rs.json()).error === "adresse invalide",
+         "un refus du launcher remonte avec son motif");
+
+      /* Sans launcher a l'ecoute, la route le dit plutot que de faire
+         croire a un ajout. */
+      const apiSeule = createApi({ logger: quiet, token: JETON });
+      await new Promise((rr) => apiSeule.server.listen(0, rr));
+      const rr2 = await fetch("http://127.0.0.1:" + apiSeule.server.address().port
+                              + "/v1/settings/server", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-evergreen-local": JETON },
+        body: JSON.stringify({ address: "play.exemple.fr" }),
+      });
+      ok(rr2.status === 501, "sans launcher a l'ecoute : 501 (" + rr2.status + ")");
+      await new Promise((rr) => apiSeule.server.close(rr));
+
+      await new Promise((rr) => apiS.server.close(rr));
+    }
+
     /* Et le controle d'hote s'applique AUSSI a cette route : le jeton et le
        garde de reliaison se cumulent, ils ne se remplacent pas. */
     const http2 = require("http");

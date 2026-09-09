@@ -265,6 +265,7 @@ function createApi(options = {}) {
    * `npm run api`), la route repond 501 : elle n'a alors personne a qui
    * transmettre, et pretendre le contraire ecrirait dans le vide. */
   const onReglage = typeof options.onReglage === "function" ? options.onReglage : null;
+  const onServeur = typeof options.onServeur === "function" ? options.onServeur : null;
 
   /* Relais vers les routes du launcher qui exigent le jeton MOJANG.
    *
@@ -517,6 +518,40 @@ function createApi(options = {}) {
         return json(res, 400, { error: (r && r.error) || "refuse" });
       }
       return json(res, 200, { ok: true, id, enabled: body.enabled });
+    }
+
+    /* --- Ajout d'un serveur, demande depuis l'ecran multijoueur en jeu --- */
+    if (req.method === "POST" && url.pathname === "/v1/settings/server") {
+      if (!jetonValide(req.headers["x-evergreen-local"])) {
+        store.stats.rejected++;
+        return json(res, 401, { error: "jeton local invalide" });
+      }
+      if (!onServeur) {
+        return json(res, 501, { error: "aucun launcher a l'ecoute" });
+      }
+
+      let body;
+      try {
+        body = JSON.parse(await readBody(req, 4096));
+      } catch (e) {
+        if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
+        return json(res, 400, { error: "corps illisible" });
+      }
+
+      /* Forme seulement : la validation d'adresse qui fait autorite est
+         celle du launcher (parseServerAddress), la meme que pour l'onglet
+         Serveurs. La refaire ici en plus court reviendrait a tenir deux
+         regles qui divergeraient. */
+      const adresse = typeof body.address === "string" ? body.address.trim() : "";
+      if (!adresse || adresse.length > 120) {
+        return json(res, 400, { error: "adresse invalide" });
+      }
+
+      const r = onServeur(adresse);
+      if (!r || r.ok !== true) {
+        return json(res, 400, { error: (r && r.error) || "refuse" });
+      }
+      return json(res, 200, { ok: true, address: adresse, deja: r.deja === true });
     }
 
     json(res, 404, { error: "route inconnue" });

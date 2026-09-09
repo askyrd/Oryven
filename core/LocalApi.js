@@ -43,6 +43,7 @@ class LocalApi {
    * @param {object} opts
    * @param {string}   opts.token     jeton partage exige par les routes d'ecriture
    * @param {Function} opts.onReglage (id, actif) => {ok} — applique un reglage
+   * @param {Function} opts.onServeur (adresse) => {ok} — ajoute un serveur
    *                                  demande depuis le jeu. Le launcher reste
    *                                  seul ecrivain de config.json ; voir le
    *                                  rappel dans api/server.js.
@@ -54,6 +55,7 @@ class LocalApi {
     this.error = null;
     this.token = typeof opts.token === "string" ? opts.token : "";
     this.onReglage = typeof opts.onReglage === "function" ? opts.onReglage : null;
+    this.onServeur = typeof opts.onServeur === "function" ? opts.onServeur : null;
     this.onAmis = typeof opts.onAmis === "function" ? opts.onAmis : null;
   }
 
@@ -82,6 +84,7 @@ class LocalApi {
         logger: this.log,
         token: this.token,
         onReglage: this.onReglage,
+        onServeur: this.onServeur,
         onAmis: this.onAmis,
       });
 
