@@ -211,6 +211,69 @@ console.log("\n=== Les mods permanents sont montres, pas caches ===");
      "et il n'est pas cliquable : la zone n'est meme pas creee");
 }
 
+console.log("\n=== La liste d'amis consulte, elle n'agit pas ===");
+{
+  const amis   = read("screen/EverGreenAmisScreen.java");
+  const client = read("AmisEverGreen.java");
+  const api    = fs.readFileSync(ROOT + "/api/server.js", "utf8");
+
+  /* Le choix a defendre : l'ecran MONTRE (qui est en ligne), il ne MODIFIE
+     pas (ajouter, accepter, supprimer). Agir demanderait de faire transiter
+     par l'API locale les identifiants d'amitie ET le pouvoir de les
+     changer — une surface elargie pour eviter un aller-retour qu'on fait
+     trois fois par mois. */
+  ok(!/friends\/(request|respond|remove)/.test(client),
+     "le mod n'appelle aucune route qui modifie une amitie");
+  ok(!/friendship_id/.test(client) && !/friendship_id/.test(amis),
+     "il ne manipule meme pas d'identifiant d'amitie");
+
+  /* Et la route du launcher ne les transmet pas : c'est la que ca se joue,
+     pas dans la bonne volonte du client. */
+  const route = api.slice(api.indexOf('url.pathname === "/v1/friends"'),
+                          api.indexOf("Reglages : le jeu demande"));
+  ok(/const nu = \(f\) => \(\{ pseudo: f\.other_pseudo/.test(route),
+     "la reponse est reduite au pseudo et a l'UUID");
+  ok(!/friendship|\.id\b/.test(route),
+     "aucun identifiant d'enregistrement ne traverse vers le jeu");
+  ok(/jetonValide\(req\.headers\["x-evergreen-local"\]\)/.test(route),
+     "et la route exige le jeton local");
+
+  /* Le jeton Minecraft ne doit jamais atteindre le jeu : c'est le launcher
+     qui interroge le relais. */
+  ok(!/Authorization/.test(client),
+     "le mod ne porte aucun jeton Minecraft");
+  ok(/\/v1\/friends/.test(client) && /X-EverGreen-Local/.test(client),
+     "il passe par l'API locale, avec le jeton local");
+}
+
+console.log("\n=== Rien de tout cela ne tourne sur le fil de rendu ===");
+{
+  const amis   = read("screen/EverGreenAmisScreen.java");
+  const client = read("AmisEverGreen.java");
+
+  /* Un aller-retour reseau de quatre secondes sur le fil de rendu fige le
+     jeu. C'est la panne la plus visible qu'on puisse livrer. */
+  ok(/new Thread\(/.test(client) && /setDaemon\(true\)/.test(client),
+     "le chargement a son propre fil, qui ne retient pas la fermeture du jeu");
+  ok(/volatile/.test(amis),
+     "le resultat est publie en volatile, sinon le fil de rendu peut ne jamais le voir");
+
+  /* Le chargement part de init(), pas de render() : render tourne soixante
+     fois par seconde, et y declencher la requete demanderait un drapeau
+     pour un probleme qu'on peut simplement ne pas creer. */
+  ok(/public void init\(\)[\s\S]{0,200}recharger\(\)/.test(amis),
+     "il part a l'ouverture de l'ecran, pas au rendu");
+  const rendu = amis.slice(amis.indexOf("public void render("),
+                           amis.indexOf("private void drawEntete"));
+  ok(!/recharger\(\)/.test(rendu),
+     "render() ne declenche aucun chargement");
+
+  /* La presence est un plus : si elle echoue, la liste s'affiche quand
+     meme. Une liste sans pastilles vaut mieux qu'un ecran vide. */
+  ok(/Presence des amis indisponible/.test(client),
+     "un echec de presence n'emporte pas la liste");
+}
+
 console.log("\n--- Erreurs ---");
 console.log(fails === 0 ? "  aucune" : "  " + fails);
 if (fails > 0) process.exit(1);

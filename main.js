@@ -141,6 +141,14 @@ const localToken = require("crypto").randomBytes(32).toString("hex");
 const localApi = new LocalApi(console, {
   token: localToken,
   onReglage: (id, actif) => appliquerReglageMod(id, actif),
+
+  /* Le jeu ne peut pas interroger le relais lui-meme : la liste d'amis
+     exige le jeton Minecraft, que seul le launcher detient et qui n'est
+     jamais ecrit dans un fichier. Il demande donc ici, et on relaie. */
+  onAmis: () => {
+    if (!liveSession) return { ok: false, error: "aucune session Microsoft" };
+    return friends.list();
+  },
 });
 
 /* Par defaut, le badge passe desormais par le relais EverGreen (meme Worker

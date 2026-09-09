@@ -375,6 +375,108 @@ const U3 = "33333333-3333-4333-8333-333333333333";
     api.server.close();
   }
 
+  console.log("\n=== Liste d'amis : relayee par le launcher, et reduite ===");
+  {
+    /* Le relais exige le jeton MINECRAFT — celui qui donne acces au compte
+       Microsoft entier, et qui n'est jamais ecrit dans un fichier. Le mod ne
+       l'a pas et ne doit pas l'avoir. Le launcher, lui, est authentifie : il
+       demande pour le jeu, et rend une liste reduite. */
+    const JETON = "d".repeat(64);
+    let appels = 0;
+    const api = createApi({
+      logger: quiet,
+      token: JETON,
+      onAmis: async () => {
+        appels++;
+        return {
+          ok: true,
+          friends: [{ other_pseudo: "Bob", other_uuid: "u-bob",
+                      id: "amitie-secrete-1", requester_id: "u-moi",
+                      addressee_id: "u-bob", status: "accepted" }],
+          incoming: [{ other_pseudo: "Zoe", other_uuid: "u-zoe", id: "amitie-secrete-2" }],
+          outgoing: [],
+        };
+      },
+    });
+    await new Promise((r) => api.server.listen(0, r));
+    const b = "http://127.0.0.1:" + api.server.address().port;
+
+    const get = (jeton) => fetch(b + "/v1/friends",
+      jeton === null ? {} : { headers: { "x-evergreen-local": jeton } });
+
+    let r = await get(null);
+    ok(r.status === 401, "sans jeton : refuse (" + r.status + ")");
+    r = await get("e".repeat(64));
+    ok(r.status === 401, "avec un mauvais jeton : refuse (" + r.status + ")");
+    ok(appels === 0, "et le launcher n'a pas ete interroge : " + appels);
+
+    r = await get(JETON);
+    ok(r.status === 200, "avec le bon jeton : accepte (" + r.status + ")");
+    const d = await r.json();
+
+    ok(d.friends.length === 1 && d.friends[0].pseudo === "Bob"
+       && d.friends[0].uuid === "u-bob",
+       "la liste porte le pseudo et l'UUID : " + JSON.stringify(d.friends));
+
+    /* Le point qui compte : ce que la reponse NE porte PAS. Les
+       identifiants d'amitie servent a accepter et a supprimer. Les
+       transmettre elargirait ce qu'un jeton local vole permettrait de
+       faire, sans qu'aucun ecran du jeu s'en serve. */
+    const brut = JSON.stringify(d);
+    ok(!brut.includes("amitie-secrete-1") && !brut.includes("amitie-secrete-2"),
+       "aucun identifiant d'amitie ne traverse : " + brut.slice(0, 90));
+    ok(!brut.includes("requester_id") && !brut.includes("addressee_id"),
+       "ni les identifiants internes du relais");
+    ok(Object.keys(d.friends[0]).join(",") === "pseudo,uuid",
+       "exactement deux champs : " + Object.keys(d.friends[0]).join(","));
+
+    ok(d.incoming.length === 1,
+       "les demandes recues sont comptees : " + d.incoming.length);
+
+    api.server.close();
+  }
+
+  console.log("\n=== Sans session Microsoft, le jeu l'apprend proprement ===");
+  {
+    /* Le launcher rend { ok: false } quand personne n'est connecte. Le
+       transformer en 200 avec une liste vide ferait croire au joueur qu'il
+       n'a pas d'amis, alors qu'il n'est simplement pas connecte. */
+    const JETON = "f".repeat(64);
+    const api = createApi({
+      logger: quiet, token: JETON,
+      onAmis: async () => ({ ok: false, error: "aucune session Microsoft" }),
+    });
+    await new Promise((r) => api.server.listen(0, r));
+    const b = "http://127.0.0.1:" + api.server.address().port;
+
+    const r = await fetch(b + "/v1/friends", { headers: { "x-evergreen-local": JETON } });
+    ok(r.status === 502, "un refus du launcher n'est pas une liste vide : " + r.status);
+    ok((await r.json()).error === "aucune session Microsoft",
+       "et le motif remonte tel quel");
+
+    api.server.close();
+  }
+
+  console.log("\n=== Un launcher qui leve ne fait pas tomber l'API ===");
+  {
+    const JETON = "g".repeat(64);
+    const api = createApi({
+      logger: quiet, token: JETON,
+      onAmis: async () => { throw new Error("relais injoignable"); },
+    });
+    await new Promise((r) => api.server.listen(0, r));
+    const b = "http://127.0.0.1:" + api.server.address().port;
+
+    const r = await fetch(b + "/v1/friends", { headers: { "x-evergreen-local": JETON } });
+    ok(r.status === 502, "une exception devient un 502, pas un plantage : " + r.status);
+
+    /* Et le serveur repond toujours apres coup. */
+    const apres = await fetch(b + "/v1/health");
+    ok(apres.status === 200, "l'API est toujours debout : " + apres.status);
+
+    api.server.close();
+  }
+
   server.close();
   console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
   process.exitCode = fails ? 1 : 0;

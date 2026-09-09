@@ -356,6 +356,15 @@ public class EverGreenScreen extends Screen {
             new Runnable() { public void run() {
                 mc.setScreen(new EverGreenModsScreen(EverGreenScreen.this)); } });
 
+        by = bouton(ctx, "Amis", bx, by, bw, mouseX, mouseY, false,
+            /* Consulter, pas agir : ajouter, accepter et supprimer restent
+               dans le launcher. Voir l'en-tete d'EverGreenAmisScreen pour le
+               raisonnement — faire transiter le pouvoir de MODIFIER une
+               amitie par l'API locale elargirait sa surface pour eviter un
+               aller-retour qu'on fait trois fois par mois. */
+            new Runnable() { public void run() {
+                mc.setScreen(new EverGreenAmisScreen(EverGreenScreen.this)); } });
+
         by = bouton(ctx, "Cosmetiques", bx, by, bw, mouseX, mouseY, false,
             new Runnable() { public void run() {
                 showNotice("Les cosmetiques se gerent dans le launcher."); } });

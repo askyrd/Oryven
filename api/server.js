@@ -266,6 +266,18 @@ function createApi(options = {}) {
    * transmettre, et pretendre le contraire ecrirait dans le vide. */
   const onReglage = typeof options.onReglage === "function" ? options.onReglage : null;
 
+  /* Relais vers les routes du launcher qui exigent le jeton MOJANG.
+   *
+   * Le mod ne l'a pas, et ne doit pas l'avoir : ce jeton donne acces au
+   * compte Microsoft entier, il n'est jamais ecrit dans un fichier (voir
+   * saveSecret dans main.js). Le jeton de presence, lui, ne vaut que pour
+   * annoncer un badge.
+   *
+   * Le launcher, lui, est authentifie. Il sert donc de relais : le jeu
+   * demande, le launcher interroge le vrai relais avec son jeton, et rend
+   * la reponse. Rien de secret ne traverse jamais vers le jeu. */
+  const onAmis = typeof options.onAmis === "function" ? options.onAmis : null;
+
   /* Jeton partage, frappe par le launcher a chaque demarrage et depose dans
      config.json. Voir le bloc « Jeton de l'API locale » dans main.js pour ce
      qu'il protege exactement — et ce qu'il ne protege pas. */
@@ -433,6 +445,40 @@ function createApi(options = {}) {
         servers: store.byServer.size,
         stats: store.stats,
         persistence: "aucune — memoire seule",
+      });
+    }
+
+    /* --- Liste d'amis, relayee par le launcher --- */
+    if (req.method === "GET" && url.pathname === "/v1/friends") {
+      if (!jetonValide(req.headers["x-evergreen-local"])) {
+        store.stats.rejected++;
+        return json(res, 401, { error: "jeton local invalide" });
+      }
+      if (!onAmis) return json(res, 501, { error: "aucun launcher a l'ecoute" });
+
+      let r;
+      try {
+        r = await onAmis();
+      } catch (e) {
+        log.warn("Liste d'amis indisponible : " + (e && e.message));
+        return json(res, 502, { error: "relais injoignable" });
+      }
+      if (!r || r.ok !== true) {
+        return json(res, 502, { error: (r && r.error) || "indisponible" });
+      }
+
+      /* On ne recopie PAS la reponse du relais telle quelle. Elle porte les
+         identifiants internes des enregistrements d'amitie, qui servent a
+         accepter ou supprimer — c'est-a-dire a agir. Le jeu n'affiche qu'une
+         liste : il n'a besoin que d'un pseudo et d'un UUID, ce dernier pour
+         demander la presence. Transmettre le reste elargirait sans raison ce
+         qu'un jeton local vole permettrait de faire. */
+      const nu = (f) => ({ pseudo: f.other_pseudo || "", uuid: f.other_uuid || "" });
+      return json(res, 200, {
+        ok: true,
+        friends: (r.friends || []).map(nu),
+        incoming: (r.incoming || []).map(nu),
+        outgoing: (r.outgoing || []).map(nu),
       });
     }
 

@@ -330,6 +330,16 @@ public final class ModManager {
     /* Reglage en jeu                                                      */
     /* ------------------------------------------------------------------ */
 
+    /** Adresse de l'API locale du launcher, ou chaine vide. */
+    public static String localApi() {
+        return localApi;
+    }
+
+    /** Jeton de l'API locale, ou chaine vide. */
+    public static String localToken() {
+        return localToken;
+    }
+
     /** Nom lisible d'un mod, ou son identifiant a defaut. */
     public static String nomMod(String modId) {
         String n = nomsMods.get(modId);

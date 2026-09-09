@@ -54,6 +54,7 @@ class LocalApi {
     this.error = null;
     this.token = typeof opts.token === "string" ? opts.token : "";
     this.onReglage = typeof opts.onReglage === "function" ? opts.onReglage : null;
+    this.onAmis = typeof opts.onAmis === "function" ? opts.onAmis : null;
   }
 
   get running() {
@@ -81,6 +82,7 @@ class LocalApi {
         logger: this.log,
         token: this.token,
         onReglage: this.onReglage,
+        onAmis: this.onAmis,
       });
 
       return new Promise((resolve) => {
