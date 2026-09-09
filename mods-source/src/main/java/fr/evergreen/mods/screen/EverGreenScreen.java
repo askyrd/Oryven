@@ -110,10 +110,14 @@ public class EverGreenScreen extends Screen {
 
     private static final int PAD = 16;
 
-    /** Rail des serveurs. Memes mesures que l'ecran multijoueur, a dessein. */
-    private static final int RAIL_W   = 54;
-    private static final int TILE     = 38;
-    private static final int TILE_GAP = 6;
+    /* Le rail des serveurs a ete retire de cet ecran.
+     *
+     * Il affichait une pastille par serveur du launcher, avec une initiale
+     * en guise d'icone, et un clic ouvrait l'ecran multijoueur. C'etait un
+     * raccourci vers un ecran deja accessible d'un bouton de la pile, au
+     * prix d'une colonne permanente a gauche : de la place et du bruit pour
+     * une seconde porte vers la meme piece. L'ecran multijoueur, lui, garde
+     * son rail — c'est la qu'il sert. */
 
     /** Pile centrale. Mesures resserrees : l'ecran respire mieux, et la
         reduction automatique de drawPile n'a plus a intervenir aux echelles
@@ -146,9 +150,6 @@ public class EverGreenScreen extends Screen {
     /** Message passager affiche en bas, pour les entrees sans ecran en jeu. */
     private String notice = null;
     private long noticeUntil = 0;
-
-    /** Premiere pastille de serveur affichee. */
-    private int railOffset = 0;
 
     public EverGreenScreen(Screen parent) {
         this.parent = parent;
@@ -191,7 +192,6 @@ public class EverGreenScreen extends Screen {
         hotspots.clear();
 
         drawFond(ctx);
-        drawRail(ctx, mouseX, mouseY);
         drawMarque(ctx);
         drawPile(ctx, mouseX, mouseY);
         drawCoinHautDroit(ctx, mouseX, mouseY);
@@ -228,86 +228,10 @@ public class EverGreenScreen extends Screen {
 
     /** Axe de la pile centrale : centre de la zone hors rail. */
     private int centreX() {
-        return RAIL_W + (width - RAIL_W) / 2;
+        return width / 2;
     }
 
-    /* ------------------------------------------------------------------ */
-    /* Rail des serveurs                                                   */
-    /* ------------------------------------------------------------------ */
-
-    private int railVisibles() {
-        int dispo = height - 76 - 40;
-        if (dispo <= 0) return 0;
-        return Math.max(0, dispo / (TILE + TILE_GAP));
-    }
-
-    /**
-     * Rail de serveurs, identique a celui de l'ecran multijoueur.
-     *
-     * Ce n'est pas une repetition inutile : c'est ce qui fait que les deux
-     * ecrans se reconnaissent comme un meme client. Un joueur qui apprend le
-     * rail ici le retrouve la-bas, au meme endroit, avec les memes gestes.
-     *
-     * Les serveurs viennent du config.json du launcher — la meme et unique
-     * liste, jamais une copie (voir EverGreenMultiplayerScreen).
-     */
-    private void drawRail(DrawContext ctx, int mouseX, int mouseY) {
-        Draw.rect(ctx, 0, 0, RAIL_W, height, Draw.alpha(Draw.BARK, 235));
-        Draw.rect(ctx, RAIL_W - 1, 0, 1, height, Draw.RULE);
-
-        final List<String> serveurs = ModManager.servers();
-        if (serveurs.isEmpty()) return;
-
-        int visibles = railVisibles();
-        int maxOffset = Math.max(0, serveurs.size() - visibles);
-        if (railOffset > maxOffset) railOffset = maxOffset;
-        if (railOffset < 0) railOffset = 0;
-
-        int x = (RAIL_W - TILE) / 2;
-        int y = 76;
-        for (int i = railOffset; i < serveurs.size() && i < railOffset + visibles; i++) {
-            final String addr = serveurs.get(i);
-            boolean survol = Draw.hover(mouseX, mouseY, x, y, TILE, TILE);
-
-            Draw.roundRect(ctx, x, y, TILE, TILE, 3,
-                survol ? Draw.alpha(Draw.MOSS, 210) : Draw.alpha(Draw.NEEDLE, 210));
-            Draw.outline(ctx, x, y, TILE, TILE, survol ? Draw.LICHEN : Draw.RULE);
-
-            /* L'initiale tient lieu d'icone. Les vraies favicones demandent
-               de pinguer chaque serveur — du reseau sur le fil de rendu, et
-               une API non confirmee. L'initiale distingue deja les entrees
-               d'un coup d'oeil, ce qui est ce qu'on demande a un rail. */
-            /* L'initiale du MOT-CLE, pas celle de l'adresse : « play.… » les
-               ferait toutes commencer par la meme lettre. */
-            Draw.centered(ctx, AdresseServeur.initiale(addr),
-                          x + TILE / 2, y + TILE / 2 - 4,
-                          survol ? Draw.FROST : Draw.HAZE);
-
-            final MinecraftClient mc = this.client;
-            hotspots.add(new Hotspot(x, y, TILE, TILE, new Runnable() {
-                public void run() {
-                    /* Un clic sur un serveur ouvre l'ecran multijoueur, il
-                       ne se connecte pas directement : partir en connexion
-                       sur un simple clic de rail serait une action lourde
-                       declenchee par un geste leger. */
-                    mc.setScreen(new EverGreenMultiplayerScreen(EverGreenScreen.this));
-                }
-            }, addr));
-
-            y += TILE + TILE_GAP;
-        }
-
-        // Reperes de defilement, seulement s'il y a vraiment quelque chose
-        // au-dela : une fleche qui ne mene nulle part est un mensonge.
-        if (railOffset > 0) {
-            Draw.centered(ctx, "▲", RAIL_W / 2, 64, Draw.MUTE);
-        }
-        if (railOffset + visibles < serveurs.size()) {
-            Draw.centered(ctx, "▼", RAIL_W / 2, height - 34, Draw.MUTE);
-        }
-    }
-
-    /* ------------------------------------------------------------------ */
+/* ------------------------------------------------------------------ */
     /* Marque                                                              */
     /* ------------------------------------------------------------------ */
 
@@ -341,7 +265,7 @@ public class EverGreenScreen extends Screen {
     private void drawPile(DrawContext ctx, int mouseX, int mouseY) {
         final MinecraftClient mc = this.client;
         final int cx = centreX();
-        final int bw = Math.min(BTN_W, Math.max(160, width - RAIL_W - PAD * 4));
+        final int bw = Math.min(BTN_W, Math.max(160, width - PAD * 4));
         final int bx = cx - bw / 2;
 
         /* La pile s'ajuste a la hauteur disponible, elle ne la suppose pas.
@@ -475,47 +399,51 @@ public class EverGreenScreen extends Screen {
     /* Coin haut droit : compte et pieces                                  */
     /* ------------------------------------------------------------------ */
 
+    /** Hauteur des pastilles des deux coins. Resserree avec le reste. */
+    private static final int COIN_H = 17;
+
     private void drawCoinHautDroit(DrawContext ctx, int mouseX, int mouseY) {
         final MinecraftClient mc = this.client;
 
-        // Options, la ou le mockup place l'engrenage.
-        int ow = Draw.width("Options") + 18;
-        int ox = width - PAD - ow;
-        boolean survolO = Draw.hover(mouseX, mouseY, ox, 18, ow, 20);
-        Draw.roundRect(ctx, ox, 18, ow, 20, 3,
-            survolO ? Draw.alpha(Draw.MOSS, 225) : Draw.alpha(Draw.NEEDLE, 210));
-        Draw.outline(ctx, ox, 18, ow, 20, survolO ? Draw.LICHEN_D : Draw.RULE);
-        Draw.centered(ctx, "Options", ox + ow / 2, 24, survolO ? Draw.FROST : Draw.HAZE);
-        hotspots.add(new Hotspot(ox, 18, ow, 20, new Runnable() {
-            public void run() { mc.setScreen(new SettingsScreen(EverGreenScreen.this, mc.options)); }
-        }, "Options"));
-
-        // Pastille de compte, a gauche des options.
+        /* Le compte a GAUCHE, la monnaie et les options a DROITE.
+         *
+         * Les trois s'entassaient auparavant dans le meme coin, le compte
+         * coince entre la monnaie et « Options ». Separer l'identite (qui je
+         * suis) de l'avoir et des reglages (ce dont je dispose) laisse
+         * respirer les deux, et supprime la troncature du pseudo qui n'etait
+         * la que pour eviter que les trois se chevauchent. */
         String pseudo = pseudoCourant();
         if (pseudo != null) {
-            /* Tronque avant de mesurer : ce texte vient du config.json du
-               launcher, pas du jeu. Un pseudo hors-ligne demesure ferait
-               grandir la pastille jusqu'a sortir de l'ecran par la gauche,
-               en recouvrant le bouton Options au passage. */
-            pseudo = Draw.truncate(pseudo, 110);
-            int pw = Draw.width(pseudo) + 22;
-            int px = ox - 8 - pw;
-            Draw.roundRect(ctx, px, 18, pw, 20, 3, Draw.alpha(Draw.NEEDLE, 220));
-            Draw.outline(ctx, px, 18, pw, 20, Draw.RULE);
-            Draw.rect(ctx, px + 7, 24, 7, 7, Draw.LICHEN);      // tete stylisee
-            Draw.text(ctx, pseudo, px + 19, 25, Draw.FROST);
+            pseudo = Draw.truncate(pseudo, 130);
+            int pw = Draw.width(pseudo) + 20;
+            Draw.roundRect(ctx, PAD, 14, pw, COIN_H, 3, Draw.alpha(Draw.NEEDLE, 220));
+            Draw.outline(ctx, PAD, 14, pw, COIN_H, Draw.RULE);
+            Draw.rect(ctx, PAD + 6, 19, 6, 6, Draw.LICHEN);     // tete stylisee
+            Draw.text(ctx, pseudo, PAD + 17, 20, Draw.FROST);
         }
 
-        // Solde, sous les deux.
         /* « EverCoins » en toutes lettres : « EC » n'a de sens que pour qui
            connait deja la monnaie, c'est-a-dire pas le joueur qui la
            decouvre au premier lancement. */
         String pieces = CosmeticState.coins() + " EverCoins";
-        int cw = Draw.width(pieces) + 18;
+        int cw  = Draw.width(pieces) + 16;
         int cxp = width - PAD - cw;
-        Draw.roundRect(ctx, cxp, 42, cw, 18, 3, Draw.alpha(Draw.NEEDLE, 200));
-        Draw.outline(ctx, cxp, 42, cw, 18, Draw.RULE);
-        Draw.centered(ctx, pieces, cxp + cw / 2, 47, Draw.EMBER);
+        Draw.roundRect(ctx, cxp, 14, cw, COIN_H, 3, Draw.alpha(Draw.NEEDLE, 200));
+        Draw.outline(ctx, cxp, 14, cw, COIN_H, Draw.RULE);
+        Draw.centered(ctx, pieces, cxp + cw / 2, 19, Draw.EMBER);
+
+        // Options, juste sous la monnaie, aligne sur son bord droit.
+        int ow = Draw.width("Options") + 16;
+        int ox = width - PAD - ow;
+        int oy = 14 + COIN_H + 4;
+        boolean survolO = Draw.hover(mouseX, mouseY, ox, oy, ow, COIN_H);
+        Draw.roundRect(ctx, ox, oy, ow, COIN_H, 3,
+            survolO ? Draw.alpha(Draw.MOSS, 225) : Draw.alpha(Draw.NEEDLE, 210));
+        Draw.outline(ctx, ox, oy, ow, COIN_H, survolO ? Draw.LICHEN_D : Draw.RULE);
+        Draw.centered(ctx, "Options", ox + ow / 2, oy + 5, survolO ? Draw.FROST : Draw.HAZE);
+        hotspots.add(new Hotspot(ox, oy, ow, COIN_H, new Runnable() {
+            public void run() { mc.setScreen(new SettingsScreen(EverGreenScreen.this, mc.options)); }
+        }, "Options"));
     }
 
     /**
@@ -628,25 +556,7 @@ public class EverGreenScreen extends Screen {
         super.mouseClicked(mouseX, mouseY, button);
     }
 
-
-    /**
-     * Molette : le rail des serveurs defile.
-     *
-     * Sans cette surcharge, defiler() n'etait jamais appele et la liste
-     * restait figee sur ce qui tenait a l'ecran (voir Molette).
-     */
-    @Override
-    public void handleMouse() {
-        super.handleMouse();
-        defiler(Molette.crans());
-    }
-
-    /** Molette : defilement du rail des serveurs. */
-    public void defiler(int crans) {
-        if (crans == 0) return;
-        railOffset -= crans;
-        if (railOffset < 0) railOffset = 0;
-        int max = Math.max(0, ModManager.servers().size() - railVisibles());
-        if (railOffset > max) railOffset = max;
-    }
+    /* Plus de molette ici : le rail des serveurs a ete retire, et c'etait la
+       seule chose qui defilait sur cet ecran. Les trois ecrans de listes
+       (mods, amis, multijoueur) gardent la leur. */
 }

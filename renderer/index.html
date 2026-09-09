@@ -366,15 +366,16 @@
 
         <div class="fields">
           <div class="field">
-            <label for="optRamMax">Memoire allouee</label>
+            <label for="optRamMax">Memoire allouee <span class="ram-val" id="optRamVal">4 Go</span></label>
             <p class="hint">Au-dela de la moitie de ta RAM physique, le jeu devient souvent moins stable.</p>
-            <select id="optRamMax">
-              <option value="2G">2 Go</option>
-              <option value="3G">3 Go</option>
-              <option value="4G">4 Go</option>
-              <option value="6G">6 Go</option>
-              <option value="8G">8 Go</option>
-            </select>
+            <!--
+              Un curseur continu, plus une liste de paliers.
+              La liste sautait de 4 a 6 puis a 8 Go : les valeurs
+              intermediaires n'etaient pas refusees par le launcher, elles
+              n'etaient simplement pas proposees. Le curseur couvre tout
+              l'intervalle, gigaoctet par gigaoctet.
+            -->
+            <input type="range" id="optRamMax" min="2" max="12" step="1" value="4">
           </div>
 
           <div class="field">
@@ -390,12 +391,6 @@
             <label for="optJava">Chemin Java impose</label>
             <p class="hint">Laisse vide sauf si tu veux forcer une installation precise. Ce champ court-circuite l'automatique.</p>
             <input type="text" id="optJava" placeholder="C:\Program Files\Eclipse Adoptium\jdk-21\bin\javaw.exe" spellcheck="false">
-          </div>
-
-          <div class="field wide">
-            <label for="optApi">Adresse de l'API de presence</label>
-            <p class="hint">Sert au repere EverGreen dans la liste des joueurs. Laisse vide pour desactiver. L'API n'authentifie personne : le repere est decoratif et ne prouve rien.</p>
-            <input type="text" id="optApi" placeholder="http://localhost:8787" spellcheck="false">
           </div>
 
           <div class="field wide">
@@ -429,11 +424,18 @@
             </select>
           </div>
 
-          <div class="field wide">
-            <label for="optClient">Identifiant d'application Azure</label>
-            <p class="hint">Cet identifiant t'est propre. Enregistre ta propre application sur le portail Azure : celui d'un autre partagerait son quota et pourrait etre bloque.</p>
-            <input type="text" id="optClient" placeholder="00000000-0000-0000-0000-000000000000" spellcheck="false">
-          </div>
+          <!--
+            L'adresse de l'API de presence et l'identifiant d'application
+            Azure ne sont plus proposes ici.
+
+            Ni l'un ni l'autre n'est un reglage de joueur : l'adresse pointe
+            deja sur le relais du client, et l'identifiant Azure est propre au
+            studio — l'afficher revient a l'offrir a la copie, alors que le
+            partager fait justement partager le quota et expose au blocage,
+            comme l'expliquait l'aide affichee juste en dessous.
+
+            Les deux restent lus depuis config.json : rien n'est perdu, seule
+            la modification passe desormais par le fichier. -->
         </div>
 
         <div class="foot">

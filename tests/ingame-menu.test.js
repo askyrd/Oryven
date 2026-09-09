@@ -215,12 +215,15 @@ console.log("\n=== Le menu titre suit le langage visuel du client ===");
   ok(/by \+= PILE_ECART;/.test(screen) && /PILE_ECART\s*=\s*[1-9]/.test(screen),
      "« Quitter » est separe de la pile par un ecart");
 
-  /* Le rail est le meme que celui de l'ecran multijoueur — c'est ce qui
-     fait que les deux ecrans se reconnaissent comme un meme client. */
-  ok(/RAIL_W\s*=\s*54/.test(screen) && /drawRail/.test(screen),
-     "le rail des serveurs a les memes mesures que l'ecran multijoueur");
-  ok(/ModManager\.servers\(\)/.test(screen),
-     "et il tire ses serveurs de la meme et unique liste");
+  /* Plus de rail sur l'accueil. Il doublait un bouton de la pile — les deux
+     menaient a l'ecran multijoueur — au prix d'une colonne permanente. Le
+     rail reste sur l'ecran multijoueur, ou il sert vraiment. */
+  ok(!/drawRail/.test(screen) && !/RAIL_W/.test(screen),
+     "l'accueil n'a plus de rail : la pile centrale porte seule la navigation");
+
+  const multi = read("screen/EverGreenMultiplayerScreen.java");
+  ok(/RAIL_W/.test(multi) && /ModManager\.servers\(\)/.test(multi),
+     "le rail vit sur l'ecran multijoueur, sur la meme et unique liste");
 
   /* Le fond doit garder ses couches : un simple vGradient laisserait un
      aplat sans profondeur. */

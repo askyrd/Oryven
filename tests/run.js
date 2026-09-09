@@ -248,12 +248,12 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // Options : enregistrement
   const nav = w.document.querySelector('[data-go="options"]');
   nav.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
-  $("optRamMax").value = "6G";
-  $("optClient").value = "  4f39d714-ebcd-4a9d-a021-5440c76d5c5e  ";
+  /* Curseur continu (2 a 12 Go) : la valeur est un nombre de Go, plus
+     une chaine « 6G ». L'identifiant Azure n'est plus expose ici. */
+  $("optRamMax").value = "7";
   click("optSave");
   await wait(120);
   logs.push("ram enregistree        : " + cfgStore.ramMax);
-  logs.push("client id nettoye      : '" + cfgStore.clientId + "'");
   logs.push("auto-java enregistre   : " + cfgStore.autoJava);
   await wait(120);
   logs.push("lignes du bloc Java    : " + $("javaBoard").childElementCount);

@@ -1000,14 +1000,29 @@ $("friendIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("fri
    Options
    ------------------------------------------------------------------------- */
 
+/* Le curseur travaille en gigaoctets, la configuration en « 8G ». Les deux
+   conversions vivent ici pour que personne n'ait a s'en souvenir ailleurs. */
+const RAM_MIN_GO = 2;
+const RAM_MAX_GO = 12;
+
+function ramVersGo(valeur) {
+  const n = parseInt(String(valeur || "").replace(/[^0-9]/g, ""), 10);
+  if (!Number.isFinite(n)) return 4;
+  return Math.min(RAM_MAX_GO, Math.max(RAM_MIN_GO, n));
+}
+
+function majEtiquetteRam() {
+  const go = ramVersGo($("optRamMax").value);
+  $("optRamVal").textContent = go + " Go";
+}
+
 function fillOptions() {
-  $("optRamMax").value   = cfg.ramMax || "4G";
+  $("optRamMax").value   = String(ramVersGo(cfg.ramMax || "4G"));
+  majEtiquetteRam();
   $("optJava").value     = cfg.javaPath || "";
   $("optWin").value      = cfg.winSize || "medium";
   $("optMode").value     = cfg.authMode || "offline";
-  $("optClient").value   = cfg.clientId || "";
   $("optAutoJava").value = cfg.autoJava === false ? "0" : "1";
-  $("optApi").value      = cfg.apiEndpoint || "";
 }
 
 const MB = 1024 * 1024;
@@ -1064,15 +1079,17 @@ async function renderJava() {
   if (st.manualPath) add("Chemin impose", st.manualPath.split(/[\\/]/).pop(), "warn");
 }
 
+/* L'etiquette suit le curseur pendant qu'on le deplace : sans elle, on
+   choisit une position, pas une quantite. */
+$("optRamMax").addEventListener("input", majEtiquetteRam);
+
 $("optSave").addEventListener("click", async () => {
   const patch = {
-    ramMax:   $("optRamMax").value,
+    ramMax:   ramVersGo($("optRamMax").value) + "G",
     javaPath: $("optJava").value.trim(),
     winSize:  $("optWin").value,
     authMode: $("optMode").value,
-    clientId: $("optClient").value.trim(),
     autoJava: $("optAutoJava").value === "1",
-    apiEndpoint: $("optApi").value.trim(),
   };
   await eg.cfgSet(patch);
   eg.winSize(patch.winSize);

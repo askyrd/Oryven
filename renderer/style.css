@@ -1272,3 +1272,19 @@ select { cursor: pointer; }
 /* Panne du relais : ce n'est pas un refus, et le ton ne doit pas le
    suggerer. Le liseré passe a l'ambre plutot qu'au rouge. */
 #licGate.outage .sheet { border-color: var(--ember-d); }
+
+/* Valeur courante du curseur de memoire, a cote de son intitule : un
+   curseur seul indique une position, pas une quantite. */
+.ram-val {
+  float: right;
+  color: var(--lichen);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Le curseur lui-meme. Sans mise en forme, un input[type=range] arrive avec
+   l'apparence du systeme, etrangere au reste de l'ecran. */
+.field input[type="range"] {
+  width: 100%;
+  accent-color: var(--lichen);
+  background: transparent;
+}

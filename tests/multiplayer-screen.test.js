@@ -62,9 +62,13 @@ console.log("\n=== Plus aucun chemin ne mene a la liste vanilla ===");
   ok(!/new MultiplayerScreen\s*\(/.test(menu),
      "le menu principal n'ouvre plus jamais l'ecran d'origine");
 
+  /* Un seul point d'entree depuis l'accueil, et c'est voulu : le rail des
+     serveurs y a ete retire, il menait au meme ecran que le bouton
+     « Multijoueur » juste a cote. Ce qui compte n'est pas le nombre de
+     portes, mais qu'elles ouvrent toutes sur NOTRE ecran. */
   const ouvertures = (menu.match(/new EverGreenMultiplayerScreen\s*\(/g) || []).length;
-  ok(ouvertures >= 2,
-     "le rail ET le bouton central ouvrent l'ecran EverGreen : " + ouvertures + " points d'entree");
+  ok(ouvertures >= 1,
+     "le bouton central ouvre l'ecran EverGreen : " + ouvertures + " point(s) d'entree");
 
   /* L'import du vanilla ne doit plus trainer : le laisser ferait croire, a
      la relecture, que l'ecran d'origine est encore atteignable d'ici. */
