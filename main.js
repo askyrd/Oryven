@@ -72,6 +72,7 @@ let cfg = readCfg();
 /* ------------------------------------------------------------------ */
 
 const { SaveManager } = require("./core/SaveManager");
+const { SurveillanceMods } = require("./core/SurveillanceMods");
 const { CurrencyManager, PlaytimeManager } = require("./core/CurrencyManager");
 const { PromoCodeManager, LocalCodeSource } = require("./core/PromoCodeManager");
 const { CosmeticManager, ShopManager } = require("./core/ShopManager");
@@ -1686,6 +1687,7 @@ ipcMain.handle("game-launch", async (_e, versionId) => {
       playtime.stop();
       stopPlaytimeClaims();
       api.stop();
+      arreterSurveillance();
       win && win.webContents.send("game-exit", { code });
     });
 
@@ -1696,6 +1698,18 @@ ipcMain.handle("game-launch", async (_e, versionId) => {
     child = r.process;
     playtime.start();
     startPlaytimeClaims();
+
+    /* Surveillance du dossier mods pendant la partie.
+     *
+     * Le controle avant lancement ne regarde qu'une fois, et il regarde des
+     * noms de fichiers : un jar depose apres le demarrage n'etait jamais vu,
+     * et un jar renomme passait. Celle-ci travaille sur l'EMPREINTE du
+     * contenu et tourne toutes les quatre secondes.
+     *
+     * Elle ne rend rien impenetrable — le joueur reste administrateur de sa
+     * machine et peut lancer Minecraft sans nous. Elle gene serieusement
+     * l'opportuniste, et c'est ce qu'on peut honnetement en attendre. */
+    demarrerSurveillance(gameDir);
 
     if (cfg.account && cfg.account.uuid) {
       api.start({
@@ -1714,6 +1728,68 @@ ipcMain.handle("game-launch", async (_e, versionId) => {
     return { ok: false, error: err.message };
   }
 });
+
+/* ------------------------------------------------------------------------
+ * Surveillance anti-triche pendant la partie
+ * ------------------------------------------------------------------------ */
+
+let surveillance = null;
+
+function demarrerSurveillance(gameDir) {
+  arreterSurveillance();
+
+  if (cfg.blockUnknownMods === false) {
+    /* Le joueur a explicitement desactive le blocage des mods inconnus. Le
+       surveiller quand meme irait contre un choix qu'il a fait en
+       connaissance de cause, et transformerait un reglage en piege. */
+    console.log("Surveillance des mods desactivee (blocage des mods inconnus eteint).");
+    return;
+  }
+
+  surveillance = new SurveillanceMods(
+    path.join(gameDir, "mods"),
+    (detail) => reagirAnomalie(detail),
+    console);
+  surveillance.demarrer();
+}
+
+function arreterSurveillance() {
+  if (surveillance) surveillance.arreter();
+  surveillance = null;
+}
+
+/**
+ * Ce qui se passe quand le dossier mods change en pleine partie.
+ *
+ * On arrete le jeu, et on DIT pourquoi. Fermer sans explication laisserait
+ * le joueur devant un plantage apparent — y compris quand la cause est
+ * innocente, comme un antivirus qui met un jar en quarantaine ou un
+ * gestionnaire de mods lance a cote.
+ */
+function reagirAnomalie(detail) {
+  console.warn("Arret du jeu — " + detail.resume);
+
+  try {
+    if (child) child.kill();
+  } catch (e) {
+    console.error("Arret du jeu impossible :", e.message);
+  }
+  child = null;
+
+  playtime.stop();
+  api.stop();
+
+  for (const w of BrowserWindow.getAllWindows()) {
+    if (!w.isDestroyed()) {
+      w.webContents.send("mods-anomalie", {
+        resume: detail.resume,
+        ajoutes: detail.ajoutes,
+        modifies: detail.modifies,
+        retires: detail.retires,
+      });
+    }
+  }
+}
 
 ipcMain.handle("game-kill", () => {
   if (!child) return { ok: false };

@@ -717,6 +717,27 @@ eg.onGameExit((e) => {
   pushLog("Fin de la partie. Code de sortie : " + code, code === 0 ? "sys" : "err");
 });
 
+/* Le jeu a ete arrete parce que le dossier mods a change en cours de partie.
+ *
+ * Ce message compte autant que l'arret lui-meme : sans lui, le joueur voit
+ * un plantage. Et la cause est souvent innocente — un antivirus qui met un
+ * jar en quarantaine, un gestionnaire de mods lance a cote — donc le
+ * message nomme les fichiers plutot que d'accuser. */
+eg.onModsAnomalie((d) => {
+  running = false;
+  refreshLaunch();
+  $("killBtn").hidden = true;
+  setProgress(0, "Partie arretee : le dossier mods a change.");
+
+  pushLog("SECURITE — le dossier mods a change pendant la partie, le jeu a ete arrete.", "err");
+  if (d && d.resume) pushLog("  " + d.resume, "err");
+  pushLog("  Si tu n'as rien fait, verifie ton antivirus ou un gestionnaire de mods "
+          + "ouvert a cote. Le blocage se desactive dans les Options.", "sys");
+
+  notify("Partie arretee",
+         "Le dossier mods a change pendant la partie. Detail dans le Journal.", "bad");
+});
+
 /* -------------------------------------------------------------------------
    Journal
    ------------------------------------------------------------------------- */

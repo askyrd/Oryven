@@ -34,6 +34,9 @@ const eg = {
   authRestore: async () => ({ ok: false }),
   onWinState: () => {}, onAuthCode: () => {}, onAuthTick: () => {},
   onGameProgress: () => {}, onGameLog: () => {}, onGameExit: () => {},
+  /* Canal d'anomalie anti-triche : app.js s'y abonne au chargement, donc
+     son absence fait echouer l'evaluation entiere du fichier. */
+  onModsAnomalie: () => {},
   onCoinsChanged: () => {},
   securityAudit: async () => ({ checks: [] }),
   javaStatus: async () => ({ autoJava: true, managed: [], bytes: 0, system: [] }),

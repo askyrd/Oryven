@@ -49,6 +49,80 @@ public class EverGreenBoutiqueScreen extends Screen {
        ne garantit que le rendu voie jamais le resultat. */
     private volatile BoutiqueEverGreen.Etat etat;
     private volatile boolean enCours = false;
+
+    /* ------------------------------------------------------------------ */
+    /* Filtres                                                             */
+    /* ------------------------------------------------------------------ */
+
+    /*
+     * Des pastilles a cliquer, pas un champ de saisie.
+     *
+     * Taper du texte dans un ecran Minecraft demande de gerer soi-meme le
+     * curseur, la selection, le collage et les touches mortes — et le
+     * joueur a une manette de jeu sous les doigts, pas un formulaire. Trois
+     * pastilles qui defilent au clic donnent le meme resultat en un geste,
+     * et se lisent sans mode d'emploi.
+     *
+     * La recherche par texte reste dans le launcher, ou elle a sa place :
+     * on y prepare son equipement au calme, avec un clavier.
+     */
+    private static final String[] RARETES = { "Toutes", "Commun", "Rare", "Epique", "Legendaire" };
+    private static final String[] POSSESSION = { "Tout", "Non possedees", "Possedees" };
+    private static final String[] TRIS = { "Rarete", "Prix croissant", "Prix decroissant", "Nom" };
+
+    private int fRarete = 0;
+    private int fPossession = 0;
+    private int fTri = 0;
+
+    /**
+     * Les pieces reellement affichees, filtres et tri appliques.
+     *
+     * Recalculee a chaque rendu plutot que mise en cache : la liste source
+     * change a chaque achat, et un cache demanderait de l'invalider a trois
+     * endroits — dont un qu'on oublierait. Deux cents pieces filtrees et
+     * triees ne coutent rien a l'echelle d'un ecran de menu, qui n'est pas
+     * une boucle de jeu.
+     */
+    private List<BoutiqueEverGreen.Piece> visible() {
+        BoutiqueEverGreen.Etat e = etat;
+        if (e == null) return java.util.Collections.emptyList();
+
+        List<BoutiqueEverGreen.Piece> out = new ArrayList<BoutiqueEverGreen.Piece>();
+        for (BoutiqueEverGreen.Piece p : e.pieces) {
+            if (fRarete != 0 && !RARETES[fRarete].equalsIgnoreCase(p.rarete)) continue;
+            if (fPossession == 1 && p.possedee) continue;
+            if (fPossession == 2 && !p.possedee) continue;
+            out.add(p);
+        }
+
+        final int tri = fTri;
+        java.util.Collections.sort(out, new java.util.Comparator<BoutiqueEverGreen.Piece>() {
+            public int compare(BoutiqueEverGreen.Piece a, BoutiqueEverGreen.Piece b) {
+                switch (tri) {
+                    case 1: return Integer.compare(a.prix, b.prix);
+                    case 2: return Integer.compare(b.prix, a.prix);
+                    case 3: return a.nom.compareToIgnoreCase(b.nom);
+                    default:
+                        /* Rarete : du plus rare au plus commun, parce que
+                           c'est ce qu'on vient regarder. A rarete egale, le
+                           prix departage — sinon l'ordre depend de celui du
+                           serveur, qui n'a aucune raison d'etre stable. */
+                        int ra = rang(a.rarete), rb = rang(b.rarete);
+                        if (ra != rb) return Integer.compare(rb, ra);
+                        return Integer.compare(b.prix, a.prix);
+                }
+            }
+        });
+        return out;
+    }
+
+    private static int rang(String rarete) {
+        if (rarete == null) return 0;
+        for (int i = 1; i < RARETES.length; i++) {
+            if (RARETES[i].equalsIgnoreCase(rarete)) return i;
+        }
+        return 0;
+    }
     private int offset = 0;
 
     private String notice = null;
@@ -131,16 +205,59 @@ public class EverGreenBoutiqueScreen extends Screen {
             String solde = etat.coins + " EverCoins";
             Draw.text(ctx, solde, width - PAD - Draw.width(solde), 24, Draw.EMBER);
 
-            int total = etat.pieces.size();
+            int total = visible().size();
             int premier = Math.min(offset + 1, total);
             int dernier = Math.min(offset + visibles(), total);
             Draw.text(ctx, premier + "–" + dernier + " sur " + total, PAD, 40, Draw.MUTE);
         }
 
+        drawFiltres(ctx, mouseX, mouseY);
         Draw.rect(ctx, PAD, 54, width - PAD * 2, 1, Draw.RULE);
 
         drawListe(ctx, mouseX, mouseY);
         drawPied(ctx, mouseX, mouseY);
+    }
+
+    private void drawFiltres(DrawContext ctx, int mouseX, int mouseY) {
+        if (etat == null) return;
+
+        int x = PAD + 150;
+        x = pastilleFiltre(ctx, x, 36, RARETES[fRarete], fRarete != 0, mouseX, mouseY,
+                           new Runnable() { public void run() {
+                               fRarete = (fRarete + 1) % RARETES.length; offset = 0; } });
+        x = pastilleFiltre(ctx, x + 4, 36, POSSESSION[fPossession], fPossession != 0,
+                           mouseX, mouseY,
+                           new Runnable() { public void run() {
+                               fPossession = (fPossession + 1) % POSSESSION.length; offset = 0; } });
+        pastilleFiltre(ctx, x + 4, 36, TRIS[fTri], fTri != 0, mouseX, mouseY,
+                       new Runnable() { public void run() {
+                           fTri = (fTri + 1) % TRIS.length; offset = 0; } });
+    }
+
+    /**
+     * Une pastille qui defile au clic.
+     *
+     * Accentuee quand elle n'est PAS sur sa valeur par defaut : sans cela,
+     * on ouvre la boutique, on ne trouve pas une piece qu'on sait posseder,
+     * et rien a l'ecran ne rappelle qu'un filtre est actif.
+     *
+     * @return l'abscisse ou poser la suivante
+     */
+    private int pastilleFiltre(DrawContext ctx, int x, int y, String texte, boolean actif,
+                               int mouseX, int mouseY, Runnable action) {
+        int w = Draw.width(texte) + 12;
+        int h = 13;
+        boolean survol = Draw.hover(mouseX, mouseY, x, y, w, h);
+
+        Draw.roundRect(ctx, x, y, w, h, 2,
+            actif ? Draw.alpha(Draw.LICHEN, 46)
+                  : (survol ? Draw.alpha(Draw.MOSS, 220) : Draw.alpha(Draw.NEEDLE, 190)));
+        Draw.outline(ctx, x, y, w, h, actif ? Draw.LICHEN_D : (survol ? Draw.RULE : Draw.alpha(Draw.RULE, 120)));
+        Draw.text(ctx, texte, x + 6, y + 3,
+                  actif ? Draw.FROST : (survol ? Draw.FROST : Draw.HAZE));
+
+        hotspots.add(new Hotspot(x, y, w, h, action));
+        return x + w;
     }
 
     private int listeY() {
@@ -159,19 +276,31 @@ public class EverGreenBoutiqueScreen extends Screen {
                           width / 2, height / 2 - 4, Draw.MUTE);
             return;
         }
-        if (etat.pieces.isEmpty()) {
-            Draw.centered(ctx, "Catalogue vide.", width / 2, height / 2 - 4, Draw.MUTE);
+        final List<BoutiqueEverGreen.Piece> pieces = visible();
+
+        if (pieces.isEmpty()) {
+            /* « Catalogue vide » serait faux et decourageant quand ce sont
+               les filtres qui excluent tout : le joueur croirait la boutique
+               cassee alors qu'il lui suffit de recliquer une pastille. On
+               distingue donc les deux, et on dit quoi faire. */
+            boolean filtre = fRarete != 0 || fPossession != 0;
+            Draw.centered(ctx, filtre ? "Aucune piece avec ces filtres." : "Catalogue vide.",
+                          width / 2, height / 2 - 8, Draw.HAZE);
+            if (filtre) {
+                Draw.centered(ctx, "Clique les pastilles pour les changer.",
+                              width / 2, height / 2 + 4, Draw.MUTE);
+            }
             return;
         }
 
         int n = visibles();
-        int max = Math.max(0, etat.pieces.size() - n);
+        int max = Math.max(0, pieces.size() - n);
         if (offset > max) offset = max;
         if (offset < 0) offset = 0;
 
         int y = listeY();
-        for (int i = offset; i < etat.pieces.size() && i < offset + n; i++) {
-            drawLigne(ctx, etat.pieces.get(i), y, mouseX, mouseY);
+        for (int i = offset; i < pieces.size() && i < offset + n; i++) {
+            drawLigne(ctx, pieces.get(i), y, mouseX, mouseY);
             y += ROW_H + ROW_GAP;
         }
 
@@ -328,7 +457,7 @@ public class EverGreenBoutiqueScreen extends Screen {
         if (crans == 0 || etat == null) return;
         offset -= crans;
         if (offset < 0) offset = 0;
-        int max = Math.max(0, etat.pieces.size() - visibles());
+        int max = Math.max(0, visible().size() - visibles());
         if (offset > max) offset = max;
     }
 

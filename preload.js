@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld("eg", {
   onGameProgress:(cb)    => on("game-progress", cb),
   onGameLog:     (cb)    => on("game-log", cb),
   onGameExit:    (cb)    => on("game-exit", cb),
+  onModsAnomalie:(cb)    => on("mods-anomalie", cb),
 
   /* Serveurs */
   serverPing:    (a)     => ipcRenderer.invoke("server-ping", a),

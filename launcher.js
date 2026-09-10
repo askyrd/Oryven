@@ -685,6 +685,79 @@ function relaisParLignes(onLog) {
 }
 
 /* ------------------------------------------------------------------------
+ * Variables d'environnement qui injectent du code dans la JVM
+ * ------------------------------------------------------------------------
+ *
+ * Le filtre d'arguments ci-dessous ne protege que la LIGNE DE COMMANDE. La
+ * JVM, elle, lit aussi son environnement — et ce qu'elle y trouve, elle
+ * l'ajoute a ses options sans que rien n'apparaisse dans nos arguments.
+ *
+ * Verifie contre un vrai JDK 21, avec un agent Java qui imprime une ligne au
+ * demarrage. Les TROIS ont injecte l'agent :
+ *
+ *     JAVA_TOOL_OPTIONS="-javaagent:cheat.jar"   -> AGENT EXECUTE
+ *     _JAVA_OPTIONS="-javaagent:cheat.jar"       -> AGENT EXECUTE
+ *     JDK_JAVA_OPTIONS="-javaagent:cheat.jar"    -> AGENT EXECUTE
+ *
+ * Le processus enfant heritait de tout l'environnement du launcher : poser
+ * l'une de ces variables — une ligne dans les variables systeme de Windows,
+ * aucun droit particulier requis — suffisait donc a charger n'importe quel
+ * agent dans Minecraft. Tout le travail du filtre d'arguments (@fichier,
+ * -XX:VMOptionsFile, -Djava.class.path, corriges precedemment) etait
+ * contournable par ce chemin, sans meme le connaitre.
+ *
+ * S'y ajoutent les deux voies d'injection NATIVE du systeme, qui chargent
+ * une bibliotheque avant le programme lui-meme :
+ *
+ *     LD_PRELOAD             (Linux)
+ *     DYLD_INSERT_LIBRARIES  (macOS)
+ *
+ * CLASSPATH est retiree aussi : la JVM s'en sert quand aucun -cp n'est
+ * donne. Nous en donnons toujours un, donc c'est une precaution et non un
+ * correctif — mais elle ne coute rien et referme le cas ou un futur chemin
+ * de lancement l'oublierait.
+ */
+const ENV_INJECTION = [
+  "JAVA_TOOL_OPTIONS",
+  "_JAVA_OPTIONS",
+  "JDK_JAVA_OPTIONS",
+  "JAVA_OPTIONS",
+  "CLASSPATH",
+  "LD_PRELOAD",
+  "LD_AUDIT",
+  "LD_LIBRARY_PATH",
+  "DYLD_INSERT_LIBRARIES",
+  "DYLD_LIBRARY_PATH",
+];
+
+/**
+ * Environnement du jeu, debarrasse de ce qui peut y injecter du code.
+ *
+ * On COPIE puis on retire, plutot que de construire un environnement
+ * minimal : Minecraft et les pilotes graphiques ont besoin de dizaines de
+ * variables (PATH, HOME, APPDATA, DISPLAY, XDG_*...) dont la liste exacte
+ * depend de la machine. Un environnement blanc casserait le lancement chez
+ * quelqu'un pour une raison introuvable.
+ *
+ * @returns {{env: object, retirees: string[]}}
+ */
+function envAssaini(source) {
+  const env = Object.assign({}, source);
+  const retirees = [];
+
+  for (const cle of Object.keys(env)) {
+    /* Comparaison insensible a la casse : Windows traite les noms de
+       variables sans distinction de casse, donc « Java_Tool_Options »
+       fonctionne aussi bien que la forme en capitales. */
+    if (ENV_INJECTION.some((k) => k.toLowerCase() === cle.toLowerCase())) {
+      retirees.push(cle);
+      delete env[cle];
+    }
+  }
+  return { env, retirees };
+}
+
+/* ------------------------------------------------------------------------
  * Motifs interdits partout, quelle qu'en soit la provenance
  * ------------------------------------------------------------------------
  *
@@ -1327,10 +1400,20 @@ async function launch(opts, onProgress, onLog, onExit) {
     onLog && onLog("[EverGreen] Mods non reconnus presents : " + mods.unknown.join(", "));
   }
 
+  /* L'environnement du jeu, pas celui du launcher. Voir ENV_INJECTION :
+     trois variables suffisaient a charger un agent Java dans Minecraft sans
+     qu'aucun de nos arguments ne change. */
+  const { env: envJeu, retirees } = envAssaini(process.env);
+  if (retirees.length) {
+    onLog && onLog("[EverGreen] Variables d'environnement retirees (injection de code) : "
+                   + retirees.join(", "));
+  }
+
   const child = spawn(chosen.bin, args, {
     cwd: gameDir,
     detached: false,
     stdio: ["ignore", "pipe", "pipe"],
+    env: envJeu,
   });
 
   child.stdout.setEncoding("utf8");
@@ -1358,6 +1441,7 @@ async function launch(opts, onProgress, onLog, onExit) {
    normaux). Une regression y serait a nouveau invisible jusqu'au tout
    dernier instant. */
 module.exports = { launch, prepare, findJava, resolveJava, scanModsFolder, screenJvmArgs,
+                    envAssaini, ENV_INJECTION,
                     masquerJetons, relaisParLignes,
                     screenProfileJvmArgs, extractNatives, runtime, resolveOnPath,
                     WINDOWS_JAVA_ROOTS, BUILTIN_MOD_RE, mavenPath,
