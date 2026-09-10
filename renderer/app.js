@@ -429,7 +429,13 @@ $("acct").addEventListener("click", async () => {
   }
 
   if (cfg.account && cfg.account.name) {
-    await eg.authLogout();
+    const sortie = await eg.authLogout();
+    /* La deconnexion aboutit meme si le fichier de session resiste. Le taire
+       laisserait croire que tout a ete efface. */
+    if (sortie && sortie.avertissement) {
+      notify("Deconnecte, avec une reserve", sortie.avertissement, "bad");
+      pushLog(sortie.avertissement, "bad");
+    }
     cfg = await eg.cfgGet();
     renderAccount();
     refreshLaunch();
@@ -1196,6 +1202,16 @@ document.addEventListener("keydown", (e) => {
      panne muette, la pire a diagnostiquer. */
   try { MOD_CATALOG = await eg.modCatalog(); } catch { MOD_CATALOG = []; }
   if (!Array.isArray(MOD_CATALOG) || !MOD_CATALOG.length) {
+    /* Le `catch` ne rattrape qu'un REJET. Un catalogue qui arrive bien mais
+       n'est pas un tableau — core/mod-catalog.json corrompu ou tronque, il
+       est charge par `require` cote principal et passe tel quel — laissait
+       MOD_CATALOG sur cette valeur. Le controle ci-dessus la detectait, le
+       disait... puis renderMods() appelait .forEach dessus et levait, ce qui
+       interrompait TOUT le demarrage : fillOptions, renderBoard et renderJava
+       ne tournaient jamais et l'interface restait a moitie initialisee.
+       Le message annoncait « l'ecran Mods restera vide » : encore fallait-il
+       le vider pour de bon. */
+    MOD_CATALOG = [];
     pushLog("Catalogue des mods illisible — l'ecran Mods restera vide.", "bad");
   }
 
@@ -1346,14 +1362,35 @@ const INGAME_SLOTS = new Set(["cape", "aura", "trail", "footstep", "kill", "cros
 
 let shopMeta = null;
 let shopBusy = false;
+let shopInitEnCours = null;
 
 function currentView() {
   const v = document.querySelector(".view.on");
   return v ? v.id : null;
 }
 
-async function initShop() {
-  if (shopMeta) return;
+/**
+ * Prepare la Boutique une seule fois, meme si on l'ouvre deux fois d'affilee.
+ *
+ * `if (shopMeta) return` ne gardait que le RETOUR, jamais la reentrance :
+ * `shopMeta` n'est affecte qu'APRES l'aller-retour IPC, si bien que deux
+ * `go("shop")` rapproches — un double-clic sur l'onglet suffit — passaient
+ * tous les deux devant le garde. Mesure faite sur le vrai app.js dans jsdom,
+ * avant correction : `shopMeta()` appele 2 fois, et le filtre Rarete affichait
+ * 5 entrees la ou 3 etaient attendues. Chaque ecouteur etait double lui aussi,
+ * donc un changement de filtre redessinait les 224 cartes deux fois.
+ *
+ * On memorise la promesse EN COURS, pas seulement son resultat : c'est elle
+ * qui manquait. L'echec la remet a null, donc une nouvelle ouverture reessaie.
+ */
+function initShop() {
+  if (shopMeta) return Promise.resolve();
+  if (shopInitEnCours) return shopInitEnCours;
+  shopInitEnCours = initShopUneFois().finally(() => { shopInitEnCours = null; });
+  return shopInitEnCours;
+}
+
+async function initShopUneFois() {
   try {
     shopMeta = await eg.shopMeta();
   } catch (e) {

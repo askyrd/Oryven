@@ -44,12 +44,7 @@ const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (
  *   assertion sur un CONTENU LITTERAL   -> source brute, parce que codeSeul()
  *                                          remplace les chaines par "".
  */
-function codeSeul(src) {
-  return src
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/\/\/[^\n]*/g, " ")
-    .replace(/"(?:[^"\\]|\\.)*"/g, '""');
-}
+const { codeSeul } = require("./helpers/code-seul");
 
 const style = read("StyleHud.java");
 const hudmod = read("HudMod.java");

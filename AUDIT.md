@@ -2601,3 +2601,176 @@ Inchangé. S'y ajoute un constat mineur, noté sans être corrigé :
 | Constat | Blocage |
 |---|---|
 | **Portefeuilles en double** | `findOrCreateWallet` a la même course que `noterTentative` : deux achats simultanés sur un compte neuf peuvent créer deux `PlayerWallet`. Le filtrage local rend désormais la lecture correcte, mais le solde resterait réparti sur deux lignes. Demande une fusion côté Base44, pas un correctif de relais |
+
+---
+
+# Dixième audit — 10 septembre 2026
+
+Portée : **le launcher lui-même** — `main.js`, `renderer/app.js`,
+`launcher.js`, `api/server.js`, `preload.js` et les dix-huit modules de
+`core/`, soit 9 708 lignes. Pas la sécurité du relais, déjà passée neuf fois
+au crible : la correction, la stabilité et les fuites du code qui tourne sur
+la machine du joueur.
+
+Méthode : pour chaque famille de défaut, une mesure plutôt qu'une lecture.
+Trois des quatre constats ci-dessous ont été **reproduits** avant d'être
+corrigés, en exécutant le vrai `renderer/app.js` dans jsdom ou en lisant la
+structure réelle du source.
+
+## Ce que cet audit a trouvé
+
+Un même piège, trois fois : **un garde placé avant un `await` ne garde rien.**
+Le drapeau qu'il consulte n'est affecté qu'après l'aller-retour, si bien que
+deux appels rapprochés le franchissent tous les deux.
+
+## A10-1 — La Boutique se réinitialisait deux fois 🟠
+
+`go("shop")` appelle `initShop()`, gardé par `if (shopMeta) return`. Mais
+`shopMeta` n'est affecté qu'**après** l'aller-retour IPC : deux ouvertures
+rapprochées — un double-clic sur l'onglet suffit — passaient toutes les deux.
+
+Mesuré sur le vrai `app.js` dans jsdom, avant correction :
+
+```
+Appels a shopMeta()           : 2
+Options dans le filtre Rarete : 5      (3 attendues)
+```
+
+Les trois listes de filtres affichaient leurs entrées **en double**, et chaque
+écouteur était doublé lui aussi : un changement de filtre redessinait les 224
+cartes deux fois, une frappe dans la recherche déclenchait deux rendus.
+
+Corrigé en mémorisant la **promesse en cours**, pas seulement son résultat —
+c'est elle qui manquait. Un échec la remet à `null`, donc rouvrir la Boutique
+réessaie ; c'est vérifié par un test dédié, l'inverse aurait été une
+régression silencieuse.
+
+## A10-2 — Le verrou anti-double-lancement ne verrouillait rien 🟠
+
+`ipcMain.handle("game-launch")` s'ouvrait sur `if (child) return { ok: false,
+error: "Une partie est deja en cours." }`. Or `child` n'est affecté qu'à la
+toute fin, **après le téléchargement et l'installation complets** — plusieurs
+minutes au premier lancement. Pendant tout ce temps `child` vaut `null`.
+
+Le garde du rendu (`running`) couvrait le cas courant, mais il vit dans la
+fenêtre : un simple **rechargement de l'interface** le remet à `false` pendant
+que le processus principal installe encore. Et rien ne l'empêche — le menu
+Electron par défaut n'est pas neutralisé, `Ctrl+R` fonctionne (vérifié : ni
+`setMenu(null)`, ni interception de `reload` dans `before-input-event`).
+
+Conséquence de deux installations concurrentes : elles écrivent le **même**
+fichier `.part` et se marchent dessus. La vérification SHA-1 faite après coup
+les rattrape — c'est heureux, rien n'est corrompu en silence — mais le joueur
+récolte un « empreinte SHA-1 invalide, fichier corrompu » incompréhensible sur
+une installation neuve.
+
+Le verrou est désormais posé **avant le premier `await`** et libéré dans un
+`finally`. Le corps du lancement a été isolé dans `lancerPartie()` : c'est ce
+qui permet au `finally` d'englober tous les retours, y compris la dizaine de
+retours d'erreur précoces.
+
+## A10-3 — Un repli annoncé mais jamais appliqué 🟠
+
+Au démarrage :
+
+```js
+try { MOD_CATALOG = await eg.modCatalog(); } catch { MOD_CATALOG = []; }
+if (!Array.isArray(MOD_CATALOG) || !MOD_CATALOG.length) {
+  pushLog("Catalogue des mods illisible — l'ecran Mods restera vide.", "bad");
+}
+```
+
+Le `catch` ne rattrape qu'un **rejet**. Un catalogue qui arrive bien mais n'est
+pas un tableau — `core/mod-catalog.json` corrompu ou tronqué, chargé par
+`require` côté principal et transmis tel quel — laissait `MOD_CATALOG` sur
+cette valeur. Le contrôle le détectait, l'annonçait… puis `renderMods()`
+appelait `.forEach` dessus deux lignes plus bas.
+
+Le message promettait « l'écran Mods restera vide » ; encore fallait-il le
+vider. À la place, une `TypeError` **interrompait tout le démarrage** :
+`fillOptions()`, `renderBoard()` et `renderJava()` ne tournaient jamais et
+l'interface restait à moitié initialisée.
+
+Trouvé par accident, en écrivant le banc de test de A10-1 — le faux pont
+rendait une forme inattendue et le démarrage s'est effondré. Reproduit ensuite
+volontairement : c'est le troisième cas du nouveau fichier de test.
+
+## A10-4 — Une déconnexion qui échoue sans le dire 🟡
+
+`clearSecret()` supprimait le jeton de rafraîchissement dans un `try {} catch
+{}` vide. Si la suppression échoue — fichier verrouillé par un antivirus,
+droits refusés — le launcher affichait « déconnecté » avec le jeton toujours
+sur le disque.
+
+L'impact réel est limité : le jeton reste chiffré par `safeStorage`, et
+`cfg.account` est retiré donc plus rien ne le lit. Mais un joueur qui se
+déconnecte sur une **machine partagée** mérite de savoir que le fichier est
+resté. `clearSecret()` rend maintenant un booléen, et la déconnexion remonte
+un avertissement à l'interface plutôt que de prétendre avoir obéi.
+
+## Ce qui a été vérifié sans rien trouver
+
+Ces points ont été mesurés, pas parcourus du regard :
+
+- **Surface IPC — 32 gestionnaires sur 32 valident leurs entrées.** Les deux
+  seuls que l'analyse signalait (`auth-login`, `server-ping`) valident en
+  réalité via `pseudoInvalide()` et `parseServerAddress()`.
+- **Écouteurs accumulés dans l'interface** — 53 `addEventListener` examinés un
+  par un. Hors le cas A10-1, tous sont soit au niveau module (câblés une fois),
+  soit posés sur un élément créé au rendu, qui meurt avec lui. Rien qui
+  s'empile.
+- **Course au double-crédit sur les codes promo.** Suspectée, puis **écartée
+  par vérification** : il n'y a aucun `await` entre le contrôle « déjà
+  utilisé » et le crédit, et `save()`/`flush()` sont synchrones. Le bloc
+  s'exécute donc d'un seul tenant. Aucune correction — un correctif ici aurait
+  été du bruit.
+- **Versement du temps de jeu.** `claimPlaytime()` avance son repère
+  **avant** l'appel réseau : deux versements qui se chevauchent ne réclament
+  pas deux fois la même durée. Déjà juste.
+- **Achats.** `ShopManager.buy()` est entièrement synchrone ; côté serveur, le
+  verrou KV posé à l'audit É3 tient. Pas de course.
+- **Téléchargements.** Écriture dans `dest + ".part"` puis renommage, SHA-1
+  vérifiée après coup avec suppression du fichier en cas d'écart, redirections
+  repassées par la liste blanche d'hôtes à chaque saut, plafond de 5 sauts,
+  délai de 60 s. Solide.
+- **Écriture de `window.json` non atomique** — seule écriture d'état qui
+  n'utilise pas temp+renommage. **Laissée telle quelle** : `loadState()`
+  rattrape et retombe sur la géométrie par défaut, donc le pire cas est une
+  fenêtre qui s'ouvre à sa taille d'origine une fois. Ajouter du code pour
+  cela n'aurait rien apporté au joueur.
+- **Minuteurs** — les cinq `setInterval` ont tous un `stop()`, appelé sur le
+  chemin de sortie de partie et à la fermeture.
+- **Journal de l'interface** — plafonné par `LOG_MAX`, pas de croissance sans
+  fin.
+- **`server-ping`** — `sock.on("error")` présent : un serveur injoignable, cas
+  parfaitement normal, ne fait pas tomber le processus principal.
+
+## Nettoyage
+
+`codeSeul()` — la fonction qui retire commentaires et chaînes avant une
+assertion sur la structure du code — était **copiée dans deux fichiers de
+test**. Extraite dans `tests/helpers/code-seul.js`, avec la règle d'usage qui
+a déjà été prise à l'envers dans les deux sens.
+
+## État des tests
+
+`npm run test:base` : **1476 assertions, 0 échec** (1462 avant).
+
+`tests/reentrance.test.js` (nouveau) vérifié **dans les deux sens**, correctif
+par correctif :
+
+| Correctif remis à l'état d'avant | Résultat |
+|---|---|
+| `renderer/app.js` (A10-1) | 3 échecs — 2 chargements, 5 options au lieu de 3 |
+| `renderer/app.js` (A10-3) | le banc **plante** sur `MOD_CATALOG.forEach is not a function` |
+| `main.js` (A10-2) | 4 échecs |
+
+## La limite de cet audit, dite franchement
+
+**Le launcher n'a pas été lancé.** Ni Electron ni fenêtre dans cet
+environnement : `renderer/app.js` a tourné pour de vrai, mais dans jsdom, et
+`main.js` n'a été vérifié que sur sa structure. A10-2 en particulier est
+démontré par le code, pas par deux lancements simultanés observés.
+
+Le scénario de rechargement décrit ci-dessus est **déduit** de l'absence de
+neutralisation du menu, pas constaté en exécutant le launcher empaqueté.

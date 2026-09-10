@@ -1,0 +1,205 @@
+"use strict";
+
+/* Reentrance : deux fois la meme action, avant que la premiere ait repondu.
+ *
+ * Un garde pose AVANT un `await` ne garde rien. Le drapeau qu'il consulte
+ * n'est affecte qu'apres l'aller-retour, si bien que deux appels rapproches
+ * le franchissent tous les deux. Ce fichier verifie les deux endroits ou ce
+ * piege etait reellement present dans le launcher.
+ *
+ *  1. Boutique — `initShop()` : deux `go("shop")` rapproches (un double-clic
+ *     sur l'onglet suffit) rechargeaient les metadonnees deux fois, doublant
+ *     les entrees des listes de filtres ET tous les ecouteurs. Verifie ici en
+ *     executant le VRAI renderer/app.js dans jsdom.
+ *
+ *  2. Lancement — `game-launch` : `if (child) return` ne pouvait rien
+ *     empecher, `child` n'etant affecte qu'apres l'installation complete
+ *     (plusieurs minutes au premier lancement). Verifie sur la structure du
+ *     source : le verrou doit etre pose avant le premier await et libere
+ *     dans un `finally`.
+ */
+
+const fs = require("fs");
+const path = require("path");
+const ROOT = path.resolve(__dirname, "..");
+const { JSDOM } = require("jsdom");
+const { codeSeul } = require("./helpers/code-seul");
+
+let fails = 0;
+const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
+
+/* Fabrique un faux pont. `sur` permet de remplacer une methode precise ;
+   tout le reste rend une forme plausible, pour que le demarrage aille au
+   bout comme avec le vrai pont. */
+function pont(sur) {
+  const base = {
+    cfgGet:      async () => ({ authMode: "offline", mods: {}, servers: [], account: null }),
+    appInfo:     async () => ({ version: "test" }),
+    modCatalog:  async () => [],
+    shopList:    async () => ({ items: [], total: 0 }),
+    walletGet:   async () => ({ balance: 0, playtime: { totalMs: 0 }, collection: {} }),
+    shopMeta:    async () => JSON.parse(JSON.stringify(META)),
+  };
+  Object.assign(base, sur || {});
+  return new Proxy(base, { get: (t, k) =>
+    k in t ? t[k] : (typeof k === "string" ? async () => ({ ok: true }) : undefined) });
+}
+
+/* Monte le vrai renderer/app.js dans jsdom avec ce pont. */
+function monter(eg) {
+  const html = fs.readFileSync(path.join(ROOT, "renderer/index.html"), "utf8");
+  const dom = new JSDOM(html, {
+    runScripts: "outside-only", pretendToBeVisual: true, url: "http://localhost/",
+    beforeParse(w) {
+      w.eg = eg;
+      w.navigator.clipboard = { writeText: async () => {} };
+      w.onerror = () => {};
+    },
+  });
+  const w = dom.window;
+  const erreurs = [];
+  w.console.error = (...a) => erreurs.push(a.join(" "));
+  w.addEventListener("error", (e) => erreurs.push(e.message));
+  if (typeof w.matchMedia !== "function") {
+    w.matchMedia = () => ({
+      matches: false, addEventListener() {}, removeEventListener() {},
+      addListener() {}, removeListener() {},
+    });
+  }
+  try {
+    w.eval(fs.readFileSync(path.join(ROOT, "renderer/app.js"), "utf8"));
+  } catch (e) {
+    erreurs.push("chargement: " + e.message);
+  }
+  return { w, erreurs };
+}
+
+const META = {
+  categories: [{ id: "cape", name: "Capes" }, { id: "aura", name: "Auras" }],
+  styles:     [{ id: "neon", name: "Neon" }],
+  rarities:   [{ id: "rare", name: "Rare" }, { id: "commun", name: "Commun" }],
+};
+
+(async () => {
+  console.log("\n=== Boutique : ouvrir deux fois avant la reponse ===");
+  {
+    let appels = 0;
+    const rejets = [];
+    const surRejet = (r) => rejets.push(String((r && r.stack) || r));
+    process.on("unhandledRejection", surRejet);
+
+    const { w, erreurs } = monter(pont({
+      shopMeta: async () => {
+        appels++;
+        /* Le vrai pont fait un aller-retour IPC : il n'est pas instantane.
+           C'est precisement cette fenetre que le garde laissait ouverte. */
+        await new Promise((r) => setTimeout(r, 30));
+        return JSON.parse(JSON.stringify(META));
+      },
+    }));
+
+    const nav = w.document.querySelector('[data-go="shop"]');
+    nav.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    nav.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 300));
+
+    ok(appels === 1,
+      "les metadonnees ne sont chargees qu'une fois (vu : " + appels + ")");
+
+    /* Les listes de filtres portent une entree « toutes » en plus de celles
+       du catalogue : ce qui compte est qu'aucune ne soit DOUBLEE. */
+    const compte = (id) => {
+      const sel = w.document.getElementById(id);
+      return sel ? sel.querySelectorAll("option").length : -1;
+    };
+    ok(compte("shopRarity") <= META.rarities.length + 1,
+      "le filtre Rarete n'a pas d'entrees dupliquees (vu : " + compte("shopRarity") + ")");
+    ok(compte("shopCat") <= META.categories.length + 1,
+      "le filtre Categorie n'a pas d'entrees dupliquees (vu : " + compte("shopCat") + ")");
+
+    process.removeListener("unhandledRejection", surRejet);
+    ok(rejets.length === 0,
+      "aucune promesse rejetee sans rattrapage"
+      + (rejets.length ? " : " + rejets[0].slice(0, 120) : ""));
+    ok(erreurs.length === 0,
+      "aucune erreur au demarrage" + (erreurs.length ? " : " + erreurs[0].slice(0, 120) : ""));
+  }
+
+  console.log("\n=== Boutique : un echec laisse une nouvelle tentative possible ===");
+  {
+    let appels = 0;
+    const { w } = monter(pont({
+      shopMeta: async () => {
+        appels++;
+        await new Promise((r) => setTimeout(r, 10));
+        if (appels === 1) throw new Error("relais injoignable");
+        return JSON.parse(JSON.stringify(META));
+      },
+    }));
+
+    const nav = w.document.querySelector('[data-go="shop"]');
+    nav.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 120));
+    nav.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 200));
+
+    ok(appels === 2,
+      "apres un echec, rouvrir la Boutique reessaie (vu : " + appels + " appels)");
+  }
+
+  console.log("\n=== Catalogue de mods illisible : le repli est REELLEMENT applique ===");
+  {
+    /* core/mod-catalog.json est charge par `require` cote principal et rendu
+       tel quel : corrompu en objet, il arrive ici sans rejet. Le controle le
+       detectait et l'annoncait, puis renderMods() levait sur .forEach et tout
+       le demarrage s'arretait la. */
+    const { w, erreurs } = monter(pont({ modCatalog: async () => ({ casse: true }) }));
+    await new Promise((r) => setTimeout(r, 120));
+
+    ok(erreurs.length === 0,
+      "un catalogue non conforme n'interrompt pas le demarrage"
+      + (erreurs.length ? " : " + erreurs[0].slice(0, 140) : ""));
+
+    /* La preuve que le demarrage est alle jusqu'au bout : les ecrans qui
+       suivent renderMods() dans start() ont bien ete rendus. */
+    const journal = w.document.getElementById("console");
+    ok(journal && /Catalogue des mods illisible/.test(journal.textContent),
+      "le joueur est prevenu que le catalogue est illisible");
+    ok(journal && /pret\./.test(journal.textContent),
+      "le demarrage se poursuit apres l'avertissement (message « pret »)");
+  }
+
+  console.log("\n=== Lancement : le verrou tient avant le premier await ===");
+  {
+    const brut = fs.readFileSync(path.join(ROOT, "main.js"), "utf8");
+
+    /* On REPERE dans la source brute — codeSeul() remplace les chaines par
+       "" et ferait disparaitre le nom du canal — puis on n'analyse que le
+       code de la tranche ainsi trouvee. */
+    const i = brut.indexOf('ipcMain.handle("game-launch"');
+    ok(i !== -1, "le gestionnaire game-launch existe");
+    const handler = codeSeul(brut.slice(i, i + 700));
+
+    ok(/lancementEnCours/.test(handler),
+      "le gestionnaire game-launch consulte un verrou de lancement");
+
+    /* L'ordre est tout : pose APRES un await, le verrou serait aussi
+       inoperant que le `if (child)` qu'il remplace. */
+    const posePos  = handler.indexOf("lancementEnCours = true");
+    const awaitPos = handler.indexOf("await");
+    ok(posePos !== -1 && awaitPos !== -1 && posePos < awaitPos,
+      "le verrou est pose AVANT le premier await, pas apres");
+
+    ok(/finally\s*\{[\s\S]*?lancementEnCours\s*=\s*false/.test(handler),
+      "le verrou est libere dans un finally — un echec ne doit pas bloquer le launcher");
+
+    /* Le corps du lancement vit dans sa propre fonction : c'est ce qui permet
+       au finally d'englober TOUS les retours, y compris les nombreux retours
+       precoces d'erreur. */
+    ok(/async function lancerPartie\s*\(/.test(codeSeul(brut)),
+      "le corps du lancement est isole dans lancerPartie()");
+  }
+
+  console.log(fails ? "\n" + fails + " echec(s)" : "\nTout est vert");
+  process.exit(fails ? 1 : 0);
+})();

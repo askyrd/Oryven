@@ -380,8 +380,28 @@ function loadSecret() {
     return safeStorage.decryptString(fs.readFileSync(SECRET_FILE));
   } catch { return null; }
 }
+/**
+ * Efface le jeton de rafraichissement du disque. Rend `false` si le fichier
+ * est toujours la.
+ *
+ * L'echec etait avale en silence. Or ce jeton est ce qui permet de reprendre
+ * la session sans mot de passe : quand un joueur demande a se deconnecter —
+ * sur une machine partagee, typiquement — et que la suppression echoue
+ * (fichier verrouille par un antivirus, droits refuses), le launcher
+ * affichait « deconnecte » avec le jeton toujours en place.
+ *
+ * Il reste chiffre par safeStorage, et le compte est retire de config.json
+ * donc il ne sert a rien en l'etat. Mais « je t'ai obei » quand on n'a pas
+ * obei n'est pas une reponse acceptable : on le dit.
+ */
 function clearSecret() {
-  try { if (fs.existsSync(SECRET_FILE)) fs.unlinkSync(SECRET_FILE); } catch {}
+  try {
+    if (fs.existsSync(SECRET_FILE)) fs.unlinkSync(SECRET_FILE);
+    return true;
+  } catch (e) {
+    console.error("Suppression du jeton de session impossible :", e.message);
+    return false;
+  }
 }
 
 /* ================================================================== */
@@ -1423,7 +1443,7 @@ ipcMain.handle("auth-logout", () => {
   delete cfg.account;
   cfg.secretEncrypted = false;
   writeCfg(cfg);
-  clearSecret();
+  const secretEfface = clearSecret();
   liveSession = null;
 
   /* L'annonce de presence porte l'UUID et le pseudo du compte. Se
@@ -1437,7 +1457,15 @@ ipcMain.handle("auth-logout", () => {
      compte qu'on vient de quitter. */
   oublierJetonPresence();
 
-  return { ok: true };
+  /* La deconnexion a bien eu lieu — compte retire, presence arretee — meme
+     si le fichier n'a pas pu etre efface. On rend `ok`, en signalant ce qui
+     n'a pas ete fait plutot qu'en le passant sous silence. */
+  return secretEfface
+    ? { ok: true }
+    : { ok: true, avertissement:
+        "Le fichier de session n'a pas pu etre supprime (verrouille ou droits "
+        + "refuses). Le compte est deconnecte ; supprime-le a la main si cette "
+        + "machine est partagee." };
 });
 
 /* ================================================================== */
@@ -1473,7 +1501,36 @@ ipcMain.handle("versions-list", async () => {
 /* IPC : lancement du jeu                                              */
 /* ================================================================== */
 
+/* Verrou de lancement.
+ *
+ * `if (child) return` etait cense empecher deux parties simultanees, et ne
+ * l'empechait pas : `child` n'est affecte qu'a la toute fin, apres le
+ * telechargement et l'installation complets — plusieurs minutes au premier
+ * lancement. Pendant tout ce temps `child` vaut null, et un second
+ * « game-launch » franchissait le garde.
+ *
+ * Le garde du rendu (`running`) couvrait le cas courant, mais il vit dans la
+ * fenetre : un simple rechargement de l'interface (Ctrl+R, le menu Electron
+ * par defaut n'est pas neutralise) le remet a false pendant que le processus
+ * principal, lui, installe encore. Deux installations concurrentes ecrivent
+ * alors le meme fichier « .part » et se marchent dessus ; l'empreinte SHA-1
+ * verifiee apres coup transforme cela en « fichier corrompu » incomprehensible.
+ *
+ * Le verrou est donc pose ici, AVANT le premier await, et libere quoi qu'il
+ * arrive. */
+let lancementEnCours = false;
+
 ipcMain.handle("game-launch", async (_e, versionId) => {
+  if (lancementEnCours) return { ok: false, error: "Un lancement est deja en cours." };
+  lancementEnCours = true;
+  try {
+    return await lancerPartie(versionId);
+  } finally {
+    lancementEnCours = false;
+  }
+});
+
+async function lancerPartie(versionId) {
   if (typeof versionId !== "string" || !/^[\w.\-+]{1,64}$/.test(versionId)) {
     return { ok: false, error: "Identifiant de version invalide." };
   }
@@ -1727,7 +1784,7 @@ ipcMain.handle("game-launch", async (_e, versionId) => {
     child = null;
     return { ok: false, error: err.message };
   }
-});
+}
 
 /* ------------------------------------------------------------------------
  * Surveillance anti-triche pendant la partie

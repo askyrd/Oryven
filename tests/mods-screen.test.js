@@ -41,12 +41,7 @@ const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (
  * exactement dans le cas qu'elles sont censees attraper.
  *
  * Un test qu'un commentaire peut satisfaire n'est pas un test. */
-function codeSeul(src) {
-  return src
-    .replace(/\/\*[\s\S]*?\*\//g, " ")   // blocs
-    .replace(/\/\/[^\n]*/g, " ")          // lignes
-    .replace(/"(?:[^"\\]|\\.)*"/g, '""'); // chaines litterales
-}
+const { codeSeul } = require("./helpers/code-seul");
 
 const mm     = read("ModManager.java");
 const ecran  = read("screen/EverGreenModsScreen.java");
