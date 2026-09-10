@@ -15,13 +15,55 @@ public class DamageTintMod extends HudMod {
 		this.color = 0xFF0000;
 	}
 
+	/** Duree de l'effet. */
+	private static final long DUREE_MS = 500;
+
+	/** Profondeur de la vignette, en part de l'ecran. */
+	private static final float PROFONDEUR = 0.14f;
+	private static final int BANDES = 16;
+
 	@Override
 	public void render(DrawContext context, RenderTickCounter tickCounter) {
 		MinecraftClient client = MinecraftClient.getInstance();
 		if (client.player == null) return;
 
-		if (System.currentTimeMillis() - lastDamageTime < 500) {
-			context.fill(0, 0, context.getScaledWindowWidth(), context.getScaledWindowHeight(), 0x66FF0000);
+		long ecoule = System.currentTimeMillis() - lastDamageTime;
+		if (ecoule >= DUREE_MS) return;
+
+		/* Deux defauts corriges ici, et le second etait le pire.
+		 *
+		 * 1. L'aplat couvrait TOUT l'ecran. Prendre un coup rendait donc le
+		 *    jeu momentanement illisible — au moment precis ou l'on a le
+		 *    plus besoin de voir. Une vignette teinte les bords et laisse
+		 *    le centre libre : on sait qu'on a ete touche sans etre aveugle.
+		 *
+		 * 2. La teinte s'arretait NET a 500 ms. Un aplat qui disparait d'un
+		 *    coup se lit comme un defaut d'affichage, pas comme un retour.
+		 *    Elle s'efface desormais, au carre : vif tout de suite, puis
+		 *    rapidement discret.
+		 *
+		 * La forme est celle de MotionBlurMod, deja en service dans ce
+		 * paquet — meme construction en bandes, meme attenuation. Autant
+		 * reprendre ce qui marche que reinventer un degrade. */
+		float reste = 1f - (float) ecoule / DUREE_MS;
+		float force = reste * reste;
+
+		final int w = context.getScaledWindowWidth();
+		final int h = context.getScaledWindowHeight();
+
+		for (int i = 0; i < BANDES; i++) {
+			float t = (float) i / BANDES;
+			int alpha = (int) (255 * 0.45f * force * (1 - t) * (1 - t));
+			if (alpha <= 0) continue;
+			int teinte = (alpha << 24) | (color & 0xFFFFFF);
+
+			int bw = Math.max(1, (int) (w * PROFONDEUR / BANDES));
+			int bh = Math.max(1, (int) (h * PROFONDEUR / BANDES));
+
+			context.fill(i * bw, 0, (i + 1) * bw, h, teinte);
+			context.fill(w - (i + 1) * bw, 0, w - i * bw, h, teinte);
+			context.fill(0, i * bh, w, (i + 1) * bh, teinte);
+			context.fill(0, h - (i + 1) * bh, w, h - i * bh, teinte);
 		}
 	}
 

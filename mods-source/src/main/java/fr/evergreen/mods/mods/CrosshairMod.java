@@ -1,10 +1,43 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import net.minecraft.client.MinecraftClient;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 
+/**
+ * Viseur personnalise.
+ *
+ * ------------------------------------------------------------------------
+ * Ce qui manquait
+ * ------------------------------------------------------------------------
+ *
+ * Quatre traits fixes, de la meme couleur en toutes circonstances. Un viseur
+ * qui ne reagit a rien n'apporte rien sur celui du jeu : il change la forme,
+ * pas l'information.
+ *
+ * Or l'information qu'un viseur peut donner, et que le viseur vanilla ne
+ * donne pas, c'est « ce que je vise est atteignable ». En combat, c'est la
+ * seule chose qu'on lui demande.
+ *
+ * ------------------------------------------------------------------------
+ * L'ecart au centre
+ * ------------------------------------------------------------------------
+ *
+ * Les quatre traits laissent un vide au milieu. Ce vide n'est pas
+ * decoratif : un viseur plein masque exactement le point qu'on essaie de
+ * regarder. C'est pour cela qu'aucun viseur de tir n'est plein.
+ */
 public class CrosshairMod extends HudMod {
+
+	/** Ecart au centre, longueur et epaisseur de chaque trait. */
+	private static final int ECART = 4;
+	private static final int LONGUEUR = 4;
+	private static final int EPAISSEUR = 1;
+
+	/** Teinte quand une cible est visee. */
+	private static final int CIBLE = 0xFFE27C72;
+
 	public CrosshairMod() {
 		this.x = 0;
 		this.y = 0;
@@ -13,13 +46,35 @@ public class CrosshairMod extends HudMod {
 
 	@Override
 	public void render(DrawContext context, RenderTickCounter tickCounter) {
-		int centerX = context.getScaledWindowWidth() / 2;
-		int centerY = context.getScaledWindowHeight() / 2;
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client == null) return;
 
-		DrawContext.fill(centerX - 8, centerY - 1, centerX - 4, centerY + 1, color);
-		DrawContext.fill(centerX + 4, centerY - 1, centerX + 8, centerY + 1, color);
-		DrawContext.fill(centerX - 1, centerY - 8, centerX + 1, centerY - 4, color);
-		DrawContext.fill(centerX - 1, centerY + 4, centerX + 1, centerY + 8, color);
+		/* Rien pendant qu'un ecran est ouvert : le viseur se dessinerait
+		   par-dessus l'inventaire, ou le menu, ou une enclume. */
+		if (client.currentScreen != null) return;
+		if (client.options != null && client.options.hudHidden) return;
+
+		final int cx = context.getScaledWindowWidth() / 2;
+		final int cy = context.getScaledWindowHeight() / 2;
+
+		/* targetedEntity est ce que le jeu a lui-meme resolu sous le viseur.
+		   Le recalculer ici donnerait un resultat qui pourrait differer de
+		   celui qui decidera reellement du coup — donc un viseur qui ment
+		   au moment ou il compte. */
+		final boolean vise = client.targetedEntity != null;
+		final int teinte = vise ? CIBLE : (0xFF000000 | (color & 0xFFFFFF));
+
+		/* Un ecart plus large quand une cible est visee : le changement de
+		   couleur seul est invisible pour qui distingue mal le rouge, et la
+		   forme se lit par la peripherie. Deux signaux, une seule cause. */
+		final int e = vise ? ECART + 1 : ECART;
+
+		// Horizontaux.
+		DrawContext.fill(cx - e - LONGUEUR, cy - EPAISSEUR, cx - e, cy + EPAISSEUR, teinte);
+		DrawContext.fill(cx + e, cy - EPAISSEUR, cx + e + LONGUEUR, cy + EPAISSEUR, teinte);
+		// Verticaux.
+		DrawContext.fill(cx - EPAISSEUR, cy - e - LONGUEUR, cx + EPAISSEUR, cy - e, teinte);
+		DrawContext.fill(cx - EPAISSEUR, cy + e, cx + EPAISSEUR, cy + e + LONGUEUR, teinte);
 	}
 
 	@Override

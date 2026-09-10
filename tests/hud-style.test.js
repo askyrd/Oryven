@@ -296,6 +296,62 @@ console.log("\n=== Les mods morts ne sont pas repeints ===");
   }
 }
 
+console.log("\n=== Le viseur reagit, la teinte de degats s'efface ===");
+{
+  /* Un viseur qui ne reagit a rien n'apporte rien sur celui du jeu : il
+     change la forme, pas l'information. Ce qu'il peut dire et que le viseur
+     vanilla ne dit pas, c'est « ce que je vise est atteignable ». */
+  const cross = codeSeul(read("mods/CrosshairMod.java"));
+  ok(/client\.targetedEntity != null/.test(cross),
+     "le viseur lit la cible que LE JEU a resolue");
+  ok(/vise \? CIBLE/.test(cross), "et change de teinte dessus");
+  /* Deux signaux, une seule cause : la couleur seule est invisible pour qui
+     distingue mal le rouge. */
+  ok(/vise \? ECART \+ 1 : ECART/.test(cross),
+     "l'ecart s'ouvre aussi, pour qui ne distingue pas la couleur");
+  ok(/currentScreen != null\) return/.test(cross),
+     "et rien ne se dessine par-dessus un ecran ouvert");
+
+  /* La teinte de degats : deux defauts, dont un qui aveuglait. */
+  const tint = codeSeul(read("mods/DamageTintMod.java"));
+  ok(!/fill\(0, 0, context\.getScaledWindowWidth\(\), context\.getScaledWindowHeight\(\)/.test(tint),
+     "l'aplat plein ecran a disparu — il rendait le jeu illisible au pire moment");
+  ok(/reste \* reste/.test(tint),
+     "la teinte s'efface au carre plutot que de s'arreter net");
+  ok(/PROFONDEUR/.test(tint) && /BANDES/.test(tint),
+     "c'est une vignette : les bords teintes, le centre libre");
+}
+
+console.log("\n=== Ce qui n'a pas ete touche, et pourquoi ===");
+{
+  /* Onze mods ne sont pas passes par cette refonte. Ce test dit pourquoi,
+     pour qu'on ne les croie pas oublies — et il echouera si l'un d'eux se
+     met a dessiner un panneau HUD sans passer par le style commun. */
+  const sansHud = {
+    "ChatMod": "agit par mixin sur le chat du jeu",
+    "CosmeticCapeMod": "une texture de cape, rendue par le jeu",
+    "CosmeticKillEffectMod": "des particules dans le monde",
+    "CosmeticParticlesMod": "des particules dans le monde",
+    "ItemTooltipMod": "des lignes dans l'infobulle vanilla",
+    "TitleScreenMod": "remplace un ecran, ne dessine pas de HUD",
+    "MotionBlurMod": "vignette deja construite, avec lissage asymetrique",
+    "CosmeticCrosshairMod": "quatre ornements deja dessines a la main",
+  };
+  for (const [f, raison] of Object.entries(sansHud)) {
+    const src = codeSeul(read("mods/" + f + ".java"));
+    /* Aucun d'eux ne doit appeler les helpers de panneau : s'il s'y met,
+       c'est qu'il a acquis un HUD, et il doit alors etre revu ici. */
+    ok(!/drawPair\(|StyleHud\.(ligne|paire|barre|pastille)\(/.test(src),
+       f + " : " + raison);
+  }
+
+  /* Et les trois morts restent morts. */
+  for (const f of ["HitColorMod", "ReplayModMod", "ScreenshotUploaderMod"]) {
+    ok(fs.existsSync(path.join(SRC, "mods", f + ".java")),
+       f + " : code mort, laisse tel quel et declare indisponible");
+  }
+}
+
 console.log("\n--- Erreurs ---");
 console.log(fails === 0 ? "  aucune" : "  " + fails);
 if (fails > 0) process.exit(1);
