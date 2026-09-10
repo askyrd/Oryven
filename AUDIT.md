@@ -2957,3 +2957,147 @@ tester la connexion serait imprudent.
 `npm run test:base` : **1536 assertions, 0 échec** (1476 avant cet audit).
 
 Trois nouveaux fichiers, chacun vérifié dans les deux sens.
+
+---
+
+# Douzième audit — 10 septembre 2026
+## Les neuf modules jamais ouverts
+
+Portée choisie par élimination : après onze audits, `AUDIT.md` ne mentionnait
+**aucune fois** neuf modules de `core/` — environ 1 900 lignes.
+
+| Module | Mentions en onze audits |
+|---|---|
+| `SaveManager.js` | 0 |
+| `CurrencyManager.js` | 0 |
+| `ShaderManager.js` | 0 |
+| `CosmeticInstaller.js` | 0 |
+| `WalletManager.js` | 0 |
+| `FriendsManager.js` | 0 |
+| `CosmeticCatalog.js` | 0 |
+| `PromoCodeManager.js` | 0 |
+| `ApiManager.js` | 0 |
+
+Trois défauts réels y ont été trouvés, chacun **reproduit avant correction**.
+
+## A12-1 — Basculer de Microsoft vers hors-ligne payait deux fois 🟠
+
+En mode Microsoft, le temps de jeu est réglé par le relais dans le
+portefeuille **serveur**. `_award()` sortait donc immédiatement :
+
+```js
+_award() {
+  if (!this.shouldAward()) return;      // <- sort sans avancer le repère
+  ...
+  st.coinsAwarded = due;
+```
+
+Ce `return` semblait prudent. Il créait une **ardoise** : chaque heure jouée
+en mode Microsoft restait marquée comme non réglée localement, et la moindre
+bascule vers le hors-ligne la versait d'un coup.
+
+Mesuré sur ces mêmes classes, avant correction :
+
+```
+Apres 100 h en mode Microsoft :   solde local 0    coinsAwarded 0
+Apres bascule en hors-ligne,
+   SANS jouer une minute de plus : solde local 500  coinsAwarded 500
+```
+
+**500 EC pour du temps que le serveur avait déjà payé.** Le portefeuille
+hors-ligne alimente la boutique hors-ligne : c'est dépensable.
+
+`coinsAwarded` compte désormais le temps **déjà réglé**, par le portefeuille
+qui faisait foi à ce moment-là — pas le temps réglé localement.
+
+## A12-2 — Le repère avançait avant le paiement 🟡
+
+Dans la même fonction, `st.coinsAwarded = due` précédait le
+`currency.credit()`. Un crédit refusé — le plafond de solde aujourd'hui,
+n'importe quel motif ajouté demain — marquait donc le temps comme payé sans
+l'avoir payé : **les coins disparaissaient définitivement**.
+
+Le repère n'avance plus qu'après un crédit réussi, et un refus est journalisé.
+
+## A12-3 — Un profil réparable était détruit 🟠
+
+`SaveManager.validate()` a raison de signaler une pièce équipée mais non
+possédée. En faire un motif de **rejet** mettait tout le profil en
+quarantaine — solde, temps de jeu, collection entière — pour une incohérence
+qui se corrige en retirant une entrée d'un objet.
+
+C'est exactement le piège que l'auteur du fichier avait déjà identifié, deux
+paragraphes plus haut dans le même code : *« la validation doit protéger la
+progression, pas la détruire »*. La borne relative à l'âge du profil avait été
+corrigée pour cette raison ; ce contrôle-ci était resté.
+
+`SaveManager.repair()` (nouveau) tourne **avant** `validate()` et corrige
+trois incohérences bénignes : pièce équipée non possédée (déséquipée),
+doublons dans la liste d'achats, compteur de gains supérieur au dû. Il dit ce
+qu'il répare, et la réparation est écrite — sinon elle serait refaite à chaque
+démarrage.
+
+Vérifié : un profil à 12 345 EC et 200 h de jeu portant une pièce orpheline
+est désormais **chargé intact**, alors qu'il était intégralement mis en
+quarantaine.
+
+## A12-4 — `generateCode` pouvait figer le processus 🟡
+
+```js
+while (out.length < length) {
+  const buf = crypto.randomBytes(length * 2);   // <- DANS la boucle
+```
+
+Deux défauts. La longueur n'était pas validée : `generateCode(1e9)` demandait
+deux milliards d'octets aléatoires puis construisait une chaîne d'un milliard
+de caractères — **processus figé puis tué** (constaté, sortie 144). Et
+l'allocation était dans la boucle : chaque tour repayait `length * 2` octets,
+alors qu'un tour ne retient qu'environ 94 % des octets tirés (rejet du biais
+modulo), donc plusieurs tours sont normaux.
+
+Longueur bornée à 256 — un code promotionnel se recopie à la main — et tirage
+par blocs de taille fixe. `generateCode(1e9)` rend maintenant 256 caractères
+en 1 ms.
+
+## Ce qui a été vérifié sans rien trouver
+
+- **Entrées hostiles sur toutes les fonctions pures.** Vingt valeurs
+  agressives (`undefined`, `NaN`, `Infinity`, chaînes de 10 000 caractères,
+  `../../etc/passwd`, objets dont `toString` lève) passées à chaque fonction
+  exportée de `ServerAddress`, `SaveManager`, `FabricInstaller`,
+  `CurrencyManager`, `ShopManager`, `CosmeticCatalog`, `PromoCodeManager`.
+  **Aucune exception**, hors le cas `generateCode` ci-dessus.
+
+  À noter honnêtement : la sonde a d'abord signalé 29 « défauts » sur
+  `CosmeticCatalog.priceFor`. C'était un **artefact de la sonde** —
+  `priceFor(cat, style)` prend deux arguments et n'en recevait qu'un. Cette
+  fonction n'est appelée de nulle part ailleurs que son propre fichier.
+- **Les écritures de fichiers sont toutes atomiques.** Les cinq
+  (`SaveManager`, `ShaderManager`, `CosmeticInstaller`, `FabricInstaller`,
+  `config.json`) écrivent dans un `.tmp` puis renomment. Vérifié fichier par
+  fichier, pas supposé.
+- **Le registre de présence de l'API locale ne fuit pas.** `_unindex()`
+  supprime l'ensemble devenu vide, et le balayeur des sessions muettes passe
+  bien par lui. Une adresse de serveur disparue ne laisse pas d'entrée
+  fantôme.
+- **Les deux comparaisons de versions sont justes.**
+  `FabricInstaller.compare` compare segment par segment (et non
+  lexicographiquement, où `"1.9" > "1.14"`), et `comparerVersionsLoader`
+  distingue un segment **absent** d'un segment vide — distinction qui
+  s'inverse selon ce qu'il y a en face, et qui est traitée correctement.
+- **`SaveManager.save()`** : écriture atomique, signature HMAC liée à la
+  machine, regroupement des écritures, vidage à la fermeture. La limite est
+  documentée dans le fichier lui-même et reste vraie : la clé figure dans le
+  code source, donc ce système rend la triche volontaire, pas impossible.
+- **`auth.js`** : `fetchProfile` valide le statut HTTP et la présence de
+  `id`, distingue le 404 « pas de profil Minecraft » avec un message utile.
+  `checkEntitlements` est non bloquant sur non-200, choix documenté.
+
+## État des tests
+
+`npm run test:base` : **1570 assertions, 0 échec** (1536 avant).
+
+`tests/modules-audites.test.js` vérifié dans les deux sens : **10 échecs sur
+le code d'avant correction**, et la section `generateCode` n'était même pas
+atteinte — le processus était tué avant, ce qui est la démonstration la plus
+directe du blocage.

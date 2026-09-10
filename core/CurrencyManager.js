@@ -210,16 +210,44 @@ class PlaytimeManager {
    * Verse la difference entre ce qui est du et ce qui a deja ete verse.
    */
   _award() {
-    if (!this.shouldAward()) return;
-
     const st = this.save.get();
     const due = Math.floor((st.playtimeMs / MS_PER_HOUR) * COINS_PER_HOUR);
     const owed = due - st.coinsAwarded;
 
     if (owed <= 0) return;
 
+    /* Mode Microsoft : c'est le relais qui paie ce temps, dans le
+     * portefeuille SERVEUR. On ne credite donc rien ici — mais on avance
+     * quand meme le repere.
+     *
+     * C'est le correctif, et il est contre-intuitif : `return` sans avancer
+     * `coinsAwarded` semblait prudent, il creait en realite une ardoise.
+     * Chaque heure jouee en mode Microsoft restait marquee comme non payee
+     * localement, et la moindre bascule vers le hors-ligne la versait d'un
+     * coup. Mesure faite avant correction, sur ces memes classes : 100 h
+     * jouees en mode Microsoft puis bascule en hors-ligne SANS rejouer une
+     * minute -> 500 EC verses localement, pour un temps que le serveur avait
+     * deja paye.
+     *
+     * `coinsAwarded` compte donc le temps DEJA REGLE, par le portefeuille qui
+     * faisait foi a ce moment-la — pas le temps regle localement. */
+    if (!this.shouldAward()) {
+      st.coinsAwarded = due;
+      return;
+    }
+
+    /* Le repere n'avance qu'APRES un credit reussi. L'ordre inverse marquait
+     * le temps comme paye avant de le payer : un credit refuse — le plafond
+     * de solde, aujourd'hui, n'importe quel motif ajoute demain — perdait
+     * definitivement les coins correspondants. */
+    const r = this.currency.credit(owed, "temps de jeu");
+    if (!r || r.ok !== true) {
+      this.log.warn(
+        `Versement de ${owed} EC (temps de jeu) refuse : ${(r && r.error) || "motif inconnu"}. `
+        + "Le temps reste du et sera reproposé au prochain calcul.");
+      return;
+    }
     st.coinsAwarded = due;
-    this.currency.credit(owed, "temps de jeu");
   }
 
   /** Progression vers le prochain coin, entre 0 et 1 — pour l'interface. */

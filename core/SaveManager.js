@@ -102,6 +102,69 @@ class SaveManager {
   /* ---------------------------------------------------------------- */
 
   /**
+   * Repare ce qui peut l'etre, AVANT de valider.
+   *
+   * `validate()` a raison de signaler une piece equipee mais non possedee.
+   * En faire un motif de rejet, en revanche, met tout le profil en
+   * quarantaine — solde, temps de jeu, collection entiere — pour une
+   * incoherence qui se corrige en retirant une entree d'un objet.
+   *
+   * C'est exactement le piege que l'auteur de ce fichier a deja identifie
+   * pour le temps de jeu, deux paragraphes plus bas : « la validation doit
+   * proteger la progression, pas la detruire ». La borne relative a l'age du
+   * profil a ete corrigee pour cette raison ; ce controle-ci etait reste.
+   *
+   * On repare donc, on le DIT, et on valide ensuite. Ce qui reste signale
+   * apres reparation est une vraie anomalie.
+   *
+   * @returns {string[]} liste des reparations effectuees, vide si aucune
+   */
+  static repair(state) {
+    const faites = [];
+    if (!state || typeof state !== "object") return faites;
+
+    /* Une piece equipee sans etre possedee : on la desequipe. Le joueur perd
+       un chapeau, pas cent heures de jeu. */
+    if (state.equipped && typeof state.equipped === "object" && !Array.isArray(state.equipped)) {
+      const owned = new Set(Array.isArray(state.owned) ? state.owned : []);
+      for (const [cat, id] of Object.entries(state.equipped)) {
+        if (id !== null && !owned.has(id)) {
+          delete state.equipped[cat];
+          faites.push(`desequipe ${cat} -> ${id} (non possedee)`);
+        }
+      }
+    }
+
+    /* Doublons dans la liste des achats : ils ne cassent rien mais faussent
+       le compteur de collection affiche au joueur. */
+    if (Array.isArray(state.owned)) {
+      const vus = new Set();
+      const uniques = state.owned.filter((x) => {
+        if (typeof x !== "string" || vus.has(x)) return false;
+        vus.add(x);
+        return true;
+      });
+      if (uniques.length !== state.owned.length) {
+        faites.push(`${state.owned.length - uniques.length} achat(s) en double retire(s)`);
+        state.owned = uniques;
+      }
+    }
+
+    /* Le compteur de gains ne peut pas depasser ce que le temps de jeu doit :
+       s'il le fait, le joueur ne recevrait plus jamais rien. On le ramene. */
+    if (typeof state.playtimeMs === "number" && Number.isFinite(state.playtimeMs)
+        && typeof state.coinsAwarded === "number" && Number.isFinite(state.coinsAwarded)) {
+      const du = Math.floor((state.playtimeMs / 3600000) * 5);
+      if (state.coinsAwarded > du) {
+        faites.push(`compteur de gains ramene de ${state.coinsAwarded} a ${du}`);
+        state.coinsAwarded = du;
+      }
+    }
+
+    return faites;
+  }
+
+  /**
    * Verifie qu'un etat est interne-ment coherent.
    *
    * Distinct de la signature : un fichier peut etre parfaitement signe et
@@ -213,10 +276,21 @@ class SaveManager {
       return this._recover("contenu de profil illisible", e);
     }
 
+    /* Reparer d'abord. Sans cela, une piece equipee mais non possedee — une
+       ligne a retirer d'un objet — envoyait tout le profil en quarantaine. */
+    const reparations = SaveManager.repair(state);
+    if (reparations.length) {
+      this.log.warn("Profil repare : " + reparations.join(" ; "));
+    }
+
     const problems = SaveManager.validate(state);
     if (problems.length) {
       return this._recover("profil incoherent : " + problems.join(", "));
     }
+
+    /* Une reparation doit etre ecrite, sinon elle est refaite a chaque
+       demarrage et l'avertissement se repete sans fin. */
+    if (reparations.length) this._dirty = true;
 
     // Champs ajoutes par une version ulterieure du schema : on complete
     // plutot que de rejeter, sinon toute mise a jour effacerait la

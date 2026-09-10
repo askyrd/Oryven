@@ -48,13 +48,38 @@ const CODE_LENGTH = 250;
  * genre de detail qui transforme un generateur "securise" en generateur
  * "presque securise".
  */
+/** Longueur maximale acceptee. Un code promotionnel se recopie a la main. */
+const CODE_LENGTH_MAX = 256;
+
 function generateCode(length = CODE_LENGTH) {
+  /* Deux defauts corriges ici, tous deux mesures.
+   *
+   * 1. La longueur n'etait pas validee. `generateCode(1e9)` demandait deux
+   *    milliards d'octets aleatoires puis construisait une chaine d'un
+   *    milliard de caracteres : le processus se figeait, puis mourait de
+   *    faim memoire. Constate en 6 s sur cette machine, sortie 144.
+   *
+   * 2. `crypto.randomBytes(length * 2)` etait DANS la boucle : chaque tour
+   *    reallouait le double de la longueur demandee. Comme un tour ne
+   *    retient qu'environ 94 % des octets (rejet du biais modulo), plusieurs
+   *    tours sont normaux — et chacun repayait l'allocation entiere.
+   *
+   * La borne est basse et assumee : un code promotionnel se recopie a la
+   * main, personne n'en veut de mille caracteres. */
+  const n = Number(length);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  const voulue = Math.min(Math.floor(n), CODE_LENGTH_MAX);
+
   const max = Math.floor(256 / ALPHABET.length) * ALPHABET.length;
+  /* Tirage par blocs de taille fixe : le rejet modulo en consomme une part,
+     jamais la totalite, donc quelques blocs suffisent quelle que soit la
+     longueur demandee. */
+  const BLOC = Math.min(voulue * 2, 512);
   let out = "";
 
-  while (out.length < length) {
-    const buf = crypto.randomBytes(length * 2);
-    for (let i = 0; i < buf.length && out.length < length; i++) {
+  while (out.length < voulue) {
+    const buf = crypto.randomBytes(BLOC);
+    for (let i = 0; i < buf.length && out.length < voulue; i++) {
       if (buf[i] < max) out += ALPHABET[buf[i] % ALPHABET.length];
     }
   }
