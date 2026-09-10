@@ -186,7 +186,43 @@ const localApi = new LocalApi(console, {
     if (!liveSession) return { ok: false, error: "aucune session Microsoft" };
     return friends.list();
   },
+
+  onOuvrirDossier: (quoi) => ouvrirDossierJeu(quoi),
 });
+
+/**
+ * Ouvre un dossier du jeu dans l'explorateur, a la demande du jeu.
+ *
+ * Le mod nomme, le launcher resout. C'est ce qui evite d'exposer une route
+ * « ouvre ce chemin » : les chemins sont construits ici, a partir du dossier
+ * de jeu configure, et jamais recus.
+ */
+function ouvrirDossierJeu(quoi) {
+  const gameDir = cfg.gameDir || DEFAULT_GAME_DIR;
+
+  /* Liste fermee. Ajouter une entree ici est un choix explicite ; il n'y a
+     pas de chemin generique a detourner. */
+  const DOSSIERS = {
+    captures: path.join(gameDir, "screenshots"),
+    mods:     path.join(gameDir, "mods"),
+    jeu:      gameDir,
+  };
+
+  const cible = DOSSIERS[quoi];
+  if (!cible) return { ok: false, error: "dossier inconnu" };
+
+  try {
+    /* Le dossier des captures n'existe pas tant qu'aucune capture n'a ete
+       prise : l'ouvrir sans le creer donnerait une erreur systeme opaque
+       plutot qu'une fenetre vide, qui est la bonne reponse. */
+    fs.mkdirSync(cible, { recursive: true });
+    shell.openPath(cible);
+    return { ok: true, path: cible };
+  } catch (e) {
+    console.error("Ouverture de dossier impossible :", e.message);
+    return { ok: false, error: "ouverture impossible" };
+  }
+}
 
 /* Par defaut, le badge passe desormais par le relais EverGreen (meme Worker
    que la licence et les amis, protocole /v1/presence + /v1/check inchange —
@@ -681,6 +717,68 @@ function publicCfg() {
 const MOD_CATALOG = require("./core/mod-catalog.json");
 
 ipcMain.handle("mod-catalog", () => MOD_CATALOG);
+
+/* ------------------------------------------------------------------------
+ * Skins de reference pour l'apercu de la boutique
+ * ------------------------------------------------------------------------
+ *
+ * Essayer une piece sur SON propre skin ne dit pas comment elle rend : on
+ * connait deja son skin par coeur, et l'oeil ne voit plus que lui. Un skin
+ * de reference sert de fond neutre, comme un mannequin.
+ *
+ * Pourquoi pas NameMC, qui etait la piste evoquee : c'est un SITE, pas une
+ * interface de programmation. Il n'expose aucun point d'acces stable, ses
+ * pages changent, et le lire par extraction reviendrait a construire une
+ * fonctionnalite sur quelque chose que personne ne s'est engage a
+ * maintenir. Mojang publie la correspondance pseudo -> identifiant, et
+ * Crafatar rend la texture a partir de cet identifiant : ce sont les deux
+ * sources que NameMC lui-meme emploie.
+ *
+ * Pourquoi ici et pas dans l'interface : la politique de securite du
+ * contenu interdit a l'interface toute requete sortante (`connect-src
+ * 'none'`). Elle peut AFFICHER une image de Crafatar — `img-src` l'autorise
+ * — mais pas interroger Mojang. Le processus principal, lui, le peut.
+ */
+const MOJANG_PROFIL = "https://api.mojang.com/users/profiles/minecraft/";
+
+/* Correspondances deja resolues, pour la duree de la session. Un pseudo ne
+   change pas d'identifiant, et le catalogue se rouvre souvent. */
+const uuidsParPseudo = new Map();
+
+ipcMain.handle("skin-url", async (_e, pseudo) => {
+  /* Un pseudo Minecraft, et rien d'autre : cette valeur part dans une URL.
+     La borne n'est pas defensive au sens large — elle empeche qu'un pseudo
+     invente puisse ajouter un segment de chemin a la requete. */
+  if (typeof pseudo !== "string" || !/^[A-Za-z0-9_]{3,16}$/.test(pseudo)) {
+    return { ok: false, error: "pseudo invalide" };
+  }
+
+  const connu = uuidsParPseudo.get(pseudo.toLowerCase());
+  if (connu) return { ok: true, url: crafatarSkin(connu), uuid: connu, cache: true };
+
+  try {
+    const r = await auth.getJson(MOJANG_PROFIL + encodeURIComponent(pseudo));
+    const brut = r && typeof r.id === "string" ? r.id : "";
+    if (!/^[0-9a-f]{32}$/i.test(brut)) {
+      return { ok: false, error: "pseudo introuvable" };
+    }
+    uuidsParPseudo.set(pseudo.toLowerCase(), brut);
+    return { ok: true, url: crafatarSkin(brut), uuid: brut };
+  } catch (e) {
+    /* Mojang injoignable n'est pas « ce pseudo n'existe pas » : les deux se
+       reglent differemment, et confondre les deux envoie l'utilisateur
+       corriger une orthographe correcte. */
+    console.error("Resolution de skin impossible :", e.message);
+    return { ok: false, error: "service indisponible" };
+  }
+});
+
+function crafatarSkin(uuid) {
+  /* `default=MHF_Steve` plutot qu'une erreur : un compte sans skin
+     personnalise doit rendre la silhouette par defaut, pas casser
+     l'apercu. */
+  return "https://crafatar.com/skins/" + uuid + "?default=MHF_Steve";
+}
 
 ipcMain.handle("cfg-get", () => publicCfg());
 

@@ -59,6 +59,11 @@ const eg = {
   /* Le vrai catalogue, pas un echantillon : l'ecran Mods est exerce sur
      les 44 entrees reelles, donc sur les vrais identifiants. */
   modCatalog: async () => require(ROOT + "/core/mod-catalog.json"),
+  /* Resolution de skin : le vrai appel sort du reseau, donc on rend une
+     adresse plausible. Ce qui est exerce ici est le CHEMIN, pas Mojang. */
+  skinUrl: async (p) => (/^[A-Za-z0-9_]{3,16}$/.test(p)
+    ? { ok: true, url: "https://crafatar.com/skins/" + "0".repeat(32) }
+    : { ok: false, error: "pseudo invalide" }),
   cfgSet: async (p) => { Object.assign(cfgStore, p); return { ok: true }; },
   authLogin: async () => ({ ok: true, account: cfgStore.account }),
   authRestore: async () => ({ ok: true, account: cfgStore.account }),

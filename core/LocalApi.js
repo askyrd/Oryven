@@ -67,6 +67,8 @@ class LocalApi {
     this.onAchat = typeof opts.onAchat === "function" ? opts.onAchat : null;
     this.onEquiper = typeof opts.onEquiper === "function" ? opts.onEquiper : null;
     this.onAmis = typeof opts.onAmis === "function" ? opts.onAmis : null;
+    this.onOuvrirDossier = typeof opts.onOuvrirDossier === "function"
+      ? opts.onOuvrirDossier : null;
   }
 
   get running() {
@@ -101,6 +103,7 @@ class LocalApi {
         onAchat: this.onAchat,
         onEquiper: this.onEquiper,
         onAmis: this.onAmis,
+        onOuvrirDossier: this.onOuvrirDossier,
       });
 
       return new Promise((resolve) => {

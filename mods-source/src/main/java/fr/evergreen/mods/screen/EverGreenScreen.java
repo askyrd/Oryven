@@ -2,6 +2,8 @@ package fr.evergreen.mods.screen;
 
 import fr.evergreen.mods.CosmeticState;
 import fr.evergreen.mods.EverGreenModsEntrypoint;
+import fr.evergreen.mods.DossiersEverGreen;
+import fr.evergreen.mods.Fond;
 import fr.evergreen.mods.ModManager;
 import fr.evergreen.mods.compat.DrawContext;
 import net.minecraft.client.MinecraftClient;
@@ -122,9 +124,19 @@ public class EverGreenScreen extends Screen {
     /** Pile centrale. Mesures resserrees : l'ecran respire mieux, et la
         reduction automatique de drawPile n'a plus a intervenir aux echelles
         d'interface courantes. */
-    private static final int BTN_W  = 430;
-    private static final int BTN_H  = 34;
-    private static final int BTN_GAP = 8;
+    /* Mesures reduites a la demande.
+     *
+     * 430 x 34 remplissait presque toute la largeur utile : la pile
+     * ressemblait a un formulaire plein ecran plutot qu'a un menu, et huit
+     * boutons de cette taille poussaient le pied de page hors de l'ecran des
+     * qu'on jouait en grande echelle d'interface.
+     *
+     * 300 x 24 laisse respirer les bords, garde une cible confortable a la
+     * souris, et fait tenir la pile entiere sans que la logique de
+     * resserrement ci-dessous ait a intervenir dans les cas courants. */
+    private static final int BTN_W  = 300;
+    private static final int BTN_H  = 24;
+    private static final int BTN_GAP = 5;
 
     private final Screen parent;
 
@@ -399,8 +411,20 @@ public class EverGreenScreen extends Screen {
                 mc.setScreen(new EverGreenBoutiqueScreen(EverGreenScreen.this)); } });
 
         by = bouton(ctx, "Captures", bx, by, bw, mouseX, mouseY, false,
+            /* Ouvre le dossier plutot que d'expliquer ou il se trouve. Un
+               message qui dit « c'est dans screenshots » laisse le joueur
+               chercher le dossier de jeu, qui n'est pas la ou il croit des
+               qu'il l'a change dans les options.
+
+               En tache de fond : demarrer l'explorateur prend le temps qu'il
+               prend, et ce temps ne doit pas figer le jeu. */
             new Runnable() { public void run() {
-                showNotice("Les captures sont dans le dossier screenshots du jeu."); } });
+                showNotice("Ouverture du dossier...");
+                Fond.executer("captures", new Runnable() { public void run() {
+                    String erreur = DossiersEverGreen.ouvrir(DossiersEverGreen.CAPTURES);
+                    showNotice(erreur != null ? erreur : "Dossier des captures ouvert.");
+                } });
+            } });
 
         // Seul accent de l'ecran.
         by = bouton(ctx, "BOUTIQUE", bx, by, bw, mouseX, mouseY, true,

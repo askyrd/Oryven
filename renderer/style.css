@@ -1288,3 +1288,23 @@ select { cursor: pointer; }
   accent-color: var(--lichen);
   background: transparent;
 }
+
+
+/* Selecteur de skin d'apercu.
+   Essayer une piece sur son propre skin ne dit pas comment elle rend : on le
+   connait par coeur, et l'oeil ne voit plus que lui. */
+.locker-skins {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 10px;
+}
+.locker-skins-label {
+  font-size: 11px;
+  color: var(--haze, #a8b7b0);
+  letter-spacing: .02em;
+}
+.locker-skins select {
+  flex: 1;
+  min-width: 0;
+}

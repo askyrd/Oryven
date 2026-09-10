@@ -284,6 +284,16 @@ function createApi(options = {}) {
    * la reponse. Rien de secret ne traverse jamais vers le jeu. */
   const onAmis = typeof options.onAmis === "function" ? options.onAmis : null;
 
+  /* Ouvrir un dossier du jeu dans l'explorateur.
+   *
+   * Le mod ne peut pas le faire lui-meme : java.awt.Desktop n'est pas
+   * disponible de facon fiable depuis un Minecraft en cours, et l'appeler
+   * depuis le fil de rendu figerait le jeu le temps que l'explorateur
+   * demarre. Le launcher, lui, a shell.openPath — c'est deja par la que
+   * passe le dossier des shaders. */
+  const onOuvrirDossier = typeof options.onOuvrirDossier === "function"
+    ? options.onOuvrirDossier : null;
+
   /* Jeton partage, frappe par le launcher a chaque demarrage et depose dans
      config.json. Voir le bloc « Jeton de l'API locale » dans main.js pour ce
      qu'il protege exactement — et ce qu'il ne protege pas. */
@@ -486,6 +496,46 @@ function createApi(options = {}) {
         incoming: (r.incoming || []).map(nu),
         outgoing: (r.outgoing || []).map(nu),
       });
+    }
+
+    /* --- Ouvrir un dossier du jeu --- */
+    if (req.method === "POST" && url.pathname === "/v1/open") {
+      if (!jetonValide(req.headers["x-evergreen-local"])) {
+        store.stats.rejected++;
+        return json(res, 401, { error: "jeton local invalide" });
+      }
+      if (!onOuvrirDossier) return json(res, 501, { error: "aucun launcher a l'ecoute" });
+
+      let body;
+      try {
+        body = JSON.parse(await readBody(req, 1024));
+      } catch (e) {
+        if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
+        return json(res, 400, { error: "corps illisible" });
+      }
+
+      /* Une liste FERMEE de noms, jamais un chemin.
+       *
+       * Accepter un chemin ferait de cette route un « ouvre ce que je veux
+       * sur la machine du joueur » — et le jeton local vit dans un fichier
+       * que tout programme local peut lire. Le launcher seul sait ou sont
+       * ces dossiers ; le jeu ne fait que les nommer. */
+      const quoi = typeof body.quoi === "string" ? body.quoi : "";
+      if (!/^[a-z]{1,20}$/.test(quoi)) {
+        return json(res, 400, { error: "dossier invalide" });
+      }
+
+      let r;
+      try {
+        r = await onOuvrirDossier(quoi);
+      } catch (e) {
+        log.warn("Ouverture de dossier refusee — " + (e && e.message));
+        return json(res, 502, { error: "indisponible" });
+      }
+      if (!r || r.ok !== true) {
+        return json(res, 400, { error: (r && r.error) || "refuse" });
+      }
+      return json(res, 200, { ok: true });
     }
 
     /* --- Reglages : le jeu demande, le launcher applique --- */

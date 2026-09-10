@@ -254,6 +254,19 @@
             <canvas id="lockerCanvas" width="360" height="440"></canvas>
             <p class="locker-hint">Glisse pour faire tourner</p>
 
+            <!-- Essayer une piece sur SON propre skin ne dit pas comment
+                 elle rend : on le connait par coeur, et l'oeil ne voit plus
+                 que lui. Un skin de reference sert de mannequin. -->
+            <div class="locker-skins">
+              <span class="locker-skins-label">Apercu sur</span>
+              <select id="lockerSkin">
+                <option value="">Mon skin</option>
+                <option value="Askyrd">Askyrd</option>
+                <option value="Abrak1dabra">Abrak1dabra</option>
+                <option value="__random">Aleatoire</option>
+              </select>
+            </div>
+
             <div class="locker-info">
               <div class="locker-name" id="lockerName">Aucune piece selectionnee</div>
               <div class="locker-rarity" id="lockerRarity"></div>

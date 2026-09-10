@@ -1377,6 +1377,59 @@ async function initShop() {
   for (const id of ["shopCat", "shopStyle", "shopRarity", "shopOwned", "shopSort"]) {
     $(id).addEventListener("change", renderShop);
   }
+
+  const sel = $("lockerSkin");
+  if (sel) sel.addEventListener("change", () => changerSkinApercu(sel.value));
+}
+
+/* Pseudos de reference proposes dans l'apercu.
+ *
+ * Une liste, pas une constante par nom : « Aleatoire » tire dedans, et
+ * ajouter un pseudo ne doit demander qu'une ligne. */
+const SKINS_REFERENCE = ["Askyrd", "Abrak1dabra"];
+
+/**
+ * Change le skin sur lequel les pieces sont essayees.
+ *
+ * La resolution passe par le processus principal : la politique de securite
+ * du contenu interdit a l'interface toute requete sortante (`connect-src
+ * 'none'`). Elle peut AFFICHER l'image rendue par Crafatar — `img-src`
+ * l'autorise — mais pas interroger Mojang pour obtenir l'identifiant.
+ */
+async function changerSkinApercu(valeur) {
+  if (typeof window.lockerSetSkin !== "function") return;
+
+  /* Retour au skin du joueur : aucune requete, l'adresse est deja connue. */
+  if (!valeur) {
+    await syncLockerSkin();
+    return;
+  }
+
+  const pseudo = valeur === "__random"
+    ? SKINS_REFERENCE[Math.floor(Math.random() * SKINS_REFERENCE.length)]
+    : valeur;
+
+  let r;
+  try {
+    r = await eg.skinUrl(pseudo);
+  } catch {
+    r = { ok: false, error: "service indisponible" };
+  }
+
+  if (!r || r.ok !== true) {
+    /* On garde l'apercu en place plutot que de le vider : un pseudo
+       introuvable ou Mojang injoignable ne doit pas faire disparaitre la
+       piece qu'on etait en train de regarder. */
+    notify("Apercu inchange",
+           pseudo + " : " + ((r && r.error) || "resolution impossible"), "bad");
+    return;
+  }
+
+  try {
+    await window.lockerSetSkin(r.url);
+  } catch {
+    notify("Apercu inchange", "La texture n'a pas pu etre chargee.", "bad");
+  }
 }
 
 function shopQuery() {
