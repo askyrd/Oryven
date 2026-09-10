@@ -326,9 +326,46 @@ function demandeRetenue(demandes) {
  * ligne effectivement valide s'il en existe une ; sinon la premiere, qui sert
  * alors seulement a distinguer « expiree » de « jamais licencie ».
  */
+/**
+ * Statut editorial d'une licence, decide par l'administration.
+ *
+ * `statut` est le champ qui fait foi. Quand il est absent — toute ligne creee
+ * avant son ajout — on le DEDUIT de `actif`, ce qui evite d'avoir a reprendre
+ * les lignes existantes a la main et de les voir refusees entre-temps.
+ *
+ * Ce que ce champ apporte et que `actif` seul ne pouvait pas : distinguer un
+ * refus d'une attente. Les deux rendaient « pending », et le joueur refuse
+ * patientait indefiniment pour une demande deja tranchee.
+ */
+function statutLicence(record) {
+  if (!record) return "en_attente";
+  const brut = String(record.statut || "").trim();
+  if (brut === "acceptee" || brut === "en_attente" || brut === "refusee") return brut;
+  return record.actif === true ? "acceptee" : "en_attente";
+}
+
+/**
+ * LA regle de validite d'une licence. Un seul endroit, volontairement.
+ *
+ * Elle etait ecrite deux fois — une pour le launcher, une pour le plugin — et
+ * deux copies d'une regle de securite finissent toujours par diverger : il
+ * suffit d'un correctif applique d'un seul cote. Ajouter `statut` aurait
+ * introduit exactement cette divergence.
+ */
+function licenceValide(record) {
+  return !!record
+    && statutLicence(record) === "acceptee"
+    && record.actif === true
+    && !isExpired(record.date_expiration);
+}
+
 function licenceRetenue(records) {
   if (!Array.isArray(records) || !records.length) return null;
-  return records.find((r) => r && r.actif === true && !isExpired(r.date_expiration))
+  /* On retient une ligne REELLEMENT valable s'il en existe une ; sinon on
+     prefere une ligne explicitement refusee a une ligne muette, pour que le
+     motif du refus parvienne au joueur. */
+  return records.find((r) => licenceValide(r))
+    || records.find((r) => r && statutLicence(r) === "refusee")
     || records[0];
 }
 
@@ -398,7 +435,7 @@ async function handleCheckLicense(request, env, ctx, id) {
   }
 
   const record = licenceRetenue(records);
-  const licensed = !!record && record.actif === true && !isExpired(record.date_expiration);
+  const licensed = licenceValide(record);
 
   /* Motif du refus, pour que le launcher dise autre chose qu'un « non »
      indifferencie. « En attente » et « expiree » n'appellent pas la meme
@@ -406,9 +443,10 @@ async function handleCheckLicense(request, env, ctx, id) {
      demandant un renouvellement. */
   let status;
   if (licensed) status = "active";
-  else if (!record) status = "pending";           // jamais licencie
-  else if (record.actif !== true) status = "pending";
-  else status = "expired";
+  else if (!record) status = "pending";                       // jamais licencie
+  else if (statutLicence(record) === "refusee") status = "refused";
+  else if (isExpired(record.date_expiration)) status = "expired";
+  else status = "pending";
 
   /* Trace de la tentative dans le registre.
    *
@@ -431,11 +469,34 @@ async function handleCheckLicense(request, env, ctx, id) {
     record ? record.licence : ""
   );
 
+  /* Derniere connexion, sur la ligne de licence elle-meme.
+   *
+   * L'information existait deja dans JournalConnexion, mais il fallait le
+   * parcourir pour repondre a « ce compte joue-t-il encore ? ». La porter
+   * aussi sur la licence rend la question consultable d'un coup d'oeil depuis
+   * l'administration.
+   *
+   * Ecrite uniquement pour un compte LICENCIE, et sans bloquer la reponse :
+   * l'ecrire pour chaque sonde anonyme ajouterait une ecriture par tentative
+   * sans rien apprendre, et faire attendre le joueur pour cela serait payer
+   * une commodite d'administration avec son temps de demarrage. */
+  if (licensed && record && record.id) {
+    const marque = base44Patch(env, "/entities/LicenceJoueur/" + record.id, {
+      derniere_connexion: new Date().toISOString(),
+    }).catch((e) => console.error("derniere_connexion:", e.message));
+    if (ctx && ctx.waitUntil) ctx.waitUntil(marque);
+  }
+
   return json({
     ok: true,
     licensed,
     status,
     licence: licensed ? record.licence : null,
+    /* Motif transmis pour un refus explicite : « refusee » sans raison renvoie
+       le joueur vers un administrateur sans rien lui apprendre. */
+    motif: (!licensed && record && statutLicence(record) === "refusee")
+      ? (record.motif_refus || null)
+      : null,
     /* Autorise le mode hors-ligne du launcher, seul mode qui ne verifie
        aucune licence. Renvoye uniquement pour un compte licencie : un
        joueur sans licence ne peut pas etre administrateur. */
@@ -1658,7 +1719,7 @@ async function verdictAcces(env, uuid) {
   const record = licenceRetenue(records);
 
   return {
-    licensed: !!record && record.actif === true && !isExpired(record.date_expiration),
+    licensed: licenceValide(record),
     banned: false,
     motif: null,
   };
@@ -1813,6 +1874,131 @@ function egalConstant(a, b) {
 
    /v1/access n'a pas `auth: true` : elle porte sa propre authentification
    par cle de serveur (voir handleServerAccess). */
+/* ------------------------------------------------------------------------
+ * Diagnostic de bout en bout
+ * ------------------------------------------------------------------------
+ *
+ * Pourquoi cette route existe.
+ *
+ * Toutes les tables de la base etaient vides, et rien ne permettait de dire
+ * pourquoi. Deux explications tenaient la route et menaient a des actions
+ * opposees :
+ *
+ *   1. le launcher n'a jamais tourne en mode Microsoft, donc le relais n'a
+ *      jamais ete sollicite — il n'y a rien a corriger ;
+ *   2. les ecritures partent et sont REFUSEES par la securite de la base,
+ *      silencieusement, parce que la clé de service n'a pas le role attendu.
+ *
+ * Impossible de trancher de l'exterieur : toutes les ecritures de trace du
+ * relais sont volontairement non bloquantes, donc un refus n'apparait nulle
+ * part sauf dans les journaux Cloudflare. Cette route pose la question
+ * directement, depuis l'interieur du relais, avec sa vraie clé.
+ *
+ * Elle est reservee a un compte ADMINISTRATEUR : elle enumere les entites du
+ * backend et le detail d'une panne d'infrastructure n'a rien a faire chez un
+ * joueur quelconque.
+ *
+ * Le controle d'ECRITURE est volontairement une entree d'AdminAction, jamais
+ * une ligne factice dans une table metier : le journal d'audit est
+ * exactement l'endroit ou « un diagnostic a ete lance » a sa place. On ne
+ * laisse donc aucun dechet derriere soi, et on n'a rien a supprimer ensuite —
+ * une suppression qui echoue etant precisement ce qu'on cherche a eviter.
+ */
+const ENTITES_SUIVIES = [
+  "LicenceJoueur", "DemandeAcces", "JournalConnexion", "PlayerWallet",
+  "CoinTransaction", "PlayerCosmetic", "Friendship", "AdminAction",
+];
+
+async function handleDiagnostic(request, env, ctx, id) {
+  /* Le droit d'administration se lit dans la base, jamais dans la requete :
+     c'est la meme regle que partout ailleurs ici. */
+  let admin = false;
+  try {
+    const records = await base44Get(env, "/entities/LicenceJoueur", { minecraft_uuid: id.uuid });
+    const record = licenceRetenue(records);
+    admin = licenceValide(record) && record.admin === true;
+  } catch (e) {
+    /* La lecture des licences echoue : c'est deja un resultat, et il est
+       grave. On le dit sans exiger un droit qu'on ne peut plus verifier. */
+    return json({
+      ok: false,
+      error: "licence_illisible",
+      detail: e.message,
+      diagnostic: "La table des licences est injoignable : aucun joueur ne "
+        + "peut etre verifie, et le droit d'administration lui-meme ne peut "
+        + "plus etre etabli.",
+    }, 502);
+  }
+
+  if (!admin) return json({ ok: false, error: "reserve_administrateur" }, 403);
+
+  const lectures = {};
+  for (const entite of ENTITES_SUIVIES) {
+    try {
+      /* Filtre qui ne peut rien ramener : on teste le DROIT de lire, pas le
+         contenu, et on ne veut pas rapatrier des tables entieres. */
+      const lignes = await base44Get(env, "/entities/" + entite,
+        { minecraft_uuid: "00000000-0000-4000-8000-000000000000" });
+      lectures[entite] = { ok: true, forme: Array.isArray(lignes) ? "tableau" : typeof lignes };
+    } catch (e) {
+      lectures[entite] = { ok: false, erreur: e.message };
+    }
+  }
+
+  /* Le controle d'ecriture. Une seule, dans le journal d'audit. */
+  let ecriture;
+  try {
+    const ligne = await base44Post(env, "/entities/AdminAction", {
+      admin_email: "relais",
+      cible_uuid: id.uuid,
+      cible_pseudo: id.name || "",
+      domaine: "compte",
+      champ: "diagnostic",
+      ancienne_valeur: "",
+      nouvelle_valeur: "diagnostic execute",
+      motif: "Controle d'acces en ecriture depuis le relais",
+      origine: "relais",
+      resultat: "succes",
+      horodatage: new Date().toISOString(),
+    });
+    ecriture = { ok: true, id: (ligne && ligne.id) || null };
+  } catch (e) {
+    ecriture = { ok: false, erreur: e.message };
+  }
+
+  const lectureKo = Object.entries(lectures).filter(([, v]) => !v.ok).map(([k]) => k);
+
+  /* Une conclusion en une phrase, pas seulement des donnees brutes : c'est
+     ce qui distingue un diagnostic d'un vidage de variables. */
+  let conclusion;
+  if (!ecriture.ok && lectureKo.length) {
+    conclusion = "Le relais ne peut NI lire NI ecrire une partie de la base. "
+      + "La clé de service n'a probablement pas le role attendu par la "
+      + "securite au niveau ligne. C'est ce qui expliquerait des tables vides "
+      + "alors que le launcher fonctionne.";
+  } else if (!ecriture.ok) {
+    conclusion = "Les lectures passent, les ecritures sont refusees. Les "
+      + "traces du relais etant non bloquantes, ce refus n'apparaissait "
+      + "nulle part : le launcher semblait marcher et rien ne s'enregistrait.";
+  } else if (lectureKo.length) {
+    conclusion = "Les ecritures passent mais " + lectureKo.length
+      + " table(s) sont illisibles : " + lectureKo.join(", ") + ".";
+  } else {
+    conclusion = "Le relais lit et ecrit la base sans obstacle. Des tables "
+      + "vides signifient alors qu'aucune session Microsoft n'a jamais "
+      + "atteint le relais, pas que la liaison est cassee.";
+  }
+
+  return json({
+    ok: ecriture.ok && !lectureKo.length,
+    demande_par: { uuid: id.uuid, pseudo: id.name || "" },
+    horodatage: new Date().toISOString(),
+    lectures,
+    ecriture,
+    conclusion,
+  });
+}
+
 const ROUTES = {
   /* lecture: true — non parce qu'elle ne lit que, mais parce qu'elle merite
      le plafond large : la revue periodique du plugin l'appelle une fois par
@@ -1843,6 +2029,10 @@ const ROUTES = {
   "/v1/check":             { lecture: true, POST: handlePresenceCheck },
   "/v1/health":            { lecture: true, GET: handlePresenceHealth },
   "/v1/version":           { lecture: true, GET: handleLauncherVersion },
+  /* Reservee a un administrateur (verifie dans le handler, pas ici : le
+     droit se lit dans la base). Plafond STRICT — elle interroge huit tables
+     et ecrit une ligne. */
+  "/v1/diagnostic":        { auth: true, POST: handleDiagnostic },
 };
 
 export default {

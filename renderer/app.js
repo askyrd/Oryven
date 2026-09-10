@@ -240,6 +240,14 @@ const LIC_MESSAGES = {
   expired: (n) =>
     `La licence du compte ${n} a expire. Demande un renouvellement a un `
     + `administrateur, puis reverifie.`,
+  /* « Refusee » et « en attente » rendaient le meme message, donc le meme
+     conseil : patienter. Un joueur dont la demande a ete EXAMINEE puis
+     rejetee attendait alors indefiniment quelque chose qui n'arrivera pas. */
+  refused: (n, motif) =>
+    `La demande de licence du compte ${n} a ete examinee et refusee.`
+    + (motif ? ` Motif : ${motif}` : "")
+    + ` Reverifier n'y changera rien : contacte un administrateur si tu veux `
+    + `contester.`,
   banned: (n, motif) =>
     `Le compte ${n} est banni du launcher EverGreen.`
     + (motif ? ` Motif : ${motif}` : "")
@@ -282,6 +290,7 @@ async function checkLicenceGate() {
     gate.classList.remove("outage");
     const TITRES = {
       expired: "Licence expiree",
+      refused: "Licence refusee",
       banned: "Compte banni",
       signed_out: "Session absente",
     };

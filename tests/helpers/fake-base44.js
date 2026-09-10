@@ -9,6 +9,8 @@
  * appelle deja — liste/creation sur /entities/{Entity}, lecture/mise a
  * jour/suppression sur /entities/{Entity}/{id}.
  */
+const { refusDe } = require("./schema-base44");
+
 function createFakeBase44(options) {
   const entities = {};
   let nextId = 1;
@@ -49,6 +51,17 @@ function createFakeBase44(options) {
     }
     if (method === "POST" && !id) {
       const body = JSON.parse(opts.body);
+      /* Base44 REFUSE un enregistrement incomplet ou hors enumeration. Ce
+         double l'acceptait, donc une ecriture invalide passait les tests et
+         se faisait rejeter en production — sans bruit, les traces du relais
+         etant non bloquantes. On refuse comme le vrai backend.
+
+         `seed()` n'est PAS soumis a ce controle : c'est un raccourci de
+         fixture, pas un chemin de code du relais. */
+      const refus = refusDe(entity, body, false);
+      if (refus.length) {
+        return jsonRes(422, { error: "schema_invalide", entite: entity, refus });
+      }
       const rec = Object.assign({ id: String(nextId++) }, body);
       store.set(rec.id, rec);
       return jsonRes(200, rec);
@@ -56,7 +69,15 @@ function createFakeBase44(options) {
     if (method === "PUT" && id) {
       const rec = store.get(id);
       if (!rec) return jsonRes(404, { error: "introuvable" });
-      Object.assign(rec, JSON.parse(opts.body));
+      const corps = JSON.parse(opts.body);
+      /* Mise a jour partielle : les champs requis ne sont pas exiges (le vrai
+         backend ne les exige pas non plus sur un PUT partiel), mais les
+         enumerations le sont. */
+      const refus = refusDe(entity, corps, true);
+      if (refus.length) {
+        return jsonRes(422, { error: "schema_invalide", entite: entity, refus });
+      }
+      Object.assign(rec, corps);
       return jsonRes(200, rec);
     }
     if (method === "DELETE" && id) {
