@@ -211,7 +211,24 @@ quitte cette liste le jour où le mod fonctionne réellement.
 
 | Fichier | Contenu |
 |---|---|
-| `AUDIT.md` | Sept audits de sécurité, constats et correctifs |
+| `AUDIT.md` | Neuf audits de sécurité, constats et correctifs |
 | `GUIDE-AZURE.md` | Brancher la connexion Microsoft |
 | `ETAT.md` | Ce qui a été vérifié, et ce qui ne l'a pas été |
 | `JAVA.md` | Les mods : structure, portage 1.8.9 |
+
+### Vérifier le relais après un déploiement
+
+`tools/smoke-relay.js` contrôle qu'un relais déployé répond comme prévu — et
+surtout que **les portes fermées le sont** : le relais répond (`/v1/health`),
+les routes de crédit et de débit retirées renvoient bien `404 not_found`, et
+les routes authentifiées refusent en `401 non_authentifie` quand aucun jeton
+n'est présenté. À lancer après chaque `wrangler deploy` :
+
+```bash
+node tools/smoke-relay.js                        # relais par défaut
+node tools/smoke-relay.js https://mon-relais.workers.dev
+```
+
+Ce qu'il ne fait pas : vérifier qu'un vrai joueur peut jouer. Cela demande un
+jeton Minecraft valide, qui ne s'obtient qu'en se connectant depuis le
+launcher.
