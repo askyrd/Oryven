@@ -2491,3 +2491,113 @@ environnement. Le vrai build Gradle valide chaque signature d'API — c'est
 beaucoup — mais il ne dit rien de l'aspect. Un fond à 55 %, une barre de
 34 px, un fondu de 130 ms : ce sont des choix raisonnés, pas mesurés. Seul un
 lancement réel les tranchera.
+
+---
+
+# Neuvième audit — 10 septembre 2026
+
+Portée : le système de licence, de bout en bout — la route que le launcher
+interroge (`/check-license`), celle que le plugin serveur interroge
+(`/v1/server-access`), et la façon dont les deux choisissent la ligne qui
+fait foi.
+
+## Ce que cet audit a trouvé
+
+Deux façons de laisser entrer un joueur sans licence. Aucune des deux ne
+produisait d'erreur : la porte s'ouvrait en silence.
+
+## A9-1 — Le filtre envoyé à Base44 n'était jamais vérifié 🔴
+
+Les neuf lectures filtrées du relais suivaient toutes la même forme :
+
+```js
+const records = await base44Get(env, "/entities/LicenceJoueur", { minecraft_uuid: uuid });
+const record  = records.length ? records[0] : null;
+```
+
+Le filtre `{ minecraft_uuid }` part au backend, et **rien ne vérifiait qu'il
+avait été appliqué**. Si Base44 renvoie la collection entière — champ
+renommé, évolution d'API, intermédiaire qui rogne la requête —, `records[0]`
+devient *la licence d'un autre joueur*.
+
+Mesuré avant correction, sur le vrai code du relais, avec un backend qui
+cesse d'honorer `q` :
+
+```
+Joueur interrogé : 33333333-…  (aucune licence à son nom)
+Réponse du relais : {"licensed":true,"status":"active","licence":"MembreEverGreen"}
+```
+
+Un compte sans aucune licence recevait `licensed: true` dès qu'une seule
+licence active existait dans la table. Autrement dit : **tout le monde
+devient licencié**, et ni les logs, ni le launcher, ni le plugin n'auraient
+signalé quoi que ce soit.
+
+Corrigé au point de passage plutôt qu'aux neuf appels — un correctif posé
+appel par appel s'oublie au dixième. `base44Get` rejoue maintenant le filtre
+localement, sur exactement les mêmes clés, et **journalise l'écart** quand le
+backend n'a pas fait son travail : le garde-fou ne masque pas la panne qu'il
+absorbe. Quand le backend filtre correctement, rien n'est retiré et le coût
+est nul.
+
+## A9-2 — Un bannissement pouvait ne jamais s'appliquer 🟠
+
+`noterTentative` lit puis écrit sans transaction — le commentaire du fichier
+l'assumait déjà pour le compteur de tentatives. La conséquence n'avait pas
+été tirée : **deux lancements simultanés créent deux `DemandeAcces` pour le
+même joueur**.
+
+Le verdict prenait alors `demandes[0]`, donc l'ordre de la réponse du backend
+décidait. Un bannissement posé par l'administrateur sur la ligne qui n'est
+pas la première **ne s'appliquait jamais** — le joueur banni continuait
+d'entrer, et la console d'administration affichait pourtant « banni ».
+
+Même piège sur `LicenceJoueur` : entre deux lignes portant le même UUID, le
+droit de jouer dépendait de l'ordre du backend.
+
+La sélection est désormais explicite, et ne penche que d'un côté :
+
+- `demandeRetenue()` — au moindre bannissement, la réponse est « banni » ;
+- `licenceRetenue()` — la ligne effectivement valide est retenue s'il en
+  existe une ; sinon la première, qui sert alors seulement à distinguer
+  « expirée » de « jamais licencié ».
+
+Les quatre points de décision (les deux routes × licence et bannissement)
+passent par ces deux fonctions.
+
+## Ce qui a été vérifié sans rien trouver
+
+- **L'identité** — elle vient du profil Minecraft validé par Mojang, jamais
+  du corps de la requête. C'est ce qui rend le verdict non forgeable, et ça
+  tient : `identify()` refuse un jeton absent, trop long, ou dont le profil
+  ne répond pas, et n'accepte un UUID que s'il passe `UUID_RE`.
+- **Le cache d'identité** — 5 minutes (`IDENTITY_TTL_SEC = 300`). Fenêtre
+  bornée et assumée : un jeton révoqué reste utilisable au plus 5 min.
+- **La signature des verdicts au plugin** — nonce choisi par le plugin,
+  horodatage, HMAC, comparaison en temps constant, âge maximal de 120 s.
+  Rejouer un verdict signé ne marche pas. Inchangé, revérifié.
+- **`isExpired`** — une date illisible refuse la licence au lieu de
+  l'accorder. Le bon sens du refus par défaut, déjà en place.
+- **Les sauvegardes `mods-source-1.21-backup/` et `renderer-v1-backup/`** —
+  candidates à la suppression au titre du poids mort. **Conservées** :
+  `tests/deferred/LISEZMOI.md` les désigne comme la référence de trois tests
+  différés en attente de portage. 588 Ko contre un mode d'emploi documenté,
+  le calcul ne penche pas du côté de la suppression.
+- **`tools/license-worker/node_modules` (250 Mo)** — déjà ignoré par git et
+  non suivi. Rien à corriger.
+
+## État des tests
+
+`npm run test:base` : **1462 assertions, 0 échec** (1451 avant).
+
+Le nouveau fichier `tests/licence-integrite.test.js` a été vérifié dans les
+deux sens — il montre **7 échecs sur le code d'avant correction**, 0 après.
+Un test de non-régression qui passe aussi sur le bug ne prouve rien.
+
+## Ce qui reste ouvert
+
+Inchangé. S'y ajoute un constat mineur, noté sans être corrigé :
+
+| Constat | Blocage |
+|---|---|
+| **Portefeuilles en double** | `findOrCreateWallet` a la même course que `noterTentative` : deux achats simultanés sur un compte neuf peuvent créer deux `PlayerWallet`. Le filtrage local rend désormais la lecture correcte, mais le solde resterait réparti sur deux lignes. Demande une fusion côté Base44, pas un correctif de relais |

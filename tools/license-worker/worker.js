@@ -183,12 +183,59 @@ function json(data, status = 200) {
   });
 }
 
+/**
+ * Egalite stricte, avec la seule tolerance benigne : un identifiant range en
+ * nombre et interroge en texte. Sans elle, le garde-fou ci-dessous ecarterait
+ * des lignes que le backend avait pourtant bien retenues.
+ */
+function memeValeur(a, b) {
+  if (a === b) return true;
+  if (a == null || b == null) return false;
+  if (typeof a === "object" || typeof b === "object") return false;
+  return String(a) === String(b);
+}
+
+/**
+ * Rejoue localement le filtre envoye a Base44.
+ *
+ * Le filtre `q` partait au backend et RIEN ne verifiait qu'il avait ete
+ * applique. Une reponse non filtree — champ renomme, evolution d'API,
+ * intermediaire qui rogne la requete — rend `lignes[0]` arbitraire. Au
+ * barrage de licence, c'est alors la licence d'un AUTRE joueur qui repond :
+ * tout le monde devient licencie, et aucune erreur n'apparait nulle part.
+ * Mesure faite avant correction, sur ce meme fichier : un UUID sans aucune
+ * licence recevait `licensed:true` des qu'une licence active existait dans
+ * la table.
+ *
+ * Le filtre est donc rejoue ici, sur exactement les memes cles. Quand le
+ * backend fait son travail le cout est nul — rien n'est retire — et la
+ * garantie cesse de dependre de lui.
+ */
+function filtrerLocalement(lignes, query, chemin) {
+  const cles = Object.keys(query);
+  if (!cles.length) return lignes;
+
+  const gardees = lignes.filter(
+    (r) => r && typeof r === "object" && cles.every((k) => memeValeur(r[k], query[k])));
+
+  /* Un ecart signifie que le backend n'a pas honore `q`. Se taire ici
+     masquerait la panne que le garde-fou vient d'absorber. */
+  if (gardees.length !== lignes.length) {
+    console.error(
+      "Base44 GET " + chemin + " : filtre non applique par le backend, "
+      + (lignes.length - gardees.length) + " ligne(s) hors filtre ecartee(s)");
+  }
+  return gardees;
+}
+
 async function base44Get(env, path, query) {
   const url = new URL(base44Base(env) + path);
   if (query) url.searchParams.set("q", JSON.stringify(query));
   const res = await fetch(url, { headers: { api_key: env.BASE44_API_KEY } });
   if (!res.ok) throw new Error("Base44 GET " + path + " -> " + res.status);
-  return res.json();
+  const corps = await res.json();
+  if (query && Array.isArray(corps)) return filtrerLocalement(corps, query, path);
+  return corps;
 }
 
 async function base44Post(env, path, body) {
@@ -257,6 +304,35 @@ function isExpired(dateExpiration) {
 }
 
 /**
+ * Choisit la ligne qui fait foi quand plusieurs repondent pour un meme UUID.
+ *
+ * Des doublons EXISTENT vraiment : `noterTentative` lit puis ecrit sans
+ * transaction, donc deux lancements simultanes creent deux DemandeAcces pour
+ * le meme joueur. Prendre `[0]` laissait alors l'ordre de la reponse decider
+ * du verdict — un bannissement pose sur la seconde ligne ne s'appliquait
+ * jamais, silencieusement.
+ *
+ * La regle ne peut pencher que d'un cote : au moindre bannissement, la
+ * reponse est « banni ».
+ */
+function demandeRetenue(demandes) {
+  if (!Array.isArray(demandes) || !demandes.length) return null;
+  return demandes.find((d) => d && d.banni === true) || demandes[0];
+}
+
+/**
+ * Meme piege pour la licence : entre deux lignes portant le meme UUID, `[0]`
+ * faisait dependre le droit de jouer de l'ordre du backend. On retient la
+ * ligne effectivement valide s'il en existe une ; sinon la premiere, qui sert
+ * alors seulement a distinguer « expiree » de « jamais licencie ».
+ */
+function licenceRetenue(records) {
+  if (!Array.isArray(records) || !records.length) return null;
+  return records.find((r) => r && r.actif === true && !isExpired(r.date_expiration))
+    || records[0];
+}
+
+/**
  * Journalise la tentative, succes ou echec.
  *
  * Volontairement non bloquant pour la reponse au joueur : un probleme
@@ -293,7 +369,7 @@ async function handleCheckLicense(request, env, ctx, id) {
   let demande = null;
   try {
     const demandes = await base44Get(env, "/entities/DemandeAcces", { minecraft_uuid: uuid });
-    demande = Array.isArray(demandes) && demandes.length ? demandes[0] : null;
+    demande = demandeRetenue(demandes);
   } catch (e) {
     /* Registre injoignable : on ne bloque pas dessus. Un bannissement rate
        laisse passer un indesirable ; refuser tout le monde parce que cette
@@ -321,7 +397,7 @@ async function handleCheckLicense(request, env, ctx, id) {
     return json({ ok: false, error: "backend_unreachable" }, 502);
   }
 
-  const record = Array.isArray(records) && records.length ? records[0] : null;
+  const record = licenceRetenue(records);
   const licensed = !!record && record.actif === true && !isExpired(record.date_expiration);
 
   /* Motif du refus, pour que le launcher dise autre chose qu'un « non »
@@ -1566,7 +1642,7 @@ async function verdictAcces(env, uuid) {
   let motif = null;
   try {
     const demandes = await base44Get(env, "/entities/DemandeAcces", { minecraft_uuid: uuid });
-    const d = Array.isArray(demandes) && demandes.length ? demandes[0] : null;
+    const d = demandeRetenue(demandes);
     if (d && d.banni === true) { banni = true; motif = d.motif_ban || null; }
   } catch (e) {
     console.error("access (registre):", e.message);
@@ -1579,7 +1655,7 @@ async function verdictAcces(env, uuid) {
      l'exploitant du serveur de choisir entre laisser entrer pendant une
      panne et fermer la porte, pas au relais de trancher pour lui. */
   const records = await base44Get(env, "/entities/LicenceJoueur", { minecraft_uuid: uuid });
-  const record = Array.isArray(records) && records.length ? records[0] : null;
+  const record = licenceRetenue(records);
 
   return {
     licensed: !!record && record.actif === true && !isExpired(record.date_expiration),
