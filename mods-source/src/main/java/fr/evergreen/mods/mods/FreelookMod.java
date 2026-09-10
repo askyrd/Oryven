@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 import net.minecraft.client.MinecraftClient;
@@ -50,7 +51,10 @@ public class FreelookMod extends HudMod {
     @Override
     public void render(DrawContext context, RenderTickCounter tickCounter) {
         if (!active) return;
-        drawString(context, "Regard libre");
+        /* Pastille toujours active quand elle s'affiche : ce mod ne dessine
+           que pendant que la touche est tenue, donc l'etat est implicite —
+           mais la teinte verte le confirme sans lire. */
+        StyleHud.pastille(context, this.x, this.y, "Regard libre", true);
     }
 
     @Override

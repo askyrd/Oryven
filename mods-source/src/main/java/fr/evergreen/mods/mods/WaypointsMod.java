@@ -2,6 +2,7 @@ package fr.evergreen.mods.mods;
 
 import net.minecraft.client.MinecraftClient;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 
@@ -30,9 +31,18 @@ public class WaypointsMod extends HudMod {
 		for (Waypoint wp : waypoints) {
 			double dx = px - wp.x, dy = py - wp.y, dz = pz - wp.z;
 			double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-			String text = String.format("%s (%.0fm)", wp.name, dist);
-			drawText(context, text, x, line, color);
-			line += 15;
+
+			/* La distance se colore : vert quand on y est presque, sourd
+			   quand c'est loin. Seuil inverse — ici, bas veut dire proche.
+			   Toutes les lignes de la meme couleur obligeaient a comparer
+			   des nombres pour savoir laquelle viser. */
+			StyleHud.paire(context, this.x, line, wp.name,
+			               String.format("%.0f m", dist),
+			               StyleHud.selonSeuilInverse(dist, 32, 128));
+
+			/* L'interligne vient du style commun : ce fichier avait 15, la
+			   liste d'armure 13, le tableau des scores autre chose encore. */
+			line += StyleHud.hauteurLigne() + 1;
 		}
 	}
 

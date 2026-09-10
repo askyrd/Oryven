@@ -23,8 +23,16 @@ public class CoordinatesMod extends HudMod {
 		double y = client.player.y;
 		double z = client.player.z;
 
-		String text = String.format("X: %.1f Y: %.1f Z: %.1f", x, y, z);
-		drawString(context, text);
+		/* Entiers, pas un chiffre apres la virgule. Une position au
+		   dixieme de bloc ne sert a rien — on note des coordonnees pour
+		   revenir a un endroit, pas pour mesurer — et « 128.4 -63.0 512.7 »
+		   est deux fois plus long a lire que « 128 -63 512 » pour la meme
+		   information utile.
+
+		   Les trois axes sans leurs lettres : dans « 128 -63 512 » l'ordre
+		   suffit, c'est celui que tout le monde emploie. Les X: Y: Z:
+		   doublaient la largeur pour ne rien ajouter. */
+		drawPair(context, "Pos", String.format("%.0f %.0f %.0f", x, y, z));
 	}
 
 	@Override

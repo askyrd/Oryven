@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 import net.minecraft.client.MinecraftClient;
@@ -49,7 +50,6 @@ public class ScoreboardMod extends HudMod {
     private static final int SLOT_LATERAL = 1;
 
     private static final int MAX_LIGNES = 15;
-    private static final int INTERLIGNE = 10;
 
     public ScoreboardMod() {
         this.x = 400;
@@ -85,8 +85,8 @@ public class ScoreboardMod extends HudMod {
 
         String titre = objectif.getDisplayName();
         if (titre != null && titre.length() > 0) {
-            drawText(context, titre, this.x, ligne, this.color);
-            ligne += INTERLIGNE + 2;
+            StyleHud.ligne(context, this.x, ligne, titre, this.color);
+            ligne += StyleHud.hauteurLigne() + 2;
         }
 
         int montrees = 0;
@@ -101,8 +101,13 @@ public class ScoreboardMod extends HudMod {
                lignes a lire. */
             if (nom.startsWith("#")) continue;
 
-            drawText(context, nom + "  " + s.getScore(), this.x, ligne, 0xFFFFFF);
-            ligne += INTERLIGNE;
+            /* Pseudo sourd, score vif : sur un tableau de vingt lignes, ce
+               sont les CHIFFRES qu'on parcourt — les noms servent seulement
+               a savoir a qui appartient celui qu'on a repere. Tout de la
+               meme couleur oblige a lire chaque ligne en entier. */
+            StyleHud.paire(context, this.x, ligne, nom,
+                           String.valueOf(s.getScore()), 0xFFFFFFFF);
+            ligne += StyleHud.hauteurLigne() + 1;
             montrees++;
         }
     }

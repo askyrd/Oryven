@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 import net.minecraft.client.MinecraftClient;
@@ -129,15 +130,15 @@ public class BossBarMod extends HudMod {
 
         if (boss == null) return;
 
-        int pct = bossMax > 0f ? Math.round((bossHealth / bossMax) * 100f) : 0;
+        double part = bossMax > 0f ? bossHealth / bossMax : 0;
+        int pct = (int) Math.round(part * 100);
 
-        // La couleur porte l'urgence, le chiffre porte le detail — meme
-        // convention que NametagMod pour la distance de frappe.
-        int tint = pct <= 25 ? 0xE27C72 : this.color;
-
-        drawText(context, "Boss  " + Math.round(bossHealth) + " / "
-                          + Math.round(bossMax) + "  (" + pct + "%)",
-                 this.x, this.y, tint);
+        /* Une barre, enfin : ce mod s'appelle « bossbar », et il affichait
+           une ligne de texte. La barre est large — c'est le seul affichage
+           du HUD qui suit un combat en cours, et on la regarde de loin. */
+        StyleHud.barre(context, this.x, this.y, 90, "Boss", part,
+                       Math.round(bossHealth) + " / " + Math.round(bossMax),
+                       StyleHud.selonSeuil(pct, 50, 25));
     }
 
     @Override

@@ -22,6 +22,9 @@ public class ClockMod extends HudMod {
 
 	@Override
 	public void render(DrawContext context, RenderTickCounter tickCounter) {
+		/* Pas de libelle : une heure se reconnait a sa forme, « Heure 21:04 »
+		   n'apprend rien de plus. Le fond commun suffit a la detacher du
+		   decor, ce qui etait le seul probleme. */
 		String time = formatter.format(new Date());
 		drawString(context, time);
 	}

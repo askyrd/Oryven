@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 import net.minecraft.client.MinecraftClient;
@@ -35,25 +36,30 @@ public class ArmorStatusMod extends HudMod {
             ItemStack stack = (i < 4) ? player.inventory.armor[i] : player.inventory.getMainHandStack();
             if (stack == null) continue;
 
-            String text;
-            int tint;
-
             if (stack.isDamageable()) {
                 int max = stack.getMaxDamage();
                 int left = max - stack.getDamage();
-                int pct = max > 0 ? (left * 100) / max : 0;
+                double part = max > 0 ? (double) left / max : 0;
+                int pct = (int) Math.round(part * 100);
 
-                text = LABELS[i] + " " + pct + "%";
-                tint = pct > 50 ? 0xB4D4A8
-                     : pct > 25 ? 0xE8D25E
-                                : 0xE27C72;
+                /* Une BARRE, pas un pourcentage seul. « 34 % » demande de
+                   lire un nombre puis de le situer ; une barre au tiers se
+                   comprend sans lecture — et la durabilite est precisement
+                   ce qu'on surveille du coin de l'oeil pendant qu'il se
+                   passe autre chose.
+
+                   Les seuils viennent de StyleHud : ce fichier avait les
+                   siens (50/25 avec ses propres teintes), donc la meme
+                   usure n'avait pas la meme couleur ici et ailleurs. */
+                StyleHud.barre(context, this.x, line, 34, LABELS[i], part,
+                               pct + "%", StyleHud.selonSeuil(pct, 50, 25));
             } else {
-                text = LABELS[i] + " —";
-                tint = 0x8FA099;
+                /* Une piece incassable n'a pas de barre a montrer : lui en
+                   dessiner une vide ou pleine mentirait dans les deux sens. */
+                StyleHud.paire(context, this.x, line, LABELS[i], "—", 0xFF8B9A93);
             }
 
-            drawText(context, text, this.x, line, tint);
-            line += 13;
+            line += StyleHud.hauteurLigne() + 1;
         }
     }
 

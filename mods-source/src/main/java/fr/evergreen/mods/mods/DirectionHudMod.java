@@ -21,14 +21,21 @@ public class DirectionHudMod extends HudMod {
 		float yaw = client.player.yaw % 360;
 		if (yaw < 0) yaw += 360;
 
-		String direction;
-		if (yaw < 45 || yaw > 315) direction = "N";
-		else if (yaw < 135) direction = "E";
-		else if (yaw < 225) direction = "S";
-		else direction = "W";
+		/* Index sur huit secteurs de 45 degres, decale d'un demi-secteur
+		   pour que chaque nom soit CENTRE sur sa direction plutot que de
+		   commencer dessus. */
+		String[] roses = { "N", "NE", "E", "SE", "S", "SO", "O", "NO" };
+		String direction = roses[(int) Math.floor(((yaw + 22.5) % 360) / 45)];
 
-		String text = String.format("Direction: %s (%.0f°)", direction, yaw);
-		drawString(context, text);
+		/* Huit directions, pas quatre. Les quatre cardinales seules font
+		   sauter l'affichage de « N » a « E » sans rien entre les deux :
+		   sur un trajet en diagonale — le cas le plus courant — la lettre
+		   ne bougeait pas pendant quatre-vingt-dix degres de rotation.
+
+		   La lettre est la valeur, les degres la precision : c'est la
+		   lettre qu'on lit en marchant, le nombre qu'on lit en alignant
+		   un chemin. */
+		drawPair(context, "Face", direction + "  " + String.format("%.0f", yaw) + "\u00B0");
 	}
 
 	@Override

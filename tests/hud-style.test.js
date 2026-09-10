@@ -35,6 +35,15 @@ const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (
 
 /* Comme tests/mods-screen.test.js : une assertion sur le CODE ne doit pas
    pouvoir etre satisfaite par un commentaire. */
+/* Quand utiliser laquelle des deux lectures — je me suis trompe dans les
+ * DEUX sens en ecrivant ce fichier, alors autant l'ecrire noir sur blanc :
+ *
+ *   assertion sur la STRUCTURE du code  -> codeSeul(), sinon un commentaire
+ *                                          qui decrit le code suffit a la
+ *                                          satisfaire ;
+ *   assertion sur un CONTENU LITTERAL   -> source brute, parce que codeSeul()
+ *                                          remplace les chaines par "".
+ */
 function codeSeul(src) {
   return src
     .replace(/\/\*[\s\S]*?\*\//g, " ")
@@ -176,6 +185,115 @@ console.log("\n=== Plus aucun mod ne compose « Label: valeur » a la main ===")
   ok(coupables.length === 0,
      "aucun libelle concatene a sa valeur"
      + (coupables.length ? " — " + coupables.join(", ") : ""));
+}
+
+console.log("\n=== L'interligne est unique dans tout le HUD ===");
+{
+  /* Trois piles avaient trois ecarts : 13 pour l'armure et les pseudos, 15
+     pour les waypoints, autre chose pour le tableau des scores. Cote a cote,
+     elles ne s'alignaient sur rien. */
+  const dir = path.join(SRC, "mods");
+  const coupables = [];
+  for (const f of fs.readdirSync(dir)) {
+    if (!f.endsWith(".java")) continue;
+    const src = codeSeul(fs.readFileSync(path.join(dir, f), "utf8"));
+    if (/(?:line|ligne)\s*\+=\s*\d+\s*;/.test(src)) coupables.push(f);
+  }
+  ok(coupables.length === 0,
+     "aucun interligne code en dur"
+     + (coupables.length ? " — " + coupables.join(", ") : ""));
+}
+
+console.log("\n=== Ce qui se surveille du coin de l'oeil est une barre ===");
+{
+  /* Un pourcentage demande de lire un nombre puis de le situer. Une barre au
+     tiers se comprend sans lecture — et c'est exactement le cas de la
+     durabilite, de la vie d'un boss et d'une duree d'effet : on les
+     surveille pendant qu'il se passe autre chose. */
+  for (const [f, quoi] of [
+    ["mods/ArmorStatusMod.java", "la durabilite de l'armure"],
+    ["mods/BossBarMod.java", "la vie du boss"],
+    ["mods/PotionEffectsMod.java", "la duree des effets"],
+  ]) {
+    ok(/StyleHud\.barre\(/.test(codeSeul(read(f))), quoi + " est une barre");
+  }
+
+  /* La part passee a la barre est bornee DANS StyleHud, pas chez l'appelant :
+     une valeur hors bornes dessinerait une barre plus large que son fond. */
+  ok(/if \(part < 0\) part = 0;[\s\S]{0,60}if \(part > 1\) part = 1;/.test(style),
+     "la barre borne sa part elle-meme");
+
+  /* Le piege de la duree : rapportee au total, la barre serait immobile huit
+     minutes puis tomberait d'un coup — muette au moment ou l'on regarde. */
+  const pot = read("mods/PotionEffectsMod.java");
+  ok(/FENETRE_TICKS = 600/.test(pot) && /Math\.min\(1\.0, restant/.test(pot),
+     "la duree se vide sur une fenetre courte, pas sur la duree totale");
+}
+
+console.log("\n=== Les cles de traduction ne sont plus affichees brutes ===");
+{
+  /* C'etait un vrai defaut visible : getTranslationKey() rend
+     « potion.moveSpeed », et c'etait affiche tel quel sous les yeux du
+     joueur. */
+  const pot = codeSeul(read("mods/PotionEffectsMod.java"));
+  ok(/lisible\(e\.getTranslationKey\(\)\)/.test(pot),
+     "le nom d'effet passe par un nettoyage");
+  ok(!/nom = e\.getTranslationKey\(\)|name = e\.getTranslationKey\(\)/.test(pot),
+     "et jamais directement a l'affichage");
+}
+
+console.log("\n=== Les bascules sont des pastilles, pas des phrases ===");
+{
+  for (const [f, mot] of [
+    ["mods/ToggleSprintMod.java", "Sprint"],
+    ["mods/ToggleSneakMod.java", "Sneak"],
+  ]) {
+    const src = codeSeul(read(f));
+    ok(/StyleHud\.pastille\(/.test(src), mot + " est une pastille");
+    /* La regression : revenir a « Sprint: ON » / « Sprint: OFF », qui
+       gaspille la moitie de la largeur a repeter ce que la couleur dit.
+
+       Sur le code NETTOYE : la premiere version lisait la source brute et
+       trouvait la phrase dans mon propre commentaire — qui explique
+       justement pourquoi elle a disparu. */
+    ok(!/: ON|: OFF/.test(src), mot + " n'ecrit plus ON/OFF en texte");
+  }
+}
+
+console.log("\n=== La boussole ne saute plus de quatre-vingt-dix degres ===");
+{
+  /* Quatre cardinales seules : sur un trajet en diagonale — le cas le plus
+     courant — la lettre ne bougeait pas pendant quatre-vingt-dix degres de
+     rotation, donc n'informait pas. */
+  /* Deux lectures, et la distinction n'est pas un detail :
+   *
+   *  - les NOMS de direction sont des chaines litterales, donc il faut la
+   *    source BRUTE — codeSeul() remplace justement les chaines par "" ;
+   *  - le calcul de secteur est du code, donc il faut la source nettoyee,
+   *    sinon un commentaire l'expliquant suffirait a satisfaire le test.
+   *
+   * La premiere version faisait les deux sur le code nettoye et cherchait
+   * donc des chaines qui venaient d'etre effacees. */
+  const brut = read("mods/DirectionHudMod.java");
+  const d = codeSeul(brut);
+  ok(/"NE"[\s\S]{0,40}"SE"/.test(brut), "les huit directions sont nommees");
+  ok(/\(yaw \+ 22\.5\) % 360\) \/ 45/.test(d),
+     "chaque nom est centre sur sa direction, decale d'un demi-secteur");
+}
+
+console.log("\n=== Les mods morts ne sont pas repeints ===");
+{
+  /* hitcolor, replay et screenshot ne font rien : render() et tick() vides,
+     un chronometre sans enregistrement, une methode qui journalise sans
+     capturer. Les habiller donnerait l'apparence d'une fonction a quelque
+     chose qui n'en est pas une — et ils sont deja marques INDISPONIBLE dans
+     le launcher. */
+  const app = fs.readFileSync(ROOT + "/renderer/app.js", "utf8");
+  const bloc = /const UNAVAILABLE = new Set\(\[([^\]]*)\]\)/.exec(app)[1];
+  for (const id of ["hitcolor", "replay", "screenshot"]) {
+    ok(bloc.includes('"' + id + '"'),
+       id + " reste declare indisponible");
+  }
 }
 
 console.log("\n--- Erreurs ---");

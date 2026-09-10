@@ -2,6 +2,7 @@ package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.EverGreenPresence;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 import net.minecraft.client.MinecraftClient;
@@ -29,9 +30,16 @@ public class TabBadgeMod extends HudMod {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.options != null && client.options.hudHidden) return;
 
-        // Signale la panne plutot que de laisser croire que personne
-        // n'utilise EverGreen sur ce serveur.
-        drawString(context, "Presence EverGreen indisponible");
+        /* Signale la panne plutot que de laisser croire que personne
+           n'utilise EverGreen sur ce serveur.
+
+           En ambre, pas dans la couleur du mod : c'est un AVERTISSEMENT, et
+           il se confondait avec les affichages ordinaires. Le libelle porte
+           « EverGreen » pour qu'on sache d'ou vient le message — un
+           « Presence indisponible » nu laisse chercher lequel des vingt
+           mods se plaint. */
+        StyleHud.paire(context, this.x, this.y,
+                       "EverGreen", "presence indisponible", 0xFFE8B45E);
     }
 
     @Override

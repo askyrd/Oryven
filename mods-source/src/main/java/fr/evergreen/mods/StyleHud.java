@@ -185,6 +185,90 @@ public final class StyleHud {
         ctx.drawText(client.textRenderer, s, x, y, couleur, ombre);
     }
 
+    /**
+     * Barre de progression, avec son libelle a gauche.
+     *
+     * Pourquoi une barre plutot qu'un pourcentage : « 34 % » demande de lire
+     * un nombre puis de le situer ; une barre au tiers remplie se comprend
+     * sans lecture. Pour une durabilite d'armure ou une duree d'effet —
+     * qu'on surveille du coin de l'oeil pendant qu'il se passe autre chose —
+     * c'est la difference entre consulter et voir.
+     *
+     * Le pourcentage reste affiche a droite : la barre donne l'ordre de
+     * grandeur, le nombre donne la precision quand on la veut.
+     *
+     * @param part 0 a 1. Bornee ici plutot que chez l'appelant : une valeur
+     *             hors bornes dessinerait une barre plus large que son fond,
+     *             donc un debordement visible a l'ecran.
+     * @return largeur totale occupee
+     */
+    public static int barre(DrawContext ctx, int x, int y, int largeurBarre,
+                            String libelle, double part, String valeur, int couleur) {
+        if (part < 0) part = 0;
+        if (part > 1) part = 1;
+
+        int lL = libelle == null ? 0 : largeur(libelle);
+        int lV = valeur == null ? 0 : largeur(valeur);
+        int ecart = 4;
+
+        int totalL = espaceH * 2 + lL + (lL > 0 ? ecart : 0)
+                   + largeurBarre + (lV > 0 ? ecart + lV : 0);
+        int totalH = hauteurLigne();
+
+        if (fond) {
+            if (rayon > 0) Draw.roundRect(ctx, x, y, totalL, totalH, rayon, couleurFond);
+            else           Draw.rect(ctx, x, y, totalL, totalH, couleurFond);
+        }
+
+        int tx = x + espaceH;
+        int ty = y + espaceV;
+
+        if (lL > 0) {
+            texte(ctx, libelle, tx, ty, couleurLibelle);
+            tx += lL + ecart;
+        }
+
+        /* La barre est plus fine que la ligne et centree dessus : a pleine
+           hauteur elle se confondrait avec le fond du panneau. */
+        int hB = 4;
+        int by = y + (totalH - hB) / 2;
+        Draw.rect(ctx, tx, by, largeurBarre, hB, Draw.alpha(Draw.BARK, 200));
+
+        int remplie = (int) Math.round(largeurBarre * part);
+        if (remplie > 0) Draw.rect(ctx, tx, by, remplie, hB, couleur);
+
+        tx += largeurBarre;
+        if (lV > 0) texte(ctx, valeur, tx + ecart, ty, couleur);
+
+        return totalL;
+    }
+
+    /**
+     * Pastille d'etat : un mot, une couleur, rien d'autre.
+     *
+     * Pour les bascules — course automatique, accroupissement, regard libre.
+     * Elles n'ont pas de valeur a montrer, seulement un etat, et « Sprint:
+     * ON » gaspille la moitie de sa largeur a repeter un mot que la couleur
+     * dit deja.
+     */
+    public static int pastille(DrawContext ctx, int x, int y, String mot, boolean actif) {
+        int couleur = actif ? 0xFF7ED67E : 0xFF8B9A93;
+        int lM = largeur(mot);
+        int totalL = lM + espaceH * 2;
+        int totalH = hauteurLigne();
+
+        int teinteFond = actif
+            ? Draw.alpha(0xFF7ED67E, 46)
+            : couleurFond;
+
+        if (fond || actif) {
+            if (rayon > 0) Draw.roundRect(ctx, x, y, totalL, totalH, rayon, teinteFond);
+            else           Draw.rect(ctx, x, y, totalL, totalH, teinteFond);
+        }
+        texte(ctx, mot, x + espaceH, y + espaceV, couleur);
+        return totalL;
+    }
+
     /* --------------------------------------------------------------- */
     /* Couleurs d'etat                                                  */
     /* --------------------------------------------------------------- */

@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 import net.minecraft.client.MinecraftClient;
@@ -74,9 +75,12 @@ public class ItemPhysicsMod extends HudMod {
         if (soonestTicks != Integer.MAX_VALUE) {
             int seconds = soonestTicks / 20;
             int tint = seconds < 30 ? 0xE27C72 : 0x8FA099;
-            drawText(context, "Disparition dans " + (seconds / 60) + "m "
-                              + (seconds % 60) + "s",
-                     this.x, this.y + 13, tint);
+            /* Interligne commun : le 13 code en dur ne correspondait a
+               aucune autre pile du HUD. */
+            StyleHud.paire(context, this.x, this.y + StyleHud.hauteurLigne() + 1,
+                           "Disparition",
+                           (seconds / 60) + "m " + (seconds % 60) + "s",
+                           tint | 0xFF000000);
         }
     }
 

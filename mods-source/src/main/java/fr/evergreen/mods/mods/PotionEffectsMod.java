@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 import net.minecraft.client.MinecraftClient;
@@ -45,23 +46,62 @@ public class PotionEffectsMod extends HudMod {
 
         int line = this.y;
         for (StatusEffectInstance e : effects) {
-            String name = e.getTranslationKey();
+            /* getTranslationKey() rend « potion.moveSpeed », pas « Vitesse ».
+               C'etait affiche tel quel : une cle interne, sous les yeux du
+               joueur. On la nettoie faute de table de traduction accessible
+               ici — imparfait, mais lisible, ce que la cle brute n'etait
+               pas. */
+            String nom = lisible(e.getTranslationKey());
 
             int amp = e.getAmplifier();
-            if (amp > 0) name += " " + toRoman(amp + 1);
+            if (amp > 0) nom += " " + toRoman(amp + 1);
 
-            String time = e.isPermanent() ? "∞" : format(e.getDuration());
-
-            int tint = (!e.isPermanent() && e.getDuration() < 200) ? 0xE27C72 : 0xB48CD4;
-
-            drawText(context, name + "  " + time, this.x, line, tint);
-            line += 13;
+            if (e.isPermanent()) {
+                StyleHud.paire(context, this.x, line, nom, "\u221E", 0xFFB48CD4);
+            } else {
+                /* La barre se vide sur les trente dernieres secondes
+                   seulement. Rapportee a la duree TOTALE, elle serait
+                   immobile pendant huit minutes puis tomberait d'un coup —
+                   elle ne dirait rien au moment ou l'on regarde. */
+                int restant = e.getDuration();
+                double part = Math.min(1.0, restant / (double) FENETRE_TICKS);
+                int couleur = restant < 200 ? 0xFFE27C72 : 0xFFB48CD4;
+                StyleHud.barre(context, this.x, line, 28, nom, part,
+                               format(restant), couleur);
+            }
+            line += StyleHud.hauteurLigne() + 1;
         }
     }
 
+    /** Fenetre de la barre : trente secondes (20 tics par seconde). */
+    private static final int FENETRE_TICKS = 600;
+
+    /** « 1:05 » a partir d'un nombre de tics. Vingt tics par seconde. */
     private static String format(int ticks) {
         int s = ticks / 20;
         return (s / 60) + ":" + String.format("%02d", s % 60);
+    }
+
+    /**
+     * Transforme une cle de traduction en quelque chose de lisible.
+     *
+     * « potion.moveSpeed » -> « Move Speed ». Ce n'est pas une traduction :
+     * la table de langue de Minecraft n'est pas atteignable depuis ce mod
+     * sans une API dont la forme n'est pas confirmee pour la 1.8.9. Mais un
+     * nom decoupe vaut mieux qu'une cle interne, et c'est reversible le jour
+     * ou la vraie table sera branchee.
+     */
+    static String lisible(String cle) {
+        if (cle == null || cle.length() == 0) return "?";
+        String court = cle.substring(cle.lastIndexOf('.') + 1);
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < court.length(); i++) {
+            char c = court.charAt(i);
+            if (i == 0) out.append(Character.toUpperCase(c));
+            else if (Character.isUpperCase(c)) out.append(' ').append(c);
+            else out.append(c);
+        }
+        return out.toString();
     }
 
     private static String toRoman(int n) {

@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 import net.minecraft.client.MinecraftClient;
@@ -65,7 +66,10 @@ public class ZoomMod extends HudMod {
         if (!isZooming()) return;
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.options.hudHidden) return;
-        drawString(context, String.format("Zoom %.1fx", factor));
+        /* Le facteur reste affiche — il change, donc il informe. Mais il
+           passe par la paire : le mot « Zoom » n'a pas a etre aussi vif que
+           la valeur qu'on surveille en tournant la molette. */
+        drawPair(context, "Zoom", String.format("%.1fx", factor));
     }
 
     @Override

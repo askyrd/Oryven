@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 import net.minecraft.client.MinecraftClient;
@@ -81,15 +82,18 @@ public class NametagMod extends HudMod {
             // pleine action.
             int tint = dist <= 5 ? 0xE27C72 : this.color;
 
-            drawText(context, p.getGameProfile().getName()
-                              + "  " + dist + "m  " + hp + "♥",
-                     this.x, line, tint);
-            line += 13;
+            /* Le pseudo passe en libelle sourd, la distance et la vie en
+               valeur vive : sur une liste de joueurs proches, ce sont les
+               NOMBRES qu'on parcourt — le nom sert a savoir de qui il
+               s'agit une fois la cible reperee. */
+            StyleHud.paire(context, this.x, line, p.getGameProfile().getName(),
+                           dist + " m  " + hp + "\u2665", tint | 0xFF000000);
+            line += StyleHud.hauteurLigne() + 1;
         }
 
         if (near.size() > shown) {
-            drawText(context, "+" + (near.size() - shown) + " autres",
-                     this.x, line, 0x8FA099);
+            StyleHud.ligne(context, this.x, line,
+                           "+" + (near.size() - shown) + " autres", 0xFF8FA099);
         }
     }
 
