@@ -25,7 +25,9 @@ public class InventoryHudMod extends HudMod {
 			if (stack != null) occupied++;
 		}
 
-		drawString(context, "Inventory: " + occupied + " items");
+		/* « 27 / 36 » plutot que « 27 items » : l'information utile est ce
+		   qu'il RESTE, et un nombre seul oblige a se rappeler le total. */
+		drawPair(context, "Inventory", occupied + " / 36");
 	}
 
 	@Override

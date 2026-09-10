@@ -19,8 +19,12 @@ public class CoordinatesHudMod extends HudMod {
 		if (client.player == null) return;
 
 		BlockPos pos = client.player.getBlockPos();
-		String text = "Block: " + pos.getX() + ", " + pos.getY() + ", " + pos.getZ();
-		drawString(context, text);
+		/* Espaces plutot que virgules : trois nombres separes par des
+		   virgules se lisent comme une liste, alors qu'on cherche une
+		   position. Et le libelle passe en gris — c'est aux coordonnees
+		   qu'on jette un oeil, pas au mot « Block ». */
+		drawPair(context, "Block",
+		         pos.getX() + " " + pos.getY() + " " + pos.getZ());
 	}
 
 	@Override

@@ -22,8 +22,7 @@ public class ItemCounterMod extends HudMod {
 		// introduit plus tard), et count est un champ, pas getCount().
 		ItemStack stack = client.player.getMainHandStack();
 		int count = stack == null ? 0 : stack.count;
-		String text = "Items: " + count;
-		drawString(context, text);
+		drawPair(context, "Items", String.valueOf(count));
 	}
 
 	@Override

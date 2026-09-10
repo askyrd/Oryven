@@ -17,8 +17,7 @@ public class ReachDisplayMod extends HudMod {
 
 	@Override
 	public void render(DrawContext context, RenderTickCounter tickCounter) {
-		String text = String.format("Reach: %.1f blocks", lastReach);
-		drawString(context, text);
+		drawPair(context, "Reach", String.format("%.1f", lastReach));
 	}
 
 	@Override

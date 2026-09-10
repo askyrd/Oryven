@@ -54,7 +54,46 @@ public abstract class HudMod {
         context.drawText(client.textRenderer, text, x, y, color, true);
     }
 
+    /**
+     * Une ligne de HUD, a la position et dans la couleur du mod.
+     *
+     * Passe desormais par StyleHud : fond, remplissage, crochets eventuels.
+     * C'est ici, et nulle part ailleurs, que l'apparence de TOUS les
+     * affichages se decide — les mods appellent cette methode sans rien
+     * savoir du fond, et changer le style ne demande donc pas de rouvrir
+     * quarante fichiers.
+     *
+     * Avant, cette methode dessinait du texte nu. Sur une scene claire il
+     * disparaissait, et vingt mods actifs donnaient vingt lignes flottantes
+     * sans rapport visuel entre elles.
+     */
     protected void drawString(DrawContext context, String text) {
-        drawText(context, text, this.x, this.y, this.color);
+        StyleHud.ligne(context, this.x, this.y, text, this.color);
+    }
+
+    /**
+     * Libelle sourd puis valeur vive : « FPS 143 ».
+     *
+     * A preferer a drawString quand l'affichage porte un nom ET un nombre.
+     * Dans « FPS 143 » c'est le nombre qu'on lit ; les afficher de la meme
+     * facon oblige l'oeil a trier a chaque coup d'oeil.
+     */
+    protected void drawPair(DrawContext context, String label, String value) {
+        StyleHud.paire(context, this.x, this.y, label, value, this.color);
+    }
+
+    /**
+     * Plusieurs lignes empilees, sous un seul appel.
+     *
+     * L'interligne vient de StyleHud, donc il reste le meme partout : trois
+     * mods empilaient auparavant leurs lignes avec trois ecarts differents.
+     */
+    protected void drawLines(DrawContext context, String[] lines) {
+        int y = this.y;
+        for (String l : lines) {
+            if (l == null || l.length() == 0) continue;
+            StyleHud.ligne(context, this.x, y, l, this.color);
+            y += StyleHud.hauteurLigne() + 1;
+        }
     }
 }

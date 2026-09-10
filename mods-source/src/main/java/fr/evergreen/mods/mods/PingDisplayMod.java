@@ -4,6 +4,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.network.PlayerListEntry;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 
@@ -27,7 +28,10 @@ public class PingDisplayMod extends HudMod {
 		int ping = entry.getLatency();
 		if (ping <= 0) return;
 
-		drawString(context, "Ping: " + ping + "ms");
+		/* Seuil inverse : ici, bas veut dire bon. Reutiliser selonSeuil()
+		   aurait colore une latence de 300 ms en vert. */
+		this.color = StyleHud.selonSeuilInverse(ping, 60, 150);
+		drawPair(context, "Ping", ping + " ms");
 	}
 
 	@Override

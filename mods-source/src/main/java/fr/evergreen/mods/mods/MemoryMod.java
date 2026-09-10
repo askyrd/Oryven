@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 
@@ -17,8 +18,12 @@ public class MemoryMod extends HudMod {
 		long max = runtime.maxMemory() / 1024 / 1024;
 		long used = (runtime.totalMemory() - runtime.freeMemory()) / 1024 / 1024;
 
-		String text = String.format("RAM: %d/%d MB", used, max);
-		drawString(context, text);
+		/* La couleur suit la part LIBRE, pas la part utilisee : c'est le
+		   manque de memoire qui gene, et un pourcentage utilise eleve n'est
+		   inquietant que rapporte au total. */
+		double libre = max <= 0 ? 100 : 100.0 * (max - used) / max;
+		this.color = StyleHud.selonSeuil(libre, 40, 20);
+		drawPair(context, "RAM", used + "/" + max + " Mo");
 	}
 
 	@Override

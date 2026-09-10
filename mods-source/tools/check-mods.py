@@ -289,9 +289,28 @@ for path in all_java:
     found |= set(re.findall(r'@Accessor\([^)]*\)\s*[\w<>\[\], .?]+\s+(\w+)\s*\(', src))
     methods[cls] = found
 
+def code_seul(src):
+    """Retire commentaires et chaines litterales.
+
+    Sans cela, cette recherche d'appels lit les COMMENTAIRES comme du code.
+    Un fichier qui explique « HudMod.drawString() passe par ici » se faisait
+    accuser d'appeler une methode absente — et la seule facon de faire taire
+    l'erreur etait de mal ecrire le commentaire.
+
+    L'inverse est plus grave : la regle ne collecte que les methodes
+    `public`, donc un vrai appel a une methode protected serait signale a
+    tort, et quelqu'un finirait par relacher la regle entiere pour un faux
+    positif. Mieux vaut qu'elle ne regarde que du code.
+    """
+    src = re.sub(r'/\*[\s\S]*?\*/', ' ', src)      # blocs
+    src = re.sub(r'//[^\n]*', ' ', src)             # lignes
+    src = re.sub(r'"(?:[^"\\]|\\.)*"', '""', src)  # chaines
+    return src
+
+
 # Cherche les appels de la forme Classe.instance.methode( ou Classe.methode(
 for path in all_java:
-    src = read(path)
+    src = code_seul(read(path))
     here = os.path.basename(path)
     for cls, meth in re.findall(r'\b([A-Z]\w+)\.instance\.(\w+)\s*\(', src):
         if cls in methods and meth not in methods[cls]:

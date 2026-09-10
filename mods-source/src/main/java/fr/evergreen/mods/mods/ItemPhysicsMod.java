@@ -69,9 +69,7 @@ public class ItemPhysicsMod extends HudMod {
 
         if (total == 0) return;
 
-        drawText(context, "Au sol : " + total + " objets ("
-                          + counts.size() + " types)",
-                 this.x, this.y, this.color);
+        drawPair(context, "Au sol", total + " (" + counts.size() + " types)");
 
         if (soonestTicks != Integer.MAX_VALUE) {
             int seconds = soonestTicks / 20;

@@ -1,6 +1,8 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Lissage;
+import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 
@@ -16,6 +18,11 @@ import fr.evergreen.mods.compat.RenderTickCounter;
  */
 public class FpsCounterMod extends HudMod {
 	public static FpsCounterMod instance;
+
+	/* Le compteur brut saute : 143, 138, 151, 141. Sur un chiffre redessine
+	   soixante fois par seconde, l'oeil voit un scintillement, pas un
+	   nombre. Voir Lissage pour le raisonnement complet. */
+	private final Lissage lisse = new Lissage();
 
 	private int framesThisSecond = 0;
 	private int fps = 0;
@@ -35,15 +42,19 @@ public class FpsCounterMod extends HudMod {
 			fps = framesThisSecond;
 			framesThisSecond = 0;
 			windowStart = now;
+			/* La mesure ne se lisse qu'une fois par seconde, quand elle est
+			   PRISE — pas a chaque image. Lisser au rendu ferait converger
+			   l'affichage vers la derniere mesure en soixante pas, ce qui
+			   revient a ne pas lisser du tout. */
+			lisse.mesurer(fps);
 		}
 
-		String text = "FPS: " + fps;
+		int affiche = lisse.entier();
 
-		if (fps >= 60) color = 0x00FF00;
-		else if (fps >= 30) color = 0xFFAA00;
-		else color = 0xFF0000;
-
-		drawString(context, text);
+		/* Seuils communs a tous les affichages « haut = bon » : le meme etat a
+		   la meme teinte partout, sinon il faut apprendre chaque mod. */
+		this.color = StyleHud.selonSeuil(affiche, 60, 30);
+		drawPair(context, "FPS", String.valueOf(affiche));
 	}
 
 	@Override

@@ -28,8 +28,7 @@ public class ComboCounterMod extends HudMod {
 
 		updateCombo();
 		if (combo > 0) {
-			String text = "Combo: " + combo;
-			drawString(context, text);
+			drawPair(context, "Combo", String.valueOf(combo));
 		}
 	}
 

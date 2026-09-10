@@ -20,8 +20,12 @@ public class PlaytimeMod extends HudMod {
 		long minutes = (elapsed / 60000) % 60;
 		long hours = elapsed / 3600000;
 
-		String text = String.format("Playtime: %dh %dm %ds", hours, minutes, seconds);
-		drawString(context, text);
+		/* Les heures ne s'affichent que si elles existent : « 0h 3m 12s »
+		   fait lire trois nombres pour en retenir un. */
+		String duree = hours > 0
+			? String.format("%dh %02dm", hours, minutes)
+			: String.format("%dm %02ds", minutes, seconds);
+		drawPair(context, "Session", duree);
 	}
 
 	@Override

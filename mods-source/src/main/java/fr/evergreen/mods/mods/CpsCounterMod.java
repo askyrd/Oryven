@@ -36,8 +36,12 @@ public class CpsCounterMod extends HudMod {
 		if (down && !wasDown) recordClick();
 		wasDown = down;
 
-		String text = "CPS: " + getAverageCps();
-		drawString(context, text);
+		/* Pas de lissage ici, contrairement aux images par seconde : un joueur
+		   qui verifie sa cadence de clic veut le nombre REEL, pas une tendance.
+		   C'est la difference entre « est-ce que ca tourne bien » (une tendance
+		   suffit) et « combien de fois ai-je clique » (le chiffre exact
+		   compte). */
+		drawPair(context, "CPS", String.valueOf((int) getAverageCps()));
 	}
 
 	public void recordClick() {

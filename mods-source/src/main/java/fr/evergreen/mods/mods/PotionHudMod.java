@@ -18,7 +18,7 @@ public class PotionHudMod extends HudMod {
 		if (client.player == null) return;
 
 		int effectCount = client.player.getStatusEffectInstances().size();
-		drawString(context, "Active Effects: " + effectCount);
+		drawPair(context, "Effets", String.valueOf(effectCount));
 	}
 
 	@Override

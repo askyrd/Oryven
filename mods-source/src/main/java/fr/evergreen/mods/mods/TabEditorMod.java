@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 import net.minecraft.client.MinecraftClient;
@@ -37,9 +38,16 @@ public class TabEditorMod extends HudMod {
 
         int avg = total > 0 ? (int) (sumPing / total) : 0;
 
-        drawText(context, "Connectes : " + total, this.x, this.y, this.color);
-        drawText(context, "Latence moy. " + avg + " ms  (max " + worst + ")",
-                 this.x, this.y + 13, 0x8FA099);
+        /* Deux lignes empilees par le style commun : l'interligne vient de
+           StyleHud, il ne se decide plus ici. Le 13 code en dur d'avant ne
+           correspondait a aucune autre pile du HUD. */
+        int suivante = StyleHud.paire(context, this.x, this.y,
+                                      "Connectes", String.valueOf(total),
+                                      this.color) > 0
+            ? this.y + StyleHud.hauteurLigne() + 1
+            : this.y;
+        StyleHud.paire(context, this.x, suivante, "Latence",
+                       avg + " ms (max " + worst + ")", 0xFF8FA099);
     }
 
     @Override

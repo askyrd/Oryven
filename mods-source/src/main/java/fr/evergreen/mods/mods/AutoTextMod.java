@@ -173,7 +173,7 @@ public class AutoTextMod extends HudMod {
             feedback = null;
             return;
         }
-        drawString(context, "Macro : " + feedback);
+        drawPair(context, "Macro", feedback);
     }
 
     @Override
