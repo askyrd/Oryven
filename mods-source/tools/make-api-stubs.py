@@ -53,6 +53,9 @@ public class JsonElement {
     public boolean getAsBoolean() { return false; }
     public boolean isJsonObject() { return false; }
     public boolean isJsonArray() { return false; }
+    /* BoutiqueEverGreen et ShadersEverGreen s'en servent avant getAsString() :
+       une cle presente mais nulle leverait sinon a l'analyse. */
+    public boolean isJsonNull() { return false; }
 }"""),
 
 ("com.google.gson", "JsonArray", """
@@ -121,6 +124,10 @@ public class GLFW {
 public class Mouse {
     public static boolean isButtonDown(int button) { return false; }
     public static int getDWheel() { return 0; }
+    /* getDWheel() CONSOMME l'accumulateur global : appele depuis un ecran,
+       il vole la molette au jeu. La file d'evenements, elle, se lit sans
+       l'assecher — c'est ce que fait Molette pendant handleMouse(). */
+    public static int getEventDWheel() { return 0; }
 }"""),
 
 ("org.lwjgl.input", "Keyboard", """
@@ -471,8 +478,45 @@ public class World {
         Class<T> cls, net.minecraft.util.math.Box box, java.util.function.Predicate<? super T> f) { return null; }
 }"""),
 
+# --- Tableau des scores ---
+#
+# ScoreboardMod affichait un tableau vide : il ne lisait rien du serveur. Sa
+# reparation (10/09) l'a branche sur le vrai tableau, et le VRAI build Gradle
+# est passe — ces trois noms et leurs signatures sont donc confirmes par le
+# jar 1.8.9 mappe, pas supposes ici. Ils manquaient seulement a ce fichier,
+# ce qui faisait echouer le controle par declarations reconstituees alors que
+# la compilation reelle, elle, reussissait. Une divergence dans ce sens-la est
+# la moins grave des deux, mais elle bloquait la CI — donc la livraison.
+("net.minecraft.scoreboard", "ScoreboardPlayerScore", """
+public class ScoreboardPlayerScore {
+    public int getScore() { return 0; }
+    public String getPlayerName() { return ""; }
+}"""),
+
+("net.minecraft.scoreboard", "ScoreboardObjective", """
+public class ScoreboardObjective {
+    /* String et non Text : l'unification par Text est posterieure a la
+       1.8.9, ou l'affichage d'un objectif est une chaine nue. */
+    public String getDisplayName() { return ""; }
+}"""),
+
+("net.minecraft.scoreboard", "Scoreboard", """
+public class Scoreboard {
+    /* L'emplacement est un entier en 1.8.9 (1 = barre laterale) : le type
+       enumere des emplacements d'affichage vient plus tard. */
+    public ScoreboardObjective getObjectiveForSlot(int slot) { return null; }
+    /* Collection, pas List : ScoreboardMod la recopie dans une ArrayList
+       avant de trier, ce qui ne serait pas necessaire si le jeu rendait deja
+       une liste ordonnee. */
+    public java.util.Collection<ScoreboardPlayerScore> getAllPlayerScores(
+            ScoreboardObjective objective) { return null; }
+}"""),
+
 ("net.minecraft.client.world", "ClientWorld", """
 public class ClientWorld extends net.minecraft.world.World {
+    /* ScoreboardMod lit le tableau du serveur par le monde, pas par le
+       client : c'est le monde qui porte l'etat recu du serveur. */
+    public net.minecraft.scoreboard.Scoreboard getScoreboard() { return null; }
     public java.util.List<net.minecraft.client.network.AbstractClientPlayerEntity> getPlayers() { return null; }
     public Iterable<net.minecraft.entity.Entity> getEntities() { return null; }
     /* Nom d'origine en 1.8.9 : ItemPhysicsMod parcourt les items au sol
@@ -650,6 +694,20 @@ public class ClientPlayerEntity extends net.minecraft.client.network.AbstractCli
     public void sendChatMessage(String text) {}
 }"""),
 
+# --- Pile de transformation OpenGL ---
+#
+# Echelle rend les ecrans EverGreen a une echelle plus fine que celle du jeu :
+# elle empile une matrice, applique un facteur, dessine, puis depile. En 1.8.9
+# ces trois appels passent par GlStateManager, deja dans blaze3d a cette
+# version — le paquet existe bien avant la refonte du rendu, il ne portait
+# alors que la gestion d'etat.
+("com.mojang.blaze3d.platform", "GlStateManager", """
+public class GlStateManager {
+    public static void pushMatrix() {}
+    public static void popMatrix() {}
+    public static void scale(float x, float y, float z) {}
+}"""),
+
 ("net.minecraft.client.gui.screen", "Screen", """
 public class Screen {
     /* Surface confirmee par le premier vrai build Gradle local (reseau +
@@ -667,6 +725,13 @@ public class Screen {
     protected void init() {}
     public void render(int mouseX, int mouseY, float delta) {}
     protected void mouseClicked(int mouseX, int mouseY, int button) {}
+    /* Les deux entrees de la 1.8.9, confirmees par le vrai build du 10/09 :
+       handleMouse() est le point ou un ecran lit la molette (il n'y a pas de
+       mouseScrolled avant la refonte plus tardive), et keyPressed recoit le
+       CARACTERE puis le code de touche — l'ordre inverse de ce que suggere
+       l'habitude, et sans valeur de retour. */
+    public void handleMouse() {}
+    protected void keyPressed(char caractere, int touche) {}
     public void close() {}
     public boolean shouldPauseGame() { return true; }
     public void tick() {}
