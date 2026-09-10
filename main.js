@@ -1931,15 +1931,82 @@ function oublierJetonPresence() {
    un autre appareil, ou avant une reinstallation) vers le coffre local, pour
    que owns()/equip() n'aient besoin de connaitre qu'un seul systeme. Jamais
    l'inverse : une piece locale n'est jamais retiree. */
-let cosmeticsReconciledForUuid = null;
-async function reconcileServerCosmetics(uuid) {
-  if (cosmeticsReconciledForUuid === uuid) return;
-  cosmeticsReconciledForUuid = uuid;
-  const res = await cosmeticRelay.owned();
-  if (!res.ok) return;
-  for (const id of res.owned) {
-    if (!cosmetics.owns(id)) cosmetics.grant(id);
+/* Reconciliation du coffre avec le serveur.
+ *
+ * Elle n'ajoutait que. Une piece RETIREE par un administrateur restait donc
+ * possedee par le launcher pour toujours : elle disparaissait de la base,
+ * l'interface continuait a l'afficher comme acquise, et le joueur continuait
+ * a l'equiper. En mode Microsoft, le serveur fait foi ; le coffre local n'en
+ * est qu'un miroir, et un miroir qui ne sait pas effacer n'est pas un miroir.
+ *
+ * Trois garde-fous, parce que retirer est irreversible la ou ajouter ne
+ * l'etait pas :
+ *
+ *  - `res.ok` d'abord : une reponse en echec ne prouve RIEN sur ce que le
+ *    joueur possede. Retirer sur une panne reseau viderait le coffre de
+ *    quelqu'un dont le seul tort est d'avoir une connexion instable.
+ *  - `Array.isArray(res.owned)` : une reponse malformee n'est pas une liste
+ *    vide. Confondre les deux est exactement la facon dont on efface des
+ *    donnees sur un changement d'API.
+ *  - chaque retrait est JOURNALISE et remonte a l'interface. Une divergence
+ *    silencieuse entre le serveur et le launcher est precisement ce qu'on
+ *    cherche a rendre impossible : si le serveur se trompe, on veut le voir
+ *    dans le journal, pas le decouvrir par un joueur mecontent.
+ *
+ * Le verrou n'est plus definitif mais temporise : fige pour la session, une
+ * modification faite par un administrateur pendant que le launcher tourne
+ * n'arrivait jamais. C'est le cas d'usage normal de l'administration.
+ */
+const RECONCILIATION_COOLDOWN_MS = 60 * 1000;
+let reconciliation = { uuid: null, a: 0 };
+
+async function reconcileServerCosmetics(uuid, forcer) {
+  const maintenant = Date.now();
+  if (!forcer
+      && reconciliation.uuid === uuid
+      && maintenant - reconciliation.a < RECONCILIATION_COOLDOWN_MS) {
+    return { ok: true, ignore: "trop recent" };
   }
+
+  const res = await cosmeticRelay.owned();
+  if (!res.ok || !Array.isArray(res.owned)) {
+    /* On ne touche a rien. Et on ne marque pas la reconciliation comme
+       faite : la prochaine occasion doit reessayer. */
+    console.warn("Reconciliation des cosmetiques abandonnee :",
+                 res.error || "reponse inattendue du relais");
+    return { ok: false, error: res.error || "reponse inattendue" };
+  }
+
+  reconciliation = { uuid, a: maintenant };
+
+  const duServeur = new Set(res.owned);
+  const ajoutees = [];
+  const retirees = [];
+
+  for (const id of duServeur) {
+    if (!cosmetics.owns(id) && cosmetics.grant(id).ok) ajoutees.push(id);
+  }
+
+  /* Le sens qui manquait. ownedIds() rend deja une copie : revoke() modifie
+     le tableau d'origine pendant qu'on le parcourt. */
+  for (const id of cosmetics.ownedIds()) {
+    if (!duServeur.has(id) && cosmetics.revoke(id).ok) retirees.push(id);
+  }
+
+  if (ajoutees.length || retirees.length) {
+    console.log("Coffre resynchronise depuis le serveur — "
+      + ajoutees.length + " ajoutee(s), " + retirees.length + " retiree(s)"
+      + (retirees.length ? " : " + retirees.join(", ") : ""));
+    saveMgr.flush();
+
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) {
+        w.webContents.send("cosmetiques-resync", { ajoutees, retirees });
+      }
+    }
+  }
+
+  return { ok: true, ajoutees, retirees };
 }
 
 /**

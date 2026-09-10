@@ -2774,3 +2774,186 @@ démontré par le code, pas par deux lancements simultanés observés.
 
 Le scénario de rechargement décrit ci-dessus est **déduit** de l'absence de
 neutralisation du menu, pas constaté en exécutant le launcher empaqueté.
+
+---
+
+# Onzième audit — 10 septembre 2026
+## Liaison Launcher ↔ API ↔ Base de données
+
+Premier audit conduit **contre la vraie base**, et non contre le code qui la
+suppose. Le schéma et le contenu ont été relevés en ligne, pas déduits.
+
+## Le fait central
+
+**Toutes les tables sont vides, sauf `LicenceJoueur` — une seule ligne, créée
+à la main.**
+
+| Entité | Lignes |
+|---|---|
+| LicenceJoueur | 1 (le compte fondateur, `created_by_id: anonymous`) |
+| DemandeAcces | 0 |
+| JournalConnexion | 0 |
+| PlayerWallet | 0 |
+| CoinTransaction | 0 |
+| PlayerCosmetic | 0 |
+| Friendship | 0 |
+
+`JournalConnexion` et `DemandeAcces` s'écrivent à **chaque** vérification de
+licence, réussie ou refusée. Zéro ligne signifie donc que `/check-license`
+n'a **jamais** abouti contre cette base.
+
+**Cause établie, dans le code :** `license-status` rend `applicable: false` et
+sort *sans toucher au relais* dès que `authMode` n'est pas `"msa"`. Le
+launcher n'a tourné qu'en hors-ligne — le mode qui ne vérifie aucune licence —
+en attendant l'approbation Mojang.
+
+La liaison n'est donc pas cassée. **Elle n'a jamais été exercée.** C'est une
+distinction qui change tout : il n'y a pas de bogue de transmission à
+chercher, il y a une chaîne jamais mise sous tension.
+
+## A11-1 — Le double de test acceptait ce que Base44 refuse 🔴
+
+`fake-base44.js` acceptait n'importe quelle forme d'enregistrement. Or les
+écritures de trace du relais sont **volontairement non bloquantes** : une
+panne du journal ne doit pas empêcher un joueur licencié de jouer.
+
+Les deux mis bout à bout : une écriture violant le schéma est refusée par
+Base44, l'erreur est avalée, et **rien** ne le signale — ni le launcher, ni la
+réponse, ni un test.
+
+Mesuré : en cassant une seule valeur d'énumération (`resultat: "autorise"` →
+une valeur hors liste), **la suite entière restait verte** pendant que la
+ligne n'était plus jamais écrite.
+
+Corrigé en deux temps. Le double applique désormais les champs requis et les
+énumérations relevés sur le schéma en ligne (`tests/helpers/schema-base44.js`,
+daté). Et `base44-contrat.test.js` vérifie qu'après chaque flux **les lignes
+attendues sont là, avec les bonnes valeurs** — ce que les tests existants ne
+regardaient jamais, se contentant de la réponse rendue au launcher.
+
+Même expérience après correction : `license-gate` reste verte, `base44-contrat`
+devient rouge en annonçant `une ligne de JournalConnexion est ecrite (vu : 0)`.
+
+## A11-2 — Aucun état « licence refusée » 🟠
+
+Le modèle n'avait que `actif` (booléen). Une demande **examinée puis rejetée**
+et une demande **jamais traitée** rendaient toutes deux `status: "pending"`,
+donc le même message : « patiente, un administrateur doit t'accorder une
+licence ». Un joueur refusé attendait indéfiniment quelque chose qui
+n'arriverait pas.
+
+Champs `statut` (`acceptee` / `en_attente` / `refusee`) et `motif_refus`
+ajoutés. **Quand `statut` est absent, il est déduit de `actif`** — sans quoi la
+seule licence réelle de la base, créée avant l'existence du champ, aurait été
+refusée à la mise en service.
+
+## A11-3 — La règle de validité était écrite deux fois 🟠
+
+Le chemin launcher et le chemin plugin portaient chacun leur copie de
+`record.actif === true && !isExpired(...)`. Deux copies d'une règle de
+sécurité finissent par diverger — il suffit d'un correctif appliqué d'un seul
+côté — et ajouter `statut` aurait introduit exactement cette divergence.
+
+Elle vit maintenant dans `licenceValide()`, appelée par les deux.
+
+## A11-4 — Le coffre ne savait pas oublier 🟠
+
+`reconcileServerCosmetics` n'**ajoutait** que :
+
+```js
+for (const id of res.owned) {
+  if (!cosmetics.owns(id)) cosmetics.grant(id);
+}
+```
+
+Une pièce retirée par l'administration disparaissait de la base et restait
+possédée par le launcher **pour toujours** : affichée comme acquise, et
+équipable. Exactement l'incohérence à éviter — la base dit une chose, le
+launcher en affiche une autre, et rien ne les rapproche.
+
+`CosmeticManager` n'avait d'ailleurs aucun `revoke()` : le pendant de
+`grant()` n'existait pas. Ajouté, et il **déséquipe** au passage — sans cela
+le joueur porterait une pièce absente de son coffre, plus déroutant que le
+problème d'origine.
+
+Retirer étant irréversible là où ajouter ne l'était pas, trois garde-fous :
+
+- `res.ok` — une réponse en échec ne prouve **rien** sur ce qu'on possède.
+  Vider un coffre parce que le réseau a hoqueté serait pire que le mal.
+- `Array.isArray(res.owned)` — une réponse malformée n'est pas une liste vide.
+  Confondre les deux est la façon classique d'effacer des données sur un
+  changement d'API.
+- chaque retrait est journalisé **et remonte à l'interface** : une divergence
+  silencieuse est précisément ce qu'on cherche à rendre impossible.
+
+Le verrou était par ailleurs définitif pour la session (`if
+(cosmeticsReconciledForUuid === uuid) return`) : une modification faite
+pendant que le launcher tourne n'arrivait jamais — le cas d'usage normal de
+l'administration. Remplacé par une temporisation d'une minute.
+
+## A11-5 — L'outil de test mentait sur le code qu'il lisait 🟠
+
+`codeSeul()` — qui retire commentaires et chaînes avant une assertion de
+structure — ne connaissait que les guillemets **doubles**. Sur un source
+JavaScript qui mélange les styles, un `"` à l'intérieur d'une chaîne en
+apostrophes désynchronise l'appariement : la regex apparie ce guillemet avec
+un autre, très loin, et fait disparaître tout le code entre les deux.
+
+Constaté sur `main.js` : `clearSecret`, `reconcileServerCosmetics` et
+`adminVerifie` étaient **invisibles** aux assertions, qui échouaient en
+annonçant du code absent alors qu'il était bien là.
+
+Réécrit en une passe unique (alternation balayée de gauche à droite), qui
+garde les états synchronisés. Limite assumée et documentée : les littéraux
+d'expression régulière ne sont pas reconnus.
+
+## Ce qui a été vérifié sans rien trouver
+
+- **Les six charges écrites par le relais satisfont toutes le vrai schéma**,
+  énumérations comprises — les quatre valeurs passées à `ledger()` sont bien
+  dans l'énumération de `CoinTransaction`. Vérifié champ par champ, puis
+  rendu automatique par le double.
+- **L'UUID est bien la clé partout** : `LicenceJoueur.minecraft_uuid`,
+  `DemandeAcces.minecraft_uuid`, `PlayerWallet.user_id`,
+  `PlayerCosmetic.user_id`, `Friendship.requester_id`/`addressee_id`. Un
+  changement de pseudo ne casse rien. Les pseudos stockés sont documentés
+  comme affichage seul.
+- **Le launcher ne décide de rien de sensible** : coins, licence, cosmétiques
+  et bannissement viennent tous d'une lecture serveur, et l'identité vient du
+  jeton validé par Mojang, jamais du corps de la requête.
+
+## Ce qui reste ouvert, et pourquoi
+
+**La sécurité au niveau ligne n'a pas pu être tranchée.** `LicenceJoueur` est
+la **seule** entité sans aucune règle ; toutes les autres exigent
+`role: admin`. Et `LauncherVersion` porte un `read: {}` — une lecture rendue
+publique délibérément.
+
+Ces deux exceptions racontent la même histoire : quelqu'un a dû ouvrir ces
+entités pour que le relais puisse les lire. Ce qui suggère que **la clé de
+service du relais ne contourne pas la RLS**. Si c'est exact, le portefeuille,
+les amis, la boutique, les cosmétiques et les deux journaux sont *tous*
+inaccessibles au relais.
+
+**Hypothèse, pas constat.** Elle n'est pas vérifiable depuis cette session :
+le relais déployé est hors d'atteinte (403 de la politique réseau sur
+`evergreen-license-relay.asevergreenstudio.workers.dev`), et la clé de service
+est un secret Cloudflare.
+
+Aucune RLS n'a donc été ajoutée sur `LicenceJoueur` : ce serait probablement
+casser la seule chose qui fonctionne. La route `/v1/diagnostic` (nouvelle,
+réservée aux administrateurs) sonde les huit tables en lecture, écrit une
+ligne d'audit, et rend une conclusion en français. **Une requête suffit à
+trancher**, une fois le relais redéployé.
+
+Également relevé, **non corrigé volontairement** : l'entité `User` exige
+`avatar_url`, `bio`, `ban_reason` et `last_login` à la création. Exiger un
+motif de bannissement pour tout compte est manifestement une erreur, mais
+`User` est l'entité d'authentification intégrée : la modifier sans pouvoir
+tester la connexion serait imprudent.
+
+## État des tests
+
+`npm run test:base` : **1536 assertions, 0 échec** (1476 avant cet audit).
+
+Trois nouveaux fichiers, chacun vérifié dans les deux sens.

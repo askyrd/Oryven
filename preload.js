@@ -40,6 +40,10 @@ contextBridge.exposeInMainWorld("eg", {
   onGameLog:     (cb)    => on("game-log", cb),
   onGameExit:    (cb)    => on("game-exit", cb),
   onModsAnomalie:(cb)    => on("mods-anomalie", cb),
+  /* Le coffre a change parce que le SERVEUR l'a dit — pas parce que le joueur
+     a clique. Sans ce canal, l'interface continuait d'afficher une piece que
+     l'administration venait de retirer. */
+  onCosmetiquesResync:(cb) => on("cosmetiques-resync", cb),
 
   /* Serveurs */
   serverPing:    (a)     => ipcRenderer.invoke("server-ping", a),

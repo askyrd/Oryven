@@ -56,6 +56,7 @@ const eg = {
   winMin(){}, winMax(){}, winClose(){}, winSize(){},
   onWinState(cb){ handlers.win = cb; },
   onModsAnomalie(cb){ handlers.modsAnomalie = cb; },
+  onCosmetiquesResync(cb){ handlers.cosmetiquesResync = cb; },
   cfgGet: async () => JSON.parse(JSON.stringify(cfgStore)),
   /* Le vrai catalogue, pas un echantillon : l'ecran Mods est exerce sur
      les 44 entrees reelles, donc sur les vrais identifiants. */

@@ -37,6 +37,7 @@ const eg = {
   /* Canal d'anomalie anti-triche : app.js s'y abonne au chargement, donc
      son absence fait echouer l'evaluation entiere du fichier. */
   onModsAnomalie: () => {},
+  onCosmetiquesResync: () => {},
   onCoinsChanged: () => {},
   securityAudit: async () => ({ checks: [] }),
   javaStatus: async () => ({ autoJava: true, managed: [], bytes: 0, system: [] }),

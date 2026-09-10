@@ -753,6 +753,33 @@ eg.onModsAnomalie((d) => {
          "Le dossier mods a change pendant la partie. Detail dans le Journal.", "bad");
 });
 
+/* Resynchronisation du coffre decidee par le serveur.
+ *
+ * Une piece retiree par l'administration disparaissait de la base sans que
+ * l'interface en sache rien : elle restait affichee comme acquise, et
+ * equipable. On previent, et on redessine ce qui est visible.
+ *
+ * On ne previent QUE pour les retraits : un ajout est une bonne nouvelle qui
+ * se voit d'elle-meme dans la boutique, alors qu'une disparition sans
+ * explication passe pour un bogue. */
+eg.onCosmetiquesResync((d) => {
+  const retirees = (d && d.retirees) || [];
+  if (retirees.length) {
+    notify("Coffre mis a jour",
+      retirees.length + (retirees.length > 1 ? " pieces ont" : " piece a")
+      + " ete retiree" + (retirees.length > 1 ? "s" : "")
+      + " de ton coffre par l'administration.", "bad");
+    pushLog("Coffre resynchronise : " + retirees.length + " retrait(s) — "
+      + retirees.join(", "), "bad");
+  }
+
+  /* Redessiner seulement l'ecran regarde : refaire la boutique alors que le
+     joueur est sur le Journal ne sert a rien et coute 224 cartes. */
+  const vue = currentView();
+  if (vue === "shop") renderShop();
+  if (typeof ensureLockerViewer === "function" && vue === "shop") ensureLockerViewer();
+});
+
 /* -------------------------------------------------------------------------
    Journal
    ------------------------------------------------------------------------- */

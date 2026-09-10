@@ -17,10 +17,41 @@
  *                                         remplace les chaines par "".
  */
 function codeSeul(src) {
-  return String(src)
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/\/\/[^\n]*/g, " ")
-    .replace(/"(?:[^"\\]|\\.)*"/g, '""');
+  /* UNE seule passe, et c'est le point important.
+   *
+   * La version precedente enchainait trois `replace` et ne connaissait que
+   * les guillemets DOUBLES. Sur un source JavaScript qui melange les styles,
+   * un `"` a l'interieur d'une chaine en apostrophes desynchronise
+   * l'appariement : la regex apparie ce guillemet avec un autre, tres loin,
+   * et fait disparaitre tout le code entre les deux.
+   *
+   * Ce n'est pas theorique — c'est arrive sur main.js : trois fonctions
+   * entieres devenaient invisibles aux assertions, qui echouaient en
+   * annoncant du code absent alors qu'il etait bien la. Un outil de test qui
+   * ment sur le code qu'il lit est pire que pas d'outil.
+   *
+   * Une alternation unique, balayee de gauche a droite, garde les etats
+   * synchronises : ce qui commence une chaine est consomme jusqu'a sa fin
+   * avant que quoi que ce soit d'autre puisse commencer.
+   *
+   * Limite connue et assumee : les litteraux d'expression reguliere ne sont
+   * pas reconnus. Une regex contenant un guillemet non echappe reintroduirait
+   * le probleme. Les distinguer d'une division demande un vrai analyseur —
+   * hors de proportion ici, ou l'on verifie la structure de quelques
+   * fonctions.
+   */
+  const MOTIF = new RegExp([
+    "/\\*[\\s\\S]*?\\*/",           // commentaire de bloc
+    "//[^\\n]*",                    // commentaire de ligne
+    '"(?:[^"\\\\]|\\\\.)*"',            // chaine "..."
+    "'(?:[^'\\\\]|\\\\.)*'",            // chaine '...'
+    "`(?:[^`\\\\]|\\\\.)*`",            // gabarit `...`
+  ].join("|"), "g");
+
+  return String(src).replace(MOTIF, (m) => {
+    if (m.startsWith("/*") || m.startsWith("//")) return " ";
+    return m[0] + m[0];              // chaine videe, delimiteurs conserves
+  });
 }
 
 module.exports = { codeSeul };

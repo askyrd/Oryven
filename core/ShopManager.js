@@ -32,6 +32,19 @@ class CosmeticManager {
     return Array.isArray(st.owned) && st.owned.includes(id);
   }
 
+  /**
+   * Identifiants des pieces possedees.
+   *
+   * `stats()` rend un COMPTE, pas une liste : la reconciliation avec le
+   * serveur a besoin de savoir LESQUELLES, pour trouver celles que le serveur
+   * ne connait plus. Copie defensive — l'appelant itere pendant que revoke()
+   * modifie le tableau d'origine.
+   */
+  ownedIds() {
+    const st = this.save.get();
+    return Array.isArray(st.owned) ? [...st.owned] : [];
+  }
+
   /** Ajoute une piece au coffre. L'achat lui-meme est du ressort de ShopManager. */
   grant(id) {
     const item = this.get(id);
@@ -43,6 +56,38 @@ class CosmeticManager {
     st.owned.push(id);
     this.save.touch();
     return { ok: true, item };
+  }
+
+  /**
+   * Retire une piece du coffre.
+   *
+   * Le pendant de `grant()`, qui n'existait pas : la reconciliation avec le
+   * serveur ne savait donc qu'AJOUTER. Une piece retiree par un
+   * administrateur restait possedee par le launcher pour toujours, et le
+   * joueur continuait a l'equiper — l'incoherence exacte que le serveur est
+   * cense trancher.
+   *
+   * Desequipe au passage. Sans cela le joueur porterait une piece absente de
+   * son coffre : elle disparaitrait de la boutique tout en restant visible en
+   * jeu, ce qui est plus deroutant que le probleme d'origine.
+   */
+  revoke(id) {
+    const st = this.save.get();
+    if (!Array.isArray(st.owned) || !st.owned.includes(id)) {
+      return { ok: false, error: "non possedee" };
+    }
+
+    st.owned = st.owned.filter((x) => x !== id);
+
+    let desequipee = false;
+    if (st.equipped && typeof st.equipped === "object") {
+      for (const [slot, porte] of Object.entries(st.equipped)) {
+        if (porte === id) { delete st.equipped[slot]; desequipee = true; }
+      }
+    }
+
+    this.save.touch();
+    return { ok: true, id, desequipee };
   }
 
   equipped(slot) {
