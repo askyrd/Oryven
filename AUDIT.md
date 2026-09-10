@@ -2349,3 +2349,145 @@ Inchangé, et hors de portée depuis cet environnement :
 
 ⚠️ **L'ordre de déploiement reste critique** : le Worker **avant** le plugin.
 `./deploy.sh` l'impose et refuse l'ordre inverse.
+
+---
+
+# Huitième audit — 10 septembre 2026
+
+**Demande** : « Re-regarde tout, fais un audit, corrige et fais-le. »
+
+Portée : tout ce qui a changé depuis le septième audit — le travail de la
+session locale (boutique en jeu, shaders, ajout de serveur, échelle de rendu,
+audit des 43 mods) et le mien (API locale authentifiée, écrans mods et amis,
+CI, refonte du HUD).
+
+## Ce que cet audit a trouvé
+
+Deux constats, tous deux de **performance et de réactivité**, aucun de
+sécurité. C'est en soi une information : les surfaces sensibles ajoutées
+depuis — dont une qui *dépense des pièces* — ont tenu l'examen.
+
+---
+
+## A8-1 — Cinq mods travaillaient à chaque image 🟠
+
+**Où** : `ScoreboardMod`, `PotionEffectsMod`, `NametagMod`, `ItemPhysicsMod`,
+`BossBarMod`.
+
+`render()` tourne à **soixante images par seconde**, `tick()` à vingt. Ces
+cinq mods faisaient leur collecte dans `render()` :
+
+| Mod | Ce qu'il refaisait 60 fois/s |
+|---|---|
+| Scoreboard | copie de liste + tri complet |
+| PotionEffects | copie de liste + tri complet |
+| Nametag | parcours de **tous les joueurs du monde** + tri par distance |
+| ItemPhysics | parcours de **toutes les entités chargées** + comptage |
+| BossBar | parcours des entités chargées, un `distanceTo()` par candidat |
+
+**Le coût ne se voit nulle part dans le code.** Il se voit dans le compteur
+d'images — qui est le mod phare de ce client. On lui faisait afficher un
+chiffre que les autres mods faisaient baisser.
+
+**Correctif** : la collecte passe dans `tick()`, `render()` ne fait plus que
+dessiner. Rien n'a besoin d'aller plus vite que le jeu lui-même : durées,
+scores et positions changent au rythme des battements, et un écart d'un
+vingtième de seconde sur une distance affichée en mètres entiers est
+invisible. La liste est **remplacée d'un bloc** plutôt que vidée puis
+remplie, pour que `render()` ne tombe jamais sur un état à moitié construit.
+
+Deux tiers du travail étaient jetés à chaque seconde. Pour Nametag et
+ItemPhysics, c'était le parcours le plus cher du HUD, refait cinquante-neuf
+fois pour rien.
+
+---
+
+## A8-2 — La boutique en jeu gelait le jeu au clic 🟠
+
+**Où** : `EverGreenBoutiqueScreen.agir()`, `EverGreenShadersScreen.choisir()`,
+et les constructeurs des deux écrans.
+
+`agir()` est appelée depuis `mouseClicked()`, c'est-à-dire **du fil de
+rendu**. Elle enchaînait deux requêtes bloquantes :
+
+```java
+String erreur = BoutiqueEverGreen.acheter(p.id);   // 3 s de délai
+etat = BoutiqueEverGreen.etat();                   // 3 s de délai
+```
+
+Un clic sur « acheter » pouvait donc **figer le jeu six secondes**, sans rien
+afficher qui l'explique. Le chargement du catalogue partait du
+*constructeur* — donc pendant le clic qui ouvre l'écran.
+
+Sur une machine où tout va bien, c'est une boucle locale et rien ne se voit.
+Le gel arrive quand le launcher est fermé, occupé, ou que son port a changé —
+précisément le moment où le joueur a besoin de comprendre. Et un gel de six
+secondes ne se lit pas comme une attente : **il se lit comme un plantage**,
+et le joueur ferme le jeu.
+
+**Correctif** : `Fond.executer()`, sur le modèle déjà en service dans
+`AmisEverGreen`. Fil démon — une requête en cours ne doit jamais retenir la
+fermeture du jeu — état publié en `volatile`, `catch (Throwable)` pour qu'une
+`Error` n'y disparaisse pas en silence, et un garde « un clic à la fois »
+sans lequel deux clics rapides lancent deux achats.
+
+---
+
+## Ce qui a été vérifié sans rien trouver
+
+- **Les huit routes d'écriture de l'API locale** exigent toutes le jeton.
+  Les trois qui ne l'exigent pas (`/v1/presence` POST et DELETE, `/v1/check`)
+  sont le canal de présence d'origine : mémoire seule, local, décoratif, et
+  couvert par le contrôle d'hôte du septième audit.
+- **Équiper vérifie la possession** — `cosmetics.owns(id)` avant
+  `cosmetics.equip(id)`. Le jeu ne peut pas équiper ce qu'il n'a pas acheté.
+- **L'ajout de serveur depuis le jeu** passe par le même `parseServerAddress`
+  que l'interface, plafonne la liste et déduplique. Une adresse venue du jeu
+  n'a pas droit à un contrôle plus indulgent que celle tapée dans le launcher.
+- **Le choix de shader** est cherché dans la liste réelle des paquets, jamais
+  concaténé à un chemin.
+- **Aucune couleur sans alpha** n'atteint un remplissage — une couleur
+  `0xRRGGBB` passée à `fill()` serait totalement invisible, alors que le
+  moteur de texte, lui, corrige l'alpha silencieusement. Le piège était réel ;
+  il n'est pas tombé.
+- **`ArmorStatusMod`** : cinq libellés pour cinq emplacements, ordre correct.
+- **La boussole** : `roses[(yaw + 22.5) % 360 / 45]` reste dans `[0,7]` pour
+  tout `yaw` normalisé — pas de débordement d'indice.
+- **Dépendances** : `npm audit --omit=dev` → 0 vulnérabilité.
+- **Secrets** : aucun. Les deux occurrences sont des valeurs de test
+  explicitement nommées dans `tests/log-scrub.test.js`.
+
+## État des tests
+
+**1 419 assertions, 0 échec.** Les deux constats sont figés :
+
+- un test parcourt les 43 mods et échoue si un `render()` se remet à
+  allouer, trier ou parcourir le monde — et vérifie que les cinq `tick()`
+  correspondants ne sont pas vides, sans quoi le déplacement aurait
+  simplement supprimé la fonctionnalité ;
+- un autre parcourt les écrans et échoue si un appel réseau sort d'une tâche
+  de fond, si un constructeur se remet à faire une requête, ou si le garde
+  « un clic à la fois » disparaît.
+
+## Ce qui reste ouvert
+
+Inchangé, sauf une ligne :
+
+| Constat | Blocage |
+|---|---|
+| **Connexion Microsoft** | **approbation Mojang** — dossier envoyé le 09/09, examiné chaque semaine. Aucun réglage ni code ne contourne |
+| **Plugin serveur** | non installé |
+| **Signature du binaire** | demande un certificat |
+| **Rétention `JournalConnexion`** | demande une entité Base44 dédiée |
+| **Supervision, sauvegardes** | hors dépôt |
+
+L'application Azure, elle, n'est plus un blocage : elle est configurée et
+valide depuis le 09/09.
+
+## La limite de cet audit, dite franchement
+
+**Le rendu n'est pas vérifié.** Ni Minecraft ni fenêtre dans cet
+environnement. Le vrai build Gradle valide chaque signature d'API — c'est
+beaucoup — mais il ne dit rien de l'aspect. Un fond à 55 %, une barre de
+34 px, un fondu de 130 ms : ce sont des choix raisonnés, pas mesurés. Seul un
+lancement réel les tranchera.

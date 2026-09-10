@@ -1,6 +1,7 @@
 package fr.evergreen.mods.screen;
 
 import fr.evergreen.mods.BoutiqueEverGreen;
+import fr.evergreen.mods.Fond;
 import fr.evergreen.mods.compat.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.util.Window;
@@ -44,7 +45,10 @@ public class EverGreenBoutiqueScreen extends Screen {
     private final Screen parent;
     private final List<Hotspot> hotspots = new ArrayList<Hotspot>();
 
-    private BoutiqueEverGreen.Etat etat;
+    /* volatile : le fil de fond ecrit, le fil de rendu lit. Sans lui, rien
+       ne garantit que le rendu voie jamais le resultat. */
+    private volatile BoutiqueEverGreen.Etat etat;
+    private volatile boolean enCours = false;
     private int offset = 0;
 
     private String notice = null;
@@ -61,7 +65,30 @@ public class EverGreenBoutiqueScreen extends Screen {
 
     public EverGreenBoutiqueScreen(Screen parent) {
         this.parent = parent;
-        this.etat = BoutiqueEverGreen.etat();
+    }
+
+    /**
+     * Le catalogue se charge a l'ouverture, hors du fil de rendu.
+     *
+     * Il se chargeait dans le CONSTRUCTEUR, donc pendant le clic qui ouvre
+     * l'ecran : si le launcher ne repondait pas, le jeu se figeait le temps
+     * du delai d'attente avant meme d'afficher quoi que ce soit.
+     */
+    @Override
+    public void init() {
+        super.init();
+        if (etat == null && !enCours) recharger();
+    }
+
+    private void recharger() {
+        enCours = true;
+        Fond.executer("boutique", new Runnable() {
+            public void run() {
+                BoutiqueEverGreen.Etat e = BoutiqueEverGreen.etat();
+                etat = e;
+                enCours = false;
+            }
+        });
     }
 
     /** En pleine partie : on met le jeu en pause, comme l'ecran des mods. */
@@ -200,21 +227,40 @@ public class EverGreenBoutiqueScreen extends Screen {
         }
     }
 
-    private void agir(BoutiqueEverGreen.Piece p) {
-        String erreur = p.possedee
-            ? BoutiqueEverGreen.equiper(p.id)
-            : BoutiqueEverGreen.acheter(p.id);
+    /**
+     * Acheter ou equiper, hors du fil de rendu.
+     *
+     * Cette methode est appelee depuis mouseClicked(), c'est-a-dire DU FIL
+     * DE RENDU. Elle enchainait deux requetes bloquantes de trois secondes
+     * chacune : un clic pouvait figer le jeu six secondes, sans rien
+     * afficher qui l'explique. Un gel de six secondes ne se lit pas comme
+     * une attente, il se lit comme un plantage.
+     */
+    private void agir(final BoutiqueEverGreen.Piece p) {
+        if (enCours) return;      // un clic a la fois, sinon deux achats
+        enCours = true;
+        montrerNotice(p.possedee ? "Equipement..." : "Achat...");
 
-        if (erreur != null) {
-            montrerNotice(erreur);
-            return;
-        }
+        Fond.executer("boutique-action", new Runnable() {
+            public void run() {
+                String erreur = p.possedee
+                    ? BoutiqueEverGreen.equiper(p.id)
+                    : BoutiqueEverGreen.acheter(p.id);
 
-        /* On relit le catalogue plutot que de modifier la ligne en memoire :
-           un achat change aussi le solde, et peut changer l'equipement. Le
-           launcher fait foi. */
-        etat = BoutiqueEverGreen.etat();
-        montrerNotice(p.possedee ? p.nom + " equipee." : p.nom + " achetee.");
+                if (erreur != null) {
+                    montrerNotice(erreur);
+                    enCours = false;
+                    return;
+                }
+
+                /* On relit le catalogue plutot que de modifier la ligne en
+                   memoire : un achat change aussi le solde, et peut changer
+                   l'equipement. Le launcher fait foi. */
+                etat = BoutiqueEverGreen.etat();
+                montrerNotice(p.possedee ? p.nom + " equipee." : p.nom + " achetee.");
+                enCours = false;
+            }
+        });
     }
 
     private void drawPied(DrawContext ctx, int mouseX, int mouseY) {

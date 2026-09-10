@@ -1,5 +1,6 @@
 package fr.evergreen.mods.screen;
 
+import fr.evergreen.mods.Fond;
 import fr.evergreen.mods.ShadersEverGreen;
 import fr.evergreen.mods.compat.DrawContext;
 import net.minecraft.client.MinecraftClient;
@@ -44,7 +45,8 @@ public class EverGreenShadersScreen extends Screen {
     private final List<Hotspot> hotspots = new ArrayList<Hotspot>();
 
     /** Etat lu au launcher. null tant qu'il n'a pas repondu. */
-    private ShadersEverGreen.Etat etat;
+    private volatile ShadersEverGreen.Etat etat;
+    private volatile boolean enCours = false;
 
     private int offset = 0;
 
@@ -62,7 +64,25 @@ public class EverGreenShadersScreen extends Screen {
 
     public EverGreenShadersScreen(Screen parent) {
         this.parent = parent;
-        this.etat = ShadersEverGreen.etat();
+    }
+
+    /** Meme raison que l'ecran boutique : pas de requete dans le clic qui
+        ouvre l'ecran. */
+    @Override
+    public void init() {
+        super.init();
+        if (etat == null && !enCours) recharger();
+    }
+
+    private void recharger() {
+        enCours = true;
+        Fond.executer("shaders", new Runnable() {
+            public void run() {
+                ShadersEverGreen.Etat e = ShadersEverGreen.etat();
+                etat = e;
+                enCours = false;
+            }
+        });
     }
 
     /** En pleine partie : on met le jeu en pause, comme l'ecran des mods. */
@@ -192,18 +212,36 @@ public class EverGreenShadersScreen extends Screen {
         }));
     }
 
-    private void choisir(String pack) {
-        String erreur = ShadersEverGreen.choisir(pack);
-        if (erreur != null) {
-            montrerNotice(erreur);
-            return;
-        }
-        /* On relit plutot que de supposer : c'est le launcher qui fait foi,
-           et relire rattrape ce qui aurait change a cote. */
-        etat = ShadersEverGreen.etat();
-        montrerNotice(pack == null
-            ? "Shaders eteints au prochain lancement."
-            : pack + " sera actif au prochain lancement.");
+    /**
+     * Choisir un pack, hors du fil de rendu.
+     *
+     * Appelee depuis mouseClicked(). Elle enchainait deux requetes
+     * bloquantes : un clic pouvait figer le jeu le temps de deux delais
+     * d'attente si le launcher ne repondait pas.
+     */
+    private void choisir(final String pack) {
+        if (enCours) return;
+        enCours = true;
+        montrerNotice("Application...");
+
+        Fond.executer("shaders-choix", new Runnable() {
+            public void run() {
+                String erreur = ShadersEverGreen.choisir(pack);
+                if (erreur != null) {
+                    montrerNotice(erreur);
+                    enCours = false;
+                    return;
+                }
+                /* On relit plutot que de supposer : c'est le launcher qui
+                   fait foi, et relire rattrape ce qui aurait change a
+                   cote. */
+                etat = ShadersEverGreen.etat();
+                montrerNotice(pack == null
+                    ? "Shaders eteints au prochain lancement."
+                    : pack + " sera actif au prochain lancement.");
+                enCours = false;
+            }
+        });
     }
 
     private void drawPied(DrawContext ctx, int mouseX, int mouseY) {

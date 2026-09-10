@@ -274,6 +274,75 @@ console.log("\n=== Rien de tout cela ne tourne sur le fil de rendu ===");
      "un echec de presence n'emporte pas la liste");
 }
 
+console.log("\n=== Aucun ecran ne parle au reseau depuis le fil de rendu ===");
+{
+  /* Le defaut, tel qu'il etait.
+   *
+   * agir() et choisir() sont appelees depuis mouseClicked(), c'est-a-dire
+   * DU FIL DE RENDU. Elles enchainaient deux requetes bloquantes de trois
+   * secondes chacune : un clic sur « acheter » pouvait figer le jeu six
+   * secondes, sans rien afficher qui l'explique. Le chargement partait du
+   * CONSTRUCTEUR, donc pendant le clic qui ouvre l'ecran.
+   *
+   * Sur une machine ou tout va bien, c'est une boucle locale et rien ne se
+   * voit. C'est quand le launcher est ferme, occupe, ou que son port a
+   * change que le gel arrive — precisement le moment ou le joueur a besoin
+   * de comprendre ce qui se passe. Et un gel de six secondes ne se lit pas
+   * comme une attente : il se lit comme un plantage. */
+  const dir = path.join(SRC, "screen");
+  const coupables = [];
+
+  for (const f of fs.readdirSync(dir)) {
+    if (!f.endsWith(".java")) continue;
+    const src = codeSeul(fs.readFileSync(path.join(dir, f), "utf8"));
+
+    /* Les appels aux clients reseau, et les blocs Fond.executer(...) qui
+       ont le droit d'en contenir. */
+    const appels = [...src.matchAll(
+      /(?:BoutiqueEverGreen|ShadersEverGreen)\.(?:etat|acheter|equiper|choisir)\(/g)]
+      .map((m) => m.index);
+    const fonds = [...src.matchAll(/Fond\.executer\([\s\S]*?\}\);/g)]
+      .map((m) => [m.index, m.index + m[0].length]);
+
+    const nus = appels.filter((a) => !fonds.some(([d, fin]) => d <= a && a <= fin));
+    if (nus.length) coupables.push(f.replace(".java", "") + " (" + nus.length + ")");
+  }
+
+  ok(coupables.length === 0,
+     "aucun appel reseau hors d'une tache de fond"
+     + (coupables.length ? " — " + coupables.join(", ") : ""));
+
+  /* Et le chargement ne doit pas repartir du constructeur, qui tourne
+     pendant le clic d'ouverture. */
+  for (const f of ["EverGreenBoutiqueScreen", "EverGreenShadersScreen"]) {
+    const src = codeSeul(read("screen/" + f + ".java"));
+    const ctor = src.slice(src.indexOf("public " + f + "("),
+                           src.indexOf("public void init()"));
+    ok(!/(?:Boutique|Shaders)EverGreen\.etat\(\)/.test(ctor),
+       f + " : son constructeur ne fait aucune requete");
+    ok(/public void init\(\)[\s\S]{0,200}recharger\(\)/.test(src),
+       f + " : le chargement part de init(), hors du clic d'ouverture");
+  }
+
+  /* Un clic a la fois : sans ce garde, deux clics rapides sur « acheter »
+     lancent deux achats. */
+  for (const f of ["EverGreenBoutiqueScreen", "EverGreenShadersScreen"]) {
+    const src = codeSeul(read("screen/" + f + ".java"));
+    ok(/if \(enCours\) return;/.test(src),
+       f + " : un clic a la fois, pas deux actions simultanees");
+    ok(/volatile/.test(src),
+       f + " : l'etat est publie en volatile, le rendu peut donc le voir");
+  }
+
+  /* Le fil doit etre demon : une requete en cours ne doit jamais retenir la
+     fermeture du jeu. */
+  const fond = read("Fond.java");
+  ok(/setDaemon\(true\)/.test(fond),
+     "les taches de fond ne retiennent pas la fermeture du jeu");
+  ok(/catch \(Throwable/.test(fond),
+     "et une Error n'y disparait pas en silence");
+}
+
 console.log("\n--- Erreurs ---");
 console.log(fails === 0 ? "  aucune" : "  " + fails);
 if (fails > 0) process.exit(1);

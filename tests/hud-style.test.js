@@ -352,6 +352,70 @@ console.log("\n=== Ce qui n'a pas ete touche, et pourquoi ===");
   }
 }
 
+console.log("\n=== render() dessine, tick() calcule ===");
+{
+  /* La regle, et pourquoi elle compte dans CE projet plus qu'ailleurs.
+   *
+   * render() tourne a soixante images par seconde, tick() a vingt. Cinq mods
+   * faisaient leur collecte dans render() : copie de liste, tri complet, et
+   * pour deux d'entre eux un parcours de TOUTES les entites chargees du
+   * monde — refait cinquante-neuf fois pour rien chaque seconde.
+   *
+   * Le cout ne se voit nulle part dans le code. Il se voit dans le compteur
+   * d'images, qui est le mod phare de ce client : on lui faisait afficher un
+   * chiffre que les autres mods faisaient baisser.
+   *
+   * Rien de tout cela n'a besoin d'aller plus vite que le jeu lui-meme : les
+   * durees, les scores et les positions changent au rythme des battements. */
+  const dir = path.join(SRC, "mods");
+  const coupables = [];
+
+  for (const f of fs.readdirSync(dir)) {
+    if (!f.endsWith(".java")) continue;
+    const src = fs.readFileSync(path.join(dir, f), "utf8");
+    const m = /public void render\(DrawContext[^)]*\)\s*\{/.exec(src);
+    if (!m) continue;
+
+    /* Corps de render(), delimite par comptage d'accolades — une expression
+       reguliere s'arreterait a la premiere accolade fermante venue. */
+    let prof = 1, j = m.index + m[0].length;
+    const debut = j;
+    while (j < src.length && prof > 0) {
+      if (src[j] === "{") prof++;
+      else if (src[j] === "}") prof--;
+      j++;
+    }
+    const corps = codeSeul(src.slice(debut, j));
+
+    if (/\bnew (ArrayList|HashMap|HashSet|LinkedList)|\.sort\(|Collections\.sort|getLoadedEntities|playerEntities/.test(corps)) {
+      coupables.push(f.replace(".java", ""));
+    }
+  }
+
+  ok(coupables.length === 0,
+     "aucun render() ne collecte, ne trie ni ne parcourt le monde"
+     + (coupables.length ? " — " + coupables.join(", ") : ""));
+
+  /* Et les cinq corriges doivent avoir un tick() qui fait le travail : sans
+     cela, le deplacement aurait simplement supprime la fonctionnalite. */
+  for (const f of ["ScoreboardMod", "PotionEffectsMod", "NametagMod",
+                   "ItemPhysicsMod", "BossBarMod"]) {
+    const src = read("mods/" + f + ".java");
+    const t = /public void tick\(\)\s*\{/.exec(src);
+    ok(t !== null, f + " declare bien un tick()");
+    if (!t) continue;
+    let prof = 1, j = t.index + t[0].length;
+    const debut = j;
+    while (j < src.length && prof > 0) {
+      if (src[j] === "{") prof++;
+      else if (src[j] === "}") prof--;
+      j++;
+    }
+    const corps = codeSeul(src.slice(debut, j));
+    ok(corps.trim().length > 40, f + " : son tick() fait le travail, il n'est pas vide");
+  }
+}
+
 console.log("\n--- Erreurs ---");
 console.log(fails === 0 ? "  aucune" : "  " + fails);
 if (fails > 0) process.exit(1);

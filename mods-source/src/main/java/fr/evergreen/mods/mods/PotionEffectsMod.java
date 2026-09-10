@@ -9,6 +9,7 @@ import net.minecraft.entity.effect.StatusEffectInstance;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 
@@ -30,19 +31,8 @@ public class PotionEffectsMod extends HudMod {
     @SuppressWarnings("unchecked")
     @Override
     public void render(DrawContext context, RenderTickCounter tickCounter) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null) return;
-
-        Collection<StatusEffectInstance> raw = client.player.getStatusEffectInstances();
-        List<StatusEffectInstance> effects = new ArrayList<StatusEffectInstance>(raw);
+        final List<StatusEffectInstance> effects = prets;
         if (effects.isEmpty()) return;
-
-        effects.sort(new Comparator<StatusEffectInstance>() {
-            @Override
-            public int compare(StatusEffectInstance a, StatusEffectInstance b) {
-                return Integer.compare(a.getDuration(), b.getDuration());
-            }
-        });
 
         int line = this.y;
         for (StatusEffectInstance e : effects) {
@@ -115,8 +105,37 @@ public class PotionEffectsMod extends HudMod {
         }
     }
 
+    /* Prepare par tick(), dessine par render().
+     *
+     * La copie et le tri se faisaient dans render(), donc soixante fois par
+     * seconde. Les durees changent au rythme du jeu — vingt fois par
+     * seconde — donc trier plus souvent que tick() ne peut rien apporter :
+     * c'etait deux tiers du travail jete a chaque seconde. */
+    private List<StatusEffectInstance> prets = Collections.emptyList();
+
     @Override
     public void tick() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.player == null) {
+            prets = Collections.emptyList();
+            return;
+        }
+
+        Collection<StatusEffectInstance> raw = client.player.getStatusEffectInstances();
+        List<StatusEffectInstance> effects = new ArrayList<StatusEffectInstance>(raw);
+
+        /* Du plus court au plus long : c'est celui qui va expirer qu'on
+           surveille. */
+        Collections.sort(effects, new Comparator<StatusEffectInstance>() {
+            @Override
+            public int compare(StatusEffectInstance a, StatusEffectInstance b) {
+                return Integer.compare(a.getDuration(), b.getDuration());
+            }
+        });
+
+        /* Remplacement d'un bloc, jamais vidage puis remplissage : render()
+           ne peut donc pas tomber sur une liste a moitie construite. */
+        prets = effects;
     }
 
     @Override

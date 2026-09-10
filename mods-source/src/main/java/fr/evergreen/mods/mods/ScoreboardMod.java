@@ -57,20 +57,32 @@ public class ScoreboardMod extends HudMod {
         this.color = 0x00FFFF;
     }
 
+    /* Ce que tick() prepare et que render() se contente de dessiner.
+     *
+     * Le tri et la copie se faisaient dans render(), donc SOIXANTE fois par
+     * seconde : une allocation et un tri complet par image, pour une donnee
+     * qui ne bouge qu'au rythme du serveur. tick() tourne a vingt — trois
+     * fois moins — et c'est deja plus que ce que l'affichage demande.
+     *
+     * Volatile n'est pas necessaire (meme fil) mais la liste est REMPLACEE
+     * d'un bloc plutot que videe puis remplie : render() ne peut donc jamais
+     * tomber sur un etat a moitie construit. */
+    private List<ScoreboardPlayerScore> prets = java.util.Collections.emptyList();
+    private String titrePret = null;
+
     @Override
-    public void render(DrawContext context, RenderTickCounter tickCounter) {
+    public void tick() {
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.world == null) return;
+        if (client == null || client.world == null) { vider(); return; }
 
         Scoreboard tableau = client.world.getScoreboard();
-        if (tableau == null) return;
+        if (tableau == null) { vider(); return; }
 
         ScoreboardObjective objectif = tableau.getObjectiveForSlot(SLOT_LATERAL);
-        if (objectif == null) return;          // le serveur n'affiche aucun tableau
+        if (objectif == null) { vider(); return; }   // le serveur n'affiche rien
 
         List<ScoreboardPlayerScore> scores =
             new ArrayList<ScoreboardPlayerScore>(tableau.getAllPlayerScores(objectif));
-        if (scores.isEmpty()) return;
 
         /* Du plus haut au plus bas : c'est l'ordre auquel un joueur s'attend,
            et celui que Minecraft emploie pour sa propre barre laterale. */
@@ -81,17 +93,31 @@ public class ScoreboardMod extends HudMod {
             }
         });
 
+        titrePret = objectif.getDisplayName();
+        prets = scores;
+    }
+
+    private void vider() {
+        prets = java.util.Collections.emptyList();
+        titrePret = null;
+    }
+
+    @Override
+    public void render(DrawContext context, RenderTickCounter tickCounter) {
+        final List<ScoreboardPlayerScore> scores = prets;
+        if (scores.isEmpty()) return;
+
         int ligne = this.y;
 
-        String titre = objectif.getDisplayName();
-        if (titre != null && titre.length() > 0) {
-            StyleHud.ligne(context, this.x, ligne, titre, this.color);
+        if (titrePret != null && titrePret.length() > 0) {
+            StyleHud.ligne(context, this.x, ligne, titrePret, this.color);
             ligne += StyleHud.hauteurLigne() + 2;
         }
 
         int montrees = 0;
-        for (ScoreboardPlayerScore s : scores) {
+        for (int i = 0; i < scores.size(); i++) {
             if (montrees >= MAX_LIGNES) break;
+            ScoreboardPlayerScore s = scores.get(i);
 
             String nom = s.getPlayerName();
             if (nom == null) continue;
@@ -103,8 +129,7 @@ public class ScoreboardMod extends HudMod {
 
             /* Pseudo sourd, score vif : sur un tableau de vingt lignes, ce
                sont les CHIFFRES qu'on parcourt — les noms servent seulement
-               a savoir a qui appartient celui qu'on a repere. Tout de la
-               meme couleur oblige a lire chaque ligne en entier. */
+               a savoir a qui appartient celui qu'on a repere. */
             StyleHud.paire(context, this.x, ligne, nom,
                            String.valueOf(s.getScore()), 0xFFFFFFFF);
             ligne += StyleHud.hauteurLigne() + 1;
@@ -112,9 +137,6 @@ public class ScoreboardMod extends HudMod {
         }
     }
 
-    @Override
-    public void tick() {
-    }
 
     @Override
     public String getModId() {

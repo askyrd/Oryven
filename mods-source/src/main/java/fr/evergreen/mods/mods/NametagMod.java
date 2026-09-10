@@ -45,29 +45,20 @@ public class NametagMod extends HudMod {
 
     @Override
     public void render(DrawContext context, RenderTickCounter tickCounter) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || client.world == null) return;
-
-        /* world.playerEntities est une List<PlayerEntity> en 1.8.9 (il n'y a
-           pas de getPlayers() renvoyant deja le type client) : on filtre donc
-           sur le type avant de garder l'entree. */
-        List<AbstractClientPlayerEntity> near = new ArrayList<AbstractClientPlayerEntity>();
-        for (PlayerEntity raw : client.world.playerEntities) {
-            if (!(raw instanceof AbstractClientPlayerEntity)) continue;
-            AbstractClientPlayerEntity p = (AbstractClientPlayerEntity) raw;
-            if (p == client.player) continue;
-            if (p.isSpectator()) continue;
-            if (client.player.distanceTo(p) > RANGE) continue;
-            near.add(p);
-        }
-
+        final List<AbstractClientPlayerEntity> near = prets;
         if (near.isEmpty()) return;
 
-        near.sort(Comparator.comparingDouble(new java.util.function.ToDoubleFunction<AbstractClientPlayerEntity>() {
-            public double applyAsDouble(AbstractClientPlayerEntity p) {
-                return client.player.distanceTo(p);
-            }
-        }));
+        /* La distance se relit au RENDU, pas au battement : c'est la seule
+           valeur qui bouge assez vite pour que vingt rafraichissements par
+           seconde se voient. Ce qui coutait cher — parcourir le monde et
+           trier — reste dans tick() ; lire une distance deja calculee ne
+           coute rien.
+
+           Le joueur peut avoir disparu entre le battement et l'image : sa
+           reference tient toujours, mais l'entite n'est plus dans le monde.
+           On l'ignore plutot que de dessiner une position figee. */
+        final MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.player == null) return;
 
         int line = this.y;
         int shown = Math.min(near.size(), MAX_ROWS);
@@ -97,8 +88,46 @@ public class NametagMod extends HudMod {
         }
     }
 
+    /* Prepare par tick(), dessine par render().
+     *
+     * Ce mod parcourait TOUS les joueurs du monde puis les triait par
+     * distance, a chaque image. Sur un serveur peuple, c'est le parcours le
+     * plus cher du HUD, refait cinquante-neuf fois pour rien chaque seconde
+     * — un mod de confort qui coutait des images par seconde.
+     *
+     * Les positions changent au rythme du jeu, pas du rendu : tick() suffit,
+     * et l'ecart d'un vingtieme de seconde sur une distance affichee en
+     * metres entiers est invisible. */
+    private List<AbstractClientPlayerEntity> prets = java.util.Collections.emptyList();
+
     @Override
     public void tick() {
+        final MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.player == null || client.world == null) {
+            prets = java.util.Collections.emptyList();
+            return;
+        }
+
+        /* playerEntities porte des PlayerEntity (la 1.8.9 n'a pas de
+           getPlayers() renvoyant deja le type client) : on filtre donc sur
+           le type avant de garder l'entree. */
+        List<AbstractClientPlayerEntity> near = new ArrayList<AbstractClientPlayerEntity>();
+        for (PlayerEntity raw : client.world.playerEntities) {
+            if (!(raw instanceof AbstractClientPlayerEntity)) continue;
+            AbstractClientPlayerEntity p = (AbstractClientPlayerEntity) raw;
+            if (p == client.player) continue;
+            if (p.isSpectator()) continue;
+            if (client.player.distanceTo(p) > RANGE) continue;
+            near.add(p);
+        }
+
+        java.util.Collections.sort(near, new Comparator<AbstractClientPlayerEntity>() {
+            public int compare(AbstractClientPlayerEntity a, AbstractClientPlayerEntity b) {
+                return Double.compare(client.player.distanceTo(a), client.player.distanceTo(b));
+            }
+        });
+
+        prets = near;
     }
 
     @Override

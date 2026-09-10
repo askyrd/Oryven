@@ -92,8 +92,44 @@ public class BossBarMod extends HudMod {
     @Override
     public void render(DrawContext context, RenderTickCounter tickCounter) {
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || client.world == null) return;
         if (client.options != null && client.options.hudHidden) return;
+
+        final float bossHealth = vieBoss;
+        final float bossMax = vieMaxBoss;
+        if (bossMax <= 0f) return;
+
+        double part = bossMax > 0f ? bossHealth / bossMax : 0;
+        int pct = (int) Math.round(part * 100);
+
+        /* Une barre, enfin : ce mod s'appelle « bossbar », et il affichait
+           une ligne de texte. La barre est large — c'est le seul affichage
+           du HUD qui suit un combat en cours, et on la regarde de loin. */
+        StyleHud.barre(context, this.x, this.y, 90, "Boss", part,
+                       Math.round(bossHealth) + " / " + Math.round(bossMax),
+                       StyleHud.selonSeuil(pct, 50, 25));
+    }
+
+    /* Prepare par tick(), dessine par render().
+     *
+     * La recherche du boss parcourait les entites chargees a chaque IMAGE,
+     * avec un distanceTo() par candidat — jusqu'a MAX_SCANNED entites,
+     * soixante fois par seconde. C'est le genre de cout qui ne se voit nulle
+     * part dans le code et se voit tout de suite dans le compteur d'images.
+     *
+     * La vie d'un boss change au rythme du jeu : tick() suffit, et
+     * l'affichage ne peut pas etre en retard de plus d'un vingtieme de
+     * seconde. */
+    private float vieBoss = 0f;
+    private float vieMaxBoss = 0f;
+
+    @Override
+    public void tick() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.player == null || client.world == null) {
+            vieBoss = 0f;
+            vieMaxBoss = 0f;
+            return;
+        }
 
         LivingEntity boss = null;
         float bossHealth = 0f;
@@ -128,22 +164,15 @@ public class BossBarMod extends HudMod {
             }
         }
 
-        if (boss == null) return;
-
-        double part = bossMax > 0f ? bossHealth / bossMax : 0;
-        int pct = (int) Math.round(part * 100);
-
-        /* Une barre, enfin : ce mod s'appelle « bossbar », et il affichait
-           une ligne de texte. La barre est large — c'est le seul affichage
-           du HUD qui suit un combat en cours, et on la regarde de loin. */
-        StyleHud.barre(context, this.x, this.y, 90, "Boss", part,
-                       Math.round(bossHealth) + " / " + Math.round(bossMax),
-                       StyleHud.selonSeuil(pct, 50, 25));
+        if (boss == null) {
+            vieBoss = 0f;
+            vieMaxBoss = 0f;
+        } else {
+            vieBoss = bossHealth;
+            vieMaxBoss = bossMax;
+        }
     }
 
-    @Override
-    public void tick() {
-    }
 
     @Override
     public String getModId() {

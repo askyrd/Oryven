@@ -36,8 +36,50 @@ public class ItemPhysicsMod extends HudMod {
     @SuppressWarnings("unchecked")
     @Override
     public void render(DrawContext context, RenderTickCounter tickCounter) {
+        final int total = totalPret;
+        final int types = typesPrets;
+        final int soonestTicks = soonestPret;
+
+        if (total == 0) return;
+
+        drawPair(context, "Au sol", total + " (" + types + " types)");
+
+        if (soonestTicks != Integer.MAX_VALUE) {
+            int seconds = soonestTicks / 20;
+            int tint = seconds < 30 ? 0xE27C72 : 0x8FA099;
+            /* Interligne commun : le 13 code en dur ne correspondait a
+               aucune autre pile du HUD. */
+            StyleHud.paire(context, this.x, this.y + StyleHud.hauteurLigne() + 1,
+                           "Disparition",
+                           (seconds / 60) + "m " + (seconds % 60) + "s",
+                           tint | 0xFF000000);
+        }
+    }
+
+    /* Prepare par tick(), dessine par render().
+     *
+     * Ce mod parcourait TOUTES les entites chargees du monde a chaque image.
+     * C'est le parcours le plus cher du HUD avec NametagMod, et il etait
+     * refait cinquante-neuf fois pour rien chaque seconde — pour afficher
+     * deux nombres qui changent au rythme du jeu, pas du rendu.
+     *
+     * Trois valeurs suffisent a l'affichage : on ne conserve donc pas la
+     * carte des types, seulement sa taille. Garder la carte entiere ferait
+     * vivre entre deux battements une structure dont render() n'utilise
+     * qu'un entier. */
+    private int totalPret = 0;
+    private int typesPrets = 0;
+    private int soonestPret = Integer.MAX_VALUE;
+
+    @Override
+    public void tick() {
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || client.world == null) return;
+        if (client == null || client.player == null || client.world == null) {
+            totalPret = 0;
+            typesPrets = 0;
+            soonestPret = Integer.MAX_VALUE;
+            return;
+        }
 
         double px = client.player.x, py = client.player.y, pz = client.player.z;
 
@@ -68,24 +110,9 @@ public class ItemPhysicsMod extends HudMod {
             if (left > 0 && left < soonestTicks) soonestTicks = left;
         }
 
-        if (total == 0) return;
-
-        drawPair(context, "Au sol", total + " (" + counts.size() + " types)");
-
-        if (soonestTicks != Integer.MAX_VALUE) {
-            int seconds = soonestTicks / 20;
-            int tint = seconds < 30 ? 0xE27C72 : 0x8FA099;
-            /* Interligne commun : le 13 code en dur ne correspondait a
-               aucune autre pile du HUD. */
-            StyleHud.paire(context, this.x, this.y + StyleHud.hauteurLigne() + 1,
-                           "Disparition",
-                           (seconds / 60) + "m " + (seconds % 60) + "s",
-                           tint | 0xFF000000);
-        }
-    }
-
-    @Override
-    public void tick() {
+        totalPret = total;
+        typesPrets = counts.size();
+        soonestPret = soonestTicks;
     }
 
     @Override
