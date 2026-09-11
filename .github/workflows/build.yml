@@ -81,7 +81,7 @@ jobs:
           chmod +x gradlew
           ./gradlew build --no-daemon --stacktrace
 
-      # TEMPORAIRE — reconnaissance des mappings 1.8.9 (3e passe).
+      # TEMPORAIRE — reconnaissance des mappings 1.8.9 (4e passe, la derniere).
       # A retirer une fois les ailes en place.
       - name: Reconnaissance API rendu (temporaire)
         continue-on-error: true
@@ -94,24 +94,14 @@ jobs:
               jar="$cand"; break
             fi
           done
-          echo "== jar : $jar"
           [ -z "$jar" ] && exit 0
 
-          echo "== classes de modele / dessin =="
-          unzip -l "$jar" | awk '{print $4}' \
-            | grep -E "(client/model/|ModelPart|Cuboid|Tessellator|BufferBuilder|VertexFormat)" \
-            | grep -v '\$' | sort | head -30
-
           for c in \
-            net.minecraft.client.render.entity.feature.FeatureRenderer \
-            net.minecraft.client.render.entity.EntityRenderer \
-            net.minecraft.client.render.entity.model.EntityModel \
-            net.minecraft.client.render.entity.model.PlayerEntityModel \
-            net.minecraft.client.model.ModelPart \
-            net.minecraft.client.model.Model \
-            net.minecraft.client.render.Tessellator ; do
+            net.minecraft.client.render.model.ModelPart \
+            net.minecraft.client.render.entity.model.BiPedModel \
+            com.mojang.blaze3d.platform.GlStateManager ; do
             echo "---- javap $c"
-            javap -classpath "$jar" "$c" 2>&1 | head -30
+            javap -classpath "$jar" "$c" 2>&1 | head -70
           done
           exit 0
 
