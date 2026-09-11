@@ -174,24 +174,11 @@ public final class EverGreenPresence {
      * l'ecriture cote launcher — les deux doivent rester d'accord.
      */
     static boolean isAcceptable(String base) {
-        if (base == null) return false;
-        String lower = base.toLowerCase(java.util.Locale.ROOT);
-
-        if (lower.startsWith("https://")) return true;
-        if (!lower.startsWith("http://")) return false;
-
-        // Hote du http:// — jusqu'au premier '/', ':' ou fin de chaine.
-        String rest = lower.substring("http://".length());
-        int cut = rest.length();
-        for (int i = 0; i < rest.length(); i++) {
-            char c = rest.charAt(i);
-            if (c == '/' || c == ':') { cut = i; break; }
-        }
-        String host = rest.substring(0, cut);
-
-        return host.equals("127.0.0.1")
-            || host.equals("localhost")
-            || host.equals("[::1]");
+        /* Deleguee a AdresseLocale : la version precedente decoupait la
+           chaine a la main et coupait au premier ':', si bien que
+           « http://127.0.0.1:8787@evil.example.com » lui paraissait pointer
+           sur 127.0.0.1 alors que Java y lit l'hote evil.example.com. */
+        return AdresseLocale.estRelaisAcceptable(base);
     }
 
     public static void stop() {

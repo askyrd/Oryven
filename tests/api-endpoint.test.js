@@ -133,11 +133,12 @@ console.log("\n=== Le mod refait le controle de son cote ===");
      pour un debut de commentaire et la fin de ligne disparait. Sans
      consequence pour ce qu'on cherche ici (des structures, pas des URL),
      a condition de ne pas ecrire d'assertion sur une chaine contenant
-     « // » — d'ou startsWith("https plus bas, plutot que "https://". */
+     « // ». Les assertions plus bas portent donc sur des noms de methodes
+     (getUserInfo, getHost) et sur des littéraux d'hote sans schema. */
   const javaSrc = javaRaw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
   ok(/static boolean isAcceptable\(/.test(javaSrc),
-     "EverGreenPresence a son propre controle d'adresse");
+     "EverGreenPresence garde son point d'entree de controle d'adresse");
 
   // Il doit etre applique AVANT de programmer les envois, pas apres.
   const start = javaSrc.slice(javaSrc.indexOf("public static void start("));
@@ -153,14 +154,50 @@ console.log("\n=== Le mod refait le controle de son cote ===");
   ok(/return;/.test(blocGarde),
      "une adresse refusee arrete le demarrage, elle ne journalise pas seulement");
 
-  // Memes exceptions de bouclage des deux cotes : une divergence rendrait
-  // l'API locale injoignable, ou rouvrirait le http vers l'exterieur.
-  const garde = javaSrc.slice(javaSrc.indexOf("static boolean isAcceptable("));
+  /* La regle elle-meme vit desormais dans AdresseLocale, partagee par
+     EverGreenPresence et ModManager. Elle y a ete deplacee parce que les DEUX
+     controles comparaient un prefixe de chaine :
+
+         adresse.startsWith("http://127.0.0.1:")
+
+     Ce qui precede un « @ » dans l'autorite d'une URL est de l'information
+     d'utilisateur, pas un hote : http://127.0.0.1:8787@evil.example.com
+     franchissait le controle en resolvant, pour java.net.URL, vers
+     evil.example.com — et le jeton partait chez l'attaquant.
+
+     On verifie donc la nouvelle implantation, avec la meme intention
+     qu'avant : memes exceptions de bouclage des deux cotes, une divergence
+     rendant l'API locale injoignable ou rouvrant le http vers l'exterieur. */
+  const localeRaw = fs.readFileSync(
+    ROOT + "/mods-source/src/main/java/fr/evergreen/mods/AdresseLocale.java", "utf8");
+  const localeSrc = localeRaw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+
+  ok(/estBoucleLocale/.test(javaSrc) || /AdresseLocale/.test(javaSrc),
+     "EverGreenPresence delegue son controle d'adresse");
+
   for (const hote of ["127.0.0.1", "localhost", "[::1]"]) {
-    ok(garde.includes('"' + hote + '"'),
+    ok(localeSrc.includes('"' + hote + '"'),
        "bouclage reconnu cote mod : " + hote);
   }
-  ok(/startsWith\("https/.test(garde), "https reconnu cote mod");
+  ok(/"https"/.test(localeSrc), "https reconnu cote mod pour le relais partage");
+
+  /* Le coeur du correctif : sans ce refus, tout le reste est decoratif. */
+  ok(/getUserInfo\(\)/.test(localeSrc),
+     "l'information d'utilisateur est refusee — c'est elle qui permettait l'usurpation");
+  ok(/getHost\(\)/.test(localeSrc),
+     "la comparaison porte sur l'hote analyse, pas sur un prefixe de chaine");
+  ok(!/startsWith\("http/.test(localeSrc),
+     "aucun controle par prefixe de chaine ne subsiste");
+
+  /* Et ModManager doit s'en servir, sinon le correctif n'atteint pas le
+     chemin qui porte le jeton de l'API locale. */
+  const mmRaw = fs.readFileSync(
+    ROOT + "/mods-source/src/main/java/fr/evergreen/mods/ModManager.java", "utf8");
+  const mmSrc = mmRaw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  ok(/AdresseLocale\.estBoucleLocale\(/.test(mmSrc),
+     "ModManager passe par AdresseLocale avant de confier le jeton local");
+  ok(!/startsWith\("http:/.test(mmSrc),
+     "et n'a plus de controle par prefixe");
 }
 
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));

@@ -273,8 +273,7 @@ public final class ModManager {
                     /* Boucle locale uniquement. Le jeton autorise a modifier
                        les reglages : l'envoyer ailleurs qu'a 127.0.0.1 le
                        remettrait a qui a souffle l'adresse. */
-                    if (adresse.startsWith("http://127.0.0.1:")
-                            || adresse.startsWith("http://localhost:")) {
+                    if (AdresseLocale.estBoucleLocale(adresse)) {
                         localApi = adresse;
                         localToken = jeton;
                     } else {

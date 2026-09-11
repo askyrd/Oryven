@@ -3218,3 +3218,95 @@ installé.
 
 `tests/anti-contournement.test.js` rejoue chaque attaque. Vérifié dans les
 deux sens : **8 échecs sur le code d'avant correctif**.
+
+---
+
+# Quatorzième audit — 11 septembre 2026
+## Équipe rouge : plugin serveur, mods Java, protocole de présence
+
+Les trois cibles jamais attaquées de cette façon. Méthode inchangée : on
+construit l'attaque et on l'exécute.
+
+## A14-1 — Le garde-fou « boucle locale » comparait un préfixe de chaîne 🔴
+
+Le mod refuse de parler à une API locale qui ne serait pas sur la machine,
+et son commentaire dit précisément pourquoi :
+
+> *Boucle locale uniquement. Le jeton autorise à modifier les réglages :
+> l'envoyer ailleurs qu'à 127.0.0.1 le remettrait à qui a soufflé l'adresse.*
+
+Mais le contrôle était :
+
+```java
+adresse.startsWith("http://127.0.0.1:") || adresse.startsWith("http://localhost:")
+```
+
+Une URL n'est pas une chaîne plate. **Ce qui précède un `@` dans l'autorité
+est de l'information d'utilisateur, pas un hôte.** Mesuré contre
+`java.net.URL` :
+
+```
+garde=PASSE  hote reel=evil.example.com      http://127.0.0.1:8787@evil.example.com/v1/shop
+garde=PASSE  hote reel=attaquant.example.com http://localhost:1@attaquant.example.com
+```
+
+`getUserInfo()` rend `127.0.0.1:8787`, `getHost()` rend `evil.example.com`.
+
+**Ce que cela coûtait :** le jeton de l'API locale part chez l'attaquant. Il
+autorise les achats, la modification des réglages, et `/v1/open` — l'ouverture
+de dossiers sur la machine du joueur. Exactement ce que le commentaire
+voulait empêcher.
+
+`EverGreenPresence.isAcceptable` portait **le même défaut** : elle découpait
+la chaîne à la main et coupait au premier `:`, si bien que la même adresse lui
+paraissait pointer sur 127.0.0.1. Elle transporte le jeton de présence.
+
+**Correctif :** `AdresseLocale` (nouvelle classe) analyse l'adresse, **refuse
+toute information d'utilisateur**, et compare l'hôte réel. Deux règles
+distinctes parce que les deux besoins le sont : l'API locale n'accepte que la
+boucle en clair, le relais partagé accepte un https distant — mais aucun des
+deux n'accepte une adresse qui se fait passer pour eux.
+
+`mods-source/tests/AdresseLocaleTest.java` : 22 assertions, dont les quatre
+variantes d'usurpation mesurées, et les cas légitimes qui doivent continuer
+de passer (`[::1]`, casse, barre finale).
+
+Vérifié au passage : **le côté JavaScript était déjà correct** — `main.js`
+lit `u.hostname` depuis `new URL(...)`, et `tests/api-endpoint.test.js`
+couvrait déjà `file:///etc/passwd`. Le défaut n'existait que dans les mods.
+
+## Ce qui a tenu sous l'attaque
+
+**Le plugin serveur.** C'est la frontière qui compte, et elle tient :
+
+- La signature du verdict couvre nonce + UUID + verdict + horodatage, en
+  HMAC, comparée en temps constant, fenêtre ±120 s. Un faux relais ne sait
+  pas la produire.
+- **Échec fermé** partout : relais injoignable, HTTP non-200, corps
+  malformé, signature invalide — tous rendent `null`, traité comme une panne,
+  **jamais comme un accord**.
+- Le chemin **par lot** (`revoirTous`) vérifie **chaque bloc
+  individuellement**, avec l'UUID dans la signature : les blocs ne se
+  permutent pas. C'est l'endroit où ce contrôle saute d'habitude.
+- La grâce en cas de panne est comptée depuis la **première** panne, pas la
+  dernière — la voie « je coupe mon serveur du relais pour un accès
+  perpétuel » était déjà fermée.
+- `strict: true` par défaut, dans le fichier de configuration **et** dans le
+  code (`getBoolean("licence.strict", true)`).
+
+**L'API locale.** Quatre routes sont sans jeton (`/v1/presence` en POST et
+DELETE, `/v1/server`, `/v1/check`, `/v1/health`), mais l'impact reste local —
+forger une présence ne trompe que sa propre vue — et le registre est **borné**
+(`MAX_SESSIONS = 50000`), limité en débit par adresse, corps plafonné à
+4 ko, UUID et pseudo validés par expression régulière.
+
+**Les mods.** `capeTexturePath()` est un chemin **fixe**
+(`base/capes/active.png`) : aucune entrée externe, pas de traversée. Et
+`postJson` — celui qui parle au relais partagé — **n'attache pas** le jeton
+local ; seul `getLocal` le fait, et il ne sert que sur la boucle.
+
+## État des tests
+
+`npm run test:base` : **1618 assertions, 0 échec** (1589 avant — les deux tests portés sur `AdresseLocale` en ajoutent).
+`check-mods.py` : **138 classes, aucune erreur**, et `AdresseLocaleTest`
+tourne dans le harnais du projet — 22 assertions de plus côté Java.

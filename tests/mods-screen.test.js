@@ -142,9 +142,19 @@ console.log("\n=== Le jeu demande, le launcher ecrit ===");
      "ModManager ne contient aucune ecriture de fichier");
 
   /* Le jeton autorise a modifier les reglages : il ne part que vers la
-     boucle locale. */
-  ok(/adresse\.startsWith\("http:\/\/127\.0\.0\.1:"\)/.test(mm),
-     "l'adresse d'API locale est bornee a la boucle");
+     boucle locale.
+     
+     Le controle etait ecrit ici en comparant un PREFIXE DE CHAINE
+     (`adresse.startsWith("http://127.0.0.1:")`). Ce qui precede un « @ »
+     dans l'autorite d'une URL etant de l'information d'utilisateur et non un
+     hote, « http://127.0.0.1:8787@evil.example.com » franchissait ce
+     controle en resolvant, pour java.net.URL, vers evil.example.com — et le
+     jeton partait chez l'attaquant. La regle vit desormais dans
+     AdresseLocale, qui analyse l'adresse au lieu de la prefixer. */
+  ok(/AdresseLocale\.estBoucleLocale\(/.test(mm),
+     "l'adresse d'API locale est bornee a la boucle, par analyse et non par prefixe");
+  ok(!/startsWith\("http:/.test(mm),
+     "aucun controle par prefixe ne subsiste dans ModManager");
   ok(/reglages en jeu desactives/.test(mm),
      "et une adresse hors boucle desactive la fonction plutot que d'envoyer le jeton");
 }
