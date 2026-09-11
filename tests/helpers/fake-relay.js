@@ -71,28 +71,49 @@ function createFakeKv(now = () => Date.now()) {
  * a Mojang, donc 401 au relais — exactement ce qui doit arriver a quelqu'un
  * qui declare l'UUID d'autrui sans posseder son jeton.
  */
+const MC_NAME_URL = "https://api.mojang.com/users/profiles/minecraft/";
+
 function createFakeMojang() {
   const parJeton = new Map();
+  const parNom = new Map();   // pseudo (minuscule) -> { id, name }
 
   return {
-    /** Enregistre un joueur et rend son jeton. */
+    /** Enregistre un joueur et rend son jeton. Le rend aussi resoluble par nom. */
     joueur(token, uuid, name) {
-      parJeton.set(token, { id: uuid.replace(/-/g, ""), name });
+      const profil = { id: uuid.replace(/-/g, ""), name };
+      parJeton.set(token, profil);
+      if (name) parNom.set(String(name).toLowerCase(), profil);
       return token;
     },
 
-    /** Repond a la place de api.minecraftservices.com, sinon rend null. */
+    /** Enregistre une correspondance pseudo -> UUID SANS jeton (un joueur
+        qu'on peut cibler par son nom sans etre connecte a sa place). */
+    nom(name, uuid) {
+      parNom.set(String(name).toLowerCase(), { id: uuid.replace(/-/g, ""), name });
+    },
+
+    /** Repond a la place de Mojang, sinon rend null. */
     async tryFetch(url, opts = {}) {
-      if (String(url) !== MC_PROFILE_URL) return null;
+      const u = String(url);
 
-      const header = (opts.headers && opts.headers.Authorization) || "";
-      const m = /^Bearer\s+(.+)$/.exec(String(header).trim());
-      const profil = m ? parJeton.get(m[1]) : null;
-
-      if (!profil) {
-        return { ok: false, status: 401, json: async () => ({ error: "invalid_token" }) };
+      if (u === MC_PROFILE_URL) {
+        const header = (opts.headers && opts.headers.Authorization) || "";
+        const m = /^Bearer\s+(.+)$/.exec(String(header).trim());
+        const profil = m ? parJeton.get(m[1]) : null;
+        if (!profil) {
+          return { ok: false, status: 401, json: async () => ({ error: "invalid_token" }) };
+        }
+        return { ok: true, status: 200, json: async () => profil };
       }
-      return { ok: true, status: 200, json: async () => profil };
+
+      if (u.startsWith(MC_NAME_URL)) {
+        const nom = decodeURIComponent(u.slice(MC_NAME_URL.length)).toLowerCase();
+        const profil = parNom.get(nom);
+        if (!profil) return { ok: false, status: 404, json: async () => ({}) };
+        return { ok: true, status: 200, json: async () => ({ id: profil.id, name: profil.name }) };
+      }
+
+      return null;
     },
   };
 }

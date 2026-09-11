@@ -552,13 +552,49 @@ async function noterTentative(env, ctx, demande, uuid, pseudo) {
  * limite assumee, pas une erreur.
  */
 
+/* URL publique de correspondance pseudo -> UUID de Mojang. */
+const MC_NAME_URL = "https://api.mojang.com/users/profiles/minecraft/";
+
+/**
+ * Resout un pseudo vers son UUID.
+ *
+ * Passe par Mojang, l'autorite qui possede cette correspondance, et JAMAIS
+ * par JournalConnexion.
+ *
+ * Pourquoi ce changement : le journal resolvait le pseudo cible d'une demande
+ * d'ami, en prenant l'entree la plus recente. Or JournalConnexion n'avait
+ * AUCUNE regle d'acces au niveau ligne — n'importe quel compte enregistre
+ * pouvait y ecrire. Il suffisait donc d'y forger une ligne
+ * { pseudo: "Victime", minecraft_uuid: <le mien>, horodatage: <futur> } pour
+ * que toutes les demandes d'ami adressees a la victime creent en realite une
+ * amitie avec l'attaquant. Le journal a ete verrouille en admin, mais la
+ * cause profonde etait de resoudre une identite par un journal mutable : un
+ * pseudo appartient a Mojang, pas a nos traces.
+ *
+ * Effet de bord voulu : le relais ne LIT plus JournalConnexion. Le verrou
+ * admin pose sur cette entite ne casse donc pas les demandes d'ami.
+ */
 async function findUuidByPseudo(env, pseudo) {
-  const records = await base44Get(env, "/entities/JournalConnexion", { pseudo });
-  if (!Array.isArray(records) || !records.length) return null;
-  const sorted = records.slice().sort(
-    (a, b) => new Date(b.horodatage) - new Date(a.horodatage)
-  );
-  return sorted[0].minecraft_uuid;
+  const nom = String(pseudo || "").trim();
+  /* Pseudos Minecraft : 3 a 16 caracteres alphanumeriques ou underscore. On
+     filtre AVANT l'appel — cela evite d'envoyer n'importe quoi dans un chemin
+     d'URL, et ecarte les tentatives d'injection de chemin. */
+  if (!/^[A-Za-z0-9_]{3,16}$/.test(nom)) return null;
+
+  let res;
+  try {
+    res = await fetch(MC_NAME_URL + encodeURIComponent(nom));
+  } catch {
+    return null;
+  }
+  /* 204 (Mojang, historique) ou 404 : pseudo libre, personne a ce nom. */
+  if (res.status === 204 || res.status === 404) return null;
+  if (!res.ok) throw new Error("Mojang name lookup -> " + res.status);
+
+  let profil;
+  try { profil = await res.json(); } catch { return null; }
+  const uuid = dashUuid(profil && profil.id);
+  return UUID_RE.test(uuid) ? uuid : null;
 }
 
 async function findFriendshipBetween(env, a, b) {

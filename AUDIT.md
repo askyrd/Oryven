@@ -3310,3 +3310,113 @@ local ; seul `getLocal` le fait, et il ne sert que sur la boucle.
 `npm run test:base` : **1618 assertions, 0 échec** (1589 avant — les deux tests portés sur `AdresseLocale` en ajoutent).
 `check-mods.py` : **138 classes, aucune erreur**, et `AdresseLocaleTest`
 tourne dans le harnais du projet — 22 assertions de plus côté Java.
+
+---
+
+# Quinzième audit — 11 septembre 2026
+## « Hacker le launcher » : la crypto, l'identité, la base de données
+
+Consigne : l'attaque la plus puissante possible, sur l'ensemble — sécurité,
+base de données, tout. Méthode : forger, usurper, écrire — pas relire.
+
+## A15-1 — JournalConnexion : la base grande ouverte 🔴
+
+Relevé des règles d'accès (RLS) de la vraie base, entité par entité. Une
+anomalie : **`JournalConnexion` n'avait AUCUN bloc `rls`**, alors que
+toutes ses sœurs sensibles (LicenceJoueur, PlayerWallet, CoinTransaction,
+DemandeAcces, PlayerCosmetic, AdminAction, ApiKey) exigent le rôle admin.
+
+Son propre schéma dit pourtant : *« AUCUN joueur ne doit pouvoir le lire ni
+l'écrire : il contient le pseudo et l'UUID de tous les comptes ayant lancé le
+launcher »*. La règle était écrite en prose, jamais appliquée.
+
+Ce que tout compte enregistré pouvait donc faire :
+
+- **lire tout le journal** → énumérer l'UUID, le pseudo et les horaires de
+  connexion de **toute la base de joueurs** ;
+- **forger** des entrées ;
+- **effacer** toute la piste d'audit.
+
+## A15-2 — Détournement des demandes d'ami par le journal 🔴
+
+La faille précédente en armait une pire. Le relais résolvait le pseudo cible
+d'une demande d'ami en lisant `JournalConnexion`, **entrée la plus
+récente** :
+
+```js
+async function findUuidByPseudo(env, pseudo) {
+  const records = await base44Get(env, "/entities/JournalConnexion", { pseudo });
+  ...
+  return sorted[0].minecraft_uuid;   // le plus recent gagne
+}
+```
+
+Combiné à A15-1, l'attaque tient en une écriture. L'attaquant forge :
+
+```
+{ pseudo: "Victime", minecraft_uuid: <son propre UUID>, horodatage: <futur> }
+```
+
+Désormais **toute demande d'ami adressée à « Victime » crée en réalité une
+amitié avec l'attaquant.** Rejoué sur le vrai code du relais : avant
+correction, `addressee_id` était l'UUID de l'attaquant.
+
+**Deux correctifs, à deux niveaux.**
+
+*La base :* `JournalConnexion` reçoit la RLS admin de ses sœurs — lecture,
+création, mise à jour, suppression toutes réservées à l'administrateur. La
+lecture ouverte, la forge et l'effacement sont clos.
+
+*L'architecture :* résoudre une identité par un journal mutable était le vice
+de fond — un pseudo appartient à Mojang, pas à nos traces. `findUuidByPseudo`
+passe maintenant par l'API publique de Mojang (`api.mojang.com/users/
+profiles/minecraft/<nom>`), l'autorité de la correspondance pseudo → UUID.
+Le relais **ne lit plus du tout** JournalConnexion : le verrou admin ne casse
+donc pas les demandes d'ami. Un pseudo hors-format Minecraft est rejeté avant
+tout appel, ce qui ferme aussi l'injection de chemin (ATT-5).
+
+Effet de bord assumé : on peut envoyer une demande à tout compte Minecraft,
+pas seulement à un joueur déjà vu. Sans conséquence — la demande reste en
+attente tant que la cible ne l'accepte pas depuis son propre compte.
+
+## Ce qui a tenu sous l'attaque
+
+- **ATT-1 — forger un verdict de licence.** Sans SERVER_KEY : clés devinées,
+  SHA-256 nu de la chaîne canonique (publique), extension de longueur. Toutes
+  repoussées. Le HMAC déplace la confiance sur la clé, que ni relais ni
+  plugin ne transmettent.
+- **ATT-2 — forger / rejouer un jeton de présence.** Deviner le secret,
+  garder une vraie signature sur une charge modifiée, signer avec sa propre
+  clé, rejouer un jeton expiré. Toutes repoussées. Signature avant décodage,
+  comparaison en temps constant, domaine séparé (`pt1|`), expiration
+  vérifiée.
+- **Les analyseurs JSON manuels du plugin** (`champBooleen`, `champTexte`,
+  `blocDe`, `egalConstant`) : la valeur utilisée pour vérifier la
+  signature et celle utilisée pour décider sont lues par la MÊME fonction sur
+  le MÊME bloc — aucune divergence exploitable. Le chemin par lot signe
+  chaque bloc avec l'UUID dedans.
+- **8 tentatives de forge cryptographique exécutées contre le vrai code du
+  Worker, 0 brèche.**
+
+Noté sans corriger : un secret VIDE (`PRESENCE_SECRET`/`SERVER_KEY`) fait
+lever SubtleCrypto au lieu de signer. C'est le bon échec — une clé vide n'est
+pas une clé, et la route tombe bruyamment en 502 plutôt que d'émettre un
+jeton signé avec du vide. Rien à changer.
+
+## État des tests
+
+`npm run test:base` : **1635 assertions, 0 échec** (1618 avant).
+
+`tests/attaque-base.test.js` rejoue le détournement d'ami sur le vrai code.
+Vérifié dans les deux sens : **7 échecs sur le code d'avant correction** — la
+demande visait alors l'UUID forgé par l'attaquant.
+
+## Ce qui reste vrai
+
+La RLS de `JournalConnexion` est maintenant identique à celle de ses sœurs,
+mais **une seule chose reste non vérifiable d'ici** : si la clé de service du
+relais ne contourne PAS la RLS, le relais ne peut plus écrire le journal.
+C'est sans conséquence sur le jeu (l'écriture du journal est non bloquante) et
+la route `/v1/diagnostic` le dira. La question ouverte du onzième audit sur
+la clé de service reste la même, et se tranche de la même façon : une requête,
+une fois le relais redéployé.
