@@ -83,41 +83,47 @@ jobs:
 
       # TEMPORAIRE — reconnaissance des mappings 1.8.9.
       #
-      # Les environnements de developpement hors reseau n'ont pas acces a
-      # maven.legacyfabric.net : la surface de rendu d'entite y est donc
+      # Les environnements de developpement hors reseau ne joignent pas
+      # maven.legacyfabric.net : la surface de rendu d'entite y est
       # reconstituee de memoire, ce qui ne prouve rien. Cette etape interroge
-      # le VRAI jar mappe que Loom vient de resoudre, pour relever les noms
-      # et signatures exacts avant d'ecrire le rendu des ailes.
+      # le VRAI jar mappe que Loom resout, pour relever les noms exacts.
       #
-      # A retirer une fois les ailes en place : elle n'apporte rien au build.
+      # A retirer une fois les ailes en place.
       - name: Reconnaissance API rendu (temporaire)
         continue-on-error: true
         working-directory: mods-source
         run: |
           set +e
-          jar=$(find ~/.gradle/caches -name "*1.8.9*mapped*.jar" 2>/dev/null | grep -v sources | head -1)
+          # Le nom du jar mappe varie selon la version de Loom : on ne le
+          # devine pas, on cherche celui qui contient reellement le jeu.
+          jar=""
+          for cand in $(find ~/.gradle/caches/fabric-loom .gradle -name "*.jar" 2>/dev/null | grep -v sources); do
+            if unzip -l "$cand" 2>/dev/null | grep -q "net/minecraft/client/MinecraftClient.class"; then
+              jar="$cand"; break
+            fi
+          done
           echo "== jar mappe : $jar"
-          [ -z "$jar" ] && { echo "introuvable"; exit 0; }
+          if [ -z "$jar" ]; then
+            echo "-- jars vus sous fabric-loom :"
+            find ~/.gradle/caches/fabric-loom -name "*.jar" 2>/dev/null | head -30
+            exit 0
+          fi
 
-          echo "== classes de rendu d'entite =="
-          unzip -l "$jar" | grep -iE "render/entity/[A-Za-z]*\.class" | head -40
+          echo "== TOUT net/minecraft/client/render/entity/ =="
+          unzip -l "$jar" | awk '{print $4}' | grep -E "^net/minecraft/client/render/entity/" | head -80
 
-          echo "== classes 'feature' / 'model' =="
-          unzip -l "$jar" | grep -iE "render/entity/(feature|model)/[A-Za-z]*\.class" | head -40
+          echo "== paquets contenant 'model' =="
+          unzip -l "$jar" | awk '{print $4}' | grep -iE "model.*\.class" | head -40
 
-          echo "== Tessellator / BufferBuilder / GlStateManager =="
-          unzip -l "$jar" | grep -iE "(Tessellator|BufferBuilder|GlStateManager|ModelPart|Cuboid)\.class" | head -20
+          echo "== Tessellator / GlStateManager / candidats de dessin =="
+          unzip -l "$jar" | awk '{print $4}' | grep -iE "(Tessellator|BufferBuilder|GlStateManager|RenderHelper)" | head -20
 
           for c in \
+            net.minecraft.client.network.AbstractClientPlayerEntity \
             net.minecraft.client.render.entity.PlayerEntityRenderer \
-            net.minecraft.client.render.entity.LivingEntityRenderer \
-            net.minecraft.client.render.entity.feature.FeatureRenderer \
-            net.minecraft.client.render.entity.model.PlayerEntityModel \
-            net.minecraft.client.model.ModelPart \
-            net.minecraft.client.render.Tessellator \
-            com.mojang.blaze3d.platform.GlStateManager ; do
+            net.minecraft.client.render.entity.LivingEntityRenderer ; do
             echo "---- javap $c"
-            javap -classpath "$jar" "$c" 2>&1 | head -35
+            javap -classpath "$jar" "$c" 2>&1 | head -40
           done
           exit 0
 
