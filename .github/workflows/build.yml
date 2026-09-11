@@ -81,30 +81,6 @@ jobs:
           chmod +x gradlew
           ./gradlew build --no-daemon --stacktrace
 
-      # TEMPORAIRE — reconnaissance des mappings 1.8.9 (4e passe, la derniere).
-      # A retirer une fois les ailes en place.
-      - name: Reconnaissance API rendu (temporaire)
-        continue-on-error: true
-        working-directory: mods-source
-        run: |
-          set +e
-          jar=""
-          for cand in $(find ~/.gradle/caches/fabric-loom .gradle -name "*.jar" 2>/dev/null | grep -v sources); do
-            if unzip -l "$cand" 2>/dev/null | grep -q "net/minecraft/client/MinecraftClient.class"; then
-              jar="$cand"; break
-            fi
-          done
-          [ -z "$jar" ] && exit 0
-
-          for c in \
-            net.minecraft.client.render.model.ModelPart \
-            net.minecraft.client.render.entity.model.BiPedModel \
-            com.mojang.blaze3d.platform.GlStateManager ; do
-            echo "---- javap $c"
-            javap -classpath "$jar" "$c" 2>&1 | head -70
-          done
-          exit 0
-
       # Le jar produit doit porter la version que le launcher attend :
       # FabricInstaller cherche un nom precis, et un nom different se traduit
       # par « aucun mod installe », sans erreur.

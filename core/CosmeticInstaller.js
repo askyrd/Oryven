@@ -21,7 +21,8 @@
  *
  *     <gameDir>/evergreen/
  *         equipped.json      ce qui est equipe, par emplacement
- *         capes/<style>.png  la texture de la cape equipee
+ *         capes/active.png   la texture de la cape equipee
+ *         wings/active.png   la texture des ailes equipees
  *
  * ------------------------------------------------------------------------
  * Consequence de ce choix
@@ -52,7 +53,7 @@ const RENDERABLE_SLOTS = new Set([
   "footstep",  // particules aux pieds
   "kill",      // particules a l'elimination
   "crosshair", // dessin HUD
-  "back",      // ailes : contour en particules dans le dos
+  "back",      // ailes : modele texture dans le dos
   "head",      // aureole : anneau de particules au-dessus de la tete
   "pet",       // compagnon : lueur en orbite autour du joueur
 ]);
@@ -160,39 +161,49 @@ class CosmeticInstaller {
   /**
    * Copie les textures necessaires.
    *
-   * Seule celle qui est equipee est copiee, pas les seize : le dossier de
-   * jeu n'a pas a accumuler des textures inutilisees, et la copie est
-   * refaite a chaque lancement de toute facon.
+   * Seules celles qui sont equipees sont copiees, pas les trente-deux : le
+   * dossier de jeu n'a pas a accumuler des textures inutilisees, et la copie
+   * est refaite a chaque lancement de toute facon.
    */
   _copyTextures(slots) {
-    let copied = 0;
+    // Emplacement -> sous-dossier. Le nom du fichier cote jeu est toujours
+    // `active.png` : le mod n'a pas a connaitre les styles, donc ajouter un
+    // style ne demande aucun changement dans le mod.
+    const TEXTUREES = [["cape", "capes"], ["back", "wings"]];
 
-    const cape = slots.cape;
-    if (!cape) {
-      // Nettoyage : sans cette suppression, retirer sa cape dans le launcher
-      // la laisserait affichee en jeu, la texture restant sur le disque.
+    let copied = 0;
+    for (const [slot, dossier] of TEXTUREES) {
+      copied += this._copyOne(slots[slot], dossier);
+    }
+    return copied;
+  }
+
+  /**
+   * Copie la texture d'un emplacement, ou nettoie s'il est vide.
+   *
+   * Le nettoyage n'est pas un detail : sans lui, retirer sa cape dans le
+   * launcher la laisserait affichee en jeu, le fichier restant sur le
+   * disque. Le launcher dirait une chose, le jeu en montrerait une autre.
+   */
+  _copyOne(piece, dossier) {
+    const destDir = path.join(this.outDir, dossier);
+
+    if (!piece) {
       try {
-        fs.rmSync(path.join(this.outDir, "capes"), { recursive: true, force: true });
+        fs.rmSync(destDir, { recursive: true, force: true });
       } catch { /* absence normale */ }
       return 0;
     }
 
-    const src = path.join(this.assetsDir, "capes", cape.style + ".png");
+    const src = path.join(this.assetsDir, dossier, piece.style + ".png");
     if (!fs.existsSync(src)) {
-      this.log.warn("Texture de cape absente : " + path.basename(src));
+      this.log.warn("Texture absente : " + dossier + "/" + path.basename(src));
       return 0;
     }
 
-    const destDir = path.join(this.outDir, "capes");
     fs.mkdirSync(destDir, { recursive: true });
-
-    // Nom fixe cote jeu : le mod n'a pas a connaitre les styles, il charge
-    // toujours le meme fichier. Ajouter un style ne demande donc aucun
-    // changement dans le mod.
     fs.copyFileSync(src, path.join(destDir, "active.png"));
-    copied++;
-
-    return copied;
+    return 1;
   }
 
   /** Etat, pour l'interface. */

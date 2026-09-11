@@ -1,0 +1,116 @@
+{
+  "wings": [
+    {
+      "id": "wings.emerald",
+      "style": "emerald",
+      "name": "Ailes Émeraude",
+      "file": "wings/emerald.png",
+      "archetype": "plumes"
+    },
+    {
+      "id": "wings.forest",
+      "style": "forest",
+      "name": "Ailes Forêt",
+      "file": "wings/forest.png",
+      "archetype": "plumes"
+    },
+    {
+      "id": "wings.fire",
+      "style": "fire",
+      "name": "Ailes Feu",
+      "file": "wings/fire.png",
+      "archetype": "plumes"
+    },
+    {
+      "id": "wings.ice",
+      "style": "ice",
+      "name": "Ailes Glace",
+      "file": "wings/ice.png",
+      "archetype": "cristal"
+    },
+    {
+      "id": "wings.dragon",
+      "style": "dragon",
+      "name": "Ailes Dragon",
+      "file": "wings/dragon.png",
+      "archetype": "membrane"
+    },
+    {
+      "id": "wings.galaxy",
+      "style": "galaxy",
+      "name": "Ailes Galaxie",
+      "file": "wings/galaxy.png",
+      "archetype": "plumes"
+    },
+    {
+      "id": "wings.crystal",
+      "style": "crystal",
+      "name": "Ailes Cristal",
+      "file": "wings/crystal.png",
+      "archetype": "cristal"
+    },
+    {
+      "id": "wings.shadow",
+      "style": "shadow",
+      "name": "Ailes Ombre",
+      "file": "wings/shadow.png",
+      "archetype": "membrane"
+    },
+    {
+      "id": "wings.rainbow",
+      "style": "rainbow",
+      "name": "Ailes Arc-en-ciel",
+      "file": "wings/rainbow.png",
+      "archetype": "plumes"
+    },
+    {
+      "id": "wings.lightning",
+      "style": "lightning",
+      "name": "Ailes Foudre",
+      "file": "wings/lightning.png",
+      "archetype": "plumes"
+    },
+    {
+      "id": "wings.neon",
+      "style": "neon",
+      "name": "Ailes Néon",
+      "file": "wings/neon.png",
+      "archetype": "cristal"
+    },
+    {
+      "id": "wings.nature",
+      "style": "nature",
+      "name": "Ailes Nature",
+      "file": "wings/nature.png",
+      "archetype": "plumes"
+    },
+    {
+      "id": "wings.sakura",
+      "style": "sakura",
+      "name": "Ailes Sakura",
+      "file": "wings/sakura.png",
+      "archetype": "plumes"
+    },
+    {
+      "id": "wings.mystic",
+      "style": "mystic",
+      "name": "Ailes Mystique",
+      "file": "wings/mystic.png",
+      "archetype": "membrane"
+    },
+    {
+      "id": "wings.cyber",
+      "style": "cyber",
+      "name": "Ailes Cyber",
+      "file": "wings/cyber.png",
+      "archetype": "cristal"
+    },
+    {
+      "id": "wings.ocean",
+      "style": "ocean",
+      "name": "Ailes Océan",
+      "file": "wings/ocean.png",
+      "archetype": "membrane"
+    }
+  ]
+}

@@ -26,3 +26,6 @@ Claude Setup*.exe
 .claude/discord-webhook
 .claude/.patchnote-last
 .claude/settings.local.json
+
+# Cache Python des outils de generation
+tools/__pycache__/

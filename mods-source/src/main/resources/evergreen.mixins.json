@@ -11,7 +11,8 @@
     "ItemStackTooltipMixin",
     "ChatHudMixin",
     "PlayerListHudMixin",
-    "PlayerCapeMixin"
+    "PlayerCapeMixin",
+    "LivingEntityRendererWingsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

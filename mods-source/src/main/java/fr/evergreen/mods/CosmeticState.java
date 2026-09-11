@@ -75,6 +75,17 @@ public final class CosmeticState {
         return client.runDirectory.toPath().resolve("evergreen");
     }
 
+    /**
+     * Dossier ou le launcher depose les textures des cosmetiques.
+     *
+     * Expose pour CosmeticTexture, qui charge cape et ailes de la meme
+     * facon : lui faire rededuire ce chemin le ferait diverger de celui-ci
+     * a la premiere retouche.
+     */
+    public static Path cosmeticDir() {
+        return baseDir();
+    }
+
     public static Path capeTexturePath() {
         Path base = baseDir();
         return base == null ? null : base.resolve("capes").resolve("active.png");

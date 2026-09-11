@@ -706,6 +706,22 @@ public class GlStateManager {
     public static void pushMatrix() {}
     public static void popMatrix() {}
     public static void scale(float x, float y, float z) {}
+    /* Releve sur le vrai jar mappe, comme le bloc de rendu d'entite plus
+       haut : WingsRenderer s'en sert pour poser, tourner et fusionner les
+       ailes. */
+    public static void translate(float x, float y, float z) {}
+    public static void rotate(float angle, float x, float y, float z) {}
+    public static void color(float r, float g, float b, float a) {}
+    public static void enableBlend() {}
+    public static void disableBlend() {}
+    public static void blendFunc(int src, int dst) {}
+    public static void alphaFunc(int func, float ref) {}
+    public static void enableAlphaTest() {}
+    public static void disableAlphaTest() {}
+    public static void enableCull() {}
+    public static void disableCull() {}
+    public static void enableLighting() {}
+    public static void disableLighting() {}
 }"""),
 
 ("net.minecraft.client.gui.screen", "Screen", """
@@ -852,6 +868,55 @@ public class NativeImage {
 # recouvre ici une implementation plus ancienne, sans le detour par
 # NativeImage que son nom suggere. C'est cette classe que CapeTexture
 # utilise, via javax.imageio pour la lecture disque.
+# --- Rendu d'entite -------------------------------------------------------
+#
+# RELEVE SUR LE VRAI JAR MAPPE, pas reconstitue : une etape temporaire de la
+# CI a lance `javap` sur le jar que Loom resout (LegacyFabric Yarn 1.8.9
+# build 604) et les signatures ci-dessous en sont la transcription. C'est la
+# difference entre ces classes et le reste du fichier — ailleurs on ecrit de
+# memoire, ici on recopie.
+#
+# ModelPart vit dans net.minecraft.client.render.model, PAS dans
+# net.minecraft.client.model : une premiere recherche l'y cherchait et
+# revenait « class not found ».
+("net.minecraft.client.render.entity.model", "EntityModel", """
+public class EntityModel {
+    public float handSwingProgress;
+    public boolean riding;
+    public boolean child;
+    public java.util.List<net.minecraft.client.render.model.ModelPart> parts;
+    public int textureWidth;
+    public int textureHeight;
+}"""),
+
+("net.minecraft.client.render.model", "ModelPart", """
+public class ModelPart {
+    public float textureWidth, textureHeight;
+    public float pivotX, pivotY, pivotZ;
+    public float posX, posY, posZ;
+    public boolean mirror, visible, hide;
+    public final String name = null;
+    public float offsetX, offsetY, offsetZ;
+    public ModelPart(net.minecraft.client.render.entity.model.EntityModel m) {}
+    public ModelPart(net.minecraft.client.render.entity.model.EntityModel m, String n) {}
+    public ModelPart(net.minecraft.client.render.entity.model.EntityModel m, int u, int v) {}
+    public void add(ModelPart p) {}
+    public ModelPart setTextureOffset(int u, int v) { return null; }
+    public ModelPart addCuboid(float x, float y, float z, int w, int h, int d) { return null; }
+    public ModelPart addCuboid(float x, float y, float z, int w, int h, int d, boolean b) { return null; }
+    public void addCuboid(float x, float y, float z, int w, int h, int d, float f) {}
+    public void setPivot(float x, float y, float z) {}
+    public void render(float scale) {}
+    public void rotateAndRender(float scale) {}
+    public void preRender(float scale) {}
+    public ModelPart setTextureSize(int w, int h) { return null; }
+}"""),
+
+("net.minecraft.client.render.entity", "LivingEntityRenderer", """
+public abstract class LivingEntityRenderer<T extends net.minecraft.entity.LivingEntity> {
+    protected void renderFeatures(T e, float a, float b, float c, float d, float f, float g, float h) {}
+}"""),
+
 ("net.minecraft.client.texture", "NativeImageBackedTexture", """
 public class NativeImageBackedTexture {
     public NativeImageBackedTexture(java.awt.image.BufferedImage image) {}
@@ -864,6 +929,7 @@ public class NativeImageBackedTexture {
 ("net.minecraft.client.texture", "TextureManager", """
 public class TextureManager {
     public void loadTexture(net.minecraft.util.Identifier id, Object texture) {}
+    public void bindTexture(net.minecraft.util.Identifier id) {}
     public void close(net.minecraft.util.Identifier id) {}
 }"""),
 

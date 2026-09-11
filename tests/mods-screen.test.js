@@ -183,9 +183,19 @@ console.log("\n=== Le raccourci n'empile pas les ecrans ===");
   const mixin = fs.readFileSync(path.join(SRC, "mixin/ClientTickMixin.java"), "utf8");
   ok(/RaccourciReglages\.onTick\(\);/.test(mixin),
      "il est appele depuis le battement existant");
+  /* Formule d'origine : « le dossier mixin contient exactement 7 fichiers ».
+     Elle disait la bonne chose pour une mauvaise raison — elle se declenchait
+     aussi sur un mixin ajoute pour tout autre sujet (les ailes modelees l'ont
+     fait passer a 8), alors qu'elle ne cherche qu'a verifier que CE raccourci
+     n'en a pas demande un. On mesure donc ce qui est reellement en cause :
+     aucun mixin autre que celui du battement ne connait le raccourci. */
   const mixins = fs.readdirSync(path.join(SRC, "mixin"));
-  ok(mixins.length === 7,
-     "aucun mixin n'a ete ajoute pour cela : " + mixins.length);
+  const auRaccourci = mixins.filter((f) =>
+    f !== "ClientTickMixin.java"
+    && /RaccourciReglages/.test(fs.readFileSync(path.join(SRC, "mixin", f), "utf8")));
+  ok(auRaccourci.length === 0,
+     "aucun mixin n'a ete ajoute pour cela"
+     + (auRaccourci.length ? " : " + auRaccourci.join(", ") : ""));
 }
 
 console.log("\n=== L'ecran remplace bien le message qui renvoyait au launcher ===");

@@ -41,7 +41,7 @@ console.log("\n=== Aucune syntaxe Java 9+/14+/16+ dans les mods portes ===");
     "mods/TabBadgeMod.java", "mods/CosmeticCapeMod.java",
     "mixin/ItemStackTooltipMixin.java", "mixin/ChatHudMixin.java",
     "mixin/PlayerListHudMixin.java", "mixin/PlayerCapeMixin.java",
-    "EverGreenPresence.java", "CapeTexture.java",
+    "EverGreenPresence.java", "CapeTexture.java", "CosmeticTexture.java",
   ];
 
   for (const f of files) {
@@ -128,16 +128,20 @@ console.log("\n=== cosmeticcape : objectif different, pas juste une correction d
   ok(mixinCode.includes("getCapeId"),
      "vise getCapeId(), le nom reel de l'Identifier de cape en 1.8.9");
 
-  const capeTexture = read("CapeTexture.java");
-  const capeTextureCode = stripComments(capeTexture);
+  /* Le chargement lui-meme vit dans CosmeticTexture : la cape et les ailes
+     le font a l'identique, et l'ecrire deux fois garantissait qu'une
+     correction n'en atteigne qu'une. C'est donc la qu'est l'invariant. */
+  const capeTextureCode = stripComments(read("CosmeticTexture.java"));
   /* NativeImageBackedTexture existe DEJA en 1.8.9 et prend directement un
      BufferedImage — c'est DynamicTexture qui n'existe pas sous ce nom ici.
      L'hypothese inverse etait la supposition d'origine, invalidee par le
      premier vrai build Gradle. */
   ok(!/\bNativeImage\b/.test(capeTextureCode),
-     "CapeTexture n'utilise pas NativeImage seul (type distinct, bien posterieur)");
+     "le chargeur n'utilise pas NativeImage seul (type distinct, bien posterieur)");
   ok(/NativeImageBackedTexture/.test(capeTextureCode) && /BufferedImage/.test(capeTextureCode),
-     "CapeTexture charge via NativeImageBackedTexture(BufferedImage)");
+     "la texture est chargee via NativeImageBackedTexture(BufferedImage)");
+  ok(/CosmeticTexture/.test(stripComments(read("CapeTexture.java"))),
+     "CapeTexture passe bien par ce chargeur commun");
 }
 
 console.log("\n=== autotext : touches lues directement, pas de KeyBindingHelper ===");

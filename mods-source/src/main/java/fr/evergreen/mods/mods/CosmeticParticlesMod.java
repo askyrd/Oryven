@@ -9,8 +9,7 @@ import net.minecraft.entity.player.ClientPlayerEntity;
 import net.minecraft.client.particle.ParticleType;
 
 /**
- * Cosmetiques a particules : aura, trainee, empreintes, ailes, aureole,
- * compagnon.
+ * Cosmetiques a particules : aura, trainee, empreintes, aureole, compagnon.
  *
  * ------------------------------------------------------------------------
  * Pourquoi des particules du jeu plutot qu'un rendu propre
@@ -32,22 +31,19 @@ import net.minecraft.client.particle.ParticleType;
  * effet qui detonnerait.
  *
  * ------------------------------------------------------------------------
- * Pourquoi les ailes et l'aureole sont faites de particules
+ * Aureole et compagnon : des formations, pas un nuage
  * ------------------------------------------------------------------------
  *
- * Des ailes modelees seraient plus nettes. Les dessiner demande d'injecter
- * de la geometrie dans le rendu de l'entite : une classe de rendu, un
- * modele, et un mixin sur le moteur de rendu du joueur. Or la surface de
- * rendu 3D de la 1.8.9 n'a jamais ete confirmee contre le vrai jeu ici —
- * contrairement aux particules, a la position et au `yaw`, tous valides par
- * un vrai build Gradle. Un mixin vise de memoire qui manque sa cible
- * empeche Minecraft de demarrer : le cout d'une erreur est sans commune
- * mesure avec le gain de nettete.
+ * Les deux tracent une FORME — un anneau, une orbite — avec des particules
+ * placees en coordonnees locales au joueur puis tournees selon son `yaw`.
+ * Une auréole est un cercle : l'emettre au hasard autour de la tete
+ * donnerait un nuage, pas un halo.
  *
- * Les formations ci-dessous tracent donc le CONTOUR de l'aile, de
- * l'aureole et du compagnon avec des particules placees en coordonnees
- * locales au joueur. C'est une technique courante des clients cosmetiques,
- * elle s'affiche a coup sur, et elle n'engage que de l'API deja eprouvee.
+ * Les ailes sont passees par la meme technique avant d'etre modelees pour
+ * de bon (voir WingsRenderer) : une fois la surface de rendu 1.8.9 relevee
+ * sur le vrai jar mappe, la geometrie est devenue ecrivable sans deviner.
+ * Elles ne sont donc plus emises ici — deux ailes superposees, l'une en
+ * particules et l'autre en relief, ne se seraient pas fondues.
  *
  * ------------------------------------------------------------------------
  * Debit
@@ -70,26 +66,11 @@ public class CosmeticParticlesMod extends HudMod {
     private static final int AURA_EVERY = 3;
     private static final int TRAIL_EVERY = 2;
     private static final int STEP_EVERY = 6;
-    private static final int WING_EVERY = 3;
     private static final int HALO_EVERY = 3;
     private static final int PET_EVERY = 2;
 
     /** En deca, on considere que le joueur ne se deplace pas. */
     private static final double MOVE_THRESHOLD = 0.0025;
-
-    /**
-     * Silhouette d'une aile, en coordonnees locales au joueur.
-     *
-     * u va vers la droite du joueur, v vers le haut, en blocs. Les points
-     * tracent le contour d'une aile repliee vers l'arriere ; l'aile gauche
-     * est la meme avec u negatif. Un contour plutot qu'une surface pleine :
-     * remplir l'aile demanderait dix fois plus de particules pour un
-     * resultat plus lourd et moins lisible.
-     */
-    private static final double[][] WING = {
-        {0.25, 1.55}, {0.45, 1.70}, {0.70, 1.72}, {0.95, 1.60}, {1.10, 1.40},
-        {1.05, 1.15}, {0.85, 1.00}, {0.60, 0.95}, {0.40, 1.10}, {0.30, 1.30},
-    };
 
     /** Points de l'aureole. Huit suffisent a lire un cercle a ce rayon. */
     private static final int HALO_POINTS = 8;
@@ -168,12 +149,6 @@ public class CosmeticParticlesMod extends HudMod {
             emitAtFeet(client, p, particleFor(step.style));
         }
 
-        // Ailes : deux silhouettes dans le dos, qui battent lentement.
-        CosmeticState.Piece wings = CosmeticState.get("back");
-        if (wings != null && tick % WING_EVERY == 0) {
-            emitWings(client, p, particleFor(wings.style));
-        }
-
         // Aureole : anneau au-dessus de la tete, qui tourne sur lui-meme.
         CosmeticState.Piece halo = CosmeticState.get("head");
         if (halo != null && tick % HALO_EVERY == 0) {
@@ -210,30 +185,6 @@ public class CosmeticParticlesMod extends HudMod {
         double dz = u * sin + f * cos;
 
         client.world.addParticle(effect, p.x + dx, p.y + v, p.z + dz, 0, 0, 0);
-    }
-
-    /**
-     * Les deux ailes.
-     *
-     * Un contour complet par aile ferait vingt particules par emission. On
-     * n'en trace donc que la moitie a chaque fois, en alternant : l'oeil
-     * reconstitue l'aile entiere puisque les particules survivent plus
-     * longtemps qu'une emission, et le debit reste dans le meme ordre de
-     * grandeur que l'aura.
-     */
-    private void emitWings(MinecraftClient client, ClientPlayerEntity p, ParticleType effect) {
-        int phase = tick / WING_EVERY;
-
-        // Battement : les ailes s'ouvrent et se referment lentement.
-        double flap = 0.85 + 0.15 * Math.sin(phase * 0.25);
-
-        for (int i = phase % 2; i < WING.length; i += 2) {
-            double u = WING[i][0] * flap;
-            double v = WING[i][1];
-            // Legerement en arriere du torse, pour ne pas traverser le corps.
-            emitLocal(client, p, effect, u, v, -0.22);
-            emitLocal(client, p, effect, -u, v, -0.22);
-        }
     }
 
     /** Anneau au-dessus de la tete, decale a chaque emission. */

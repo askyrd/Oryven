@@ -257,18 +257,13 @@ console.log("\n=== Chaque emplacement promis est reellement rendu ===");
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
 process.exitCode = fails ? 1 : 0;
 
-console.log("\n=== Formations : geometrie et debit ===");
+console.log("\n=== Formations de particules : aureole et compagnon ===");
 {
-  /* Ailes, aureole et compagnon sont places en coordonnees locales au
-     joueur puis tournes selon son `yaw`. La panne caracteristique est
-     d'oublier cette rotation : les ailes restent alors alignees sur l'axe
-     des X du monde et pivotent autour du joueur quand il se tourne, au lieu
-     de rester dans son dos. Rien ne la signale — le jeu affiche bien des
-     particules.
-
-     Les constantes ci-dessous sont lues dans le source Java reellement
-     compile, pas recopiees ici : un test qui reproduirait la table des
-     points validerait sa propre copie. */
+  /* L'aureole et le compagnon sont places en coordonnees locales au joueur
+     puis tournes selon son `yaw`. La panne caracteristique est d'oublier
+     cette rotation : la formation reste alors alignee sur les axes du monde
+     et pivote autour du joueur quand il se tourne. Rien ne la signale — le
+     jeu affiche bien des particules. */
   const src = fs.readFileSync(
     ROOT + "/mods-source/src/main/java/fr/evergreen/mods/mods/CosmeticParticlesMod.java",
     "utf8");
@@ -278,42 +273,112 @@ console.log("\n=== Formations : geometrie et debit ===");
   ok(/dx = u \* cos - f \* sin/.test(src) && /dz = u \* sin \+ f \* cos/.test(src),
      "rotation appliquee aux deux axes horizontaux");
 
-  // Table des ailes, extraite du source.
-  const bloc = src.match(/double\[\]\[\] WING = \{([\s\S]*?)\};/);
-  ok(bloc !== null, "table WING trouvee");
-
-  const pts = [...bloc[1].matchAll(/\{\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\}/g)]
-    .map((m) => [parseFloat(m[1]), parseFloat(m[2])]);
-
-  ok(pts.length >= 8, "assez de points pour lire une silhouette : " + pts.length);
-  ok(pts.every(([u]) => u > 0),
-     "tous les points sont du meme cote : l'aile gauche est le miroir, pas une seconde table");
-
-  const envergure = Math.max(...pts.map(([u]) => u));
-  ok(envergure > 0.8 && envergure < 1.6,
-     "envergure credible, ni moignon ni aile de 3 blocs : " + envergure);
-
-  const hauteurs = pts.map(([, v]) => v);
-  ok(Math.min(...hauteurs) > 0.7 && Math.max(...hauteurs) < 2.0,
-     "les ailes restent a hauteur de dos : " +
-     Math.min(...hauteurs) + " a " + Math.max(...hauteurs));
-
-  // Les ailes doivent etre emises DERRIERE le torse, sinon elles le traversent.
-  const avant = [...src.matchAll(/emitLocal\(client, p, effect, -?u, v, (-?[\d.]+)\)/g)]
-    .map((m) => parseFloat(m[1]));
-  ok(avant.length === 2 && avant.every((f) => f < 0),
-     "les deux ailes sont emises en arriere du torse : " + JSON.stringify(avant));
-
-  // L'aureole doit flotter au-dessus de la tete (le joueur fait 1,8 bloc).
   const haut = src.match(/HALO_HEIGHT = ([\d.]+)/);
   ok(haut !== null && parseFloat(haut[1]) > 1.85,
      "l'aureole est au-dessus de la tete : " + (haut && haut[1]));
 
-  /* Debit : le fichier documente qu'une emission a chaque battement
-     saturerait le rendu. Chaque formation doit donc espacer ses emissions. */
-  for (const nom of ["WING_EVERY", "HALO_EVERY", "PET_EVERY"]) {
+  /* Le fichier documente qu'une emission a chaque battement saturerait le
+     rendu. Chaque formation doit donc espacer ses emissions. */
+  for (const nom of ["HALO_EVERY", "PET_EVERY", "AURA_EVERY"]) {
     const m = src.match(new RegExp(nom + " = (\\d+)"));
     ok(m !== null && parseInt(m[1], 10) >= 2,
        nom + " espace les emissions d'au moins deux battements : " + (m && m[1]));
   }
+
+  /* Les ailes sont modelees depuis, pas emises en particules. Les deux a la
+     fois se superposeraient : une aile en relief doublee d'un contour
+     scintillant. */
+  ok(!/CosmeticState\.get\("back"\)/.test(src),
+     "le mod a particules ne dessine plus les ailes");
 }
+
+console.log("\n=== Ailes modelees ===");
+{
+  const dir = path.join(ASSETS, "wings");
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith(".png"));
+  ok(files.length === 16, "16 textures d'ailes : " + files.length);
+
+  for (const f of files.slice(0, 3)) {
+    const buf = fs.readFileSync(path.join(dir, f));
+    ok(buf.readUInt32BE(16) === 64 && buf.readUInt32BE(20) === 32,
+       `${f} au format 64x32 : ${buf.readUInt32BE(16)}x${buf.readUInt32BE(20)}`);
+  }
+
+  /* La texture porte les deux ailes, l'une en miroir de l'autre. Le rendu
+     decoupe la moitie gauche et la moitie droite : une texture non
+     symetrique donnerait deux ailes differentes. */
+  const gen = fs.readFileSync(ROOT + "/tools/make-wing-textures.py", "utf8");
+  ok(/les deux ailes ne sont pas en miroir/.test(gen),
+     "le generateur verifie lui-meme la symetrie");
+
+  const rend = fs.readFileSync(
+    ROOT + "/mods-source/src/main/java/fr/evergreen/mods/WingsRenderer.java", "utf8");
+
+  ok(/new ModelPart\(porteur, TAILLE, 0\)/.test(rend)
+     && /new ModelPart\(porteur, 0, 0\)/.test(rend),
+     "chaque aile prend sa moitie de texture (decalages 32 et 0)");
+  ok(/aileGauche\.mirror = true/.test(rend),
+     "l'aile gauche est le miroir de la droite");
+  ok(/addCuboid\([^)]*, 0\)/.test(rend),
+     "profondeur nulle : un quadrilatere plat, pas une boite");
+
+  /* Sans fusion, les zones transparentes de la texture se dessinent en
+     noir — l'aile devient un rectangle. */
+  ok(/enableBlend\(\)/.test(rend) && /blendFunc\(SRC_ALPHA, ONE_MINUS_SRC_ALPHA\)/.test(rend),
+     "la transparence de la silhouette est prise en compte");
+  ok(/disableCull\(\)/.test(rend),
+     "faces visibles des deux cotes : une aile plate n'a pas d'envers");
+  ok(/enableCull\(\)/.test(rend) && /disableBlend\(\)/.test(rend),
+     "l'etat OpenGL est rendu comme il a ete trouve");
+  ok((rend.match(/pushMatrix\(\)/g) || []).length
+     === (rend.match(/popMatrix\(\)/g) || []).length,
+     "autant d'empilements que de depilements de matrice");
+
+  ok(/entity != client\.player/.test(rend),
+     "les ailes ne sont dessinees que sur soi-meme");
+  ok(/catch \(Throwable/.test(rend),
+     "une API absente ne doit pas interrompre le rendu du personnage");
+}
+
+console.log("\n=== Le mixin des ailes est declare et sans risque au demarrage ===");
+{
+  const cfg = JSON.parse(fs.readFileSync(
+    ROOT + "/mods-source/src/main/resources/evergreen.mixins.json", "utf8"));
+  ok((cfg.client || []).includes("LivingEntityRendererWingsMixin"),
+     "le mixin est declare, sinon il ne s'applique jamais");
+
+  const mx = fs.readFileSync(ROOT
+    + "/mods-source/src/main/java/fr/evergreen/mods/mixin/LivingEntityRendererWingsMixin.java",
+    "utf8");
+
+  /* renderFeatures est appele DANS le repere du joueur : c'est ce qui evite
+     de recalculer position et rotation a la main. */
+  ok(/method = "renderFeatures"/.test(mx), "il s'accroche a renderFeatures");
+  ok(/require = 0/.test(mx),
+     "require = 0 : une cible manquee n'empeche pas Minecraft de demarrer");
+}
+
+console.log("\n=== Le launcher transmet bien la texture des ailes ===");
+{
+  const { dataDir, gameDir, cosmetics, inst } = fresh();
+
+  cosmetics.grant("wings.dragon");
+  cosmetics.equip("wings.dragon");
+  inst.write();
+
+  const dest = path.join(gameDir, "evergreen", "wings", "active.png");
+  ok(fs.existsSync(dest), "wings/active.png ecrit dans le dossier de jeu");
+  ok(fs.readFileSync(dest).equals(fs.readFileSync(path.join(ASSETS, "wings", "dragon.png"))),
+     "c'est bien la texture du style equipe");
+
+  // Retirer doit nettoyer, comme pour la cape.
+  cosmetics.unequip("back");
+  inst.write();
+  ok(!fs.existsSync(path.join(gameDir, "evergreen", "wings")),
+     "retirer les ailes supprime la texture");
+
+  cleanup(dataDir, gameDir);
+}
+
+console.log(fails ? "\n" + fails + " echec(s)" : "\nTous les tests passent");
+process.exit(fails ? 1 : 0);
