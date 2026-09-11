@@ -21,3 +21,8 @@ desktop.ini
 
 # Installeurs telecharges, sans rapport avec le projet
 Claude Setup*.exe
+
+# Claude Code — secrets et etat locaux (ne JAMAIS committer)
+.claude/discord-webhook
+.claude/.patchnote-last
+.claude/settings.local.json

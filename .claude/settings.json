@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node tools/patchnote-discord.js",
+            "timeout": 20,
+            "statusMessage": "Publication des patchnotes sur Discord..."
+          }
+        ]
+      }
+    ]
+  }
+}
