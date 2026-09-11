@@ -848,6 +848,7 @@ async function handleClaimPlaytime(request, env, ctx, id) {
     return json({ ok: false, error: "requete_invalide" }, 400);
   }
 
+  return withWalletLock(env, id.uuid, async () => {
   let wallet;
   try {
     wallet = await findOrCreateWallet(env, id.uuid, id.name);
@@ -889,6 +890,7 @@ async function handleClaimPlaytime(request, env, ctx, id) {
   await ledger(env, id, after - before, "reward", "temps de jeu");
 
   return json({ ok: true, credited: after - before, coins: after });
+  });
 }
 
 /* ------------------------------------------------------------------------
@@ -923,6 +925,9 @@ async function handlePromoRedeem(request, env, ctx, id) {
   const entry = PROMO_BY_HASH.get(hash);
   if (!entry) return json({ ok: false, error: "code_invalide" }, 404);
 
+  /* Le verrou ne couvre que la partie qui touche au portefeuille : un code
+     mal forme ou inconnu est refuse plus haut, sans rien immobiliser. */
+  return withWalletLock(env, id.uuid, async () => {
   let wallet;
   try {
     wallet = await findOrCreateWallet(env, id.uuid, id.name);
@@ -949,6 +954,7 @@ async function handlePromoRedeem(request, env, ctx, id) {
   await ledger(env, id, after - before, "reward", "code " + (entry.label || "sans libelle"));
 
   return json({ ok: true, credited: after - before, coins: after, label: entry.label || null });
+  });
 }
 
 /* ------------------------------------------------------------------------
@@ -963,28 +969,40 @@ async function handlePromoRedeem(request, env, ctx, id) {
  * simplement ce champ.
  */
 
-/* Serialise les achats d'un meme joueur.
+/* Serialise les ecritures du portefeuille d'un meme joueur.
  *
- * Le schema lire-comparer-ecrire de l'achat n'est pas sur face a deux
- * requetes simultanees : toutes deux lisent le meme solde, toutes deux
- * passent le controle, toutes deux ecrivent — deux pieces pour le prix
- * d'une. Base44 n'offre ni transaction ni ecriture conditionnelle.
+ * Le schema lire-comparer-ecrire n'est pas sur face a deux requetes
+ * simultanees : toutes deux lisent le meme solde, toutes deux passent le
+ * controle, toutes deux ecrivent. Base44 n'offre ni transaction ni ecriture
+ * conditionnelle.
+ *
+ * PORTEE — le point qui manquait. Ce verrou ne couvrait que /shop/buy, alors
+ * que TROIS routes ecrivent le portefeuille de cette facon : /shop/buy,
+ * /promo/redeem et /wallet/claim-playtime. Serialiser les achats entre eux
+ * laissait donc passer le croisement le plus facile a declencher — un achat
+ * contre un versement. Le versement lit le solde AVANT le debit, puis ecrit
+ * son propre total : le debit est efface et la piece reste acquise. Une
+ * piece gratuite, depuis un seul client, sans avoir a viser deux centres de
+ * donnees. Les trois routes prennent desormais le meme verrou.
  *
  * Ce verrou attrape le cas reel : le double-clic et la rafale de reessais.
  * KV etant a coherence eventuelle, ce n'est PAS un verrou au sens strict —
  * deux requetes arrivant dans deux centres de donnees differents a la meme
- * milliseconde peuvent encore passer. Le remede complet est un Durable
+ * milliseconde peuvent encore passer. Le remede complet reste un Durable
  * Object, qui donne un point de serialisation reel ; c'est un changement
- * d'infrastructure (binding + migration dans wrangler.toml) qui n'a pas sa
- * place dans le meme lot que l'authentification.
+ * d'infrastructure (binding + migration dans wrangler.toml).
+ *
+ * Refuser n'est jamais destructeur : l'achat n'a pas eu lieu, et le
+ * versement de temps de jeu n'avance `last_claim_at` qu'en cas de succes —
+ * la duree reste donc due et sera reproposee au passage suivant.
  */
 const BUY_LOCK_TTL_SEC = 15;
 
-async function withBuyLock(env, uuid, run) {
+async function withWalletLock(env, uuid, run) {
   const key = "buy:" + uuid;
   try {
     if (await env.PRESENCE.get(key)) {
-      return json({ ok: false, error: "achat_en_cours" }, 409);
+      return json({ ok: false, error: "operation_en_cours" }, 409);
     }
     await env.PRESENCE.put(key, "1", { expirationTtl: BUY_LOCK_TTL_SEC });
   } catch { /* KV indisponible : on continue sans verrou plutot que de refuser */ }
@@ -1004,7 +1022,7 @@ async function handleShopBuy(request, env, ctx, id) {
   const item = CATALOG_BY_ID.get(cosmeticId);
   if (!item) return json({ ok: false, error: "piece_inconnue" }, 404);
 
-  return withBuyLock(env, id.uuid, async () => {
+  return withWalletLock(env, id.uuid, async () => {
     let already;
     try {
       already = await base44Get(env, "/entities/PlayerCosmetic",

@@ -3502,3 +3502,124 @@ par un test. Ils le sont maintenant, dans `tests/electron-hardening.test.js` :
 
 `npm run test:base` : **1643 assertions, 0 échec** (1635 avant — les huit
 nouveaux fils-pièges de la seizième passe).
+
+---
+
+# Dix-septième passe — audit complet de la boutique
+
+Périmètre : tout ce qui touche à la boutique, d'un bout à l'autre. Catalogue
+et prix (`core/CosmeticCatalog.js`), possession et équipement
+(`core/ShopManager.js`), monnaie et temps de jeu (`core/CurrencyManager.js`),
+persistance (`core/SaveManager.js`), codes promotionnels
+(`core/PromoCodeManager.js`), relais d'achat (`core/CosmeticRelay.js`,
+`core/WalletManager.js`), autorité serveur (`tools/license-worker/worker.js`),
+les **quatre portes** d'accès (IPC du launcher, API locale du jeu, écran en
+jeu Java, routes du relais) et l'installation des cosmétiques
+(`core/CosmeticInstaller.js`).
+
+## Ce qui tient
+
+Le socle est sain, et pour de bonnes raisons, pas par chance :
+
+- **Le prix ne vient jamais du client.** `/shop/buy` ne reçoit qu'un
+  identifiant ; le relais lit le prix dans son propre exemplaire du
+  catalogue. Mieux : les deux côtés importent **le même module**
+  (`worker.js` l. 37 → `core/CosmeticCatalog.js`), donc ils ne peuvent pas
+  diverger par construction.
+- **L'UUID non plus.** Il est dérivé du jeton Minecraft, jamais déclaré.
+- **Le temps de jeu est arbitré par l'horloge du serveur.**
+  `handleClaimPlaytime` verse `min(écoulé_serveur, déclaré_client)` : un
+  client qui ment ne peut que réclamer *moins*. `last_claim_at` avance
+  exactement du temps payé — ni perte par arrondi, ni double versement. Une
+  horloge qui recule ne crée pas de monnaie.
+- **Les codes promotionnels** sont hachés en SHA-256, l'empreinte et le solde
+  sont écrits **dans la même écriture** — une panne entre les deux permettrait
+  le rejeu.
+- **La réconciliation ne pousse rien.** Le launcher ne fait que *tirer* la
+  liste du serveur, et sait retirer autant qu'ajouter. Un coffre local gonflé
+  hors ligne est donc ramené à la vérité du serveur dès la connexion.
+- **Économie vérifiée** : 224 pièces, 115 675 EC au total, aucun prix nul ou
+  négatif, aucun identifiant en double, toutes les raretés attribuées. Un code
+  à 25 000 EC représente 21,6 % du catalogue — conforme à l'intention écrite.
+
+## B1 — La boutique en jeu débitait le mauvais portefeuille — **corrigé**
+
+`main.js`. La boutique a deux portes : l'onglet du launcher (IPC `shop-buy`)
+et l'écran en jeu (API locale → `onAchat`). L'IPC bascule sur le relais dès
+qu'une session Microsoft existe. `onAchat` était `(id) => shop.buy(id)` —
+**sans condition**.
+
+En mode Microsoft, acheter depuis le jeu débitait donc le solde **local**,
+celui-là même que `PlaytimeManager` cesse d'alimenter dans ce mode
+(`shouldAward = () => !liveSession`). Deux issues, toutes deux fausses :
+
+- solde local à zéro → « il te manque N Ever Coins » alors que le
+  portefeuille serveur est plein ;
+- s'il restait des coins d'une période hors ligne → l'achat réussit en local,
+  puis `reconcileServerCosmetics` **révoque la pièce**, que le serveur ne
+  connaît pas. Coins débités, pièce reprise, aucun message.
+
+`onBoutique` annonçait de surcroît `currency.balance` : l'écran en jeu
+affichait un solde différent de celui du launcher, pour le même joueur.
+
+Ce qui rend ce défaut instructif, c'est que le code énonçait lui-même la
+règle qu'il enfreignait — « deux chemins d'achat divergeraient un jour sur le
+prix ou sur la garde » — et que le commentaire de `onAchat` décrivait le bon
+comportement, jamais écrit.
+
+Correction : un seul chemin (`acheterPiece`) et une seule source de solde
+(`portefeuille()`), appelés par les deux portes. L'écran en jeu resynchronise
+désormais la possession comme l'onglet, sans quoi il affichait un coffre
+périmé.
+
+## B2 — Le verrou du portefeuille était plus étroit que le risque — **corrigé**
+
+`worker.js`. La course lire-comparer-écrire sur le portefeuille est connue
+(É3, sixième passe) et atténuée par `withBuyLock`. Mais ce verrou ne couvrait
+que `/shop/buy`, alors que **trois** routes écrivent le portefeuille de cette
+façon : `/shop/buy`, `/promo/redeem` et `/wallet/claim-playtime`.
+
+Sérialiser les achats entre eux laissait donc passer le croisement le plus
+facile à déclencher — un achat contre un versement — depuis **un seul
+client**, sans avoir à viser deux centres de données. Selon l'écriture qui
+arrive la dernière :
+
+- le versement écrase le débit → la pièce est acquise et payée par personne ;
+- l'achat écrase le crédit → les coins du temps de jeu sont détruits, alors
+  que le serveur a consommé le `last_claim_at` correspondant.
+
+Les trois routes prennent maintenant le même verrou (`withWalletLock`).
+Refuser n'est jamais destructeur : l'achat n'a pas eu lieu, et le versement
+n'avance son repère qu'en cas de succès — la durée reste due.
+
+**Ce que cela ne corrige pas** : KV reste à cohérence éventuelle. Deux
+requêtes arrivant simultanément dans deux centres de données différents
+peuvent encore passer. Le remède complet reste un Durable Object ; ce
+correctif rend au verrou la portée qu'il était censé avoir, il ne le
+transforme pas en verrou strict.
+
+### Le test a d'abord menti
+
+La première version de la régression passait **aussi bien avec le correctif
+que sans**. Le faux Base44 répond en mémoire : les deux requêtes ne
+s'entrelaçaient jamais, et le test affirmait un invariant vrai sans rien
+démontrer. Une latence d'aller-retour y est désormais simulée, et la
+vérification a été refaite dans les deux sens — sans le verrou, le test
+échoue en nommant les 5 coins détruits.
+
+L'invariant retenu ne suppose aucun ordre : quel que soit celui qui l'emporte,
+aucune pièce de monnaie n'est créée ni détruite.
+
+## Ce qui reste accepté, et pourquoi
+
+- **Hors ligne, le coffre et le solde sont modifiables** en éditant le fichier
+  de sauvegarde. Il n'y a pas d'identité à protéger dans ce mode, et rien de
+  ce qui est gagné hors ligne n'atteint le serveur : la réconciliation le
+  ramène à la vérité serveur dès la connexion.
+- **`affordable` de `shop-list`** est calculé sur le solde local même en mode
+  Microsoft. Sans conséquence : l'achat est revalidé côté serveur. C'est un
+  affichage qui peut retarder d'un cran, pas une garde.
+
+## État des tests
+
+`npm run test:base` : **1734 assertions, 0 échec** (1643 avant).

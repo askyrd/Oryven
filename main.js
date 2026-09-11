@@ -160,7 +160,12 @@ const localApi = new LocalApi(console, {
    *
    * On reutilise donc les memes fonctions, sans les dupliquer : deux
    * chemins d'achat divergeraient un jour sur le prix ou sur la garde. */
-  onBoutique: () => {
+  onBoutique: async () => {
+    /* Meme resynchronisation que l'onglet Boutique : sans elle, l'ecran en
+       jeu affiche une possession perimee — une piece retiree cote serveur y
+       resterait marquee comme acquise. */
+    if (liveSession) await reconcileServerCosmetics(liveSession.uuid);
+
     /* shop.list() rend deja un tableau enrichi — owned, equipped, affordable
        y sont calcules a partir du meme coffre et du meme solde que l'onglet
        Boutique. Les recalculer ici ferait diverger les deux vues le jour ou
@@ -173,9 +178,14 @@ const localApi = new LocalApi(console, {
       owned: it.owned === true,
       equipped: it.equipped === true,
     }));
-    return { coins: currency.balance, items };
+
+    /* Le solde vient de la source qui fait foi, pas du solde local : en mode
+       Microsoft, l'ecran en jeu annoncait sinon un solde (local, fige a zero)
+       different de celui du launcher, pour le meme joueur. */
+    const { balance } = await portefeuille();
+    return { coins: balance, items };
   },
-  onAchat: (id) => shop.buy(id),
+  onAchat: (id) => acheterPiece(id),
   onEquiper: (id) => (cosmetics.owns(id)
     ? cosmetics.equip(id)
     : { ok: false, error: "non_possede", message: "Tu ne possedes pas cette piece." }),
@@ -1077,24 +1087,73 @@ ipcMain.handle("api-status", () => ({
   local: localApi.status(),
 }));
 
+/* ------------------------------------------------------------------ */
+/* Boutique : un seul chemin, deux entrees                             */
+/* ------------------------------------------------------------------ */
+/*
+ * La boutique a deux portes : l'onglet du launcher (IPC) et l'ecran en jeu
+ * (API locale, core/LocalApi.js). Elles doivent debiter le MEME portefeuille
+ * et emprunter le MEME chemin d'achat.
+ *
+ * Elles ne le faisaient pas. `onAchat` appelait `shop.buy()` sans condition,
+ * alors que l'IPC bascule sur le relais des qu'une session Microsoft existe.
+ * En mode Microsoft, acheter depuis le jeu debitait donc le solde LOCAL —
+ * celui-la meme que `PlaytimeManager` cesse d'alimenter dans ce mode (voir
+ * `shouldAward`). Deux issues, toutes deux fausses : « solde insuffisant »
+ * alors que le portefeuille serveur est plein, ou bien, s'il restait des
+ * coins d'une periode hors ligne, un achat qui reussit en local puis se fait
+ * REVOQUER par `reconcileServerCosmetics` — le serveur ne connait pas cette
+ * piece. Coins debites, piece reprise, aucun message.
+ *
+ * Le commentaire de `onAchat` annoncait pourtant le bon comportement, et
+ * celui de `onBoutique` la bonne regle : « deux chemins d'achat divergeraient
+ * un jour sur le prix ou sur la garde ». C'est exactement ce qui s'est
+ * produit. Les deux portes passent desormais par les fonctions ci-dessous.
+ */
+
+/** Solde et codes consommes, de la source qui fait foi dans le mode courant. */
+async function portefeuille() {
+  if (liveSession) {
+    const w = await walletRelay.get();
+    if (w.ok) {
+      // Les codes sont consommes par compte cote relais, plus par
+      // installation : c'est ce compteur-la qui fait foi ici.
+      return { balance: w.coins, redeemedCodes: w.redeemed_codes || 0 };
+    }
+  }
+  return { balance: currency.balance, redeemedCodes: promo.redeemedCount() };
+}
+
+/** Achete une piece, par le relais en mode Microsoft, en local sinon. */
+async function acheterPiece(id) {
+  if (!liveSession) return shop.buy(id);
+
+  const r = await cosmeticRelay.buy(id);
+  if (!r.ok) {
+    const message = {
+      deja_possede: "Tu possèdes déjà cette pièce.",
+      piece_inconnue: "Cette pièce n'existe pas.",
+      solde_insuffisant: r.missing != null
+        ? `Il te manque ${r.missing.toLocaleString("fr-FR")} Ever Coins.`
+        : "Solde insuffisant.",
+    }[r.error] || "L'achat a échoué.";
+    return { ok: false, error: r.error, missing: r.missing, message };
+  }
+
+  // Miroir local : l'achat est deja paye et attribue cote serveur, grant()
+  // ne fait ici que mettre a jour le coffre local pour que le reste de
+  // l'interface (owns/equip) n'ait pas a distinguer les deux modes.
+  if (!cosmetics.owns(id)) cosmetics.grant(id);
+  return { ok: true, item: r.item, balance: r.coins, message: `${r.item.name} acquis` };
+}
+
 /* En mode Microsoft, le solde affiche est celui du serveur : c'est ce qui
    rend l'achat (plus bas) fiable a afficher, plutot qu'un solde local qui
    ne bougerait pas au meme rythme que ce qui est reellement debite. En mode
    hors-ligne, rien ne change : il n'y a pas d'identite verifiee a associer
    a un portefeuille serveur. */
 ipcMain.handle("wallet-get", async () => {
-  let balance = currency.balance;
-  let redeemedCodes = promo.redeemedCount();
-
-  if (liveSession) {
-    const w = await walletRelay.get();
-    if (w.ok) {
-      balance = w.coins;
-      // Les codes sont consommes par compte cote relais, plus par
-      // installation : c'est ce compteur-la qui fait foi ici.
-      redeemedCodes = w.redeemed_codes || 0;
-    }
-  }
+  const { balance, redeemedCodes } = await portefeuille();
   return {
     balance,
     playtime: playtime.summary(),
@@ -1128,27 +1187,7 @@ ipcMain.handle("shop-list", async (_e, query) => {
    peut retarder d'un cran par rapport au vrai solde. */
 ipcMain.handle("shop-buy", async (_e, id) => {
   if (typeof id !== "string" || id.length > 80) return { ok: false, message: "Requete invalide." };
-
-  if (liveSession) {
-    const r = await cosmeticRelay.buy(id);
-    if (!r.ok) {
-      const message = {
-        deja_possede: "Tu possèdes déjà cette pièce.",
-        piece_inconnue: "Cette pièce n'existe pas.",
-        solde_insuffisant: r.missing != null
-          ? `Il te manque ${r.missing.toLocaleString("fr-FR")} Ever Coins.`
-          : "Solde insuffisant.",
-      }[r.error] || "L'achat a échoué.";
-      return { ok: false, error: r.error, missing: r.missing, message };
-    }
-    // Miroir local : l'achat est deja paye et attribue cote serveur, grant()
-    // ne fait ici que mettre a jour le coffre local pour que le reste de
-    // l'interface (owns/equip) n'ait pas a distinguer les deux modes.
-    if (!cosmetics.owns(id)) cosmetics.grant(id);
-    return { ok: true, item: r.item, balance: r.coins, message: `${r.item.name} acquis` };
-  }
-
-  return shop.buy(id);
+  return acheterPiece(id);
 });
 
 ipcMain.handle("cosmetic-equip", (_e, id) => {

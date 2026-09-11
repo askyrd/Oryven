@@ -208,6 +208,68 @@ const ALICE = "11111111-1111-4111-8111-111111111111";
     ok((await r2.json()).ok === true, "un achat suivant n'est pas bloque par le verrou precedent");
   }
 
+  console.log("\n=== Un achat concurrent d'un versement ne perd pas le debit ===");
+  {
+    /* Le verrou ne couvrait que /shop/buy. Or trois routes ecrivent le
+       portefeuille en lire-modifier-ecrire : l'achat, le code promo et le
+       versement de temps de jeu. Serialiser les achats entre eux laissait
+       donc passer le croisement le plus facile a declencher — un achat
+       contre un versement, depuis un seul client, sans avoir a viser deux
+       centres de donnees.
+
+       Le versement lit le solde AVANT le debit puis ecrit son propre total :
+       le debit est efface, la piece reste acquise. Une piece gratuite.
+
+       L'invariant teste ici ne suppose aucun ordre : quel que soit celui qui
+       l'emporte, aucune piece de monnaie ne doit etre creee ni detruite. */
+    const { env, fake } = relaisNeuf();
+    const piece = buildCatalog().slice().sort((a, b) => a.price - b.price)[0];
+
+    await worker.fetch(relayReq("/wallet/get", {}, T_ALICE, { ip: "198.51.100.13" }), env, ctx);
+
+    /* Le faux Base44 repond en memoire, donc instantanement : les deux
+       requetes s'executeraient l'une apres l'autre et la course ne se
+       produirait jamais. Sans cette latence, le test affirmait l'invariant
+       sans rien demontrer — il passait aussi bien avec le verrou que sans.
+       Un aller-retour reseau dure des millisecondes ; on en simule un. */
+    const sansLatence = global.fetch;
+    global.fetch = async (...args) => {
+      await new Promise((r) => setTimeout(r, 5));
+      return sansLatence(...args);
+    };
+
+    const w = [...fake.entities.PlayerWallet.values()].find((x) => x.user_id === ALICE);
+    w.coins = piece.price;                    // juste de quoi acheter
+    w.last_claim_at = new Date(Date.now() - 3600000).toISOString();  // une heure due
+
+    const [rBuy, rClaim] = await Promise.all([
+      worker.fetch(relayReq("/shop/buy", { cosmetic_id: piece.id }, T_ALICE, { ip: "198.51.100.13" }), env, ctx),
+      worker.fetch(relayReq("/wallet/claim-playtime", { played_ms: 3600000 }, T_ALICE, { ip: "198.51.100.13" }), env, ctx),
+    ]);
+    const dBuy = await rBuy.json();
+    const dClaim = await rClaim.json();
+
+    const achete = dBuy.ok === true;
+    const verse = (dClaim.ok === true && Number(dClaim.credited)) || 0;
+
+    const apres = [...fake.entities.PlayerWallet.values()].find((x) => x.user_id === ALICE);
+    const attendu = piece.price - (achete ? piece.price : 0) + verse;
+
+    ok(apres.coins === attendu,
+       "solde coherent avec ce qui s'est reellement passe : "
+       + apres.coins + " (attendu " + attendu + " — achat "
+       + (achete ? "oui" : "non") + ", verse " + verse + ")");
+
+    const possedees = [...(fake.entities.PlayerCosmetic || new Map()).values()]
+      .filter((c) => c.user_id === ALICE);
+    ok(!(achete && apres.coins >= piece.price + verse),
+       "une piece acquise n'a jamais laisse le solde d'avant l'achat");
+    ok(possedees.length <= 1, "au plus une piece attribuee : " + possedees.length);
+    ok(apres.coins >= 0, "le solde ne devient jamais negatif : " + apres.coins);
+
+    global.fetch = sansLatence;
+  }
+
   console.log("\n=== Une licence a la date illisible est refusee, pas accordee ===");
   {
     const { env, fake } = relaisNeuf();
