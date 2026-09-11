@@ -880,7 +880,11 @@ public class NativeImage {
 # net.minecraft.client.model : une premiere recherche l'y cherchait et
 # revenait « class not found ».
 ("net.minecraft.client.render.entity.model", "EntityModel", """
-public class EntityModel {
+/* ABSTRAITE dans le vrai jeu. Le stub l'avait omis, et ce seul mot manquant
+   a laisse passer un `new EntityModel()` que javac a refuse contre le vrai
+   Minecraft : le stub etait plus permissif que la realite, exactement le
+   risque que ce fichier documente en tete. */
+public abstract class EntityModel {
     public float handSwingProgress;
     public boolean riding;
     public boolean child;

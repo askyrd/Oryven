@@ -78,9 +78,10 @@ public final class WingsRenderer {
     private static void construire() {
         if (aileDroite != null) return;
 
-        // EntityModel n'est pas abstrait : une instance nue suffit a porter
-        // les deux parties et la taille de texture.
-        EntityModel porteur = new EntityModel();
+        // EntityModel est abstraite, mais aucune de ses methodes ne l'est :
+        // une sous-classe anonyme vide suffit. Elle ne sert qu'a porter les
+        // deux parties et la taille de texture — c'est ModelPart qui dessine.
+        EntityModel porteur = new EntityModel() { };
         porteur.textureWidth = 64;
         porteur.textureHeight = 32;
 

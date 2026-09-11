@@ -75,11 +75,24 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('mods-source/**/*.gradle', 'mods-source/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ runner.os }}-
 
+      # `--stacktrace` noie l'erreur reelle sous cent lignes de pile Gradle :
+      # une erreur de compilation d'une ligne devient illisible depuis
+      # l'interface, et plus encore depuis l'API des journaux, qui n'en rend
+      # que la fin. On rejoue donc les lignes qui nomment la cause, groupees
+      # en tete de l'echec.
       - name: Construire
         working-directory: mods-source
         run: |
           chmod +x gradlew
-          ./gradlew build --no-daemon --stacktrace
+          set -o pipefail
+          if ! ./gradlew build --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log; then
+            echo "::group::Cause de l'echec"
+            grep -E "error:|\.java:[0-9]+|What went wrong|Execution failed|Caused by:" /tmp/gradle.log \
+              | grep -v "^\s*at " | head -40
+            echo "::endgroup::"
+            echo "::error::Construction du jar en echec — voir « Cause de l'echec » ci-dessus."
+            exit 1
+          fi
 
       # Le jar produit doit porter la version que le launcher attend :
       # FabricInstaller cherche un nom precis, et un nom different se traduit
