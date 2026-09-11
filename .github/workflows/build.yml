@@ -81,6 +81,46 @@ jobs:
           chmod +x gradlew
           ./gradlew build --no-daemon --stacktrace
 
+      # TEMPORAIRE — reconnaissance des mappings 1.8.9.
+      #
+      # Les environnements de developpement hors reseau n'ont pas acces a
+      # maven.legacyfabric.net : la surface de rendu d'entite y est donc
+      # reconstituee de memoire, ce qui ne prouve rien. Cette etape interroge
+      # le VRAI jar mappe que Loom vient de resoudre, pour relever les noms
+      # et signatures exacts avant d'ecrire le rendu des ailes.
+      #
+      # A retirer une fois les ailes en place : elle n'apporte rien au build.
+      - name: Reconnaissance API rendu (temporaire)
+        continue-on-error: true
+        working-directory: mods-source
+        run: |
+          set +e
+          jar=$(find ~/.gradle/caches -name "*1.8.9*mapped*.jar" 2>/dev/null | grep -v sources | head -1)
+          echo "== jar mappe : $jar"
+          [ -z "$jar" ] && { echo "introuvable"; exit 0; }
+
+          echo "== classes de rendu d'entite =="
+          unzip -l "$jar" | grep -iE "render/entity/[A-Za-z]*\.class" | head -40
+
+          echo "== classes 'feature' / 'model' =="
+          unzip -l "$jar" | grep -iE "render/entity/(feature|model)/[A-Za-z]*\.class" | head -40
+
+          echo "== Tessellator / BufferBuilder / GlStateManager =="
+          unzip -l "$jar" | grep -iE "(Tessellator|BufferBuilder|GlStateManager|ModelPart|Cuboid)\.class" | head -20
+
+          for c in \
+            net.minecraft.client.render.entity.PlayerEntityRenderer \
+            net.minecraft.client.render.entity.LivingEntityRenderer \
+            net.minecraft.client.render.entity.feature.FeatureRenderer \
+            net.minecraft.client.render.entity.model.PlayerEntityModel \
+            net.minecraft.client.model.ModelPart \
+            net.minecraft.client.render.Tessellator \
+            com.mojang.blaze3d.platform.GlStateManager ; do
+            echo "---- javap $c"
+            javap -classpath "$jar" "$c" 2>&1 | head -35
+          done
+          exit 0
+
       # Le jar produit doit porter la version que le launcher attend :
       # FabricInstaller cherche un nom precis, et un nom different se traduit
       # par « aucun mod installe », sans erreur.
