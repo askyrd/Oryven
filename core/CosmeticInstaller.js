@@ -52,6 +52,9 @@ const RENDERABLE_SLOTS = new Set([
   "footstep",  // particules aux pieds
   "kill",      // particules a l'elimination
   "crosshair", // dessin HUD
+  "back",      // ailes : contour en particules dans le dos
+  "head",      // aureole : anneau de particules au-dessus de la tete
+  "pet",       // compagnon : lueur en orbite autour du joueur
 ]);
 
 class CosmeticInstaller {

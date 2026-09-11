@@ -1394,7 +1394,15 @@ if (eg.onCoinsChanged) {
 
 /* Emplacements dont le rendu en jeu existe reellement. Doit rester aligne
    sur RENDERABLE_SLOTS dans core/CosmeticInstaller.js — un test le verifie. */
-const INGAME_SLOTS = new Set(["cape", "aura", "trail", "footstep", "kill", "crosshair"]);
+/* Doit rester identique a RENDERABLE_SLOTS de core/CosmeticInstaller.js :
+   l'interface promet « Visible en jeu » d'apres cette liste, le launcher
+   decide quoi transmettre au mod d'apres la sienne. Une divergence promet un
+   rendu qui n'arrivera pas, ou le cache alors qu'il existe — sans erreur
+   visible d'aucun cote. tests/cosmetiques-en-jeu.test.js les compare. */
+const INGAME_SLOTS = new Set([
+  "cape", "aura", "trail", "footstep", "kill", "crosshair",
+  "back", "head", "pet",
+]);
 
 let shopMeta = null;
 let shopBusy = false;

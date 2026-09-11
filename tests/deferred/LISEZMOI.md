@@ -14,9 +14,6 @@ code qu'ils verifiaient) :
   complet de l'ecran — desormais active et testee par
   `tests/ingame-menu.test.js` ; ce fichier-ci reste differe car
   `EverGreenTitleScreen.java` n'a pas d'equivalent 1.8.9 et n'en aura pas.
-- `cosmetic-ingame.test.js` — cape, aura, viseur et effet d'elimination
-  affiches en jeu depuis la boutique (cosmetiques `mods/`, distinct de
-  `CosmeticState.java` qui lui, porte, alimente aussi le menu-titre)
 
 Ils sont sortis de `npm test` — les fichiers Java qu'ils lisent
 n'existent plus dans `mods-source` : ces mods s'appuient sur des
@@ -26,6 +23,10 @@ chat) et n'ont pas encore ete portes.
 Voir le commentaire de `ModManager.registerAll()` dans
 `mods-source/src/main/java/fr/evergreen/mods/ModManager.java` pour le
 detail, mod par mod.
+
+`cosmetic-ingame.test.js` a quitte ce dossier : les mods cosmetiques sont
+portes en 1.8.9 et il est de nouveau dans `npm test`, sous le nom
+`tests/cosmetiques-en-jeu.test.js`.
 
 Quand ce travail reprendra, ces fichiers sont le point de depart : ils
 documentent le comportement attendu. Remettre un test en service se fait

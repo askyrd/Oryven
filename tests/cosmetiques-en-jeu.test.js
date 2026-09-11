@@ -59,14 +59,22 @@ console.log("\n=== Ce qui est rendu, et ce qui ne l'est pas ===");
   // seulement ont un rendu en jeu. Ecrire les autres ferait croire au mod
   // qu'il doit les afficher, et il resterait muet.
   const renderable = CosmeticInstaller.renderableSlots();
-  ok(renderable.length === 6, "6 emplacements rendus : " + renderable.join(", "));
+  ok(renderable.length === 9, "9 emplacements rendus : " + renderable.join(", "));
 
   ok(CosmeticInstaller.isRenderable("cape"), "cape : rendue");
   ok(CosmeticInstaller.isRenderable("aura"), "aura : rendue");
   ok(CosmeticInstaller.isRenderable("crosshair"), "viseur : rendu");
-  ok(!CosmeticInstaller.isRenderable("pet"), "compagnon : non rendu");
+
+  // Ajoutes avec les formations de particules orientees par le joueur.
+  ok(CosmeticInstaller.isRenderable("back"), "ailes : rendues");
+  ok(CosmeticInstaller.isRenderable("head"), "aureole : rendue");
+  ok(CosmeticInstaller.isRenderable("pet"), "compagnon : rendu");
+
+  // Ceux-la demandent de la geometrie dans le rendu de l'entite, ce que le
+  // portage 1.8.9 n'a pas. Les declarer rendus serait une promesse en l'air.
   ok(!CosmeticInstaller.isRenderable("hat"), "chapeau : non rendu");
   ok(!CosmeticInstaller.isRenderable("emote"), "emote : non rendue");
+  ok(!CosmeticInstaller.isRenderable("nametag"), "etiquette : non rendue");
 }
 
 console.log("\n=== Ecriture pour le jeu ===");
@@ -248,3 +256,64 @@ console.log("\n=== Chaque emplacement promis est reellement rendu ===");
 
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
 process.exitCode = fails ? 1 : 0;
+
+console.log("\n=== Formations : geometrie et debit ===");
+{
+  /* Ailes, aureole et compagnon sont places en coordonnees locales au
+     joueur puis tournes selon son `yaw`. La panne caracteristique est
+     d'oublier cette rotation : les ailes restent alors alignees sur l'axe
+     des X du monde et pivotent autour du joueur quand il se tourne, au lieu
+     de rester dans son dos. Rien ne la signale — le jeu affiche bien des
+     particules.
+
+     Les constantes ci-dessous sont lues dans le source Java reellement
+     compile, pas recopiees ici : un test qui reproduirait la table des
+     points validerait sa propre copie. */
+  const src = fs.readFileSync(
+    ROOT + "/mods-source/src/main/java/fr/evergreen/mods/mods/CosmeticParticlesMod.java",
+    "utf8");
+
+  ok(/double rad = Math\.toRadians\(p\.yaw\)/.test(src),
+     "la formation est orientee par le `yaw` du joueur");
+  ok(/dx = u \* cos - f \* sin/.test(src) && /dz = u \* sin \+ f \* cos/.test(src),
+     "rotation appliquee aux deux axes horizontaux");
+
+  // Table des ailes, extraite du source.
+  const bloc = src.match(/double\[\]\[\] WING = \{([\s\S]*?)\};/);
+  ok(bloc !== null, "table WING trouvee");
+
+  const pts = [...bloc[1].matchAll(/\{\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\}/g)]
+    .map((m) => [parseFloat(m[1]), parseFloat(m[2])]);
+
+  ok(pts.length >= 8, "assez de points pour lire une silhouette : " + pts.length);
+  ok(pts.every(([u]) => u > 0),
+     "tous les points sont du meme cote : l'aile gauche est le miroir, pas une seconde table");
+
+  const envergure = Math.max(...pts.map(([u]) => u));
+  ok(envergure > 0.8 && envergure < 1.6,
+     "envergure credible, ni moignon ni aile de 3 blocs : " + envergure);
+
+  const hauteurs = pts.map(([, v]) => v);
+  ok(Math.min(...hauteurs) > 0.7 && Math.max(...hauteurs) < 2.0,
+     "les ailes restent a hauteur de dos : " +
+     Math.min(...hauteurs) + " a " + Math.max(...hauteurs));
+
+  // Les ailes doivent etre emises DERRIERE le torse, sinon elles le traversent.
+  const avant = [...src.matchAll(/emitLocal\(client, p, effect, -?u, v, (-?[\d.]+)\)/g)]
+    .map((m) => parseFloat(m[1]));
+  ok(avant.length === 2 && avant.every((f) => f < 0),
+     "les deux ailes sont emises en arriere du torse : " + JSON.stringify(avant));
+
+  // L'aureole doit flotter au-dessus de la tete (le joueur fait 1,8 bloc).
+  const haut = src.match(/HALO_HEIGHT = ([\d.]+)/);
+  ok(haut !== null && parseFloat(haut[1]) > 1.85,
+     "l'aureole est au-dessus de la tete : " + (haut && haut[1]));
+
+  /* Debit : le fichier documente qu'une emission a chaque battement
+     saturerait le rendu. Chaque formation doit donc espacer ses emissions. */
+  for (const nom of ["WING_EVERY", "HALO_EVERY", "PET_EVERY"]) {
+    const m = src.match(new RegExp(nom + " = (\\d+)"));
+    ok(m !== null && parseInt(m[1], 10) >= 2,
+       nom + " espace les emissions d'au moins deux battements : " + (m && m[1]));
+  }
+}
