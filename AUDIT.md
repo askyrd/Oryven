@@ -3420,3 +3420,85 @@ C'est sans conséquence sur le jeu (l'écriture du journal est non bloquante) et
 la route `/v1/diagnostic` le dira. La question ouverte du onzième audit sur
 la clé de service reste la même, et se tranche de la même façon : une requête,
 une fois le relais redéployé.
+
+---
+
+# Seizième audit — 11 septembre 2026
+## Le processus principal Electron : évasion d'une page compromise
+
+Menace posée : une page du launcher devient hostile. Elle ne devrait pas
+l'arriver, mais c'est le seul niveau d'analyse sérieux — un pseudo, un MOTD de
+serveur, une réponse réseau peuvent porter du balisage. Que peut faire une
+page qui exécute du code choisi par un attaquant ?
+
+## Résultat : aucune faille exploitable trouvée
+
+Contrairement aux trois passes d'équipe rouge précédentes, celle-ci n'a rien
+percé. Ce n'est pas un aveu de paresse — c'est le constat, appuyé par les
+attaques ci-dessous, que la surface Electron est réellement close. Le dire
+franchement vaut mieux que d'inventer un correctif pour justifier la passe.
+
+Ce qui a été attaqué, et pourquoi ça tient :
+
+- **Isolation.** `contextIsolation: true`, `nodeIntegration: false`,
+  `sandbox: true`, `webviewTag: false`. Le pont (`preload.js`) passe par
+  `contextBridge` et n'expose qu'un jeu FIXE de canaux nommés, chacun câblé
+  sur un `invoke`/`send` précis — aucun passage de canal arbitraire. Le
+  preload ne requiert que `electron`.
+
+- **XSS DOM.** Un seul `innerHTML` dans tout le renderer (ligne 1583), et il
+  est alimenté par le SVG du **catalogue embarqué** : `list()` itère le
+  produit local catégories × styles, le serveur ne fournit qu'un booléen
+  « possédé ». Vérifié en remontant la chaîne `it.icon` → `buildIcon(cat,
+  style)` → tables de formes fixes + couleurs codées en dur. Aucune donnée
+  réseau n'atteint ce sink.
+
+- **CSP.** `default-src 'none'`, `script-src 'self'` (ni inline, ni eval),
+  `connect-src 'none'` (le renderer ne peut faire AUCUNE requête sortante),
+  `img-src` limité à Crafatar et aux textures Mojang. Même un balisage injecté
+  serait inerte : c'est un second mur, indépendant du premier.
+
+- **`open-external`** (le seul handler qui remet une URL à l'OS). Attaqué
+  avec quinze URL : `file://`, `javascript:`, `http://`, sous-domaines
+  trompeurs (`microsoft.com.evil.com`, `evilmicrosoft.com`), fragments
+  (`evil.com/#.microsoft.com`), et l'astuce d'information d'utilisateur
+  (`microsoft.com@evil.com`). **Toutes repoussées.** Il lit `u.hostname` d'un
+  vrai `new URL(...)` — donc immunisé d'emblée au contournement par `@` qui
+  avait, lui, percé les mods à la quatorzième passe. `https` uniquement.
+
+- **Traversée de répertoire.** `shader-select`/`shader-remove` valident le nom
+  contre la liste réelle du dossier avant toute opération de fichier —
+  construire un chemin depuis la chaîne reçue est explicitement évité.
+  `fabric-install` passe par `isNumeric` (`\d+\.\d+`) AVANT de bâtir le
+  moindre chemin, et `encodeURIComponent` protège ses URL. `skin-url` borne le
+  pseudo à `[A-Za-z0-9_]{3,16}`, encode, et revalide l'UUID reçu.
+
+- **RCE par la configuration.** `cfg-set` filtre `javaPath` (chemin absolu,
+  aucun métacaractère d'interpréteur, nom de fichier `java`/`java.exe`/
+  `javaw.exe`) et `gameDir` (absolu, traversée refusée sur la chaîne brute).
+  Déjà couvert par `cfg-validation.test.js` ; revérifié, tient.
+
+- **Pollution de prototype.** `cfg-set` n'itère que des clés d'une liste
+  blanche ; l'objet `mods` est recopié clé à clé dans un littéral neuf, et
+  assigner `__proto__` à un booléen est un no-op en JavaScript. Pas de voie.
+
+## Ce que la passe laisse derrière
+
+Deux invariants que j'ai attaqués et qui tenaient n'étaient pas encore figés
+par un test. Ils le sont maintenant, dans `tests/electron-hardening.test.js` :
+
+1. **`open-external` doit dériver l'hôte d'un `new URL`**, jamais d'un préfixe
+   de chaîne. C'est exactement la classe de bug trouvée dans les mods : un
+   refactor vers `url.startsWith("https://microsoft.com")` rouvrirait le
+   contournement par `@`. Le test échoue désormais si le préfixe revient.
+
+2. **Le renderer ne doit avoir qu'un seul `.innerHTML =`** — le sink d'icône
+   documenté, alimenté par le catalogue. Tout nouveau sink de balisage brut
+   (`innerHTML`, `insertAdjacentHTML`, `outerHTML`, `document.write`) fait
+   échouer le test, forçant sa revue. `eval`/`new Function` sont interdits de
+   même.
+
+## État des tests
+
+`npm run test:base` : **1643 assertions, 0 échec** (1635 avant — les huit
+nouveaux fils-pièges de la seizième passe).

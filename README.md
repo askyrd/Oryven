@@ -211,7 +211,7 @@ quitte cette liste le jour où le mod fonctionne réellement.
 
 | Fichier | Contenu |
 |---|---|
-| `AUDIT.md` | Quinze audits — sécurité, correction, stabilité, liaison base de données, équipe rouge |
+| `AUDIT.md` | Seize audits — sécurité, correction, stabilité, liaison base de données, équipe rouge |
 | `GUIDE-AZURE.md` | Brancher la connexion Microsoft |
 | `ETAT.md` | Ce qui a été vérifié, et ce qui ne l'a pas été |
 | `JAVA.md` | Les mods : structure, portage 1.8.9 |

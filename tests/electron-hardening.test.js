@@ -132,6 +132,54 @@ console.log("\n=== Les fusibles du binaire ferment les portes de Node ===");
   }
 }
 
+/* ------------------------------------------------------------------ *
+ * Seizième passe — la surface qu'une page compromise atteint vraiment.
+ *
+ * Une page du launcher n'est pas censee etre hostile, mais la supposer
+ * hostile est le seul niveau d'analyse serieux : un pseudo, un MOTD de
+ * serveur, une reponse reseau peuvent porter du balisage. Ces controles
+ * figent ce qui a ete attaque a la seizieme passe et a tenu, pour qu'aucun
+ * refactor ne le rouvre par megarde.
+ * ------------------------------------------------------------------ */
+console.log("\n=== open-external : l'hote vient du parseur d'URL, jamais d'un prefixe ===");
+{
+  const src = fs.readFileSync(path.join(ROOT, "main.js"), "utf8");
+  const i = src.indexOf('ipcMain.handle("open-external"');
+  ok(i > 0, "le gestionnaire open-external existe");
+  const bloc = src.slice(i, i + 700);
+
+  /* Le vrai piege, trouve dans les mods a la quatorzieme passe :
+     « https://microsoft.com@evil.com » commence par un domaine permis mais
+     resout, pour tout parseur d'URL, vers evil.com. Un controle par prefixe
+     de chaine l'ouvrirait. On exige donc new URL(...).hostname. */
+  ok(/new URL\(/.test(bloc),
+     "open-external analyse l'URL au lieu de la comparer comme une chaine");
+  ok(/u\.hostname\s*===|u\.hostname\.endsWith/.test(bloc),
+     "la liste blanche porte sur le hostname analyse");
+  ok(!/url\.startsWith\(|startsWith\("https:\/\//.test(bloc),
+     "aucun controle par prefixe de chaine — ce serait le contournement par @");
+  ok(/u\.protocol !== "https:"/.test(bloc),
+     "seul https est ouvert : ni file:, ni javascript:, ni http:");
+}
+
+console.log("\n=== Renderer : un seul point d'insertion de balisage ===");
+{
+  const app = fs.readFileSync(path.join(ROOT, "renderer/app.js"), "utf8");
+
+  /* innerHTML est le sink XSS le plus courant. Il y en a UN dans ce fichier,
+     alimente par le SVG du catalogue embarque (donnee de confiance). Ce
+     compte fige l'invariant : tout nouveau sink devra passer cette
+     assertion, donc etre vu en revue et justifie. */
+  const sinks = (app.match(/\.innerHTML\s*=/g) || []).length;
+  ok(sinks === 1,
+     "exactement un `.innerHTML =` dans renderer/app.js (vu : " + sinks + ")");
+
+  ok(!/\beval\s*\(|new Function\s*\(/.test(app),
+     "ni eval ni new Function dans le renderer");
+  ok(!/insertAdjacentHTML|outerHTML\s*=|document\.write/.test(app),
+     "aucun autre sink de balisage brut");
+}
+
 console.log("\n--- Erreurs ---");
 console.log(fails === 0 ? "  aucune" : "  " + fails);
 if (fails > 0) process.exit(1);
