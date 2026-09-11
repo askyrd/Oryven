@@ -46,7 +46,7 @@ public class CosmeticCrosshairMod extends HudMod {
     /** Distance entre le centre et l'ornement, en pixels d'interface. */
     private static final int RADIUS = 9;
 
-    private enum Ornament { BRACKETS, CARDINALS, RING, CORNERS }
+    private enum Ornament { BRACKETS, CARDINALS, RING, CORNERS, DIAMOND, STAR, PIPS, CHEVRONS }
 
     @Override
     public void render(DrawContext context, RenderTickCounter tickCounter) {
@@ -72,25 +72,35 @@ public class CosmeticCrosshairMod extends HudMod {
             case CARDINALS: drawCardinals(cx, cy, colour); break;
             case RING:      drawRing(cx, cy, colour); break;
             case CORNERS:   drawCorners(cx, cy, colour); break;
+            case DIAMOND:   drawDiamond(cx, cy, colour); break;
+            case STAR:      drawStar(cx, cy, colour); break;
+            case PIPS:      drawPips(cx, cy, colour); break;
+            case CHEVRONS:  drawChevrons(cx, cy, colour); break;
         }
     }
 
     /**
      * Forme associee a un style.
      *
-     * Quatre formes pour seize styles : la couleur fait le reste de la
-     * distinction. Inventer seize formes distinctes lisibles sur une
-     * vingtaine de pixels donnerait surtout seize taches.
+     * Huit formes pour seize styles, accordees a la nature du style : pointes
+     * pour le feu, losange pour le cristal, etoile pour la galaxie, chevrons
+     * pour le cyber. La couleur, propre a chaque style, acheve de les
+     * distinguer — deux styles qui partagent une forme n'ont jamais la meme
+     * teinte.
      */
     private static Ornament ornamentFor(String style) {
         if (style == null) return Ornament.BRACKETS;
-        if (style.equals("fire") || style.equals("dragon")
-            || style.equals("lightning") || style.equals("ember")) return Ornament.CARDINALS;
-        if (style.equals("ice") || style.equals("crystal")
-            || style.equals("ocean") || style.equals("sakura")) return Ornament.RING;
-        if (style.equals("shadow") || style.equals("mystic")
-            || style.equals("galaxy") || style.equals("neon")) return Ornament.CORNERS;
-        return Ornament.BRACKETS;
+        switch (style) {
+            case "fire": case "lightning":         return Ornament.CARDINALS; // pointes vives
+            case "ice": case "ocean":              return Ornament.RING;      // formes rondes
+            case "crystal": case "emerald":        return Ornament.DIAMOND;   // gemmes
+            case "galaxy": case "mystic":          return Ornament.STAR;      // celeste
+            case "sakura": case "nature":          return Ornament.PIPS;      // petales, graines
+            case "cyber": case "neon":             return Ornament.CHEVRONS;  // technologique
+            case "shadow": case "dragon":          return Ornament.CORNERS;   // cadre de visee
+            case "forest": case "rainbow":         return Ornament.BRACKETS;  // crochets sobres
+            default:                               return Ornament.BRACKETS;
+        }
     }
 
     /** Crochets a gauche et a droite. */
@@ -140,6 +150,62 @@ public class CosmeticCrosshairMod extends HudMod {
                 // Branche horizontale, puis verticale, tracees vers le centre.
                 DrawContext.fill(Math.min(x, x - sx * len), y, Math.max(x, x - sx * len), y + t, colour);
                 DrawContext.fill(x, Math.min(y, y - sy * len), x + t, Math.max(y, y - sy * len), colour);
+            }
+        }
+    }
+
+    /**
+     * Losange en fil, autour du centre.
+     *
+     * Chaque arete est approchee par un escalier de petits carres : le
+     * DrawContext ne trace que des rectangles, donc une diagonale se compose
+     * pixel par pixel, comme l'anneau plus haut.
+     */
+    private void drawDiamond(int cx, int cy, int colour) {
+        final int r = RADIUS - 1;
+        for (int k = 0; k <= r; k++) {
+            int a = r - k;
+            // Les quatre aretes du losange, par symetrie.
+            DrawContext.fill(cx + k, cy - a, cx + k + 1, cy - a + 1, colour);
+            DrawContext.fill(cx - k, cy - a, cx - k + 1, cy - a + 1, colour);
+            DrawContext.fill(cx + k, cy + a, cx + k + 1, cy + a + 1, colour);
+            DrawContext.fill(cx - k, cy + a, cx - k + 1, cy + a + 1, colour);
+        }
+    }
+
+    /** Etoile a quatre branches : traits cardinaux longs, diagonales courtes. */
+    private void drawStar(int cx, int cy, int colour) {
+        final int t = 1;
+        // Branches cardinales, jusqu'au rayon.
+        DrawContext.fill(cx - t, cy - RADIUS, cx + t, cy + RADIUS, colour);
+        DrawContext.fill(cx - RADIUS, cy - t, cx + RADIUS, cy + t, colour);
+        // Points diagonaux, a mi-distance, pour l'eclat.
+        final int d = RADIUS / 2;
+        for (int sx = -1; sx <= 1; sx += 2) {
+            for (int sy = -1; sy <= 1; sy += 2) {
+                DrawContext.fill(cx + sx * d, cy + sy * d, cx + sx * d + t, cy + sy * d + t, colour);
+            }
+        }
+    }
+
+    /** Quatre points aux cardinaux : discret, comme des petales poses. */
+    private void drawPips(int cx, int cy, int colour) {
+        final int s = 2;
+        DrawContext.fill(cx - s / 2, cy - RADIUS, cx - s / 2 + s, cy - RADIUS + s, colour);
+        DrawContext.fill(cx - s / 2, cy + RADIUS - s, cx - s / 2 + s, cy + RADIUS, colour);
+        DrawContext.fill(cx - RADIUS, cy - s / 2, cx - RADIUS + s, cy - s / 2 + s, colour);
+        DrawContext.fill(cx + RADIUS - s, cy - s / 2, cx + RADIUS, cy - s / 2 + s, colour);
+    }
+
+    /** Chevrons haut et bas, pointes vers le centre : allure technique. */
+    private void drawChevrons(int cx, int cy, int colour) {
+        final int len = 4, t = 1;
+        for (int sy = -1; sy <= 1; sy += 2) {
+            int y = cy + sy * RADIUS;
+            for (int k = 0; k < len; k++) {
+                // Deux branches qui descendent vers le centre en s'ecartant.
+                DrawContext.fill(cx - k, y + sy * k, cx - k + t, y + sy * k + t, colour);
+                DrawContext.fill(cx + k, y + sy * k, cx + k + t, y + sy * k + t, colour);
             }
         }
     }
