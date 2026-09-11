@@ -1592,6 +1592,32 @@ async function lancerPartie(versionId) {
   /* --- Controle des mods avant lancement --- */
   const allow = Object.keys(cfg.modsAllowlist || {});
   const scan = gameLauncher.scanModsFolder(gameDir, allow);
+
+  /* Un jar qui porte le NOM du mod EverGreen sans en avoir le contenu.
+   *
+   * Bloque MEME si le joueur a desactive le blocage des mods inconnus : ce
+   * reglage dit « je choisis moi-meme mes mods », pas « accepte qu'un
+   * fichier se fasse passer pour le tien ». Les deux sont differents, et
+   * confondre les deux etait precisement le contournement — renommer
+   * killaura.jar en evergreen-mods-killaura.jar suffisait a passer.
+   *
+   * Le message distingue les deux causes possibles, parce qu'elles
+   * appellent des gestes opposes : un jar perime se reinstalle, un
+   * usurpateur se supprime. */
+  if (scan.usurpateurs && scan.usurpateurs.length) {
+    return {
+      ok: false,
+      blocked: true,
+      usurpateurs: scan.usurpateurs,
+      dir: path.join(gameDir, "mods"),
+      error: "Lancement bloque : " + scan.usurpateurs.join(", ")
+           + " porte le nom du mod EverGreen mais n'est pas celui que ce "
+           + "launcher installe. Soit il vient d'une version anterieure — "
+           + "reinstalle-le depuis l'onglet Mods — soit il a ete substitue. "
+           + "Dossier : " + path.join(gameDir, "mods"),
+    };
+  }
+
   if (cfg.blockUnknownMods !== false && scan.unknown.length) {
     return {
       ok: false,

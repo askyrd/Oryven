@@ -3101,3 +3101,120 @@ en 1 ms.
 le code d'avant correction**, et la section `generateCode` n'était même pas
 atteinte — le processus était tué avant, ce qui est la démonstration la plus
 directe du blocage.
+
+---
+
+# Treizième audit — 11 septembre 2026
+## Revue en équipe rouge : on attaque, on ne relit pas
+
+Consigne reçue : chercher activement le moindre moyen de contourner la
+sécurité du launcher. Méthode : construire les attaques et les exécuter, pas
+lire le code en espérant repérer quelque chose.
+
+## A13-1 — Toute la protection anti-triche tenait dans un nom de fichier 🔴
+
+```js
+const BUILTIN_MOD_RE = /^evergreen-mods.*\.jar$/i;
+```
+
+`scanModsFolder` écartait de la liste des jars inconnus **tout fichier dont
+le nom** correspond à ce motif. Aucune empreinte, aucune vérification de
+contenu. Et `main.js` refuse le lancement uniquement sur cette liste.
+
+L'attaque complète :
+
+```
+### Attaque 1 : un nom honnete
+  juges inconnus  : killaura.jar
+  -> le launcher BLOQUE : true
+
+### Attaque 2 : le MEME fichier, renomme
+  jars vus        : evergreen-mods-1.0.0.jar, evergreen-mods-killaura.jar
+  juges inconnus  : (aucun)
+  -> le launcher BLOQUE : false
+```
+
+**Renommer `killaura.jar` en `evergreen-mods-killaura.jar` suffisait.** Pas de
+modification de configuration, pas de droit particulier, rien à inscrire dans
+la liste blanche. Fabric charge le jar, le launcher ne dit rien.
+
+Et la surveillance en jeu ne rattrapait pas : `demarrer()` prend sa référence
+par `empreinteDossier(this.modsDir)` **au lancement**. Tout ce qui est déjà
+là devient la base de confiance. Vérifié : `alerte levee : NON`.
+
+Les deux défenses annoncées — liste blanche puis surveillance — tombaient
+donc ensemble, pour le prix d'un renommage.
+
+**Correctif : la confiance porte sur le contenu.** Le launcher n'a aucun
+besoin de croire un nom — il **installe lui-même** ce jar depuis
+`assets/mods`. Il connaît donc l'empreinte SHA-256 du fichier authentique.
+
+`scanModsFolder` rend maintenant une troisième liste, `usurpateurs` : les
+jars qui portent le nom du mod EverGreen sans en avoir le contenu. Ils sont
+distingués des mods inconnus parce qu'ils appellent un geste opposé — un jar
+périmé se réinstalle, un usurpateur se supprime — et le message le dit.
+
+Un usurpateur **bloque même si le joueur a désactivé le blocage des mods
+inconnus**. Ce réglage dit « je choisis moi-même mes mods » ; il ne dit pas
+« accepte qu'un fichier se fasse passer pour le tien ». Confondre les deux
+était précisément le contournement.
+
+Après correctif, les trois attaques sont bloquées — y compris le vrai jar
+dont on modifie **un seul octet** — et un dossier sain passe toujours.
+
+## Ce que l'attaque a confirmé sans rien casser
+
+**La forge du profil local fonctionne, et ne sert à rien en ligne.**
+
+Le fichier `SaveManager.js` documente honnêtement sa limite : la clé HMAC
+dérive de `PEPPER` + plateforme + architecture + utilisateur + dossier
+personnel, tous lisibles dans le code source. Vérifié en refaisant la clé et
+en signant un solde de 999 999 999 EC : **le profil forgé est accepté**.
+
+Mais cette fortune n'achète rien qui survive à une connexion. La
+réconciliation bidirectionnelle ajoutée au onzième audit retire toute pièce
+que le serveur ne connaît pas :
+
+```
+  piece obtenue hors-ligne : true
+  apres synchro serveur    : false
+```
+
+C'est une propriété de sécurité réelle, et elle n'était pas là avant le
+onzième audit : à l'époque la réconciliation n'ajoutait que.
+
+## Les autres voies essayées, sans succès
+
+- **Barrage de licence.** `auth.checkLicense` échoue **fermé** : relais
+  injoignable, HTTP non-200, corps malformé, 401 — tous rendent
+  `licensed: false`. Aucun chemin où une panne réseau ouvre la porte.
+- **API locale.** `/v1/shop/buy` ne sait que *dépenser*, jamais créditer, et
+  délègue au launcher qui applique prix et solde. Pas de voie vers l'argent
+  gratuit. Le jeton local reste lisible par tout programme local — limite
+  déjà documentée — mais il ne donne que le droit de dépenser l'argent du
+  joueur, pas d'en créer.
+- **Autres laissez-passer par le nom.** Recherche systématique dans
+  `launcher.js`, `main.js`, `core/` et `api/server.js` : `BUILTIN_MOD_RE`
+  était le seul.
+
+## Ce qui reste vrai, et qu'aucun correctif ne changera
+
+Le joueur est administrateur de sa machine. Il peut lancer Minecraft sans
+passer par le launcher, modifier le jar du mod EverGreen après le contrôle,
+ou attacher un débogueur. **Aucune protection côté client n'y résiste.**
+
+Ce que ce correctif change : le contournement ne coûte plus un renommage. Il
+demande de remplacer un fichier après son contrôle, ou de reconstruire le
+mod. C'est la différence entre « n'importe qui » et « quelqu'un qui sait ce
+qu'il fait », et c'est tout ce qu'un anti-triche local peut honnêtement
+promettre.
+
+**La seule frontière qui tient reste le plugin serveur** — toujours pas
+installé.
+
+## État des tests
+
+`npm run test:base` : **1589 assertions, 0 échec** (1570 avant).
+
+`tests/anti-contournement.test.js` rejoue chaque attaque. Vérifié dans les
+deux sens : **8 échecs sur le code d'avant correctif**.

@@ -1,0 +1,162 @@
+"use strict";
+
+/* Revue en equipe rouge : on attaque, on ne relit pas.
+ *
+ * Le contournement trouve a la treizieme passe tenait en une ligne de code :
+ *
+ *     const BUILTIN_MOD_RE = /^evergreen-mods.*\.jar$/i;
+ *
+ * Tout jar dont le NOM commencait par « evergreen-mods » etait approuve
+ * d'office, sans la moindre empreinte. Renommer killaura.jar en
+ * evergreen-mods-killaura.jar suffisait donc a franchir le controle
+ * d'avant-lancement — sans toucher a la configuration, sans droit
+ * particulier, sans rien inscrire dans la liste blanche.
+ *
+ * Et la surveillance en jeu ne rattrapait rien : elle prend sa reference AU
+ * LANCEMENT, donc l'intrus etait deja dans la base de confiance.
+ *
+ * Ce fichier rejoue les attaques. Il doit rester vert : chacune doit etre
+ * bloquee, et l'etat sain doit continuer de passer — un anti-triche qui
+ * refuse les mods legitimes ne sert a rien non plus.
+ */
+
+const os = require("os");
+const fs = require("fs");
+const path = require("path");
+const ROOT = path.resolve(__dirname, "..");
+const L = require(ROOT + "/launcher.js");
+const { SaveManager } = require(ROOT + "/core/SaveManager");
+const { CosmeticManager } = require(ROOT + "/core/ShopManager");
+const { codeSeul } = require("./helpers/code-seul");
+
+let fails = 0;
+const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
+const quiet = { info() {}, warn() {}, error() {} };
+
+const VRAI_JAR = path.join(ROOT, "assets", "mods", "evergreen-mods-1.0.0.jar");
+
+/* Le barrage reel, tel que main.js le pose : un usurpateur bloque TOUJOURS,
+   un jar inconnu bloque si le joueur n'a pas desactive le controle. */
+function bloque(scan, blocageActif = true) {
+  if (scan.usurpateurs && scan.usurpateurs.length) return true;
+  return blocageActif && scan.unknown.length > 0;
+}
+
+function terrain() {
+  const gameDir = fs.mkdtempSync(path.join(os.tmpdir(), "rouge-"));
+  const modsDir = path.join(gameDir, "mods");
+  fs.mkdirSync(modsDir, { recursive: true });
+  fs.copyFileSync(VRAI_JAR, path.join(modsDir, "evergreen-mods-1.0.0.jar"));
+  return { gameDir, modsDir };
+}
+const scan = (gameDir, allow) => L.scanModsFolder(gameDir, allow || [], ROOT);
+
+console.log("\n=== Le jar authentique passe (sinon l'anti-triche est inutile) ===");
+{
+  const { gameDir } = terrain();
+  const s = scan(gameDir);
+  ok(!bloque(s), "un dossier mods sain n'est pas bloque");
+  ok((s.usurpateurs || []).length === 0, "le vrai jar n'est pas pris pour un usurpateur");
+}
+
+console.log("\n=== Attaque : un jar de triche sous son vrai nom ===");
+{
+  const { gameDir, modsDir } = terrain();
+  fs.writeFileSync(path.join(modsDir, "killaura.jar"), "PK contenu de triche");
+  const s = scan(gameDir);
+  ok(s.unknown.includes("killaura.jar"), "il est vu comme inconnu");
+  ok(bloque(s), "et le lancement est bloque");
+}
+
+console.log("\n=== Attaque : le meme jar, renomme en evergreen-mods-* ===");
+{
+  const { gameDir, modsDir } = terrain();
+  fs.writeFileSync(path.join(modsDir, "evergreen-mods-killaura.jar"), "PK contenu de triche");
+  const s = scan(gameDir);
+  ok((s.usurpateurs || []).includes("evergreen-mods-killaura.jar"),
+    "le renommage ne trompe plus : il est signale comme usurpateur");
+  ok(bloque(s), "et le lancement est bloque");
+  ok(!s.unknown.includes("evergreen-mods-killaura.jar"),
+    "il est classe a part des mods inconnus — les deux appellent des gestes differents");
+}
+
+console.log("\n=== Attaque : le vrai jar dont on modifie un seul octet ===");
+{
+  const { gameDir, modsDir } = terrain();
+  const buf = fs.readFileSync(VRAI_JAR);
+  buf[Math.floor(buf.length / 2)] ^= 0xff;
+  fs.writeFileSync(path.join(modsDir, "evergreen-mods-1.0.0-patche.jar"), buf);
+  const s = scan(gameDir);
+  ok((s.usurpateurs || []).includes("evergreen-mods-1.0.0-patche.jar"),
+    "un octet modifie suffit a le demasquer");
+  ok(bloque(s), "et le lancement est bloque");
+}
+
+console.log("\n=== Attaque : desactiver le blocage des mods inconnus ===");
+{
+  /* Ce reglage existe et se respecte : il dit « je choisis moi-meme mes
+     mods ». Il ne dit PAS « accepte qu'un fichier se fasse passer pour le
+     tien » — confondre les deux etait le contournement. */
+  const { gameDir, modsDir } = terrain();
+  fs.writeFileSync(path.join(modsDir, "sodium.jar"), "PK mod tiers legitime");
+  fs.writeFileSync(path.join(modsDir, "evergreen-mods-killaura.jar"), "PK contenu de triche");
+  const s = scan(gameDir);
+
+  ok(!bloque({ unknown: s.unknown, usurpateurs: [] }, false),
+    "blocage desactive : un mod tiers passe, comme le joueur l'a demande");
+  ok(bloque(s, false),
+    "mais l'usurpateur reste bloque MEME blocage desactive");
+}
+
+console.log("\n=== Attaque : inscrire l'usurpateur dans la liste blanche ===");
+{
+  /* Cas limite assume : la liste blanche est un choix EXPLICITE du joueur,
+     nom par nom. S'il y inscrit lui-meme un fichier, il l'a voulu. Ce test
+     fige ce comportement pour qu'il reste un choix conscient et non un
+     effet de bord decouvert plus tard. */
+  const { gameDir, modsDir } = terrain();
+  fs.writeFileSync(path.join(modsDir, "evergreen-mods-killaura.jar"), "PK contenu de triche");
+  const s = scan(gameDir, ["evergreen-mods-killaura.jar"]);
+  ok(!bloque(s),
+    "un nom inscrit a la main dans la liste blanche passe — decision du joueur, documentee");
+}
+
+console.log("\n=== La regle vit bien dans le code, pas dans un commentaire ===");
+{
+  const src = codeSeul(fs.readFileSync(path.join(ROOT, "launcher.js"), "utf8"));
+  ok(/empreintesEmbarquees/.test(src),
+    "scanModsFolder consulte les empreintes des jars embarques");
+  ok(/usurpateurs/.test(src), "et rend une liste d'usurpateurs");
+  ok(/createHash/.test(src), "la comparaison porte sur une empreinte, pas sur un nom");
+
+  const m = codeSeul(fs.readFileSync(path.join(ROOT, "main.js"), "utf8"));
+  ok(/scan\.usurpateurs/.test(m), "main.js bloque sur les usurpateurs");
+}
+
+console.log("\n=== Forger le profil local ne franchit pas la frontiere en ligne ===");
+{
+  /* La forge du profil est possible et le fichier le dit lui-meme : la cle
+     figure dans le code source, donc le programme et l'utilisateur la
+     detiennent tous deux. Ce qui compte est qu'elle n'achete rien qui
+     survive a une connexion : le serveur fait foi. */
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rougeforge-"));
+  const save = new SaveManager(dir, quiet);
+  save.load();
+  save.get().coins = 999999999;            // comme si le fichier avait ete forge
+  const cos = new CosmeticManager(save, quiet);
+  const piece = cos.items[0].id;
+  cos.grant(piece);
+  ok(cos.owns(piece), "hors-ligne, la piece est bien obtenue");
+
+  /* Ce que fait main.js en mode Microsoft : le serveur ne la connait pas. */
+  const duServeur = new Set([]);
+  for (const id of cos.ownedIds()) if (!duServeur.has(id)) cos.revoke(id);
+
+  ok(!cos.owns(piece),
+    "des la synchronisation avec le serveur, elle est retiree");
+  ok(Object.keys(cos.equippedAll()).length === 0,
+    "et elle n'est plus equipee");
+}
+
+console.log(fails ? "\n" + fails + " echec(s)" : "\nTout est vert");
+process.exit(fails ? 1 : 0);

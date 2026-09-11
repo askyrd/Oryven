@@ -953,20 +953,102 @@ function screenProfileJvmArgs(list, trustedClasspath, trustedNativesDir) {
 const BUILTIN_MOD_RE = /^evergreen-mods.*\.jar$/i;
 
 /**
- * Inspecte le dossier mods : signale tout jar inconnu.
- * Ne bloque pas par defaut, mais remonte la liste a l'interface.
+ * Empreintes des jars que le launcher EMBARQUE.
+ *
+ * Pourquoi ceci existe : `BUILTIN_MOD_RE` approuvait d'office tout fichier
+ * dont le NOM commence par « evergreen-mods ». Renommer `killaura.jar` en
+ * `evergreen-mods-killaura.jar` suffisait donc a franchir le controle
+ * d'avant-lancement — sans toucher a la configuration, sans droit
+ * particulier, sans inscrire quoi que ce soit dans la liste blanche.
+ * Demontre de bout en bout : le jar passait, Fabric le chargeait, et la
+ * surveillance en jeu ne disait jamais rien (elle prend sa reference AU
+ * LANCEMENT, donc l'intrus etait deja dans la base de confiance).
+ *
+ * Le launcher n'a pas besoin de faire confiance a un nom : il INSTALLE
+ * lui-meme ce jar depuis assets/mods. Il connait donc exactement le
+ * fichier authentique, et peut le reconnaitre a son contenu.
+ *
+ * Le calcul est mis en cache : le jar fait environ 250 Ko et le dossier
+ * mods est inspecte plusieurs fois par session.
  */
-function scanModsFolder(gameDir, allowlist) {
+let _empreintesEmbarquees = null;
+
+function empreintesEmbarquees(racine) {
+  if (_empreintesEmbarquees) return _empreintesEmbarquees;
+
+  const set = new Set();
+  const dir = path.join(racine || __dirname, "assets", "mods");
+  try {
+    for (const f of fs.readdirSync(dir)) {
+      if (!BUILTIN_MOD_RE.test(f)) continue;
+      if (/-(sources|dev|shadow)\.jar$/i.test(f)) continue;
+      try {
+        set.add(crypto.createHash("sha256")
+          .update(fs.readFileSync(path.join(dir, f))).digest("hex"));
+      } catch { /* jar illisible : on ne l'ajoute pas */ }
+    }
+  } catch { /* dossier absent : aucun jar embarque connu */ }
+
+  _empreintesEmbarquees = set;
+  return set;
+}
+
+/** Vide le cache — pour les tests, et apres une mise a jour du jar. */
+function oublierEmpreintesEmbarquees() { _empreintesEmbarquees = null; }
+
+function empreinteFichier(chemin) {
+  try {
+    return crypto.createHash("sha256").update(fs.readFileSync(chemin)).digest("hex");
+  } catch { return null; }
+}
+
+/**
+ * Inspecte le dossier mods.
+ *
+ * Rend trois listes :
+ *   jars         tout ce qui est present ;
+ *   unknown      jars ni autorises par l'utilisateur ni embarques ;
+ *   usurpateurs  jars portant le NOM du mod EverGreen sans en avoir le
+ *                contenu. Distingues des precedents parce qu'ils appellent
+ *                une reaction differente : un jar inconnu peut etre un mod
+ *                que le joueur veut, un usurpateur est soit une tentative
+ *                deliberee, soit un jar perime d'une version anterieure.
+ */
+function scanModsFolder(gameDir, allowlist, racineAssets) {
   const dir = path.join(gameDir, "mods");
-  if (!fs.existsSync(dir)) return { jars: [], unknown: [] };
+  const vide = { jars: [], unknown: [], usurpateurs: [] };
+  if (!fs.existsSync(dir)) return vide;
+
   let jars = [];
   try {
     jars = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith(".jar"));
-  } catch { return { jars: [], unknown: [] }; }
+  } catch { return vide; }
+
   const allow = new Set((allowlist || []).map((x) => x.toLowerCase()));
-  const unknown = jars.filter(
-    (j) => !allow.has(j.toLowerCase()) && !BUILTIN_MOD_RE.test(j));
-  return { jars, unknown };
+  const officielles = empreintesEmbarquees(racineAssets);
+
+  const unknown = [];
+  const usurpateurs = [];
+
+  for (const j of jars) {
+    if (allow.has(j.toLowerCase())) continue;      // choix explicite du joueur
+
+    if (BUILTIN_MOD_RE.test(j)) {
+      /* Porte le nom du mod EverGreen : on exige le CONTENU correspondant.
+         Sans jar embarque connu — developpement depuis les sources, dossier
+         assets/mods absent — on ne peut rien exiger, et on retombe sur
+         l'ancien comportement plutot que de bloquer le travail. */
+      if (!officielles.size) continue;
+      const vu = empreinteFichier(path.join(dir, j));
+      if (vu && officielles.has(vu)) continue;     // authentique
+      usurpateurs.push(j);
+      continue;
+    }
+
+    unknown.push(j);
+  }
+
+  return { jars, unknown, usurpateurs };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1441,6 +1523,7 @@ async function launch(opts, onProgress, onLog, onExit) {
    normaux). Une regression y serait a nouveau invisible jusqu'au tout
    dernier instant. */
 module.exports = { launch, prepare, findJava, resolveJava, scanModsFolder, screenJvmArgs,
+                    empreintesEmbarquees, oublierEmpreintesEmbarquees,
                     envAssaini, ENV_INJECTION,
                     masquerJetons, relaisParLignes,
                     screenProfileJvmArgs, extractNatives, runtime, resolveOnPath,
