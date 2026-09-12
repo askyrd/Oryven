@@ -166,13 +166,13 @@ class CosmeticInstaller {
    * est refaite a chaque lancement de toute facon.
    */
   _copyTextures(slots) {
-    // Emplacement -> sous-dossier. Le nom du fichier cote jeu est toujours
-    // `active.png` : le mod n'a pas a connaitre les styles, donc ajouter un
-    // style ne demande aucun changement dans le mod.
-    const TEXTUREES = [["cape", "capes"], ["back", "wings"]];
+    // Emplacement -> sous-dossier ou le JEU lira la texture. Le nom du
+    // fichier y est toujours `active.png` : le mod n'a pas a connaitre les
+    // styles, donc ajouter un style ne demande aucun changement dans le mod.
+    const DESTINATIONS = [["cape", "capes"], ["back", "wings"]];
 
     let copied = 0;
-    for (const [slot, dossier] of TEXTUREES) {
+    for (const [slot, dossier] of DESTINATIONS) {
       copied += this._copyOne(slots[slot], dossier);
     }
     return copied;
@@ -195,9 +195,17 @@ class CosmeticInstaller {
       return 0;
     }
 
-    const src = path.join(this.assetsDir, dossier, piece.style + ".png");
+    /* Le dossier SOURCE n'est pas forcement celui de destination. Les capes
+       illustrees vivent dans `capes-art/` parce que leurs styles portent des
+       noms deja pris par la grille — « forest », « ocean » — et que deux
+       fichiers ne peuvent pas se partager un nom. Le jeu, lui, lit toujours
+       au meme endroit : c'est le catalogue qui sait d'ou vient la texture. */
+    const item = this.cosmetics.get(piece.id);
+    const source = (item && item.textureDir) || dossier;
+
+    const src = path.join(this.assetsDir, source, piece.style + ".png");
     if (!fs.existsSync(src)) {
-      this.log.warn("Texture absente : " + dossier + "/" + path.basename(src));
+      this.log.warn("Texture absente : " + source + "/" + path.basename(src));
       return 0;
     }
 

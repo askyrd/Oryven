@@ -150,10 +150,10 @@ Le binaire produit n'est pas signé. Pour le signer, poser `EVERGREEN_SIGN_PFX`
 
 | | État |
 |---|---|
-| Launcher, mods, boutique, cosmétiques | fonctionnel |
+| Launcher, mods, boutique, cosmétiques (308 pièces, dont 84 capes illustrées) | fonctionnel |
 | Menu EverGreen **en jeu** (remplace le menu vanilla) | fonctionnel |
 | Réglage des mods en jeu (menu ou MAJ DROITE) | fonctionnel |
-| **Boutique en jeu** — acheter et équiper sans quitter la partie | fonctionnel **hors ligne** |
+| **Boutique en jeu** — acheter et équiper sans quitter la partie | fonctionnel ; même portefeuille que le launcher |
 | **Shaders en jeu** — choisir un pack | fonctionnel ; effet **au prochain lancement** |
 | **Ajout d'un serveur en jeu** | fonctionnel |
 | Liste d'amis consultable en jeu | **exige une session Microsoft** |

@@ -38,6 +38,28 @@
 /* Categories                                                              */
 /* ---------------------------------------------------------------------- */
 
+/* Categorie hors grille.
+ *
+ * Les 84 capes illustrees ne sont pas un croisement : chacune a son dessin,
+ * son prix et sa rarete propres (voir core/cape-pack.js, genere depuis la
+ * planche de reference). Les declarer dans CATEGORIES les croiserait avec
+ * les seize styles et fabriquerait 84 x 16 pieces qui n'existent pas.
+ *
+ * Elles vivent donc a cote de la grille, et n'en partagent que l'emplacement :
+ * `cape`. On ne porte toujours qu'une cape a la fois.
+ */
+const CATEGORIE_CAPES_ART = {
+  id: "capesart",
+  name: "Capes illustrées",
+  slot: "cape",
+  // Dossier de textures propre : les styles y portent des noms deja pris par
+  // la grille (« forest », « ocean »...), et deux fichiers ne peuvent pas se
+  // partager un nom dans un meme dossier.
+  textureDir: "capes-art",
+};
+
+const { CAPES, ALPHABET } = require("./cape-pack");
+
 const CATEGORIES = [
   { id: "capes",      name: "Capes",            slot: "cape",      base: 1.00, icon: "cape" },
   { id: "wings",      name: "Ailes",            slot: "back",      base: 1.85, icon: "wings" },
@@ -178,6 +200,66 @@ const SINGULAR = {
   animations: "Animation",
 };
 
+/**
+ * Icone d'une cape illustree : son dessin reel, en SVG.
+ *
+ * Les icones de la grille sont des silhouettes teintees — suffisant pour une
+ * cape « Feu » qui n'est qu'un degrade. Ici le dessin EST la piece : montrer
+ * une silhouette generique reviendrait a vendre quatre-vingt-quatre fois la
+ * meme vignette.
+ *
+ * Les pixels voisins de meme couleur sont fusionnes en un seul rectangle.
+ * Sans cela, chaque icone porterait 160 rectangles ; avec, une trentaine
+ * suffit le plus souvent.
+ */
+function buildPixelIcon(cape) {
+  const P = 10, H = 16;
+  const parts = [];
+
+  for (let y = 0; y < H; y++) {
+    let x = 0;
+    while (x < P) {
+      const c = cape.pixels[y * P + x];
+      let fin = x + 1;
+      while (fin < P && cape.pixels[y * P + fin] === c) fin++;
+      const couleur = cape.palette[ALPHABET.indexOf(c)];
+      parts.push(`<rect x="${x}" y="${y}" width="${fin - x}" height="1" fill="${couleur}"/>`);
+      x = fin;
+    }
+  }
+
+  return [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 16" width="30" height="48"',
+    ' shape-rendering="crispEdges">',
+    parts.join(""),
+    "</svg>",
+  ].join("");
+}
+
+/** Les 84 capes illustrees, sous la forme attendue par la boutique. */
+function buildCapePack() {
+  return CAPES.map((cape) => {
+    const rarity = RARITIES.find((r) => r.id === cape.rarity) || RARITIES[0];
+    return {
+      id: `${CATEGORIE_CAPES_ART.id}.${cape.style}`,
+      name: cape.name,
+      category: CATEGORIE_CAPES_ART.id,
+      categoryName: CATEGORIE_CAPES_ART.name,
+      slot: CATEGORIE_CAPES_ART.slot,
+      textureDir: CATEGORIE_CAPES_ART.textureDir,
+      style: cape.style,
+      styleName: cape.name.replace(/^Cape /, ""),
+      description: `Cape illustrée : ${cape.name.replace(/^Cape /, "").toLowerCase()}.`,
+      price: cape.price,
+      rarity: rarity.id,
+      rarityName: rarity.name,
+      rarityTint: rarity.tint,
+      colors: cape.colors,
+      icon: buildPixelIcon(cape),
+    };
+  });
+}
+
 function buildCatalog() {
   const items = [];
 
@@ -205,11 +287,12 @@ function buildCatalog() {
     }
   }
 
-  return items;
+  return items.concat(buildCapePack());
 }
 
 module.exports = {
   CATEGORIES,
+  CATEGORIE_CAPES_ART,
   STYLES,
   RARITIES,
   buildCatalog,

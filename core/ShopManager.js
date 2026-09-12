@@ -1,6 +1,6 @@
 "use strict";
 
-const { buildCatalog, CATEGORIES, STYLES, RARITIES } = require("./CosmeticCatalog");
+const { buildCatalog, CATEGORIES, CATEGORIE_CAPES_ART, STYLES, RARITIES } = require("./CosmeticCatalog");
 
 /**
  * CosmeticManager — possession et equipement.
@@ -178,7 +178,12 @@ class ShopManager {
   /** Metadonnees pour construire les filtres de l'interface. */
   meta() {
     return {
-      categories: CATEGORIES.map((c) => ({ id: c.id, name: c.name })),
+      /* Les capes illustrees vivent hors de la grille (voir CosmeticCatalog),
+         mais le joueur doit pouvoir filtrer dessus comme sur le reste —
+         sinon quatre-vingt-quatre pieces ne sont atteignables qu'en faisant
+         defiler tout le catalogue. */
+      categories: CATEGORIES.concat([CATEGORIE_CAPES_ART])
+        .map((c) => ({ id: c.id, name: c.name })),
       styles: STYLES.map((s) => ({ id: s.id, name: s.name })),
       rarities: RARITIES.map((r) => ({ id: r.id, name: r.name, tint: r.tint })),
     };

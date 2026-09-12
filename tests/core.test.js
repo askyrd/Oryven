@@ -12,6 +12,7 @@ const { CurrencyManager, PlaytimeManager } = require(ROOT + "/core/CurrencyManag
 const { PromoCodeManager, LocalCodeSource, generateCode, hashCode } =
   require(ROOT + "/core/PromoCodeManager");
 const { CosmeticManager, ShopManager } = require(ROOT + "/core/ShopManager");
+const { CATEGORIES, STYLES } = require(ROOT + "/core/CosmeticCatalog");
 
 let fails = 0;
 const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
@@ -263,8 +264,26 @@ function fresh() {
   {
     const { dir, save, currency, cosmetics, shop } = fresh();
 
-    ok(cosmetics.items.length === 224, "catalogue : " + cosmetics.items.length + " pieces");
-    ok(new Set(cosmetics.items.map((i) => i.id)).size === 224, "identifiants uniques");
+    /* Le total etait fige a 224 : la taille exacte de la grille d'alors.
+       Ce n'etait pas l'invariant recherche — ajouter des pieces est un
+       evenement normal, pas une regression. Ce qui doit tenir, c'est la
+       COMPOSITION : la grille est un croisement complet, le pack de capes
+       illustrees vient s'y ajouter, et le total est la somme des deux. */
+    const grille = CATEGORIES.length * STYLES.length;
+    const pack = cosmetics.items.filter((i) => i.category === "capesart").length;
+
+    ok(cosmetics.items.filter((i) => i.category !== "capesart").length === grille,
+       `la grille est complete : ${grille} pieces (${CATEGORIES.length} x ${STYLES.length})`);
+    ok(pack === 84, "capes illustrees : " + pack);
+    ok(cosmetics.items.length === grille + pack,
+       "catalogue : " + cosmetics.items.length + " pieces");
+
+    /* Celui-la, en revanche, compte vraiment : deux pieces de meme
+       identifiant rendraient l'une inachetable et l'autre impossible a
+       retirer. Les capes illustrees portent des styles deja pris par la
+       grille (« forest », « ocean »), d'ou une categorie distincte. */
+    ok(new Set(cosmetics.items.map((i) => i.id)).size === cosmetics.items.length,
+       "identifiants uniques");
     ok(cosmetics.items.every((i) => i.icon.startsWith("<svg")), "toutes les icones sont des SVG");
     ok(cosmetics.items.every((i) => i.price >= 25), "aucun prix aberrant");
 
@@ -299,18 +318,33 @@ function fresh() {
 
     // Recherche et filtres
     ok(shop.list({ category: "capes" }).length === 16, "filtre categorie : 16 capes");
-    ok(shop.list({ style: "fire" }).length === 14, "filtre style : 14 pieces Feu");
-    ok(shop.list({ rarity: "legendary" }).length === 12, "filtre rarete : 12 legendaires");
+    /* Un style de la grille touche une piece par categorie ; la cape
+       illustree du meme nom s'y ajoute. On mesure donc la regle, pas un
+       total a recopier a chaque ajout. */
+    const feu = shop.list({ style: "fire" });
+    ok(feu.filter((i) => i.category !== "capesart").length === CATEGORIES.length,
+       "filtre style : une piece Feu par categorie de la grille");
+    ok(feu.every((i) => i.style === "fire"), "le filtre ne rend que ce style");
+
+    const legendaires = shop.list({ rarity: "legendary" });
+    ok(legendaires.length > 0 && legendaires.every((i) => i.rarity === "legendary"),
+       "filtre rarete : " + legendaires.length + " legendaires, toutes legendaires");
     ok(shop.list({ owned: true }).length === 2, "filtre possedees");
-    ok(shop.list({ search: "emeraude" }).length === 14, "recherche sans accent trouve Émeraude");
-    ok(shop.list({ search: "GALAXIE" }).length === 14, "recherche insensible a la casse");
+    const sansAccent = shop.list({ search: "emeraude" });
+    ok(sansAccent.length >= CATEGORIES.length
+       && sansAccent.every((i) => /emeraude/i.test(i.name.normalize("NFD").replace(/[\u0300-\u036f]/g, ""))),
+       "recherche sans accent trouve Émeraude : " + sansAccent.length);
+    const casse = shop.list({ search: "GALAXIE" });
+    ok(casse.length >= CATEGORIES.length && casse.every((i) => /galaxie/i.test(i.name)),
+       "recherche insensible a la casse : " + casse.length);
     ok(shop.list({ category: "capes", style: "fire" }).length === 1, "filtres combines");
 
     const sorted = shop.list({ sort: "price-desc" });
     ok(sorted[0].price >= sorted[sorted.length - 1].price, "tri par prix decroissant");
 
     const st = cosmetics.stats();
-    ok(st.owned === 2 && st.total === 224, "statistiques : " + st.owned + "/" + st.total);
+    ok(st.owned === 2 && st.total === cosmetics.items.length,
+       "statistiques : " + st.owned + "/" + st.total);
     fs.rmSync(dir, { recursive: true, force: true });
   }
 
