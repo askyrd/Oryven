@@ -1405,6 +1405,13 @@ const INGAME_SLOTS = new Set([
 ]);
 
 let shopMeta = null;
+
+/* Icones du catalogue, recuperees une fois puis gardees.
+ *
+ * `shop-list` ne les transmet plus : elles ne dependent ni des filtres, ni
+ * de la possession, ni du solde. Les redemander a chaque frappe revenait a
+ * recopier sept cents kilo-octets pour afficher les memes dessins. */
+const ICONES = new Map();
 let shopBusy = false;
 let shopInitEnCours = null;
 
@@ -1437,6 +1444,12 @@ function initShop() {
 async function initShopUneFois() {
   try {
     shopMeta = await eg.shopMeta();
+
+    /* Chargees avec les metadonnees, donc avant le premier rendu : une carte
+       sans icone, meme brievement, se verrait. */
+    const icones = await eg.shopIcons();
+    ICONES.clear();
+    for (const [id, svg] of Object.entries(icones || {})) ICONES.set(id, svg);
   } catch (e) {
     // Sortir en silence laissait l'ecran Boutique inerte sans le moindre
     // message : filtres vides, grille vide, et aucun moyen de comprendre
@@ -1588,7 +1601,7 @@ function pieceCard(it) {
   // utilisateur : l'inserer comme balisage est sans risque ici, et c'est le
   // seul endroit du fichier ou innerHTML est employe.
   const ic = el("div", "piece-ic");
-  ic.innerHTML = it.icon;
+  ic.innerHTML = ICONES.get(it.id) || "";
   top.appendChild(ic);
 
   const id = el("div", "piece-id");
@@ -2077,7 +2090,7 @@ async function selectLockerPiece(it) {
 
   if (window.lockerShowCosmetic) {
     try {
-      await window.lockerShowCosmetic(it.icon, it.slot);
+      await window.lockerShowCosmetic(ICONES.get(it.id) || "", it.slot);
     } catch { /* l'apercu 3D reste sur son etat precedent, sans consequence */ }
   }
 }

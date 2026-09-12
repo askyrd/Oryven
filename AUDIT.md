@@ -3667,3 +3667,85 @@ réellement emprunté par les tests, et pas seulement présent dans le code.
 ## État des tests
 
 `npm run test:base` : **1739 assertions, 0 échec** (1734 avant).
+
+---
+
+# Dix-huitième passe — le coût des 84 capes illustrées
+
+Périmètre : le code écrit dans cette même session — capes illustrées, ailes
+modelées, verrou de portefeuille, chemin d'achat unifié. C'est le code le
+moins relu du dépôt, et celui qu'aucune passe n'avait encore regardé.
+
+Aucune faille de sécurité n'y a été trouvée. Deux défauts de **coût**, en
+revanche, tous deux introduits par les capes illustrées, et tous deux
+invisibles aux tests existants.
+
+## Une mesure fausse, d'abord
+
+La première mesure annonçait `buildCatalog()` à **254 ms**. C'était faux :
+le chronomètre englobait le démarrage de Node et la compilation JIT. Mesurée
+correctement, la construction prend **10 ms** au premier appel, 5 ms ensuite.
+
+Il n'y a donc **pas** de problème de temps de démarrage, contrairement à ce
+qui avait été annoncé. Le constat est corrigé ici plutôt que laissé au
+dossier : un audit qui garde une mesure fausse vaut moins que pas d'audit.
+
+## C1 — Le relais gardait 805 Ko d'icônes qu'il ne regarde jamais — **corrigé**
+
+`worker.js`. Le relais ne dessine rien : il lui faut le prix pour débiter et
+le nom pour que le launcher ait quelque chose à afficher. Il retenait
+pourtant le catalogue entier.
+
+Depuis les capes illustrées, chaque icône porte le dessin complet de la cape
+en rectangles SVG — 6 Ko pièce contre 396 octets pour la grille. Conséquences
+mesurées :
+
+- **805 Ko** vivaient dans chaque isolat, pour 33 Ko utiles ;
+- chaque réponse d'achat renvoyait **6 Ko d'icône** au client — pour une
+  image qu'il possède déjà, puisque le catalogue est embarqué dans le
+  launcher.
+
+Le relais ne retient plus que six champs. 805 Ko → **33 Ko**.
+
+## C2 — 805 Ko traversaient le pont à chaque frappe — **corrigé**
+
+`ShopManager.list()`, `main.js`, `preload.js`, `renderer/app.js`.
+
+La boutique n'a pas de pagination : elle affiche les 308 pièces et se
+redessine à chaque changement de filtre, donc à chaque caractère tapé dans
+la recherche (avec 160 ms de temporisation). Chaque liste emportait les
+icônes — **97 % du transfert** — alors qu'elles ne dépendent ni des filtres,
+ni de la possession, ni du solde. Ce sont des constantes du catalogue.
+
+Elles sont désormais servies **une seule fois**, par un canal dédié, et
+gardées par l'interface. Par frappe : 805 Ko → **109 Ko**.
+
+### Ce que le correctif ne règle pas
+
+Le DOM, lui, ne bouge pas : les 84 capes apportent toujours ~9 500
+rectangles SVG à reconstruire à chaque rendu. Une fusion en deux dimensions
+a été mise en place — elle ne gagne que 12 %, l'illustration étant trop
+détaillée pour de grands aplats. Le vrai remède serait la pagination ou la
+virtualisation de la grille ; c'est un changement d'interface, pas un
+réglage, et il n'est pas fait ici.
+
+## Les tests ne voyaient rien, et c'est le plus instructif
+
+La suite est passée **verte** après le retrait des icônes de `shop.list()`.
+Rien ne vérifiait que l'interface irait les chercher ailleurs : sans le
+câblage, les 308 cartes se seraient affichées **vides**, sans une erreur.
+
+Cinq maillons sont maintenant gardés — le processus principal sert le canal,
+le pont l'expose, l'interface le demande, le garde, et ne lit plus l'icône
+depuis la liste. Trois mutations, trois assertions distinctes en échec :
+cache non rempli, liste qui reprend les icônes, relais qui reprend le
+catalogue entier.
+
+Une de ces assertions était elle-même **creuse** : « le bloc du relais ne
+contient pas le mot *icon* » passait sur la version fautive, qui ne nomme
+aucun champ — elle passe l'objet entier. Elle mesure désormais la forme réelle
+du défaut.
+
+## État des tests
+
+`npm run test:base` : **1785 assertions, 0 échec** (1773 avant).

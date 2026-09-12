@@ -35,8 +35,27 @@
    natif de Node, qui fait la meme interop CJS->ESM que l'empaqueteur de
    wrangler. */
 import CosmeticCatalogModule from "../../core/CosmeticCatalog.js";
+/* Catalogue ALLEGE.
+ *
+ * Le relais n'a besoin que du prix pour debiter, et du nom pour que le
+ * launcher ait quelque chose a afficher. Il ne dessine rien : les icones ne
+ * lui servent a rien.
+ *
+ * Or depuis l'ajout des capes illustrees, chaque icone porte le dessin
+ * complet de la cape en rectangles SVG. Garder le catalogue entier faisait
+ * donc vivre 805 Ko dans chaque isolat, et renvoyait six kilo-octets
+ * d'icone au client a CHAQUE achat — pour une image qu'il possede deja.
+ * Ne retenir que les champs utiles ramene le tout a 33 Ko.
+ */
 const CATALOG_BY_ID = new Map(
-  CosmeticCatalogModule.buildCatalog().map((item) => [item.id, item])
+  CosmeticCatalogModule.buildCatalog().map((item) => [item.id, {
+    id: item.id,
+    name: item.name,
+    price: item.price,
+    slot: item.slot,
+    style: item.style,
+    rarity: item.rarity,
+  }])
 );
 
 /* Meme fichier d'empreintes que le launcher. Les empreintes sont publiques

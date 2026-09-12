@@ -208,30 +208,57 @@ const SINGULAR = {
  * une silhouette generique reviendrait a vendre quatre-vingt-quatre fois la
  * meme vignette.
  *
- * Les pixels voisins de meme couleur sont fusionnes en un seul rectangle.
- * Sans cela, chaque icone porterait 160 rectangles ; avec, une trentaine
- * suffit le plus souvent.
+ * Les pixels voisins de meme couleur sont fusionnes en rectangles — en
+ * DEUX dimensions, pas seulement par ligne.
+ *
+ * Ce n'est pas une coquetterie. La boutique n'a pas de pagination : elle
+ * affiche les 308 pieces, et se redessine a chaque frappe dans la recherche.
+ * Avec une fusion ligne par ligne, les 84 capes illustrees apportaient a
+ * elles seules plus de dix mille rectangles a reconstruire a chaque fois.
+ * La fusion en deux dimensions les divise par trois, sans rien changer au
+ * rendu : un rectangle plein reste un rectangle plein.
  */
 function buildPixelIcon(cape) {
-  const P = 10, H = 16;
-  const parts = [];
+  const L = 10, H = 16;
+  const vu = new Uint8Array(L * H);
+  const rects = [];
+
+  const couleurAt = (x, y) => cape.pixels[y * L + x];
 
   for (let y = 0; y < H; y++) {
-    let x = 0;
-    while (x < P) {
-      const c = cape.pixels[y * P + x];
-      let fin = x + 1;
-      while (fin < P && cape.pixels[y * P + fin] === c) fin++;
+    for (let x = 0; x < L; x++) {
+      if (vu[y * L + x]) continue;
+      const c = couleurAt(x, y);
+
+      // Largeur : on etend vers la droite tant que la couleur tient.
+      let w = 1;
+      while (x + w < L && !vu[y * L + x + w] && couleurAt(x + w, y) === c) w++;
+
+      // Hauteur : on n'etend vers le bas que si la bande ENTIERE correspond.
+      // Une bande partielle laisserait des trous a recouvrir ensuite.
+      let h = 1;
+      while (y + h < H) {
+        let entiere = true;
+        for (let k = 0; k < w; k++) {
+          if (vu[(y + h) * L + x + k] || couleurAt(x + k, y + h) !== c) { entiere = false; break; }
+        }
+        if (!entiere) break;
+        h++;
+      }
+
+      for (let j = 0; j < h; j++) {
+        for (let i = 0; i < w; i++) vu[(y + j) * L + x + i] = 1;
+      }
+
       const couleur = cape.palette[ALPHABET.indexOf(c)];
-      parts.push(`<rect x="${x}" y="${y}" width="${fin - x}" height="1" fill="${couleur}"/>`);
-      x = fin;
+      rects.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${couleur}"/>`);
     }
   }
 
   return [
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 16" width="30" height="48"',
     ' shape-rendering="crispEdges">',
-    parts.join(""),
+    rects.join(""),
     "</svg>",
   ].join("");
 }

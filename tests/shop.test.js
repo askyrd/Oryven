@@ -5,6 +5,11 @@ const ROOT = path.resolve(__dirname, "..");
 const { createFakeBase44 } = require("./helpers/fake-base44");
 const { createFakeKv, createFakeMojang, createRelayFetch, relayReq } = require("./helpers/fake-relay");
 const { buildCatalog } = require("../core/CosmeticCatalog");
+const fs = require("fs");
+const { SaveManager } = require(ROOT + "/core/SaveManager");
+const { CosmeticManager, ShopManager } = require(ROOT + "/core/ShopManager");
+const { CurrencyManager } = require(ROOT + "/core/CurrencyManager");
+const quiet = { info() {}, warn() {}, error() {} };
 
 /* Meme methode que friends/wallet/presence : le vrai code du relais, contre
    un faux Base44 en memoire. Verifie en particulier que l'import du vrai
@@ -169,6 +174,83 @@ const req = (p, body, token = T_ALICE) => relayReq(p, body, token);
   }
 
   global.fetch = realFetch;
+
+  console.log("\n=== Les icones voyagent une fois, pas a chaque frappe ===");
+  {
+    /* La boutique n'a pas de pagination : elle affiche les 308 pieces et se
+       redessine a chaque frappe dans la recherche. Tant que l'icone
+       accompagnait chaque liste, ce sont 805 Ko qui traversaient le pont a
+       chaque caractere — dont 97 % d'icones identiques d'un appel a l'autre.
+
+       La panne que ce controle attrape est muette : si la liste cesse de
+       porter les icones SANS que l'interface aille les chercher ailleurs,
+       toutes les cartes s'affichent VIDES. Rien ne leve d'erreur. */
+    const os = require("os");
+    const dossier = fs.mkdtempSync(path.join(os.tmpdir(), "icones-"));
+    const save = new SaveManager(dossier, quiet);
+    save.load();
+    const cosmetics = new CosmeticManager(save, quiet);
+    const currency = new CurrencyManager(save, quiet);
+    const shop = new ShopManager(cosmetics, currency, save, quiet);
+
+    const liste = shop.list({});
+    ok(liste.length > 0 && liste.every((i) => !("icon" in i)),
+       "shop.list() ne transporte plus les icones");
+
+    const poids = JSON.stringify(liste).length;
+    ok(poids < 200 * 1024,
+       "une liste complete reste sous 200 Ko : " + Math.round(poids / 1024) + " Ko");
+
+    /* Chaque piece DOIT avoir son icone dans le lot separe. Une seule
+       manquante, et sa carte est un rectangle vide dans la grille. */
+    const icones = shop.icons();
+    const sans = cosmetics.items.filter((i) => !icones[i.id]);
+    ok(sans.length === 0,
+       sans.length ? "sans icone : " + sans.slice(0, 3).map((i) => i.id).join(", ")
+                   : "les " + cosmetics.items.length + " pieces ont leur icone");
+    ok(Object.values(icones).every((v) => typeof v === "string" && v.startsWith("<svg")),
+       "toutes sont du SVG — le Locker les rastérise telles quelles");
+
+    fs.rmSync(dossier, { recursive: true, force: true });
+  }
+
+  console.log("\n=== Le canal est cable de bout en bout ===");
+  {
+    /* Trois maillons, trois fichiers. Il suffit qu'un seul manque pour que
+       les cartes soient vides, sans message. */
+    const ROOT2 = path.resolve(__dirname, "..");
+    const principal = fs.readFileSync(ROOT2 + "/main.js", "utf8");
+    const pont = fs.readFileSync(ROOT2 + "/preload.js", "utf8");
+    const interface_ = fs.readFileSync(ROOT2 + "/renderer/app.js", "utf8");
+
+    ok(/ipcMain\.handle\("shop-icons"/.test(principal), "le processus principal sert le canal");
+    ok(/shopIcons/.test(pont) && /"shop-icons"/.test(pont), "le pont l'expose");
+    ok(/eg\.shopIcons\(\)/.test(interface_), "l'interface le demande");
+    ok(/ICONES\.set\(/.test(interface_) && /ICONES\.get\(/.test(interface_),
+       "et garde le resultat au lieu de le redemander");
+    ok(!/\bit\.icon\b/.test(interface_),
+       "plus aucune lecture d'icone depuis la liste — sinon le cache serait inutile");
+  }
+
+  console.log("\n=== Le relais ne garde que ce qu'il utilise ===");
+  {
+    /* Le relais ne dessine rien. Garder le catalogue entier faisait vivre
+       805 Ko par isolat et renvoyait six kilo-octets d'icone au client a
+       chaque achat, pour une image qu'il possede deja. */
+    const w = fs.readFileSync(path.resolve(__dirname, "..")
+      + "/tools/license-worker/worker.js", "utf8");
+    const i = w.indexOf("const CATALOG_BY_ID");
+    const bloc = w.slice(i, i + 600);
+    /* Formulation d'origine : « le bloc ne contient pas le mot icon ». Elle
+       passait sur la version fautive, qui n'ecrit aucun champ — elle passe
+       l'objet ENTIER. On mesure donc la forme du defaut : une reprise
+       telle quelle du catalogue. */
+    ok(!/\[item\.id,\s*item\]/.test(bloc),
+       "le relais ne reprend pas la piece entiere, il choisit ses champs");
+    ok(!/icon/.test(bloc), "et aucun de ces champs n'est une icone");
+    ok(/price:/.test(bloc) && /name:/.test(bloc),
+       "mais garde le prix (pour debiter) et le nom (pour l'affichage)");
+  }
 
   console.log("\n--- Erreurs ---");
   console.log(fails === 0 ? "  aucune" : "  " + fails);

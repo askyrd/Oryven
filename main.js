@@ -1165,6 +1165,14 @@ ipcMain.handle("wallet-get", async () => {
 
 ipcMain.handle("shop-meta", () => shop.meta());
 
+/* Les icones voyagent une seule fois.
+ *
+ * Elles ne dependent d'aucun filtre et ne changent pas de la session : les
+ * renvoyer avec chaque liste les faisait traverser le pont a chaque frappe
+ * dans la recherche. Depuis les capes illustrees, dont l'icone porte le
+ * dessin complet, elles pesaient 97 % du transfert. */
+ipcMain.handle("shop-icons", () => shop.icons());
+
 ipcMain.handle("shop-list", async (_e, query) => {
   if (liveSession) await reconcileServerCosmetics(liveSession.uuid);
 

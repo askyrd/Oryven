@@ -58,6 +58,7 @@ contextBridge.exposeInMainWorld("eg", {
   walletGet:     ()      => ipcRenderer.invoke("wallet-get"),
   shopMeta:      ()      => ipcRenderer.invoke("shop-meta"),
   shopList:      (q)     => ipcRenderer.invoke("shop-list", q),
+  shopIcons:     ()      => ipcRenderer.invoke("shop-icons"),
   shopBuy:       (id)    => ipcRenderer.invoke("shop-buy", id),
   cosmeticEquip: (id)    => ipcRenderer.invoke("cosmetic-equip", id),
   cosmeticUnequip:(k)    => ipcRenderer.invoke("cosmetic-unequip", k),

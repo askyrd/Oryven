@@ -231,12 +231,39 @@ class ShopManager {
     }
 
     const balance = this.currency.balance;
-    return out.map((i) => ({
-      ...i,
-      owned: this.cosmetics.owns(i.id),
-      equipped: this.cosmetics.equipped(i.slot) === i.id,
-      affordable: balance >= i.price,
-    }));
+
+    /* L'icone est retiree de la liste.
+     *
+     * Elle ne depend ni des filtres, ni de la possession, ni du solde : c'est
+     * une constante du catalogue. La renvoyer a chaque appel la faisait
+     * traverser le pont a chaque frappe dans la recherche — et depuis les
+     * capes illustrees, dont l'icone porte le dessin complet, cela
+     * representait 97 % des 805 Ko transmis.
+     *
+     * L'interface les recupere une fois par `icons()` et les garde. Voir
+     * renderer/app.js. */
+    return out.map((i) => {
+      const { icon, ...reste } = i;
+      return {
+        ...reste,
+        owned: this.cosmetics.owns(i.id),
+        equipped: this.cosmetics.equipped(i.slot) === i.id,
+        affordable: balance >= i.price,
+      };
+    });
+  }
+
+  /**
+   * Icones du catalogue, par identifiant.
+   *
+   * Appele une seule fois par l'interface, au premier affichage de la
+   * boutique. Constantes pour la duree de la session : le catalogue est
+   * embarque, il ne change pas sous les pieds du launcher.
+   */
+  icons() {
+    const out = {};
+    for (const i of this.cosmetics.items) out[i.id] = i.icon;
+    return out;
   }
 
   buy(id) {
