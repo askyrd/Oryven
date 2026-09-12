@@ -22,6 +22,24 @@ npx wrangler deploy
 Ne redemande pas le secret : il reste attache au Worker d'un deploiement a
 l'autre.
 
+### Premier deploiement apres l'ajout du verrou de portefeuille
+
+`wrangler.toml` declare depuis peu un objet durable, `WalletGate`. Il
+serialise les ecritures du portefeuille d'un meme joueur — achat, code
+promotionnel, versement de temps de jeu — la ou KV laissait passer deux
+requetes simultanees.
+
+Rien de particulier a faire : `npx wrangler deploy` joue la migration
+`v1-wallet-gate` au premier deploiement, une seule fois. Elle apparait dans
+la sortie de la commande.
+
+Si tu deploies sans que la migration passe — compte sans objets durables,
+migration refusee — **le relais continue de fonctionner** : le code retombe
+sur l'ancien verrou KV. Tu perds le verrou strict, pas la boutique. Pour
+savoir lequel des deux tourne, une detention refusee repond
+`operation_en_cours` dans les deux cas ; c'est la sortie de `wrangler deploy`
+qui tranche.
+
 ## Rotation de la cle Base44
 
 Si la cle `ApiKey` cote Base44 est regeneree (rotation de securite, cle

@@ -3592,11 +3592,9 @@ Les trois routes prennent maintenant le même verrou (`withWalletLock`).
 Refuser n'est jamais destructeur : l'achat n'a pas eu lieu, et le versement
 n'avance son repère qu'en cas de succès — la durée reste due.
 
-**Ce que cela ne corrige pas** : KV reste à cohérence éventuelle. Deux
-requêtes arrivant simultanément dans deux centres de données différents
-peuvent encore passer. Le remède complet reste un Durable Object ; ce
-correctif rend au verrou la portée qu'il était censé avoir, il ne le
-transforme pas en verrou strict.
+**Ce que cela ne corrigeait pas, et qui l'est depuis** : KV reste à cohérence
+éventuelle, et son schéma lire-puis-écrire n'est pas atomique — deux requêtes
+simultanées y lisent toutes deux « libre ». Voir B3.
 
 ### Le test a d'abord menti
 
@@ -3623,3 +3621,49 @@ aucune pièce de monnaie n'est créée ni détruite.
 ## État des tests
 
 `npm run test:base` : **1734 assertions, 0 échec** (1643 avant).
+
+## B3 — Le verrou devient strict : un objet durable par joueur — **corrigé**
+
+`worker.js`, `wrangler.toml`. B2 avait rendu au verrou la portée qu'il devait
+avoir, sans changer sa nature : KV est à cohérence éventuelle et ne propose
+pas d'écriture conditionnelle, si bien que le motif lire-puis-écrire n'y est
+pas indivisible.
+
+`WalletGate` est un objet durable : Cloudflare garantit **une seule instance
+au monde** pour un identifiant donné, et son gestionnaire s'exécute sans
+concurrence. Le contrôle d'occupation et la prise ne comportent aucun `await`
+entre eux — ils sont donc indivisibles. C'est un verrou au sens strict.
+
+La détention porte une **date**, pas un drapeau. Si le Worker disparaît entre
+la prise et la remise — exception non rattrapée, instance recyclée — un
+drapeau resterait levé pour toujours et le joueur ne pourrait plus jamais
+acheter. Passé 15 s, la détention est considérée comme abandonnée : même
+durée que le TTL du verrou KV qu'elle remplace.
+
+**Le repli n'est pas décoratif.** Le binding exige une migration dans
+`wrangler.toml`. Déployer le code sans elle donnerait, sans repli, un relais
+dont *toutes* les routes de portefeuille tombent en panne. `withWalletLock`
+essaie donc l'objet durable, et retombe sur le verrou KV s'il est absent ou
+injoignable : le pire cas est le comportement d'hier, jamais une panne.
+
+### Les tests exercent la vraie classe, et ont été cassés exprès
+
+Le faux d'objet durable ne reproduit pas la logique de `WalletGate` — il
+instancie **la vraie classe** et ne fournit que ce que Cloudflare fournit :
+un annuaire d'instances par nom. Un faux qui réimplémenterait la prise
+validerait la copie, pas le code livré.
+
+Trois mutations, trois assertions distinctes en échec :
+
+| Mutation | Ce qui tombe |
+|---|---|
+| la prise accorde toujours | la course revient : monnaie créée, et plus aucun refus |
+| la remise est oubliée | le second achat du même joueur est bloqué à jamais |
+| le repli KV est supprimé | la course revient sur le chemin sans binding |
+
+La troisième compte autant que les deux autres : elle prouve que le repli est
+réellement emprunté par les tests, et pas seulement présent dans le code.
+
+## État des tests
+
+`npm run test:base` : **1739 assertions, 0 échec** (1734 avant).

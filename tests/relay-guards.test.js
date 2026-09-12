@@ -19,7 +19,30 @@ const ALICE = "11111111-1111-4111-8111-111111111111";
 (async () => {
   const realFetch = global.fetch;
 
-  const worker = (await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href)).default;
+  const moduleRelais = await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href);
+  const worker = moduleRelais.default;
+
+  /* La VRAIE classe de l'objet durable, pas une imitation : un faux qui
+     reproduirait sa logique validerait la copie, pas le code livre. Le
+     faux ci-dessous ne fournit que ce que Cloudflare fournit — un annuaire
+     d'instances par nom — et laisse la classe faire son travail.
+
+     Ce faux modelise fidelement la garantie qui nous interesse : une
+     instance unique par joueur, et une prise qui ne comporte aucun `await`
+     entre son controle et son ecriture. Dans la boucle d'evenements de
+     Node, deux appels concurrents ne peuvent donc pas s'y entrelacer —
+     exactement ce que Cloudflare garantit. */
+  function annuaireObjetsDurables() {
+    const instances = new Map();
+    return {
+      idFromName: (nom) => nom,
+      get: (nom) => {
+        if (!instances.has(nom)) instances.set(nom, new moduleRelais.WalletGate({}, {}));
+        const objet = instances.get(nom);
+        return { fetch: (url) => objet.fetch(new Request(url)) };
+      },
+    };
+  }
   const ctx = { waitUntil: (p) => p };
 
   /* Chaque section repart d'un relais neuf : le compteur de debit et le
@@ -268,6 +291,76 @@ const ALICE = "11111111-1111-4111-8111-111111111111";
     ok(apres.coins >= 0, "le solde ne devient jamais negatif : " + apres.coins);
 
     global.fetch = sansLatence;
+  }
+
+  console.log("\n=== L'objet durable serialise vraiment, la ou KV laissait passer ===");
+  {
+    /* Meme scenario que la section precedente, mais avec le binding pose :
+       c'est le chemin qui tournera en production une fois la migration
+       jouee. On verifie qu'il donne le meme invariant — et qu'il refuse
+       explicitement, plutot que de laisser filer. */
+    const { env, fake } = relaisNeuf();
+    env.WALLET_GATE = annuaireObjetsDurables();
+
+    const piece = buildCatalog().slice().sort((a, b) => a.price - b.price)[0];
+
+    await worker.fetch(relayReq("/wallet/get", {}, T_ALICE, { ip: "198.51.100.14" }), env, ctx);
+    const w = [...fake.entities.PlayerWallet.values()].find((x) => x.user_id === ALICE);
+    w.coins = piece.price;
+    w.last_claim_at = new Date(Date.now() - 3600000).toISOString();
+
+    const sansLatence = global.fetch;
+    global.fetch = async (...args) => {
+      await new Promise((r) => setTimeout(r, 5));
+      return sansLatence(...args);
+    };
+
+    const [rBuy, rClaim] = await Promise.all([
+      worker.fetch(relayReq("/shop/buy", { cosmetic_id: piece.id }, T_ALICE, { ip: "198.51.100.14" }), env, ctx),
+      worker.fetch(relayReq("/wallet/claim-playtime", { played_ms: 3600000 }, T_ALICE, { ip: "198.51.100.14" }), env, ctx),
+    ]);
+    const dBuy = await rBuy.json();
+    const dClaim = await rClaim.json();
+    global.fetch = sansLatence;
+
+    const achete = dBuy.ok === true;
+    const verse = (dClaim.ok === true && Number(dClaim.credited)) || 0;
+    const apres = [...fake.entities.PlayerWallet.values()].find((x) => x.user_id === ALICE);
+
+    ok(apres.coins === piece.price - (achete ? piece.price : 0) + verse,
+       "aucune piece de monnaie creee ni detruite : " + apres.coins);
+
+    const refuse = [dBuy, dClaim].find((d) => d.ok !== true);
+    ok(refuse && refuse.error === "operation_en_cours",
+       "la seconde est refusee par le verrou, pas laissee passer : "
+       + (refuse && refuse.error));
+  }
+
+  console.log("\n=== Le verrou strict se libere, et n'immobilise pas un joueur ===");
+  {
+    const { env, fake } = relaisNeuf();
+    env.WALLET_GATE = annuaireObjetsDurables();
+
+    const paire = buildCatalog().slice().sort((a, b) => a.price - b.price).slice(0, 2);
+    await worker.fetch(relayReq("/wallet/get", {}, T_ALICE, { ip: "198.51.100.15" }), env, ctx);
+    const w = [...fake.entities.PlayerWallet.values()].find((x) => x.user_id === ALICE);
+    w.coins = paire[0].price + paire[1].price;
+
+    /* Deux achats a la SUITE. Si la remise du verrou etait oubliee, le
+       second serait refuse — le joueur ne pourrait plus jamais rien
+       acheter jusqu'au delai d'abandon. */
+    const r1 = await worker.fetch(relayReq("/shop/buy", { cosmetic_id: paire[0].id }, T_ALICE, { ip: "198.51.100.15" }), env, ctx);
+    ok((await r1.json()).ok === true, "premier achat reussi");
+    const r2 = await worker.fetch(relayReq("/shop/buy", { cosmetic_id: paire[1].id }, T_ALICE, { ip: "198.51.100.15" }), env, ctx);
+    ok((await r2.json()).ok === true, "le second n'est pas bloque par le verrou du premier");
+
+    /* Un autre joueur a son propre objet : le verrou est par joueur, pas
+       global. Sans cela, un achat en cours gelerait toute la boutique. */
+    const porte = env.WALLET_GATE;
+    const a = await porte.get(porte.idFromName("joueur-a")).fetch("https://g/prendre");
+    const b = await porte.get(porte.idFromName("joueur-b")).fetch("https://g/prendre");
+    ok(a.status === 200 && b.status === 200,
+       "deux joueurs differents prennent leur verrou en meme temps");
   }
 
   console.log("\n=== Une licence a la date illisible est refusee, pas accordee ===");

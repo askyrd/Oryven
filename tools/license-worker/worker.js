@@ -985,20 +985,117 @@ async function handlePromoRedeem(request, env, ctx, id) {
  * piece gratuite, depuis un seul client, sans avoir a viser deux centres de
  * donnees. Les trois routes prennent desormais le meme verrou.
  *
- * Ce verrou attrape le cas reel : le double-clic et la rafale de reessais.
- * KV etant a coherence eventuelle, ce n'est PAS un verrou au sens strict —
- * deux requetes arrivant dans deux centres de donnees differents a la meme
- * milliseconde peuvent encore passer. Le remede complet reste un Durable
- * Object, qui donne un point de serialisation reel ; c'est un changement
- * d'infrastructure (binding + migration dans wrangler.toml).
+ * IMPLEMENTATION — deux etages. Le verrou s'appuie desormais sur un objet
+ * durable (`WalletGate`), unique au monde par joueur et sans concurrence
+ * interne : c'est un verrou au sens strict. Le verrou KV historique reste en
+ * repli, pour le cas ou le binding manquerait ; il attrape le double-clic et
+ * la rafale de reessais, mais deux requetes simultanees arrivant dans deux
+ * centres de donnees differents peuvent y passer. Voir `withWalletLock`.
  *
  * Refuser n'est jamais destructeur : l'achat n'a pas eu lieu, et le
  * versement de temps de jeu n'avance `last_claim_at` qu'en cas de succes —
  * la duree reste donc due et sera reproposee au passage suivant.
  */
 const BUY_LOCK_TTL_SEC = 15;
+const GATE_TTL_MS = BUY_LOCK_TTL_SEC * 1000;
 
+/**
+ * Point de serialisation reel : un objet durable par joueur.
+ *
+ * C'est ce qui manquait au verrou KV. KV est a coherence eventuelle et son
+ * schema lire-puis-ecrire n'est pas atomique : deux requetes simultanees y
+ * lisent toutes deux « libre ». Un objet durable, lui, est UNIQUE au monde
+ * pour un identifiant donne, et son gestionnaire s'execute sans concurrence.
+ * Le controle et la prise ci-dessous ne comportent aucun `await` entre eux :
+ * ils sont donc indivisibles, et deux preneurs ne peuvent pas passer.
+ *
+ * La detention porte une date plutot qu'un simple drapeau. Si le Worker
+ * disparait entre la prise et la remise — exception non rattrapee, instance
+ * recyclee — le verrou se libererait sinon jamais, et le joueur ne pourrait
+ * plus rien acheter. Passe GATE_TTL_MS, une detention est donc consideree
+ * comme abandonnee. C'est la meme duree que le TTL du verrou KV qu'il
+ * remplace.
+ */
+export class WalletGate {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+    this.tenuDepuis = 0;
+  }
+
+  async fetch(request) {
+    const chemin = new URL(request.url).pathname;
+
+    if (chemin === "/prendre") {
+      const maintenant = Date.now();
+      /* Aucun `await` entre la lecture et l'ecriture : c'est ce qui rend la
+         prise indivisible. Ne rien intercaler ici. */
+      if (this.tenuDepuis && maintenant - this.tenuDepuis < GATE_TTL_MS) {
+        return new Response("occupe", { status: 409 });
+      }
+      this.tenuDepuis = maintenant;
+      return new Response("pris", { status: 200 });
+    }
+
+    if (chemin === "/rendre") {
+      this.tenuDepuis = 0;
+      return new Response("rendu", { status: 200 });
+    }
+
+    return new Response("inconnu", { status: 404 });
+  }
+}
+
+/**
+ * Serialise les ecritures du portefeuille d'un meme joueur.
+ *
+ * Deux implementations, dans cet ordre :
+ *
+ *   1. l'objet durable ci-dessus, quand le binding est present — c'est un
+ *      verrou au sens strict ;
+ *   2. a defaut, le verrou KV historique, qui attrape le double-clic et la
+ *      rafale de reessais mais laisse passer deux requetes simultanees
+ *      arrivant dans deux centres de donnees differents.
+ *
+ * Ce repli n'est pas de la prudence decorative. Le binding demande une
+ * migration dans wrangler.toml : deployer le code sans elle donnerait, sans
+ * repli, un relais dont TOUTES les routes de portefeuille tombent en panne.
+ * Avec lui, le pire cas est le comportement d'hier.
+ */
 async function withWalletLock(env, uuid, run) {
+  if (env.WALLET_GATE) {
+    let stub = null;
+    let pris = false;
+    try {
+      stub = env.WALLET_GATE.get(env.WALLET_GATE.idFromName(uuid));
+      const r = await stub.fetch("https://wallet-gate/prendre");
+      if (r.status === 409) {
+        return json({ ok: false, error: "operation_en_cours" }, 409);
+      }
+      pris = r.status === 200;
+    } catch (e) {
+      /* Objet durable injoignable : on retombe sur le verrou KV plus bas
+         plutot que de refuser une operation legitime. */
+      console.error("wallet-gate:", e && e.message);
+      pris = false;
+      stub = null;
+    }
+
+    if (pris) {
+      try {
+        return await run();
+      } finally {
+        try { await stub.fetch("https://wallet-gate/rendre"); }
+        catch { /* le delai d'abandon fera le menage */ }
+      }
+    }
+  }
+
+  return withKvLock(env, uuid, run);
+}
+
+/** Verrou historique, sur KV. Repli quand l'objet durable n'est pas la. */
+async function withKvLock(env, uuid, run) {
   const key = "buy:" + uuid;
   try {
     if (await env.PRESENCE.get(key)) {

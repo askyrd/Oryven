@@ -38,3 +38,21 @@ compatibility_date = "2026-08-24"
 [[kv_namespaces]]
 binding = "PRESENCE"
 id = "92b1cb30af3d4ac5937eb6ba12cd6792"
+
+# Verrou du portefeuille (achat, code promotionnel, versement de temps de
+# jeu). Un objet durable par joueur donne un point de serialisation REEL, la
+# ou KV — a coherence eventuelle et sans ecriture conditionnelle — laissait
+# deux requetes simultanees lire toutes deux « libre » et ecrire toutes deux.
+#
+# Le code retombe sur le verrou KV si ce binding est absent : deployer sans
+# la migration ci-dessous degrade le comportement, il ne casse rien.
+[[durable_objects.bindings]]
+name = "WALLET_GATE"
+class_name = "WalletGate"
+
+# La migration declare la classe a Cloudflare. Elle ne se joue qu'une fois ;
+# `wrangler deploy` s'en charge. Sans elle, le binding n'existe pas a
+# l'execution — d'ou le repli.
+[[migrations]]
+tag = "v1-wallet-gate"
+new_classes = ["WalletGate"]
