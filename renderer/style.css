@@ -865,6 +865,14 @@ select { cursor: pointer; }
   padding-bottom: 24px;
 }
 
+/* Sentinelle du rendu par lots : invisible, mais elle doit occuper TOUTE la
+   largeur de la grille. Sans `grid-column`, elle prendrait une cellule et
+   creuserait un trou dans la derniere rangee. */
+.shop-sentinelle {
+  grid-column: 1 / -1;
+  height: 1px;
+}
+
 .piece {
   display: flex; flex-direction: column;
   padding: 13px;

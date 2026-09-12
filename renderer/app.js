@@ -1559,6 +1559,78 @@ function shopQuery() {
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* Rendu par lots                                                      */
+/* ------------------------------------------------------------------ */
+/*
+ * La grille construisait ses 308 cartes d'un coup, a chaque changement de
+ * filtre — donc a chaque caractere tape dans la recherche. Depuis les capes
+ * illustrees, dont l'icone porte le dessin complet, cela representait
+ * environ neuf mille cinq cents rectangles SVG a analyser et poser dans le
+ * document, pour une poignee de cartes reellement visibles.
+ *
+ * On en pose donc un lot, puis les suivants a mesure que le joueur descend.
+ * Une sentinelle placee apres la derniere carte previent quand elle entre
+ * dans le champ ; `rootMargin` la fait prevenir un peu avant, pour que le
+ * lot suivant soit pret quand le regard y arrive.
+ *
+ * Ce qui ne change pas : le filtrage, le tri et la recherche restent
+ * entiers cote launcher. On ne montre pas moins de pieces, on les pose
+ * seulement au fur et a mesure.
+ */
+const LOT_BOUTIQUE = 48;
+
+let boutiquePieces = [];
+let boutiquePosees = 0;
+let boutiqueSentinelle = null;
+let boutiqueObservateur = null;
+
+function arreterObservation() {
+  if (boutiqueObservateur) { boutiqueObservateur.disconnect(); boutiqueObservateur = null; }
+  if (boutiqueSentinelle) { boutiqueSentinelle.remove(); boutiqueSentinelle = null; }
+}
+
+function poserLotSuivant() {
+  const grid = $("shopGrid");
+  if (!grid) return;
+
+  const fin = Math.min(boutiquePosees + LOT_BOUTIQUE, boutiquePieces.length);
+
+  /* Un fragment : le document n'est touche qu'une fois pour tout le lot,
+     au lieu d'une fois par carte. */
+  const lot = document.createDocumentFragment();
+  for (let i = boutiquePosees; i < fin; i++) lot.appendChild(pieceCard(boutiquePieces[i]));
+  boutiquePosees = fin;
+
+  if (boutiqueSentinelle) grid.insertBefore(lot, boutiqueSentinelle);
+  else grid.appendChild(lot);
+
+  if (boutiquePosees >= boutiquePieces.length) arreterObservation();
+}
+
+function observerLaFin() {
+  const grid = $("shopGrid");
+  const vue = $("shop");
+  if (!grid || boutiquePosees >= boutiquePieces.length) return;
+
+  boutiqueSentinelle = el("div", "shop-sentinelle");
+  grid.appendChild(boutiqueSentinelle);
+
+  /* Sans IntersectionObserver — un environnement de test, un navigateur
+     ancien — on pose tout plutot que de laisser la grille amputee. Mieux
+     vaut une page lourde qu'une page incomplete. */
+  if (typeof IntersectionObserver !== "function") {
+    while (boutiquePosees < boutiquePieces.length) poserLotSuivant();
+    return;
+  }
+
+  boutiqueObservateur = new IntersectionObserver((entrees) => {
+    if (entrees.some((e) => e.isIntersecting)) poserLotSuivant();
+  }, { root: vue || null, rootMargin: "400px 0px" });
+
+  boutiqueObservateur.observe(boutiqueSentinelle);
+}
+
 async function renderShop() {
   const grid = $("shopGrid");
   if (!grid) return;
@@ -1567,21 +1639,28 @@ async function renderShop() {
   try {
     items = await eg.shopList(shopQuery());
   } catch {
+    arreterObservation();
     grid.textContent = "";
     grid.appendChild(el("p", "empty", "Boutique indisponible."));
     return;
   }
 
+  /* L'observation s'arrete AVANT de vider la grille : sans cela, la
+     sentinelle du rendu precedent resterait observee alors qu'elle n'est
+     plus dans le document, et son lot viendrait s'ajouter au nouveau. */
+  arreterObservation();
   grid.textContent = "";
+
+  boutiquePieces = items;
+  boutiquePosees = 0;
 
   if (!items.length) {
     grid.appendChild(el("p", "empty", "Aucune piece ne correspond a ces filtres."));
     return;
   }
 
-  for (const it of items) {
-    grid.appendChild(pieceCard(it));
-  }
+  poserLotSuivant();
+  observerLaFin();
 }
 
 function pieceCard(it) {

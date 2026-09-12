@@ -3749,3 +3749,94 @@ du défaut.
 ## État des tests
 
 `npm run test:base` : **1785 assertions, 0 échec** (1773 avant).
+
+---
+
+# Dix-neuvième passe — la grille pose ses cartes par lots
+
+*12 septembre 2026*
+
+Le seul reliquat de la passe précédente : **308 cartes construites d'un coup,
+à chaque changement de filtre** — donc à chaque caractère tapé dans la
+recherche. Depuis les capes illustrées, dont l'icône porte le dessin complet
+de la cape, cela représentait environ **9 500 rectangles SVG** à analyser et
+poser dans le document, pour une poignée de cartes réellement visibles.
+
+## Le correctif
+
+`renderShop()` pose désormais un lot de 48 cartes, puis les suivants à mesure
+que le joueur descend. Une sentinelle (`div.shop-sentinelle`, une ligne de
+grille de 1 px) est placée après la dernière carte ; un `IntersectionObserver`
+avec `rootMargin: "400px 0px"` prévient un peu **avant** qu'elle n'entre dans
+le champ, pour que le lot suivant soit posé quand le regard y arrive.
+
+Ce qui ne change pas : le filtrage, le tri et la recherche restent entiers
+côté launcher. On ne montre pas moins de pièces — on les pose au fur et à
+mesure.
+
+Deux points de robustesse :
+
+- **Sans `IntersectionObserver`** — un environnement de test, un navigateur
+  ancien — la fonction pose **tout** plutôt que de laisser la grille amputée.
+  Mieux vaut une page lourde qu'une page incomplète.
+- **L'observation s'arrête avant de vider la grille.** Sans cela la sentinelle
+  du rendu précédent reste observée alors qu'elle n'est plus dans le document,
+  et `insertBefore` ne la trouve plus : le rendu se rompt sur une
+  `DOMException`, grille vide.
+
+## Ce que le test de mutation a appris
+
+Quatre pannes injectées dans `renderer/app.js`, chacune devant faire rougir
+`tests/boutique-lots.test.js`. La dernière est la plus instructive :
+
+| Mutation | Assertion en échec |
+|---|---|
+| M1 — tout posé d'un coup | « seule une partie du catalogue est posée : 308 / 308 » |
+| M2 — observation non coupée avant de vider | « la grille repart au premier lot : 0 » |
+| M3 — sentinelle jamais retirée | « la sentinelle a été retirée » |
+| M4 — observateur jamais coupé (**fuite silencieuse**) | « au plus une observation en vie : 2 (créées 2, coupées 0) » |
+
+**M4 ne casse rien de visible** : la grille se remplit, les sentinelles
+partent bien. Un observateur par rendu, jamais coupé, donc un de plus à chaque
+caractère tapé — seul le compteur d'observations en vie le voit. C'est la
+mutation qui prouve que ce garde-fou n'est pas une assertion de décor.
+
+## Trois doubles plus permissifs que la réalité
+
+Le motif de cette session, une fois de plus. Chacun a fait dire au test une
+chose fausse :
+
+1. **Le faux `IntersectionObserver` ignorait `disconnect()`.** Il se contentait
+   d'oublier sa cible ; `declencher()` appelait encore la fonction de rappel,
+   ce qu'un vrai observateur ne fait **jamais** après coupure. Le test accusait
+   le code d'un défaut qui n'existait pas.
+
+2. **Un scénario de fuite qui ne pouvait pas fuir.** Le second filtre ne
+   renvoyait que dix pièces : le rendu les posait toutes et ne créait aucun
+   observateur. Le scénario prétendait mesurer une accumulation qu'il rendait
+   impossible. Porté à 200 pièces.
+
+3. **Le récolteur de rejets a avalé la rupture du test lui-même.** Ajouté pour
+   que la panne M2 se lise comme un échec nommé plutôt qu'en `DOMException`
+   nue, il absorbait aussi les erreurs du scénario : M1 et M2 sont
+   **repassées vertes sur du code cassé**, le processus sortant en 0 sans
+   avoir rien vérifié. Vert parce que mort. Le `.catch()` du scénario rend
+   désormais sa propre rupture fatale et nommée ; seuls les rejets de fond
+   sont récoltés, et comptés comme échecs.
+
+Le premier diagnostic de M2 — « la mutation n'est pas rattrapée » — était lui
+aussi faux : la substitution de texte ne trouvait pas sa cible et **ne mutait
+rien**. Chaque mutation vérifie maintenant que sa cible existe exactement une
+fois, et que le fichier a réellement changé, avant de conclure.
+
+## Au passage
+
+Le compteur de collection affichait `0 / 224` en dur dans
+`renderer/index.html`. `refreshWallet()` l'écrase dès que le portefeuille
+arrive, mais le nombre restait faux le temps du chargement — et il était
+périmé depuis les capes illustrées (308). Remplacé par un tiret cadratin, qui
+ne peut pas se périmer.
+
+## État des tests
+
+`npm run test:base` : **1804 assertions, 0 échec** (1785 avant).
