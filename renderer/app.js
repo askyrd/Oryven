@@ -1392,17 +1392,23 @@ if (eg.onCoinsChanged) {
    Boutique
    ========================================================================= */
 
-/* Emplacements dont le rendu en jeu existe reellement. Doit rester aligne
-   sur RENDERABLE_SLOTS dans core/CosmeticInstaller.js — un test le verifie. */
-/* Doit rester identique a RENDERABLE_SLOTS de core/CosmeticInstaller.js :
-   l'interface promet « Visible en jeu » d'apres cette liste, le launcher
-   decide quoi transmettre au mod d'apres la sienne. Une divergence promet un
-   rendu qui n'arrivera pas, ou le cache alors qu'il existe — sans erreur
-   visible d'aucun cote. tests/cosmetiques-en-jeu.test.js les compare. */
-const INGAME_SLOTS = new Set([
-  "cape", "aura", "trail", "footstep", "kill", "crosshair",
-  "back", "head", "pet",
-]);
+/* Ce que fait chaque piece — « jeu », « launcher » ou « inactif » — vient
+   desormais du coeur, champ `effet` de shop.list(). L'interface en tenait une
+   copie (INGAME_SLOTS) qu'un test devait comparer en permanence a
+   RENDERABLE_SLOTS : deux listes qui doivent rester d'accord finissent
+   toujours par diverger, et celle-ci ne connaissait de toute facon que deux
+   etats sur trois. */
+const EFFET_LIBELLE = {
+  jeu: "Visible en jeu",
+  launcher: "Actif dans le launcher",
+  inactif: "Pas encore actif",
+};
+
+const EFFET_DETAIL = {
+  jeu: " S'affiche en jeu ; les autres joueurs sous EverGreen le voient aussi.",
+  launcher: " Actif dans le launcher. Rien ne l'affiche en jeu.",
+  inactif: " Pas encore actif : cette categorie n'est dessinee ni en jeu, ni dans le launcher.",
+};
 
 let shopMeta = null;
 
@@ -1551,7 +1557,7 @@ async function changerSkinApercu(valeur) {
 
 function shopQuery() {
   const owned = $("shopOwned").value;
-  const rendu = $("shopRendu") ? $("shopRendu").value : "";
+  const effet = $("shopRendu") ? $("shopRendu").value : "";
   const budget = $("shopBudget") ? $("shopBudget").value : "";
   return {
     search: $("shopSearch").value.trim() || undefined,
@@ -1559,7 +1565,7 @@ function shopQuery() {
     style: $("shopStyle").value || undefined,
     rarity: $("shopRarity").value || undefined,
     owned: owned === "yes" ? true : owned === "no" ? false : undefined,
-    rendered: rendu === "yes" ? true : rendu === "no" ? false : undefined,
+    effet: effet || undefined,
     affordable: budget === "yes" ? true : undefined,
     sort: $("shopSort").value || "rarity",
   };
@@ -1729,11 +1735,10 @@ function pieceCard(it) {
   /* Signale d'emblee si la piece s'affichera en jeu. Sans cette mention, un
      joueur achete un compagnon, l'equipe, lance la partie et ne voit rien —
      il conclut a une panne. */
-  if (INGAME_SLOTS.has(it.slot)) {
-    id.appendChild(el("div", "piece-ingame ok", "Visible en jeu"));
-  } else {
-    id.appendChild(el("div", "piece-ingame", "Launcher seulement"));
-  }
+  const effet = it.effet || "inactif";
+  id.appendChild(el("div",
+    "piece-ingame effet-" + effet + (effet === "jeu" ? " ok" : ""),
+    EFFET_LIBELLE[effet] || EFFET_LIBELLE.inactif));
   top.appendChild(id);
 
   card.appendChild(top);
@@ -2184,9 +2189,7 @@ async function selectLockerPiece(it) {
   rar.textContent = it.rarityName;
   rar.style.color = it.rarityTint;
   $("lockerDesc").textContent = it.description
-    + (INGAME_SLOTS.has(it.slot)
-        ? " S'affiche en jeu, pour toi seul."
-        : " Visible dans le launcher ; le rendu en jeu de cette categorie n'existe pas encore.");
+    + (EFFET_DETAIL[it.effet] || EFFET_DETAIL.inactif);
 
   const price = $("lockerPrice");
   const btn = $("lockerAction");

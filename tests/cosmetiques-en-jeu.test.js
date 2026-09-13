@@ -194,25 +194,45 @@ console.log("\n=== Cote Java : la lecture correspond a l'ecriture ===");
      "le chemin vient du dossier d'execution, pas d'une supposition sur le systeme");
 }
 
-console.log("\n=== L'interface et le launcher s'accordent sur ce qui est rendu ===");
+console.log("\n=== L'interface ne tient plus sa propre liste ===");
 {
-  /* L'interface affiche « Visible en jeu » d'apres sa propre liste, le
-     launcher decide quoi ecrire d'apres la sienne. Si elles divergent,
-     l'interface promet un rendu qui n'arrivera pas — ou l'inverse. Le
-     symptome serait silencieux des deux cotes. */
+  /* Le probleme d'origine, et il etait reel : l'interface affichait « Visible
+     en jeu » d'apres SA liste, le launcher decidait quoi ecrire d'apres la
+     SIENNE. Deux listes qui doivent rester d'accord divergent toujours, et le
+     symptome — une promesse de rendu qui n'arrive pas, ou l'inverse — est
+     silencieux des deux cotes.
+
+     Ce test comparait les deux copies. Il vaut mieux qu'il n'y en ait qu'une :
+     le coeur dit maintenant, piece par piece, ce qu'elle fait (champ `effet`),
+     et l'interface se contente de l'afficher. Ce qui doit rester vrai, c'est
+     donc qu'aucune copie ne reapparaisse. */
   const app = fs.readFileSync(ROOT + "/renderer/app.js", "utf8");
-  const m = app.match(/INGAME_SLOTS = new Set\(\[([^\]]+)\]\)/);
-  ok(m !== null, "liste INGAME_SLOTS trouvee dans l'interface");
 
-  if (m) {
-    const uiSlots = [...m[1].matchAll(/"([a-z]+)"/g)].map((x) => x[1]).sort();
-    const coreSlots = CosmeticInstaller.renderableSlots().sort();
+  ok(!/INGAME_SLOTS\s*=\s*new Set/.test(app),
+     "aucune liste d'emplacements recopiee dans l'interface");
+  ok(/it\.effet/.test(app),
+     "l'interface lit l'effet fourni par le coeur");
 
-    ok(uiSlots.length === coreSlots.length,
-       `meme nombre : ${uiSlots.length} / ${coreSlots.length}`);
-    ok(JSON.stringify(uiSlots) === JSON.stringify(coreSlots),
-       "memes emplacements des deux cotes : " + uiSlots.join(", "));
-  }
+  /* Et le coeur doit reellement le fournir, pour les trois etats. Sans cela
+     l'interface afficherait « Pas encore actif » sur tout le catalogue —
+     l'effet etant absent, la valeur de repli s'appliquerait partout. */
+  const { CosmeticManager, ShopManager } = require(ROOT + "/core/ShopManager.js");
+  const save = { get: () => ({}), set: () => {} };
+  const muet = { info() {}, warn() {}, error() {} };
+  const shop = new ShopManager(new CosmeticManager(save, muet),
+    { balance: 0, onChange() {} }, save, muet);
+
+  const effets = {};
+  for (const i of shop.list({})) effets[i.effet] = (effets[i.effet] || 0) + 1;
+
+  ok(Object.keys(effets).sort().join(",") === "inactif,jeu,launcher",
+     "le coeur distingue les trois etats : " + JSON.stringify(effets));
+  const rendus = new Set(CosmeticInstaller.renderableSlots());
+  const liste = shop.list({});
+  ok(liste.filter((i) => i.effet === "jeu").every((i) => rendus.has(i.slot)),
+     "tout ce qui est dit « jeu » porte un emplacement rendu");
+  ok(liste.filter((i) => rendus.has(i.slot)).every((i) => i.effet === "jeu"),
+     "et tout emplacement rendu est dit « jeu » : aucune piece rendue cachee");
 }
 
 console.log("\n=== Chaque emplacement promis est reellement rendu ===");

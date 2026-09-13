@@ -40,8 +40,8 @@ function boutique(solde) {
   {
     const { shop } = boutique(1000);
     const tout = shop.list({});
-    const rendus = shop.list({ rendered: true });
-    const launcher = shop.list({ rendered: false });
+    const rendus = shop.list({ effet: "jeu" });
+    const launcher = shop.list({ effet: "launcher" }).concat(shop.list({ effet: "inactif" }));
 
     ok(rendus.length + launcher.length === tout.length,
        "les deux moities recouvrent le catalogue : "
@@ -85,7 +85,7 @@ function boutique(solde) {
   console.log("\n=== Les filtres se combinent ===");
   {
     const { shop } = boutique(500);
-    const combine = shop.list({ rendered: true, affordable: true, rarity: "rare" });
+    const combine = shop.list({ effet: "jeu", affordable: true, rarity: "rare" });
     ok(combine.every((i) =>
          RENDERABLE_SLOTS.has(i.slot) && i.price <= 500 && i.rarity === "rare"),
        "les trois conditions tiennent ensemble : " + combine.length + " piece(s)");
@@ -141,14 +141,24 @@ function boutique(solde) {
     const champ = w.document.getElementById("shopRendu");
     ok(champ !== null, "le filtre « rendu » existe dans le balisage");
 
-    champ.value = "no";
+    /* « Pas encore actif » : soixante-quatre pieces que rien ne dessine, ni en
+       jeu ni dans le launcher. C'est l'etat que la boutique taisait — elle les
+       annoncait « Launcher seulement », ce qui etait faux. */
+    champ.value = "inactif";
     champ.dispatchEvent(new w.Event("change", { bubbles: true }));
     await new Promise((r) => setTimeout(r, 200));
 
-    const attenduLauncher = shop.list({ rendered: false }).length;
-    ok(resume().indexOf(String(attenduLauncher) + " pieces") === 0,
+    const attenduInactif = shop.list({ effet: "inactif" }).length;
+    ok(resume().indexOf(String(attenduInactif) + " pieces") === 0,
        "le resume suit le filtre : " + resume());
-    ok(attenduLauncher !== 308, "et ce n'est pas le meme nombre qu'avant : " + attenduLauncher);
+    ok(attenduInactif > 0 && attenduInactif !== 308,
+       "et ce n'est pas le catalogue entier : " + attenduInactif);
+
+    /* Ces cartes doivent le DIRE, pas seulement etre filtrables. */
+    const badges = [...w.document.querySelectorAll("#shopGrid .piece-ingame")]
+      .map((e) => e.textContent);
+    ok(badges.length > 0 && badges.every((t) => t === "Pas encore actif"),
+       "chaque carte annonce son etat reel : " + (badges[0] || "(aucune)"));
 
     /* Le resume doit dire le budget, pas seulement le compte : c'est la
        raison d'etre de la ligne. */

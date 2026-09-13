@@ -3954,6 +3954,29 @@ regex fait passer `/etc/passwd`.
 d'API reconstituées, pas contre les vraies classes de Minecraft. Seule la CI
 le prouve, et seule une partie réelle prouvera le rendu.
 
+## Le mensonge qui restait
+
+Le badge de la boutique ne connaissait que deux états : « Visible en jeu » ou
+« Launcher seulement ». Le second était **faux pour 64 pièces sur 80**.
+`nametag`, `animation`, `hat`, `emote` ne font rien — ni en jeu, ni dans le
+launcher. Seuls les 16 fonds sont réellement appliqués.
+
+Un joueur achetait un chapeau 400 Ever Coins, lisait « Launcher seulement », et
+ne voyait rien nulle part, sans aucun moyen de savoir que la pièce était
+inerte. Le dépôt avait déjà tranché ce type de cas — trois mods dont le code ne
+faisait rien ont été marqués INDISPONIBLE plutôt que laissés activables. Même
+règle : **228 en jeu, 16 dans le launcher, 64 pas encore actives**, et la carte
+le dit.
+
+L'interface tenait par ailleurs sa propre copie de la liste des emplacements
+rendus (`INGAME_SLOTS`), qu'un test devait comparer en permanence à
+`RENDERABLE_SLOTS`. Elle a disparu : le cœur dit désormais, pièce par pièce, ce
+qu'elle fait. Mieux vaut une source que deux listes à tenir d'accord — et
+celle-ci ne connaissait de toute façon que deux états sur trois.
+
+Au passage, le panneau d'aperçu promettait « S'affiche en jeu, **pour toi
+seul** ». Ce n'est plus vrai depuis cette passe.
+
 ## État des tests
 
-`npm run test:base` : **1873 assertions, 0 échec** (1804 avant).
+`npm run test:base` : **1876 assertions, 0 échec** (1804 avant).

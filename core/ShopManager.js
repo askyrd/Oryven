@@ -5,7 +5,7 @@ const { buildCatalog, CATEGORIES, CATEGORIE_CAPES_ART, STYLES, RARITIES } = requ
    refere plutot que d'en tenir une troisieme copie : l'interface en avait
    deja une, et deux listes qui doivent rester d'accord finissent toujours
    par diverger en silence. */
-const { RENDERABLE_SLOTS } = require("./CosmeticInstaller");
+const { RENDERABLE_SLOTS, effetDe } = require("./CosmeticInstaller");
 
 /**
  * CosmeticManager — possession et equipement.
@@ -219,6 +219,7 @@ class ShopManager {
        pieces dont quatre-vingts que rien ne dessine pendant la partie, le
        lire piece par piece ne sert a rien : ce qu'on veut, c'est ne plus voir
        que ce qui se voit. */
+    if (q.effet) out = out.filter((i) => effetDe(i.slot) === q.effet);
     if (q.rendered === true) out = out.filter((i) => RENDERABLE_SLOTS.has(i.slot));
     if (q.rendered === false) out = out.filter((i) => !RENDERABLE_SLOTS.has(i.slot));
 
@@ -267,6 +268,7 @@ class ShopManager {
         owned: this.cosmetics.owns(i.id),
         equipped: this.cosmetics.equipped(i.slot) === i.id,
         affordable: balance >= i.price,
+        effet: effetDe(i.slot),
       };
     });
   }

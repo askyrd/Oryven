@@ -74,6 +74,39 @@ function dossierSource(item) {
   return item.textureDir || TEXTURE_DEFAUT[item.slot] || null;
 }
 
+/**
+ * Emplacements qui font quelque chose DANS LE LAUNCHER, faute d'etre rendus
+ * en jeu.
+ *
+ * Un seul aujourd'hui : le fond de launcher, reellement applique (voir
+ * renderer/app.js, appliquerFond). Les autres categories non rendues —
+ * chapeaux, emotes, etiquettes, animations — ne font rien, nulle part.
+ */
+const LAUNCHER_SLOTS = new Set(["background"]);
+
+/**
+ * Ce qu'une piece fait reellement, en un mot.
+ *
+ * ------------------------------------------------------------------------
+ * Pourquoi trois etats et non deux
+ * ------------------------------------------------------------------------
+ *
+ * La boutique n'en connaissait que deux : « Visible en jeu » ou « Launcher
+ * seulement ». Le second etait FAUX pour soixante-quatre pieces sur
+ * quatre-vingts. Un joueur achetait un chapeau quatre cents Ever Coins, lisait
+ * « Launcher seulement », et ne voyait rien — ni en jeu, ni dans le launcher.
+ * Il n'avait aucun moyen de savoir que la piece etait inerte.
+ *
+ * Le depot a deja tranche ce genre de cas : trois mods dont le code ne faisait
+ * rien ont ete marques INDISPONIBLE plutot que laisses activables. Meme
+ * regle ici — on le dit, au lieu de le taire.
+ */
+function effetDe(slot) {
+  if (RENDERABLE_SLOTS.has(slot)) return "jeu";
+  if (LAUNCHER_SLOTS.has(slot)) return "launcher";
+  return "inactif";
+}
+
 class CosmeticInstaller {
   /**
    * @param {string} gameDir       dossier .minecraft
@@ -332,4 +365,7 @@ class CosmeticInstaller {
   }
 }
 
-module.exports = { CosmeticInstaller, RENDERABLE_SLOTS, TEXTURE_DEFAUT, dossierSource };
+module.exports = {
+  CosmeticInstaller, RENDERABLE_SLOTS, LAUNCHER_SLOTS, TEXTURE_DEFAUT,
+  dossierSource, effetDe,
+};
