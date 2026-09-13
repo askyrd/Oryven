@@ -1764,6 +1764,55 @@ async function handlePresenceHealth(request, env) {
   return json({ ok: true, persistence: "Cloudflare KV, ttl " + PRESENCE_TTL_SEC + "s" });
 }
 
+/* Cibles FIXES, en dur. Aucune adresse ne vient de la requete : une sonde
+   qui accepterait une URL du dehors ferait de ce relais un relais tout
+   court, capable d'aller frapper n'importe quoi depuis nos adresses. */
+const CIBLES_SONDE = [
+  ["api.minecraftservices.com/profile", "https://api.minecraftservices.com/minecraft/profile"],
+  ["api.minecraftservices.com/publickeys", "https://api.minecraftservices.com/publickeys"],
+  ["sessionserver.mojang.com", "https://sessionserver.mojang.com/session/minecraft/hasJoined?username=x&serverId=0"],
+  ["api.mojang.com", "https://api.mojang.com/users/profiles/minecraft/Notch"],
+  ["launchermeta.mojang.com", "https://launchermeta.mojang.com/mc/game/version_manifest.json"],
+];
+
+/**
+ * Quels hotes de Mojang ce Worker peut-il encore joindre ?
+ *
+ * Question devenue decisive le 13/09/2026 : un pare-feu en facade
+ * d'api.minecraftservices.com rend 403 et une page HTML a nos requetes, la
+ * ou la meme requete depuis la machine d'un joueur rend 401 et du JSON.
+ * Toute la verification d'identite reposait sur cet hote.
+ *
+ * Le type de contenu compte autant que le code : une page HTML la ou l'API
+ * rend du JSON signe un blocage en amont, pas une reponse applicative. Sans
+ * cette colonne, un 403 reste ambigu.
+ *
+ * Volontairement sans authentification — c'est precisement l'authentification
+ * qui est en panne quand on en a besoin — mais soumise a l'ecretage par
+ * adresse, et bornee a la liste ci-dessus.
+ */
+async function handleJoignable(request, env) {
+  const resultats = {};
+
+  await Promise.all(CIBLES_SONDE.map(async ([nom, url]) => {
+    const debut = Date.now();
+    try {
+      const r = await fetch(url, { method: "GET" });
+      const type = (r.headers.get("content-type") || "").split(";")[0] || "?";
+      resultats[nom] = {
+        statut: r.status,
+        type,
+        bloque: type === "text/html",
+        ms: Date.now() - debut,
+      };
+    } catch (e) {
+      resultats[nom] = { statut: 0, erreur: String(e && e.message || e).slice(0, 120) };
+    }
+  }));
+
+  return json({ ok: true, depuis: "Cloudflare Worker", cibles: resultats });
+}
+
 /* ------------------------------------------------------------------------
  * Limitation de debit
  * ------------------------------------------------------------------------
@@ -2341,6 +2390,7 @@ const ROUTES = {
   "/v1/presence":          { lecture: true, POST: handlePresenceAnnounce, DELETE: handlePresenceDepart },
   "/v1/check":             { lecture: true, POST: handlePresenceCheck },
   "/v1/health":            { lecture: true, GET: handlePresenceHealth },
+  "/v1/joignable":         { lecture: true, GET: handleJoignable },
   "/v1/version":           { lecture: true, GET: handleLauncherVersion },
   /* Reservee a un administrateur (verifie dans le handler, pas ici : le
      droit se lit dans la base). Plafond STRICT — elle interroge huit tables
