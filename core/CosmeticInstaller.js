@@ -58,6 +58,22 @@ const RENDERABLE_SLOTS = new Set([
   "pet",       // compagnon : lueur en orbite autour du joueur
 ]);
 
+/**
+ * Dossier de textures par defaut, pour un emplacement donne.
+ *
+ * Seules les capes illustrees portent un `textureDir` explicite : leurs
+ * styles — « forest », « ocean » — portent des noms deja pris par la grille,
+ * et deux fichiers ne peuvent pas se partager un nom. Tout le reste suit la
+ * convention.
+ */
+const TEXTURE_DEFAUT = { cape: "capes", back: "wings" };
+
+/** Dossier SOURCE d'une piece, ou null si son emplacement n'a pas de texture. */
+function dossierSource(item) {
+  if (!item) return null;
+  return item.textureDir || TEXTURE_DEFAUT[item.slot] || null;
+}
+
 class CosmeticInstaller {
   /**
    * @param {string} gameDir       dossier .minecraft
@@ -143,10 +159,13 @@ class CosmeticInstaller {
       fs.renameSync(tmp, target);
 
       const copied = this._copyTextures(out.slots);
+      const biblio = this._writeLibrary();
 
       this.log.info(
         `Cosmetiques transmis au jeu : ${Object.keys(out.slots).length} rendu(s), `
-        + `${out.notRendered.length} non rendu(s), ${copied} texture(s) copiee(s).`);
+        + `${out.notRendered.length} non rendu(s), ${copied} texture(s) copiee(s), `
+        + `bibliotheque ${biblio.indexees} piece(s) indexee(s) `
+        + `(${biblio.copiees} ecrite(s) cette fois).`);
 
       return { ok: true, rendered: Object.keys(out.slots), notRendered: out.notRendered };
 
@@ -179,6 +198,70 @@ class CosmeticInstaller {
   }
 
   /**
+   * Ecrit la bibliotheque COMPLETE des textures, et son index.
+   *
+   * ----------------------------------------------------------------------
+   * Pourquoi toutes, et pas seulement celles qu'on porte
+   * ----------------------------------------------------------------------
+   *
+   * Jusqu'ici le launcher ne copiait que la piece equipee, ce qui suffisait
+   * tant que les cosmetiques etaient strictement locaux. Maintenant que le
+   * mod dessine aussi ceux des AUTRES joueurs, il lui faut la texture de la
+   * cape d'autrui — qu'il ne peut pas deviner, et qu'il serait absurde de
+   * telecharger en jeu alors qu'elle est deja sur le disque.
+   *
+   * Le cout est nul a l'echelle du reste : cent seize fichiers, 480 Ko en
+   * tout, a cote des centaines de megaoctets d'un jeu Minecraft installe.
+   *
+   * L'index, lui, est ce qui evite au relais de dicter un chemin de fichier.
+   * Le relais ne transmet que des IDENTIFIANTS ; c'est le launcher — qui
+   * connait le catalogue — qui dit ou se trouve la texture correspondante.
+   * Un identifiant inconnu du mod ne dessine rien, il n'ouvre aucun fichier.
+   */
+  _writeLibrary() {
+    const destRacine = path.join(this.outDir, "textures");
+    const index = {};
+    let copiees = 0;
+
+    for (const item of (this.cosmetics.items || [])) {
+      const dossier = dossierSource(item);
+      if (!dossier) continue;   // emplacement sans texture (particules, HUD)
+
+      const src = path.join(this.assetsDir, dossier, item.style + ".png");
+      if (!fs.existsSync(src)) continue;
+
+      const relatif = dossier + "/" + item.style + ".png";
+      index[item.id] = { slot: item.slot, tex: relatif };
+
+      const dest = path.join(destRacine, dossier, item.style + ".png");
+
+      /* Recopier cent seize fichiers a chaque lancement ne servirait a rien :
+         ces textures ne changent qu'avec une version du launcher. On compare
+         la taille, qui suffit ici — deux PNG de contenus differents produits
+         par le meme generateur n'ont pas la meme longueur. */
+      try {
+        const a = fs.statSync(src);
+        let b = null;
+        try { b = fs.statSync(dest); } catch { /* absent : on copie */ }
+        if (b && b.size === a.size) continue;
+      } catch { continue; }
+
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.copyFileSync(src, dest);
+      copiees++;
+    }
+
+    // Ecriture atomique, pour la meme raison qu'equipped.json : le jeu peut
+    // lire cet index pendant que le launcher le remplace.
+    const cible = path.join(this.outDir, "catalogue.json");
+    const tmp = cible + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify({ version: 1, pieces: index }));
+    fs.renameSync(tmp, cible);
+
+    return { copiees, indexees: Object.keys(index).length };
+  }
+
+  /**
    * Copie la texture d'un emplacement, ou nettoie s'il est vide.
    *
    * Le nettoyage n'est pas un detail : sans lui, retirer sa cape dans le
@@ -201,7 +284,7 @@ class CosmeticInstaller {
        fichiers ne peuvent pas se partager un nom. Le jeu, lui, lit toujours
        au meme endroit : c'est le catalogue qui sait d'ou vient la texture. */
     const item = this.cosmetics.get(piece.id);
-    const source = (item && item.textureDir) || dossier;
+    const source = dossierSource(item) || dossier;
 
     const src = path.join(this.assetsDir, source, piece.style + ".png");
     if (!fs.existsSync(src)) {
@@ -237,4 +320,4 @@ class CosmeticInstaller {
   }
 }
 
-module.exports = { CosmeticInstaller, RENDERABLE_SLOTS };
+module.exports = { CosmeticInstaller, RENDERABLE_SLOTS, TEXTURE_DEFAUT, dossierSource };

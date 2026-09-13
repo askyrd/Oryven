@@ -1478,13 +1478,23 @@ async function identitePresence(request, env) {
 const PRESENCE_CACHE_MS = 30000;
 const presenceCache = new Map();
 
+/* Rend l'ENREGISTREMENT vu, ou null. Il ne rendait qu'un booleen : la valeur
+   lue etait jetee aussitot, ce qui suffisait au badge — « ce joueur est des
+   notres » — mais pas aux cosmetiques, qui demandent de savoir CE QU'IL
+   PORTE. La lecture KV etait deja payee ; seule sa valeur etait perdue. */
 async function presenceVue(env, uuid) {
   const maintenant = Date.now();
   const e = presenceCache.get(uuid);
   if (e && e.exp > maintenant) return e.la;
 
   const v = await env.PRESENCE.get(presenceKey(uuid));
-  const la = v !== null && v !== undefined;
+  let la = null;
+  if (v !== null && v !== undefined) {
+    /* Une entree illisible vaut « present, sans cosmetique » plutot que
+       « absent » : le badge ne doit pas disparaitre pour un defaut de
+       serialisation. */
+    try { la = JSON.parse(v); } catch { la = {}; }
+  }
 
   /* Purge par balayage plutot que par minuteur : un Worker n'a pas de fil
      de fond, et une Map sans borne finirait par saturer la memoire de
@@ -1505,6 +1515,72 @@ async function presenceVue(env, uuid) {
    surtout un joueur parti resterait affiche. */
 function presenceOublier(uuid) {
   presenceCache.delete(uuid);
+}
+
+/* ------------------------------------------------------------------------
+ * Cosmetiques portes, vus par les autres
+ * ------------------------------------------------------------------------
+ *
+ * Jusqu'ici les cosmetiques etaient STRICTEMENT locaux : le launcher les
+ * ecrivait dans le dossier de jeu, le mod les dessinait sur son propre
+ * joueur, et un autre utilisateur d'EverGreen ne voyait rien. C'etait ecrit
+ * noir sur blanc dans CosmeticState.java — une limite assumee, pas un bug.
+ *
+ * Ils passent desormais par le canal de presence, qui existait deja pour le
+ * badge du TAB : meme jeton, meme cadence, meme cache. Reutiliser ce canal
+ * plutot qu'en ouvrir un second evite de doubler le cout KV pour une donnee
+ * qui voyage de toute facon avec les memes joueurs, au meme moment.
+ *
+ * Ce que le corps a le droit d'annoncer : des IDENTIFIANTS, rien d'autre.
+ * Ni emplacement, ni style, ni chemin de texture — le relais les resout dans
+ * SON catalogue. Un client modifie ne peut donc ni inventer une piece, ni
+ * faire pointer les autres clients vers un fichier de son choix.
+ */
+const PRESENCE_COS_MAX = 12;
+
+function cosmetiquesDemandes(body) {
+  const brut = Array.isArray(body.cos) ? body.cos.slice(0, PRESENCE_COS_MAX) : [];
+  const parEmplacement = new Map();
+
+  for (const x of brut) {
+    const item = CATALOG_BY_ID.get(String(x));
+    if (!item) continue;                          // piece inconnue : ignoree
+    // L'unicite par emplacement vient de la cle de la Map, pas de cette
+    // ligne : elle ne decide que du gagnant — le PREMIER annonce, pour que
+    // deux annonces identiques donnent toujours le meme resultat.
+    if (parEmplacement.has(item.slot)) continue;
+    parEmplacement.set(item.slot, item.id);
+  }
+
+  // Trie : la comparaison avec l'annonce precedente doit etre stable, sinon
+  // un simple changement d'ordre relancerait une ecriture KV.
+  return [...parEmplacement.values()].sort();
+}
+
+/**
+ * Filtre les pieces reellement possedees.
+ *
+ * Sans ce controle, n'importe quel client modifie afficherait la cape
+ * legendaire a tout le monde sans l'avoir payee — ce qui viderait la
+ * boutique de son sens en une soiree.
+ *
+ * Rend `null` si Base44 est injoignable : c'est « indecidable », pas
+ * « rien ». L'appelant garde alors ce qui avait deja ete valide.
+ */
+async function cosmetiquesPossedes(env, uuid, demandes) {
+  if (!demandes.length) return [];
+
+  let records;
+  try {
+    records = await base44Get(env, "/entities/PlayerCosmetic", { user_id: uuid });
+  } catch (e) {
+    console.error("presence/cos:", e.message);
+    return null;
+  }
+
+  const possede = new Set(
+    (Array.isArray(records) ? records : []).map((r) => r.cosmetic_id));
+  return demandes.filter((id) => possede.has(id));
 }
 
 async function handlePresenceAnnounce(request, env) {
@@ -1553,6 +1629,21 @@ async function handlePresenceAnnounce(request, env) {
   let retenu = server;
   if (!retenu && avant) retenu = String(avant.server || "");
 
+  /* La possession n'est verifiee QUE si l'ensemble annonce change. Sinon
+     chaque renouvellement couterait une lecture Base44 par joueur ; ainsi,
+     elle ne coute qu'au moment ou le joueur change d'equipement. */
+  const demandes = cosmetiquesDemandes(body);
+  const cosAvant = (avant && Array.isArray(avant.cos)) ? avant.cos : [];
+
+  let cos = cosAvant;
+  if (demandes.join("|") !== cosAvant.join("|")) {
+    const verifies = await cosmetiquesPossedes(env, uuid, demandes);
+    /* Base44 injoignable : on garde ce qui etait deja valide. Ni ouvert —
+       chacun afficherait n'importe quoi — ni ferme — une panne deshabillerait
+       tout le monde. Simplement, rien ne change. */
+    cos = verifies === null ? cosAvant : verifies;
+  }
+
   /* Deduplication des ecritures.
 
      Les deux annonceurs disent la meme chose au meme rythme : sans ce
@@ -1568,14 +1659,15 @@ async function handlePresenceAnnounce(request, env) {
   const identique = avant
     && avant.name === name
     && avant.version === version
-    && String(avant.server || "") === retenu;
+    && String(avant.server || "") === retenu
+    && cosAvant.join("|") === cos.join("|");
   const age = avant && Number.isFinite(avant.seen) ? Date.now() - avant.seen : Infinity;
 
   if (identique && age < PRESENCE_REFRESH_MS) {
     return json({ ok: true, ttl: PRESENCE_TTL_SEC, refreshed: false });
   }
 
-  await env.PRESENCE.put(presenceKey(uuid), JSON.stringify({ uuid, name, version, server: retenu, seen: Date.now() }), {
+  await env.PRESENCE.put(presenceKey(uuid), JSON.stringify({ uuid, name, version, server: retenu, cos, seen: Date.now() }), {
     expirationTtl: PRESENCE_TTL_SEC,
   });
   presenceOublier(uuid);
@@ -1609,12 +1701,22 @@ async function handlePresenceCheck(request, env) {
   const asked = Array.isArray(body.uuids) ? body.uuids.slice(0, PRESENCE_CHECK_MAX) : [];
   const valid = asked.map((u) => String(u).trim().toLowerCase()).filter((u) => UUID_RE.test(u));
 
-  const found = await Promise.all(valid.map(async (u) => {
-    return (await presenceVue(env, u)) ? u : null;
-  }));
-  const users = found.filter(Boolean);
+  const vus = await Promise.all(valid.map(async (u) => [u, await presenceVue(env, u)]));
 
-  return json({ count: users.length, users });
+  const users = [];
+  const cosmetics = {};
+  for (const [u, rec] of vus) {
+    if (!rec) continue;
+    users.push(u);
+    if (Array.isArray(rec.cos) && rec.cos.length) cosmetics[u] = rec.cos;
+  }
+
+  /* `users` est conserve tel quel : un jar deja distribue ne lit que ce
+     champ, et doit continuer de porter son badge sans rien savoir des
+     cosmetiques. Reciproquement, un jar recent servi par un relais ancien
+     ne recoit pas `cosmetics` et ne dessine rien — les deux sens degradent
+     au lieu de rompre. */
+  return json({ count: users.length, users, cosmetics });
 }
 
 async function handlePresenceHealth(request, env) {
