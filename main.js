@@ -1469,7 +1469,19 @@ function stopPlaytimeClaims() {
 ipcMain.handle("auth-restore", async () => {
   if (cfg.account && cfg.account.mode === "offline") return { ok: true, account: cfg.account };
   const rt = loadSecret();
-  if (!rt || !cfg.clientId) return { ok: false };
+  if (!rt || !cfg.clientId) {
+    /* Rendre `{ ok: false }` nu laissait l'interface sans rien a dire. Les
+       deux causes n'appellent pourtant pas la meme reaction : un jeton
+       illisible se repare en se reconnectant, un Client ID absent se repare
+       dans les Options. */
+    return {
+      ok: false,
+      error: !cfg.clientId
+        ? "aucun Client ID Azure configure"
+        : "jeton de reprise illisible (chiffrement du systeme indisponible, "
+          + "ou fichier ecrit par une autre installation)",
+    };
+  }
   try {
     const r = await auth.refresh(cfg.clientId, rt);
     cfg.account = {

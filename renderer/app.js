@@ -1293,8 +1293,23 @@ document.addEventListener("keydown", (e) => {
         // Des la session retrouvee, pas au clic sur Jouer.
         checkLicenceGate();
         syncLockerSkin();
+      } else {
+        /* L'echec etait avale : ni `else`, ni message. Le joueur voyait
+           « Session Microsoft absente. Reconnecte-toi » sans savoir qu'une
+           reprise avait ete tentee, ni pourquoi elle avait echoue — le cas
+           le plus frequent etant un jeton de rafraichissement perime, que
+           Microsoft fait tourner a chaque usage.
+
+           Le dire coute une ligne et evite de chercher du cote du relais
+           une panne qui n'y est pas. */
+        pushLog("Reprise de la session Microsoft impossible"
+          + ((r && r.error) ? " : " + r.error : " (jeton de reprise refuse).")
+          + " Reconnecte-toi une fois — les suivantes seront automatiques.", "err");
       }
-    } catch { /* connexion manuelle requise */ }
+    } catch (e) {
+      pushLog("Reprise de la session Microsoft interrompue : "
+        + (e && e.message ? e.message : "cause inconnue") + ".", "err");
+    }
   } else if ((cfg.authMode || "offline") !== "msa" && !cfg.account) {
     // Auparavant : connexion automatique et silencieuse sous « Joueur ».
     // Le compte etait cree avant que quiconque puisse choisir, et rien
