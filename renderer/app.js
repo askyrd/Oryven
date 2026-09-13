@@ -2169,7 +2169,14 @@ async function ensureLockerViewer() {
   lockerReady = true; // pose avant l'attente : evite un double amorcage si
                        // l'utilisateur rouvre l'onglet pendant le chargement
 
-  const skinUrl = (cfg.account && cfg.account.skinUrl) || "../assets/skins/default-classic.png";
+  /* `https` impose, meme pour un compte enregistre AVANT ce correctif : son
+     skinUrl dort en http dans la configuration, et la politique de securite
+     de cette page ne laisse passer que https pour ce domaine. Sans cette
+     ligne, il faudrait se reconnecter pour revoir son personnage. */
+  const skinBrut = (cfg.account && cfg.account.skinUrl) || "";
+  const skinUrl = skinBrut
+    ? skinBrut.replace(/^http:\/\//i, "https://")
+    : "../assets/skins/default-classic.png";
 
   /* Deux pannes tres differentes menaient au meme message « indisponible sur
      cet appareil » : WebGL absent — ce que le message dit — et le module du

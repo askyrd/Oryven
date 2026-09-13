@@ -276,7 +276,14 @@ async function fetchProfile(mcToken) {
   let skinUrl = null;
   if (Array.isArray(res.body.skins)) {
     const active = res.body.skins.find((s) => s.state === "ACTIVE") || res.body.skins[0];
-    if (active) skinUrl = active.url;
+    /* Mojang rend ces adresses en http. La politique de securite de
+       l'interface n'autorise que https pour ce domaine, si bien que l'image
+       ne chargeait pas, que TextureLoader rejetait, et que l'apercu 3D
+       annoncait « indisponible sur cet appareil » — en accusant le materiel
+       du joueur pour une question de protocole.
+       textures.minecraft.net sert le meme fichier en https ; on y bascule,
+       ce qui evite au passage de telecharger un skin en clair. */
+    if (active && active.url) skinUrl = String(active.url).replace(/^http:\/\//i, "https://");
   }
 
   return {
