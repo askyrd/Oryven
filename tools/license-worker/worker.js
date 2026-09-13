@@ -918,13 +918,59 @@ async function handleFriendsRequest(request, env, ctx, id) {
     return json({ ok: false, error: "soi_meme" }, 400);
   }
 
-  let targetUuid;
-  try {
-    targetUuid = await findUuidByPseudo(env, targetPseudo);
-  } catch (e) {
-    console.error("friends/request:", e.message);
-    return json({ ok: false, error: "backend_unreachable" }, 502);
+  /* L'UUID cible peut venir du launcher, qui joint Mojang sans difficulte la
+     ou ce Worker s'en fait fermer la porte (403 et une page HTML — voir
+     /v1/joignable). Sans cela, toute demande d'ami echoue en
+     « backend_unreachable », ce qui laisse croire a un probleme de licence
+     alors que le joueur vise n'est pour rien dans l'affaire.
+
+     Et c'est sans danger, contrairement a l'identite de l'APPELANT :
+
+       - designer quelqu'un n'est pas se faire passer pour lui. Celui qui
+         ecrit ici est deja prouve par son certificat, et c'est son nom qui
+         apparaitra a la personne visee ;
+       - un client modifie ne gagne rien : il pouvait deja viser n'importe
+         quel UUID en le connaissant, et la demande reste a accepter ;
+       - le pseudo transmis ne sert qu'a l'affichage de SA propre ligne, pas
+         a decider de quoi que ce soit.
+
+     Ce n'est donc PAS le retour de la faille d'origine — celle-la resolvait
+     le pseudo par un journal que n'importe qui pouvait ecrire, si bien que
+     les demandes adressees a une victime atterrissaient chez l'attaquant.
+     Ici, personne n'est detourne : chacun ne decide que de sa propre cible. */
+  /* « Fourni mais illisible » et « pas fourni » n'appellent pas la meme
+     reaction, et `dashUuid` les rend identiques : il normalise, et rend une
+     chaine VIDE pour tout ce qui n'a pas 32 caracteres hexadecimaux. Un
+     target_uuid aberrant retombait donc en silence sur le repli Mojang, au
+     lieu d'etre refuse — l'appelant croyait avoir ete compris. */
+  const uuidFourni = body && body.target_uuid !== undefined
+                          && body.target_uuid !== null
+                          && String(body.target_uuid) !== "";
+
+  let targetUuid = null;
+  if (uuidFourni) {
+    targetUuid = dashUuid(String(body.target_uuid));
+    if (!UUID_RE.test(targetUuid)) {
+      return json({ ok: false, error: "target_uuid_invalide" }, 400);
+    }
   }
+
+  if (!targetUuid) {
+    /* Repli : Mojang, pour le jour ou il rouvrira sa porte a ce Worker, et
+       pour les launchers qui n'ont pas encore le nouveau chemin. */
+    try {
+      targetUuid = await findUuidByPseudo(env, targetPseudo);
+    } catch (e) {
+      console.error("friends/request:", e.message);
+      return json({
+        ok: false,
+        error: "resolution_pseudo_indisponible",
+        detail: "Mojang ne repond pas a ce relais ; le launcher doit resoudre "
+              + "le pseudo lui-meme et transmettre target_uuid.",
+      }, 502);
+    }
+  }
+
   if (!targetUuid) return json({ ok: false, error: "joueur_introuvable" }, 404);
   if (targetUuid === uuid) return json({ ok: false, error: "soi_meme" }, 400);
 

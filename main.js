@@ -2023,7 +2023,10 @@ function jetonRelais() {
   return liveSession.relayToken || liveSession.accessToken;
 }
 
-const friends = createFriendsClient(relayPost);
+/* `auth.getJson` en troisieme argument : le launcher resout lui-meme le
+   pseudo cible d'une demande d'ami. Mojang refuse ces appels au Worker
+   (403 et une page HTML) mais repond normalement a cette machine. */
+const friends = createFriendsClient(relayPost, undefined, auth.getJson);
 const walletRelay = createWalletClient(relayPost);
 const cosmeticRelay = createCosmeticClient(relayPost);
 
