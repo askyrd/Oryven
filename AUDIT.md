@@ -3840,3 +3840,120 @@ ne peut pas se périmer.
 ## État des tests
 
 `npm run test:base` : **1804 assertions, 0 échec** (1785 avant).
+
+---
+
+# Vingtième passe — les cosmétiques se voient entre joueurs
+
+*13 septembre 2026*
+
+Demande : « fait en sorte que tout marche, se voient entre joueurs, même
+launcher EverGreen ». Le premier constat n'était pas celui attendu.
+
+## Ce qui ne marchait pas, et pourquoi ce n'est pas un bug
+
+Les cosmétiques étaient **strictement locaux**, et c'était écrit noir sur
+blanc en tête de `CosmeticState.java` : *« un autre joueur, même utilisateur
+d'EverGreen, ne verra rien. »* Le launcher écrivait la cape dans le dossier de
+jeu, le mod la dessinait sur son propre joueur, rien ne sortait de la machine.
+
+Plus gênant : **le badge TAB ne fonctionne pas non plus aujourd'hui**, et pour
+une raison qui n'a rien à voir avec le code de la présence.
+
+```js
+// main.js:1706
+if (liveSession && !presenceToken) await obtenirJetonPresence();
+```
+
+`liveSession` n'existe qu'en mode Microsoft. En hors-ligne : pas de jeton de
+présence, pas d'annonce, pas de badge. Le canal de présence est **le même**
+que celui emprunté ici pour les cosmétiques. Tout le « se voir entre joueurs »
+est donc derrière le 403 de Mojang, exactement comme les amis et le
+portefeuille serveur. La chaîne a été construite quand même : elle doit
+exister de toute façon, et l'examen d'appID du 11 septembre a peut-être déjà
+tranché.
+
+## L'architecture retenue
+
+Le canal de présence plutôt qu'un second canal : même jeton, même cadence,
+même cache par isolat. En ouvrir un deuxième aurait doublé le coût KV pour une
+donnée qui voyage avec les mêmes joueurs, au même moment.
+
+**Le corps n'annonce que des identifiants.** Ni emplacement, ni style, ni
+chemin de texture — le relais les résout dans *son* catalogue. Un client
+modifié ne peut donc ni inventer une pièce, ni faire pointer les autres
+clients vers un fichier de son choix.
+
+**La possession est vérifiée**, sinon n'importe quel client modifié
+afficherait la cape légendaire à tout le serveur sans l'avoir payée. Relue
+seulement quand l'ensemble annoncé *change* : un renouvellement à l'identique
+ne coûte rien de plus qu'avant. Base44 injoignable rend « indécidable », pas
+« rien » — on garde l'ensemble déjà validé. Ni ouvert, ni fermé.
+
+`presenceVue` rendait un **booléen** : l'enregistrement lu était jeté
+aussitôt. La lecture KV était déjà payée, seule sa valeur était perdue.
+
+Côté launcher, le mod ne peut pas deviner la texture de la cape d'autrui :
+`CosmeticInstaller` écrit la bibliothèque complète (116 textures, 480 Ko) et
+un index identifiant → chemin. Le relais ne dicte ainsi **aucun** chemin de
+fichier ; c'est le launcher, qui connaît le catalogue, qui dit où regarder.
+
+## Le défaut que la première moitié a introduit
+
+L'index n'indexait que les pièces **à texture**. Donc
+`CosmeticLibrary.piece("aura.fire")` rendait `null`, et `wornBy(uuid, "aura")`
+aussi : **les particules des autres joueurs ne pouvaient pas fonctionner**. Et
+rien n'aurait levé d'erreur — une aura absente est indistinguable d'une aura
+non équipée.
+
+Les 308 pièces sont maintenant indexées avec leur emplacement et leur
+**style** ; seules les 116 qui en ont portent un chemin. Une aura n'a pas de
+fichier : le jeu la dessine avec ses propres particules, choisies d'après le
+style.
+
+## Deux tripwires trop étroits pour leur propre intention
+
+**« l'emplacement X est lu par du code Java »** ne cherchait que
+`CosmeticState.get/has`. C'était le seul moyen de lire un emplacement tant que
+les cosmétiques étaient locaux ; il accusait désormais un code correct. Il
+exige maintenant que l'emplacement soit **argument** d'une vraie lecture — pas
+seulement présent quelque part dans un fichier, ce qui passerait sur un
+commentaire.
+
+**« les ailes ne sont dessinées que sur soi-même »** figeait comme invariant
+la **limitation** qu'on venait de lever : un test qui rougit quand on répare
+le défaut qu'il décrit. Il vérifie maintenant le partage des sources, et
+qu'une entité non-joueur reste sans ailes.
+
+## La boutique
+
+Le badge « Visible en jeu » existait déjà par carte, mais on ne pouvait pas
+filtrer dessus — avec 308 pièces dont 80 que rien ne dessine, le lire pièce
+par pièce ne sert à rien. Deux filtres ajoutés (**rendu**, **budget**) et une
+ligne de résumé qui suit le filtre : le compteur d'en-tête dit la collection
+entière et ne bouge pas quand on filtre, il ne répond donc jamais à la
+question qu'on se pose en filtrant.
+
+`ShopManager` importe `RENDERABLE_SLOTS` au lieu d'en tenir une troisième
+copie. L'interface en avait déjà une ; deux listes qui doivent rester
+d'accord finissent toujours par diverger en silence.
+
+## Vérification
+
+Onze mutations, onze assertions distinctes en échec. **Quatre passaient
+d'abord pour la mauvaise raison** : la cape non possédée était en fait écartée
+par l'unicité d'emplacement, l'identifiant inconnu par la possession, et le
+changement de cape n'était jamais observé. Une cinquième ne mutait rien —
+l'unicité par emplacement vient de la clé de la `Map`, pas du `continue` qui
+la précède, et le commentaire l'affirmait à tort.
+
+`CosmeticLibraryTest` attaque la validation de chemin sur 23 cas. Retirer la
+regex fait passer `/etc/passwd`.
+
+**Limite assumée** : tout le Java est vérifié ici contre des déclarations
+d'API reconstituées, pas contre les vraies classes de Minecraft. Seule la CI
+le prouve, et seule une partie réelle prouvera le rendu.
+
+## État des tests
+
+`npm run test:base` : **1873 assertions, 0 échec** (1804 avant).

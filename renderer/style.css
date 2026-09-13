@@ -868,6 +868,14 @@ select { cursor: pointer; }
 /* Sentinelle du rendu par lots : invisible, mais elle doit occuper TOUTE la
    largeur de la grille. Sans `grid-column`, elle prendrait une cellule et
    creuserait un trou dans la derniere rangee. */
+.shop-resume {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: .01em;
+  font-variant-numeric: tabular-nums;
+}
+
 .shop-sentinelle {
   grid-column: 1 / -1;
   height: 1px;

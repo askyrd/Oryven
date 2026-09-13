@@ -1,6 +1,11 @@
 "use strict";
 
 const { buildCatalog, CATEGORIES, CATEGORIE_CAPES_ART, STYLES, RARITIES } = require("./CosmeticCatalog");
+/* L'unique source de verite sur ce qui se dessine en jeu. La boutique s'y
+   refere plutot que d'en tenir une troisieme copie : l'interface en avait
+   deja une, et deux listes qui doivent rester d'accord finissent toujours
+   par diverger en silence. */
+const { RENDERABLE_SLOTS } = require("./CosmeticInstaller");
 
 /**
  * CosmeticManager — possession et equipement.
@@ -209,6 +214,19 @@ class ShopManager {
 
     if (q.owned === true) out = out.filter((i) => this.cosmetics.owns(i.id));
     if (q.owned === false) out = out.filter((i) => !this.cosmetics.owns(i.id));
+
+    /* « Visible en jeu ». Chaque carte le dit deja, mais avec trois cent huit
+       pieces dont quatre-vingts que rien ne dessine pendant la partie, le
+       lire piece par piece ne sert a rien : ce qu'on veut, c'est ne plus voir
+       que ce qui se voit. */
+    if (q.rendered === true) out = out.filter((i) => RENDERABLE_SLOTS.has(i.slot));
+    if (q.rendered === false) out = out.filter((i) => !RENDERABLE_SLOTS.has(i.slot));
+
+    /* « Dans mon budget ». Le solde etait deja calcule pour griser le bouton ;
+       il ne servait a rien de plus. Chercher ce qu'on peut s'offrir en lisant
+       trois cent huit prix est exactement le travail qu'une machine fait
+       mieux. */
+    if (q.affordable === true) out = out.filter((i) => this.currency.balance >= i.price);
 
     if (q.search) {
       // Recherche insensible aux accents : personne ne tape « émeraude »

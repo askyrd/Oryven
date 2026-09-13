@@ -1489,8 +1489,10 @@ async function initShopUneFois() {
     timer = setTimeout(renderShop, 160);
   });
 
-  for (const id of ["shopCat", "shopStyle", "shopRarity", "shopOwned", "shopSort"]) {
-    $(id).addEventListener("change", renderShop);
+  for (const id of ["shopCat", "shopStyle", "shopRarity", "shopOwned",
+                    "shopRendu", "shopBudget", "shopSort"]) {
+    const champ = $(id);
+    if (champ) champ.addEventListener("change", renderShop);
   }
 
   const sel = $("lockerSkin");
@@ -1549,14 +1551,48 @@ async function changerSkinApercu(valeur) {
 
 function shopQuery() {
   const owned = $("shopOwned").value;
+  const rendu = $("shopRendu") ? $("shopRendu").value : "";
+  const budget = $("shopBudget") ? $("shopBudget").value : "";
   return {
     search: $("shopSearch").value.trim() || undefined,
     category: $("shopCat").value || undefined,
     style: $("shopStyle").value || undefined,
     rarity: $("shopRarity").value || undefined,
     owned: owned === "yes" ? true : owned === "no" ? false : undefined,
+    rendered: rendu === "yes" ? true : rendu === "no" ? false : undefined,
+    affordable: budget === "yes" ? true : undefined,
     sort: $("shopSort").value || "rarity",
   };
+}
+
+/**
+ * Ce que le filtre courant donne, en une ligne.
+ *
+ * Le compteur d'en-tete dit la COLLECTION — ce qu'on possede sur le tout — et
+ * ne bouge pas quand on filtre. Il ne repond donc jamais a la question qu'on
+ * se pose en filtrant : combien de pieces, pour combien, et combien sont
+ * deja a moi. Compter trois cent huit cartes a l'oeil n'est pas une reponse.
+ *
+ * Calcule sur la liste deja recue : aucun aller-retour de plus.
+ */
+function resumeBoutique(items) {
+  const cible = $("shopResume");
+  if (!cible) return;
+
+  if (!items.length) { cible.textContent = ""; return; }
+
+  const possedees = items.filter((i) => i.owned).length;
+  const abordables = items.filter((i) => !i.owned && i.affordable).length;
+  const aAcquerir = items.filter((i) => !i.owned);
+  const cout = aAcquerir.reduce((t, i) => t + i.price, 0);
+
+  const morceaux = [items.length + (items.length > 1 ? " pieces" : " piece")];
+  if (possedees) morceaux.push(possedees + " deja a toi");
+  if (aAcquerir.length) {
+    morceaux.push(abordables + " dans ton budget");
+    morceaux.push("reste " + cout.toLocaleString("fr-FR") + " EC");
+  }
+  cible.textContent = morceaux.join("  ·  ");
 }
 
 /* ------------------------------------------------------------------ */
@@ -1653,6 +1689,7 @@ async function renderShop() {
 
   boutiquePieces = items;
   boutiquePosees = 0;
+  resumeBoutique(items);
 
   if (!items.length) {
     grid.appendChild(el("p", "empty", "Aucune piece ne correspond a ces filtres."));
