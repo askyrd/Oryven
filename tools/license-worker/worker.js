@@ -577,6 +577,24 @@ async function handleCheckLicense(request, env, ctx, id) {
   const record = licenceRetenue(records);
   const licensed = licenceValide(record);
 
+  /* Un tableau VIDE ne veut pas dire « ce joueur n'a pas de licence ».
+   *
+   * Base44 applique une RLS reservee aux administrateurs sur LicenceJoueur.
+   * Une cle de service qui n'a pas ce role recoit 200 et un tableau vide —
+   * pas un 403. Du point de vue du code, « aucune ligne pour ce joueur » et
+   * « je ne vois aucune ligne, jamais » sont alors indiscernables, et tous
+   * les joueurs deviennent « en attente » sans que rien ne le signale.
+   *
+   * C'est arrive le 13/09/2026, apres la rotation de la cle : le journal du
+   * 24/08 montre des verdicts « autorise » avec la licence nommee, donc la
+   * lecture fonctionnait avant. Une ligne de journal coute une trace et
+   * evite de chercher la panne du cote du joueur. */
+  if (Array.isArray(records) && records.length === 0) {
+    console.error("check-license: aucune ligne LicenceJoueur visible pour "
+      + uuid + " — verifier que BASE44_API_KEY a le role administrateur, "
+      + "la RLS de cette table le demandant en lecture.");
+  }
+
   /* Motif du refus, pour que le launcher dise autre chose qu'un « non »
      indifferencie. « En attente » et « expiree » n'appellent pas la meme
      reaction du joueur : la premiere se resout en patientant, la seconde en
