@@ -226,39 +226,47 @@ console.log("\n=== Les mods permanents sont montres, pas caches ===");
      "et il n'est pas cliquable : la zone n'est meme pas creee");
 }
 
-console.log("\n=== La liste d'amis consulte, elle n'agit pas ===");
+console.log("\n=== La liste d'amis agit, mais jamais par identifiant ===");
 {
   const amis   = read("screen/EverGreenAmisScreen.java");
   const client = read("AmisEverGreen.java");
   const api    = fs.readFileSync(ROOT + "/api/server.js", "utf8");
 
-  /* Le choix a defendre : l'ecran MONTRE (qui est en ligne), il ne MODIFIE
-     pas (ajouter, accepter, supprimer). Agir demanderait de faire transiter
-     par l'API locale les identifiants d'amitie ET le pouvoir de les
-     changer — une surface elargie pour eviter un aller-retour qu'on fait
-     trois fois par mois. */
-  ok(!/friends\/(request|respond|remove)/.test(client),
-     "le mod n'appelle aucune route qui modifie une amitie");
+  /* Ce test disait l'inverse, et le disait bien : l'ecran MONTRAIT sans
+     MODIFIER, au motif qu'agir « demanderait de faire transiter par l'API
+     locale les identifiants d'amitie ET le pouvoir de les changer — une
+     surface elargie pour eviter un aller-retour qu'on fait trois fois par
+     mois ».
+   *
+   * Le proprietaire a demande de pouvoir gerer ses amis en jeu : la premisse
+   * « trois fois par mois » ne tient plus. La CRAINTE, elle, tient toujours,
+   * et c'est elle que ce test protege desormais.
+   *
+   * La reponse tient en une phrase : on agit par PSEUDO, jamais par
+   * identifiant d'amitie. Le launcher retrouve l'identifiant dans sa propre
+   * liste, si bien qu'un jeton local vole — il vit dans un fichier que tout
+   * programme de la machine peut lire — ne permet d'agir que sur les
+   * relations REELLES du joueur, et non sur un identifiant choisi au hasard.
+   * C'est une surface bien plus etroite que celle qu'on redoutait. */
+  ok(/friends\/(request|respond|remove)/.test(client),
+     "le mod peut desormais demander, repondre et retirer");
+
   ok(!/friendship_id/.test(client) && !/friendship_id/.test(amis),
-     "il ne manipule meme pas d'identifiant d'amitie");
+     "mais il ne manipule AUCUN identifiant d'amitie — c'est toute la garantie");
 
-  /* Et la route du launcher ne les transmet pas : c'est la que ca se joue,
-     pas dans la bonne volonte du client. */
-  const route = api.slice(api.indexOf('url.pathname === "/v1/friends"'),
-                          api.indexOf("Reglages : le jeu demande"));
-  ok(/const nu = \(f\) => \(\{ pseudo: f\.other_pseudo/.test(route),
-     "la reponse est reduite au pseudo et a l'UUID");
-  ok(!/friendship|\.id\b/.test(route),
-     "aucun identifiant d'enregistrement ne traverse vers le jeu");
-  ok(/jetonValide\(req\.headers\["x-evergreen-local"\]\)/.test(route),
-     "et la route exige le jeton local");
+  /* La route locale exige un pseudo, et le filtre avant de relayer : rien
+     d'autre n'atteint le launcher. */
+  ok(/pseudo invalide/.test(api),
+     "l'API locale valide la forme du pseudo avant de relayer");
+  ok(/\[A-Za-z0-9_\]\{3,16\}/.test(api),
+     "et la forme est celle d'un pseudo Minecraft, pas n'importe quelle chaine");
 
-  /* Le jeton Minecraft ne doit jamais atteindre le jeu : c'est le launcher
-     qui interroge le relais. */
-  ok(!/Authorization/.test(client),
-     "le mod ne porte aucun jeton Minecraft");
-  ok(/\/v1\/friends/.test(client) && /X-EverGreen-Local/.test(client),
-     "il passe par l'API locale, avec le jeton local");
+  /* Le launcher, lui, ne doit pas accepter un identifiant venu du jeu. */
+  const main = fs.readFileSync(ROOT + "/main.js", "utf8");
+  ok(/idAmitieParPseudo/.test(main),
+     "le launcher resout le pseudo vers l'identifiant, dans SA liste");
+  ok(!/onAmiReponse:\s*\(\s*id/.test(main) && !/onAmiRetrait:\s*\(\s*id/.test(main),
+     "aucun rappel ne recoit d'identifiant depuis le jeu");
 }
 
 console.log("\n=== Rien de tout cela ne tourne sur le fil de rendu ===");

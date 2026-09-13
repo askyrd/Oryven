@@ -38,6 +38,11 @@ public final class DossiersEverGreen {
 
     public static final String CAPTURES = "captures";
     public static final String MODS = "mods";
+    /* Le dossier des packs. Le launcher tient la liste des dossiers
+       ouvrables ; ce qui voyage ici est un MOT, jamais un chemin — sans quoi
+       cette route deviendrait un moyen d'ouvrir n'importe quoi sur la
+       machine du joueur. */
+    public static final String SHADERS = "shaders";
 
     private DossiersEverGreen() {
     }

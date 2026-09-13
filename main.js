@@ -198,6 +198,43 @@ const localApi = new LocalApi(console, {
     return friends.list();
   },
 
+  /* Gerer ses amis SANS quitter la partie.
+   *
+   * Le jeu designe une personne par son PSEUDO, jamais par l'identifiant
+   * interne de l'amitie — c'est la meme regle que pour la liste, ou ces
+   * identifiants sont deja retires avant d'etre transmis. Le launcher les
+   * retrouve lui-meme a partir de sa propre liste.
+   *
+   * Ce n'est pas une precaution decorative : le jeton local vit dans un
+   * fichier que tout programme de la machine peut lire. Accepter un
+   * identifiant venu du jeu ferait de ces routes un « agis sur l'amitie de
+   * ton choix » ; en l'obligeant a nommer quelqu'un qui figure REELLEMENT
+   * dans la liste du joueur, le pire qu'un jeton vole permette est d'agir
+   * sur ses propres relations. */
+  onAmiDemande: (pseudo) => {
+    if (!liveSession) return { ok: false, error: "aucune session Microsoft" };
+    return friends.request(pseudo);
+  },
+
+  onAmiReponse: async (pseudo, action) => {
+    if (!liveSession) return { ok: false, error: "aucune session Microsoft" };
+    const id = await idAmitieParPseudo(pseudo, "incoming");
+    if (!id) return { ok: false, error: "demande_introuvable" };
+    return friends.respond(id, action);
+  },
+
+  onAmiRetrait: async (pseudo) => {
+    if (!liveSession) return { ok: false, error: "aucune session Microsoft" };
+    /* Une relation peut etre acceptee ou encore en attente de l'autre cote :
+       retirer doit marcher dans les deux cas, sinon annuler une demande
+       envoyee par erreur obligerait a passer par le launcher. */
+    const id = await idAmitieParPseudo(pseudo, "friends")
+            || await idAmitieParPseudo(pseudo, "outgoing")
+            || await idAmitieParPseudo(pseudo, "incoming");
+    if (!id) return { ok: false, error: "relation_introuvable" };
+    return friends.remove(id);
+  },
+
   onOuvrirDossier: (quoi) => ouvrirDossierJeu(quoi),
 });
 
@@ -216,6 +253,10 @@ function ouvrirDossierJeu(quoi) {
   const DOSSIERS = {
     captures: path.join(gameDir, "screenshots"),
     mods:     path.join(gameDir, "mods"),
+    /* Le dossier ou deposer un pack. L'ecran Shaders en jeu ne sait
+       qu'activer ce qui est deja la ; sans porte vers ce dossier, il fallait
+       quitter la partie pour en ajouter un. */
+    shaders:  path.join(gameDir, "shaderpacks"),
     jeu:      gameDir,
   };
 
@@ -2038,6 +2079,29 @@ function relayPost(url, body) {
  * Relu a chaque appel, jamais capture : une session rafraichie remplace
  * `liveSession`, et un jeton fige serait perime.
  */
+/**
+ * Retrouve l'identifiant d'une amitie a partir d'un pseudo.
+ *
+ * Le jeu ne connait que des pseudos — voir le commentaire de `onAmiDemande`.
+ * La correspondance se fait sur la liste du joueur lui-meme : un pseudo qui
+ * n'y figure pas ne donne rien, ce qui est exactement la garantie voulue.
+ *
+ * Comparaison insensible a la casse : Minecraft preserve la casse du pseudo
+ * mais n'autorise pas deux comptes qui n'en differeraient que par elle, et
+ * personne ne retape « AskyRD » comme il l'a lu.
+ */
+async function idAmitieParPseudo(pseudo, ou) {
+  const cible = String(pseudo || "").trim().toLowerCase();
+  if (!cible) return null;
+
+  const r = await friends.list();
+  if (!r || r.ok !== true) return null;
+
+  const liste = Array.isArray(r[ou]) ? r[ou] : [];
+  const trouve = liste.find((f) => String(f.other_pseudo || "").toLowerCase() === cible);
+  return trouve ? trouve.id || trouve.friendship_id || null : null;
+}
+
 function jetonRelais() {
   if (!liveSession) return "";
   return liveSession.relayToken || liveSession.accessToken;

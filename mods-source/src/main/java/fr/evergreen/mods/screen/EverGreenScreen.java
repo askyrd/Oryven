@@ -410,7 +410,8 @@ public class EverGreenScreen extends Screen {
             new Runnable() { public void run() {
                 mc.setScreen(new EverGreenBoutiqueScreen(EverGreenScreen.this)); } });
 
-        by = bouton(ctx, "Captures", bx, by, bw, mouseX, mouseY, false,
+        by = bouton(ctx, capturesArmees() ? "Captures — confirmer ?" : "Captures",
+            bx, by, bw, mouseX, mouseY, false,
             /* Ouvre le dossier plutot que d'expliquer ou il se trouve. Un
                message qui dit « c'est dans screenshots » laisse le joueur
                chercher le dossier de jeu, qui n'est pas la ou il croit des
@@ -419,6 +420,12 @@ public class EverGreenScreen extends Screen {
                En tache de fond : demarrer l'explorateur prend le temps qu'il
                prend, et ce temps ne doit pas figer le jeu. */
             new Runnable() { public void run() {
+                if (!capturesArmees()) {
+                    confirmerCapturesJusqua = System.currentTimeMillis() + DELAI_CONFIRMATION_MS;
+                    showNotice("Ouvrir le dossier des captures ? Clique a nouveau pour confirmer.");
+                    return;
+                }
+                confirmerCapturesJusqua = 0;
                 showNotice("Ouverture du dossier...");
                 Fond.executer("captures", new Runnable() { public void run() {
                     String erreur = DossiersEverGreen.ouvrir(DossiersEverGreen.CAPTURES);
@@ -503,11 +510,35 @@ public class EverGreenScreen extends Screen {
         String pseudo = pseudoCourant();
         if (pseudo != null) {
             pseudo = Draw.truncate(pseudo, 130);
-            int pw = Draw.width(pseudo) + 20;
+
+            /* La largeur se deduit du CONTENU, et le contenu se place a
+               partir d'elle.
+             *
+             * Elle valait `width(pseudo) + 20` pendant que le contenu
+             * commencait a PAD+8 et le texte a PAD+22 : il restait donc huit
+             * pixels a gauche et MOINS DEUX a droite. Le pseudo debordait du
+             * bord, ce qui se lit comme un decalage vers la gauche. Le carre
+             * et le texte n'etaient pas davantage sur la meme ligne — 28
+             * contre 29.
+             *
+             * On pose les marges une fois, et tout le reste en decoule : la
+             * boite ne peut plus etre trop etroite pour ce qu'elle contient. */
+            final int MARGE = 10;       // de chaque cote
+            final int PASTILLE = 8;     // le carre
+            final int ESPACE = 6;       // entre le carre et le pseudo
+
+            int contenuW = PASTILLE + ESPACE + Draw.width(pseudo);
+            int pw = contenuW + MARGE * 2;
+
+            /* Une seule ligne de base pour les deux, calculee depuis la
+               hauteur de la boite : les deux elements font huit pixels. */
+            int ligne = 20 + (COIN_H - PASTILLE) / 2;
+            int cx = PAD + MARGE;
+
             Draw.roundRect(ctx, PAD, 20, pw, COIN_H, 3, Draw.alpha(Draw.NEEDLE, 220));
             Draw.outline(ctx, PAD, 20, pw, COIN_H, Draw.RULE);
-            Draw.rect(ctx, PAD + 8, 28, 8, 8, Draw.LICHEN);     // tete stylisee
-            Draw.text(ctx, pseudo, PAD + 22, 29, Draw.FROST);
+            Draw.rect(ctx, cx, ligne, PASTILLE, PASTILLE, Draw.LICHEN);   // tete stylisee
+            Draw.text(ctx, pseudo, cx + PASTILLE + ESPACE, ligne, Draw.FROST);
         }
 
         /* « EverCoins » en toutes lettres : « EC » n'a de sens que pour qui
@@ -599,6 +630,24 @@ public class EverGreenScreen extends Screen {
                 Draw.centered(ctx, notice, cx, height - 52, Draw.EMBER);
             }
         }
+    }
+
+    /* Confirmation du bouton Captures.
+     *
+     * Ouvrir un explorateur de fichiers fait basculer hors du jeu, souvent
+     * en plein ecran : un clic malheureux dans un menu qu'on parcourt a la
+     * souris sort le joueur de sa partie sans l'avoir voulu, et le temps de
+     * revenir il a pu se faire tuer.
+     *
+     * Deux temps plutot qu'une fenetre modale : le bouton change de libelle
+     * et attend un second clic. Ne rien faire annule — pas de bouton
+     * « Annuler » a chercher, pas d'ecran qui s'interpose. */
+    private long confirmerCapturesJusqua = 0;
+
+    private static final long DELAI_CONFIRMATION_MS = 4000;
+
+    private boolean capturesArmees() {
+        return System.currentTimeMillis() < confirmerCapturesJusqua;
     }
 
     private void showNotice(String message) {

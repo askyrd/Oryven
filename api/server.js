@@ -283,6 +283,9 @@ function createApi(options = {}) {
    * demande, le launcher interroge le vrai relais avec son jeton, et rend
    * la reponse. Rien de secret ne traverse jamais vers le jeu. */
   const onAmis = typeof options.onAmis === "function" ? options.onAmis : null;
+  const onAmiDemande = typeof options.onAmiDemande === "function" ? options.onAmiDemande : null;
+  const onAmiReponse = typeof options.onAmiReponse === "function" ? options.onAmiReponse : null;
+  const onAmiRetrait = typeof options.onAmiRetrait === "function" ? options.onAmiRetrait : null;
 
   /* Ouvrir un dossier du jeu dans l'explorateur.
    *
@@ -496,6 +499,63 @@ function createApi(options = {}) {
         incoming: (r.incoming || []).map(nu),
         outgoing: (r.outgoing || []).map(nu),
       });
+    }
+
+    /* --- Gerer ses amis depuis le jeu ---
+     *
+     * Les trois routes designent une personne par son PSEUDO, jamais par
+     * l'identifiant interne de l'amitie. C'est la meme regle que pour la
+     * liste, d'ou ces identifiants sont deja retires : le launcher les
+     * retrouve dans SA propre liste, si bien qu'un jeton local vole ne
+     * permet d'agir que sur les relations reelles du joueur, et non sur un
+     * identifiant choisi au hasard. */
+    if (req.method === "POST" && (url.pathname === "/v1/friends/request"
+                               || url.pathname === "/v1/friends/respond"
+                               || url.pathname === "/v1/friends/remove")) {
+      if (!jetonValide(req.headers["x-evergreen-local"])) {
+        store.stats.rejected++;
+        return json(res, 401, { error: "jeton local invalide" });
+      }
+
+      const cible = url.pathname === "/v1/friends/request" ? onAmiDemande
+                  : url.pathname === "/v1/friends/respond" ? onAmiReponse
+                  : onAmiRetrait;
+      if (!cible) return json(res, 501, { error: "aucun launcher a l'ecoute" });
+
+      let body;
+      try {
+        body = JSON.parse(await readBody(req, 1024));
+      } catch (e) {
+        if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
+        return json(res, 400, { error: "corps illisible" });
+      }
+
+      /* Pseudos Minecraft : 3 a 16 caracteres alphanumeriques ou underscore.
+         Filtre ici pour que rien d'autre n'atteigne le relais. */
+      const pseudo = typeof body.pseudo === "string" ? body.pseudo.trim() : "";
+      if (!/^[A-Za-z0-9_]{3,16}$/.test(pseudo)) {
+        return json(res, 400, { error: "pseudo invalide" });
+      }
+
+      let r;
+      try {
+        if (url.pathname === "/v1/friends/respond") {
+          const action = body.action === "accept" || body.action === "decline"
+                       || body.action === "block" ? body.action : "";
+          if (!action) return json(res, 400, { error: "action invalide" });
+          r = await cible(pseudo, action);
+        } else {
+          r = await cible(pseudo);
+        }
+      } catch (e) {
+        log.warn("Amis : action refusee — " + (e && e.message));
+        return json(res, 502, { error: "relais injoignable" });
+      }
+
+      if (!r || r.ok !== true) {
+        return json(res, 400, { error: (r && r.error) || "refuse" });
+      }
+      return json(res, 200, { ok: true });
     }
 
     /* --- Ouvrir un dossier du jeu --- */

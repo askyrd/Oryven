@@ -4,6 +4,7 @@ import fr.evergreen.mods.BoutiqueEverGreen;
 import fr.evergreen.mods.Fond;
 import fr.evergreen.mods.compat.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.ingame.SurvivalInventoryScreen;
 import net.minecraft.client.util.Window;
 
 import java.util.ArrayList;
@@ -41,6 +42,28 @@ public class EverGreenBoutiqueScreen extends Screen {
     private static final int PAD    = 24;
     private static final int ROW_H  = 24;
     private static final int ROW_GAP = 3;
+
+    /* La grille.
+     *
+     * Trois cent huit pieces en lignes pleine largeur, c'est onze pieces par
+     * ecran et une colonne de texte qui laisse les trois quarts de la place
+     * vides. En cartes, le meme ecran en montre une trentaine, et l'oeil
+     * compare des voisines plutot que de descendre une liste.
+     *
+     * Le nombre de colonnes se deduit de la largeur disponible et non d'une
+     * constante : cet ecran est deja mis a l'echelle (voir Echelle), et une
+     * grille figee a quatre colonnes se serait chevauchee des que le facteur
+     * change. */
+    /* Largeur reservee a l'apercu, a droite. Le joueur y porte ce qu'il a
+       equipe : la cape passe par PlayerCapeMixin et les ailes par
+       WingsRenderer, tous deux appliques a l'entite elle-meme. Il n'y a donc
+       rien a dessiner de plus — c'est le meme personnage que celui qu'on voit
+       en jeu, et c'est precisement ce qu'on veut montrer. */
+    private static final int APERCU_W = 110;
+
+    private static final int CARTE_W = 132;
+    private static final int CARTE_H = 52;
+    private static final int CARTE_GAP = 6;
 
     private final Screen parent;
     private final List<Hotspot> hotspots = new ArrayList<Hotspot>();
@@ -215,6 +238,7 @@ public class EverGreenBoutiqueScreen extends Screen {
         Draw.rect(ctx, PAD, 54, width - PAD * 2, 1, Draw.RULE);
 
         drawListe(ctx, mouseX, mouseY);
+        drawApercu(ctx, mouseX, mouseY);
         drawPied(ctx, mouseX, mouseY);
     }
 
@@ -260,14 +284,88 @@ public class EverGreenBoutiqueScreen extends Screen {
         return x + w;
     }
 
+    /**
+     * Le joueur, en 3D, tel qu'il est habille.
+     *
+     * `SurvivalInventoryScreen.renderEntity` est l'outil que l'inventaire
+     * vanilla emploie lui-meme : il pose les transformations, l'eclairage et
+     * la rotation, et rend l'entite avec ses textures. Reecrire un rendu de
+     * modele aurait ete un chantier a part entiere pour un resultat moins
+     * fidele — celui-ci montre exactement ce que les autres joueurs voient.
+     *
+     * Le personnage suit la souris, comme dans l'inventaire : c'est ce qui
+     * permet de regarder une cape, qui est dans le dos et qu'un modele fixe
+     * de face cacherait entierement.
+     */
+    private void drawApercu(DrawContext ctx, int mouseX, int mouseY) {
+        if (!apercuVisible()) return;
+        if (client == null || client.player == null) return;
+
+        int x = width - PAD - APERCU_W;
+        int y = listeY();
+        int h = height - y - 52;
+        if (h < 60) return;
+
+        Draw.roundRect(ctx, x, y, APERCU_W, h, 2, Draw.alpha(Draw.NEEDLE, 170));
+        Draw.outline(ctx, x, y, APERCU_W, h, Draw.RULE);
+
+        /* La taille suit la hauteur disponible, bornee : trop grand, le
+           modele deborde du cadre ; trop petit, la cape devient illisible. */
+        int taille = Math.max(28, Math.min(60, h / 3));
+
+        /* Le helper attend le point des PIEDS, pas le centre. */
+        int cx = x + APERCU_W / 2;
+        int piedsY = y + (h + taille * 3) / 2 - taille / 2;
+
+        try {
+            SurvivalInventoryScreen.renderEntity(cx, piedsY, taille,
+                (float) (cx - mouseX), (float) (piedsY - taille * 2 - mouseY),
+                client.player);
+        } catch (Throwable t) {
+            /* Un ecran de boutique ne doit pas tomber parce qu'un rendu
+               d'entite a echoue. Le cadre reste, vide, et le reste de
+               l'ecran continue de fonctionner. */
+            Draw.centered(ctx, "apercu indisponible", cx, y + h / 2 - 4, Draw.MUTE);
+        }
+
+        Draw.centered(ctx, "Glisse la souris", cx, y + h - 12, Draw.MUTE);
+    }
+
     private int listeY() {
         return 68;
     }
 
-    private int visibles() {
-        int dispo = height - listeY() - 52;
+    /* L'apercu ne s'affiche que si la largeur le permet SANS ecraser la
+       grille : sur un ecran etroit, voir les pieces compte plus que se voir
+       soi-meme. Une colonne au minimum, toujours. */
+    private boolean apercuVisible() {
+        int restant = width - PAD * 2 - APERCU_W - CARTE_GAP;
+        return restant >= CARTE_W;
+    }
+
+    private int largeurGrille() {
+        return width - PAD * 2 - (apercuVisible() ? APERCU_W + CARTE_GAP : 0);
+    }
+
+    /** Colonnes que la largeur courante autorise, une au minimum. */
+    private int colonnes() {
+        int dispo = largeurGrille() + CARTE_GAP;
+        return Math.max(1, dispo / (CARTE_W + CARTE_GAP));
+    }
+
+    /** Rangees que la hauteur courante autorise. */
+    private int rangees() {
+        int dispo = height - listeY() - 52 + CARTE_GAP;
         if (dispo <= 0) return 0;
-        return Math.max(1, dispo / (ROW_H + ROW_GAP));
+        return Math.max(1, dispo / (CARTE_H + CARTE_GAP));
+    }
+
+    /* Le defilement reste compte en PIECES et non en rangees : la molette
+       doit avancer d'une rangee a la fois, ce que `defiler` obtient en
+       multipliant par le nombre de colonnes. Compter en rangees ici
+       obligerait a convertir partout ailleurs. */
+    private int visibles() {
+        return colonnes() * rangees();
     }
 
     private void drawListe(DrawContext ctx, int mouseX, int mouseY) {
@@ -298,59 +396,66 @@ public class EverGreenBoutiqueScreen extends Screen {
         if (offset > max) offset = max;
         if (offset < 0) offset = 0;
 
-        int y = listeY();
+        final int cols = colonnes();
+        /* Centree : a une ou deux colonnes pres, la grille ne remplit jamais
+           exactement la largeur, et le reste colle a gauche se voit. */
+        int grilleW = cols * CARTE_W + (cols - 1) * CARTE_GAP;
+        /* Centree dans la zone qui lui reste, pas dans l'ecran : avec
+           l'apercu a droite, un centrage sur l'ecran entier passerait sous
+           le personnage. */
+        int x0 = PAD + (largeurGrille() - grilleW) / 2;
+
         for (int i = offset; i < pieces.size() && i < offset + n; i++) {
-            drawLigne(ctx, pieces.get(i), y, mouseX, mouseY);
-            y += ROW_H + ROW_GAP;
+            int rang = (i - offset) / cols;
+            int col  = (i - offset) % cols;
+            int cx = x0 + col * (CARTE_W + CARTE_GAP);
+            int cy = listeY() + rang * (CARTE_H + CARTE_GAP);
+            drawCarte(ctx, pieces.get(i), cx, cy, mouseX, mouseY);
         }
 
         if (offset > 0) Draw.centered(ctx, "▲", width / 2, listeY() - 12, Draw.MUTE);
         if (offset < max) Draw.centered(ctx, "▼", width / 2, height - 46, Draw.MUTE);
     }
 
-    private void drawLigne(DrawContext ctx, final BoutiqueEverGreen.Piece p,
-                           int y, int mouseX, int mouseY) {
-        int x = PAD;
-        int w = width - PAD * 2;
-        int bw = 92;                      // largeur du bouton d'action
+    /**
+     * Une carte : nom, rarete, prix, et une action.
+     *
+     * Toute la carte est cliquable, pas seulement un petit bouton — a cette
+     * taille, viser une zone de seize pixels de haut dans une grille dense
+     * est penible, et rien d'autre sur la carte n'est cliquable de toute
+     * facon. L'action reste la meme : acheter ce qu'on n'a pas, equiper ce
+     * qu'on possede, et rien du tout sur ce qui est deja porte.
+     */
+    private void drawCarte(DrawContext ctx, final BoutiqueEverGreen.Piece p,
+                           int x, int y, int mouseX, int mouseY) {
+        final boolean cliquable = !p.equipee;
+        boolean survol = cliquable && Draw.hover(mouseX, mouseY, x, y, CARTE_W, CARTE_H);
 
-        boolean survol = Draw.hover(mouseX, mouseY, x, y, w, ROW_H);
+        Draw.roundRect(ctx, x, y, CARTE_W, CARTE_H, 2,
+            survol ? Draw.alpha(Draw.MOSS, 200) : Draw.alpha(Draw.NEEDLE, 200));
+        Draw.outline(ctx, x, y, CARTE_W, CARTE_H, p.equipee ? Draw.LICHEN : Draw.RULE);
 
-        Draw.roundRect(ctx, x, y, w, ROW_H, 2,
-            survol ? Draw.alpha(Draw.MOSS, 190) : Draw.alpha(Draw.NEEDLE, 200));
-        Draw.outline(ctx, x, y, w, ROW_H, p.equipee ? Draw.LICHEN : Draw.RULE);
-        Draw.rect(ctx, x, y, 2, ROW_H, p.equipee ? Draw.LICHEN : Draw.RULE);
+        /* Le liseré gauche marque ce qui est porte — visible d'un coup d'oeil
+           sur toute la grille, sans lire une seule etiquette. */
+        Draw.rect(ctx, x, y, 2, CARTE_H, p.equipee ? Draw.LICHEN : Draw.RULE);
 
-        int texteY = y + (ROW_H - 8) / 2;
-        Draw.text(ctx, Draw.truncate(p.nom, w - bw - 150), x + 10, texteY,
+        int tx = x + 8;
+        Draw.text(ctx, Draw.truncate(p.nom, CARTE_W - 16), tx, y + 7,
                   p.possedee ? Draw.FROST : Draw.HAZE);
-
-        /* La rarete a sa place propre : mise a la suite du nom, elle
-           bougerait a chaque ligne et deviendrait illisible en colonne. */
-        Draw.text(ctx, p.rarete, x + w - bw - 140, texteY, Draw.MUTE);
+        Draw.text(ctx, p.rarete, tx, y + 20, Draw.MUTE);
 
         String prix = p.possedee ? "possedee" : (p.prix + " EC");
-        Draw.text(ctx, prix, x + w - bw - 70, texteY,
-                  p.possedee ? Draw.LICHEN_D : Draw.EMBER);
+        Draw.text(ctx, prix, tx, y + 32, p.possedee ? Draw.LICHEN_D : Draw.EMBER);
 
-        /* Une seule action par ligne, celle qui a du sens dans l'etat
-           courant : acheter ce qu'on n'a pas, equiper ce qu'on a. */
-        final String libelle = p.equipee ? "EQUIPEE" : (p.possedee ? "Equiper" : "Acheter");
-        int bx = x + w - bw - 6;
-        int by = y + (ROW_H - 16) / 2;
-
-        boolean cliquable = !p.equipee;
-        boolean survolB = cliquable && Draw.hover(mouseX, mouseY, bx, by, bw, 16);
-
-        Draw.roundRect(ctx, bx, by, bw, 16, 2,
-            p.equipee ? Draw.alpha(Draw.RULE, 90)
-                      : (survolB ? Draw.alpha(Draw.LICHEN, 70) : Draw.alpha(Draw.MOSS, 210)));
-        Draw.outline(ctx, bx, by, bw, 16, p.equipee ? Draw.RULE : Draw.LICHEN_D);
-        Draw.centered(ctx, libelle, bx + bw / 2, by + 4,
-                      p.equipee ? Draw.MUTE : Draw.FROST);
+        /* L'action en bas a droite, en petit : la carte entiere est la zone
+           de clic, ce libelle ne fait que dire ce qui arrivera. */
+        String libelle = p.equipee ? "EQUIPEE" : (p.possedee ? "Equiper" : "Acheter");
+        Draw.text(ctx, libelle,
+                  x + CARTE_W - 8 - Draw.width(libelle), y + CARTE_H - 13,
+                  p.equipee ? Draw.MUTE : (survol ? Draw.FROST : Draw.LICHEN_D));
 
         if (cliquable) {
-            hotspots.add(new Hotspot(bx, by, bw, 16, new Runnable() {
+            hotspots.add(new Hotspot(x, y, CARTE_W, CARTE_H, new Runnable() {
                 public void run() { agir(p); }
             }));
         }
@@ -455,7 +560,10 @@ public class EverGreenBoutiqueScreen extends Screen {
 
     public void defiler(int crans) {
         if (crans == 0 || etat == null) return;
-        offset -= crans;
+        /* Un cran = une rangee, pas une piece. Avancer d'une seule carte
+           dans une grille de quatre colonnes decale tout l'alignement et
+           donne l'impression que la grille glisse de travers. */
+        offset -= crans * colonnes();
         if (offset < 0) offset = 0;
         int max = Math.max(0, visible().size() - visibles());
         if (offset > max) offset = max;

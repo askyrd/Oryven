@@ -73,14 +73,24 @@ public final class AmisEverGreen {
     /** Ce que l'ecran affiche, publie d'un bloc. */
     public static final class Resultat {
         public final List<Ami> amis;
-        public final int demandesRecues;
+        /** Pseudos des demandes RECUES, pas seulement leur nombre.
+         *
+         *  L'ecran n'en affichait qu'un compte — « 2 demandes » — ce qui
+         *  informe sans permettre d'agir : accepter obligeait a quitter la
+         *  partie pour ouvrir le launcher. Les nommer permet de repondre
+         *  d'ici, et le compte s'en deduit. */
+        public final List<String> demandes;
         /** null si tout va bien ; sinon, de quoi l'ecrire a l'ecran. */
         public final String erreur;
 
-        Resultat(List<Ami> amis, int demandesRecues, String erreur) {
+        Resultat(List<Ami> amis, List<String> demandes, String erreur) {
             this.amis = amis;
-            this.demandesRecues = demandesRecues;
+            this.demandes = demandes;
             this.erreur = erreur;
+        }
+
+        public int demandesRecues() {
+            return demandes == null ? 0 : demandes.size();
         }
     }
 
@@ -103,7 +113,7 @@ public final class AmisEverGreen {
                 } catch (Throwable e) {
                     /* Throwable : une classe absente leve une Error, et
                        personne au-dessus de ce fil ne la rattraperait. */
-                    r = new Resultat(Collections.<Ami>emptyList(), 0,
+                    r = new Resultat(Collections.<Ami>emptyList(), Collections.<String>emptyList(),
                                      "Liste indisponible.");
                     EverGreenModsEntrypoint.LOGGER.warn(
                         "Chargement des amis en echec : " + e);
@@ -123,7 +133,7 @@ public final class AmisEverGreen {
         String api = ModManager.localApi();
         String jeton = ModManager.localToken();
         if (api.isEmpty() || jeton.isEmpty()) {
-            return new Resultat(Collections.<Ami>emptyList(), 0,
+            return new Resultat(Collections.<Ami>emptyList(), Collections.<String>emptyList(),
                 "Launcher injoignable — lance le jeu depuis EverGreen.");
         }
 
@@ -131,17 +141,17 @@ public final class AmisEverGreen {
         try {
             corps = getLocal(api + "/v1/friends", jeton);
         } catch (IOException e) {
-            return new Resultat(Collections.<Ami>emptyList(), 0,
+            return new Resultat(Collections.<Ami>emptyList(), Collections.<String>emptyList(),
                 "Launcher injoignable.");
         }
         if (corps == null) {
-            return new Resultat(Collections.<Ami>emptyList(), 0,
+            return new Resultat(Collections.<Ami>emptyList(), Collections.<String>emptyList(),
                 "Connecte-toi avec un compte Microsoft dans le launcher.");
         }
 
         List<String> pseudos = new ArrayList<String>();
         List<String> uuids = new ArrayList<String>();
-        int recues = 0;
+        List<String> demandes = new ArrayList<String>();
         try {
             JsonObject o = new JsonParser().parse(corps).getAsJsonObject();
             JsonArray liste = o.getAsJsonArray("friends");
@@ -153,9 +163,14 @@ public final class AmisEverGreen {
                 }
             }
             JsonArray att = o.getAsJsonArray("incoming");
-            if (att != null) recues = att.size();
+            if (att != null) {
+                for (int i = 0; i < att.size(); i++) {
+                    JsonObject d = att.get(i).getAsJsonObject();
+                    if (d.has("pseudo")) demandes.add(d.get("pseudo").getAsString());
+                }
+            }
         } catch (RuntimeException e) {
-            return new Resultat(Collections.<Ami>emptyList(), 0, "Reponse illisible.");
+            return new Resultat(Collections.<Ami>emptyList(), Collections.<String>emptyList(), "Reponse illisible.");
         }
 
         /* La presence est un PLUS : si elle echoue, on affiche la liste
@@ -172,7 +187,7 @@ public final class AmisEverGreen {
             amis.add(new Ami(pseudos.get(i), uuids.get(i),
                              enLigne.contains(uuids.get(i).toLowerCase())));
         }
-        return new Resultat(amis, recues, null);
+        return new Resultat(amis, demandes, null);
     }
 
     /** UUID presents, d'apres le relais partage. */
@@ -205,6 +220,112 @@ public final class AmisEverGreen {
             /* Reponse inattendue : personne en ligne plutot qu'un plantage. */
         }
         return out;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Agir sur ses relations, sans quitter la partie                      */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * Demande, reponse ou retrait — le launcher fait le travail.
+     *
+     * On nomme une PERSONNE, jamais un identifiant d'amitie : la liste
+     * transmise au jeu n'en contient d'ailleurs pas, volontairement. Le
+     * launcher retrouve l'identifiant dans sa propre liste, si bien qu'un
+     * jeton local vole ne permet d'agir que sur les relations reelles du
+     * joueur.
+     *
+     * Appels BLOQUANTS : a lancer depuis Fond.executer, jamais depuis le fil
+     * de rendu — une requete qui traine y figerait l'image.
+     *
+     * @return null si tout va bien, sinon un message affichable
+     */
+    public static String demander(String pseudo) {
+        return agir("/v1/friends/request", pseudo, null);
+    }
+
+    public static String repondre(String pseudo, String action) {
+        return agir("/v1/friends/respond", pseudo, action);
+    }
+
+    public static String retirer(String pseudo) {
+        return agir("/v1/friends/remove", pseudo, null);
+    }
+
+    private static String agir(String chemin, String pseudo, String action) {
+        String api = ModManager.localApi();
+        String jeton = ModManager.localToken();
+        if (api.isEmpty() || jeton.isEmpty()) {
+            return "Launcher injoignable — lance le jeu depuis EverGreen.";
+        }
+
+        String nom = pseudo == null ? "" : pseudo.trim();
+        if (!nom.matches("[A-Za-z0-9_]{3,16}")) {
+            return "Pseudo invalide (3 a 16 lettres, chiffres ou _).";
+        }
+
+        StringBuilder corps = new StringBuilder();
+        corps.append("{\"pseudo\":\"").append(nom).append("\"");
+        if (action != null) corps.append(",\"action\":\"").append(action).append("\"");
+        corps.append("}");
+
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(api + chemin).openConnection();
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(TIMEOUT_MS);
+            conn.setReadTimeout(TIMEOUT_MS);
+            conn.setInstanceFollowRedirects(false);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setRequestProperty("X-EverGreen-Local", jeton);
+
+            OutputStream os = conn.getOutputStream();
+            try { os.write(corps.toString().getBytes(StandardCharsets.UTF_8)); }
+            finally { os.close(); }
+
+            int code = conn.getResponseCode();
+            if (code == 200) return null;
+
+            /* Le motif du launcher plutot qu'un code : « demande_en_attente »
+               et « deja_ami » appellent des reactions differentes, et un
+               « HTTP 400 » n'en appelle aucune. */
+            String motif = motifDe(conn);
+            return motif != null ? lisible(motif) : ("Refuse par le launcher (HTTP " + code + ").");
+        } catch (IOException e) {
+            return "Launcher injoignable.";
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private static String motifDe(HttpURLConnection conn) {
+        try {
+            InputStream err = conn.getErrorStream();
+            if (err == null) return null;
+            JsonObject o = new JsonParser().parse(lire(err)).getAsJsonObject();
+            return o.has("error") ? o.get("error").getAsString() : null;
+        } catch (RuntimeException e) {
+            return null;
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /** Traduit les motifs du relais en phrases. */
+    private static String lisible(String motif) {
+        if ("joueur_introuvable".equals(motif))    return "Aucun joueur de ce nom.";
+        if ("deja_ami".equals(motif))              return "Vous etes deja amis.";
+        if ("demande_en_attente".equals(motif))    return "Une demande est deja en attente.";
+        if ("soi_meme".equals(motif))              return "Difficile de s'ajouter soi-meme.";
+        if ("bloque".equals(motif))                return "Cette personne t'a bloque.";
+        if ("demande_introuvable".equals(motif))   return "Plus aucune demande de cette personne.";
+        if ("relation_introuvable".equals(motif))  return "Cette personne n'est pas dans ta liste.";
+        if ("aucune session Microsoft".equals(motif))
+            return "Connecte-toi avec Microsoft dans le launcher.";
+        if ("resolution_pseudo_indisponible".equals(motif))
+            return "Impossible de retrouver ce joueur pour l'instant.";
+        return motif;
     }
 
     /* ------------------------------------------------------------------ */

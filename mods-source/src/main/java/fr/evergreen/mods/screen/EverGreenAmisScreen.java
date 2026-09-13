@@ -2,6 +2,7 @@ package fr.evergreen.mods.screen;
 
 import fr.evergreen.mods.AmisEverGreen;
 import fr.evergreen.mods.EverGreenModsEntrypoint;
+import fr.evergreen.mods.Fond;
 import fr.evergreen.mods.compat.DrawContext;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
@@ -61,6 +62,23 @@ public class EverGreenAmisScreen extends Screen {
     private volatile boolean enCours = false;
 
     private int offset = 0;
+
+    /* Saisie du pseudo a ajouter, et si le champ ecoute le clavier.
+     *
+     * Il n'existe pas de widget de champ texte reutilisable ici en 1.8.9 :
+     * on lit les touches soi-meme, comme l'ecran multijoueur le fait deja
+     * pour les adresses de serveur. */
+    private String saisie = "";
+    private boolean saisieActive = false;
+    private static final int CHAMP_H = 24;
+
+    /* Une action en cours : le temps d'un aller-retour au launcher, on
+       n'accepte pas un second clic — deux demandes simultanees pour la meme
+       personne se terminent par un refus incomprehensible. */
+    private volatile boolean action = false;
+
+    private String notice = null;
+    private long noticeUntil = 0;
 
     private final List<Hotspot> hotspots = new ArrayList<Hotspot>();
 
@@ -148,8 +166,14 @@ public class EverGreenAmisScreen extends Screen {
                        Draw.alpha(Draw.LICHEN, 20), Draw.alpha(Draw.LICHEN, 0));
 
         drawEntete(ctx);
+        drawAjout(ctx, mouseX, mouseY);
         drawCorps(ctx, mouseX, mouseY);
         drawPied(ctx, mouseX, mouseY);
+
+        if (notice != null) {
+            if (System.currentTimeMillis() > noticeUntil) notice = null;
+            else Draw.centered(ctx, notice, width / 2, height - 44, Draw.EMBER);
+        }
     }
 
     private void drawEntete(DrawContext ctx) {
@@ -165,9 +189,9 @@ public class EverGreenAmisScreen extends Screen {
             int enLigne = 0;
             for (AmisEverGreen.Ami a : r.amis) if (a.enLigne) enLigne++;
             sous = enLigne + " en ligne sur " + r.amis.size();
-            if (r.demandesRecues > 0) {
-                sous += "  ·  " + r.demandesRecues + " demande"
-                      + (r.demandesRecues > 1 ? "s" : "") + " en attente";
+            if (r.demandesRecues() > 0) {
+                sous += "  ·  " + r.demandesRecues() + " demande"
+                      + (r.demandesRecues() > 1 ? "s" : "") + " en attente";
             }
         }
         Draw.text(ctx, sous, PAD, PAD + 12,
@@ -177,7 +201,93 @@ public class EverGreenAmisScreen extends Screen {
     }
 
     private int listeY() {
-        return PAD + 34;
+        return PAD + 34 + CHAMP_H + 8;
+    }
+
+    /**
+     * Champ de saisie et bouton d'ajout.
+     *
+     * Ajouter quelqu'un imposait de quitter la partie, d'ouvrir l'onglet
+     * Amis du launcher, puis de revenir — ce que l'ecran annoncait lui-meme
+     * par « Ajoute quelqu'un depuis le launcher ». C'est precisement le
+     * genre d'aller-retour qui n'a pas lieu d'etre sur un serveur de survie.
+     */
+    private void drawAjout(DrawContext ctx, int mouseX, int mouseY) {
+        final int x = PAD;
+        final int y = PAD + 34;
+        final int w = width - PAD * 2;
+        final int bw = 90;
+        final int cw = w - bw - 6;
+
+        boolean survolC = Draw.hover(mouseX, mouseY, x, y, cw, CHAMP_H);
+        Draw.roundRect(ctx, x, y, cw, CHAMP_H, 2, Draw.alpha(Draw.BARK, 220));
+        Draw.outline(ctx, x, y, cw, CHAMP_H,
+            saisieActive ? Draw.LICHEN : (survolC ? Draw.LICHEN_D : Draw.RULE));
+
+        String affiche = saisie.length() > 0 ? saisie : "pseudo a ajouter…";
+        Draw.text(ctx, Draw.truncate(affiche, cw - 12), x + 6, y + (CHAMP_H - 8) / 2,
+                  saisie.length() > 0 ? Draw.FROST : Draw.MUTE);
+
+        if (saisieActive && (System.currentTimeMillis() / 500) % 2 == 0) {
+            int cx = x + 6 + Draw.width(Draw.truncate(saisie, cw - 12)) + 1;
+            Draw.rect(ctx, cx, y + 4, 1, CHAMP_H - 8, Draw.LICHEN);
+        }
+
+        hotspots.add(new Hotspot(x, y, cw, CHAMP_H, new Runnable() {
+            public void run() { saisieActive = true; }
+        }, "champ"));
+
+        boolean survolB = Draw.hover(mouseX, mouseY, x + cw + 6, y, bw, CHAMP_H);
+        Draw.roundRect(ctx, x + cw + 6, y, bw, CHAMP_H, 2,
+            survolB ? Draw.alpha(Draw.MOSS, 225) : Draw.alpha(Draw.NEEDLE, 210));
+        Draw.outline(ctx, x + cw + 6, y, bw, CHAMP_H, survolB ? Draw.LICHEN_D : Draw.RULE);
+        Draw.centered(ctx, "Ajouter", x + cw + 6 + bw / 2, y + (CHAMP_H - 8) / 2,
+                      survolB ? Draw.FROST : Draw.HAZE);
+        hotspots.add(new Hotspot(x + cw + 6, y, bw, CHAMP_H, new Runnable() {
+            public void run() { validerAjout(); }
+        }, "ajouter"));
+    }
+
+    private void validerAjout() {
+        final String nom = saisie.trim();
+        if (nom.length() == 0) {
+            montrerNotice("Saisis un pseudo avant d'ajouter.");
+            return;
+        }
+        lancer("Demande envoyee a " + nom + ".", new Appel() {
+            public String run() { return AmisEverGreen.demander(nom); }
+        });
+        saisie = "";
+        saisieActive = false;
+    }
+
+    /** Ce qu'une action rend : null si tout va bien, un message sinon. */
+    private interface Appel {
+        String run();
+    }
+
+    /**
+     * Lance une action au launcher hors du fil de rendu, puis recharge.
+     *
+     * Bloquer le fil de rendu sur une requete reseau fige l'image — et une
+     * image figee pendant qu'on joue est pire qu'une action lente. */
+    private void lancer(final String succes, final Appel appel) {
+        if (action) return;
+        action = true;
+        montrerNotice("…");
+        Fond.executer("amis", new Runnable() { public void run() {
+            String erreur;
+            try { erreur = appel.run(); }
+            catch (RuntimeException e) { erreur = "Action impossible."; }
+            action = false;
+            montrerNotice(erreur != null ? erreur : succes);
+            recharger();
+        } });
+    }
+
+    private void montrerNotice(String message) {
+        notice = message;
+        noticeUntil = System.currentTimeMillis() + 3600;
     }
 
     private int visibles() {
@@ -343,10 +453,37 @@ public class EverGreenAmisScreen extends Screen {
      */
     @Override
     protected void keyPressed(char caractere, int touche) {
-        if (touche == 1) {                       // Echap
+        /* Hors saisie, Echap revient au menu. En saisie, il rend d'abord le
+           clavier au jeu : sinon taper un pseudo puis se raviser fermerait
+           l'ecran entier. */
+        if (touche == 1) {
+            if (saisieActive) { saisieActive = false; saisie = ""; return; }
             this.client.setScreen(parent);
             return;
         }
+
+        if (saisieActive) {
+            if (touche == 28 || touche == 156) {      // Entree
+                validerAjout();
+                return;
+            }
+            if (touche == 14) {                       // Retour arriere
+                if (saisie.length() > 0) saisie = saisie.substring(0, saisie.length() - 1);
+                return;
+            }
+            /* Seuls les caracteres d'un pseudo Minecraft sont acceptes a la
+               frappe : filtrer ici evite d'avoir a expliquer ensuite pourquoi
+               un nom refuse l'etait. */
+            if (saisie.length() < 16
+                && ((caractere >= 'a' && caractere <= 'z')
+                 || (caractere >= 'A' && caractere <= 'Z')
+                 || (caractere >= '0' && caractere <= '9')
+                 || caractere == '_')) {
+                saisie += caractere;
+            }
+            return;
+        }
+
         super.keyPressed(caractere, touche);
     }
 }

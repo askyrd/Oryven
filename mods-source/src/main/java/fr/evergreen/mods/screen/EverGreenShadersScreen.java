@@ -2,6 +2,7 @@ package fr.evergreen.mods.screen;
 
 import fr.evergreen.mods.Fond;
 import fr.evergreen.mods.ShadersEverGreen;
+import fr.evergreen.mods.DossiersEverGreen;
 import fr.evergreen.mods.compat.DrawContext;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
@@ -254,6 +255,33 @@ public class EverGreenShadersScreen extends Screen {
         int bw = 120, bh = 22;
         int bx = width - PAD - bw;
         int by = height - 30 - bh;
+
+        /* « Ouvrir le dossier », juste au-dessus de Retour.
+         *
+         * Cet ecran ne sait qu'ACTIVER un pack deja present. Sans porte vers
+         * le dossier, en ajouter un obligeait a quitter la partie, retrouver
+         * le dossier a la main, puis relancer. La liste au-dessus annonce
+         * d'ailleurs « aucun pack » sans dire ou les mettre.
+         *
+         * Ce qui part au launcher est le MOT « shaders », jamais un chemin :
+         * lui seul sait ou vit ce dossier, et accepter un chemin ferait de
+         * cette route un moyen d'ouvrir n'importe quoi sur la machine. */
+        int dy = by - bh - 6;
+        int dw = 190;
+        int dx = width - PAD - dw;
+        boolean survolD = Draw.hover(mouseX, mouseY, dx, dy, dw, bh);
+        Draw.roundRect(ctx, dx, dy, dw, bh, 3,
+            survolD ? Draw.alpha(Draw.MOSS, 225) : Draw.alpha(Draw.NEEDLE, 210));
+        Draw.outline(ctx, dx, dy, dw, bh, survolD ? Draw.LICHEN_D : Draw.RULE);
+        Draw.centered(ctx, "Ouvrir le dossier Shaders", dx + dw / 2, dy + (bh - 8) / 2,
+                      survolD ? Draw.FROST : Draw.HAZE);
+        hotspots.add(new Hotspot(dx, dy, dw, bh, new Runnable() {
+            public void run() {
+                String erreur = DossiersEverGreen.ouvrir(DossiersEverGreen.SHADERS);
+                montrerNotice(erreur != null ? erreur
+                    : "Dossier ouvert. Depose un pack, puis reviens ici.");
+            }
+        }));
 
         boolean survol = Draw.hover(mouseX, mouseY, bx, by, bw, bh);
         Draw.roundRect(ctx, bx, by, bw, bh, 3,
