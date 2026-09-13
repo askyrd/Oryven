@@ -39,8 +39,20 @@
    empaquete le Worker. Un `require` y echoue des le chargement. */
 import https from "node:https";
 
-const BASE = "https://preview--splendid-cloud-node-core.base44.app"
-           + "/api/apps/6a8c0e2378a8b69db89af254";
+/* L'application visee.
+ *
+ * Elle a change le 13/09/2026 : la premiere ne pouvait pas etre lue par le
+ * relais (seul administrateur connecte par Google, donc sans mot de passe a
+ * lui confier, et pas de second administrateur possible). Une adresse figee
+ * dans le code aurait fait tester la mauvaise base sans le dire — le genre
+ * d'erreur qui coute une heure. Elle se passe donc en argument, avec
+ * l'ancienne pour seul defaut commode.
+ *
+ *   BASE44_BASE_URL=https://…/api/apps/<id>  node ce-fichier.js <email>
+ */
+const BASE = (process.env.BASE44_BASE_URL || "").trim()
+  || "https://preview--splendid-cloud-node-core.base44.app"
+   + "/api/apps/6a8c0e2378a8b69db89af254";
 
 /* Les entites dont le relais a besoin, et ce qu'il en fait. Les lire toutes
    evite un diagnostic partiel : une cle peut tres bien voir l'une et pas
