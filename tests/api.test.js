@@ -324,7 +324,19 @@ const U3 = "33333333-3333-4333-8333-333333333333";
       const apiB = createApi({
         logger: quiet,
         token: JETON,
-        onBoutique: () => ({
+        /* ASYNCHRONE, comme en production.
+         *
+         * Ce double etait synchrone, et c'est ce qui a laisse passer un
+         * `onBoutique()` appele sans `await` cote serveur : la promesse
+         * partait telle quelle, `etat.items` valait undefined, et le joueur
+         * voyait « Catalogue vide » et « 0 EverCoins » — sans la moindre
+         * erreur, ni ici ni la-bas.
+         *
+         * Un double qui ne ressemble pas a la vraie chose ne teste que
+         * lui-meme. Le vrai rappel resynchronise les possessions avec le
+         * serveur et lit le solde qui fait foi : il est asynchrone, donc
+         * celui-ci l'est aussi. */
+        onBoutique: async () => ({
           coins: 1200,
           items: [
             { id: "cape_ombre", name: "Cape Ombre", price: 575, rarity: "EPIQUE",

@@ -618,6 +618,26 @@ app.whenReady().then(async () => {
      demarrage plus tardif est donc sans consequence. */
   Promise.resolve()
     .then(() => localApi.start())
+    .then(() => {
+      /* L'adresse et le jeton sont ecrits DES que l'API ecoute, et plus
+         seulement a la preparation d'une partie.
+       *
+       * Le jeton change a chaque demarrage du launcher. Tant qu'il n'etait
+       * pose qu'au lancement d'une partie, la configuration gardait celui
+       * d'une session precedente : tout ce qui la lisait — le jeu, un outil
+       * de diagnostic — frappait une porte fermee et recevait 401. Or les
+       * ecrans en jeu traduisent ce 401 en « vide », si bien qu'une boutique
+       * sans articles et un launcher qui ne reconnait plus personne se
+       * ressemblent trait pour trait.
+       *
+       * Ecrire ici coute une comparaison et supprime la fenetre pendant
+       * laquelle le fichier ment. */
+      if (!localApi.endpoint) return;
+      if (cfg.localApi === localApi.endpoint && cfg.localToken === localToken) return;
+      cfg.localApi = localApi.endpoint;
+      cfg.localToken = localToken;
+      writeCfg(cfg);
+    })
     .catch(() => { /* signale par LocalApi */ });
 
   /* Politique de securite du contenu : aucun script distant, aucune eval.

@@ -585,7 +585,20 @@ function createApi(options = {}) {
 
       let etat;
       try {
-        etat = onBoutique();
+        /* `await`, et il a manque longtemps.
+         *
+         * Le rappel du launcher est asynchrone — il resynchronise les
+         * possessions avec le serveur et lit le solde qui fait foi. Sans
+         * `await`, `etat` valait la PROMESSE. Une promesse est un objet non
+         * nul, donc rien ne levait : `etat.items` etait undefined,
+         * `Array.isArray(undefined)` faux, et la reponse partait avec un
+         * catalogue vide et zero piece. Cote joueur, « Catalogue vide » et
+         * « 0 EverCoins » — indiscernables d'une boutique reellement vide et
+         * d'un portefeuille reellement a zero.
+         *
+         * Le test ne l'a pas vu parce que son double etait SYNCHRONE, la ou
+         * la production est asynchrone. Il l'est desormais aussi. */
+        etat = await onBoutique();
       } catch (e) {
         log.warn("Boutique indisponible : " + (e && e.message));
         return json(res, 502, { error: "indisponible" });
