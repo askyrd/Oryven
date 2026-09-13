@@ -165,35 +165,46 @@ Le binaire produit n'est pas signé. Pour le signer, poser `EVERGREEN_SIGN_PFX`
 | Liste d'amis consultable en jeu | **exige une session Microsoft** |
 | Relais Cloudflare (licence, monnaie, amis, présence) | **déployé et vivant** |
 | Application Azure | configurée et valide |
-| Connexion Microsoft | **bloquée par Mojang** — voir ci-dessous |
+| Connexion Microsoft | **fonctionnelle** — approuvée par Mojang le 13/09/2026 |
 | Plugin serveur | non installé |
 | Signature du binaire | demande un certificat |
 
 Le mode hors-ligne fonctionne sans rien de tout cela.
 
-### Le seul vrai blocage : l'approbation de Mojang
+### L'approbation de Mojang est arrivée
 
-La chaîne d'authentification va maintenant jusqu'au bout — compte Microsoft,
-Xbox Live, XSTS — et se fait refuser au dernier maillon :
+Elle a été le seul vrai blocage pendant des jours, et elle est levée. Le
+formulaire ([aka.ms/AppRegInfo](https://aka.ms/AppRegInfo)) a été envoyé le
+09/09/2026, accordé le 13/09/2026 — quatre jours.
+
+La chaîne complète a été vérifiée le 13/09/2026 en la faisant tourner hors du
+launcher, étape par étape :
 
 ```
-POST https://api.minecraftservices.com/authentication/login_with_xbox
-→ 403
+1. Microsoft : demande du code      200
+2. Microsoft : échange du jeton     200
+3. Xbox Live                        200
+4. XSTS                             200
+5. Mojang : login_with_xbox         200   <- était 403
+6. Mojang : possession du jeu       200
+7. Mojang : profil                  200   -> Askyrd
 ```
 
-Mojang exige que toute application tierce soit **approuvée** avant de pouvoir
-authentifier des comptes Minecraft. Le formulaire
-([aka.ms/AppRegInfo](https://aka.ms/AppRegInfo)) a été envoyé le 09/09/2026 ;
-les demandes y sont examinées chaque semaine.
+Conséquence : `liveSession` peut enfin exister. Les amis, le portefeuille
+serveur et le badge de présence ont de quoi fonctionner, et le tableau de bord
+Base44 peut se remplir. **Attention au raccourci inverse** : un tableau de bord
+vide ne se justifie plus par « personne ne peut se connecter ». Il signifie
+désormais que personne n'a encore joué en mode Microsoft — ce qui se corrige en
+jouant, et ce qui mérite d'être vérifié plutôt que supposé.
 
-**Aucun réglage Azure ne contourne cela, et aucun code non plus.** Tant que
-l'approbation n'est pas accordée, `liveSession` ne peut pas exister : les
-amis, le portefeuille serveur et le badge de présence restent muets, et le
-tableau de bord Base44 reste vide. Ce n'est pas une panne — c'est le
-comportement attendu, et les écrans le disent.
+`EVERGREEN_DEV_OFFLINE=1` reste utile pour tester sans compte, mais n'est plus
+le seul chemin.
 
-En attendant, `EVERGREEN_DEV_OFFLINE=1` permet de tout tester hors ligne
-(voir `npm start` plus haut).
+> **Pour re-vérifier la chaîne un jour**, l'instrumenter au niveau de
+> `https.request`, pas de `module.exports` : `auth.js` appelle ses helpers en
+> interne, donc les remplacer sur l'export ne voit rien passer. Et attention
+> aux noms de champs — `requestDeviceCode` rend du camelCase (`userCode`,
+> `verificationUri`), `fetchProfile` rend `uuid` et non `id`.
 
 ### Trois mods déclarés indisponibles, après vérification un par un
 
