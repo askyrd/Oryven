@@ -74,16 +74,31 @@ function demanderMotDePasse() {
     });
   }
   /* Terminal : on masque la frappe. Un mot de passe visible finit en
-     capture d'ecran, et une capture finit par etre partagee. */
+     capture d'ecran, et une capture finit par etre partagee.
+
+     Le masquage passe par `rl._writeToOutput`, PAS par un ecouteur sur
+     `process.stdin` : un ecouteur ajoute a la main consomme les octets que
+     readline attend, si bien que la question se resout aussitot sur une
+     chaine vide. C'est ce qui est arrive a la premiere version — « Aucun
+     mot de passe lu » alors que rien n'avait encore ete tape. */
   return new Promise((resolve) => {
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-    process.stdout.write("Mot de passe (invisible) : ");
-    const onData = (char) => {
-      if (["\n", "\r", ""].includes(String(char))) process.stdin.removeListener("data", onData);
-      else process.stdout.write("");
+    const rl = readline.createInterface({
+      input: process.stdin, output: process.stdout, terminal: true,
+    });
+
+    let masquer = false;
+    rl._writeToOutput = function (texte) {
+      if (!masquer) rl.output.write(texte);
     };
-    process.stdin.on("data", onData);
-    rl.question("", (rep) => { rl.close(); process.stdout.write("\n"); resolve(rep.trim()); });
+
+    rl.question("Mot de passe (la frappe reste invisible) : ", (rep) => {
+      rl.close();
+      process.stdout.write("\n");
+      resolve(String(rep).trim());
+    });
+
+    /* Apres la question : sinon l'invite elle-meme serait masquee. */
+    masquer = true;
   });
 }
 
