@@ -51,9 +51,14 @@ window.lockerInit = async function lockerInit(canvasId, skinUrl) {
   let raf = null;
   let t0 = performance.now();
 
+  /* Declare avant la boucle de rendu, qui le lit a chaque image. */
+  let dragging = false, lastX = 0, pointeur = null;
+
   function frame(now) {
     const t = (now - t0) / 1000;
-    viewer.character.idle(t);
+    /* `dragging` coupe le balancement : sous le curseur, un modele qui
+       oscille donne l'impression de resister. */
+    viewer.character.idle(t, dragging);
     viewer.renderer.render(viewer.scene, viewer.camera);
     raf = requestAnimationFrame(frame);
   }
@@ -61,8 +66,6 @@ window.lockerInit = async function lockerInit(canvasId, skinUrl) {
 
   /* Rotation a la souris/au doigt : glisser fait pivoter le personnage sur
      son axe vertical, comme le Locker de reference. */
-  let dragging = false, lastX = 0, pointeur = null;
-
   /* `setPointerCapture` plutot que des ecouteurs sur `window`.
    *
    * Sans capture, sortir du canvas en pleine rotation — ce qui arrive des
@@ -85,7 +88,7 @@ window.lockerInit = async function lockerInit(canvasId, skinUrl) {
     if (!dragging) return;
     const dx = e.clientX - lastX;
     lastX = e.clientX;
-    viewer.character.root.rotation.y += dx * 0.012;
+    viewer.character.rotationJoueur += dx * 0.012;
   });
 
   const relacher = (e) => {
@@ -102,7 +105,7 @@ window.lockerInit = async function lockerInit(canvasId, skinUrl) {
   /* La molette fait tourner aussi : une souris sans bouton enfonce reste le
      geste le plus rapide pour jeter un oeil au dos d'une cape. */
   canvas.addEventListener("wheel", (e) => {
-    viewer.character.root.rotation.y += Math.sign(e.deltaY) * 0.25;
+    viewer.character.rotationJoueur += Math.sign(e.deltaY) * 0.25;
     e.preventDefault();
   }, { passive: false });
 

@@ -197,6 +197,11 @@ export class MinecraftCharacter {
     // l'origine ; on le redescend de moitie pour centrer la camera sur le
     // torse plutot que sur les pieds.
     this.root.position.y = -(legH + torsoH + headH) / 2;
+
+    /* Rotation voulue par le joueur, en radians. Distincte de
+       `root.rotation.y`, que le balancement de repos reecrit a chaque
+       image — voir idle(). */
+    this.rotationJoueur = 0;
   }
 
   /**
@@ -217,10 +222,24 @@ export class MinecraftCharacter {
   }
 
   /** Anime une pose de presentation legere, appelee a chaque image. */
-  idle(t) {
+  /**
+   * Balancement de repos.
+   *
+   * `root.rotation.y` etait ASSIGNE ici a chaque image. Le glisser de la
+   * souris incrementait bien la rotation — et l'image suivante l'effacait,
+   * soixante fois par seconde. Le geste ne repondait donc jamais, alors que
+   * son code etait juste : c'est l'animation qui le recouvrait.
+   *
+   * La rotation voulue par le joueur vit desormais dans son propre champ, et
+   * le balancement s'y AJOUTE au lieu de la remplacer. Il s'arrete pendant le
+   * glisser : un modele qui oscille sous le curseur donne l'impression de
+   * resister a la main qui le tourne.
+   */
+  idle(t, immobile) {
     this.armR.group.rotation.x = Math.sin(t * 0.9) * 0.06;
     this.armL.group.rotation.x = -Math.sin(t * 0.9) * 0.06;
-    this.root.rotation.y = Math.sin(t * 0.35) * 0.05;
+    const balancement = immobile ? 0 : Math.sin(t * 0.35) * 0.05;
+    this.root.rotation.y = this.rotationJoueur + balancement;
   }
 }
 
