@@ -35,6 +35,26 @@ compatibility_date = "2026-08-24"
 #   npx wrangler kv namespace create PRESENCE
 #
 # La commande affiche un id ; colle-le ci-dessous a la place du placeholder.
+# Application Base44 visee par le relais.
+#
+# Ce n'est pas un secret — l'identifiant est affiche dans le tableau de bord
+# de l'application — d'ou une variable versionnee plutot qu'un `secret put` :
+# elle se relit, se compare et suit l'historique.
+#
+# Elle a change le 13/09/2026. La premiere application etait inaccessible au
+# relais, et aucune des quatre voies n'etait ouverte sur ce plan : pas de cle
+# de service, pas de compte de service (son unique administrateur se connecte
+# par Google, donc sans mot de passe a confier, et le plan n'en autorise pas
+# un second), pas de fonctions serveur (402), et la RLS ne pouvait surtout
+# pas etre elargie puisqu'elle est la seule chose qui protege ces tables —
+# l'API des entites repond 200 a un appelant sans le moindre identifiant.
+#
+# La nouvelle application appartient a un compte dote d'un vrai mot de passe,
+# ce qui rend le compte de service possible. Voir BASE44_EMAIL et
+# BASE44_PASSWORD, poses en secrets.
+[vars]
+BASE44_BASE_URL = "https://preview-sandbox--6aa7019735d542123b315820.base44.app/api/apps/6aa7019735d542123b315820"
+
 [[kv_namespaces]]
 binding = "PRESENCE"
 id = "92b1cb30af3d4ac5937eb6ba12cd6792"

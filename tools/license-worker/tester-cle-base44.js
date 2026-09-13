@@ -51,8 +51,8 @@ import https from "node:https";
  *   BASE44_BASE_URL=https://…/api/apps/<id>  node ce-fichier.js <email>
  */
 const BASE = (process.env.BASE44_BASE_URL || "").trim()
-  || "https://preview--splendid-cloud-node-core.base44.app"
-   + "/api/apps/6a8c0e2378a8b69db89af254";
+  || "https://cloud-node-manager-copy-3b315820.base44.app"
+   + "/api/apps/6aa7019735d542123b315820";
 
 /* Les entites dont le relais a besoin, et ce qu'il en fait. Les lire toutes
    evite un diagnostic partiel : une cle peut tres bien voir l'une et pas
