@@ -94,7 +94,13 @@ console.log("\n=== Le mode Microsoft reste verifie sans condition ===");
 {
   /* Ce que la porte ne doit jamais affaiblir : en mode `msa`, la licence est
      demandee au relais a CHAQUE lancement, et un refus arrete le lancement. */
-  ok(/const lic = await auth\.checkLicense\(sess\.accessToken\)/.test(src),
+  /* On verifie que la licence EST demandee, pas avec quel nom de variable.
+     L'assertion citait `sess.accessToken` ; le jeton presente au relais est
+     devenu `jetonRelais()` le 13/09/2026, quand Mojang a ferme sa porte aux
+     Workers Cloudflare et qu'il a fallu passer par la preuve de certificat.
+     Le controle etait intact, le test rouge : il figeait une ecriture, pas
+     une garantie. */
+  ok(/const lic = await auth\.checkLicense\(/.test(src),
      "la licence est verifiee aupres du relais au lancement");
   ok(/if \(!lic\.licensed\)/.test(src),
      "un refus de licence arrete le lancement");

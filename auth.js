@@ -431,8 +431,92 @@ async function checkLicense(accessToken) {
  * seul a posseder : c'est ce qui prouve son identite au relais, la ou un
  * UUID — public — ne prouvait rien.
  */
+/* ------------------------------------------------------------------ */
+/* Preuve d'identite par certificat Mojang                              */
+/* ------------------------------------------------------------------ */
+
+const RELAY_BASE = LICENSE_RELAY_URL.replace(/\/check-license$/, "");
+const CERT_URL = "https://api.minecraftservices.com/player/certificates";
+const PROFIL_URL = "https://sessionserver.mojang.com/session/minecraft/profile/";
+
+/**
+ * Echange le jeton Minecraft contre une session de relais.
+ *
+ * Pourquoi ce detour. Le relais etablissait l'identite en presentant le
+ * jeton du joueur a Mojang. Depuis le 13/09/2026, Mojang rend 403 et une
+ * page HTML a toute requete venue d'un Worker Cloudflare — verifie hote par
+ * hote avec /v1/joignable, et confirme par comparaison : la meme requete
+ * depuis cette machine rend 401 et du JSON. Le relais ne peut donc plus
+ * rien demander a Mojang.
+ *
+ * Le launcher, lui, le joint sans difficulte. C'est donc LUI qui rassemble
+ * les pieces, et le relais se contente de verifier des signatures avec les
+ * cles publiques de Mojang qu'il embarque :
+ *
+ *   1. un defi tire au sort par le relais, qui interdit le rejeu ;
+ *   2. le certificat delivre par Mojang, qui atteste que notre cle publique
+ *      appartient bien a notre UUID ;
+ *   3. la signature de ce defi par la cle privee, qui prouve la possession ;
+ *   4. la propriete « textures » du profil, signee par Mojang, qui lie
+ *      l'UUID au pseudo — le certificat ne couvre pas le pseudo, et le
+ *      relais s'en sert partout.
+ *
+ * Rien de secret ne quitte la machine : la cle privee sert a signer, elle
+ * n'est jamais transmise.
+ */
+async function obtenirSessionRelais(mcToken, uuid) {
+  const crypto = require("crypto");
+
+  const d = await postJson(RELAY_BASE + "/v1/defi", {});
+  if (d.status !== 200 || !d.body || !d.body.defi) {
+    throw new Error("Le relais n'a pas delivre de defi (HTTP " + d.status + ").");
+  }
+  const defi = d.body.defi;
+
+  const c = await postJson(CERT_URL, {}, bearer(mcToken));
+  if (c.status !== 200 || !c.body || !c.body.keyPair) {
+    throw new Error("Mojang n'a pas delivre de certificat (HTTP " + c.status + ").");
+  }
+  const cert = c.body;
+
+  /* Le profil signe est public : pas d'en-tete d'autorisation, et
+     `unsigned=false` est indispensable — sans lui Mojang renvoie le profil
+     SANS signature, donc sans rien de verifiable. */
+  const sansTirets = String(uuid).replace(/-/g, "");
+  const pr = await request(PROFIL_URL + sansTirets + "?unsigned=false", { method: "GET" });
+  if (pr.status !== 200 || !pr.body) {
+    throw new Error("Profil signe introuvable (HTTP " + pr.status + ").");
+  }
+  const propriete = (pr.body.properties || [])
+    .find((x) => x && x.name === "textures" && x.signature);
+  if (!propriete) throw new Error("Le profil rendu par Mojang n'est pas signe.");
+
+  const signeur = crypto.createSign("RSA-SHA256");
+  signeur.update(defi);
+  const signatureDefi = signeur.sign(cert.keyPair.privateKey, "base64");
+
+  const r = await postJson(RELAY_BASE + "/v1/session", {
+    defi,
+    uuid,
+    expiresAt: cert.expiresAt,
+    publicKey: cert.keyPair.publicKey,
+    signatureMojang: cert.publicKeySignatureV2,
+    signatureDefi,
+    profil: { value: propriete.value, signature: propriete.signature },
+  });
+
+  if (r.status !== 200 || !r.body || !r.body.token) {
+    const motif = r.body && (r.body.motif || r.body.error) || ("HTTP " + r.status);
+    throw new Error("Preuve refusee par le relais : " + motif + ".");
+  }
+  return { token: r.body.token, ttl: r.body.ttl, uuid: r.body.uuid, name: r.body.name };
+}
+
 function bearer(accessToken) {
   return { Authorization: "Bearer " + accessToken };
 }
 
-module.exports = { login, refresh, checkLicense, postJson, getJson, bearer };
+module.exports = {
+  login, refresh, checkLicense, obtenirSessionRelais,
+  postJson, getJson, bearer,
+};

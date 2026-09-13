@@ -67,6 +67,76 @@ const CATALOG_BY_ID = new Map(
    l'accepte aussi — sans lui, le fichier se charge sous wrangler mais pas
    sous Node, et les tests qui importent ce Worker echouent. */
 import promoHashes from "../../core/promo-hashes.json" with { type: "json" };
+
+/* Verification d'identite SANS appeler Mojang.
+ *
+ * Voir core/CertificatMojang.js pour le protocole et pourquoi il a fallu en
+ * arriver la : depuis le 13/09/2026, un pare-feu en facade de Mojang rend
+ * 403 et une page HTML a toute requete venue d'un Worker Cloudflare. La
+ * sonde /v1/joignable le montre hote par hote.
+ *
+ * Fichier pur, sans Node ni Electron, comme CosmeticCatalog : empaquete
+ * sans souci par wrangler, et importable tel quel par les tests. */
+import CertificatMojang from "../../core/CertificatMojang.js";
+
+/* Cles publiques de Mojang, relevees le 13/09/2026 sur
+ * https://api.minecraftservices.com/publickeys — depuis une machine
+ * ordinaire, cet hote etant justement ferme au Worker.
+ *
+ * En dur, et c'est le point : les telecharger a l'execution nous ramenerait
+ * exactement au probleme que ce mecanisme contourne. Mojang publie
+ * plusieurs cles et les fait tourner ; on les garde TOUTES et on les essaie
+ * l'une apres l'autre, sans quoi une rotation casserait le service du jour
+ * au lendemain.
+ *
+ * Ce sont des cles PUBLIQUES : les lire ne donne rien a personne. Ce qu'on
+ * ne pourrait pas contrefaire, c'est la signature de Mojang.
+ */
+const CLES_CERTIFICAT_MOJANG = [
+  "MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAylB4B6m5lz7jwrcFz6Fd/fnfUhcvlxsTSn5kIK/2aGG1C3kMy4VjhwlxF6BFUSnfxhNswPjh3ZitkBxEAFY25uzkJFRwHwVA9mdwjashXILtR6OqdLXXFVyUPIURLOSWqGNBtb08EN5fMnG8iFLgEJIBMxs9BvF3s3/FhuHyPKiVTZmXY0WY4ZyYqvoKR+XjaTRPPvBsDa4WI2u1zxXMeHlodT3lnCzVvyOYBLXL6CJgByuOxccJ8hnXfF9yY4F0aeL080Jz/3+EBNG8RO4ByhtBf4Ny8NQ6stWsjfeUIvH7bU/4zCYcYOq4WrInXHqS8qruDmIl7P5XXGcabuzQstPf/h2CRAUpP/PlHXcMlvewjmGU6MfDK+lifScNYwjPxRo4nKTGFZf/0aqHCh/EAsQyLKrOIYRE0lDG3bzBh8ogIMLAugsAfBb6M3mqCqKaTMAf/VAjh5FFJnjS+7bE+bZEV0qwax1CEoPPJL1fIQjOS8zj086gjpGRCtSy9+bTPTfTR/SJ+VUB5G2IeCItkNHpJX2ygojFZ9n5Fnj7R9ZnOM+L8nyIjPu3aePvtcrXlyLhH/hvOfIOjPxOlqW+O5QwSFP4OEcyLAUgDdUgyW36Z5mB285uKW/ighzZsOTevVUG2QwDItObIV6i8RCxFbN2oDHyPaO5j1tTaBNyVt8CAwEAAQ==",
+  "MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAt4t9NPuu7cktclnaH7eZj0omkLcJHeLz5MKsyJEntHZ0INtuBjSSul3Pp3pBeJN8k3ADdcdBLUN90bcAi7WsQqTx3Ft363q3W7TbM8j2iTEdp/0uVspoRt/DP1tkaWFs/w2WwUv9jbVoBUzfUc4pSTIxRwdjmqjZQfvjwKNDbOx3IhP2H0WXodbISejPi1wBZqNW4m1rnZAXp/EpUguxA8mobCa4vUCBkyFDyXdl69/wUSJHyCPmgcMJ364OlAhIqtwVPShBZObvrK/f0BYk6ShJD3N7TFDatSYsIIdcTKRknaIm91s+EsMrdB9U4Yw+ZJ/pyCB4S3vk8zfDCnb0DWIxYH3/EMzaxl77djmTmMzi/JDITup5z3jfWtRZmrAhU2/+W5IO5hEpo3/bCS9PXIY5xb41Lmp2ZO8dXKtyD66Chchy0W129n8vPl2GIruOdrxsjZAHnneyAb9jm0uaGaphwnEnuecX/qgHY6ZMtayvLLsPst8PO6R1vufMy8WqjK+j7LnC1krL7CPDg0NEhyQTmw5l+NCNjSlvB1juM9V4PARg0bYCOkGXm7ydRCjSSH8CJXZpwnd5cBB5WKAX3KPzutRgMi/LFwNSMZzFuUyXaYOZPpD259yqph1LmGqegEdDriACVU+dVEONFMm8eIuBofe7ljmsAFKW9BINwK0CAwEAAQ==",
+];
+
+const CLES_PROFIL_MOJANG = [
+  "MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAylB4B6m5lz7jwrcFz6Fd/fnfUhcvlxsTSn5kIK/2aGG1C3kMy4VjhwlxF6BFUSnfxhNswPjh3ZitkBxEAFY25uzkJFRwHwVA9mdwjashXILtR6OqdLXXFVyUPIURLOSWqGNBtb08EN5fMnG8iFLgEJIBMxs9BvF3s3/FhuHyPKiVTZmXY0WY4ZyYqvoKR+XjaTRPPvBsDa4WI2u1zxXMeHlodT3lnCzVvyOYBLXL6CJgByuOxccJ8hnXfF9yY4F0aeL080Jz/3+EBNG8RO4ByhtBf4Ny8NQ6stWsjfeUIvH7bU/4zCYcYOq4WrInXHqS8qruDmIl7P5XXGcabuzQstPf/h2CRAUpP/PlHXcMlvewjmGU6MfDK+lifScNYwjPxRo4nKTGFZf/0aqHCh/EAsQyLKrOIYRE0lDG3bzBh8ogIMLAugsAfBb6M3mqCqKaTMAf/VAjh5FFJnjS+7bE+bZEV0qwax1CEoPPJL1fIQjOS8zj086gjpGRCtSy9+bTPTfTR/SJ+VUB5G2IeCItkNHpJX2ygojFZ9n5Fnj7R9ZnOM+L8nyIjPu3aePvtcrXlyLhH/hvOfIOjPxOlqW+O5QwSFP4OEcyLAUgDdUgyW36Z5mB285uKW/ighzZsOTevVUG2QwDItObIV6i8RCxFbN2oDHyPaO5j1tTaBNyVt8CAwEAAQ==",
+  "MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAra4Y2wu3rWEW7cDTDRRd4IvUD140Y12SaG3k4V3UwT/pDnnX5itOcYiZA0qf4VCpJDp2PifOL+Pr/ph/G9/6ZoIxkBeGENo+S7i9BqizJy9cmZocpyx+RkZaw9+frCGNLuYLrxziNWiXFACJSg2mHACR7+6NkGN8d/16/3PxMnvGSyLT7JKGUgqj1Q3oW7k+NLXR9sw6oRELOcnUvZVa2bcglv8vlcyPqqnBhydLfHI85Z5WnIYZviZ3Bb4dv5Fme726BGOtEY7kz40RfiwjT3xYKYKPJUS3/crPX6eugmWyrWdddKaePrW88bp17Z5NIStlJ5KJJk4coha8O+P7onDqmbHwLqPTeR51njkgZ+DJWT6fz8ku9OWQn6I/FxqN14iYIghDJijmKvEwsI7FJ5X2ttPXEvBYLmpj2j0lQQcUIqH7hkiZ+mCW0GYawJgbAeNAraM9sP+76MyAGITtAsXv1IQmah+7OeDJOToG2Kb1Dl0Va+HiP9MPpcnO7kbn6dqAyhNvRNmHnsUOiEcLhW9Rk7xz87IBV/cGKbUDgxu8cYY0P512DWt5+Jmr8W10FDFdLmkJt1taWxNxApM2CiFPCimk02koyLZDW9nqpWNw6qS/TOYPdz438qEuamtYUJ+u6WhBjK8xAJEAt5k3gDKX+nlTiG3N6se09D62fS8CAwEAAQ==",
+];
+
+/* Duree de vie d'un defi. Assez pour un aller-retour vers Mojang depuis le
+   launcher, trop court pour etre reserve. */
+const DEFI_TTL_SEC = 120;
+
+/* Duree de vie d'une session de relais. Le certificat de Mojang expire de
+   lui-meme sous 48 h ; inutile d'aller au-dela, et plus court obligerait a
+   refaire la preuve en pleine partie. */
+const SESSION_TTL_SEC = 12 * 3600;
+
+const SS_VERSION = "ss1";
+
+/* Surcharge par l'environnement, avec les vraies cles pour valeur par
+   defaut.
+ *
+ * Elle n'existe que pour les tests, et pour une raison qu'aucun
+ * contournement ne remplace : verifier le chemin complet demande de
+ * FABRIQUER une preuve valide, donc de detenir la cle qui signe. Celle de
+ * Mojang, par construction, n'est detenue que par Mojang. Un test qui ne
+ * pourrait pas signer se contenterait de verifier des refus — il laisserait
+ * passer un relais qui refuse absolument tout le monde.
+ *
+ * Ce n'est pas une faiblesse : seul qui deploie ce Worker peut poser une
+ * variable d'environnement, et qui deploie ce Worker peut de toute facon en
+ * changer le code. */
+function clesCertificat(env) {
+  const surcharge = env && env.CLES_CERTIFICAT_MOJANG;
+  if (!surcharge) return CLES_CERTIFICAT_MOJANG;
+  return Array.isArray(surcharge) ? surcharge : String(surcharge).split(",");
+}
+
+function clesProfil(env) {
+  const surcharge = env && env.CLES_PROFIL_MOJANG;
+  if (!surcharge) return CLES_PROFIL_MOJANG;
+  return Array.isArray(surcharge) ? surcharge : String(surcharge).split(",");
+}
 const PROMO_BY_HASH = new Map(
   (promoHashes.entries || []).map((e) => [e.hash.toLowerCase(), e])
 );
@@ -160,6 +230,16 @@ async function identify(request, env) {
 
   const token = m[1].trim();
   if (!token || token.length > 4096) return { ok: false, cause: "absent" };
+
+  /* Jeton de session du relais : identite deja prouvee par certificat, donc
+     rien a demander a Mojang. C'est la voie normale depuis que Mojang ferme
+     sa porte a ce Worker ; le chemin qui suit reste pour le jour ou elle
+     rouvrira, et pour les clients qui n'ont pas encore la preuve. */
+  if (token.startsWith(SS_VERSION + ".")) {
+    const vu = await lireJetonSession(secretPresence(env), token);
+    if (vu) return { ok: true, identity: vu };
+    return { ok: false, cause: "refuse", statut: 401 };
+  }
 
   const key = "id:" + await sha256Hex(token);
 
@@ -1444,6 +1524,156 @@ export async function lireJetonPresence(secret, jeton, maintenant = Date.now()) 
   return { uuid: d.u, name: typeof d.n === "string" ? d.n : "" };
 }
 
+/* ------------------------------------------------------------------------
+ * Session de relais : ce que la preuve par certificat delivre
+ * ------------------------------------------------------------------------
+ *
+ * Refaire la preuve cryptographique a chaque requete couterait deux
+ * verifications RSA par appel, et obligerait le launcher a retourner chez
+ * Mojang sans cesse. Le relais frappe donc, une fois la preuve faite, un
+ * jeton qui vaut identite — exactement comme le jeton de presence, dont ce
+ * qui suit est le decalque.
+ *
+ * Prefixe de version distinct (« ss1 » contre « pt1 ») et domaine de
+ * signature distinct : un jeton de presence ne peut pas etre resservi comme
+ * jeton de session, ni l'inverse.
+ */
+export async function frapperJetonSession(secret, uuid, name, expireA) {
+  const charge = b64urlEncoder(JSON.stringify({ u: uuid, n: name || "", x: expireA }));
+  return SS_VERSION + "." + charge + "." + (await hmacHex(secret, SS_VERSION + "|" + charge));
+}
+
+/**
+ * Rend { uuid, name } si le jeton est authentique et non perime.
+ *
+ * Signature verifiee AVANT de decoder la charge, pour la meme raison que
+ * pour le jeton de presence : ne pas faire tourner un decodeur base64 puis
+ * un analyseur JSON sur des octets choisis par l'attaquant.
+ */
+export async function lireJetonSession(secret, jeton, maintenant = Date.now()) {
+  if (!secret || typeof jeton !== "string" || jeton.length > 512) return null;
+
+  const parts = jeton.split(".");
+  if (parts.length !== 3) return null;
+  const [version, charge, signature] = parts;
+  if (version !== SS_VERSION) return null;
+  if (!/^[A-Za-z0-9_-]{1,400}$/.test(charge)) return null;
+  if (!/^[0-9a-f]{64}$/.test(signature)) return null;
+
+  const attendue = await hmacHex(secret, version + "|" + charge);
+  if (!egalConstant(signature, attendue)) return null;
+
+  let d;
+  try { d = JSON.parse(b64urlDecoder(charge)); } catch { return null; }
+  if (!d || typeof d !== "object") return null;
+  if (!UUID_RE.test(d.u || "")) return null;
+  if (typeof d.x !== "number" || !(d.x > maintenant)) return null;
+
+  return { uuid: d.u, name: typeof d.n === "string" ? d.n : "" };
+}
+
+/**
+ * Delivre un defi a signer.
+ *
+ * Sans defi, une preuve serait rejouable indefiniment : le certificat et sa
+ * signature Mojang circulent en clair, et quiconque en intercepterait une
+ * copie pourrait se faire passer pour son porteur. Le defi est tire au sort
+ * ici, garde en KV, et consomme a l'usage.
+ *
+ * Volontairement non authentifie : c'est la premiere etape de
+ * l'authentification. Il ne revele rien — un nombre aleatoire — et
+ * l'ecretage par adresse borne le debit.
+ */
+async function handleDefi(request, env) {
+  if (!env.PRESENCE) return json({ ok: false, error: "stockage_indisponible" }, 503);
+
+  const brut = new Uint8Array(32);
+  crypto.getRandomValues(brut);
+  const defi = [...brut].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+  await env.PRESENCE.put("defi:" + defi, "1", { expirationTtl: DEFI_TTL_SEC });
+  return json({ ok: true, defi, ttl: DEFI_TTL_SEC });
+}
+
+/**
+ * Echange une preuve par certificat contre une session de relais.
+ *
+ * Trois controles, dans cet ordre, et chacun pour une raison propre :
+ *
+ *   1. le defi a bien ete emis par nous et n'a pas deja servi — sinon la
+ *      preuve serait rejouable ;
+ *   2. Mojang atteste que la cle publique appartient a cet UUID, et le
+ *      demandeur possede la cle privee — c'est la preuve elle-meme ;
+ *   3. le profil signe lie ce meme UUID a un pseudo — le certificat ne
+ *      couvre pas le pseudo, et le relais s'en sert partout.
+ *
+ * Le motif d'echec est toujours rendu, et distinct par cause. Les fondre en
+ * un seul refus est exactement ce qui a rendu la panne du 13/09/2026
+ * indiagnostiquable pendant des heures.
+ */
+async function handleSession(request, env) {
+  const secret = secretPresence(env);
+  if (!secret) {
+    /* Le motif est nomme, mais pas l'etat des variables : cette route est
+       ouverte, et enumerer l'environnement n'a pas a l'etre. Un secret
+       POSE MAIS VIDE tombe ici comme un secret absent — c'etait le cas le
+       13/09/2026, et `wrangler secret list` ne pouvait pas le montrer :
+       il n'affiche que des noms. Poser la valeur suffit a lever ce 503. */
+    return json({
+      ok: false,
+      error: "session_indisponible",
+      detail: "aucun secret de signature (PRESENCE_SECRET ou SERVER_KEY)",
+    }, 503);
+  }
+  if (!env.PRESENCE) return json({ ok: false, error: "stockage_indisponible" }, 503);
+
+  let corps;
+  try { corps = await request.json(); }
+  catch { return json({ ok: false, error: "bad_json" }, 400); }
+
+  const defi = String((corps && corps.defi) || "");
+  if (!/^[0-9a-f]{64}$/.test(defi)) {
+    return json({ ok: false, error: "defi_invalide" }, 400);
+  }
+
+  /* Consomme d'emblee : deux requetes concurrentes portant le meme defi ne
+     doivent pas reussir toutes les deux. KV n'offre pas d'ecriture
+     conditionnelle, mais la suppression suffit — la seconde ne trouvera
+     plus rien. */
+  const vivant = await env.PRESENCE.get("defi:" + defi);
+  if (!vivant) return json({ ok: false, error: "defi_inconnu_ou_expire" }, 401);
+  await env.PRESENCE.delete("defi:" + defi);
+
+  const verdict = await CertificatMojang.verifierPreuve({
+    uuid: corps.uuid,
+    expiresAt: corps.expiresAt,
+    publicKey: corps.publicKey,
+    signatureMojang: corps.signatureMojang,
+    defi,
+    signatureDefi: corps.signatureDefi,
+  }, clesCertificat(env));
+
+  if (!verdict.ok) {
+    return json({ ok: false, error: "preuve_refusee", motif: verdict.motif }, 401);
+  }
+
+  const profil = await CertificatMojang.verifierProfilSigne(
+    corps.profil, verdict.uuid, clesProfil(env));
+  if (!profil.ok) {
+    return json({ ok: false, error: "profil_refuse", motif: profil.motif }, 401);
+  }
+
+  const expireA = Date.now() + SESSION_TTL_SEC * 1000;
+  const jeton = await frapperJetonSession(secret, verdict.uuid, profil.name, expireA);
+  return json({
+    ok: true,
+    token: jeton,
+    ttl: SESSION_TTL_SEC,
+    uuid: verdict.uuid,
+    name: profil.name,
+  });
+}
+
 /** Frappe un jeton de presence pour l'identite deja prouvee par Mojang. */
 async function handlePresenceToken(request, env, ctx, id) {
   const secret = secretPresence(env);
@@ -2391,6 +2621,13 @@ const ROUTES = {
   "/v1/check":             { lecture: true, POST: handlePresenceCheck },
   "/v1/health":            { lecture: true, GET: handlePresenceHealth },
   "/v1/joignable":         { lecture: true, GET: handleJoignable },
+
+  /* Les deux etapes de la preuve par certificat. Sans authentification,
+     evidemment : elles SONT l'authentification. Elles ne touchent pas
+     Base44, d'ou le plafond large ; la preuve elle-meme coute deux
+     verifications RSA, bornees par l'ecretage. */
+  "/v1/defi":              { lecture: true, POST: handleDefi },
+  "/v1/session":           { lecture: true, POST: handleSession },
   "/v1/version":           { lecture: true, GET: handleLauncherVersion },
   /* Reservee a un administrateur (verifie dans le handler, pas ici : le
      droit se lit dans la base). Plafond STRICT — elle interroge huit tables

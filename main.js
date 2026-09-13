@@ -1407,6 +1407,7 @@ ipcMain.handle("auth-login", async (_e, opts) => {
     writeCfg(cfg);
     if (r.refreshToken) saveSecret(r.refreshToken);
     liveSession = { name: r.profile.name, uuid: r.profile.uuid, accessToken: r.mcToken, type: "msa" };
+    await poserSessionRelais(r);
     /* Sans attendre : le jeton de presence ne sert qu'au badge, et une
        connexion reussie ne doit pas se faire retarder par lui. */
     obtenirJetonPresence().catch(() => {});
@@ -1417,6 +1418,29 @@ ipcMain.handle("auth-login", async (_e, opts) => {
 });
 
 let liveSession = null;
+
+/**
+ * Obtient une session de relais par preuve de certificat, sans bloquer.
+ *
+ * Un echec ici n'annule pas la connexion : le joueur est bel et bien
+ * authentifie aupres de Microsoft et de Mojang, et le jeu se lance. Seules
+ * les fonctions en ligne resteront muettes, et le barrage de licence le dit
+ * desormais honnetement. Faire echouer la connexion entiere pour une panne
+ * de NOTRE service serait la reaction disproportionnee que ce projet a
+ * deja payee une fois.
+ *
+ * La cause est journalisee : c'est ce qui manquait le 13/09/2026, ou trois
+ * `catch` muets d'affilee ont fait accuser tour a tour le compte du joueur,
+ * l'approbation de Mojang et le jeton de reprise.
+ */
+async function poserSessionRelais(r) {
+  try {
+    const sess = await auth.obtenirSessionRelais(r.mcToken, r.profile.uuid);
+    if (liveSession) liveSession.relayToken = sess.token;
+  } catch (e) {
+    console.error("Session de relais indisponible : " + e.message);
+  }
+}
 
 /* ------------------------------------------------------------------ */
 /* Temps de jeu verse au portefeuille serveur                          */
@@ -1504,6 +1528,7 @@ ipcMain.handle("auth-restore", async () => {
     writeCfg(cfg);
     if (r.refreshToken) saveSecret(r.refreshToken);
     liveSession = { name: r.profile.name, uuid: r.profile.uuid, accessToken: r.mcToken, type: "msa" };
+    await poserSessionRelais(r);
     obtenirJetonPresence().catch(() => {});
     return { ok: true, account: cfg.account };
   } catch (e) {
@@ -1625,11 +1650,12 @@ async function lancerPartie(versionId) {
         const r = await auth.refresh(cfg.clientId, rt);
         if (r.refreshToken) saveSecret(r.refreshToken);
         liveSession = { name: r.profile.name, uuid: r.profile.uuid, accessToken: r.mcToken, type: "msa" };
+    await poserSessionRelais(r);
       } catch (err) { return { ok: false, error: "Session expiree : " + err.message }; }
     }
     sess = liveSession;
 
-    const lic = await auth.checkLicense(sess.accessToken);
+    const lic = await auth.checkLicense(jetonRelais());
     adminVerifie = lic.licensed === true && lic.admin === true;
 
     if (!lic.licensed) {
@@ -1978,7 +2004,23 @@ ipcMain.handle("game-kill", () => {
  */
 function relayPost(url, body) {
   if (!liveSession) return Promise.resolve({ status: 401, body: { ok: false, error: "non_authentifie" } });
-  return auth.postJson(url, body, auth.bearer(liveSession.accessToken));
+  return auth.postJson(url, body, auth.bearer(jetonRelais()));
+}
+
+/**
+ * Ce que le relais accepte comme identite.
+ *
+ * Le jeton de relais d'abord : il vient de la preuve par certificat, la
+ * seule voie qui marche depuis que Mojang ferme sa porte aux Workers
+ * Cloudflare. A defaut, le jeton Minecraft, qui reste la bonne reponse le
+ * jour ou Mojang rouvrira — le relais sait lire les deux.
+ *
+ * Relu a chaque appel, jamais capture : une session rafraichie remplace
+ * `liveSession`, et un jeton fige serait perime.
+ */
+function jetonRelais() {
+  if (!liveSession) return "";
+  return liveSession.relayToken || liveSession.accessToken;
 }
 
 const friends = createFriendsClient(relayPost);
@@ -2182,7 +2224,7 @@ ipcMain.handle("license-status", async () => {
   if (!liveSession) {
     return { ok: false, applicable: true, licensed: false, status: "signed_out" };
   }
-  const lic = await auth.checkLicense(liveSession.accessToken);
+  const lic = await auth.checkLicense(jetonRelais());
   // Le droit au hors-ligne se gagne ici aussi : c'est le premier controle
   // de la session, bien avant que le joueur clique sur Jouer.
   adminVerifie = lic.licensed === true && lic.admin === true;
