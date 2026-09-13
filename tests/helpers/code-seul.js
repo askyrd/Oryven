@@ -54,4 +54,36 @@ function codeSeul(src) {
   });
 }
 
-module.exports = { codeSeul };
+/**
+ * Retire les commentaires, GARDE les chaines.
+ *
+ * Complement necessaire de codeSeul(), et pas un doublon : une assertion qui
+ * porte sur un identifiant d'element — $("licGateContinuer") — vise un
+ * litteral de chaine, que codeSeul() efface. Elle echouerait donc sur du
+ * code parfaitement correct.
+ *
+ * Utiliser le source brut a la place rouvre l'autre piege, celui que
+ * codeSeul() existe pour fermer : dans ce depot les commentaires citent
+ * volontiers le code qu'ils decrivent, si bien qu'une phrase en francais
+ * peut satisfaire l'assertion sans qu'aucune ligne de code ne le fasse.
+ *
+ * D'ou cette troisieme lecture, qui coupe les deux : le code et ses chaines,
+ * sans la prose. Meme balayage en une passe et meme limite connue sur les
+ * litteraux d'expression reguliere.
+ */
+function sansCommentaires(src) {
+  const MOTIF = new RegExp([
+    "/\\*[\\s\\S]*?\\*/",           // commentaire de bloc
+    "//[^\\n]*",                    // commentaire de ligne
+    '"(?:[^"\\\\]|\\\\.)*"',            // chaine "..."
+    "'(?:[^'\\\\]|\\\\.)*'",            // chaine '...'
+    "`(?:[^`\\\\]|\\\\.)*`",            // gabarit `...`
+  ].join("|"), "g");
+
+  return String(src).replace(MOTIF, (m) => {
+    if (m.startsWith("/*") || m.startsWith("//")) return " ";
+    return m;                        // chaine conservee telle quelle
+  });
+}
+
+module.exports = { codeSeul, sansCommentaires };

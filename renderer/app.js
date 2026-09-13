@@ -284,10 +284,19 @@ async function checkLicenceGate() {
     $("licGateTitle").textContent = "Verification impossible";
     $("licGateMsg").textContent =
       (r.error || "Le service de licence ne repond pas.")
-      + " Tu peux reessayer, ou jouer hors-ligne en attendant.";
+      + " Tu peux reessayer, ou continuer et jouer hors-ligne en attendant.";
     $("licGateId").hidden = true;
+    /* La sortie que le message promettait sans la fournir : l'ecran est un
+       calque plein ecran a deux boutons, Quitter et Reverifier. Un joueur
+       pris dans une panne de NOTRE service n'avait donc aucun moyen
+       d'atteindre le reste du launcher — ni de choisir le hors-ligne qu'on
+       lui conseillait. */
+    $("licGateContinuer").hidden = false;
   } else {
     gate.classList.remove("outage");
+    /* Sur un refus de licence, aucune sortie : c'est le contournement en un
+       clic que ce bouton avait justement coute la premiere fois. */
+    $("licGateContinuer").hidden = true;
     const TITRES = {
       expired: "Licence expiree",
       refused: "Licence refusee",
@@ -327,6 +336,15 @@ $("licGateRetry").addEventListener("click", async () => {
    n'existe plus. Reste donc quitter, ou reverifier apres avoir obtenu une
    licence. */
 $("licGateQuit").addEventListener("click", () => eg.winClose());
+
+/* Fermer le calque, rien de plus. Aucun droit n'est accorde ici : le
+   hors-ligne reste soumis au controle de game-launch. */
+$("licGateContinuer").addEventListener("click", () => {
+  closeLicGate();
+  pushLog("Verification de licence reportee. Les fonctions en ligne — amis, "
+    + "portefeuille serveur, presence — resteront muettes tant qu'elle n'a "
+    + "pas abouti.", "sys");
+});
 
 const ov = $("ov");
 function openSheet() {

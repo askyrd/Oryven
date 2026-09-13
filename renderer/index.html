@@ -536,8 +536,25 @@
       Le hors-ligne est desormais reserve aux comptes administrateurs (voir
       game-launch), et n'a plus rien a faire sur cet ecran.
     -->
+    <!--
+      « Continuer » n'apparait QUE sur une panne de verification, jamais sur
+      un refus de licence — c'est toute la difference avec l'ancien bouton
+      hors-ligne supprime ci-dessus.
+
+      Sur un refus, on sait que le joueur n'a pas le droit : lui offrir une
+      sortie serait le contournement decrit plus haut. Sur une panne, on ne
+      sait RIEN de lui, et l'obstacle vient de notre propre service. L'y
+      enfermer punit le joueur d'une faute qui n'est pas la sienne — et le
+      message lui promettait deja de pouvoir jouer hors-ligne, promesse que
+      cet ecran rendait intenable faute de porte.
+
+      Ce bouton ne donne aucun droit : il referme un calque. Le controle
+      reel est dans game-launch, qui continue d'exiger un compte
+      administrateur pour le hors-ligne.
+    -->
     <div class="lic-actions">
       <button class="btn ghost tight" id="licGateQuit">Quitter</button>
+      <button class="btn ghost tight" id="licGateContinuer" hidden>Continuer</button>
       <button class="btn tight" id="licGateRetry">Reverifier</button>
     </div>
   </div>
