@@ -46,11 +46,21 @@ import javax.imageio.ImageIO;
  */
 public final class CosmeticLibrary {
 
-    /** Emplacement + chemin de texture d'une piece du catalogue. */
+    /**
+     * Une piece du catalogue, telle que le launcher la decrit.
+     *
+     * `tex` peut etre vide : une aura, une trainee ou un viseur n'ont pas de
+     * fichier — le jeu les dessine avec ses propres particules, choisies
+     * d'apres le STYLE. C'est pourquoi le style est indexe pour toutes les
+     * pieces, et pas seulement pour celles qui ont une texture.
+     */
     public static final class Piece {
-        public final String id, slot, tex;
-        Piece(String id, String slot, String tex) {
-            this.id = id; this.slot = slot; this.tex = tex;
+        public final String id, slot, style, tex;
+        Piece(String id, String slot, String style, String tex) {
+            this.id = id; this.slot = slot; this.style = style; this.tex = tex;
+        }
+        public boolean aTexture() {
+            return tex != null && !tex.isEmpty();
         }
     }
 
@@ -98,12 +108,16 @@ public final class CosmeticLibrary {
             for (Map.Entry<String, com.google.gson.JsonElement> e : pieces.entrySet()) {
                 if (!e.getValue().isJsonObject()) continue;
                 JsonObject o = e.getValue().getAsJsonObject();
-                if (!o.has("slot") || !o.has("tex")) continue;
+                if (!o.has("slot") || !o.has("style")) continue;
 
-                String tex = o.get("tex").getAsString();
-                if (!cheminSur(tex)) continue;
+                /* Un chemin refuse n'exclut pas la piece : son style reste
+                   utilisable pour les particules. On lui retire seulement sa
+                   texture. */
+                String tex = o.has("tex") ? o.get("tex").getAsString() : "";
+                if (!tex.isEmpty() && !cheminSur(tex)) tex = "";
 
-                index.put(e.getKey(), new Piece(e.getKey(), o.get("slot").getAsString(), tex));
+                index.put(e.getKey(), new Piece(e.getKey(),
+                    o.get("slot").getAsString(), o.get("style").getAsString(), tex));
             }
 
             EverGreenModsEntrypoint.LOGGER.info(
@@ -147,7 +161,7 @@ public final class CosmeticLibrary {
      */
     public static synchronized Identifier texture(String id) {
         Piece p = piece(id);
-        if (p == null) return null;
+        if (p == null || !p.aTexture()) return null;
 
         if (chargees.containsKey(p.tex)) return chargees.get(p.tex);
 
@@ -183,6 +197,12 @@ public final class CosmeticLibrary {
            relancerait une tentative d'ouverture a chaque image. */
         chargees.put(p.tex, resultat);
         return resultat;
+    }
+
+    /** Style d'une piece, ou null. C'est lui qui choisit la particule. */
+    public static String style(String id) {
+        Piece p = piece(id);
+        return p == null ? null : p.style;
     }
 
     /** Nombre de pieces indexees — pour le diagnostic. */

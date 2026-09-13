@@ -237,10 +237,20 @@ console.log("\n=== Chaque emplacement promis est reellement rendu ===");
 
   const allJava = sources.join("\n");
 
+  /* Le motif ne cherchait que CosmeticState.get/has. C'etait le seul moyen de
+     lire un emplacement tant que les cosmetiques etaient locaux ; depuis qu'ils
+     passent aussi par le canal de presence, un emplacement peut etre lu par
+     styleDe() ou wornBy() sans que CosmeticState soit nomme. Le controle
+     accusait alors un code parfaitement correct.
+
+     L'intention, elle, n'a pas bouge : declarer un emplacement rendu est une
+     promesse, et du code Java doit la tenir. On exige donc que l'emplacement
+     apparaisse comme ARGUMENT d'une vraie lecture — pas seulement quelque part
+     dans un fichier, ce qui passerait sur une simple mention en commentaire. */
   for (const slot of CosmeticInstaller.renderableSlots()) {
-    const read = allJava.includes(`CosmeticState.get("${slot}")`)
-              || allJava.includes(`CosmeticState.has("${slot}")`);
-    ok(read, `l'emplacement '${slot}' est lu par du code Java`);
+    const lecture = new RegExp(
+      '(CosmeticState\\.(get|has)|styleDe|wornBy)\\([^;]*"' + slot + '"');
+    ok(lecture.test(allJava), `l'emplacement '${slot}' est lu par du code Java`);
   }
 
   // L'inverse : du Java qui lit un emplacement non declare ne recevrait
@@ -334,8 +344,22 @@ console.log("\n=== Ailes modelees ===");
      === (rend.match(/popMatrix\(\)/g) || []).length,
      "autant d'empilements que de depilements de matrice");
 
-  ok(/entity != client\.player/.test(rend),
-     "les ailes ne sont dessinees que sur soi-meme");
+  /* Ce controle exigeait « entity != client.player » — autrement dit il
+     figeait comme invariant la LIMITATION que les ailes ne se voyaient que
+     sur soi. C'etait vrai quand il a ete ecrit, et c'est devenu exactement
+     l'inverse de ce qu'on veut : un test qui echoue quand on repare le
+     defaut qu'il decrivait.
+
+     Ce qui doit rester vrai, c'est le partage des sources — soi depuis le
+     fichier local, les autres depuis le canal de presence — et le fait qu'une
+     entite qui n'est pas un joueur n'ait jamais d'ailes. */
+  ok(/entity == client\.player/.test(rend) && /WingTexture\.get\(\)/.test(rend),
+     "sur soi, les ailes viennent du fichier ecrit par le launcher");
+  ok(/EverGreenPresence\.wornBy\([^;]*"back"\)/.test(rend)
+     && /CosmeticLibrary\.texture\(/.test(rend),
+     "sur les autres, elles viennent du canal de presence");
+  ok(/instanceof PlayerEntity/.test(rend),
+     "un zombie ou un cheval n'a jamais d'ailes");
   ok(/catch \(Throwable/.test(rend),
      "une API absente ne doit pas interrompre le rendu du personnage");
 }

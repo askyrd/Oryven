@@ -5,6 +5,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.entity.model.EntityModel;
 import net.minecraft.client.render.model.ModelPart;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.Identifier;
 
 /**
@@ -103,16 +104,30 @@ public final class WingsRenderer {
     public static void render(LivingEntity entity, float ageEnTicks) {
         try {
             if (!ModManager.isModEnabled("cosmeticfx")) return;
-            if (!CosmeticState.has("back")) return;
 
             MinecraftClient client = MinecraftClient.getInstance();
-            if (client == null || client.player == null) return;
+            if (client == null) return;
 
-            // Soi-meme uniquement : le client ne sait pas ce que les autres
-            // joueurs ont equipe, et rien ne le lui transmet.
-            if (entity != client.player) return;
+            /* Deux sources, comme pour la cape. Pour soi : le fichier que le
+               launcher vient d'ecrire, immediat et sans reseau. Pour les
+               autres : ce qu'ils ont annonce sur le canal de presence. Une
+               entite qui n'est pas un joueur — un zombie, un cheval — n'a
+               jamais d'ailes. */
+            Identifier texture;
 
-            Identifier texture = WingTexture.get();
+            if (entity == client.player) {
+                if (!CosmeticState.has("back")) return;
+                texture = WingTexture.get();
+            } else {
+                if (!(entity instanceof PlayerEntity)) return;
+                PlayerEntity autre = (PlayerEntity) entity;
+                if (autre.getGameProfile() == null) return;
+
+                String id = EverGreenPresence.wornBy(autre.getGameProfile().getId(), "back");
+                if (id == null) return;
+                texture = CosmeticLibrary.texture(id);
+            }
+
             if (texture == null) return;
 
             construire();

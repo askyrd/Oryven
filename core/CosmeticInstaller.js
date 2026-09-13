@@ -164,7 +164,8 @@ class CosmeticInstaller {
       this.log.info(
         `Cosmetiques transmis au jeu : ${Object.keys(out.slots).length} rendu(s), `
         + `${out.notRendered.length} non rendu(s), ${copied} texture(s) copiee(s), `
-        + `bibliotheque ${biblio.indexees} piece(s) indexee(s) `
+        + `bibliotheque ${biblio.indexees} piece(s) indexee(s), `
+        + `dont ${biblio.texturees} a texture `
         + `(${biblio.copiees} ecrite(s) cette fois).`);
 
       return { ok: true, rendered: Object.keys(out.slots), notRendered: out.notRendered };
@@ -224,14 +225,21 @@ class CosmeticInstaller {
     let copiees = 0;
 
     for (const item of (this.cosmetics.items || [])) {
+      /* TOUTES les pieces sont indexees, pas seulement celles qui ont une
+         texture. Une aura n'a pas de fichier — le jeu la dessine avec ses
+         propres particules, choisies d'apres le STYLE. Sans son entree ici,
+         le mod ne saurait pas quel style porte le joueur d'en face, et
+         l'aura des autres ne se serait jamais affichee : une panne muette,
+         puisque rien n'aurait leve d'erreur. */
+      index[item.id] = { slot: item.slot, style: item.style };
+
       const dossier = dossierSource(item);
       if (!dossier) continue;   // emplacement sans texture (particules, HUD)
 
       const src = path.join(this.assetsDir, dossier, item.style + ".png");
       if (!fs.existsSync(src)) continue;
 
-      const relatif = dossier + "/" + item.style + ".png";
-      index[item.id] = { slot: item.slot, tex: relatif };
+      index[item.id].tex = dossier + "/" + item.style + ".png";
 
       const dest = path.join(destRacine, dossier, item.style + ".png");
 
@@ -258,7 +266,11 @@ class CosmeticInstaller {
     fs.writeFileSync(tmp, JSON.stringify({ version: 1, pieces: index }));
     fs.renameSync(tmp, cible);
 
-    return { copiees, indexees: Object.keys(index).length };
+    return {
+      copiees,
+      indexees: Object.keys(index).length,
+      texturees: Object.values(index).filter((v) => v.tex).length,
+    };
   }
 
   /**

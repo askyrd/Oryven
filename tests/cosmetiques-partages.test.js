@@ -201,28 +201,42 @@ const PSEUDO = "Porteur";
     const cat = JSON.parse(fs.readFileSync(path.join(gameDir, "evergreen", "catalogue.json"), "utf8"));
     const entrees = Object.entries(cat.pieces);
 
-    /* Combien DEVRAIT-il y en avoir ? On ne fige pas un nombre — il bougera au
-       prochain ajout de capes, et ce serait une fausse alerte. On compare a ce
-       que le catalogue promet : toute piece dont la texture existe. */
-    const attendues = buildCatalog().filter((i) => {
+    const catalogue = buildCatalog();
+
+    /* TOUTE piece est indexee, pas seulement celles qui ont un fichier. Une
+       aura n'a pas de texture — le jeu la dessine avec ses propres particules,
+       choisies d'apres le style. Sans son entree, le mod ignore ce que porte
+       le joueur d'en face et n'affiche rien, sans lever la moindre erreur. */
+    ok(entrees.length === catalogue.length,
+       "toute piece du catalogue est indexee : " + entrees.length + " / " + catalogue.length);
+
+    const sansStyle = entrees.filter(([, v]) => !v.style || !v.slot);
+    ok(sansStyle.length === 0,
+       "chaque entree porte son emplacement et son style : " + sansStyle.length + " sans");
+
+    /* Combien DEVRAIENT porter un fichier ? On ne fige pas un nombre — il
+       bougera au prochain ajout de capes, et ce serait une fausse alerte. On
+       compare a ce que le catalogue promet. */
+    const attendues = catalogue.filter((i) => {
       const d = dossierSource(i);
       return d && fs.existsSync(path.join(ROOT, "assets", "cosmetics", d, i.style + ".png"));
     });
-    ok(entrees.length === attendues.length,
-       "toute piece a texture est indexee : " + entrees.length + " / " + attendues.length);
-    ok(entrees.length > 100, "et ce n'est pas une poignee : " + entrees.length);
+    const texturees = entrees.filter(([, v]) => v.tex);
+    ok(texturees.length === attendues.length,
+       "toute piece a texture porte son chemin : " + texturees.length + " / " + attendues.length);
+    ok(texturees.length > 100, "et ce n'est pas une poignee : " + texturees.length);
 
     /* Le point qui compte vraiment : l'index ne doit designer que des fichiers
        REELLEMENT ecrits. Un index qui promet une texture absente donnerait des
        joueurs invisibles ou, pire, une cape par defaut sur tout le monde. */
-    const manquantes = entrees.filter(([, v]) =>
+    const manquantes = texturees.filter(([, v]) =>
       !fs.existsSync(path.join(gameDir, "evergreen", "textures", v.tex)));
     ok(manquantes.length === 0,
-       "chaque entree pointe vers un fichier ecrit ; manquantes : " + manquantes.length);
+       "chaque chemin pointe vers un fichier ecrit ; manquants : " + manquantes.length);
 
     /* Le relais ne transmet que des identifiants, mais l'index, lui, porte des
        chemins. Aucun ne doit pouvoir sortir du dossier. */
-    const evadees = entrees.filter(([, v]) =>
+    const evadees = texturees.filter(([, v]) =>
       v.tex.includes("..") || path.isAbsolute(v.tex) || v.tex.split("/").length !== 2);
     ok(evadees.length === 0, "aucun chemin ne s'echappe du dossier : " + evadees.length);
 
@@ -233,6 +247,51 @@ const PSEUDO = "Porteur";
        "un second lancement ne recopie rien : " + b2.copiees + " ecriture(s)");
 
     fs.rmSync(gameDir, { recursive: true, force: true });
+  }
+
+  /* ------------------------------------------------------------------ */
+  console.log("\n=== Les trois rendus resolvent par joueur, pas « soi seulement » ===");
+  /* ------------------------------------------------------------------ */
+  {
+    /* Ces classes ne peuvent pas s'executer ici : elles demandent un client
+       Minecraft. Ce qui SE verifie, en revanche, c'est qu'aucune ne conserve
+       le court-circuit « si ce n'est pas moi, on abandonne » qui rendait les
+       cosmetiques invisibles aux autres — et que chacune passe bien par le
+       canal de presence. Une de ces trois oubliee, et deux cosmetiques sur
+       trois resteraient muets sans qu'aucun test ne bronche. */
+    const RENDUS = [
+      ["mods-source/src/main/java/fr/evergreen/mods/mixin/PlayerCapeMixin.java", "cape"],
+      ["mods-source/src/main/java/fr/evergreen/mods/WingsRenderer.java", "back"],
+      ["mods-source/src/main/java/fr/evergreen/mods/mods/CosmeticParticlesMod.java", "aura"],
+    ];
+
+    for (const [rel, slot] of RENDUS) {
+      const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
+      const nom = path.basename(rel);
+
+      ok(/EverGreenPresence\.wornBy\(/.test(src),
+         nom + " interroge le canal de presence");
+      ok(src.includes('"' + slot + '"'),
+         nom + " resout bien l'emplacement « " + slot + " »");
+
+      /* Le court-circuit d'origine : un retour des que l'entite n'est pas le
+         joueur local. Il doit avoir disparu — il est ce qui empechait tout. */
+      ok(!/if\s*\(\s*entity\s*!=\s*client\.player\s*\)\s*return/.test(src)
+         && !/if\s*\(\(Object\)\s*this\s*!=\s*client\.player\)\s*return/.test(src),
+         nom + " n'abandonne plus des que ce n'est pas soi");
+    }
+
+    /* Les particules cherchent un STYLE, pas une texture : une aura n'a pas de
+       fichier. Si elle passait par texture(), elle ne trouverait jamais rien. */
+    const part = fs.readFileSync(path.join(ROOT,
+      "mods-source/src/main/java/fr/evergreen/mods/mods/CosmeticParticlesMod.java"), "utf8");
+    ok(/CosmeticLibrary\.style\(/.test(part),
+       "les particules passent par le style, pas par la texture");
+
+    /* Et la boucle sur les autres joueurs doit rester bornee : un serveur peut
+       en compter cent, et decorer tout le monde ferait chuter les images. */
+    ok(/MAX_AUTRES/.test(part) && /PORTEE/.test(part),
+       "la boucle est bornee en nombre et en distance");
   }
 
   console.log(fails ? "\n" + fails + " echec(s)" : "\nTous les tests passent");
