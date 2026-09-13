@@ -14,8 +14,13 @@ près de 400 Mo, il n'a rien à faire dans l'historique.
 
 **[Page des releases](../../releases/latest)** → le `.zip` sous *Assets*.
 
-Lien direct, sans compte GitHub, ouvrable depuis n'importe quel appareil.
 Décompresse et lance `EverGreen Client.exe`.
+
+> **Le dépôt est privé** (vérifié le 13/09/2026 : l'API GitHub répond 404
+> sans authentification). Tant qu'il l'est, cette page n'est atteignable
+> qu'en étant connecté à un compte qui y a accès — une release ne rend pas
+> public un dépôt privé. Pour obtenir le lien ouvrable par n'importe qui,
+> il faut passer le dépôt en public dans *Settings → General → Danger Zone*.
 
 ### La toute dernière construction
 
@@ -104,8 +109,8 @@ git push origin v1.23.0
 ```
 
 La CI construit le jar, empaquette le `.exe`, et publie une **release** avec
-l'archive attachée — un lien public, sans compte GitHub. Rien d'autre à
-faire.
+l'archive attachée. Rien d'autre à faire — mais voir la réserve ci-dessus :
+le lien ne devient réellement public que si le dépôt l'est.
 
 > Cette commande échoue depuis l'environnement distant (`403`) : ses
 > identifiants n'écrivent que sur la branche de travail. Depuis ton clone,
@@ -135,7 +140,7 @@ erreur.
 ## Empaqueter soi-même
 
 ```bash
-npm test          # 1284 assertions
+npm test          # 1825 assertions
 npm run dist      # produit dist/EverGreen Client-win32-x64/
 ```
 
@@ -156,6 +161,7 @@ Le binaire produit n'est pas signé. Pour le signer, poser `EVERGREEN_SIGN_PFX`
 | **Boutique en jeu** — acheter et équiper sans quitter la partie | fonctionnel ; même portefeuille que le launcher |
 | **Shaders en jeu** — choisir un pack | fonctionnel ; effet **au prochain lancement** |
 | **Ajout d'un serveur en jeu** | fonctionnel |
+| Ailes et cape rendues sur les **autres** joueurs | livré depuis le 13/09, **jamais vu en jeu** |
 | Liste d'amis consultable en jeu | **exige une session Microsoft** |
 | Relais Cloudflare (licence, monnaie, amis, présence) | **déployé et vivant** |
 | Application Azure | configurée et valide |
