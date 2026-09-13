@@ -140,7 +140,7 @@ erreur.
 ## Empaqueter soi-même
 
 ```bash
-npm test          # 1886 assertions
+npm test          # 1901 assertions
 npm run dist      # produit dist/EverGreen Client-win32-x64/
 ```
 

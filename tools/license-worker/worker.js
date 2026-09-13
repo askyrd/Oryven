@@ -368,10 +368,148 @@ function filtrerLocalement(lignes, query, chemin) {
   return gardees;
 }
 
+/* ------------------------------------------------------------------------
+ * Identite du relais aupres de Base44
+ * ------------------------------------------------------------------------
+ *
+ * Le relais lisait et ecrivait avec l'en-tete `api_key` seul. Base44
+ * l'accepte — les lignes ecrites le 24/08 en portent la trace — mais
+ * l'attribue a « anonymous ». Le 03/09, une RLS reservee au role
+ * administrateur a ete posee sur les entites, et l'appelant anonyme a cesse
+ * de rien voir : plus d'erreur, plus de 403, juste 200 et des tableaux
+ * VIDES. Indiscernable d'une base sans donnees.
+ *
+ * Consequence le 13/09 : un joueur dont la licence etait active et acceptee
+ * s'est vu repondre « licence en attente », et la panne a ete cherchee
+ * partout sauf la ou elle etait.
+ *
+ * La reponse n'est pas d'affaiblir la RLS — elle protege qui a le droit de
+ * jouer — mais de donner au relais une VRAIE identite : un compte Base44
+ * dedie, de role administrateur, dont il presente le token. La RLS continue
+ * alors de s'appliquer a tout le monde, et les ecritures cessent d'etre
+ * anonymes : elles portent le nom du compte de service, ce qui les rend
+ * enfin auditables.
+ *
+ * Le token est mis en cache dans KV : sans cela, chaque requete du launcher
+ * couterait une connexion supplementaire a Base44.
+ */
+const TOKEN_BASE44_TTL_SEC = 30 * 60;
+const CLE_TOKEN_BASE44 = "b44:token";
+
+function identifiantsService(env) {
+  const email = env && typeof env.BASE44_EMAIL === "string" ? env.BASE44_EMAIL.trim() : "";
+  const motDePasse = env && typeof env.BASE44_PASSWORD === "string" ? env.BASE44_PASSWORD : "";
+  return email && motDePasse ? { email, motDePasse } : null;
+}
+
+/* Memo d'isolat. KV est a coherence eventuelle et coute une lecture par
+   appel ; or `check-license` touche Base44 quatre fois (deux lectures, deux
+   ecritures). Sans memo, un token perime declenchait un renouvellement par
+   APPEL et non par requete, et des identifiants devenus faux faisaient
+   marteler /auth/login huit fois pour une seule verification. */
+const memoBase44 = { token: null, expireA: 0, echecJusqua: 0 };
+
+/* Recul apres echec. Un mot de passe change ne se repare pas en reessayant :
+   tant qu'il est faux, chaque tentative est une requete perdue chez Base44,
+   multipliee par le nombre de joueurs. */
+const RECUL_CONNEXION_MS = 60 * 1000;
+
+async function connexionBase44(env) {
+  const ids = identifiantsService(env);
+  if (!ids) return null;
+  if (Date.now() < memoBase44.echecJusqua) return null;
+
+  const res = await fetch(base44Base(env) + "/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: ids.email, password: ids.motDePasse }),
+  });
+
+  if (!res.ok) {
+    /* Le mot de passe n'apparait evidemment pas ; le statut suffit a
+       distinguer « mauvais identifiants » d'une panne de Base44. */
+    console.error("Base44 /auth/login -> " + res.status
+      + " : le compte de service ne peut pas se connecter.");
+    memoBase44.echecJusqua = Date.now() + RECUL_CONNEXION_MS;
+    return null;
+  }
+
+  let corps;
+  try { corps = await res.json(); } catch { return null; }
+  const token = corps && (corps.access_token || corps.token);
+  if (!token) {
+    console.error("Base44 /auth/login : reponse sans token.");
+    memoBase44.echecJusqua = Date.now() + RECUL_CONNEXION_MS;
+    return null;
+  }
+
+  memoBase44.token = token;
+  memoBase44.expireA = Date.now() + TOKEN_BASE44_TTL_SEC * 1000;
+  memoBase44.echecJusqua = 0;
+
+  try {
+    await env.PRESENCE.put(CLE_TOKEN_BASE44, token, { expirationTtl: TOKEN_BASE44_TTL_SEC });
+  } catch { /* le cache est un plus, pas une obligation */ }
+
+  return token;
+}
+
+async function tokenBase44(env, forcerRenouvellement = false) {
+  if (!identifiantsService(env)) return null;
+
+  if (forcerRenouvellement) {
+    /* Le token du memo vient d'etre refuse : on l'oublie, sans quoi on le
+       represenrerait aussitot. */
+    memoBase44.token = null;
+    return connexionBase44(env);
+  }
+
+  /* Le memo DOIT expirer, et c'est le point le moins evident de ce
+     fichier : un token perime ne se signale pas en lecture. La RLS rend 200
+     et un tableau VIDE — exactement ce que voit un anonyme. Aucun 401, aucun
+     403, donc aucun declencheur de renouvellement. Seules les ECRITURES
+     rendent 403.
+     Un memo sans echeance garderait donc un token mort indefiniment, et le
+     relais rendrait « aucune licence » a tout le monde en silence. La duree
+     de vie est la seule chose qui garantisse qu'on finisse par se
+     reconnecter. */
+  if (memoBase44.token && Date.now() < memoBase44.expireA) return memoBase44.token;
+
+  try {
+    const cache = await env.PRESENCE.get(CLE_TOKEN_BASE44);
+    if (cache) { memoBase44.token = cache; return cache; }
+  } catch { /* le cache est un plus, pas une obligation */ }
+
+  return connexionBase44(env);
+}
+
+/**
+ * En-tetes d'un appel a Base44.
+ *
+ * Le token du compte de service quand il existe, l'en-tete `api_key` sinon.
+ * Le repli n'est pas decoratif : il laisse fonctionner un deploiement ou les
+ * identifiants n'ont pas encore ete poses, exactement comme avant.
+ */
+async function entetesBase44(env, renouveler = false) {
+  const base = { api_key: env.BASE44_API_KEY || "" };
+  const token = await tokenBase44(env, renouveler);
+  if (token) base.Authorization = "Bearer " + token;
+  return base;
+}
+
 async function base44Get(env, path, query) {
   const url = new URL(base44Base(env) + path);
   if (query) url.searchParams.set("q", JSON.stringify(query));
-  const res = await fetch(url, { headers: { api_key: env.BASE44_API_KEY } });
+
+  let res = await fetch(url, { headers: await entetesBase44(env) });
+
+  /* Un token expire se signale par 401/403. On le renouvelle UNE fois : en
+     boucler ferait marteler /auth/login a chaque requete le jour ou les
+     identifiants deviennent faux. */
+  if (res.status === 401 || res.status === 403) {
+    res = await fetch(url, { headers: await entetesBase44(env, true) });
+  }
+
   if (!res.ok) throw new Error("Base44 GET " + path + " -> " + res.status);
   const corps = await res.json();
   if (query && Array.isArray(corps)) return filtrerLocalement(corps, query, path);
@@ -379,11 +517,16 @@ async function base44Get(env, path, query) {
 }
 
 async function base44Post(env, path, body) {
-  const res = await fetch(base44Base(env) + path, {
+  const envoyer = async (renouveler) => fetch(base44Base(env) + path, {
     method: "POST",
-    headers: { api_key: env.BASE44_API_KEY, "Content-Type": "application/json" },
+    headers: Object.assign(await entetesBase44(env, renouveler),
+                           { "Content-Type": "application/json" }),
     body: JSON.stringify(body),
   });
+
+  let res = await envoyer(false);
+  if (res.status === 401 || res.status === 403) res = await envoyer(true);
+
   if (!res.ok) throw new Error("Base44 POST " + path + " -> " + res.status);
   return res.json();
 }
