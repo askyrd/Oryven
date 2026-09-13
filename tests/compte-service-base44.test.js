@@ -262,6 +262,37 @@ function faireBase44(opts = {}) {
        + (faux.journal.connexions - apres) + ")");
   }
 
+  console.log("\n=== LES QUATRE acces presentent le compte de service ===");
+  {
+    /* Ils n'etaient que deux.
+     *
+     * Quand le relais est passe au compte de service, seules la lecture et
+     * la creation ont ete cablees : PUT et DELETE continuaient de se
+     * presenter avec la seule cle `api_key`, c'est-a-dire en anonyme, et la
+     * RLS les refusait en 403.
+     *
+     * Le symptome etait particulierement trompeur — lire le catalogue et
+     * creer une ligne marchaient, si bien que tout semblait en place
+     * jusqu'au dernier geste : « L'achat a echoue », parce que debiter un
+     * portefeuille est une MODIFICATION. On a d'abord cherche du cote des
+     * regles de Base44, qui etaient pourtant correctes.
+     *
+     * Assertion sur la structure du source : exercer PUT et DELETE
+     * demanderait de simuler un cycle d'amitie entier, pour verifier une
+     * propriete qui se lit en une ligne. */
+    const fs = require("fs");
+    const src = fs.readFileSync(path.join(ROOT, "tools/license-worker/worker.js"), "utf8");
+
+    for (const nom of ["base44Get", "base44Post", "base44Patch", "base44Delete"]) {
+      const i = src.indexOf("async function " + nom);
+      ok(i !== -1, nom + " existe");
+      const corps = src.slice(i, i + 900);
+      ok(/entetesBase44/.test(corps), nom + " presente le compte de service");
+      ok(!/headers:\s*\{\s*api_key:/.test(corps),
+         nom + " ne se presente plus avec la seule cle anonyme");
+    }
+  }
+
   global.fetch = realFetch;
   console.log(fails ? "\n" + fails + " test(s) en echec" : "\nTous les tests passent");
   process.exit(fails ? 1 : 0);

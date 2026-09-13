@@ -531,21 +531,46 @@ async function base44Post(env, path, body) {
   return res.json();
 }
 
+/* PUT et DELETE presentent le compte de service, comme GET et POST.
+ *
+ * Ils ne le faisaient pas. Quand le relais est passe au compte de service,
+ * seules la lecture et la creation ont ete cablees : la modification et la
+ * suppression continuaient de se presenter avec la seule cle `api_key`,
+ * c'est-a-dire en anonyme. La RLS les refusait donc en 403, alors meme que
+ * les regles etaient correctes — ce qui a fait chercher du cote de la
+ * configuration de Base44, qui n'y etait pour rien.
+ *
+ * Le symptome visible : « L'achat a echoue ». Debiter un portefeuille est
+ * une MODIFICATION ; lire le catalogue et creer une ligne de possession
+ * marchaient parfaitement, si bien que tout semblait en place jusqu'au
+ * dernier geste.
+ *
+ * Meme renouvellement unique que pour les deux autres : un token expire se
+ * signale par 401/403, on le refait une fois, et jamais en boucle. */
 async function base44Patch(env, path, body) {
-  const res = await fetch(base44Base(env) + path, {
+  const envoyer = async (renouveler) => fetch(base44Base(env) + path, {
     method: "PUT",
-    headers: { api_key: env.BASE44_API_KEY, "Content-Type": "application/json" },
+    headers: Object.assign(await entetesBase44(env, renouveler),
+                           { "Content-Type": "application/json" }),
     body: JSON.stringify(body),
   });
+
+  let res = await envoyer(false);
+  if (res.status === 401 || res.status === 403) res = await envoyer(true);
+
   if (!res.ok) throw new Error("Base44 PUT " + path + " -> " + res.status);
   return res.json();
 }
 
 async function base44Delete(env, path) {
-  const res = await fetch(base44Base(env) + path, {
+  const envoyer = async (renouveler) => fetch(base44Base(env) + path, {
     method: "DELETE",
-    headers: { api_key: env.BASE44_API_KEY },
+    headers: await entetesBase44(env, renouveler),
   });
+
+  let res = await envoyer(false);
+  if (res.status === 401 || res.status === 403) res = await envoyer(true);
+
   if (!res.ok) throw new Error("Base44 DELETE " + path + " -> " + res.status);
 }
 
