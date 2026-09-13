@@ -91,11 +91,25 @@ const ALICE = "11111111-1111-4111-8111-111111111111";
     }
   }
 
-  console.log("\n=== Un 403 de Mojang reste un refus du jeton ===");
+  console.log("\n=== Un 403 de Mojang n'est PAS un refus, un 401 si ===");
   {
+    /* Mojang repond 401 a un jeton invalide. Son 403 dit « client refuse »
+       — un blocage par adresse, dont les plages de centres de donnees font
+       souvent les frais. Le compter comme un refus de jeton faisait dire au
+       launcher « ta session est finie » a une session parfaitement valide,
+       et masquait le vrai probleme derriere un faux diagnostic. */
     global.fetch = async () => ({ ok: false, status: 403, json: async () => ({}) });
     const r = await worker.fetch(relayReq("/check-license", {}, T_ALICE), env(), ctx);
-    ok(r.status === 401, "Mojang 403 -> 401 : c'est bien le jeton qui est rejete");
+    const d = await r.json();
+    ok(r.status === 503, "Mojang 403 -> 503 : nous n'avons pas pu verifier");
+    ok(d.error === "verification_indisponible" && d.amont === 403,
+       "et le 403 amont est nomme, pour qu'on sache que c'est un blocage");
+
+    global.fetch = async () => ({ ok: false, status: 401, json: async () => ({}) });
+    const r401 = await worker.fetch(relayReq("/check-license", {}, T_ALICE), env(), ctx);
+    const d401 = await r401.json();
+    ok(r401.status === 401 && d401.error === "non_authentifie",
+       "Mojang 401 -> 401 : la, le jeton est bien en cause");
   }
 
   console.log("\n=== Aucun en-tete Authorization reste un 401 ===");

@@ -189,13 +189,28 @@ async function identify(request, env) {
     return { ok: false, cause: "injoignable", detail: String(e && e.message || e).slice(0, 120) };
   }
 
-  if (res.status === 401 || res.status === 403) {
-    return { ok: false, cause: "refuse", statut: res.status };
+  /* 401 SEULEMENT vaut refus du jeton. Mojang repond 401 a un jeton
+     invalide ou perime ; son 403 signifie « client refuse » — typiquement
+     un blocage par adresse, dont les plages de centres de donnees font
+     souvent les frais. Ranger ce 403 parmi les refus faisait dire au
+     launcher « ta session est finie » a un joueur dont la session etait
+     parfaitement valide, et rendait le vrai probleme invisible : c'est
+     l'erreur qui a coute le plus de temps le 13/09/2026. */
+  if (res.status === 401) {
+    return { ok: false, cause: "refuse", statut: 401 };
   }
   if (!res.ok) {
     /* Tout le reste — 429, 5xx, une passerelle qui s'interpose — n'est pas
-       un verdict sur le joueur : c'est notre incapacite a verifier. */
-    return { ok: false, cause: "injoignable", statut: res.status };
+       un verdict sur le joueur : c'est notre incapacite a verifier.
+
+       Le corps de la reponse est rapporte, tronque : quand Mojang refuse un
+       appel serveur, c'est lui qui dit s'il s'agit d'un ecretage, d'un
+       blocage d'adresse ou d'autre chose. Sans lui, on ne voit qu'un nombre
+       et on en est reduit aux hypotheses — ce qui a coute plusieurs allers
+       et retours le 13/09/2026. */
+    let corps = null;
+    try { corps = (await res.text()).slice(0, 200); } catch { /* sans importance */ }
+    return { ok: false, cause: "injoignable", statut: res.status, detail: corps || null };
   }
 
   let profile;

@@ -383,12 +383,25 @@ function saveSecret(refreshToken) {
     writeCfg(cfg);
   } catch (e) { console.error("Sauvegarde du jeton impossible :", e.message); }
 }
+/* Trois raisons tres differentes de ne pas rendre de jeton, longtemps
+   confondues dans un meme `catch { return null }` : fichier absent (jamais
+   connecte), chiffrement du systeme indisponible, ou dechiffrement refuse
+   (fichier ecrit par une autre installation, profil Windows change,
+   fichier tronque). Seule la troisieme est une anomalie, et c'est
+   precisement celle qui ne laissait aucune trace — le launcher affichait
+   « Session Microsoft absente » sans autre explication. */
 function loadSecret() {
+  if (!fs.existsSync(SECRET_FILE)) return null;
+  if (!safeStorage.isEncryptionAvailable()) {
+    console.error("Reprise de session : chiffrement du systeme indisponible.");
+    return null;
+  }
   try {
-    if (!fs.existsSync(SECRET_FILE)) return null;
-    if (!safeStorage.isEncryptionAvailable()) return null;
     return safeStorage.decryptString(fs.readFileSync(SECRET_FILE));
-  } catch { return null; }
+  } catch (e) {
+    console.error("Reprise de session : jeton illisible — " + e.message);
+    return null;
+  }
 }
 /**
  * Efface le jeton de rafraichissement du disque. Rend `false` si le fichier
@@ -1494,6 +1507,11 @@ ipcMain.handle("auth-restore", async () => {
     obtenirJetonPresence().catch(() => {});
     return { ok: true, account: cfg.account };
   } catch (e) {
+    /* Journalise en plus de rendre : le message part dans le panneau du
+       launcher, que personne ne peut relire apres coup. Sur la sortie
+       d'erreur, il reste consultable — c'est ce qui manquait pour
+       diagnostiquer une reprise qui echoue au demarrage. */
+    console.error("Reprise de session : rafraichissement refuse — " + e.message);
     return { ok: false, error: e.message };
   }
 });
