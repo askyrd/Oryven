@@ -37,21 +37,57 @@ console.log("\n=== Chaque import relatif designe un fichier existant ===");
 {
   let trouves = 0;
 
-  for (const f of fs.readdirSync(RENDERER)) {
-    if (!f.endsWith(".js")) continue;
-    const src = fs.readFileSync(path.join(RENDERER, f), "utf8");
+  /* Le graphe ENTIER, vendor compris — et c'est la le point.
+   *
+   * Ce test ne parcourait que renderer/*.js. Or three.js est livre en deux
+   * fichiers depuis quelques versions : three.module.min.js importe
+   * ./three.core.min.js, et seul le premier avait ete copie dans vendor/.
+   * Le noyau manquait donc, TOUT le graphe echouait au chargement,
+   * window.lockerInit n'etait jamais defini, et l'onglet Cosmetiques
+   * annoncait « Apercu 3D indisponible (module non charge) ».
+   *
+   * Le test passait au vert pendant ce temps : il ne regardait pas la ou le
+   * lien etait casse. Un import qu'on n'examine pas est un import qui n'est
+   * pas verifie, quel que soit le dossier ou il vit. */
+  function fichiersJs(dossier) {
+    const out = [];
+    for (const e of fs.readdirSync(dossier, { withFileTypes: true })) {
+      const complet = path.join(dossier, e.name);
+      if (e.isDirectory()) out.push(...fichiersJs(complet));
+      else if (e.name.endsWith(".js")) out.push(complet);
+    }
+    return out;
+  }
+
+  for (const complet of fichiersJs(RENDERER)) {
+    const src = fs.readFileSync(complet, "utf8");
+    const dossier = path.dirname(complet);
+    const nom = path.relative(RENDERER, complet).replace(/\\/g, "/");
 
     for (const m of src.matchAll(SPEC)) {
       trouves++;
       const spec = m[1];
-      const cible = path.resolve(RENDERER, spec);
-      ok(fs.existsSync(cible), f + " -> " + spec);
+      /* Resolu depuis le fichier qui importe, pas depuis renderer/ : un
+         import de vendor/ designe un voisin de vendor/, pas de la racine. */
+      const cible = path.resolve(dossier, spec);
+      ok(fs.existsSync(cible), nom + " -> " + spec);
     }
   }
 
   /* Sans cette garde, supprimer tous les imports rendrait le test vert :
      il ne verifierait plus rien tout en affichant « tout passe ». */
   ok(trouves >= 3, "des imports ont bien ete examines : " + trouves);
+
+  /* Le noyau de three, nommement. Le controle ci-dessus l'attrape deja, mais
+     une assertion qui le NOMME dit a celui qui la lira un jour ce qui s'est
+     reellement casse, et pourquoi les deux fichiers doivent voyager
+     ensemble. */
+  const noyau = path.join(RENDERER, "vendor", "three.core.min.js");
+  const entree = path.join(RENDERER, "vendor", "three.module.min.js");
+  if (fs.existsSync(entree)) {
+    ok(fs.existsSync(noyau),
+       "three.core.min.js accompagne three.module.min.js — ils sont livres par paire");
+  }
 }
 
 console.log("\n=== Le viewer est cable de bout en bout ===");
