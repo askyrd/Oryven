@@ -1,0 +1,195 @@
+package fr.evergreen.mods;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.texture.NativeImageBackedTexture;
+import net.minecraft.util.Identifier;
+
+import java.awt.image.BufferedImage;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
+
+import javax.imageio.ImageIO;
+
+/**
+ * La bibliotheque des cosmetiques, pour dessiner ceux des AUTRES joueurs.
+ *
+ * ------------------------------------------------------------------------
+ * Pourquoi cette classe existe
+ * ------------------------------------------------------------------------
+ *
+ * CosmeticTexture sait charger UNE texture, celle qu'on porte soi-meme :
+ * le launcher l'ecrit sous `evergreen/capes/active.png` et il n'y a rien a
+ * choisir. Pour les autres joueurs, il faut au contraire choisir — chacun
+ * porte ce qu'il veut — et le mod n'a qu'un identifiant pour le faire.
+ *
+ * ------------------------------------------------------------------------
+ * Qui decide du chemin, et pourquoi ce n'est pas le relais
+ * ------------------------------------------------------------------------
+ *
+ * Le relais ne transmet QUE des identifiants. C'est le launcher, qui connait
+ * le catalogue, qui ecrit `evergreen/catalogue.json` : identifiant ->
+ * emplacement + chemin de texture. Ainsi un serveur relais — meme compromis
+ * — ne peut pas faire ouvrir au jeu un fichier de son choix : il ne nomme
+ * jamais de fichier, il nomme une piece, et une piece que le launcher ne
+ * connait pas ne donne simplement rien.
+ *
+ * Le chemin lu dans l'index est malgre tout revalide ici. L'index est un
+ * fichier ordinaire du disque : rien n'empeche de l'editer a la main. Meme
+ * regle que pour l'adresse d'API dans EverGreenPresence — on refuse une
+ * seconde fois, la ou le fichier s'ouvre vraiment.
+ */
+public final class CosmeticLibrary {
+
+    /** Emplacement + chemin de texture d'une piece du catalogue. */
+    public static final class Piece {
+        public final String id, slot, tex;
+        Piece(String id, String slot, String tex) {
+            this.id = id; this.slot = slot; this.tex = tex;
+        }
+    }
+
+    private static final Map<String, Piece> index = new HashMap<String, Piece>();
+
+    /* Le nombre de textures distinctes est borne par le catalogue — 116
+       aujourd'hui — quel que soit le nombre de joueurs connectes. Ce cache ne
+       peut donc pas croitre sans fin, et n'a pas besoin d'etre purge. */
+    private static final Map<String, Identifier> chargees = new HashMap<String, Identifier>();
+
+    private static boolean lu = false;
+
+    private CosmeticLibrary() {
+    }
+
+    /** Relit l'index au prochain acces. */
+    public static synchronized void invalidate() {
+        index.clear();
+        lu = false;
+    }
+
+    private static synchronized void charger() {
+        if (lu) return;
+        lu = true;
+
+        Path base = CosmeticState.cosmeticDir();
+        if (base == null) return;
+
+        Path fichier = base.resolve("catalogue.json");
+        if (!Files.isReadable(fichier)) {
+            /* Absence normale : un launcher anterieur a cette version n'ecrit
+               pas cet index. On ne dessine alors rien pour les autres, ce qui
+               est exactement le comportement d'avant. */
+            return;
+        }
+
+        try {
+            String brut = new String(Files.readAllBytes(fichier), StandardCharsets.UTF_8);
+            JsonObject root = new JsonParser().parse(brut).getAsJsonObject();
+            if (!root.has("pieces") || !root.get("pieces").isJsonObject()) return;
+
+            JsonObject pieces = root.getAsJsonObject("pieces");
+            /* Gson 2.2.4 — celui que la 1.8.9 embarque — n'a pas keySet() sur
+               JsonObject : on passe par entrySet(), comme ModManager. */
+            for (Map.Entry<String, com.google.gson.JsonElement> e : pieces.entrySet()) {
+                if (!e.getValue().isJsonObject()) continue;
+                JsonObject o = e.getValue().getAsJsonObject();
+                if (!o.has("slot") || !o.has("tex")) continue;
+
+                String tex = o.get("tex").getAsString();
+                if (!cheminSur(tex)) continue;
+
+                index.put(e.getKey(), new Piece(e.getKey(), o.get("slot").getAsString(), tex));
+            }
+
+            EverGreenModsEntrypoint.LOGGER.info(
+                "Bibliotheque de cosmetiques : " + index.size() + " piece(s).");
+
+        } catch (Exception ex) {
+            EverGreenModsEntrypoint.LOGGER.warn(
+                "catalogue.json illisible — les cosmetiques des autres joueurs "
+                + "ne seront pas dessines.");
+        }
+    }
+
+    /**
+     * Un chemin d'index est-il acceptable ?
+     *
+     * Exactement deux segments — dossier/fichier.png — et rien d'autre que
+     * des caracteres inoffensifs. Un « .. », une barre obliquee inversee ou
+     * un chemin absolu feraient sortir du dossier des cosmetiques ; le jeu
+     * ouvrirait alors un fichier arbitraire du disque de l'utilisateur.
+     */
+    public static boolean cheminSur(String tex) {
+        if (tex == null) return false;
+        if (!tex.matches("[a-z0-9_-]+/[a-z0-9_-]+\\.png")) return false;
+        return !tex.contains("..");
+    }
+
+    /** La piece portant cet identifiant, ou null. */
+    public static Piece piece(String id) {
+        if (id == null) return null;
+        charger();
+        synchronized (CosmeticLibrary.class) {
+            return index.get(id);
+        }
+    }
+
+    /**
+     * Texture d'une piece, chargee au besoin. Null s'il n'y en a pas.
+     *
+     * Appelee depuis le fil de rendu : le resultat est memorise, sans quoi
+     * un decodage PNG aurait lieu a chaque image pour chaque joueur visible.
+     */
+    public static synchronized Identifier texture(String id) {
+        Piece p = piece(id);
+        if (p == null) return null;
+
+        if (chargees.containsKey(p.tex)) return chargees.get(p.tex);
+
+        Identifier resultat = null;
+        InputStream in = null;
+        try {
+            Path base = CosmeticState.cosmeticDir();
+            if (base != null) {
+                Path fichier = base.resolve("textures").resolve(p.tex);
+                if (Files.isReadable(fichier)) {
+                    in = Files.newInputStream(fichier);
+                    BufferedImage image = ImageIO.read(in);
+                    MinecraftClient client = MinecraftClient.getInstance();
+                    if (image != null && client != null && client.getTextureManager() != null) {
+                        Identifier nouvel = new Identifier(
+                            "evergreen", "biblio/" + p.tex.replace('/', '_'));
+                        client.getTextureManager().loadTexture(
+                            nouvel, new NativeImageBackedTexture(image));
+                        resultat = nouvel;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            // Une texture illisible ne doit pas empecher de jouer : le joueur
+            // concerne s'affiche simplement sans sa cape.
+        } finally {
+            if (in != null) {
+                try { in.close(); } catch (Exception ignored) { }
+            }
+        }
+
+        /* On memorise meme l'echec (null) : sans cela, un fichier absent
+           relancerait une tentative d'ouverture a chaque image. */
+        chargees.put(p.tex, resultat);
+        return resultat;
+    }
+
+    /** Nombre de pieces indexees — pour le diagnostic. */
+    public static int size() {
+        charger();
+        synchronized (CosmeticLibrary.class) {
+            return index.size();
+        }
+    }
+}

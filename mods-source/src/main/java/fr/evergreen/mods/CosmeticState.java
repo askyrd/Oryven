@@ -30,15 +30,15 @@ import java.util.Map;
  * Portee
  * ------------------------------------------------------------------------
  *
- * Ces cosmetiques ne sont visibles que par le joueur lui-meme. Rien n'est
- * transmis au serveur ni aux autres joueurs : le rendu se fait entierement
- * cote client, sur la base d'un fichier local. Un autre joueur, meme
- * utilisateur d'EverGreen, ne verra rien.
+ * Ce fichier decrit ce que porte LE JOUEUR LOCAL, et lui seul. Il reste la
+ * source de verite pour son propre rendu : elle est immediate, et ne depend
+ * d'aucun reseau.
  *
- * C'est une limite du fonctionnement local, pas un reglage : faire voir une
- * cape aux autres demanderait que le serveur relaie l'information, donc un
- * plugin et un protocole — ce que fait le badge TAB, mais pour une donnee
- * autrement plus lourde qu'un identifiant.
+ * Ce que portent les AUTRES joueurs ne vient pas d'ici mais du canal de
+ * presence (EverGreenPresence), qui n'en transmet que des identifiants —
+ * CosmeticLibrary les traduit en textures. Cela demandait un relais, pas un
+ * plugin de serveur : le rendu reste entierement cote client, et fonctionne
+ * donc sur n'importe quel serveur, entre porteurs d'EverGreen.
  */
 public final class CosmeticState {
 
@@ -195,6 +195,23 @@ public final class CosmeticState {
 
     public static boolean has(String slot) {
         return get(slot) != null;
+    }
+
+    /**
+     * Identifiants des pieces equipees, pour les annoncer au relais.
+     *
+     * On n'envoie QUE des identifiants : le relais les resout dans son propre
+     * catalogue et verifie qu'ils sont possedes. Lui transmettre le style ou
+     * le chemin de texture ne servirait a rien — il les connait — et
+     * donnerait a un client modifie de quoi mentir.
+     */
+    public static java.util.List<String> equippedIds() {
+        load();
+        java.util.List<String> ids = new java.util.ArrayList<String>();
+        for (Piece p : equipped.values()) {
+            if (p != null && p.id != null) ids.add(p.id);
+        }
+        return ids;
     }
 
     public static int count() {

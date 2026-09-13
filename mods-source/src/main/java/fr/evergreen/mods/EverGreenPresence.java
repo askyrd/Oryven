@@ -16,6 +16,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -115,6 +116,18 @@ public final class EverGreenPresence {
 
     private static final Set<UUID> badged = ConcurrentHashMap.newKeySet();
 
+    /* Ce que portent les autres joueurs, par UUID.
+     *
+     * Meme canal que le badge, donc meme cadence et meme cout : la reponse de
+     * /v1/check porte desormais les deux. Ouvrir une seconde route aurait
+     * double le cout KV pour une donnee qui voyage avec les memes joueurs, au
+     * meme moment.
+     *
+     * ConcurrentHashMap : ecrite par le fil de presence, lue par le fil de
+     * rendu a chaque image. */
+    private static final java.util.concurrent.ConcurrentHashMap<UUID, java.util.List<String>> portes =
+        new java.util.concurrent.ConcurrentHashMap<UUID, java.util.List<String>>();
+
     private static ScheduledExecutorService pool;
     private static String endpoint;
     private static volatile boolean degraded = false;
@@ -186,11 +199,32 @@ public final class EverGreenPresence {
         pool.shutdownNow();
         pool = null;
         badged.clear();
+        portes.clear();
     }
 
     /** Le badge doit-il s'afficher pour ce joueur ? */
     public static boolean isBadged(UUID uuid) {
         return uuid != null && badged.contains(uuid);
+    }
+
+    /**
+     * Identifiant de la piece que ce joueur porte a cet emplacement, ou null.
+     *
+     * Appelee depuis le fil de rendu, pour chaque joueur visible et a chaque
+     * image : elle ne doit ni allouer, ni bloquer, ni toucher au reseau. Elle
+     * se contente de lire une carte deja remplie par le fil de presence.
+     */
+    public static String wornBy(UUID uuid, String slot) {
+        if (uuid == null || slot == null) return null;
+        java.util.List<String> ids = portes.get(uuid);
+        if (ids == null) return null;
+
+        for (int i = 0; i < ids.size(); i++) {
+            String id = ids.get(i);
+            CosmeticLibrary.Piece p = CosmeticLibrary.piece(id);
+            if (p != null && slot.equals(p.slot)) return id;
+        }
+        return null;
     }
 
     public static boolean isDegraded() {
@@ -220,8 +254,21 @@ public final class EverGreenPresence {
             String name = client.player.getGameProfile().getName();
             if (self == null || name == null) return;
 
+            /* Les identifiants de ce qu'on porte, et rien d'autre. Le relais
+               les resout dans son catalogue et verifie qu'ils sont possedes ;
+               lui envoyer le style ou le chemin de texture ne servirait a rien
+               et donnerait a un client modifie de quoi mentir. */
+            StringBuilder cos = new StringBuilder("[");
+            java.util.List<String> ids = CosmeticState.equippedIds();
+            for (int i = 0; i < ids.size(); i++) {
+                if (i > 0) cos.append(',');
+                cos.append('"').append(escape(ids.get(i))).append('"');
+            }
+            cos.append(']');
+
             String payload = "{\"uuid\":\"" + self + "\",\"name\":\"" + escape(name)
-                           + "\",\"version\":\"1.8.9\",\"server\":\"" + escape(server) + "\"}";
+                           + "\",\"version\":\"1.8.9\",\"server\":\"" + escape(server)
+                           + "\",\"cos\":" + cos + "}";
 
             post("/v1/presence", payload);
             noteSuccess();
@@ -269,6 +316,34 @@ public final class EverGreenPresence {
                         // vider la liste entiere.
                     }
                 }
+            }
+
+            /* Les cosmetiques portes, s'ils sont servis. Un relais anterieur a
+               cette version n'envoie pas ce bloc : on ne dessine alors rien
+               pour les autres, ce qui est le comportement d'avant. */
+            if (root.has("cosmetics") && root.get("cosmetics").isJsonObject()) {
+                JsonObject cos = root.getAsJsonObject("cosmetics");
+                java.util.Set<UUID> vus = new HashSet<UUID>();
+
+                for (Map.Entry<String, com.google.gson.JsonElement> e : cos.entrySet()) {
+                    try {
+                        if (!e.getValue().isJsonArray()) continue;
+                        UUID u = UUID.fromString(e.getKey());
+                        com.google.gson.JsonArray arr = e.getValue().getAsJsonArray();
+
+                        java.util.List<String> ids = new java.util.ArrayList<String>(arr.size());
+                        for (int i = 0; i < arr.size(); i++) ids.add(arr.get(i).getAsString());
+
+                        portes.put(u, java.util.Collections.unmodifiableList(ids));
+                        vus.add(u);
+                    } catch (RuntimeException ignored) {
+                        // Une entree malformee ne doit pas vider la carte entiere.
+                    }
+                }
+
+                // Un joueur qui n'est plus annonce perd ses cosmetiques, sinon
+                // la carte grossirait a chaque joueur croise de la partie.
+                portes.keySet().retainAll(vus);
             }
 
             // Remplacement en bloc : un vidage suivi d'un remplissage ferait

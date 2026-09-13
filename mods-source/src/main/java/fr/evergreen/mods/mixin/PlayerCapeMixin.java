@@ -1,7 +1,9 @@
 package fr.evergreen.mods.mixin;
 
 import fr.evergreen.mods.CapeTexture;
+import fr.evergreen.mods.CosmeticLibrary;
 import fr.evergreen.mods.CosmeticState;
+import fr.evergreen.mods.EverGreenPresence;
 import fr.evergreen.mods.ModManager;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
@@ -41,12 +43,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * demarrer.
  *
  * ------------------------------------------------------------------------
- * Le joueur local uniquement
+ * Soi, et les autres
  * ------------------------------------------------------------------------
  *
- * La cape n'est appliquee qu'a soi. Les autres joueurs gardent la leur,
- * meme s'ils utilisent EverGreen : le client ne sait pas ce qu'ils ont
- * equipe, et rien ne le lui transmet.
+ * Deux sources, parce qu'elles n'ont pas les memes proprietes.
+ *
+ * Pour SOI : CosmeticState et la texture « active.png » que le launcher
+ * vient d'ecrire. C'est immediat et sans reseau — sa propre cape ne doit pas
+ * attendre un aller-retour pour apparaitre.
+ *
+ * Pour LES AUTRES : le canal de presence, qui ne transmet que des
+ * identifiants, et CosmeticLibrary qui les traduit en textures deja posees
+ * sur le disque par le launcher. Un joueur qui n'utilise pas EverGreen, ou
+ * dont la piece est inconnue du launcher, garde exactement sa cape d'origine.
  */
 @Mixin(AbstractClientPlayerEntity.class)
 public abstract class PlayerCapeMixin {
@@ -58,19 +67,28 @@ public abstract class PlayerCapeMixin {
     private void evergreen$applyCape(CallbackInfoReturnable<Identifier> cir) {
         try {
             if (!ModManager.isModEnabled("cosmeticcape")) return;
-            if (!CosmeticState.has("cape")) return;
 
             MinecraftClient client = MinecraftClient.getInstance();
-            if (client == null || client.player == null) return;
+            if (client == null) return;
 
-            // Soi-meme uniquement. Sans ce test, tous les joueurs visibles
-            // porteraient la meme cape, ce qui serait a la fois faux et
-            // deroutant.
-            if ((Object) this != client.player) return;
+            Identifier cape;
 
-            Identifier cape = CapeTexture.get();
+            if ((Object) this == client.player) {
+                if (!CosmeticState.has("cape")) return;
+                cape = CapeTexture.get();
+            } else {
+                /* getGameProfile().getId() plutot que getUuid() : c'est la
+                   forme employee partout ailleurs dans le mod et confirmee par
+                   un vrai build (EverGreenPresence, PlayerListHudMixin). */
+                AbstractClientPlayerEntity autre = (AbstractClientPlayerEntity) (Object) this;
+                if (autre.getGameProfile() == null) return;
+
+                String id = EverGreenPresence.wornBy(autre.getGameProfile().getId(), "cape");
+                if (id == null) return;   // pas des notres, ou rien d'equipe
+                cape = CosmeticLibrary.texture(id);
+            }
+
             if (cape == null) return;
-
             cir.setReturnValue(cape);
 
         } catch (Throwable t) {
