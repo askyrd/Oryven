@@ -53,6 +53,18 @@ class_name = "WalletGate"
 # La migration declare la classe a Cloudflare. Elle ne se joue qu'une fois ;
 # `wrangler deploy` s'en charge. Sans elle, le binding n'existe pas a
 # l'execution — d'ou le repli.
+#
+# `new_sqlite_classes` et non `new_classes` : sur un plan gratuit, Cloudflare
+# refuse les objets durables a stockage classique et repond
+#
+#   In order to use Durable Objects with a free plan, you must create a
+#   namespace using a `new_sqlite_classes` migration. [code: 10097]
+#
+# Le choix est sans consequence ici : WalletGate ne touche jamais
+# `state.storage`. Son verrou vit en memoire dans l'instance
+# (this.tenuDepuis), et c'est l'unicite de l'instance par joueur — pas le
+# stockage — qui fait la serialisation. Les deux moteurs donnent donc
+# exactement le meme comportement.
 [[migrations]]
 tag = "v1-wallet-gate"
-new_classes = ["WalletGate"]
+new_sqlite_classes = ["WalletGate"]
