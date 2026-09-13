@@ -61,19 +61,50 @@ window.lockerInit = async function lockerInit(canvasId, skinUrl) {
 
   /* Rotation a la souris/au doigt : glisser fait pivoter le personnage sur
      son axe vertical, comme le Locker de reference. */
-  let dragging = false, lastX = 0;
-  const onDown = (x) => { dragging = true; lastX = x; };
-  const onMove = (x) => {
-    if (!dragging) return;
-    const dx = x - lastX;
-    lastX = x;
-    viewer.character.root.rotation.y += dx * 0.012;
-  };
-  const onUp = () => { dragging = false; };
+  let dragging = false, lastX = 0, pointeur = null;
 
-  canvas.addEventListener("pointerdown", (e) => onDown(e.clientX));
-  window.addEventListener("pointermove", (e) => onMove(e.clientX));
-  window.addEventListener("pointerup", onUp);
+  /* `setPointerCapture` plutot que des ecouteurs sur `window`.
+   *
+   * Sans capture, sortir du canvas en pleine rotation — ce qui arrive des
+   * qu'on tourne un peu vite — faisait perdre les evenements : le modele se
+   * figeait en pleine course et il fallait relacher puis recommencer. Avec
+   * la capture, le canvas garde le pointeur jusqu'au relachement, ou qu'il
+   * aille. C'est aussi ce qui garantit de recevoir le `pointerup` meme si
+   * le bouton est relache au-dessus d'une autre fenetre. */
+  canvas.addEventListener("pointerdown", (e) => {
+    dragging = true;
+    lastX = e.clientX;
+    pointeur = e.pointerId;
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* sans capture, tant pis */ }
+    /* Empeche la selection de texte pendant le glisser : sans cela, le
+       curseur attrape les libelles autour et le panneau se couvre de bleu. */
+    e.preventDefault();
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - lastX;
+    lastX = e.clientX;
+    viewer.character.root.rotation.y += dx * 0.012;
+  });
+
+  const relacher = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    if (pointeur !== null) {
+      try { canvas.releasePointerCapture(pointeur); } catch { /* deja relache */ }
+      pointeur = null;
+    }
+  };
+  canvas.addEventListener("pointerup", relacher);
+  canvas.addEventListener("pointercancel", relacher);
+
+  /* La molette fait tourner aussi : une souris sans bouton enfonce reste le
+     geste le plus rapide pour jeter un oeil au dos d'une cape. */
+  canvas.addEventListener("wheel", (e) => {
+    viewer.character.root.rotation.y += Math.sign(e.deltaY) * 0.25;
+    e.preventDefault();
+  }, { passive: false });
 
   const ro = new ResizeObserver(() => {
     const r = canvas.getBoundingClientRect();

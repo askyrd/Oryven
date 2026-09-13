@@ -327,6 +327,11 @@ export function createViewer(canvas, texture) {
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
   camera.position.set(0, 0, 4.2);
 
+  /* Hauteur du personnage, en unites de scene. Sert au cadrage : une
+     distance figee ne peut pas convenir a la fois a un panneau large et a
+     une colonne etroite. */
+  const HAUTEUR_MODELE = 2.0;
+
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
@@ -338,9 +343,31 @@ export function createViewer(canvas, texture) {
   const character = new MinecraftCharacter(texture);
   scene.add(character.root);
 
+  /**
+   * Cadre le personnage entier, quelle que soit la forme du panneau.
+   *
+   * La camera etait posee a une distance FIXE. Elle convenait au panneau
+   * dans lequel elle avait ete reglee, et rognait partout ailleurs : dans
+   * une colonne etroite, c'est la largeur qui limite, et la tete sortait du
+   * cadre par le haut.
+   *
+   * On calcule donc la distance qu'il faut pour que le modele tienne — en
+   * hauteur ET en largeur — avec une marge. Le rapport d'aspect entre dans
+   * le calcul : c'est precisement ce qui manquait.
+   */
   function resize(w, h) {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
+
+    const MARGE = 1.18;                       // un peu d'air autour du modele
+    const demiChamp = (camera.fov * Math.PI / 180) / 2;
+
+    /* Distance imposee par la hauteur, puis par la largeur. La plus grande
+       des deux gagne : c'est elle qui garantit que rien ne depasse. */
+    const parHauteur = (HAUTEUR_MODELE / 2) / Math.tan(demiChamp);
+    const parLargeur = parHauteur / Math.max(camera.aspect, 0.0001);
+
+    camera.position.z = Math.max(parHauteur, parLargeur) * MARGE;
     camera.updateProjectionMatrix();
   }
 
