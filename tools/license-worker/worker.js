@@ -156,39 +156,65 @@ function dashUuid(raw) {
 async function identify(request, env) {
   const header = request.headers.get("Authorization") || "";
   const m = /^Bearer\s+(.+)$/i.exec(header.trim());
-  if (!m) return null;
+  if (!m) return { ok: false, cause: "absent" };
 
   const token = m[1].trim();
-  if (!token || token.length > 4096) return null;
+  if (!token || token.length > 4096) return { ok: false, cause: "absent" };
 
   const key = "id:" + await sha256Hex(token);
 
   try {
     const cached = await env.PRESENCE.get(key);
-    if (cached) return JSON.parse(cached);
+    if (cached) return { ok: true, identity: JSON.parse(cached) };
   } catch { /* le cache est un plus, pas une obligation */ }
 
+  /* Deux echecs tres differents se cachaient derriere un meme `return null`
+     et donc derriere un meme 401 « non authentifie » :
+
+       - Mojang a REFUSE le jeton (401/403) : la session du joueur est
+         effectivement finie, se reconnecter est la bonne reaction ;
+       - Mojang n'a pas REPONDU (panne reseau, 5xx, ecretage 429) : la
+         session est peut-etre parfaitement valide, et se reconnecter n'y
+         changera rien.
+
+     Confondre les deux fait dire au launcher « reconnecte-toi » a un joueur
+     dont la session est bonne, qui se reconnecte, et retombe sur le meme
+     message. C'est exactement ce qui est arrive le 13/09/2026, et ca a
+     coute une demi-journee a diagnostiquer faute d'une reponse qui dise
+     laquelle des deux. */
   let res;
   try {
     res = await fetch(MC_PROFILE_URL, { headers: { Authorization: "Bearer " + token } });
-  } catch {
-    return null;
+  } catch (e) {
+    return { ok: false, cause: "injoignable", detail: String(e && e.message || e).slice(0, 120) };
   }
-  if (!res.ok) return null;
+
+  if (res.status === 401 || res.status === 403) {
+    return { ok: false, cause: "refuse", statut: res.status };
+  }
+  if (!res.ok) {
+    /* Tout le reste — 429, 5xx, une passerelle qui s'interpose — n'est pas
+       un verdict sur le joueur : c'est notre incapacite a verifier. */
+    return { ok: false, cause: "injoignable", statut: res.status };
+  }
 
   let profile;
-  try { profile = await res.json(); } catch { return null; }
+  try { profile = await res.json(); } catch {
+    return { ok: false, cause: "injoignable", detail: "reponse illisible" };
+  }
 
   const uuid = dashUuid(profile && profile.id);
   const name = String((profile && profile.name) || "").slice(0, 32);
-  if (!UUID_RE.test(uuid) || !name) return null;
+  if (!UUID_RE.test(uuid) || !name) {
+    return { ok: false, cause: "injoignable", detail: "profil incomplet" };
+  }
 
   const identity = { uuid, name };
   try {
     await env.PRESENCE.put(key, JSON.stringify(identity), { expirationTtl: IDENTITY_TTL_SEC });
   } catch { /* idem */ }
 
-  return identity;
+  return { ok: true, identity };
 }
 
 function unauthorized() {
@@ -2342,8 +2368,22 @@ export default {
 
     let identity = null;
     if (route.auth) {
-      identity = await identify(request, env);
-      if (!identity) return unauthorized();
+      const vu = await identify(request, env);
+      if (!vu.ok) {
+        /* « Je n'ai pas pu verifier » n'est pas « tu n'es pas authentifie ».
+           Un 503 le dit au launcher, qui cesse alors de conseiller une
+           reconnexion inutile. */
+        if (vu.cause === "injoignable") {
+          return json({
+            ok: false,
+            error: "verification_indisponible",
+            amont: vu.statut || null,
+            detail: vu.detail || null,
+          }, 503);
+        }
+        return unauthorized();
+      }
+      identity = vu.identity;
     }
 
     try {

@@ -387,7 +387,21 @@ async function checkLicense(accessToken) {
   try {
     const res = await postJson(LICENSE_RELAY_URL, {}, bearer(accessToken));
     if (res.status === 401) {
-      return { ok: false, licensed: false, error: "Session Microsoft expiree, reconnecte-toi." };
+      return { ok: false, licensed: false, status: "signed_out",
+               error: "Session Microsoft expiree, reconnecte-toi." };
+    }
+    /* 503 : le relais n'a PAS pu joindre Mojang pour verifier le jeton. La
+       session du joueur est peut-etre parfaitement valide — lui conseiller
+       de se reconnecter l'enverrait refaire une connexion qui ne changera
+       rien, puis retomber sur le meme ecran. Le dire tel quel est plus
+       utile, et surtout plus vrai. */
+    if (res.status === 503 && res.body && res.body.error === "verification_indisponible") {
+      const amont = res.body.amont ? " (Mojang a repondu " + res.body.amont + ")" : "";
+      return {
+        ok: false, licensed: false, status: "relais_aveugle",
+        error: "Le service EverGreen n'arrive pas a verifier ta session aupres de Mojang"
+             + amont + ". Ce n'est pas ta connexion : se reconnecter n'y changera rien.",
+      };
     }
     if (res.status !== 200 || !res.body || res.body.ok !== true) {
       return { ok: false, licensed: false, error: "Verification de licence indisponible." };
