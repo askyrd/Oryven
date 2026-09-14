@@ -146,17 +146,32 @@ class CosmeticInstaller {
    * Appele juste avant le lancement : le joueur peut avoir change
    * d'equipement depuis la derniere partie, et un fichier perime afficherait
    * l'ancienne cape.
+   *
+   * @param {number|null} solde  solde de la source qui fait foi dans le mode
+   *                             courant. Omis, on retombe sur le portefeuille
+   *                             local — le bon en hors-ligne.
    */
-  write() {
+  write(solde = null) {
     const equipped = this.cosmetics.equippedAll();
     const out = {
       version: 1,
       slots: {},
       notRendered: [],
-      // Solde affiche a titre indicatif dans le menu en jeu. Il n'y est pas
-      // modifiable : la boutique vit dans le launcher, et rejouer l'achat en
-      // jeu n'apporterait rien.
-      coins: this.currency ? this.currency.balance : 0,
+
+      /* Solde de DEPART du menu en jeu — celui qu'il montre avant d'avoir pu
+       * interroger le launcher.
+       *
+       * Il valait `this.currency.balance`, c'est-a-dire le portefeuille
+       * LOCAL. En mode Microsoft ce portefeuille ne bouge plus : le temps de
+       * jeu part au serveur et les achats y sont debites. Le menu en jeu
+       * annoncait donc vingt-huit coins pendant que la boutique, elle, en
+       * lisait quinze mille — deux ecrans du meme client, deux chiffres, et
+       * aucun moyen de savoir lequel croire.
+       *
+       * L'appelant passe desormais le solde de la source qui fait foi dans
+       * le mode courant. Sans argument, on retombe sur le portefeuille
+       * local : c'est le bon en hors-ligne, et le moins faux ailleurs. */
+      coins: solde != null ? Number(solde) : (this.currency ? this.currency.balance : 0),
     };
 
     for (const [slot, id] of Object.entries(equipped)) {

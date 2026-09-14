@@ -287,19 +287,73 @@ console.log("\n=== Primitives de dessin ===");
      "l'ecran fait de meme");
 }
 
-console.log("\n=== Solde transmis par le launcher ===");
+console.log("\n=== Un seul solde, et il est vivant ===");
 {
   const state = read("CosmeticState.java");
-  ok(/coins\(\)/.test(state), "CosmeticState expose le solde");
+  ok(/coins\(\)/.test(state), "CosmeticState expose le solde de depart");
   ok(/"coins"/.test(state), "il est lu depuis le fichier du launcher");
-  ok(/CosmeticState\.coins\(\)/.test(screen), "l'ecran l'affiche");
+
+  /* Ce test verifiait l'inverse : que l'ecran affichait bien
+     `CosmeticState.coins()`, et que le launcher y ecrivait bien
+     `this.currency`. Les deux etaient vrais, et les deux etaient le defaut.
+
+     `CosmeticState` lit `equipped.json`, ecrit UNE FOIS juste avant le
+     lancement. La pastille du menu ne bougeait donc plus de la partie —
+     pendant que la boutique du meme client, qui interroge le launcher,
+     affichait le vrai chiffre. Deux ecrans, deux nombres.
+
+     Pire : `this.currency` est le portefeuille LOCAL. En mode Microsoft il
+     est fige a la valeur qu'il avait le jour de la connexion, le temps de
+     jeu partant au portefeuille serveur. Vingt-huit au menu, quinze mille a
+     la boutique, pour le meme joueur au meme instant.
+
+     Ce que le test protege desormais : la pastille DEMANDE, et le fichier
+     porte le solde de la source qui fait foi. */
+  const porte = read("PortefeuilleEverGreen.java");
+  ok(/PortefeuilleEverGreen\.solde\(\)/.test(screen),
+     "la pastille du menu lit le portefeuille vivant, pas l'instantane");
+  ok(!/CosmeticState\.coins\(\)/.test(screen),
+     "et ne lit plus l'instantane du lancement directement");
+  ok(/PortefeuilleEverGreen\.rafraichir\(\)/.test(screen),
+     "elle demande le solde a l'ouverture de l'ecran");
+
+  /* Le repli, qui est tout l'interet d'avoir garde l'instantane : tant que
+     le launcher n'a rien dit, on montre le dernier chiffre connu plutot
+     qu'un zero, qui se lirait comme un portefeuille vide. */
+  ok(/CosmeticState\.coins\(\)/.test(porte),
+     "sans reponse du launcher, on retombe sur l'instantane du lancement");
+  ok(/s >= 0/.test(porte),
+     "un launcher muet (-1) ne remplace jamais le solde connu");
+
+  /* Rien de tout cela ne doit passer par le fil de rendu : `solde()` est
+     appelee soixante fois par seconde. */
+  ok(/Fond\.executer/.test(porte),
+     "la requete part en tache de fond, pas depuis le rendu");
+
+  const boutique = read("BoutiqueEverGreen.java");
+  ok(/\/v1\/wallet/.test(boutique),
+     "une route dediee au solde seul : la pastille ne tire pas 300 pieces");
+
+  const api = fs.readFileSync(ROOT + "/api/server.js", "utf8");
+  ok(/url\.pathname === "\/v1\/wallet"/.test(api),
+     "l'API locale sert cette route");
+  ok(/onPortefeuille/.test(api),
+     "et la fait remonter au launcher, seul detenteur du solde");
 
   const installer = fs.readFileSync(ROOT + "/core/CosmeticInstaller.js", "utf8");
-  ok(/coins: this\.currency/.test(installer), "le launcher l'ecrit effectivement");
+  ok(/write\(solde = null\)/.test(installer),
+     "le fichier transmis au jeu accepte un solde impose");
+  ok(!/coins: this\.currency\.balance,/.test(installer),
+     "il n'ecrit plus le portefeuille local sans condition");
+
+  const main = fs.readFileSync(ROOT + "/main.js", "utf8");
+  ok(/cosmeticInst\(\)\.write\(soldeDepart\)/.test(main),
+     "le launcher lui passe le solde de la source qui fait foi");
 
   // Point d'honnetete : le menu affiche le solde mais ne permet aucun achat.
-  ok(/indicatif/i.test(installer) || /indicatif/i.test(state),
-     "le caractere indicatif du solde est documente");
+  ok(/indicatif/i.test(installer) || /indicatif/i.test(state)
+     || /s'afficher/.test(porte),
+     "le caractere purement indicatif du solde est documente");
 
   // Gson 2.2.4 (celui embarque par la 1.8.9) n'a ni parseString statique ni
   // keySet() sur JsonObject — voir le commentaire de ModManager.

@@ -2,6 +2,7 @@ package fr.evergreen.mods.screen;
 
 import fr.evergreen.mods.BoutiqueEverGreen;
 import fr.evergreen.mods.Fond;
+import fr.evergreen.mods.PortefeuilleEverGreen;
 import fr.evergreen.mods.compat.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.ingame.SurvivalInventoryScreen;
@@ -183,6 +184,10 @@ public class EverGreenBoutiqueScreen extends Screen {
             public void run() {
                 BoutiqueEverGreen.Etat e = BoutiqueEverGreen.etat();
                 etat = e;
+                /* Le menu affiche le meme solde : le lui donner ici lui
+                   evite une seconde requete, et surtout evite qu'il montre
+                   encore l'ancien chiffre juste apres un achat. */
+                if (e != null) PortefeuilleEverGreen.noter(e.coins);
                 enCours = false;
             }
         });

@@ -5,6 +5,7 @@ import fr.evergreen.mods.EverGreenModsEntrypoint;
 import fr.evergreen.mods.DossiersEverGreen;
 import fr.evergreen.mods.Fond;
 import fr.evergreen.mods.ModManager;
+import fr.evergreen.mods.PortefeuilleEverGreen;
 import fr.evergreen.mods.compat.DrawContext;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
@@ -165,6 +166,26 @@ public class EverGreenScreen extends Screen {
 
     public EverGreenScreen(Screen parent) {
         this.parent = parent;
+    }
+
+    /**
+     * A l'ouverture, on demande le solde au launcher.
+     *
+     * La pastille affichait le chiffre ecrit dans `equipped.json` au
+     * lancement : il ne bougeait plus de la partie, pendant que la boutique
+     * du meme client — qui, elle, interroge le launcher — en montrait un
+     * autre. Deux ecrans, deux verites, et aucun moyen de savoir laquelle
+     * etait la bonne.
+     *
+     * La requete part en tache de fond et la pastille garde son chiffre
+     * jusqu'a la reponse : ouvrir le menu ne doit jamais attendre le reseau.
+     * `rafraichir()` se protege lui-meme des rafales — `init()` est aussi
+     * rappele a chaque redimensionnement de la fenetre.
+     */
+    @Override
+    public void init() {
+        super.init();
+        PortefeuilleEverGreen.rafraichir();
     }
 
     /* ------------------------------------------------------------------ */
@@ -544,7 +565,7 @@ public class EverGreenScreen extends Screen {
         /* « EverCoins » en toutes lettres : « EC » n'a de sens que pour qui
            connait deja la monnaie, c'est-a-dire pas le joueur qui la
            decouvre au premier lancement. */
-        String pieces = CosmeticState.coins() + " EverCoins";
+        String pieces = PortefeuilleEverGreen.solde() + " EverCoins";
         int cw  = Draw.width(pieces) + 16;
         int cxp = width - PAD - cw;
         Draw.roundRect(ctx, cxp, 20, cw, COIN_H, 3, Draw.alpha(Draw.NEEDLE, 200));

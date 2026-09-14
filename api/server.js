@@ -269,6 +269,8 @@ function createApi(options = {}) {
   const onShaders = typeof options.onShaders === "function" ? options.onShaders : null;
   const onShaderChoix = typeof options.onShaderChoix === "function" ? options.onShaderChoix : null;
   const onBoutique = typeof options.onBoutique === "function" ? options.onBoutique : null;
+  const onPortefeuille = typeof options.onPortefeuille === "function"
+    ? options.onPortefeuille : null;
   const onAchat = typeof options.onAchat === "function" ? options.onAchat : null;
   const onEquiper = typeof options.onEquiper === "function" ? options.onEquiper : null;
 
@@ -636,6 +638,38 @@ function createApi(options = {}) {
     }
 
     /* --- Boutique : catalogue, achat, equipement --- */
+    /* Le solde seul.
+     *
+     * Le menu en jeu affichait le solde lu dans `equipped.json`, ecrit une
+     * fois au lancement : un chiffre qui ne bougeait plus de la partie,
+     * pendant que la boutique — elle — interrogeait le launcher et en
+     * montrait un autre. Deux ecrans, deux verites.
+     *
+     * Il lui faut donc une source vivante, mais pas `/v1/shop` : cette
+     * route-la resynchronise les possessions avec le relais et renvoie trois
+     * cents pieces. C'est le prix d'une boutique, pas celui d'une pastille
+     * qu'on redessine a chaque ouverture du menu. D'ou une route qui ne rend
+     * que le nombre. */
+    if (req.method === "GET" && url.pathname === "/v1/wallet") {
+      if (!jetonValide(req.headers["x-evergreen-local"])) {
+        store.stats.rejected++;
+        return json(res, 401, { error: "jeton local invalide" });
+      }
+      if (!onPortefeuille) return json(res, 501, { error: "aucun launcher a l'ecoute" });
+
+      let solde;
+      try {
+        solde = await onPortefeuille();
+      } catch (e) {
+        /* Le relais peut etre muet ; le menu garde alors le dernier chiffre
+           qu'il connaissait plutot que d'en inventer un a zero. */
+        log.warn("Solde indisponible : " + (e && e.message));
+        return json(res, 502, { error: "indisponible" });
+      }
+
+      return json(res, 200, { ok: true, coins: Number(solde) || 0 });
+    }
+
     if (req.method === "GET" && url.pathname === "/v1/shop") {
       if (!jetonValide(req.headers["x-evergreen-local"])) {
         store.stats.rejected++;

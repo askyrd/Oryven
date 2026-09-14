@@ -185,6 +185,17 @@ const localApi = new LocalApi(console, {
     const { balance } = await portefeuille();
     return { coins: balance, items };
   },
+  /* Le solde seul, pour la pastille du menu en jeu.
+   *
+   * Elle lisait `equipped.json`, ecrit une fois juste avant le lancement :
+   * un chiffre fige pour toute la partie, et fige sur le portefeuille LOCAL
+   * par-dessus le marche. La boutique en jeu, elle, passait par `onBoutique`
+   * et montrait le vrai. Meme client, deux nombres.
+   *
+   * Ce rappel-ci ne resynchronise rien et ne renvoie pas le catalogue : il
+   * repond au menu ce qu'il demande, un nombre. */
+  onPortefeuille: async () => (await portefeuille()).balance,
+
   onAchat: (id) => acheterPiece(id),
   onEquiper: (id) => (cosmetics.owns(id)
     ? cosmetics.equip(id)
@@ -1187,15 +1198,68 @@ ipcMain.handle("api-status", () => ({
 
 /** Solde et codes consommes, de la source qui fait foi dans le mode courant. */
 async function portefeuille() {
-  if (liveSession) {
-    const w = await walletRelay.get();
-    if (w.ok) {
-      // Les codes sont consommes par compte cote relais, plus par
-      // installation : c'est ce compteur-la qui fait foi ici.
-      return { balance: w.coins, redeemedCodes: w.redeemed_codes || 0 };
+  if (!liveSession) {
+    /* Plus de session : le solde serveur retenu ne vaut plus rien, et le
+       garder ferait afficher apres deconnexion le portefeuille d'un compte
+       auquel on n'a plus acces. */
+    shop.soldeServeur = null;
+    return { balance: currency.balance, redeemedCodes: promo.redeemedCount() };
+  }
+
+  const w = await walletRelay.get();
+  if (w.ok) {
+    /* Retenu pour la boutique : c'est sur ce solde-la qu'elle decide ce qui
+       est abordable, et non sur `currency` qui ne bouge plus dans ce mode. */
+    shop.soldeServeur = w.coins;
+    // Les codes sont consommes par compte cote relais, plus par
+    // installation : c'est ce compteur-la qui fait foi ici.
+    return { balance: w.coins, redeemedCodes: w.redeemed_codes || 0 };
+  }
+
+  /* Relais muet, mais session bien vivante.
+   *
+   * Retomber sur `currency` afficherait le portefeuille hors-ligne — fige a
+   * la valeur qu'il avait le jour de la connexion, vingt-huit chez le
+   * proprietaire — a la place d'un portefeuille serveur a quinze mille. Une
+   * coupure de deux secondes suffisait a faire clignoter le mauvais chiffre.
+   *
+   * Le dernier solde connu du serveur est certes peut-etre perime ; il reste
+   * le bon ordre de grandeur, et il vient du bon portefeuille. */
+  if (shop.soldeServeur != null) {
+    return { balance: shop.soldeServeur, redeemedCodes: promo.redeemedCount() };
+  }
+
+  return { balance: currency.balance, redeemedCodes: promo.redeemedCount() };
+}
+
+/**
+ * Relit le solde qui fait foi et l'annonce a l'interface.
+ *
+ * La pastille du launcher etait peinte une seule fois, au chargement de la
+ * page — donc AVANT que la session Microsoft soit retablie. Elle montrait
+ * alors le portefeuille local, et plus rien ne la detrompait : ni la
+ * reprise de session, ni la connexion, ni la deconnexion. Vingt-huit coins,
+ * pour toute la duree du launcher.
+ *
+ * `currency.onChange` couvrait deja le mode hors-ligne. Il ne pouvait pas
+ * couvrir l'autre : en mode Microsoft, `currency` ne change justement plus.
+ */
+async function annoncerSolde(raison) {
+  let balance;
+  try {
+    ({ balance } = await portefeuille());
+  } catch (e) {
+    /* Ne rien annoncer vaut mieux qu'annoncer zero : l'interface garde le
+       dernier chiffre connu, qui est au pire perime, jamais faux. */
+    console.error("Solde non annonce (" + raison + ") : " + (e && e.message));
+    return;
+  }
+
+  for (const w of BrowserWindow.getAllWindows()) {
+    if (!w.isDestroyed()) {
+      w.webContents.send("coins-changed", { balance, delta: 0, reason: raison });
     }
   }
-  return { balance: currency.balance, redeemedCodes: promo.redeemedCount() };
 }
 
 /** Achete une piece, par le relais en mode Microsoft, en local sinon. */
@@ -1472,6 +1536,10 @@ ipcMain.handle("auth-login", async (_e, opts) => {
     /* Sans attendre : le jeton de presence ne sert qu'au badge, et une
        connexion reussie ne doit pas se faire retarder par lui. */
     obtenirJetonPresence().catch(() => {});
+    /* Le portefeuille change de source en meme temps que la session : sans
+       cette annonce, la pastille garde le solde hors-ligne jusqu'au premier
+       achat. */
+    annoncerSolde("connexion").catch(() => {});
     return { ok: true, account: cfg.account, encrypted: !!cfg.secretEncrypted };
   } catch (err) {
     return { ok: false, error: err.message };
@@ -1591,6 +1659,9 @@ ipcMain.handle("auth-restore", async () => {
     liveSession = { name: r.profile.name, uuid: r.profile.uuid, accessToken: r.mcToken, type: "msa" };
     await poserSessionRelais(r);
     obtenirJetonPresence().catch(() => {});
+    /* Cas le plus courant, et celui qui manquait : au demarrage, la page est
+       peinte avant la reprise de session. */
+    annoncerSolde("reprise").catch(() => {});
     return { ok: true, account: cfg.account };
   } catch (e) {
     /* Journalise en plus de rendre : le message part dans le panneau du
@@ -1608,6 +1679,10 @@ ipcMain.handle("auth-logout", () => {
   writeCfg(cfg);
   const secretEfface = clearSecret();
   liveSession = null;
+
+  /* Et dans l'autre sens : la pastille doit revenir au portefeuille local,
+     sans quoi elle continue d'afficher le solde d'un compte deconnecte. */
+  annoncerSolde("deconnexion").catch(() => {});
 
   /* L'annonce de presence porte l'UUID et le pseudo du compte. Se
      deconnecter sans l'arreter laissait ces informations publiees a l'API
@@ -1874,7 +1949,19 @@ async function lancerPartie(versionId) {
      partie. */
   let cosmeticResult = null;
   try {
-    cosmeticResult = cosmeticInst().write();
+    /* Le solde part avec les cosmetiques.
+     *
+     * C'est le chiffre que le menu en jeu montre AVANT d'avoir pu interroger
+     * le launcher. Il valait le portefeuille local — vingt-huit — pendant
+     * que la boutique du meme client en lisait quinze mille.
+     *
+     * Un relais muet ne doit pas empecher de jouer : en cas d'echec, le
+     * fichier part avec le solde local, comme avant. */
+    let soldeDepart = null;
+    try { soldeDepart = (await portefeuille()).balance; }
+    catch (e) { console.warn("Solde de depart inconnu : " + (e && e.message)); }
+
+    cosmeticResult = cosmeticInst().write(soldeDepart);
   } catch (e) {
     console.error("Cosmetiques non transmis au jeu.", e);
   }

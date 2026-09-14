@@ -487,6 +487,11 @@ $("acct").addEventListener("click", async () => {
       // moment ou le joueur regarde l'ecran et ou la reponse a du sens.
       checkLicenceGate();
       syncLockerSkin();
+      /* Le portefeuille change de source avec le compte : hors ligne c'est
+         le solde local, connecte c'est celui du serveur. Le launcher
+         l'annonce de son cote ; on le relit aussi ici pour la collection et
+         le compteur de codes, que l'annonce ne porte pas. */
+      refreshWallet();
     } else {
       setSheetStatus(r.error || "Connexion impossible.", "bad");
     }
@@ -1311,6 +1316,10 @@ document.addEventListener("keydown", (e) => {
         // Des la session retrouvee, pas au clic sur Jouer.
         checkLicenceGate();
         syncLockerSkin();
+        /* La page est peinte AVANT la reprise de session : la pastille
+           montrait donc le portefeuille hors-ligne, et plus rien ne venait
+           la detromper de toute la session. */
+        refreshWallet();
       } else {
         /* L'echec etait avale : ni `else`, ni message. Le joueur voyait
            « Session Microsoft absente. Reconnecte-toi » sans savoir qu'une

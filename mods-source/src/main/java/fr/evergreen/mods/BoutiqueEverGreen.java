@@ -121,6 +121,41 @@ public final class BoutiqueEverGreen {
         }
     }
 
+    /**
+     * Le solde seul, sans le catalogue.
+     *
+     * `etat()` rapporte trois cents pieces et fait resynchroniser les
+     * possessions avec le relais : c'est le prix d'une boutique, pas celui
+     * d'une pastille qu'on redessine a l'ouverture d'un menu.
+     *
+     * @return le solde, ou -1 si le launcher n'a rien dit — l'appelant garde
+     *         alors le dernier chiffre qu'il connaissait, plutot que de
+     *         montrer un zero qui se lirait comme un portefeuille vide.
+     */
+    public static int soldeDistant() {
+        String api = ModManager.localApi();
+        String jeton = ModManager.localToken();
+        if (api == null || api.length() == 0 || jeton == null || jeton.length() == 0) {
+            return -1;
+        }
+
+        try {
+            String corps = get(api + "/v1/wallet", jeton);
+            if (corps == null) return -1;
+
+            JsonObject o = new JsonParser().parse(corps).getAsJsonObject();
+            if (!o.has("ok") || !o.get("ok").getAsBoolean()) return -1;
+            if (!o.has("coins")) return -1;
+            return o.get("coins").getAsInt();
+
+        } catch (IOException e) {
+            return -1;
+        } catch (RuntimeException e) {
+            EverGreenModsEntrypoint.LOGGER.warn("Solde illisible.");
+            return -1;
+        }
+    }
+
     /** Achete une piece. Rend null si tout va bien, sinon le message a montrer. */
     public static String acheter(String id) {
         return action("/v1/shop/buy", id, "Achat impossible.");

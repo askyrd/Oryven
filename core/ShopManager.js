@@ -178,6 +178,34 @@ class ShopManager {
     this.currency = currency;
     this.save = save;
     this.log = logger;
+
+    /* Solde du portefeuille SERVEUR, quand il y en a un.
+     *
+     * `currency` tient le portefeuille LOCAL, celui des parties hors ligne.
+     * En mode Microsoft, ce n'est pas lui qui fait foi : le temps de jeu est
+     * verse au portefeuille serveur, les achats y sont debites, et le local
+     * reste fige a la valeur qu'il avait le jour de la connexion.
+     *
+     * Le laisser decider de « abordable » donnait donc une boutique ou
+     * presque tout paraissait hors de prix — vingt-huit coins affiches pour
+     * un portefeuille reel a quinze mille. Le launcher le sait ; il le dit
+     * ici, et cette valeur prime des qu'elle existe.
+     *
+     * Null en mode hors-ligne, et remis a null a la deconnexion : un solde
+     * serveur oublie en place survivrait a la session qui l'a produit. */
+    this.soldeServeur = null;
+  }
+
+  /**
+   * Solde a partir duquel « abordable » se calcule.
+   *
+   * Indicatif, et seulement indicatif : l'achat lui-meme est revalide par
+   * qui detient le portefeuille — le relais en mode Microsoft, `currency`
+   * sinon. Une estimation en retard d'un cran grise un bouton a tort ; elle
+   * ne laisse jamais passer une depense.
+   */
+  get soldeAffiche() {
+    return this.soldeServeur != null ? this.soldeServeur : this.currency.balance;
   }
 
   /** Metadonnees pour construire les filtres de l'interface. */
@@ -227,7 +255,7 @@ class ShopManager {
        il ne servait a rien de plus. Chercher ce qu'on peut s'offrir en lisant
        trois cent huit prix est exactement le travail qu'une machine fait
        mieux. */
-    if (q.affordable === true) out = out.filter((i) => this.currency.balance >= i.price);
+    if (q.affordable === true) out = out.filter((i) => this.soldeAffiche >= i.price);
 
     if (q.search) {
       // Recherche insensible aux accents : personne ne tape « émeraude »
@@ -249,7 +277,7 @@ class ShopManager {
       default: break;
     }
 
-    const balance = this.currency.balance;
+    const balance = this.soldeAffiche;
 
     /* L'icone est retiree de la liste.
      *

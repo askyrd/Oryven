@@ -804,6 +804,31 @@ public class SettingsScreen extends Screen {
                           net.minecraft.client.option.GameOptions options) {}
 }"""),
 
+# SurvivalInventoryScreen — le seul endroit d'ou l'on sait dessiner un
+# joueur dans une interface, en 1.8.9.
+#
+# En vanilla c'est GuiInventory.drawEntityOnScreen(int x, int y, int scale,
+# float mouseDeltaX, float mouseDeltaY, EntityLivingBase) : une methode
+# STATIQUE, publique, qui prend le point des PIEDS et deux ecarts de souris
+# dont elle deduit l'orientation de la tete et du corps.
+#
+# Le nom Yarn retenu suit la convention deja confirmee pour les cinq autres
+# ecrans (TitleScreen, MultiplayerScreen, SelectWorldScreen, SettingsScreen,
+# ConnectScreen) : SurvivalInventoryScreen sous .screen.ingame, renderEntity
+# pour drawEntityOnScreen.
+#
+# Ce stub manquait, et son absence faisait echouer `npm test` a la
+# compilation sur stubs — sans rapport avec le code ecrit ce jour-la, ce qui
+# rendait l'echec d'autant plus deroutant. L'appel lui-meme est deja
+# enveloppe d'un catch(Throwable) cote ecran : si le nom reel differait, le
+# cadre resterait vide au lieu de faire tomber la boutique.
+("net.minecraft.client.gui.screen.ingame", "SurvivalInventoryScreen", """
+public class SurvivalInventoryScreen extends net.minecraft.client.gui.screen.Screen {
+    public static void renderEntity(int x, int y, int scale,
+                                    float mouseDeltaX, float mouseDeltaY,
+                                    net.minecraft.entity.LivingEntity entity) {}
+}"""),
+
 ("net.minecraft.client.gui.widget", "ClickableWidget", """
 public abstract class ClickableWidget {
     public int getX() { return 0; }
