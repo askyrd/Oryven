@@ -794,7 +794,20 @@ const ALLOWED_KEYS = new Set([
   "clientId", "authMode", "ramMin", "ramMax", "gameDir", "bgMode",
   "winSize", "lastVersion", "servers", "mods", "extraJvm", "javaPath",
   "blockUnknownMods", "autoJava", "apiEndpoint", "modsAllowlist",
+  "statutPresence",
 ]);
+
+/* Statuts possibles.
+ *
+ * « Invisible » n'est pas decoratif : il EMPECHE l'annonce de presence.
+ * C'est le seul des deux qui change quelque chose, et c'est voulu — un
+ * statut qui ne ferait qu'afficher une pastille de couleur demanderait au
+ * protocole de presence de transporter un champ de plus, au mod de le
+ * rendre, et au relais de le valider. Trois fichiers pour une couleur.
+ *
+ * Ici, le contrat est verifiable : en ligne, le badge existe ; invisible,
+ * rien n'est publie et personne ne peut savoir qu'on joue. */
+const STATUTS_PRESENCE = new Set(["en_ligne", "invisible"]);
 
 function publicCfg() {
   return {
@@ -803,6 +816,8 @@ function publicCfg() {
     ramMin: cfg.ramMin || "2G",
     ramMax: cfg.ramMax || "4G",
     gameDir: cfg.gameDir || DEFAULT_GAME_DIR,
+    statutPresence: STATUTS_PRESENCE.has(cfg.statutPresence)
+      ? cfg.statutPresence : "en_ligne",
     bgMode: cfg.bgMode || "photo",
     winSize: cfg.winSize || "medium",
     lastVersion: cfg.lastVersion || null,
@@ -1054,6 +1069,13 @@ ipcMain.handle("cfg-set", (_e, patch) => {
      * Le plafond de 64 Go n'est pas une recommandation : c'est la limite
      * au-dela de laquelle la valeur ne peut plus venir que d'une erreur ou
      * d'un fichier trafique. */
+    /* Statut de presence : deux valeurs connues, rien d'autre. */
+    if (k === "statutPresence") {
+      if (typeof v !== "string" || !STATUTS_PRESENCE.has(v)) continue;
+      cfg.statutPresence = v;
+      continue;
+    }
+
     if (k === "ramMin" || k === "ramMax") {
       if (typeof v !== "string") continue;
       const m = /^(\d{1,6})([MG])$/.exec(v.trim().toUpperCase());
@@ -1195,6 +1217,23 @@ ipcMain.handle("shader-remove", (_e, name) => {
     return { ok: false, error: "requete invalide" };
   }
   return shaderMgr().remove(name);
+});
+
+/* Ouvrir un dossier du jeu depuis l'INTERFACE.
+ *
+ * `ouvrirDossierJeu` existait deja pour le jeu (API locale) ; le launcher
+ * n'avait aucun moyen d'en faire autant, alors qu'il en a le meme besoin —
+ * « Captures d'ecran » dans le menu du compte.
+ *
+ * Meme fonction, donc meme liste fermee : le renderer NOMME un dossier, il
+ * n'en decrit jamais le chemin. Une route « ouvre ce chemin » serait une
+ * porte ouverte sur toute la machine, et le renderer n'a pas a en disposer
+ * meme si c'est notre propre code qui y tourne. */
+ipcMain.handle("open-folder", (_e, quoi) => {
+  if (typeof quoi !== "string" || !/^[a-z]{1,20}$/.test(quoi)) {
+    return { ok: false, error: "dossier invalide" };
+  }
+  return ouvrirDossierJeu(quoi);
 });
 
 ipcMain.handle("shader-open-folder", async () => {
@@ -2097,7 +2136,13 @@ async function lancerPartie(versionId) {
      * l'opportuniste, et c'est ce qu'on peut honnetement en attendre. */
     demarrerSurveillance(gameDir);
 
-    if (cfg.account && cfg.account.uuid) {
+    /* « Invisible » coupe l'annonce a la source.
+     *
+     * Ne pas AFFICHER le badge cote client n'aurait rien cache : la presence
+     * est publiee sur un service que d'autres launchers interrogent. Le seul
+     * moyen honnete de rendre un joueur invisible est de ne rien publier du
+     * tout — ce que ce test fait, avant `api.start()` et non apres. */
+    if (cfg.account && cfg.account.uuid && cfg.statutPresence !== "invisible") {
       api.start({
         uuid: cfg.account.uuid,
         name: cfg.account.name,

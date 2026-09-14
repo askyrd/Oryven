@@ -128,13 +128,52 @@
           </svg>
           <span class="coins-n" id="coinsN">0</span>
         </button>
-        <button class="acct" id="acct">
-          <span class="acct-face" id="acctFace"></span>
-          <span class="acct-text">
-            <span class="acct-name" id="acctName">Non connecte</span>
-            <span class="acct-state" id="acctState">Mode hors-ligne</span>
-          </span>
-        </button>
+        <div class="acct-wrap">
+          <button class="acct" id="acct" aria-haspopup="menu" aria-expanded="false">
+            <span class="acct-face" id="acctFace"></span>
+            <span class="acct-text">
+              <span class="acct-name" id="acctName">Non connecte</span>
+              <span class="acct-state" id="acctState">Mode hors-ligne</span>
+            </span>
+            <span class="acct-caret" aria-hidden="true">&#9662;</span>
+          </button>
+
+          <!--
+            Le clic sur la pastille DECONNECTAIT, sans rien demander.
+            Un geste irreversible au premier clic, a deux pixels du bouton
+            « agrandir la fenetre ». Il ouvre desormais ce menu, et la
+            deconnexion y est une ligne parmi d'autres, tout en bas.
+          -->
+          <div class="acct-menu" id="acctMenu" role="menu" hidden>
+            <button class="acct-item" id="amStatut" role="menuitem">
+              <span class="am-dot" id="amDot"></span>
+              <span class="am-lab">Changer le statut</span>
+              <span class="am-val" id="amStatutVal">En ligne</span>
+            </button>
+            <button class="acct-item" id="amCompte" role="menuitem">
+              <span class="am-ic" aria-hidden="true">&#8644;</span>
+              <span class="am-lab">Changer de compte</span>
+            </button>
+            <div class="acct-sep"></div>
+            <button class="acct-item" id="amSkin" role="menuitem">
+              <span class="am-ic" aria-hidden="true">&#9998;</span>
+              <span class="am-lab">Changer de skin / cape</span>
+            </button>
+            <button class="acct-item" id="amShots" role="menuitem">
+              <span class="am-ic" aria-hidden="true">&#9635;</span>
+              <span class="am-lab">Captures d'ecran</span>
+            </button>
+            <button class="acct-item" id="amParams" role="menuitem">
+              <span class="am-ic" aria-hidden="true">&#9881;</span>
+              <span class="am-lab">Parametres du compte</span>
+            </button>
+            <div class="acct-sep"></div>
+            <button class="acct-item danger" id="amOut" role="menuitem">
+              <span class="am-ic" aria-hidden="true">&#8677;</span>
+              <span class="am-lab">Se deconnecter</span>
+            </button>
+          </div>
+        </div>
         <div class="wctl">
           <button class="wc" id="wMin" title="Reduire" aria-label="Reduire">&#8211;</button>
           <button class="wc" id="wMax" title="Agrandir" aria-label="Agrandir"><span id="wMaxIc">&#9744;</span></button>

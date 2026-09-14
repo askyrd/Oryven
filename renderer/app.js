@@ -446,30 +446,138 @@ $("mPseudo").addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); validerPseudo(); }
 });
 
-$("acct").addEventListener("click", async () => {
-  // Hors-ligne : la carte sert a choisir OU changer le pseudo. Pas de
-  // deconnexion — il n'y a aucune session a fermer, et effacer le compte
-  // ferait juste reapparaitre la meme feuille au demarrage suivant.
+/* =========================================================================
+   Menu du compte
+   =========================================================================
+
+   Le clic sur la pastille DECONNECTAIT, sans rien demander et sans retour
+   possible : un geste irreversible au premier clic, a deux pixels du bouton
+   « agrandir la fenetre ». Il ouvre desormais un menu, ou la deconnexion est
+   une ligne parmi d'autres, tout en bas et separee du reste.
+
+   Le mode hors-ligne garde son comportement propre : la pastille y sert a
+   choisir un pseudo, et il n'y a ni statut, ni compte a quitter. */
+
+let menuOuvert = false;
+
+function fermerMenuCompte() {
+  if (!menuOuvert) return;
+  menuOuvert = false;
+  $("acctMenu").hidden = true;
+  $("acct").setAttribute("aria-expanded", "false");
+}
+
+function ouvrirMenuCompte() {
+  if (menuOuvert) return;
+  majMenuCompte();
+  menuOuvert = true;
+  $("acctMenu").hidden = false;
+  $("acct").setAttribute("aria-expanded", "true");
+}
+
+/** Accorde le menu a l'etat reel du compte. */
+function majMenuCompte() {
+  const connecte = (cfg.authMode || "offline") === "msa"
+                && !!(cfg.account && cfg.account.name);
+
+  const invisible = cfg.statutPresence === "invisible";
+  $("amDot").classList.toggle("invisible", invisible);
+  $("amStatutVal").textContent = invisible ? "Invisible" : "En ligne";
+
+  /* Ce qui n'a pas de sens hors ligne est GRISE, pas cache : une entree qui
+     disparait laisse croire a un bogue, une entree grisee se comprend. */
+  for (const id of ["amStatut", "amCompte", "amOut"]) {
+    $(id).disabled = !connecte;
+  }
+}
+
+$("acct").addEventListener("click", (e) => {
+  e.stopPropagation();
+
+  /* Hors-ligne : la pastille sert a choisir OU changer le pseudo. Il n'y a
+     ni session a fermer, ni statut a publier — un menu n'aurait qu'une
+     entree utile. */
   if ((cfg.authMode || "offline") !== "msa") {
+    fermerMenuCompte();
     openPseudoSheet();
     return;
   }
 
-  if (cfg.account && cfg.account.name) {
-    const sortie = await eg.authLogout();
-    /* La deconnexion aboutit meme si le fichier de session resiste. Le taire
-       laisserait croire que tout a ete efface. */
-    if (sortie && sortie.avertissement) {
-      notify("Deconnecte, avec une reserve", sortie.avertissement, "bad");
-      pushLog(sortie.avertissement, "bad");
-    }
-    cfg = await eg.cfgGet();
-    renderAccount();
-    refreshLaunch();
-    renderBoard();
+  /* Pas encore connecte : le clic lance la connexion, comme avant. */
+  if (!(cfg.account && cfg.account.name)) {
+    fermerMenuCompte();
+    connexionMicrosoft();
     return;
   }
 
+  menuOuvert ? fermerMenuCompte() : ouvrirMenuCompte();
+});
+
+/* Un clic ailleurs, ou Echap, referme. Sans cela le menu reste ouvert
+   derriere la vue qu'on vient d'atteindre par son propre bouton. */
+document.addEventListener("click", (e) => {
+  if (menuOuvert && !e.target.closest(".acct-wrap")) fermerMenuCompte();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") fermerMenuCompte();
+});
+
+/* --- Les entrees --- */
+
+$("amStatut").addEventListener("click", async () => {
+  /* Deux etats seulement, et le second fait vraiment quelque chose :
+     « invisible » n'annonce AUCUNE presence. Ne pas afficher le badge chez
+     soi n'aurait rien cache — la presence est publiee sur un service que
+     d'autres launchers interrogent. */
+  const invisible = cfg.statutPresence === "invisible";
+  cfg = await eg.cfgSet({ statutPresence: invisible ? "en_ligne" : "invisible" });
+  majMenuCompte();
+  notify(invisible ? "Statut : en ligne" : "Statut : invisible",
+         invisible
+           ? "Ton badge EverGreen sera visible des autres joueurs."
+           : "Plus aucune presence n'est publiee. Prend effet au prochain lancement.");
+});
+
+$("amCompte").addEventListener("click", async () => {
+  fermerMenuCompte();
+  await deconnecter({ silencieux: true });
+  connexionMicrosoft();
+});
+
+$("amSkin").addEventListener("click", () => {
+  fermerMenuCompte();
+  go("shop");
+});
+
+$("amShots").addEventListener("click", async () => {
+  fermerMenuCompte();
+  const r = await eg.ouvrirDossier("captures");
+  if (!r || !r.ok) {
+    notify("Dossier introuvable",
+           (r && r.error) || "Le dossier des captures n'existe pas encore.", "bad");
+  }
+});
+
+$("amParams").addEventListener("click", () => {
+  fermerMenuCompte();
+  go("options");
+});
+
+$("amOut").addEventListener("click", async () => {
+  fermerMenuCompte();
+  await deconnecter({ silencieux: false });
+});
+
+/**
+ * Ouvre la feuille de connexion et mene la connexion Microsoft.
+ *
+ * Ce corps vivait DANS le gestionnaire de clic de la pastille, ou il
+ * cohabitait avec le choix du pseudo hors-ligne et avec la deconnexion — le
+ * meme clic faisait donc trois choses selon l'etat. Le menu appelle
+ * maintenant la bonne, et « changer de compte » peut l'enchainer apres une
+ * deconnexion sans dupliquer quoi que ce soit.
+ */
+async function connexionMicrosoft() {
   openSheet();
   try {
     const r = await eg.authLogin();
@@ -498,7 +606,33 @@ $("acct").addEventListener("click", async () => {
   } catch (err) {
     setSheetStatus(String(err && err.message ? err.message : err), "bad");
   }
-});
+}
+
+/**
+ * Ferme la session Microsoft.
+ *
+ * @param {object} opts  silencieux : ne pas annoncer la deconnexion — le cas
+ *                       de « changer de compte », ou la notification serait
+ *                       suivie d'une fenetre de connexion, ce qui se lit
+ *                       comme un echec.
+ */
+async function deconnecter({ silencieux }) {
+  const sortie = await eg.authLogout();
+
+  /* La deconnexion aboutit meme si le fichier de session resiste. Le taire
+     laisserait croire que tout a ete efface. */
+  if (sortie && sortie.avertissement) {
+    notify("Deconnecte, avec une reserve", sortie.avertissement, "bad");
+    pushLog(sortie.avertissement, "bad");
+  } else if (!silencieux) {
+    notify("Deconnecte", "Ta session Microsoft a ete fermee.");
+  }
+
+  cfg = await eg.cfgGet();
+  renderAccount();
+  refreshLaunch();
+  renderBoard();
+}
 
 /* -------------------------------------------------------------------------
    Actualites

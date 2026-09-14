@@ -77,6 +77,9 @@ contextBridge.exposeInMainWorld("eg", {
   shaderSelect:  (n)     => ipcRenderer.invoke("shader-select", n),
   shaderRemove:  (n)     => ipcRenderer.invoke("shader-remove", n),
   shaderOpenFolder: ()   => ipcRenderer.invoke("shader-open-folder"),
+  /* Le renderer NOMME un dossier (« captures », « mods », « jeu »), il n'en
+     decrit jamais le chemin — voir le rappel cote main. */
+  ouvrirDossier: (quoi)  => ipcRenderer.invoke("open-folder", quoi),
   onCoinsChanged:(fn)    => ipcRenderer.on("coins-changed", (_e, d) => fn(d)),
 
   /* Securite */

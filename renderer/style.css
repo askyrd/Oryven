@@ -220,6 +220,50 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
   flex: 0 0 22px;
 }
 
+.acct-wrap { position: relative; display: flex; }
+.acct-caret { color: var(--haze); font-size: 10px; margin-left: 2px; }
+
+/* Le menu du compte.
+ *
+ * Ancre sur .acct-wrap et non sur la barre : il doit suivre la pastille,
+ * dont la largeur change avec la longueur du pseudo. */
+.acct-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 60;
+  min-width: 246px;
+  background: var(--raise);
+  border: 1px solid var(--rule);
+  box-shadow: 0 14px 34px rgba(0,0,0,.46);
+  padding: 5px;
+  display: flex; flex-direction: column;
+}
+
+.acct-item {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; padding: 8px 10px;
+  font-size: 13.5px; color: var(--haze);
+  text-align: left;
+  transition: background .12s, color .12s;
+}
+.acct-item:hover { background: rgba(166,199,154,.09); color: var(--frost); }
+.acct-item.danger:hover { background: rgba(200,74,64,.16); color: #ffd9d6; }
+.acct-item[disabled] { opacity: .4; pointer-events: none; }
+
+.am-ic { width: 16px; text-align: center; font-size: 13px; color: var(--lichen); }
+.am-lab { flex: 1; }
+.am-val { font-size: 12px; color: var(--mute); }
+
+/* La pastille de statut : verte en ligne, creuse en invisible. C'est le seul
+   endroit ou l'etat se lit sans ouvrir de sous-menu. */
+.am-dot {
+  width: 9px; height: 9px; margin-left: 4px; margin-right: 3px;
+  border-radius: 50%;
+  background: var(--lichen);
+  box-shadow: 0 0 0 2px rgba(166,199,154,.18);
+}
+.am-dot.invisible { background: transparent; border: 1.5px solid var(--mute); box-shadow: none; }
+
+.acct-sep { height: 1px; background: var(--rule); margin: 5px 2px; }
+
 .acct-text { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.25; }
 .acct-name { font-size: 13.5px; font-weight: 600; }
 .acct-state { font-size: 12px; color: var(--haze); }
