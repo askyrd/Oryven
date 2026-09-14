@@ -240,6 +240,21 @@ export class MinecraftCharacter {
     this.armL.group.rotation.x = -Math.sin(t * 0.9) * 0.06;
     const balancement = immobile ? 0 : Math.sin(t * 0.35) * 0.05;
     this.root.rotation.y = this.rotationJoueur + balancement;
+
+    /* La cape respire.
+     *
+     * Une amplitude volontairement faible : on montre un vetement au repos,
+     * pas quelqu'un qui court. Plus large, l'oscillation fait passer la cape
+     * a travers les jambes au point bas — un defaut bien plus visible que
+     * l'absence de mouvement qu'il pretendait corriger.
+     *
+     * L'oscillation s'AJOUTE a l'inclinaison de repos, elle ne la remplace
+     * pas : c'est la meme faute que le balancement du corps effacant la
+     * rotation du joueur, et elle rendrait ici la cape verticale une fois
+     * par cycle. */
+    if (this.cape) {
+      this.cape.rotation.x = CAPE_REPOS + Math.sin(t * 0.8) * 0.045;
+    }
   }
 }
 
@@ -272,9 +287,18 @@ export class MinecraftCharacter {
  * partir de ce que le catalogue fournit reellement.
  */
 const PLACEMENTS = {
-  /* Porte dans le dos, a l'echelle du torse. */
-  cape:       { taille: 10, y: "torse", z: -3, dos: true },
-  back:       { taille: 10, y: "torse", z: -3, dos: true },
+  /* La cape n'est pas un plan, et c'est tout le sujet.
+   *
+   * Elle l'etait : un rectangle plat pose a un pixel derriere le torse,
+   * exactement a l'aplomb du dos. Vu de derriere, on ne voyait pas une cape
+   * mais une decalcomanie collee sur la peau — aucune epaisseur, aucun
+   * decrochement aux epaules, rien qui pende.
+   *
+   * `cape: true` la fait passer par attacherCape() : un volume 10x16x1
+   * accroche a la nuque, incline vers l'arriere, qui oscille. Les
+   * dimensions sont celles de Minecraft. */
+  cape:       { cape: true },
+  back:       { cape: true },
 
   /* Au-dessus de la tete. Le nametag monte plus haut que le chapeau : les
      deux peuvent etre equipes en meme temps, et se superposer les rendrait
@@ -311,6 +335,9 @@ const PLACEMENT_DEFAUT = { taille: 10, y: "torse", z: 3 };
 export function attachFlatCosmetic(character, svgTexture, slot) {
   const p = PLACEMENTS[slot] || PLACEMENT_DEFAUT;
 
+  /* Une cape se drape ; elle ne se colle pas. Voir attacherCape(). */
+  if (p.cape) return attacherCape(character, svgTexture);
+
   const geo = new THREE.PlaneGeometry(p.taille * U, p.taille * U);
   const mat = new THREE.MeshBasicMaterial({
     map: svgTexture, transparent: true, side: THREE.DoubleSide,
@@ -332,6 +359,98 @@ export function attachFlatCosmetic(character, svgTexture, slot) {
 
   character.root.add(mesh);
   return mesh;
+}
+
+/* Dimensions d'une cape Minecraft, en pixels de skin. Ce ne sont pas des
+   valeurs choisies : ce sont celles du jeu. */
+const CAPE_L = 10, CAPE_H = 16, CAPE_E = 1;
+
+/* Inclinaison au repos, en radians (~11 deg).
+ *
+ * Sans elle, la cape pend a la verticale, plaquee contre les jambes : c'est
+ * exactement l'aspect « collee au skin » qu'on cherche a corriger. Le jeu
+ * lui-meme tient la cape ecartee du dos au repos, et c'est ce decrochement
+ * qui la fait lire comme un vetement distinct. */
+const CAPE_REPOS = 0.19;
+
+/**
+ * Attache une vraie cape dans le dos du personnage.
+ *
+ * ------------------------------------------------------------------------
+ * Ce qui n'allait pas
+ * ------------------------------------------------------------------------
+ *
+ * La cape etait un `PlaneGeometry` de dix pixels de cote, pose a z = -3U —
+ * soit un pixel derriere la face arriere du torse. Trois consequences,
+ * toutes visibles sur une capture et aucune evidente a la lecture :
+ *
+ *   - aucune epaisseur : de profil, la cape disparaissait entierement ;
+ *   - un carre, la ou une cape est nettement plus haute que large ;
+ *   - collee au dos et parfaitement verticale, donc lue comme un motif
+ *     imprime sur le torse plutot que comme un vetement.
+ *
+ * ------------------------------------------------------------------------
+ * Ce qui la fait lire comme une cape
+ * ------------------------------------------------------------------------
+ *
+ * Le point d'attache. Une cape ne flotte pas au milieu du dos : elle est
+ * accrochee a la NUQUE et tombe de la. C'est pour cela qu'il y a un pivot
+ * distinct du maillage — la rotation doit se faire aux epaules, pas au
+ * centre du tissu, faute de quoi le haut s'ecarte du dos en meme temps que
+ * le bas s'en rapproche.
+ *
+ * L'inclinaison de repos et le balancement font le reste : un tissu
+ * parfaitement immobile et parfaitement vertical ne ressemble a rien.
+ */
+function attacherCape(character, texture) {
+  /* Le pivot vit a la nuque, contre la face arriere du torse.
+   *
+   * Torse : 8 de large, 12 de haut, 4 de profond, centre a mi-hauteur. Sa
+   * face arriere est donc a -2U, et l'overlay du torse deborde d'un demi
+   * pixel : -2.5U. On se pose juste derriere, a -2.6U, sinon la cape entre
+   * en conflit de profondeur avec la veste et clignote selon l'angle. */
+  const pivot = new THREE.Group();
+  const hautDuTorse = character.torso.group.position.y + 6 * U;
+  pivot.position.set(0, hautDuTorse, -2.6 * U);
+  pivot.rotation.x = CAPE_REPOS;
+
+  const geo = new THREE.BoxGeometry(CAPE_L * U, CAPE_H * U, CAPE_E * U);
+
+  /* Six materiaux, un par face.
+   *
+   * Seule la face EXTERIEURE porte l'illustration. Le personnage regarde
+   * vers +Z, la cape pend derriere lui : sa face visible est donc -Z,
+   * c'est-a-dire l'indice 5 dans l'ordre de three.js
+   * (+X, -X, +Y, -Y, +Z, -Z).
+   *
+   * Plaquer la meme image sur les cinq autres faces etirerait l'icone sur
+   * une tranche d'un pixel de large — le genre de detail qu'on ne remarque
+   * qu'en tournant le modele, et qui trahit aussitot le trucage. Une
+   * couleur sombre unie tient lieu de doublure et de tranche : c'est ce que
+   * fait le jeu, dont la face interne de cape est un aplat. */
+  const illustration = new THREE.MeshLambertMaterial({
+    map: texture, transparent: true, side: THREE.FrontSide,
+  });
+  /* Assez sombre pour lire comme une doublure, assez claire pour que la
+     tranche se detache du fond du panneau : a 0x1f232a, la cape vue de
+     profil se confondait avec l'arriere-plan et semblait avoir disparu. */
+  const doublure = new THREE.MeshLambertMaterial({ color: 0x343b45 });
+
+  const mesh = new THREE.Mesh(geo, [
+    doublure, doublure, doublure, doublure, doublure, illustration,
+  ]);
+
+  /* Le maillage pend SOUS le pivot : sa moitie de hauteur plus bas. C'est ce
+     decalage qui fait tourner la cape autour des epaules. */
+  mesh.position.y = -(CAPE_H * U) / 2;
+  pivot.add(mesh);
+
+  /* Le personnage retient sa cape pour l'animer — voir idle(). Sans cette
+     reference, le balancement n'aurait aucun moyen de la trouver. */
+  character.cape = pivot;
+
+  character.root.add(pivot);
+  return pivot;
 }
 
 /**
@@ -357,6 +476,21 @@ export function createViewer(canvas, texture) {
   const key = new THREE.DirectionalLight(0xffffff, 1.0);
   key.position.set(2, 3, 4);
   scene.add(key);
+
+  /* Un contre-jour, parce que le dos est justement ce qu'on vient regarder.
+   *
+   * La scene n'avait qu'une lumiere, placee DEVANT le personnage. Tourner le
+   * modele pour voir sa cape le faisait donc passer dans l'ombre : il ne
+   * restait que l'ambiante, et la cape apparaissait comme un aplat sombre
+   * sans relief. « Y a rien », et c'etait vrai — l'eclairage etait braque
+   * exactement du cote qu'on ne regardait pas.
+   *
+   * Moins intense que la principale : le but est de detacher la silhouette
+   * du fond, pas d'aplatir le modele en l'eclairant de partout. */
+  const contre = new THREE.DirectionalLight(0xdfe7ef, 0.55);
+  contre.position.set(-2, 2, -4);
+  scene.add(contre);
+
   scene.add(new THREE.AmbientLight(0xffffff, 0.55));
 
   const character = new MinecraftCharacter(texture);

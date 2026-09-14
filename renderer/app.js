@@ -127,7 +127,7 @@ function go(id) {
   if (v) v.scrollTop = 0;
   if (id === "security") loadAudit();
   if (id === "servers") renderServers();
-  if (id === "options") { renderJava(); renderApiState(); }
+  if (id === "options") renderJava();
   if (id === "shop") { initShop().then(renderShop); ensureLockerViewer(); }
   if (id === "shaders") renderShaders();
   if (id === "mods") renderFabric();
@@ -1109,7 +1109,20 @@ $("friendIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("fri
 /* Le curseur travaille en gigaoctets, la configuration en « 8G ». Les deux
    conversions vivent ici pour que personne n'ait a s'en souvenir ailleurs. */
 const RAM_MIN_GO = 2;
-const RAM_MAX_GO = 12;
+
+/* Douze gigaoctets etait la borne, et c'etait une borne arbitraire.
+ *
+ * Elle datait d'une epoque ou les machines de jeu en avaient seize. Sur une
+ * machine a trente-deux, elle interdisait plus de la moitie de ce que la
+ * machine peut donner — sans jamais le dire : le curseur butait, voila
+ * tout. Vingt-sept laisse de quoi respirer au systeme (Windows, le
+ * navigateur, le launcher lui-meme) sur une machine a trente-deux, qui est
+ * le cas vise.
+ *
+ * Ce n'est pas une recommandation : c'est un plafond. Ce qui est RAISONNABLE
+ * se dit en dessous du curseur, et depend de la machine — voir
+ * majEtiquetteRam(). */
+const RAM_MAX_GO = 27;
 
 function ramVersGo(valeur) {
   const n = parseInt(String(valeur || "").replace(/[^0-9]/g, ""), 10);
@@ -1120,6 +1133,45 @@ function ramVersGo(valeur) {
 function majEtiquetteRam() {
   const go = ramVersGo($("optRamMax").value);
   $("optRamVal").textContent = go + " Go";
+
+  /* L'avertissement regarde la machine, au lieu de reciter une regle.
+   *
+   * « Au-dela de la moitie de ta RAM physique » etait affiche en
+   * permanence, a l'identique, qu'on demande 4 Go sur 32 ou 27 sur 8. Une
+   * mise en garde toujours allumee ne se lit plus. Celle-ci ne parle que
+   * quand elle a quelque chose a dire, et elle dit des nombres. */
+  const hint = $("optRamHint");
+  if (!hint) return;
+
+  const physique = Number(cfg && cfg.ramPhysiqueGo) || 0;
+  if (!physique) {
+    hint.textContent = "Au-dela de la moitie de ta RAM physique, le jeu devient"
+                     + " souvent moins stable.";
+    hint.classList.remove("warn");
+    return;
+  }
+
+  /* Minecraft n'est pas seul sur la machine : Windows, le launcher et le
+     navigateur veulent leur part. Laisser moins de quatre gigaoctets au
+     systeme, c'est le faire paginer — et un systeme qui pagine donne un jeu
+     qui saccade, ce qu'on attribuera au jeu. */
+  const resteAuSysteme = physique - go;
+
+  if (resteAuSysteme < 4) {
+    hint.textContent = "Tu as " + physique + " Go : en allouer " + go
+      + " n'en laisse que " + Math.max(0, resteAuSysteme)
+      + " a Windows et au launcher. Le jeu saccadera, et ce ne sera pas le jeu.";
+    hint.classList.add("warn");
+  } else if (go > physique / 2) {
+    hint.textContent = "Tu as " + physique + " Go. Au-dela de la moitie ("
+      + Math.floor(physique / 2) + " Go), le ramasse-miettes travaille par"
+      + " a-coups plus longs : plus de memoire ne veut pas dire plus fluide.";
+    hint.classList.add("warn");
+  } else {
+    hint.textContent = "Tu as " + physique + " Go physiques. "
+      + go + " Go pour le jeu laisse " + resteAuSysteme + " Go au reste.";
+    hint.classList.remove("warn");
+  }
 }
 
 function fillOptions() {
@@ -2020,50 +2072,6 @@ if (eg.onFabricProgress) {
    ========================================================================= */
 
 const MB_SH = 1024 * 1024;
-
-/**
- * Etat de l'API de presence, sur l'ecran Options.
- *
- * Sans cette information, un joueur qui ne voit pas le badge n'a aucun moyen
- * de savoir si l'API tourne, s'il est le seul dessus, ou si son adresse est
- * fausse.
- */
-async function renderApiState() {
-  const box = $("apiState");
-  if (!box) return;
-  box.textContent = "";
-
-  let st;
-  try { st = await eg.apiStatus(); } catch { return; }
-  if (!st) return;
-
-  const row = (k, v, cls) => {
-    const r = el("div", "board-row");
-    r.appendChild(el("span", "board-key", k));
-    r.appendChild(el("span", "board-val" + (cls ? " " + cls : ""), v));
-    box.appendChild(r);
-  };
-
-  const local = st.local || {};
-  row("API locale", local.running ? "active" : (local.error || "arretee"),
-      local.running ? "good" : "warn");
-
-  if (st.endpoint) row("Adresse utilisee", st.endpoint);
-
-  row("Annonces envoyees", String(st.sent || 0));
-  if (st.failed) row("Echecs", String(st.failed), "warn");
-
-  /* Le point que l'utilisateur doit comprendre : une API locale ne montre
-     que son propre badge. Sans cette phrase, il conclurait a une panne en
-     ne voyant personne d'autre. */
-  const note = el("p", "fabric-note",
-    st.endpoint && st.endpoint.includes("127.0.0.1")
-      ? "API locale : tu vois ton propre badge. Pour voir celui des autres joueurs, "
-        + "renseigne l'adresse d'une API partagee ci-dessus — deux machines avec "
-        + "chacune son API locale ne se verront jamais."
-      : "API distante : tu verras le badge des joueurs annonces sur cette API.");
-  box.parentNode.insertBefore(note, box.nextSibling);
-}
 
 async function renderShaders() {
   const board = $("shaderState");

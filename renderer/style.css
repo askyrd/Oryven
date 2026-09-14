@@ -649,6 +649,10 @@ select { cursor: pointer; }
   font-size: 13px; color: var(--haze);
   margin: 2px 0 10px; line-height: 1.55; max-width: 62ch;
 }
+
+/* Un avertissement qui compte des gigaoctets reels, et qui ne s'allume que
+   quand il a quelque chose a dire — voir majEtiquetteRam(). */
+.field .hint.warn { color: var(--ember); }
 .field input, .field select { width: 100%; }
 
 .foot { display: flex; align-items: center; gap: 14px; margin-top: 30px; }

@@ -814,6 +814,19 @@ function publicCfg() {
     blockUnknownMods: cfg.blockUnknownMods !== false,
     autoJava: cfg.autoJava !== false,
     account: cfg.account || null,
+
+    /* La RAM physique de la machine, en gigaoctets.
+     *
+     * L'avertissement « au-dela de la moitie de ta RAM physique, le jeu
+     * devient souvent moins stable » etait une phrase fixe : elle
+     * s'affichait a l'identique qu'on demande 4 Go sur 32, ou 27 sur 8. Une
+     * mise en garde qui ne regarde pas la situation ne se lit plus au bout
+     * de la deuxieme fois.
+     *
+     * Le renderer n'a pas acces a `os` (contextIsolation, et c'est tres
+     * bien) : la valeur passe donc par le pont, en lecture seule. */
+    ramPhysiqueGo: Math.round(require("os").totalmem() / (1024 ** 3)),
+
     hasSecret: fs.existsSync(SECRET_FILE),
     encryptionAvailable: safeStorage.isEncryptionAvailable(),
   };
@@ -1023,6 +1036,34 @@ ipcMain.handle("cfg-set", (_e, patch) => {
       // c'est elle qui a le contexte pour l'expliquer au joueur.
       continue;
     }
+    /* Memoire allouee : « 4G », « 512M », rien d'autre.
+     *
+     * Ces deux valeurs partent telles quelles dans `-Xms` et `-Xmx` (voir
+     * launcher.js). Elles tombaient jusqu'ici dans le fourre-tout ci-dessous,
+     * qui ne verifie qu'une longueur : n'importe quelle chaine de moins de
+     * deux mille caracteres etait acceptee, ecrite dans config.json, et
+     * presentee a la JVM au lancement suivant.
+     *
+     * Le resultat n'est pas une execution de code — chaque argument est un
+     * element de tableau distinct, jamais une ligne de shell — mais un jeu
+     * qui refuse de demarrer sur « Invalid maximum heap size », message que
+     * personne ne relie a un reglage saisi des semaines plus tot. Une
+     * configuration abimee doit etre refusee a l'entree, pas produire une
+     * panne a retardement.
+     *
+     * Le plafond de 64 Go n'est pas une recommandation : c'est la limite
+     * au-dela de laquelle la valeur ne peut plus venir que d'une erreur ou
+     * d'un fichier trafique. */
+    if (k === "ramMin" || k === "ramMax") {
+      if (typeof v !== "string") continue;
+      const m = /^(\d{1,6})([MG])$/.exec(v.trim().toUpperCase());
+      if (!m) continue;
+      const mo = m[2] === "G" ? Number(m[1]) * 1024 : Number(m[1]);
+      if (mo < 512 || mo > 64 * 1024) continue;
+      cfg[k] = m[1] + m[2];
+      continue;
+    }
+
     if (typeof v === "string" && v.length > 2000) continue;
     cfg[k] = v;
   }
@@ -1166,11 +1207,6 @@ ipcMain.handle("shader-open-folder", async () => {
     return { ok: false, error: String(e && e.message || e) };
   }
 });
-
-ipcMain.handle("api-status", () => ({
-  ...api.summary(),
-  local: localApi.status(),
-}));
 
 /* ------------------------------------------------------------------ */
 /* Boutique : un seul chemin, deux entrees                             */

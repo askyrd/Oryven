@@ -119,6 +119,40 @@ window.lockerInit = async function lockerInit(canvasId, skinUrl) {
 };
 
 /**
+ * Libere un objet de scene et tout ce qu'il porte.
+ *
+ * L'ancien code supposait un maillage unique a materiau unique :
+ *
+ *     mesh.geometry.dispose();
+ *     mesh.material.map?.dispose();
+ *     mesh.material.dispose();
+ *
+ * Les deux hypotheses sont tombees avec la cape. C'est un GROUPE (le pivot
+ * des epaules) qui n'a pas de `.geometry` du tout — la premiere ligne levait
+ * donc une TypeError, et `lockerShowCosmetic` sortait par son `finally` sans
+ * jamais poser le cosmetique suivant : apres avoir regarde une cape, plus
+ * aucun autre cosmetique ne s'affichait. Et son maillage porte un TABLEAU de
+ * materiaux, sur lequel `.dispose()` n'existe pas davantage.
+ *
+ * On parcourt donc l'arbre, et on traite les deux formes. Les textures
+ * vivent hors du ramasse-miettes de JavaScript : ne pas les liberer accumule
+ * de la memoire graphique jusqu'a la fermeture du launcher.
+ */
+function libererObjet(objet) {
+  objet.traverse((n) => {
+    if (n.geometry) n.geometry.dispose();
+    if (!n.material) return;
+    for (const m of (Array.isArray(n.material) ? n.material : [n.material])) {
+      /* Le meme materiau peut servir plusieurs faces — la doublure de la
+         cape en occupe cinq. three.js tolere une double liberation, mais la
+         texture, elle, ne doit partir qu'une fois. */
+      if (m.map) { m.map.dispose(); m.map = null; }
+      m.dispose();
+    }
+  });
+}
+
+/**
  * Affiche (ou retire) un cosmetique sur le personnage.
  *
  * @param {string|null} iconSvg  markup SVG de l'icone du cosmetique, ou null
@@ -132,10 +166,14 @@ window.lockerShowCosmetic = async function lockerShowCosmetic(iconSvg, slot) {
 
   if (viewerState.cosmeticMesh) {
     viewer.character.root.remove(viewerState.cosmeticMesh);
-    viewerState.cosmeticMesh.geometry.dispose();
-    viewerState.cosmeticMesh.material.map?.dispose();
-    viewerState.cosmeticMesh.material.dispose();
+    libererObjet(viewerState.cosmeticMesh);
     viewerState.cosmeticMesh = null;
+
+    /* La cape est retenue par le personnage pour etre animee (voir idle).
+       Oublier de defaire cette reference laisserait l'animation pousser un
+       objet retire de la scene : sans effet visible, mais c'est une fuite —
+       le pivot et sa geometrie ne seraient jamais ramasses. */
+    viewer.character.cape = null;
   }
 
   if (!iconSvg) return;

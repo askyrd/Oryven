@@ -392,7 +392,7 @@
         <div class="fields">
           <div class="field">
             <label for="optRamMax">Memoire allouee <span class="ram-val" id="optRamVal">4 Go</span></label>
-            <p class="hint">Au-dela de la moitie de ta RAM physique, le jeu devient souvent moins stable.</p>
+            <p class="hint" id="optRamHint">Au-dela de la moitie de ta RAM physique, le jeu devient souvent moins stable.</p>
             <!--
               Un curseur continu, plus une liste de paliers.
               La liste sautait de 4 a 6 puis a 8 Go : les valeurs
@@ -400,7 +400,7 @@
               n'etaient simplement pas proposees. Le curseur couvre tout
               l'intervalle, gigaoctet par gigaoctet.
             -->
-            <input type="range" id="optRamMax" min="2" max="12" step="1" value="4">
+            <input type="range" id="optRamMax" min="2" max="27" step="1" value="4">
           </div>
 
           <div class="field">
@@ -416,11 +416,6 @@
             <label for="optJava">Chemin Java impose</label>
             <p class="hint">Laisse vide sauf si tu veux forcer une installation precise. Ce champ court-circuite l'automatique.</p>
             <input type="text" id="optJava" placeholder="C:\Program Files\Eclipse Adoptium\jdk-21\bin\javaw.exe" spellcheck="false">
-          </div>
-
-          <div class="field wide">
-            <label>Presence EverGreen</label>
-            <div class="board" id="apiState"></div>
           </div>
 
           <div class="field wide">

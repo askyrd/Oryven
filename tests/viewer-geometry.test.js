@@ -146,6 +146,105 @@ console.log("\n=== BoxGeometry + applyBoxUV : la geometrie reelle recoit les bon
   ok(matches, "face +x de BoxGeometry porte les UV 'right' (pas une autre face)");
 }
 
+console.log("\n=== La cape est une cape, pas une decalcomanie ===");
+{
+  /* Elle etait un PlaneGeometry de 10x10 pose a z = -3U : un carre plat, a
+     un pixel derriere le dos, parfaitement vertical. Vu de derriere on ne
+     voyait pas un vetement mais un motif imprime sur le torse ; vu de
+     profil, rien du tout — un plan n'a pas d'epaisseur.
+
+     On construit ici la VRAIE geometrie et on mesure. Un test qui cherche
+     « BoxGeometry » dans la source dirait « present » a une boite de la
+     mauvaise taille, posee au mauvais endroit. */
+  const U = 1 / 16;
+  const CAPE_L = 10, CAPE_H = 16, CAPE_E = 1;
+  const CAPE_REPOS = Number(/const CAPE_REPOS = ([\d.]+)/.exec(src)[1]);
+
+  const attacherCape = extractFunction("attacherCape",
+    { THREE, U, CAPE_L, CAPE_H, CAPE_E, CAPE_REPOS });
+
+  /* Torse du modele reel : 12 de haut, centre a legH + 6U = 18U. */
+  const personnage = {
+    torso: { group: { position: { y: 18 * U } } },
+    root: { add(o) { this.ajoute = o; }, ajoute: null },
+  };
+
+  const pivot = attacherCape(personnage, null);
+
+  ok(personnage.root.ajoute === pivot, "la cape est bien ajoutee au personnage");
+  ok(personnage.cape === pivot,
+     "le personnage la retient — sans quoi idle() ne pourrait pas l'animer");
+
+  /* Le point d'attache. Une cape pend des EPAULES ; un pivot au centre du
+     tissu ecarterait le haut du dos en meme temps qu'il rapproche le bas. */
+  ok(Math.abs(pivot.position.y - 24 * U) < 1e-9,
+     "le pivot est a la nuque (haut du torse), pas au milieu du dos : "
+     + (pivot.position.y / U).toFixed(2) + "U");
+
+  /* Derriere la face arriere du torse (-2U) ET derriere son overlay
+     (-2.5U) : sinon la cape et la veste se disputent la profondeur et
+     clignotent selon l'angle. */
+  ok(pivot.position.z < -2.5 * U,
+     "posee derriere l'overlay du torse, pas dedans : "
+     + (pivot.position.z / U).toFixed(2) + "U");
+
+  ok(pivot.rotation.x > 0.05,
+     "inclinee vers l'arriere au repos, pas plaquee a la verticale : "
+     + pivot.rotation.x.toFixed(3) + " rad");
+
+  const mesh = pivot.children[0];
+  ok(!!mesh && mesh.isMesh, "le pivot porte un maillage");
+
+  /* Les dimensions du jeu : 10 large, 16 haut, 1 d'epaisseur. Le carre de
+     10x10 d'avant etait a la fois trop court et sans epaisseur. */
+  mesh.geometry.computeBoundingBox();
+  const bb = mesh.geometry.boundingBox;
+  const dims = [bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z]
+    .map((v) => Math.round(v / U));
+  ok(dims[0] === 10 && dims[1] === 16 && dims[2] === 1,
+     "dimensions Minecraft : " + dims.join("x") + " pixels de skin");
+
+  ok(dims[2] >= 1, "elle a une epaisseur — de profil, un plan disparaissait");
+
+  /* Le maillage pend SOUS le pivot, de la moitie de sa hauteur : c'est ce
+     decalage qui fait tourner la cape autour des epaules. */
+  ok(Math.abs(mesh.position.y + 8 * U) < 1e-9,
+     "le tissu pend sous le point d'attache : " + (mesh.position.y / U).toFixed(2) + "U");
+
+  /* Le bas de la cape doit descendre plus bas que le torse (qui s'arrete a
+     12U) sans toucher le sol (0U) : une cape qui traine se coince dans les
+     jambes a chaque oscillation. */
+  const basCape = pivot.position.y - CAPE_H * U;
+  ok(basCape < 12 * U && basCape > 0,
+     "le bas tombe entre la taille et les pieds : " + (basCape / U).toFixed(1) + "U");
+
+  /* Un materiau par face, et une seule porte l'illustration.
+     Ordre three.js : +X, -X, +Y, -Y, +Z, -Z. Le personnage regarde vers
+     +Z ; la face visible de la cape est donc -Z, l'indice 5. */
+  ok(Array.isArray(mesh.material) && mesh.material.length === 6,
+     "six materiaux, un par face");
+  ok(mesh.material[5] !== mesh.material[0],
+     "la face exterieure ne partage pas le materiau des tranches");
+  ok(mesh.material[0] === mesh.material[4],
+     "les cinq autres faces partagent une doublure unie");
+}
+
+console.log("\n=== Le balancement de la cape s'ajoute, il ne remplace pas ===");
+{
+  /* Meme faute que celle qui a coute deux tours sur la rotation du joueur :
+     une animation qui ASSIGNE efface ce qu'elle devrait moduler. Ici, elle
+     rendrait la cape verticale — donc plaquee au dos — une fois par cycle. */
+  const idle = src.slice(src.indexOf("idle(t, immobile)"));
+  const corps = idle.slice(0, idle.indexOf("\n  }"));
+
+  ok(/this\.cape\.rotation\.x = CAPE_REPOS \+/.test(corps),
+     "l'oscillation part de l'inclinaison de repos");
+  ok(!/this\.cape\.rotation\.x = Math\.sin/.test(corps),
+     "elle ne l'ecrase pas");
+  ok(/if \(this\.cape\)/.test(corps),
+     "et ne suppose pas qu'une cape est toujours equipee");
+}
+
 console.log("\n=== Skin par defaut : coherence avec le patron attendu par le viewer ===");
 {
   const { PNG } = (() => {

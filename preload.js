@@ -64,7 +64,6 @@ contextBridge.exposeInMainWorld("eg", {
   cosmeticUnequip:(k)    => ipcRenderer.invoke("cosmetic-unequip", k),
   cosmeticEquipped:()    => ipcRenderer.invoke("cosmetic-equipped"),
   promoRedeem:   (code)  => ipcRenderer.invoke("promo-redeem", code),
-  apiStatus:     ()      => ipcRenderer.invoke("api-status"),
 
   cosmeticStatus:()    => ipcRenderer.invoke("cosmetic-status"),
 
