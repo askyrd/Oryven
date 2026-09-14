@@ -229,6 +229,64 @@ console.log("\n=== La cape est une cape, pas une decalcomanie ===");
      "les cinq autres faces partagent une doublure unie");
 }
 
+console.log("\n=== Les ailes ne sont pas une cape ===");
+{
+  /* L'emplacement `back` pointait sur le MEME placement que `cape` : meme
+     rectangle, meme position, meme orientation. Depuis que la cape est un
+     volume drape accroche a la nuque, les ailes en heritaient jusqu'au
+     drape — une paire d'ailes tombant dans le dos comme un tissu.
+
+     Ce qui fait lire « ailes » tient a deux choses, et aucune ne demande un
+     modele que le catalogue ne fournit pas : elles sont DEUX, et elles sont
+     OUVERTES. */
+  const U = 1 / 16;
+  const AILE_L = 11, AILE_H = 14;
+  const AILE_OUVERTURE = Number(/const AILE_OUVERTURE = ([\d.]+)/.exec(src)[1]);
+  const AILE_RECUL = Number(/const AILE_RECUL = ([\d.]+)/.exec(src)[1]);
+
+  const attacherAiles = extractFunction("attacherAiles",
+    { THREE, U, AILE_L, AILE_H, AILE_OUVERTURE, AILE_RECUL });
+
+  const personnage = {
+    torso: { group: { position: { y: 18 * U } } },
+    root: { add(o) { this.ajoute = o; }, ajoute: null },
+  };
+
+  const groupe = attacherAiles(personnage, null);
+
+  ok(groupe.children.length === 2,
+     "deux ailes, pas un dossard : " + groupe.children.length);
+  ok(personnage.ailes === groupe,
+     "le personnage les retient — sans quoi idle() ne pourrait pas les animer");
+
+  const [g, d] = groupe.children;
+  ok(Math.abs(g.rotation.y + d.rotation.y) < 1e-9,
+     "elles s'ouvrent en miroir : " + g.rotation.y.toFixed(3)
+     + " / " + d.rotation.y.toFixed(3));
+  ok(Math.abs(g.rotation.y) > 0.2,
+     "et elles sont reellement OUVERTES — deux panneaux paralleles se "
+     + "liraient comme un dossard : " + Math.abs(g.rotation.y).toFixed(2) + " rad");
+
+  /* Chaque aile pivote depuis son bord INTERIEUR. Faire tourner un panneau
+     autour de son milieu l'enfoncerait dans le torse d'un cote pendant
+     qu'il s'en ecarte de l'autre. */
+  for (const pivot of groupe.children) {
+    const mesh = pivot.children[0];
+    ok(Math.abs(Math.abs(mesh.position.x) - (AILE_L * U) / 2) < 1e-9,
+       "l'aile est decalee d'une demi-largeur : le pivot est sur son bord");
+  }
+
+  /* Miroir : sans lui, les deux portent le dessin dans le meme sens et la
+     paire parait de travers. */
+  const echelles = groupe.children.map((p) => p.children[0].scale.x);
+  ok(echelles.includes(-1) && echelles.includes(1),
+     "une aile est le miroir de l'autre : " + echelles.join(" / "));
+
+  /* Plus haute que large : c'est ce qui distingue une aile d'un pan de
+     tissu, avant meme le dessin qu'elle porte. */
+  ok(AILE_H > AILE_L, "plus haute que large : " + AILE_L + "x" + AILE_H);
+}
+
 console.log("\n=== Le balancement de la cape s'ajoute, il ne remplace pas ===");
 {
   /* Meme faute que celle qui a coute deux tours sur la rotation du joueur :

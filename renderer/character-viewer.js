@@ -255,6 +255,19 @@ export class MinecraftCharacter {
     if (this.cape) {
       this.cape.rotation.x = CAPE_REPOS + Math.sin(t * 0.8) * 0.045;
     }
+
+    /* Les ailes battent, tres peu.
+     *
+     * Chaque cote s'ecarte et se resserre autour de son ouverture de repos,
+     * en opposition de phase avec rien du tout : les deux bougent ENSEMBLE,
+     * parce qu'une paire d'ailes desynchronisee se lit comme un defaut de
+     * rendu plutot que comme une animation. */
+    if (this.ailes) {
+      const battement = Math.sin(t * 1.1) * 0.07;
+      const [g, d] = this.ailes.children;
+      if (g) g.rotation.y = -AILE_OUVERTURE - battement;
+      if (d) d.rotation.y = AILE_OUVERTURE + battement;
+    }
   }
 }
 
@@ -298,7 +311,18 @@ const PLACEMENTS = {
    * accroche a la nuque, incline vers l'arriere, qui oscille. Les
    * dimensions sont celles de Minecraft. */
   cape:       { cape: true },
-  back:       { cape: true },
+
+  /* Les ailes partagent le dos avec la cape, pas sa forme.
+   *
+   * Elles etaient dessinees a l'identique : meme rectangle, meme place, et
+   * depuis que la cape est un volume drape, elles heritaient meme de son
+   * drape. Une paire d'ailes plaquee dans le dos comme un tissu ne se lit
+   * pas comme des ailes.
+   *
+   * Deux panneaux, un par cote, ouverts vers l'exterieur et legerement
+   * relaches vers l'arriere : c'est le minimum qui distingue une aile d'une
+   * cape a la premiere image. */
+  back:       { ailes: true },
 
   /* Au-dessus de la tete. Le nametag monte plus haut que le chapeau : les
      deux peuvent etre equipes en meme temps, et se superposer les rendrait
@@ -337,6 +361,9 @@ export function attachFlatCosmetic(character, svgTexture, slot) {
 
   /* Une cape se drape ; elle ne se colle pas. Voir attacherCape(). */
   if (p.cape) return attacherCape(character, svgTexture);
+
+  /* Des ailes s'ouvrent. Voir attacherAiles(). */
+  if (p.ailes) return attacherAiles(character, svgTexture);
 
   const geo = new THREE.PlaneGeometry(p.taille * U, p.taille * U);
   const mat = new THREE.MeshBasicMaterial({
@@ -451,6 +478,76 @@ function attacherCape(character, texture) {
 
   character.root.add(pivot);
   return pivot;
+}
+
+/* Une aile, en pixels de skin. Plus haute que large : c'est ce qui la
+   distingue d'un pan de tissu, avant meme le dessin qu'elle porte. */
+const AILE_L = 11, AILE_H = 14;
+
+/* Ouverture au repos, en radians (~28 deg de chaque cote). Assez pour qu'on
+   voie deux panneaux distincts de face, pas au point d'occuper tout le
+   cadre. */
+const AILE_OUVERTURE = 0.49;
+
+/* Inclinaison vers l'arriere, pour que les ailes ne coupent pas le torse. */
+const AILE_RECUL = 0.12;
+
+/**
+ * Attache une paire d'ailes dans le dos.
+ *
+ * ------------------------------------------------------------------------
+ * Pourquoi pas la meme chose qu'une cape
+ * ------------------------------------------------------------------------
+ *
+ * L'emplacement `back` pointait sur le meme placement que `cape` : meme
+ * rectangle, meme position, meme orientation. Depuis que la cape est un
+ * volume drape accroche a la nuque, les ailes en heritaient jusqu'au drape —
+ * une paire d'ailes tombant dans le dos comme un tissu.
+ *
+ * Ce qui fait lire « ailes » tient a deux choses, et aucune ne demande un
+ * modele 3D que le catalogue ne fournit pas : elles sont DEUX, et elles sont
+ * OUVERTES. Un seul panneau centre, ou deux panneaux parallelles, se lisent
+ * comme un dossard.
+ *
+ * Chaque aile pivote depuis son bord INTERIEUR — le point d'attache au dos —
+ * et non depuis son centre : faire tourner un panneau autour de son milieu
+ * l'enfoncerait dans le torse d'un cote pendant qu'il s'en ecarte de
+ * l'autre.
+ */
+function attacherAiles(character, texture) {
+  const groupe = new THREE.Group();
+  groupe.position.set(0, character.torso.group.position.y + 1 * U, -2.6 * U);
+
+  const mat = new THREE.MeshLambertMaterial({
+    map: texture, transparent: true, side: THREE.DoubleSide,
+  });
+
+  for (const cote of [-1, 1]) {
+    /* Le pivot au bord interieur. L'aile est ensuite decalee de sa
+       demi-largeur pour que ce bord-la coincide avec le pivot. */
+    const pivot = new THREE.Group();
+    pivot.position.set(cote * 1.5 * U, 0, 0);
+    pivot.rotation.y = cote * AILE_OUVERTURE;
+    pivot.rotation.x = AILE_RECUL;
+
+    const geo = new THREE.PlaneGeometry(AILE_L * U, AILE_H * U);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.x = cote * (AILE_L * U) / 2;
+
+    /* L'aile de gauche est le miroir de celle de droite : sans cela, les
+       deux portent le dessin dans le meme sens et la paire parait de
+       travers. */
+    if (cote < 0) mesh.scale.x = -1;
+
+    pivot.add(mesh);
+    groupe.add(pivot);
+  }
+
+  /* Le personnage retient ses ailes pour les animer — voir idle(). */
+  character.ailes = groupe;
+
+  character.root.add(groupe);
+  return groupe;
 }
 
 /**

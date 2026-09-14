@@ -174,6 +174,7 @@ window.lockerShowCosmetic = async function lockerShowCosmetic(iconSvg, slot) {
        objet retire de la scene : sans effet visible, mais c'est une fuite —
        le pivot et sa geometrie ne seraient jamais ramasses. */
     viewer.character.cape = null;
+    viewer.character.ailes = null;
   }
 
   if (!iconSvg) return;
