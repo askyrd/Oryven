@@ -271,6 +271,24 @@ function createApi(options = {}) {
   const onBoutique = typeof options.onBoutique === "function" ? options.onBoutique : null;
   const onPortefeuille = typeof options.onPortefeuille === "function"
     ? options.onPortefeuille : null;
+
+  /* Tous les rappels du launcher sont ATTENDUS, meme ceux qui sont
+   * synchrones aujourd'hui.
+   *
+   * Quatre routes appelaient leur rappel sans `await`, au motif exact — et
+   * verifie — que la fonction correspondante etait synchrone. Le motif est
+   * juste et la garantie ne tient pas : elle depend de la nature d'une
+   * fonction ecrite dans un AUTRE fichier, que rien n'empeche de devenir
+   * asynchrone.
+   *
+   * Ce jour-la, `r` vaudrait une promesse. Une promesse est un objet non
+   * nul, donc `r.ok !== true` est vrai, donc la route repond 400 « refuse »
+   * a une action qui a parfaitement reussi. C'est exactement ce qui est
+   * arrive a `/v1/shop` avec `onBoutique` : boutique vide et zero
+   * EverCoins, sans une seule erreur nulle part.
+   *
+   * `await` sur une valeur qui n'est pas une promesse la rend telle quelle.
+   * Le prix est nul ; la garantie cesse de dependre d'un fichier voisin. */
   const onAchat = typeof options.onAchat === "function" ? options.onAchat : null;
   const onEquiper = typeof options.onEquiper === "function" ? options.onEquiper : null;
 
@@ -630,7 +648,7 @@ function createApi(options = {}) {
         return json(res, 400, { error: "etat invalide" });
       }
 
-      const r = onReglage(id, body.enabled);
+      const r = await onReglage(id, body.enabled);
       if (!r || r.ok !== true) {
         return json(res, 400, { error: (r && r.error) || "refuse" });
       }
@@ -776,7 +794,7 @@ function createApi(options = {}) {
 
       let etat;
       try {
-        etat = onShaders();
+        etat = await onShaders();
       } catch (e) {
         log.warn("Etat des shaders indisponible : " + (e && e.message));
         return json(res, 502, { error: "indisponible" });
@@ -828,7 +846,7 @@ function createApi(options = {}) {
         }
       }
 
-      const r = onShaderChoix(pack);
+      const r = await onShaderChoix(pack);
       if (!r || r.ok !== true) {
         return json(res, 400, { error: (r && r.error) || "refuse" });
       }
@@ -862,7 +880,7 @@ function createApi(options = {}) {
         return json(res, 400, { error: "adresse invalide" });
       }
 
-      const r = onServeur(adresse);
+      const r = await onServeur(adresse);
       if (!r || r.ok !== true) {
         return json(res, 400, { error: (r && r.error) || "refuse" });
       }

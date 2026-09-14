@@ -1716,6 +1716,22 @@ ipcMain.handle("auth-logout", () => {
   const secretEfface = clearSecret();
   liveSession = null;
 
+  /* Le droit au mode hors-ligne meurt avec la session qui l'a prouve.
+   *
+   * Il ne mourait pas. `adminVerifie` passe a vrai des qu'une licence
+   * `admin` est verifiee — puis restait vrai pour toute la duree du
+   * processus. Il suffisait donc de se connecter une fois avec le compte
+   * administrateur, de se DECONNECTER, de basculer en hors-ligne avec le
+   * pseudo de son choix, et de jouer : le drapeau parlait encore au nom
+   * d'un compte auquel le launcher n'avait plus acces.
+   *
+   * Le commentaire de sa declaration disait « remis a faux a chaque
+   * demarrage, par construction » — vrai, et insuffisant : ce qui le
+   * justifiait pouvait disparaitre sans que lui disparaisse. C'est la meme
+   * famille que le solde serveur garde apres deconnexion, corrige juste
+   * au-dessus. */
+  adminVerifie = false;
+
   /* Et dans l'autre sens : la pastille doit revenir au portefeuille local,
      sans quoi elle continue d'afficher le solde d'un compte deconnecte. */
   annoncerSolde("deconnexion").catch(() => {});
@@ -2379,7 +2395,11 @@ async function reconcileServerCosmetics(uuid, forcer) {
 /* Droit d'employer le mode hors-ligne, gagne en prouvant une licence
    `admin` pendant CETTE session du launcher. En memoire seulement : un
    drapeau ecrit dans config.json se modifierait a la main, ce qui rendrait
-   le controle decoratif. Remis a faux a chaque demarrage, par construction. */
+   le controle decoratif.
+
+   Remis a faux a chaque demarrage par construction, ET a la deconnexion —
+   voir `auth-logout`. La seconde manquait : le drapeau survivait au compte
+   qui l'avait justifie. */
 let adminVerifie = false;
 
 /* Echappatoire de DEVELOPPEMENT pour le mode hors-ligne.

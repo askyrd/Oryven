@@ -106,13 +106,29 @@ console.log("\n=== Le mode Microsoft reste verifie sans condition ===");
      "un refus de licence arrete le lancement");
 
   /* adminVerifie se GAGNE par cette verification, il ne se pose pas
-     autrement — sinon le mode hors-ligne s'ouvrirait par un autre chemin. */
-  const poses = src.match(/adminVerifie\s*=/g) || [];
-  ok(poses.length === 3,
-     "adminVerifie n'est affecte qu'a trois endroits (init + deux verifications) : "
-     + poses.length);
+     autrement — sinon le mode hors-ligne s'ouvrirait par un autre chemin.
+
+     Ce test COMPTAIT les affectations, et exigeait exactement trois. Il
+     refusait donc aussi celles qui REFERMENT la porte : ajouter une remise
+     a faux le faisait echouer, alors que c'est precisement ce qui manquait.
+     Un test doit surveiller ce qui ouvre, pas le nombre de lignes. */
+  const ouvrantes = src.match(/adminVerifie\s*=(?!\s*false\s*;)/g) || [];
+  ok(ouvrantes.length === 2,
+     "deux seuls endroits peuvent OUVRIR le droit, et tous deux lisent le "
+     + "verdict du relais : " + ouvrantes.length);
   ok(!/adminVerifie\s*=\s*true\s*;/.test(src),
      "il n'est jamais pose a `true` en dur : il se deduit du verdict du relais");
+
+  /* Et il doit se refermer.
+   *
+   * Il ne se refermait pas. Une fois gagne, le drapeau valait pour toute la
+   * duree du processus : se connecter une fois avec le compte
+   * administrateur, se DECONNECTER, basculer en hors-ligne avec le pseudo
+   * de son choix, et jouer. Le drapeau parlait encore au nom d'un compte
+   * auquel le launcher n'avait plus acces. */
+  const logout = src.slice(src.indexOf('ipcMain.handle("auth-logout"'));
+  ok(/adminVerifie = false;/.test(logout.slice(0, 2500)),
+     "la deconnexion le remet a faux — il ne survit pas au compte qui l'a prouve");
 }
 
 console.log("\n=== Rien de tout cela n'atteint le disque ===");

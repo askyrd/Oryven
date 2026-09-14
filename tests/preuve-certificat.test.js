@@ -114,9 +114,28 @@ function signerDefi(j, defi) {
     };
   }
 
+  /* Une adresse neuve a chaque appel.
+   *
+   * Le compteur d'ecretage est en memoire du module et vit donc pour tout
+   * le fichier, `env()` neuf ou pas. Les routes de preuve ont desormais leur
+   * propre plafond, volontairement serre (voir RATE_MAX_PREUVE) : sans
+   * adresse distincte, les blocs finiraient par se limiter les uns les
+   * autres et le fichier echouerait pour une raison sans rapport avec ce
+   * qu'il verifie. Le helper prevoyait deja le cas.
+   *
+   * L'ecretage lui-meme est teste plus bas, exprès et depuis une seule
+   * adresse. */
+  let compteurIp = 0;
+  const adresse = () => "198.51.100." + (compteurIp++ % 250 + 2);
+
   async function demanderDefi(e) {
-    const r = await worker.fetch(relayReq("/v1/defi", {}, null), e, ctx);
+    const r = await worker.fetch(relayReq("/v1/defi", {}, null, { ip: adresse() }), e, ctx);
     return (await r.json()).defi;
+  }
+
+  /** Presente une preuve, depuis une adresse neuve. */
+  function poster(e, corps) {
+    return worker.fetch(relayReq("/v1/session", corps, null, { ip: adresse() }), e, ctx);
   }
 
   function preuve(j, uuid, nom, defi, expireMs) {
@@ -140,10 +159,14 @@ function signerDefi(j, defi) {
     const e = env();
     const j = joueur();
     const defi = await demanderDefi(e);
-    ok(/^[0-9a-f]{64}$/.test(defi || ""), "le defi est un alea de 32 octets");
 
-    const r = await worker.fetch(
-      relayReq("/v1/session", preuve(j, ALICE, "Alice", defi, DEMAIN), null), e, ctx);
+    /* Le defi etait un alea de 32 octets RANGE EN KV. Il se porte desormais
+       lui-meme : alea, expiration, et HMAC de l'ensemble — voir
+       frapperDefi() et le paragraphe qui explique pourquoi. */
+    ok(/^d1\.[A-Za-z0-9_-]+\.[0-9a-f]{64}$/.test(defi || ""),
+       "le defi est signe et se porte lui-meme : " + String(defi).slice(0, 24) + "…");
+
+    const r = await poster(e, preuve(j, ALICE, "Alice", defi, DEMAIN));
     const d = await r.json();
     ok(r.status === 200 && d.ok === true, "la session est delivree (HTTP " + r.status
        + (d.motif ? ", motif " + d.motif : "") + ")");
@@ -170,7 +193,7 @@ function signerDefi(j, defi) {
     const p = preuve(j, ALICE, "Alice", defi, DEMAIN);
     p.uuid = BOB;
 
-    const r = await worker.fetch(relayReq("/v1/session", p, null), e, ctx);
+    const r = await poster(e, p);
     const d = await r.json();
     ok(r.status === 401, "refuse");
     ok(d.motif === "signature_mojang_invalide",
@@ -188,7 +211,7 @@ function signerDefi(j, defi) {
     const p = preuve(j, ALICE, "Alice", defi, DEMAIN);
     p.profil = profilSigne(CA, BOB, "Bob");
 
-    const r = await worker.fetch(relayReq("/v1/session", p, null), e, ctx);
+    const r = await poster(e, p);
     const d = await r.json();
     ok(r.status === 401 && d.motif === "profil_d_un_autre_compte",
        "refuse : le profil signe ne porte pas l'UUID prouve (" + d.motif + ")");
@@ -206,7 +229,7 @@ function signerDefi(j, defi) {
     const p = preuve(vrai, ALICE, "Alice", defi, DEMAIN);
     p.signatureDefi = signerDefi(voleur, defi);
 
-    const r = await worker.fetch(relayReq("/v1/session", p, null), e, ctx);
+    const r = await poster(e, p);
     const d = await r.json();
     ok(r.status === 401 && d.motif === "defi_mal_signe",
        "refuse : la possession n'est pas prouvee (" + d.motif + ")");
@@ -219,22 +242,109 @@ function signerDefi(j, defi) {
     const defi = await demanderDefi(e);
     const p = preuve(j, ALICE, "Alice", defi, DEMAIN);
 
-    const un = await worker.fetch(relayReq("/v1/session", p, null), e, ctx);
+    const un = await poster(e, p);
     ok(un.status === 200, "la premiere presentation passe");
 
-    const deux = await worker.fetch(relayReq("/v1/session", p, null), e, ctx);
+    const deux = await poster(e, p);
     const d = await deux.json();
-    ok(deux.status === 401 && d.error === "defi_inconnu_ou_expire",
+    ok(deux.status === 401 && d.error === "defi_deja_utilise",
        "la seconde est refusee — sans quoi une preuve interceptee serait rejouable");
+  }
+
+  /* ---------------------------------------------------------------- */
+  console.log("\n=== Demander un defi ne coute RIEN, et c'est le sujet ===");
+  {
+    /* Le defi etait ecrit en KV a chaque demande, sur une route ouverte.
+     *
+     * Le relais explique pourtant lui-meme, a propos du compteur
+     * d'ecretage, pourquoi c'est « la faille la plus grave » : une ecriture
+     * declenchable sans identifiant epuise en quelques secondes le quota de
+     * mille ecritures par jour du plan gratuit. Et KV sature, plus aucun
+     * defi ne s'enregistre — donc plus personne ne peut se connecter. Un
+     * inconnu fermait l'authentification de tous les joueurs.
+     *
+     * Le raisonnement qui l'avait laissee passer est reste ecrit dans la
+     * table des routes : « elles ne touchent pas Base44, d'ou le plafond
+     * large ». Vrai, et a cote du sujet — la ressource rare etait KV.
+     *
+     * Ce test compte les operations. C'est la seule facon de le voir : la
+     * route repondait 200, le defi etait valide, tout allait bien. */
+    const e = env();
+    e.PRESENCE._remiseAZero();
+
+    for (let i = 0; i < 15; i++) await demanderDefi(e);
+
+    const c = e.PRESENCE._compte();
+    ok(c.ecritures === 0,
+       "quinze defis, zero ecriture KV (avant : quinze) — " + c.ecritures);
+    ok(c.lectures === 0, "et zero lecture : " + c.lectures);
+    ok(e.PRESENCE._size() === 0, "rien n'est retenu : " + e.PRESENCE._size() + " cle(s)");
+  }
+
+  /* ---------------------------------------------------------------- */
+  console.log("\n=== Une ecriture exige une preuve complete ===");
+  {
+    /* Le non-rejeu a toujours besoin de KV. Ce qui change, c'est QUAND :
+       apres les deux verifications de signature, qui ne coutent que du temps
+       processeur. Il faut donc un certificat Mojang valide et la cle privee
+       qui va avec pour provoquer une seule ecriture. */
+    const e = env();
+    const j = joueur();
+
+    /* Une preuve refusee ne doit rien ecrire. On presente un certificat
+       signe par une autre autorite que celle que le relais reconnait. */
+    const imposteur = autorite();
+    const defiA = await demanderDefi(e);
+    e.PRESENCE._remiseAZero();
+
+    const faux = preuve(j, ALICE, "Alice", defiA, DEMAIN);
+    faux.signatureMojang = certifier(imposteur, ALICE, j.der, DEMAIN);
+    const rf = await poster(e, faux);
+
+    ok(rf.status === 401, "la preuve forgee est refusee");
+    ok(e.PRESENCE._compte().ecritures === 0,
+       "et n'a rien ecrit : " + e.PRESENCE._compte().ecritures);
+
+    /* Une preuve honnete en ecrit exactement une : la marque de non-rejeu. */
+    const defiB = await demanderDefi(e);
+    e.PRESENCE._remiseAZero();
+
+    const bonne = await poster(e, preuve(j, ALICE, "Alice", defiB, DEMAIN));
+
+    ok(bonne.status === 200, "la preuve honnete passe");
+    ok(e.PRESENCE._compte().ecritures === 1,
+       "une seule ecriture, la marque de non-rejeu : "
+       + e.PRESENCE._compte().ecritures);
+  }
+
+  /* ---------------------------------------------------------------- */
+  console.log("\n=== Un defi perime est refuse, sans rien demander a KV ===");
+  {
+    const e = env();
+    const j = joueur();
+
+    /* On frappe un defi deja expire avec le meme secret que le relais : la
+       signature est authentique, seule la date ne l'est plus. C'est le cas
+       qu'un simple controle de signature laisserait passer. */
+    const { frapperDefi } = moduleRelais;
+    const perime = await frapperDefi(
+      "secret-de-presence-pour-les-tests", Date.now() - 1000);
+
+    e.PRESENCE._remiseAZero();
+    const r = await poster(e, preuve(j, ALICE, "Alice", perime, DEMAIN));
+    const d = await r.json();
+
+    ok(r.status === 401 && d.error === "defi_inconnu_ou_expire",
+       "refuse : un defi expire ne vaut plus, meme signe par nous");
+    ok(e.PRESENCE._compte().ecritures === 0, "et sans une ecriture");
   }
 
   console.log("\n=== Un defi invente n'ouvre rien ===");
   {
     const e = env();
     const j = joueur();
-    const defi = "f".repeat(64);
-    const r = await worker.fetch(
-      relayReq("/v1/session", preuve(j, ALICE, "Alice", defi, DEMAIN), null), e, ctx);
+    const defi = "d1." + "A".repeat(20) + "." + "f".repeat(64);
+    const r = await poster(e, preuve(j, ALICE, "Alice", defi, DEMAIN));
     const d = await r.json();
     ok(r.status === 401 && d.error === "defi_inconnu_ou_expire",
        "refuse : le defi doit venir de nous");
@@ -247,8 +357,7 @@ function signerDefi(j, defi) {
     const defi = await demanderDefi(e);
     const HIER = Date.now() - 24 * 3600 * 1000;
 
-    const r = await worker.fetch(
-      relayReq("/v1/session", preuve(j, ALICE, "Alice", defi, HIER), null), e, ctx);
+    const r = await poster(e, preuve(j, ALICE, "Alice", defi, HIER));
     const d = await r.json();
     ok(r.status === 401 && d.motif === "certificat_expire",
        "refuse, et le motif le dit (" + d.motif + ")");
@@ -266,6 +375,39 @@ function signerDefi(j, defi) {
       const r = await worker.fetch(relayReq("/check-license", {}, jeton), e, ctx);
       ok(r.status === 401, quoi + " -> 401");
     }
+  }
+
+  console.log("\n=== Les routes de preuve ont leur propre plafond ===");
+  {
+    /* Elles portaient `lecture: true` — le plafond large, 240 par minute —
+       au motif qu'elles ne touchent ni Base44 ni Mojang. C'est exact, et
+       c'etait la mauvaise ressource : `/v1/session` ecrit en KV, dont le
+       plan gratuit n'offre que mille ecritures par jour.
+
+       Vingt par minute reste large pour un usage reel : un launcher demande
+       un defi UNE fois par session de relais, dont la duree est de douze
+       heures. */
+    const e = env();
+    const fixe = "198.51.100.251";
+
+    let dernier = null;
+    for (let i = 0; i < 40; i++) {
+      dernier = await worker.fetch(relayReq("/v1/defi", {}, null, { ip: fixe }), e, ctx);
+    }
+
+    ok(dernier.status === 429,
+       "quarante demandes depuis une adresse : ecretees (HTTP " + dernier.status + ")");
+
+    const d = await dernier.json();
+    ok(d.error === "trop_de_requetes", "et le motif le dit : " + d.error);
+
+    /* Le plafond ne doit pas etre celui des lectures : a 240, il aurait
+       fallu quatre fois plus de requetes pour le voir. */
+    const autre = await worker.fetch(
+      relayReq("/v1/health", {}, null, { method: "GET", ip: fixe }), e, ctx);
+    ok(autre.status === 200,
+       "et il est PROPRE a ces routes : /v1/health repond encore (HTTP "
+       + autre.status + ")");
   }
 
   console.log("\n=== Les vraies cles de Mojang sont embarquees ===");

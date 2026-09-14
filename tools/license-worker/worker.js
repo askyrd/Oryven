@@ -1817,14 +1817,97 @@ export async function lireJetonSession(secret, jeton, maintenant = Date.now()) {
  * l'ecretage par adresse borne le debit.
  */
 async function handleDefi(request, env) {
-  if (!env.PRESENCE) return json({ ok: false, error: "stockage_indisponible" }, 503);
+  const secret = secretPresence(env);
+  if (!secret) {
+    return json({
+      ok: false,
+      error: "session_indisponible",
+      detail: "aucun secret de signature (PRESENCE_SECRET ou SERVER_KEY)",
+    }, 503);
+  }
 
-  const brut = new Uint8Array(32);
-  crypto.getRandomValues(brut);
-  const defi = [...brut].map((b) => b.toString(16).padStart(2, "0")).join("");
-
-  await env.PRESENCE.put("defi:" + defi, "1", { expirationTtl: DEFI_TTL_SEC });
+  const defi = await frapperDefi(secret, Date.now() + DEFI_TTL_SEC * 1000);
   return json({ ok: true, defi, ttl: DEFI_TTL_SEC });
+}
+
+/* Prefixe de version du defi. Distinct de ceux des jetons de presence
+   (« pt1 ») et de session (« ss1 »), et domaine de signature distinct : un
+   defi ne peut pas etre resservi comme jeton, ni l'inverse. */
+const DEFI_VERSION = "d1";
+
+/**
+ * Frappe un defi signe, que le relais n'a pas besoin de retenir.
+ *
+ * ------------------------------------------------------------------------
+ * Pourquoi il n'est plus range en KV
+ * ------------------------------------------------------------------------
+ *
+ * Il l'etait : une ecriture par appel, sur une route OUVERTE. Le fichier
+ * decrit pourtant, quelques centaines de lignes plus haut, pourquoi le
+ * compteur d'ecretage a du quitter KV — « la faille la plus grave du
+ * relais » : une ecriture declenchable sans identifiant epuise en quelques
+ * secondes un quota de mille ecritures par jour.
+ *
+ * `/v1/defi` refaisait exactement cela. Le raisonnement qui l'a laissee
+ * passer est ecrit dans la table des routes : « elles ne touchent pas
+ * Base44, d'ou le plafond large ». C'est vrai, et c'est a cote du sujet —
+ * la ressource rare ici n'est ni Base44 ni Mojang, c'est KV. A 240 requetes
+ * par minute, une seule adresse posait 345 600 ecritures par jour.
+ *
+ * Et la consequence n'etait pas un simple depassement de quota : KV sature,
+ * plus aucun defi ne s'enregistre, donc PLUS PERSONNE NE PEUT SE CONNECTER.
+ * Un inconnu pouvait fermer l'authentification de tous les joueurs.
+ *
+ * ------------------------------------------------------------------------
+ * Ce qui remplace le stockage
+ * ------------------------------------------------------------------------
+ *
+ * Le defi se porte lui-meme : un alea, une date d'expiration, et un HMAC de
+ * l'ensemble. Le relais le reconnait a la signature, sans avoir rien
+ * retenu. Emettre un defi ne coute donc plus rien du tout.
+ *
+ * Le non-rejeu, lui, reste garanti par KV — mais l'ecriture se fait dans
+ * `/v1/session`, APRES verification complete de la preuve. Il faut donc un
+ * certificat Mojang valide ET la cle privee correspondante pour provoquer
+ * une seule ecriture. Un inconnu n'en obtient aucune.
+ */
+export async function frapperDefi(secret, expireA) {
+  const brut = new Uint8Array(24);
+  crypto.getRandomValues(brut);
+  const nonce = [...brut].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+  const charge = b64urlEncoder(JSON.stringify({ n: nonce, x: expireA }));
+  return DEFI_VERSION + "." + charge + "."
+       + (await hmacHex(secret, DEFI_VERSION + "|" + charge));
+}
+
+/**
+ * Rend { nonce, expireA } si le defi vient bien de nous et n'est pas perime.
+ *
+ * Signature verifiee AVANT de decoder la charge, comme pour les deux autres
+ * jetons : on ne fait pas tourner un decodeur base64 puis un analyseur JSON
+ * sur des octets choisis par l'appelant.
+ */
+export async function lireDefi(secret, defi, maintenant = Date.now()) {
+  if (!secret || typeof defi !== "string" || defi.length > 512) return null;
+
+  const parts = defi.split(".");
+  if (parts.length !== 3) return null;
+  const [version, charge, signature] = parts;
+  if (version !== DEFI_VERSION) return null;
+  if (!/^[A-Za-z0-9_-]{1,400}$/.test(charge)) return null;
+  if (!/^[0-9a-f]{64}$/.test(signature)) return null;
+
+  const attendue = await hmacHex(secret, version + "|" + charge);
+  if (!egalConstant(signature, attendue)) return null;
+
+  let d;
+  try { d = JSON.parse(b64urlDecoder(charge)); } catch { return null; }
+  if (!d || typeof d !== "object") return null;
+  if (!/^[0-9a-f]{48}$/.test(d.n || "")) return null;
+  if (typeof d.x !== "number" || !(d.x > maintenant)) return null;
+
+  return { nonce: d.n, expireA: d.x };
 }
 
 /**
@@ -1864,17 +1947,13 @@ async function handleSession(request, env) {
   catch { return json({ ok: false, error: "bad_json" }, 400); }
 
   const defi = String((corps && corps.defi) || "");
-  if (!/^[0-9a-f]{64}$/.test(defi)) {
-    return json({ ok: false, error: "defi_invalide" }, 400);
-  }
 
-  /* Consomme d'emblee : deux requetes concurrentes portant le meme defi ne
-     doivent pas reussir toutes les deux. KV n'offre pas d'ecriture
-     conditionnelle, mais la suppression suffit — la seconde ne trouvera
-     plus rien. */
-  const vivant = await env.PRESENCE.get("defi:" + defi);
-  if (!vivant) return json({ ok: false, error: "defi_inconnu_ou_expire" }, 401);
-  await env.PRESENCE.delete("defi:" + defi);
+  /* Le defi se reconnait a sa signature, sans lecture KV : il se porte
+     lui-meme depuis qu'emettre un defi ne doit plus rien couter. Le motif
+     couvre les trois cas — forge, expire, format — et c'est voulu : les
+     distinguer renseignerait un attaquant sans aider personne d'autre. */
+  const vuDefi = await lireDefi(secret, defi);
+  if (!vuDefi) return json({ ok: false, error: "defi_inconnu_ou_expire" }, 401);
 
   const verdict = await CertificatMojang.verifierPreuve({
     uuid: corps.uuid,
@@ -1893,6 +1972,27 @@ async function handleSession(request, env) {
     corps.profil, verdict.uuid, clesProfil(env));
   if (!profil.ok) {
     return json({ ok: false, error: "profil_refuse", motif: profil.motif }, 401);
+  }
+
+  /* Non-rejeu, et seulement maintenant.
+   *
+   * Un defi ne vaut qu'une fois : sans cela, quiconque obtiendrait une copie
+   * d'une preuve pourrait s'en resservir jusqu'a expiration. La marque va en
+   * KV — mais APRES les deux verifications de signature, qui ne coutent que
+   * du temps processeur. Provoquer une ecriture exige donc un certificat
+   * Mojang valide et la cle privee qui va avec ; un inconnu n'en obtient
+   * aucune, et c'est toute la difference avec l'ancienne version, qui
+   * ecrivait des la demande de defi.
+   *
+   * La marque expire avec le defi : la retenir plus longtemps n'apporterait
+   * rien qu'un encombrement, un defi perime etant deja refuse plus haut. */
+  const cle = "defi-utilise:" + vuDefi.nonce;
+  if (await env.PRESENCE.get(cle)) {
+    return json({ ok: false, error: "defi_deja_utilise" }, 401);
+  }
+  const resteSec = Math.ceil((vuDefi.expireA - Date.now()) / 1000);
+  if (resteSec > 0) {
+    await env.PRESENCE.put(cle, "1", { expirationTtl: Math.max(resteSec, 60) });
   }
 
   const expireA = Date.now() + SESSION_TTL_SEC * 1000;
@@ -2344,6 +2444,20 @@ const RATE_MAX = 60;
    large parce qu'il ne protege pas une ressource rare : il empeche
    seulement un client emballe de boucler sans fin. */
 const RATE_MAX_LECTURE = 240;
+
+/* Routes de la preuve par certificat.
+ *
+ * Elles ne touchent ni Base44 ni Mojang, ce qui avait suffi a les ranger
+ * parmi les lectures. C'etait regarder la mauvaise ressource : `/v1/session`
+ * ecrit en KV, et KV est la ressource rare du plan gratuit (mille ecritures
+ * par jour). Le plafond large y autorisait 345 600 tentatives quotidiennes
+ * depuis une seule adresse.
+ *
+ * Vingt par minute reste large pour un usage reel : un launcher demande un
+ * defi UNE fois par session de relais, dont la duree est de douze heures.
+ * Qui en demande vingt dans la minute ne se connecte pas, il essaie autre
+ * chose. */
+const RATE_MAX_PREUVE = 20;
 
 /* Compteur par adresse et par fenetre, en memoire de l'isolat.
  *
@@ -2855,11 +2969,15 @@ const ROUTES = {
   "/v1/joignable":         { lecture: true, GET: handleJoignable },
 
   /* Les deux etapes de la preuve par certificat. Sans authentification,
-     evidemment : elles SONT l'authentification. Elles ne touchent pas
-     Base44, d'ou le plafond large ; la preuve elle-meme coute deux
-     verifications RSA, bornees par l'ecretage. */
-  "/v1/defi":              { lecture: true, POST: handleDefi },
-  "/v1/session":           { lecture: true, POST: handleSession },
+     evidemment : elles SONT l'authentification.
+
+     Plafond PROPRE, et serre. Elles portaient `lecture: true` au motif
+     qu'elles ne touchent ni Base44 ni Mojang — vrai, et hors sujet :
+     `/v1/session` ecrit en KV, et c'est KV la ressource rare. Voir
+     RATE_MAX_PREUVE, et frapperDefi() pour la raison pour laquelle
+     `/v1/defi`, lui, n'ecrit plus rien du tout. */
+  "/v1/defi":              { preuve: true, POST: handleDefi },
+  "/v1/session":           { preuve: true, POST: handleSession },
   "/v1/version":           { lecture: true, GET: handleLauncherVersion },
   /* Reservee a un administrateur (verifie dans le handler, pas ici : le
      droit se lit dans la base). Plafond STRICT — elle interroge huit tables
@@ -2895,7 +3013,10 @@ export default {
        Les routes `lecture` gardent un plafond plus large : elles ne
        consomment ni Base44 ni Mojang. */
     const ip = request.headers.get("CF-Connecting-IP") || "inconnue";
-    const trop = rateLimitedMemoire(ip, route.lecture ? RATE_MAX_LECTURE : RATE_MAX);
+    const plafond = route.preuve ? RATE_MAX_PREUVE
+                  : route.lecture ? RATE_MAX_LECTURE
+                  : RATE_MAX;
+    const trop = rateLimitedMemoire(ip, plafond);
     if (trop) {
       return json({ ok: false, error: "trop_de_requetes" }, 429);
     }
