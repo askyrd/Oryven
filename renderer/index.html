@@ -368,26 +368,38 @@
 
       <!-- AMIS -->
       <section id="friends" class="view">
-        <div class="head">
-          <div>
-            <h1>Amis</h1>
-            <p class="lead">Disponible avec un compte Microsoft connecte. Recherche un joueur par son pseudo exact ; il doit avoir deja lance le jeu au moins une fois avec EverGreen.</p>
-          </div>
+        <!--
+          Deux colonnes : la liste a gauche, le detail a droite.
+
+          La page empilait quatre sections verticales — demandes recues,
+          demandes envoyees, amis, plus un encart d'erreur — dont trois
+          etaient vides la plupart du temps. On faisait donc defiler des
+          titres sans contenu pour atteindre une liste de deux lignes, et un
+          ami selectionne n'avait nulle part ou s'afficher.
+        -->
+        <div class="fr">
+          <aside class="fr-col">
+            <div class="fr-tabs" role="tablist">
+              <button class="fr-tab on" id="frTabAmis" role="tab" aria-selected="true">
+                Amis <span class="fr-count" id="frCountAmis">0</span>
+              </button>
+              <button class="fr-tab" id="frTabDem" role="tab" aria-selected="false">
+                Demandes <span class="fr-count" id="frCountDem">0</span>
+              </button>
+            </div>
+
+            <div class="fr-search">
+              <input type="text" id="friendIn" placeholder="Pseudo exact…"
+                     spellcheck="false" autocomplete="off" maxlength="32">
+              <button class="fr-plus" id="friendAdd" title="Envoyer une demande"
+                      aria-label="Envoyer une demande">+</button>
+            </div>
+
+            <div class="fr-list" id="frList"></div>
+          </aside>
+
+          <div class="fr-detail" id="frDetail"></div>
         </div>
-        <div class="addrow">
-          <input type="text" id="friendIn" placeholder="Pseudo exact" spellcheck="false" autocomplete="off" maxlength="32">
-          <button class="btn solid" id="friendAdd">Ajouter</button>
-        </div>
-        <div class="board" id="friendState"></div>
-
-        <h2 class="sec" id="friendIncomingTitle" hidden>Demandes recues</h2>
-        <div class="srvlist" id="friendIncoming"></div>
-
-        <h2 class="sec" id="friendOutgoingTitle" hidden>Demandes envoyees</h2>
-        <div class="srvlist" id="friendOutgoing"></div>
-
-        <h2 class="sec">Amis</h2>
-        <div class="srvlist" id="friendList"></div>
       </section>
 
       <!-- SKINS -->

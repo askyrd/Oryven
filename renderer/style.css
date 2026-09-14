@@ -1372,3 +1372,143 @@ select { cursor: pointer; }
   flex: 1;
   min-width: 0;
 }
+
+
+/* =========================================================================
+   Amis — deux colonnes
+   =========================================================================
+
+   La liste a gauche, ce qu'on a choisi a droite. La page empilait quatre
+   sections verticales dont trois etaient vides la plupart du temps : on
+   faisait defiler des titres sans contenu pour atteindre une liste de deux
+   lignes.
+   ========================================================================= */
+
+.fr {
+  display: grid;
+  grid-template-columns: 286px 1fr;
+  gap: 16px;
+  /* La vue occupe la hauteur disponible et c'est CHAQUE colonne qui defile,
+     pas la page : sinon choisir un ami en bas de liste fait remonter le
+     panneau de detail hors de l'ecran. */
+  height: calc(100vh - 46px - var(--pad) * 2);
+  min-height: 420px;
+}
+
+.fr-col {
+  display: flex; flex-direction: column; min-height: 0;
+  background: var(--raise);
+  border: 1px solid var(--rule);
+}
+
+.fr-tabs { display: flex; padding: 8px 8px 0; gap: 6px; }
+
+.fr-tab {
+  flex: 1;
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 9px 8px;
+  font-size: 13px; font-weight: 600; color: var(--haze);
+  border: 1px solid transparent;
+  transition: background .14s, color .14s, border-color .14s;
+}
+.fr-tab:hover { color: var(--frost); background: rgba(166,199,154,.06); }
+.fr-tab.on { color: var(--frost); background: var(--bark); border-color: var(--rule); }
+
+.fr-count {
+  min-width: 19px; padding: 1px 5px;
+  font-family: var(--data); font-size: 11px;
+  color: var(--needle); background: var(--lichen);
+  text-align: center;
+}
+.fr-tab:not(.on) .fr-count { color: var(--haze); background: rgba(222,231,226,.11); }
+/* Zero demande : la pastille n'a rien a annoncer, et une pastille a zero
+   attire l'oeil pour rien. */
+.fr-count.zero { display: none; }
+
+.fr-search { display: flex; gap: 6px; padding: 10px 8px; }
+.fr-search input { flex: 1; min-width: 0; }
+
+.fr-plus {
+  flex: 0 0 34px; width: 34px;
+  font-size: 18px; line-height: 1; color: var(--needle);
+  background: var(--lichen);
+  transition: filter .14s;
+}
+.fr-plus:hover { filter: brightness(1.12); }
+
+.fr-list { flex: 1; overflow-y: auto; padding: 0 8px 10px; }
+
+.fr-row {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; padding: 9px 9px;
+  border: 1px solid transparent;
+  text-align: left;
+  transition: background .13s, border-color .13s;
+}
+.fr-row:hover { background: rgba(166,199,154,.06); }
+.fr-row.on { background: var(--bark); border-color: var(--rule); }
+
+.fr-face {
+  position: relative;
+  width: 30px; height: 30px; flex: 0 0 30px;
+  background: var(--needle); border: 1px solid var(--rule);
+}
+
+/* Pastille de presence, posee sur le coin de l'avatar — elle repond a la
+   premiere question qu'on se pose devant une liste d'amis. */
+.fr-dot {
+  position: absolute; right: -3px; bottom: -3px;
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--mute);
+  border: 2px solid var(--raise);
+}
+.fr-dot.on { background: var(--lichen); }
+
+.fr-row.on .fr-dot { border-color: var(--bark); }
+
+.fr-id { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.fr-name {
+  font-size: 13.5px; font-weight: 600; color: var(--frost);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.fr-sub { font-size: 12px; color: var(--haze); }
+.fr-sub.live { color: var(--lichen); }
+
+.fr-detail {
+  display: flex; flex-direction: column; min-height: 0;
+  background: var(--raise);
+  border: 1px solid var(--rule);
+  overflow-y: auto;
+}
+
+/* L'etat vide occupe la colonne entiere et se centre : c'est ce qu'on voit
+   en arrivant, et un bloc colle en haut a gauche ressemble a un rendu
+   inacheve. */
+.fr-void {
+  margin: auto; padding: 40px 30px;
+  text-align: center; max-width: 380px;
+}
+.fr-void-ic {
+  width: 64px; height: 64px; margin: 0 auto 18px;
+  border-radius: 50%;
+  background: var(--bark); border: 1px solid var(--rule);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 26px; color: var(--lichen);
+}
+.fr-void h3 { font-size: 16px; color: var(--frost); margin-bottom: 7px; }
+.fr-void p { font-size: 13px; color: var(--haze); line-height: 1.6; }
+
+.fr-head {
+  display: flex; align-items: center; gap: 14px;
+  padding: 22px 24px;
+  border-bottom: 1px solid var(--rule);
+}
+.fr-head .fr-face { width: 54px; height: 54px; flex: 0 0 54px; }
+.fr-head .fr-dot { width: 14px; height: 14px; right: -4px; bottom: -4px; }
+.fr-head-id { display: flex; flex-direction: column; gap: 3px; }
+.fr-head-name { font-family: var(--display); font-size: 20px; color: var(--frost); }
+.fr-head-sub { font-size: 13px; color: var(--haze); }
+.fr-head-sub.live { color: var(--lichen); }
+
+.fr-body { padding: 20px 24px; display: flex; flex-direction: column; gap: 18px; }
+.fr-acts { display: flex; gap: 9px; flex-wrap: wrap; }

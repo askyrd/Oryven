@@ -1126,112 +1126,271 @@ $("srvIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("srvAdd
    Amis
    ------------------------------------------------------------------------- */
 
-function friendRow(f, kind) {
-  const row = el("div", "srv");
+/* =========================================================================
+   Amis
+   =========================================================================
 
-  const left = el("div");
-  left.appendChild(el("div", "srv-addr", f.other_pseudo || "?"));
-  const statusLabel = kind === "incoming" ? "Demande recue"
-    : kind === "outgoing" ? "Demande envoyee"
-    : "Ami";
-  left.appendChild(el("div", "srv-motd", statusLabel));
-  row.appendChild(left);
+   La page empilait quatre sections verticales — demandes recues, demandes
+   envoyees, amis, plus un encart d'erreur — dont trois etaient vides la
+   plupart du temps. On faisait defiler des titres sans contenu pour
+   atteindre une liste de deux lignes, et un ami choisi n'avait nulle part ou
+   s'afficher.
 
-  const actions = el("div");
+   Deux colonnes : la liste a gauche, ce qu'on a choisi a droite. */
 
-  if (kind === "incoming") {
-    const accept = el("button", "btn solid tight", "Accepter");
-    accept.addEventListener("click", async () => {
-      await eg.friendsRespond({ friendshipId: f.id, action: "accept" });
-      renderFriends();
-    });
-    actions.appendChild(accept);
+/** Onglet courant : "amis" ou "demandes". */
+let frOnglet = "amis";
 
-    const decline = el("button", "btn ghost tight", "Refuser");
-    decline.addEventListener("click", async () => {
-      await eg.friendsRespond({ friendshipId: f.id, action: "decline" });
-      renderFriends();
-    });
-    actions.appendChild(decline);
-  }
-  row.appendChild(actions);
+/** Relation selectionnee, par identifiant. Null = rien de choisi. */
+let frChoisi = null;
 
-  const del = el("button", "srv-del", "×");
-  del.title = kind === "outgoing" ? "Annuler" : "Retirer";
-  del.addEventListener("click", async () => {
-    await eg.friendsRemove(f.id);
-    renderFriends();
+/** Derniere reponse du relais, gardee pour redessiner sans rappeler. */
+let frDonnees = { friends: [], incoming: [], outgoing: [] };
+
+/** Avatar : un carre de couleur derive du pseudo, faute de tete a afficher.
+ *
+ * Les tetes viennent de Crafatar, que la CSP autorise — mais une par ligne
+ * fait autant de requetes reseau a chaque ouverture de l'onglet, pour une
+ * vignette de trente pixels. La couleur, elle, est stable et immediate :
+ * le meme pseudo donne toujours la meme, ce qui suffit a distinguer une
+ * ligne d'une autre du coin de l'oeil. */
+function frTeinte(pseudo) {
+  let h = 0;
+  for (let i = 0; i < pseudo.length; i++) h = (h * 31 + pseudo.charCodeAt(i)) % 360;
+  return "hsl(" + h + " 26% 32%)";
+}
+
+function frFace(f, gros) {
+  const face = el("div", "fr-face");
+  face.style.background = frTeinte(f.other_pseudo || "?");
+  const dot = el("span", "fr-dot" + (f.online ? " on" : ""));
+  dot.title = f.online ? "En jeu" : "Hors ligne";
+  face.appendChild(dot);
+  if (gros) face.classList.add("gros");
+  return face;
+}
+
+/** Ce qu'une relation est, en une ligne. */
+function frSousTitre(f, kind) {
+  if (kind === "incoming") return "Veut t'ajouter";
+  if (kind === "outgoing") return "Demande envoyee";
+  return f.online ? "En jeu" : "Hors ligne";
+}
+
+function frLigne(f, kind) {
+  const row = el("button", "fr-row" + (frChoisi === f.id ? " on" : ""));
+  row.appendChild(frFace(f));
+
+  const id = el("div", "fr-id");
+  id.appendChild(el("div", "fr-name", f.other_pseudo || "?"));
+  const sub = el("div", "fr-sub" + (kind === "friend" && f.online ? " live" : ""),
+                 frSousTitre(f, kind));
+  id.appendChild(sub);
+  row.appendChild(id);
+
+  row.addEventListener("click", () => {
+    frChoisi = f.id;
+    frPeindre();
   });
-  row.appendChild(del);
-
   return row;
 }
 
-async function renderFriends() {
-  const board = $("friendState");
-  const incomingBox = $("friendIncoming");
-  const outgoingBox = $("friendOutgoing");
-  const listBox = $("friendList");
-  const incomingTitle = $("friendIncomingTitle");
-  const outgoingTitle = $("friendOutgoingTitle");
+/** Les relations de l'onglet courant, dans l'ordre d'affichage. */
+function frVisibles() {
+  if (frOnglet === "demandes") {
+    return [
+      ...(frDonnees.incoming || []).map((f) => [f, "incoming"]),
+      ...(frDonnees.outgoing || []).map((f) => [f, "outgoing"]),
+    ];
+  }
+  /* Ceux qui jouent d'abord : c'est la seule chose qui change d'une minute a
+     l'autre, et donc la seule qu'on vienne regarder. */
+  const amis = [...(frDonnees.friends || [])];
+  amis.sort((a, b) => (b.online === true) - (a.online === true)
+                   || String(a.other_pseudo || "").localeCompare(String(b.other_pseudo || ""), "fr"));
+  return amis.map((f) => [f, "friend"]);
+}
 
-  board.textContent = "";
-  incomingBox.textContent = "";
-  outgoingBox.textContent = "";
-  listBox.textContent = "";
-  incomingTitle.hidden = true;
-  outgoingTitle.hidden = true;
+function frVide(titre, texte, icone) {
+  const box = el("div", "fr-void");
+  const ic = el("div", "fr-void-ic");
+  ic.textContent = icone || "\u25CF";
+  box.appendChild(ic);
+  box.appendChild(el("h3", null, titre));
+  box.appendChild(el("p", null, texte));
+  return box;
+}
 
-  const res = await eg.friendsList();
-  if (!res.ok) {
-    const e = el("div", "empty");
-    e.appendChild(el("h3", null, "Indisponible"));
-    e.appendChild(el("p", null, res.error || "Impossible de recuperer la liste d'amis."));
-    board.appendChild(e);
+/** Redessine les deux colonnes a partir de `frDonnees`. */
+function frPeindre() {
+  const nbAmis = (frDonnees.friends || []).length;
+  const nbDem = (frDonnees.incoming || []).length + (frDonnees.outgoing || []).length;
+
+  const cAmis = $("frCountAmis"), cDem = $("frCountDem");
+  cAmis.textContent = String(nbAmis);
+  cAmis.classList.toggle("zero", nbAmis === 0);
+  cDem.textContent = String(nbDem);
+  cDem.classList.toggle("zero", nbDem === 0);
+
+  $("frTabAmis").classList.toggle("on", frOnglet === "amis");
+  $("frTabAmis").setAttribute("aria-selected", String(frOnglet === "amis"));
+  $("frTabDem").classList.toggle("on", frOnglet === "demandes");
+  $("frTabDem").setAttribute("aria-selected", String(frOnglet === "demandes"));
+
+  const liste = $("frList");
+  liste.textContent = "";
+  const visibles = frVisibles();
+
+  if (!visibles.length) {
+    const vide = el("p", "fr-sub");
+    vide.style.padding = "14px 9px";
+    vide.textContent = frOnglet === "demandes"
+      ? "Aucune demande en attente."
+      : "Personne pour l'instant. Ajoute un pseudo ci-dessus.";
+    liste.appendChild(vide);
+  } else {
+    for (const [f, kind] of visibles) liste.appendChild(frLigne(f, kind));
+  }
+
+  /* La selection doit survivre a un rafraichissement, mais pas a la
+     disparition de ce qu'elle designait : un ami retire laisserait sinon un
+     panneau de detail sur quelqu'un qui n'est plus la. */
+  const trouve = visibles.find(([f]) => f.id === frChoisi);
+  if (!trouve) frChoisi = null;
+
+  frPeindreDetail(trouve || null);
+}
+
+function frPeindreDetail(paire) {
+  const panneau = $("frDetail");
+  panneau.textContent = "";
+
+  if (!paire) {
+    panneau.appendChild(frVide(
+      "Choisis quelqu'un",
+      "Selectionne un ami dans la liste pour voir son etat et agir sur la "
+      + "relation.", "\u25CB"));
     return;
   }
 
-  if (res.incoming && res.incoming.length) {
-    incomingTitle.hidden = false;
-    res.incoming.forEach((f) => incomingBox.appendChild(friendRow(f, "incoming")));
-  }
-  if (res.outgoing && res.outgoing.length) {
-    outgoingTitle.hidden = false;
-    res.outgoing.forEach((f) => outgoingBox.appendChild(friendRow(f, "outgoing")));
+  const [f, kind] = paire;
+
+  const head = el("div", "fr-head");
+  head.appendChild(frFace(f, true));
+  const id = el("div", "fr-head-id");
+  id.appendChild(el("div", "fr-head-name", f.other_pseudo || "?"));
+  id.appendChild(el("div", "fr-head-sub" + (kind === "friend" && f.online ? " live" : ""),
+                    frSousTitre(f, kind)));
+  head.appendChild(id);
+  panneau.appendChild(head);
+
+  const body = el("div", "fr-body");
+
+  const note = el("p", "fr-sub");
+  note.textContent = kind === "incoming"
+    ? "Cette personne demande a t'ajouter. Accepter la fera apparaitre dans "
+      + "ta liste, et toi dans la sienne."
+    : kind === "outgoing"
+    ? "Ta demande attend une reponse. Tu peux l'annuler tant qu'elle n'a pas "
+      + "ete acceptee."
+    : f.online
+      ? "En jeu en ce moment, avec EverGreen."
+      : "Hors ligne — ou en partie sans EverGreen, auquel cas rien ne "
+        + "l'annonce.";
+  body.appendChild(note);
+
+  const acts = el("div", "fr-acts");
+
+  if (kind === "incoming") {
+    const acc = el("button", "btn solid", "Accepter");
+    acc.addEventListener("click", () => frAgir(() =>
+      eg.friendsRespond({ friendshipId: f.id, action: "accept" }), "Demande acceptee"));
+    acts.appendChild(acc);
+
+    const ref = el("button", "btn ghost", "Refuser");
+    ref.addEventListener("click", () => frAgir(() =>
+      eg.friendsRespond({ friendshipId: f.id, action: "decline" }), "Demande refusee"));
+    acts.appendChild(ref);
+  } else {
+    const del = el("button", "btn ghost", kind === "outgoing" ? "Annuler la demande" : "Retirer");
+    del.addEventListener("click", () => frAgir(() =>
+      eg.friendsRemove(f.id), kind === "outgoing" ? "Demande annulee" : "Ami retire"));
+    acts.appendChild(del);
   }
 
-  if (!res.friends || !res.friends.length) {
-    const e = el("div", "empty");
-    e.appendChild(el("h3", null, "Aucun ami"));
-    e.appendChild(el("p", null, "Ajoute un joueur par son pseudo ci-dessus."));
-    listBox.appendChild(e);
-  } else {
-    res.friends.forEach((f) => listBox.appendChild(friendRow(f, "friend")));
-  }
+  body.appendChild(acts);
+  panneau.appendChild(body);
 }
+
+/** Enchaine une action et le rechargement, en disant ce qui s'est passe. */
+async function frAgir(action, succes) {
+  let r;
+  try { r = await action(); }
+  catch (e) { r = { ok: false, error: e && e.message }; }
+
+  if (!r || r.ok !== true) {
+    notify("Action impossible", (r && r.error) || "Le relais n'a pas repondu.", "bad");
+    return;
+  }
+  notify(succes, "");
+  frChoisi = null;
+  await renderFriends();
+}
+
+async function renderFriends() {
+  const panneau = $("frDetail");
+
+  const res = await eg.friendsList();
+  if (!res || res.ok !== true) {
+    frDonnees = { friends: [], incoming: [], outgoing: [] };
+    frPeindre();
+    panneau.textContent = "";
+    panneau.appendChild(frVide(
+      "Liste indisponible",
+      (res && res.error) || "Impossible de recuperer la liste d'amis.",
+      "\u2715"));
+    return;
+  }
+
+  frDonnees = {
+    friends: res.friends || [],
+    incoming: res.incoming || [],
+    outgoing: res.outgoing || [],
+  };
+
+  /* On ouvre sur les demandes quand il y en a : c'est ce qui attend une
+     action, et le reste peut patienter. */
+  if ((frDonnees.incoming || []).length && frChoisi === null) frOnglet = "demandes";
+
+  frPeindre();
+}
+
+$("frTabAmis").addEventListener("click", () => { frOnglet = "amis"; frChoisi = null; frPeindre(); });
+$("frTabDem").addEventListener("click", () => { frOnglet = "demandes"; frChoisi = null; frPeindre(); });
 
 $("friendAdd").addEventListener("click", async () => {
   const input = $("friendIn");
   const v = input.value.trim();
   if (!v) return;
+
   const res = await eg.friendsRequest(v);
-  if (!res.ok) {
-    const board = $("friendState");
-    board.textContent = "";
-    const e = el("div", "empty");
-    e.appendChild(el("h3", null, "Demande refusee"));
-    e.appendChild(el("p", null, {
+  if (!res || res.ok !== true) {
+    /* Le motif est traduit ici parce qu'il vient du relais en forme
+       technique. Un « joueur_introuvable » brut n'apprend rien a personne. */
+    notify("Demande refusee", {
       joueur_introuvable: "Ce joueur n'a jamais lance EverGreen avec ce pseudo.",
       deja_ami: "Vous etes deja amis.",
       demande_en_attente: "Une demande est deja en attente.",
       soi_meme: "Impossible de s'ajouter soi-meme.",
       bloque: "Cette relation est bloquee.",
-    }[res.error] || res.error || "Erreur inconnue."));
-    board.appendChild(e);
+    }[res && res.error] || (res && res.error) || "Erreur inconnue.", "bad");
     return;
   }
+
   input.value = "";
-  renderFriends();
+  notify("Demande envoyee", "Elle apparaitra dans « Demandes » jusqu'a sa reponse.");
+  frOnglet = "demandes";
+  await renderFriends();
 });
 
 $("friendIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("friendAdd").click(); });

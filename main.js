@@ -2516,10 +2516,67 @@ ipcMain.handle("license-status", async () => {
   };
 });
 
-ipcMain.handle("friends-list", () => {
+/**
+ * Liste d'amis, enrichie de qui joue en ce moment.
+ *
+ * La liste venait de Base44 et ne disait rien de la presence : tous les amis
+ * s'affichaient de la meme facon, qu'ils soient en partie ou absents depuis
+ * trois semaines. C'est pourtant la premiere chose qu'on regarde dans une
+ * liste d'amis.
+ *
+ * `/v1/check` sait deja repondre — c'est la route du badge EverGreen, en
+ * place et deployee. Elle prend des UUID et rend ceux qui sont vus.
+ *
+ * La presence est un PLUS : si la route ne repond pas, la liste part sans
+ * elle. Faire echouer la liste entiere parce qu'on ne sait pas qui est en
+ * ligne serait echanger une information contre toutes les autres.
+ */
+ipcMain.handle("friends-list", async () => {
   if (!liveSession) return { ok: false, error: "Connecte-toi avec un compte Microsoft." };
-  return friends.list();
+
+  const res = await friends.list();
+  if (!res || res.ok !== true || !Array.isArray(res.friends)) return res;
+
+  const uuids = res.friends.map((f) => f.other_uuid).filter(Boolean);
+  if (!uuids.length) return res;
+
+  try {
+    const vus = await presenceEnLigne(uuids);
+    for (const f of res.friends) {
+      f.online = vus.has(String(f.other_uuid || "").toLowerCase());
+    }
+  } catch (e) {
+    /* Journalise : une liste sans pastille verte ressemble a « personne ne
+       joue », ce qui est une conclusion, pas une absence d'information. */
+    console.warn("Presence des amis indisponible : " + (e && e.message));
+  }
+
+  return res;
 });
+
+/**
+ * Qui, parmi ces UUID, est vu en jeu.
+ *
+ * Route publique et non authentifiee : elle ne rend qu'un booleen par UUID
+ * deja connu de l'appelant, et c'est ce qui permet au badge de fonctionner
+ * entre porteurs d'EverGreen sans plugin de serveur.
+ */
+async function presenceEnLigne(uuids) {
+  const base = cfg.apiEndpoint || SHARED_PRESENCE_URL || localApi.endpoint || "";
+  if (!base) return new Set();
+
+  const res = await fetch(base.replace(/\/+$/, "") + "/v1/check", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ uuids: uuids.slice(0, 100) }),
+    signal: AbortSignal.timeout(6000),
+  });
+  if (!res.ok) throw new Error("HTTP " + res.status);
+
+  const body = await res.json();
+  const vus = Array.isArray(body && body.users) ? body.users : [];
+  return new Set(vus.map((u) => String(u).toLowerCase()));
+}
 
 ipcMain.handle("friends-request", (_e, targetPseudo) => {
   if (!liveSession) return { ok: false, error: "Connecte-toi avec un compte Microsoft." };
