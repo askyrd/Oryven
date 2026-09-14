@@ -135,8 +135,13 @@ function boutique(solde) {
 
     const resume = () => w.document.getElementById("shopResume").textContent;
 
-    ok(/^308 pieces/.test(resume()),
-       "sans filtre, le resume compte tout le catalogue : " + resume());
+    /* Le nombre se DEDUIT du catalogue.
+       Il etait ecrit en dur — 308 — et le retrait des seize capes unies l'a
+       rendu faux du jour au lendemain, pour une raison sans rapport avec ce
+       que ce test protege : que le resume suive le filtre. */
+    const total = require(ROOT + "/core/CosmeticCatalog").buildCatalog().length;
+    ok(new RegExp("^" + total + " pieces").test(resume()),
+       "sans filtre, le resume compte tout le catalogue (" + total + ") : " + resume());
 
     const champ = w.document.getElementById("shopRendu");
     ok(champ !== null, "le filtre « rendu » existe dans le balisage");

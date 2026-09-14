@@ -81,7 +81,7 @@ console.log("\n=== Ecriture pour le jeu ===");
 {
   const { dataDir, gameDir, cosmetics, inst } = fresh();
 
-  for (const id of ["capes.fire", "particles.galaxy", "hats.ice"]) {
+  for (const id of ["capesart.nether", "particles.galaxy", "hats.ice"]) {
     cosmetics.grant(id);
     cosmetics.equip(id);
   }
@@ -100,7 +100,7 @@ console.log("\n=== Ecriture pour le jeu ===");
   ok(!("hat" in data.slots),
      "le chapeau n'est PAS dans slots (le mod ne doit pas croire devoir le rendre)");
   ok(data.notRendered.length === 1, "mais il figure dans notRendered");
-  ok(data.slots.cape.style === "fire", "style transmis : " + data.slots.cape.style);
+  ok(data.slots.cape.style === "nether", "style transmis : " + data.slots.cape.style);
   ok(Array.isArray(data.slots.cape.colors) && data.slots.cape.colors.length === 2,
      "couleurs transmises");
 
@@ -109,7 +109,10 @@ console.log("\n=== Ecriture pour le jeu ===");
 
   // Nom fixe : le mod n'a pas a connaitre la liste des styles, donc ajouter
   // une cape ne demande pas de reconstruire le mod.
-  const src = fs.readFileSync(path.join(ASSETS, "capes", "fire.png"));
+  /* capes-art/, et non capes/ : la grille de capes unies a quitte le
+     catalogue, l'emplacement n'est plus servi que par les capes
+     illustrees. */
+  const src = fs.readFileSync(path.join(ASSETS, "capes-art", "nether.png"));
   const dst = fs.readFileSync(path.join(gameDir, "evergreen", "capes", "active.png"));
   ok(src.equals(dst), "la texture copiee est bien celle du style equipe");
 
@@ -120,17 +123,17 @@ console.log("\n=== Changement d'equipement ===");
 {
   const { dataDir, gameDir, cosmetics, inst } = fresh();
 
-  cosmetics.grant("capes.fire"); cosmetics.equip("capes.fire");
+  cosmetics.grant("capesart.nether"); cosmetics.equip("capesart.nether");
   inst.write();
   const first = fs.readFileSync(path.join(gameDir, "evergreen", "capes", "active.png"));
 
-  cosmetics.grant("capes.ice"); cosmetics.equip("capes.ice");
+  cosmetics.grant("capesart.void"); cosmetics.equip("capesart.void");
   inst.write();
   const second = fs.readFileSync(path.join(gameDir, "evergreen", "capes", "active.png"));
 
   ok(!first.equals(second), "changer de cape change la texture transmise");
 
-  const expected = fs.readFileSync(path.join(ASSETS, "capes", "ice.png"));
+  const expected = fs.readFileSync(path.join(ASSETS, "capes-art", "void.png"));
   ok(second.equals(expected), "c'est bien la nouvelle cape");
 
   // Retirer doit nettoyer : sinon la cape resterait affichee en jeu alors
@@ -167,7 +170,7 @@ console.log("\n=== Robustesse ===");
 
   // Textures absentes : ne doit pas faire echouer l'ecriture, sinon le
   // lancement du jeu serait bloque par une cape manquante.
-  cosmetics.grant("capes.fire"); cosmetics.equip("capes.fire");
+  cosmetics.grant("capesart.nether"); cosmetics.equip("capesart.nether");
   const inst3 = new CosmeticInstaller(gameDir, "/chemin/inexistant", cosmetics, quiet);
   ok(inst3.write().ok, "assets absents : ecriture reussie malgre tout");
 

@@ -142,16 +142,20 @@ console.log("\n=== Aucune collision avec la grille ===");
   ok(new Set(tous.map((i) => i.id)).size === tous.length,
      "identifiants uniques sur tout le catalogue : " + tous.length + " pieces");
 
-  /* Le vrai piege : les styles, eux, SE RECOUPENT (« forest », « ocean »,
-     « fire »...). C'est pour cela que les textures vivent dans deux dossiers
-     distincts — sans quoi une cape ecraserait le fichier de l'autre. */
-  const grille = new Set(tous.filter((i) => i.category === "capes").map((i) => i.style));
-  const communs = CAPES.filter((c) => grille.has(c.style)).map((c) => c.style);
-  ok(communs.length > 0,
-     "des styles se recoupent bien avec la grille (" + communs.length + ") : "
-     + "c'est ce que la separation des dossiers doit couvrir");
+  /* Le piege etait le RECOUPEMENT des styles : la grille et les capes
+     illustrees partageaient « forest », « ocean », « fire »… d'ou deux
+     dossiers de textures distincts, sans quoi l'une ecrasait le fichier de
+     l'autre.
+
+     La grille de capes a quitte le catalogue. Le piege est donc ferme par
+     construction, et ce test verifie desormais qu'il le reste : si une
+     categorie revenait servir l'emplacement `cape`, la question des
+     dossiers se reposerait aussitot. */
+  const surLeSlotCape = new Set(tous.filter((i) => i.slot === "cape").map((i) => i.category));
+  ok(surLeSlotCape.size === 1 && surLeSlotCape.has(CATEGORIE_CAPES_ART.id),
+     "une seule categorie sert l'emplacement cape : " + [...surLeSlotCape].join(", "));
   ok(CATEGORIE_CAPES_ART.textureDir !== "capes",
-     "les capes illustrees ont leur propre dossier : " + CATEGORIE_CAPES_ART.textureDir);
+     "et elle garde son propre dossier : " + CATEGORIE_CAPES_ART.textureDir);
 }
 
 console.log("\n=== Achat, equipement, et texture transmise au jeu ===");
@@ -178,11 +182,28 @@ console.log("\n=== Achat, equipement, et texture transmise au jeu ===");
   ok(fs.readFileSync(dest).equals(fs.readFileSync(path.join(TEX, "creeper.png"))),
      "c'est bien la texture de capes-art/, pas une homonyme de la grille");
 
-  /* La grille garde la sienne : les deux dossiers ne se marchent pas dessus. */
-  cosmetics.grant("capes.emerald"); cosmetics.equip("capes.emerald");
+  /* Le risque de collision a disparu avec la grille.
+   *
+   * Ce bloc verifiait que changer pour une cape de la GRILLE reprenait bien
+   * le fichier de `capes/` et non son homonyme de `capes-art/` : les deux
+   * dossiers contenaient des noms identiques (emerald, fire, ice…).
+   *
+   * Les seize capes unies ont quitte le catalogue : plus rien ne peuple
+   * `capes/`, et l'emplacement `cape` n'est plus servi que par les capes
+   * illustrees. On verifie donc directement ce qui remplace l'ancienne
+   * garantie — il n'y a plus deux sources a departager. */
+  const capesDuCatalogue = cosmetics.items.filter((i) => i.slot === "cape");
+  ok(capesDuCatalogue.length > 0
+     && capesDuCatalogue.every((i) => i.category === CATEGORIE_CAPES_ART.id),
+     "une seule source pour l'emplacement cape : "
+     + [...new Set(capesDuCatalogue.map((i) => i.category))].join(", "));
+
+  /* Changer de cape illustree change bien le fichier lu par le mod. */
+  cosmetics.grant("capesart.void");
+  cosmetics.equip("capesart.void");
   inst.write();
-  ok(fs.readFileSync(dest).equals(fs.readFileSync(ASSETS + "/capes/emerald.png")),
-     "changer pour une cape de la grille reprend bien le fichier de la grille");
+  ok(!fs.readFileSync(dest).equals(fs.readFileSync(path.join(TEX, "creeper.png"))),
+     "changer de cape reecrit active.png");
 
   fs.rmSync(dataDir, { recursive: true, force: true });
   fs.rmSync(gameDir, { recursive: true, force: true });

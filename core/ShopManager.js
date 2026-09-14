@@ -26,6 +26,48 @@ class CosmeticManager {
     // Un emplacement ne peut porter qu'une piece a la fois. On ne peut pas
     // avoir deux capes, mais on peut avoir une cape et des ailes.
     this.slots = [...new Set(this.items.map((i) => i.slot))];
+
+    this.oublierPiecesDisparues();
+  }
+
+  /**
+   * Desequipe ce que le catalogue ne propose plus.
+   *
+   * Un catalogue evolue : une categorie entiere peut en sortir — c'est
+   * arrive aux seize capes unies, remplacees par les capes illustrees. Ce
+   * qui etait equipe reste alors ecrit dans la sauvegarde et designe une
+   * piece qui n'existe plus.
+   *
+   * Rien ne PLANTE : `get()` rend null, `CosmeticInstaller.write()` saute
+   * l'entree, la boutique ne l'affiche pas. Mais l'emplacement reste occupe
+   * par un fantome — le launcher se croit porteur d'une cape, n'en dessine
+   * aucune, et equiper une autre cape semble ne rien changer puisque
+   * l'ancienne est deja « en place ». Une panne silencieuse de plus, du
+   * genre exact que ce projet passe son temps a fermer.
+   *
+   * La POSSESSION, elle, n'est pas touchee. Le joueur a paye ; si la piece
+   * revient un jour au catalogue, elle lui appartient toujours. Une ligne
+   * inerte dans un tableau ne coute rien, contrairement a un remboursement
+   * qu'on ne saurait pas refaire a l'envers.
+   */
+  oublierPiecesDisparues() {
+    const st = this.save.get();
+    if (!st || !st.equipped || typeof st.equipped !== "object") return [];
+
+    const disparues = [];
+    for (const [slot, id] of Object.entries(st.equipped)) {
+      if (id && !this.byId.has(id)) {
+        delete st.equipped[slot];
+        disparues.push(id);
+      }
+    }
+
+    if (disparues.length) {
+      this.save.touch();
+      this.log.info("Cosmetiques retires du catalogue, desequipes : "
+                    + disparues.join(", "));
+    }
+    return disparues;
   }
 
   get(id) {

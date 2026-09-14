@@ -316,8 +316,57 @@ function fresh() {
     ok(cosmetics.unequip(sameSlot.slot).ok, "desequipement");
     ok(cosmetics.equipped(sameSlot.slot) === null, "emplacement libere");
 
+    /* Une piece que le catalogue ne propose plus.
+     *
+     * Le cas n'etait pas theorique : les seize capes unies en sont sorties.
+     * Ce qui etait equipe restait ecrit dans la sauvegarde et designait une
+     * piece inexistante. Rien ne plantait — `get()` rend null, l'installeur
+     * saute l'entree, la boutique ne l'affiche pas — mais l'emplacement
+     * restait occupe par un fantome : le launcher se croyait porteur d'une
+     * cape, n'en dessinait aucune, et equiper une autre cape semblait ne
+     * rien changer.
+     *
+     * Coffre SEPARE : les assertions qui suivent comptent les pieces
+     * possedees, et ce bloc en ajouterait. */
+    {
+      const dirF = fs.mkdtempSync(path.join(os.tmpdir(), "eg-fantome-"));
+      const saveF = new SaveManager(dirF, quiet);
+      saveF.load();
+
+      /* Ecrit directement dans la sauvegarde, comme l'aurait fait une
+         version anterieure du launcher, du temps ou la piece existait. */
+      const etat = saveF.get();
+      etat.owned = ["capes.lightning"];
+      etat.equipped = { cape: "capes.lightning" };
+      saveF.touch();
+
+      const relu = new CosmeticManager(saveF, quiet);
+
+      ok(relu.equipped("cape") === null,
+         "une piece disparue du catalogue est desequipee au chargement");
+      ok(relu.ownedIds().includes("capes.lightning"),
+         "mais la POSSESSION reste : le joueur l'avait payee");
+      ok(relu.get("capes.lightning") === null,
+         "et la piece est bien absente du catalogue");
+
+      /* Et l'emplacement est reellement libre : equiper une vraie cape doit
+         marcher, sans « remplacer » un fantome. */
+      const vraie = relu.items.find((i) => i.slot === "cape");
+      relu.grant(vraie.id);
+      const e = relu.equip(vraie.id);
+      ok(e.ok && e.replaced === null,
+         "l'emplacement est libre, pas occupe par le fantome");
+    }
+
     // Recherche et filtres
-    ok(shop.list({ category: "capes" }).length === 16, "filtre categorie : 16 capes");
+    /* La categorie « capes » — seize rectangles unis — a quitte le catalogue
+       au profit des capes illustrees, qui portent un vrai dessin. Le filtre
+       se verifie donc sur une categorie qui existe encore ; ce qu'on teste
+       est le filtre, pas le contenu du catalogue. */
+    ok(shop.list({ category: "wings" }).length === STYLES.length,
+       "filtre categorie : " + STYLES.length + " paires d'ailes");
+    ok(shop.list({ category: "capes" }).length === 0,
+       "et une categorie retiree ne rend plus rien");
     /* Un style de la grille touche une piece par categorie ; la cape
        illustree du meme nom s'y ajoute. On mesure donc la regle, pas un
        total a recopier a chaque ajout. */
@@ -337,7 +386,7 @@ function fresh() {
     const casse = shop.list({ search: "GALAXIE" });
     ok(casse.length >= CATEGORIES.length && casse.every((i) => /galaxie/i.test(i.name)),
        "recherche insensible a la casse : " + casse.length);
-    ok(shop.list({ category: "capes", style: "fire" }).length === 1, "filtres combines");
+    ok(shop.list({ category: "wings", style: "fire" }).length === 1, "filtres combines");
 
     const sorted = shop.list({ sort: "price-desc" });
     ok(sorted[0].price >= sorted[sorted.length - 1].price, "tri par prix decroissant");

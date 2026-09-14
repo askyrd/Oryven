@@ -3,8 +3,8 @@
 /**
  * CosmeticCatalog — la bibliotheque de cosmetiques.
  *
- * Le catalogue est construit par croisement de 14 categories et 16 styles,
- * soit 224 pieces. Ce choix n'est pas de la paresse : ecrire 224 entrees a la
+ * Le catalogue est construit par croisement de 13 categories et 16 styles,
+ * soit 208 pieces. Ce choix n'est pas de la paresse : ecrire 224 entrees a la
  * main garantit des incoherences de prix, des descriptions oubliees et des
  * identifiants en double. Un croisement systematique donne une grille lisible
  * ou chaque piece a sa place, et ajouter un style cree instantanement 14
@@ -60,8 +60,23 @@ const CATEGORIE_CAPES_ART = {
 
 const { CAPES, ALPHABET } = require("./cape-pack");
 
+/* Il y avait une categorie « Capes » de plus, croisee avec les seize styles.
+ *
+ * Elle produisait seize rectangles unis — « Cape d'un bleu de glacier »,
+ * « Cape traversee de braises vives » — dont l'icone etait un degrade a deux
+ * couleurs et le rendu en jeu un aplat. A cote, les 84 capes illustrees
+ * portent chacune un dessin reel, pixel par pixel (voir buildPixelIcon).
+ *
+ * Les deux occupaient le meme emplacement et la meme categorie a l'ecran.
+ * Le joueur y voyait donc cent pieces dont seize etaient visiblement moins
+ * abouties que les autres, sans qu'aucune etiquette ne l'explique. Le
+ * proprietaire a tranche : on garde celles qui ont un dessin.
+ *
+ * Consequence a assumer : une cape unie deja possedee disparait du
+ * catalogue. `CosmeticManager` desequipe ce qu'il ne retrouve plus (voir sa
+ * methode `oublierPiecesDisparues`), et `CosmeticInstaller.write()` sautait
+ * deja les pieces absentes. */
 const CATEGORIES = [
-  { id: "capes",      name: "Capes",            slot: "cape",      base: 1.00, icon: "cape" },
   { id: "wings",      name: "Ailes",            slot: "back",      base: 1.85, icon: "wings" },
   { id: "halos",      name: "Auréoles",         slot: "head",      base: 1.40, icon: "halo" },
   { id: "hats",       name: "Chapeaux",         slot: "hat",       base: 0.90, icon: "hat" },

@@ -224,7 +224,12 @@ const PSEUDO = "Porteur";
     const texturees = entrees.filter(([, v]) => v.tex);
     ok(texturees.length === attendues.length,
        "toute piece a texture porte son chemin : " + texturees.length + " / " + attendues.length);
-    ok(texturees.length > 100, "et ce n'est pas une poignee : " + texturees.length);
+    /* « Pas une poignee » : le seuil etait a 100, et le retrait des seize
+       capes unies l'a fait tomber a exactement 100. Un seuil pose au ras du
+       chiffre du jour se casse au premier changement de catalogue sans rien
+       signaler d'utile. Ce qu'on veut dire, c'est que la presence transmet
+       des dizaines de textures, pas deux. */
+    ok(texturees.length >= 50, "et ce n'est pas une poignee : " + texturees.length);
 
     /* Le point qui compte vraiment : l'index ne doit designer que des fichiers
        REELLEMENT ecrits. Un index qui promet une texture absente donnerait des
