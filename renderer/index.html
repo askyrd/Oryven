@@ -624,6 +624,91 @@
   plus tard au document.
 -->
 <script type="module" src="locker-bridge.js"></script>
+  <!--
+    Reglages d'une version.
+
+    Ils vivaient tous dans l'onglet Options, melanges a ce qui concerne le
+    launcher lui-meme : le dossier du jeu, la memoire et la resolution ne
+    parlent pourtant que de la PARTIE qu'on va lancer. On les atteint donc
+    la ou on choisit la version.
+  -->
+  <div class="vs" id="verSet" hidden>
+    <div class="vs-box" role="dialog" aria-modal="true" aria-labelledby="vsTitre">
+      <header class="vs-head">
+        <span class="vs-eyebrow">Reglages de</span>
+        <h2 id="vsTitre">Minecraft 1.8.9</h2>
+        <button class="vs-x" id="vsFermer" aria-label="Fermer">&times;</button>
+      </header>
+
+      <div class="vs-body">
+        <nav class="vs-nav" role="tablist">
+          <button class="vs-tab on" data-vs="fichiers" role="tab">Fichiers</button>
+          <button class="vs-tab" data-vs="java" role="tab">Environnement Java</button>
+          <button class="vs-tab" data-vs="versions" role="tab">Versions</button>
+        </nav>
+
+        <div class="vs-pane">
+
+          <section class="vs-page on" data-vspage="fichiers">
+            <h3>Repertoire du jeu</h3>
+            <p class="hint">Le dossier d'ou Minecraft est lance : mondes, captures,
+               ressources et mods y vivent.</p>
+            <div class="vs-path" id="vsDir">—</div>
+            <div class="vs-acts">
+              <button class="btn solid" id="vsDirPick">Changer de repertoire</button>
+              <button class="btn ghost" id="vsDirReset">Reinitialiser</button>
+            </div>
+            <div class="vs-acts">
+              <button class="btn ghost" id="vsDirOpen">Ouvrir le dossier</button>
+            </div>
+          </section>
+
+          <section class="vs-page" data-vspage="java">
+            <h3>Memoire allouee</h3>
+            <p class="hint" id="vsRamHint">—</p>
+            <div class="vs-ramrow">
+              <span class="vs-ramval" id="vsRamVal">4 Go</span>
+              <input type="range" id="vsRam" min="2" max="27" step="1" value="4">
+            </div>
+
+            <h3 class="vs-h2">Resolution du jeu</h3>
+            <p class="hint">La taille de la fenetre a l'ouverture. Le jeu reste
+               redimensionnable ensuite.</p>
+            <div class="vs-res">
+              <label>L <input type="number" id="vsW" min="640" max="7680" step="1" value="854"></label>
+              <span class="vs-x2">&times;</span>
+              <label>H <input type="number" id="vsH" min="480" max="4320" step="1" value="480"></label>
+              <select id="vsPreset">
+                <option value="">Prereglages…</option>
+                <option value="854x480">854 &times; 480</option>
+                <option value="1280x720">1280 &times; 720</option>
+                <option value="1600x900">1600 &times; 900</option>
+                <option value="1920x1080">1920 &times; 1080</option>
+              </select>
+            </div>
+            <label class="vs-check">
+              <input type="checkbox" id="vsFull"> Lancer en plein ecran
+            </label>
+          </section>
+
+          <section class="vs-page" data-vspage="versions">
+            <h3>Version lancee</h3>
+            <p class="hint">Le client est verrouille sur la 1.8.9 : les mods
+               EverGreen sont compiles contre ses mappings, et aucune autre
+               version ne les chargerait.</p>
+            <div class="board" id="vsVersions"></div>
+          </section>
+
+        </div>
+      </div>
+
+      <footer class="vs-foot">
+        <span class="saved" id="vsSaved"></span>
+        <button class="btn solid" id="vsOk">Terminer</button>
+      </footer>
+    </div>
+  </div>
+
 <script src="app.js"></script>
 
 </body>

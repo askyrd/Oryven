@@ -746,6 +746,16 @@ function buildVersionGrid() {
     tile.appendChild(el("span", "vertile-num", entry.m));
     tile.appendChild(el("span", "vertile-sub", entry.latest));
 
+    /* Le crayon, pour qui a deja choisi sa version et veut seulement la
+       regler : sans lui, il faudrait la deselectionner puis la reprendre. */
+    const gear = el("button", "vertile-gear", "\u270E");
+    gear.title = "Reglages de cette version";
+    gear.addEventListener("click", (e) => {
+      e.stopPropagation();
+      ouvrirReglagesVersion(entry.latest);
+    });
+    tile.appendChild(gear);
+
     tile.addEventListener("click", () => selectVersion(entry.latest));
     grid.appendChild(tile);
   });
@@ -778,13 +788,187 @@ function renderVersionInfo() {
 }
 
 async function selectVersion(id) {
+  const changement = picked !== id;
+
   picked = id;
   await eg.cfgSet({ lastVersion: id });
   buildVersionGrid();
   renderVersionInfo();
   refreshLaunch();
   renderBoard();
+
+  /* Choisir une version ouvre ses reglages — dossier, memoire, resolution.
+   *
+   * Seulement quand elle CHANGE : rouvrir le panneau a chaque clic sur la
+   * tuile deja choisie obligerait a le refermer pour rien. Le crayon, lui,
+   * l'ouvre a la demande. */
+  if (changement) ouvrirReglagesVersion(id);
 }
+
+/* =========================================================================
+   Reglages d'une version
+   =========================================================================
+
+   Le dossier du jeu, la memoire et la resolution vivaient dans l'onglet
+   Options, melanges a ce qui concerne le launcher lui-meme — la taille de sa
+   fenetre, son fond d'ecran, son mode d'authentification. Ces trois-la ne
+   parlent pourtant que de la PARTIE qu'on va lancer.
+
+   La resolution, elle, n'existait meme pas : `launcher.js` acceptait
+   `width`/`height` depuis toujours et personne ne les lui passait. Le jeu
+   demarrait donc invariablement en 854x480. */
+
+let vsMachine = null;   // { totalGo, libreGo }, relu a chaque ouverture
+
+async function ouvrirReglagesVersion(id) {
+  $("vsTitre").textContent = "Minecraft " + id;
+  $("verSet").hidden = false;
+  vsOnglet("fichiers");
+  $("vsSaved").textContent = "";
+
+  cfg = await eg.cfgGet();
+
+  /* La memoire libre bouge sans arret, et c'est bien ce qu'on veut savoir :
+     ce qu'on peut donner MAINTENANT. On la relit donc a chaque ouverture. */
+  try { vsMachine = await eg.machineMemoire(); }
+  catch { vsMachine = null; }
+
+  $("vsDir").textContent = cfg.gameDir || "—";
+  $("vsRam").value = String(ramVersGo(cfg.ramMax || "4G"));
+  $("vsW").value = String(cfg.largeurJeu || 854);
+  $("vsH").value = String(cfg.hauteurJeu || 480);
+  $("vsFull").checked = cfg.pleinEcran === true;
+  vsMajRam();
+
+  const board = $("vsVersions");
+  board.textContent = "";
+  const ligne = (k, v, cls) => {
+    const r = el("div", "board-row");
+    r.appendChild(el("span", "board-key", k));
+    r.appendChild(el("span", "board-val" + (cls ? " " + cls : ""), v));
+    board.appendChild(r);
+  };
+  ligne("Version", id);
+  ligne("Mods EverGreen", "compiles pour " + id, "good");
+}
+
+function fermerReglagesVersion() {
+  $("verSet").hidden = true;
+}
+
+function vsOnglet(nom) {
+  document.querySelectorAll(".vs-tab").forEach((t) =>
+    t.classList.toggle("on", t.dataset.vs === nom));
+  document.querySelectorAll(".vs-page").forEach((p) =>
+    p.classList.toggle("on", p.dataset.vspage === nom));
+}
+
+/** L'etiquette de memoire, et l'avertissement qui compte des gigaoctets. */
+function vsMajRam() {
+  const go = ramVersGo($("vsRam").value);
+  $("vsRamVal").textContent = go + " Go";
+
+  const hint = $("vsRamHint");
+  const total = (vsMachine && vsMachine.totalGo) || Number(cfg.ramPhysiqueGo) || 0;
+  const libre = vsMachine && vsMachine.libreGo;
+
+  if (!total) {
+    hint.textContent = "Au-dela de la moitie de ta RAM physique, le jeu devient"
+                     + " souvent moins stable.";
+    hint.classList.remove("warn");
+    return;
+  }
+
+  const dispo = libre != null
+    ? "Tu as " + total + " Go, dont " + libre + " Go libres a allouer."
+    : "Tu as " + total + " Go.";
+
+  /* Minecraft n'est pas seul sur la machine. Laisser moins de quatre
+     gigaoctets au systeme, c'est le faire paginer — et un systeme qui pagine
+     donne un jeu qui saccade, ce qu'on attribuera au jeu. */
+  if (total - go < 4) {
+    hint.textContent = dispo + " En allouer " + go + " n'en laisse que "
+      + Math.max(0, total - go) + " a Windows et au launcher.";
+    hint.classList.add("warn");
+  } else if (go > total / 2) {
+    hint.textContent = dispo + " Au-dela de la moitie (" + Math.floor(total / 2)
+      + " Go), le ramasse-miettes travaille par a-coups plus longs.";
+    hint.classList.add("warn");
+  } else {
+    hint.textContent = dispo;
+    hint.classList.remove("warn");
+  }
+}
+
+/** Enregistre un reglage et le dit, brievement. */
+async function vsEnregistrer(patch) {
+  cfg = await eg.cfgSet(patch);
+  $("vsSaved").textContent = "Enregistre";
+  clearTimeout(vsEnregistrer._t);
+  vsEnregistrer._t = setTimeout(() => { $("vsSaved").textContent = ""; }, 1600);
+  refreshLaunch();
+  renderBoard();
+}
+
+document.querySelectorAll(".vs-tab").forEach((t) =>
+  t.addEventListener("click", () => vsOnglet(t.dataset.vs)));
+
+$("vsFermer").addEventListener("click", fermerReglagesVersion);
+$("vsOk").addEventListener("click", fermerReglagesVersion);
+
+/* Un clic sur le voile ferme aussi : c'est le geste attendu d'une boite
+   modale, et son absence donne l'impression d'etre coince. */
+$("verSet").addEventListener("click", (e) => {
+  if (e.target === $("verSet")) fermerReglagesVersion();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("verSet").hidden) fermerReglagesVersion();
+});
+
+$("vsDirPick").addEventListener("click", async () => {
+  /* Le champ etait a saisir a la main, et `cfg-set` refusait en SILENCE tout
+     ce qui n'etait pas un chemin absolu propre. Le selecteur du systeme ne
+     peut produire qu'un chemin valide. */
+  const r = await eg.choisirDossierJeu();
+  if (!r || !r.ok) return;
+  await vsEnregistrer({ gameDir: r.path });
+  $("vsDir").textContent = cfg.gameDir || r.path;
+});
+
+$("vsDirReset").addEventListener("click", async () => {
+  await vsEnregistrer({ gameDir: "" });
+  cfg = await eg.cfgGet();
+  $("vsDir").textContent = cfg.gameDir || "—";
+});
+
+$("vsDirOpen").addEventListener("click", async () => {
+  const r = await eg.ouvrirDossier("jeu");
+  if (!r || !r.ok) notify("Dossier introuvable", (r && r.error) || "", "bad");
+});
+
+$("vsRam").addEventListener("input", vsMajRam);
+$("vsRam").addEventListener("change", () =>
+  vsEnregistrer({ ramMax: ramVersGo($("vsRam").value) + "G" }));
+
+const vsResolution = () => vsEnregistrer({
+  largeurJeu: Number($("vsW").value),
+  hauteurJeu: Number($("vsH").value),
+});
+$("vsW").addEventListener("change", vsResolution);
+$("vsH").addEventListener("change", vsResolution);
+
+$("vsPreset").addEventListener("change", () => {
+  const v = $("vsPreset").value;
+  if (!v) return;
+  const [w, h] = v.split("x");
+  $("vsW").value = w;
+  $("vsH").value = h;
+  $("vsPreset").value = "";
+  vsResolution();
+});
+
+$("vsFull").addEventListener("change", () =>
+  vsEnregistrer({ pleinEcran: $("vsFull").checked }));
 
 /**
  * Client verrouille sur la 1.8.9.

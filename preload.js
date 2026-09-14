@@ -80,6 +80,8 @@ contextBridge.exposeInMainWorld("eg", {
   /* Le renderer NOMME un dossier (« captures », « mods », « jeu »), il n'en
      decrit jamais le chemin — voir le rappel cote main. */
   ouvrirDossier: (quoi)  => ipcRenderer.invoke("open-folder", quoi),
+  choisirDossierJeu: ()  => ipcRenderer.invoke("pick-game-dir"),
+  machineMemoire: ()     => ipcRenderer.invoke("machine-memoire"),
   onCoinsChanged:(fn)    => ipcRenderer.on("coins-changed", (_e, d) => fn(d)),
 
   /* Securite */

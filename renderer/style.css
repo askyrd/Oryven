@@ -605,7 +605,11 @@ h1 {
 
 .addrow { display: flex; gap: 8px; margin-bottom: 22px; max-width: 520px; }
 
-input[type="text"], select {
+/* `input[type=number]` n'etait pas couvert : il arrivait avec l'apparence du
+   systeme — fond blanc, bordure bleue — au milieu d'une interface sombre. Le
+   selecteur ne nommait que `text` et `select`, et la resolution du jeu est le
+   premier champ numerique de l'interface. */
+input[type="text"], input[type="number"], select {
   flex: 1;
   padding: 10px 13px;
   background: var(--needle);
@@ -614,7 +618,7 @@ input[type="text"], select {
   outline: none;
   transition: border-color .16s;
 }
-input[type="text"]:focus, select:focus { border-color: var(--lichen-d); }
+input[type="text"]:focus, input[type="number"]:focus, select:focus { border-color: var(--lichen-d); }
 input[type="text"]::placeholder { color: var(--mute); }
 select { cursor: pointer; }
 
@@ -1512,3 +1516,130 @@ select { cursor: pointer; }
 
 .fr-body { padding: 20px 24px; display: flex; flex-direction: column; gap: 18px; }
 .fr-acts { display: flex; gap: 9px; flex-wrap: wrap; }
+
+
+/* =========================================================================
+   Reglages d'une version
+   =========================================================================
+
+   Le dossier du jeu, la memoire et la resolution vivaient dans l'onglet
+   Options, melanges a ce qui concerne le launcher lui-meme. Ils ne parlent
+   pourtant que de la PARTIE qu'on va lancer : on les atteint donc la ou on
+   choisit la version.
+   ========================================================================= */
+
+.vs {
+  position: fixed; inset: 0; z-index: 90;
+  background: rgba(8,11,10,.66);
+  display: flex; align-items: center; justify-content: center;
+  padding: 26px;
+}
+
+.vs-box {
+  width: min(880px, 100%); max-height: 100%;
+  display: flex; flex-direction: column;
+  background: var(--raise);
+  border: 1px solid var(--rule);
+  box-shadow: 0 26px 70px rgba(0,0,0,.55);
+}
+
+.vs-head {
+  position: relative;
+  padding: 18px 22px 15px;
+  border-bottom: 1px solid var(--rule);
+}
+.vs-eyebrow {
+  display: block;
+  font-family: var(--data); font-size: 11px; letter-spacing: .12em;
+  text-transform: uppercase; color: var(--mute);
+}
+.vs-head h2 { font-family: var(--display); font-size: 19px; color: var(--frost); }
+
+.vs-x {
+  position: absolute; top: 12px; right: 12px;
+  width: 30px; height: 30px;
+  font-size: 18px; color: var(--haze);
+  transition: background .13s, color .13s;
+}
+.vs-x:hover { background: var(--alarm); color: #fff; }
+
+.vs-body { display: grid; grid-template-columns: 208px 1fr; min-height: 0; flex: 1; }
+
+.vs-nav {
+  display: flex; flex-direction: column; gap: 3px;
+  padding: 12px 10px;
+  border-right: 1px solid var(--rule);
+}
+.vs-tab {
+  padding: 9px 11px;
+  font-size: 13px; color: var(--haze); text-align: left;
+  border: 1px solid transparent;
+  transition: background .13s, color .13s, border-color .13s;
+}
+.vs-tab:hover { color: var(--frost); background: rgba(166,199,154,.06); }
+.vs-tab.on { color: var(--frost); background: var(--bark); border-color: var(--rule); }
+
+.vs-pane { padding: 20px 24px; overflow-y: auto; min-height: 260px; }
+
+.vs-page { display: none; }
+.vs-page.on { display: block; }
+.vs-page h3 { font-size: 14px; color: var(--frost); margin-bottom: 4px; }
+.vs-page .vs-h2 { margin-top: 26px; }
+.vs-page .hint {
+  font-size: 12.5px; color: var(--haze);
+  margin: 2px 0 12px; line-height: 1.55; max-width: 62ch;
+}
+.vs-page .hint.warn { color: var(--ember); }
+
+.vs-path {
+  font-family: var(--data); font-size: 12.5px; color: var(--frost);
+  background: var(--bark); border: 1px solid var(--rule);
+  padding: 10px 12px; margin-bottom: 12px;
+  word-break: break-all;
+}
+
+.vs-acts { display: flex; gap: 9px; flex-wrap: wrap; margin-bottom: 9px; }
+
+.vs-ramrow { display: flex; align-items: center; gap: 14px; }
+.vs-ramval {
+  flex: 0 0 82px;
+  font-family: var(--data); font-size: 15px; color: var(--lichen);
+}
+/* Meme traitement que le curseur des Options : sans `accent-color`, le
+   curseur arrive en bleu systeme au milieu d'une interface verte. */
+.vs-ramrow input[type="range"] {
+  flex: 1;
+  accent-color: var(--lichen);
+  background: transparent;
+}
+
+.vs-res { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.vs-res label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--haze); }
+.vs-res input[type="number"] { width: 92px; }
+.vs-res select { width: auto; min-width: 150px; }
+.vs-x2 { color: var(--mute); }
+
+.vs-check {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 14px; font-size: 13px; color: var(--haze);
+}
+.vs-check input { width: auto; }
+
+.vs-foot {
+  display: flex; align-items: center; justify-content: flex-end; gap: 14px;
+  padding: 13px 22px;
+  border-top: 1px solid var(--rule);
+}
+
+/* Le crayon sur la tuile de version : la seconde porte vers ce panneau,
+   pour qui a deja choisi sa version et veut seulement la regler. */
+.vertile-gear {
+  position: absolute; top: 7px; right: 7px; z-index: 2;
+  width: 26px; height: 26px;
+  font-size: 13px; color: var(--frost);
+  background: rgba(8,11,10,.5);
+  border: 1px solid rgba(222,231,226,.16);
+  opacity: 0; transition: opacity .14s, background .14s;
+}
+.vertile:hover .vertile-gear, .vertile.on .vertile-gear { opacity: 1; }
+.vertile-gear:hover { background: var(--lichen); color: var(--needle); }

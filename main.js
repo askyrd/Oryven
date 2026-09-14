@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, screen, shell, safeStorage, session } = require("electron");
+const { app, BrowserWindow, ipcMain, screen, shell, safeStorage, session, dialog } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const net = require("net");
@@ -794,7 +794,7 @@ const ALLOWED_KEYS = new Set([
   "clientId", "authMode", "ramMin", "ramMax", "gameDir", "bgMode",
   "winSize", "lastVersion", "servers", "mods", "extraJvm", "javaPath",
   "blockUnknownMods", "autoJava", "apiEndpoint", "modsAllowlist",
-  "statutPresence",
+  "statutPresence", "largeurJeu", "hauteurJeu", "pleinEcran",
 ]);
 
 /* Statuts possibles.
@@ -818,6 +818,9 @@ function publicCfg() {
     gameDir: cfg.gameDir || DEFAULT_GAME_DIR,
     statutPresence: STATUTS_PRESENCE.has(cfg.statutPresence)
       ? cfg.statutPresence : "en_ligne",
+    largeurJeu: Number(cfg.largeurJeu) || 854,
+    hauteurJeu: Number(cfg.hauteurJeu) || 480,
+    pleinEcran: cfg.pleinEcran === true,
     bgMode: cfg.bgMode || "photo",
     winSize: cfg.winSize || "medium",
     lastVersion: cfg.lastVersion || null,
@@ -1069,6 +1072,29 @@ ipcMain.handle("cfg-set", (_e, patch) => {
      * Le plafond de 64 Go n'est pas une recommandation : c'est la limite
      * au-dela de laquelle la valeur ne peut plus venir que d'une erreur ou
      * d'un fichier trafique. */
+    /* Resolution de la fenetre de jeu.
+     *
+     * `launcher.js` acceptait deja `width`/`height` — et personne ne les lui
+     * passait : le jeu demarrait donc toujours en 854x480, la valeur de
+     * repli, quelle que soit la machine. Le reglage existait a moitie.
+     *
+     * Bornes : en dessous de 640x480 l'interface de Minecraft ne tient plus,
+     * au-dessus de 7680x4320 la valeur ne peut venir que d'une erreur. */
+    if (k === "largeurJeu" || k === "hauteurJeu") {
+      const n = Math.round(Number(v));
+      if (!Number.isFinite(n)) continue;
+      const min = k === "largeurJeu" ? 640 : 480;
+      const max = k === "largeurJeu" ? 7680 : 4320;
+      if (n < min || n > max) continue;
+      cfg[k] = n;
+      continue;
+    }
+    if (k === "pleinEcran") {
+      if (typeof v !== "boolean") continue;
+      cfg.pleinEcran = v;
+      continue;
+    }
+
     /* Statut de presence : deux valeurs connues, rien d'autre. */
     if (k === "statutPresence") {
       if (typeof v !== "string" || !STATUTS_PRESENCE.has(v)) continue;
@@ -1229,6 +1255,40 @@ ipcMain.handle("shader-remove", (_e, name) => {
  * n'en decrit jamais le chemin. Une route « ouvre ce chemin » serait une
  * porte ouverte sur toute la machine, et le renderer n'a pas a en disposer
  * meme si c'est notre propre code qui y tourne. */
+/**
+ * Choisit le dossier de jeu dans l'explorateur du systeme.
+ *
+ * Le champ etait a saisir a la main. `cfg-set` refuse — a juste titre — tout
+ * ce qui n'est pas un chemin absolu sans metacaracteres, si bien qu'une
+ * frappe approximative etait rejetee EN SILENCE : le champ revenait a son
+ * ancienne valeur sans rien expliquer.
+ *
+ * Le selecteur du systeme ne peut produire qu'un chemin existant et absolu.
+ * La validation de `cfg-set` reste en place — elle protege d'un config.json
+ * trafique, pas de l'utilisateur.
+ */
+ipcMain.handle("pick-game-dir", async () => {
+  const r = await dialog.showOpenDialog(win, {
+    title: "Dossier du jeu",
+    defaultPath: cfg.gameDir || DEFAULT_GAME_DIR,
+    properties: ["openDirectory", "createDirectory"],
+  });
+  if (r.canceled || !r.filePaths || !r.filePaths[0]) return { ok: false, annule: true };
+  return { ok: true, path: r.filePaths[0] };
+});
+
+/** Ce que la machine peut offrir, pour que le curseur de memoire le dise. */
+ipcMain.handle("machine-memoire", () => {
+  const os = require("os");
+  return {
+    totalGo: Math.round(os.totalmem() / (1024 ** 3)),
+    /* `freemem` est la memoire REELLEMENT libre a cet instant. Elle bouge
+       sans arret et c'est tres bien : le joueur veut savoir ce qu'il peut
+       donner MAINTENANT, pas en moyenne. */
+    libreGo: Math.round((os.freemem() / (1024 ** 3)) * 10) / 10,
+  };
+});
+
 ipcMain.handle("open-folder", (_e, quoi) => {
   if (typeof quoi !== "string" || !/^[a-z]{1,20}$/.test(quoi)) {
     return { ok: false, error: "dossier invalide" };
@@ -2098,6 +2158,11 @@ async function lancerPartie(versionId) {
       gameDir, versionId: versionLancee, session: sess,
       ramMin: cfg.ramMin || "2G", ramMax: cfg.ramMax || "4G",
       javaPath: cfg.javaPath || null,
+      /* Transmise pour de bon. `launch()` les acceptait depuis toujours ;
+         personne ne les lui passait, donc le jeu demarrait en 854x480 quoi
+         qu'affiche le launcher. */
+      width: Number(cfg.largeurJeu) || null,
+      height: Number(cfg.hauteurJeu) || null,
       extraJvm,
       modsAllowlist: allow,
       dataDir: DATA_DIR,
