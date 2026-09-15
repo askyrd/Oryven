@@ -1373,6 +1373,11 @@ async function launch(opts, onProgress, onLog, onExit) {
     gameDir, versionId, session,
     ramMin = "2G", ramMax = "4G",
     javaPath = null, extraJvm = [], width = null, height = null,
+    /* Ce que le JOUEUR a choisi — « 1.8.9 » — par opposition a `versionId`,
+       qui designe le profil reellement lance et vaut, avec LegacyFabric,
+       « fabric-loader-0.19.3-1.8.9 ». Les deux different des qu'un chargeur
+       de mods s'interpose, et c'est le premier qu'on affiche. */
+    versionAffichee = null,
     modsAllowlist = [],
     dataDir = null, autoJava = true,
   } = opts;
@@ -1475,7 +1480,13 @@ async function launch(opts, onProgress, onLog, onExit) {
 
   const args = finalJvm.concat([vj.mainClass], game);
 
-  onProgress && onProgress({ pct: 100, label: "Lancement de Minecraft " + vj.id + "..." });
+  /* `vj.id` est l'identifiant du PROFIL, pas de la version : avec
+     LegacyFabric il vaut « fabric-loader-0.19.3-1.8.9 », que le joueur lit
+     comme un detail d'implementation au moment ou il attend « ca demarre ».
+     `versionId` est ce qu'il a choisi. */
+  onProgress && onProgress({
+    pct: 100, label: "Lancement de Minecraft " + (versionAffichee || versionId) + "…",
+  });
   onLog && onLog("[EverGreen] Java " + chosen.major + " : " + chosen.bin);
   onLog && onLog("[EverGreen] Classe principale : " + vj.mainClass);
   if (mods.unknown.length) {

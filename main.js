@@ -196,6 +196,27 @@ const localApi = new LocalApi(console, {
    * repond au menu ce qu'il demande, un nombre. */
   onPortefeuille: async () => (await portefeuille()).balance,
 
+  /* Le jeu ramene le launcher au premier plan, sur une page precise.
+   *
+   * L'ecran de boutique en jeu existe et fonctionne, mais il ne peut pas
+   * montrer trois cents pieces avec leur dessin sur une grille de texte : la
+   * vraie boutique est celle du launcher. Plutot que de la reconstruire en
+   * moins bien, le jeu y renvoie.
+   *
+   * `show()` puis `focus()` : sur Windows, une fenetre reduite reste reduite
+   * si l'on ne fait que la focaliser, et le joueur clique sans rien voir
+   * arriver. */
+  onOuvrirLauncher: (vue) => {
+    if (!VUES_OUVRABLES.has(vue)) return { ok: false, error: "page inconnue" };
+    if (!win || win.isDestroyed()) return { ok: false, error: "launcher ferme" };
+
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+    win.webContents.send("aller-a", { vue });
+    return { ok: true };
+  },
+
   onAchat: (id) => acheterPiece(id),
   onEquiper: (id) => (cosmetics.owns(id)
     ? cosmetics.equip(id)
@@ -410,6 +431,14 @@ function appliquerAjoutServeur(adresse) {
  * doivent jamais etre installes : ils ne sont pas remappes et Fabric les
  * refuserait.
  */
+/* Les pages que le JEU peut demander d'ouvrir.
+ *
+ * Fermee, et volontairement courte : elle ne contient que ce vers quoi un
+ * ecran en jeu renvoie reellement. Une liste ouverte ferait de la route
+ * `/v1/launcher` un « affiche ce que je veux », et le jeton local vit dans
+ * un fichier que tout programme de la machine peut lire. */
+const VUES_OUVRABLES = new Set(["shop", "skins", "friends", "shaders", "mods"]);
+
 function jarModsEmbarque() {
   const dir = path.join(__dirname, "assets", "mods");
   try {
@@ -2231,6 +2260,9 @@ async function lancerPartie(versionId) {
   try {
     const r = await gameLauncher.launch({
       gameDir, versionId: versionLancee, session: sess,
+      /* Le profil lance n'est pas ce que le joueur a choisi : il attend
+         « 1.8.9 », pas « fabric-loader-0.19.3-1.8.9 ». */
+      versionAffichee: versionId,
       ramMin: cfg.ramMin || "2G", ramMax: cfg.ramMax || "4G",
       javaPath: cfg.javaPath || null,
       /* Transmise pour de bon. `launch()` les acceptait depuis toujours ;

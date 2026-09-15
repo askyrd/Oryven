@@ -2,6 +2,7 @@ package fr.evergreen.mods.screen;
 
 import fr.evergreen.mods.BoutiqueEverGreen;
 import fr.evergreen.mods.Fond;
+import fr.evergreen.mods.LauncherEverGreen;
 import fr.evergreen.mods.PortefeuilleEverGreen;
 import fr.evergreen.mods.compat.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -113,9 +114,12 @@ public class EverGreenBoutiqueScreen extends Screen {
 
         List<BoutiqueEverGreen.Piece> out = new ArrayList<BoutiqueEverGreen.Piece>();
         for (BoutiqueEverGreen.Piece p : e.pieces) {
+            /* En mode coffre, la possession n'est pas un filtre parmi
+               d'autres : c'est la definition de l'ecran. */
+            if (coffre && !p.possedee) continue;
             if (fRarete != 0 && !RARETES[fRarete].equalsIgnoreCase(p.rarete)) continue;
-            if (fPossession == 1 && p.possedee) continue;
-            if (fPossession == 2 && !p.possedee) continue;
+            if (!coffre && fPossession == 1 && p.possedee) continue;
+            if (!coffre && fPossession == 2 && !p.possedee) continue;
             out.add(p);
         }
 
@@ -161,8 +165,25 @@ public class EverGreenBoutiqueScreen extends Screen {
         }
     }
 
+    /* Mode COFFRE : ne montrer que ce qui est possede.
+     *
+     * L'ecran servait les deux boutons du menu — « Cosmetiques » et
+     * « Boutique » — et montrait le catalogue entier dans les deux cas. Avec
+     * trois cents pieces, retrouver les seize qu'on possede demandait de
+     * faire defiler quinze ecrans.
+     *
+     * Le catalogue, lui, a change de porte : il vit dans le launcher, ou les
+     * dessins des capes se voient. Cet ecran-ci garde ce qu'il fait le mieux
+     * — equiper sans quitter la partie. */
+    private final boolean coffre;
+
     public EverGreenBoutiqueScreen(Screen parent) {
+        this(parent, false);
+    }
+
+    public EverGreenBoutiqueScreen(Screen parent, boolean coffre) {
         this.parent = parent;
+        this.coffre = coffre;
     }
 
     /**
@@ -227,7 +248,7 @@ public class EverGreenBoutiqueScreen extends Screen {
 
         Draw.vGradient(ctx, 0, 0, width, height, Draw.BARK, Draw.NEEDLE);
 
-        Draw.text(ctx, "BOUTIQUE", PAD, 24, Draw.FROST);
+        Draw.text(ctx, coffre ? "COSMETIQUES" : "BOUTIQUE", PAD, 24, Draw.FROST);
 
         if (etat != null) {
             String solde = etat.coins + " EverCoins";
@@ -511,6 +532,42 @@ public class EverGreenBoutiqueScreen extends Screen {
         int bw = 120, bh = 22;
         int bx = width - PAD - bw;
         int by = height - 30 - bh;
+
+        /* Le coffre dit ou trouver le reste.
+         *
+         * Un ecran qui ne montre que ce qu'on possede laisse sans reponse la
+         * question suivante — « et pour en avoir d'autres ? ». La reponse
+         * tient en une ligne, et elle est cliquable : elle ouvre la boutique
+         * du launcher, la seule qui montre les dessins des capes.
+         *
+         * Place a GAUCHE du bouton Retour et non au centre : le centre porte
+         * deja les notices, et deux textes qui se disputent la meme ligne
+         * finissent par se recouvrir — c'est arrive une fois, avec le
+         * message qui expliquait les cosmetiques et le bouton Quitter. */
+        if (coffre) {
+            final String invite = "Envie d'en avoir d'autres ? Ouvrir la boutique";
+            int lw = Draw.width(invite);
+            int lx = PAD;
+            int ly = by + (bh - 8) / 2;
+
+            boolean survolL = Draw.hover(mouseX, mouseY, lx, ly - 4, lw, 16);
+            Draw.text(ctx, invite, lx, ly, survolL ? Draw.FROST : Draw.LICHEN);
+            /* Souligne : sans trait, un texte cliquable au milieu de textes
+               qui ne le sont pas ne se distingue d'aucune facon. */
+            Draw.rect(ctx, lx, ly + 10, lw, 1,
+                      survolL ? Draw.LICHEN : Draw.alpha(Draw.LICHEN, 120));
+
+            hotspots.add(new Hotspot(lx, ly - 4, lw, 16, new Runnable() {
+                public void run() {
+                    montrerNotice("Ouverture du launcher...");
+                    Fond.executer("launcher", new Runnable() { public void run() {
+                        String erreur = LauncherEverGreen.ouvrir("shop");
+                        montrerNotice(erreur != null ? erreur
+                                    : "Boutique ouverte dans le launcher.");
+                    } });
+                }
+            }));
+        }
 
         boolean survol = Draw.hover(mouseX, mouseY, bx, by, bw, bh);
         Draw.roundRect(ctx, bx, by, bw, bh, 3,

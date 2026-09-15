@@ -218,6 +218,11 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
   background: var(--raise);
   border: 1px solid var(--rule);
   flex: 0 0 22px;
+  /* La tete est decoupee a meme la planche de skin — voir peindreTete().
+     Sans `pixelated`, le navigateur lisse huit pixels sur vingt-deux et la
+     tete devient une tache. */
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
 }
 
 .acct-wrap { position: relative; display: flex; }

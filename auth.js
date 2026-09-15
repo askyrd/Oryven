@@ -285,7 +285,7 @@ async function fetchProfile(mcToken) {
        du joueur pour une question de protocole.
        textures.minecraft.net sert le meme fichier en https ; on y bascule,
        ce qui evite au passage de telecharger un skin en clair. */
-    if (active && active.url) skinUrl = String(active.url).replace(/^http:\/\//i, "https://");
+    if (active && active.url) skinUrl = httpsTexture(active.url);
   }
 
   return {
@@ -546,6 +546,23 @@ function bearer(accessToken) {
 
 const MC_PROFILE = "https://api.minecraftservices.com/minecraft/profile";
 
+/**
+ * Force le https sur une URL de texture Mojang.
+ *
+ * Mojang rend ses URL de skin et de cape en **http**, et la politique de
+ * securite du launcher ne laisse passer que https pour ce domaine. Une URL
+ * en http est donc bloquee par la page : l'image n'arrive jamais, l'apercu
+ * reste noir, et rien n'apparait dans aucun journal cote application.
+ *
+ * Le chemin de connexion faisait deja cette correction, en une ligne, au
+ * milieu d'une autre fonction. L'ecran Skins, ecrit plus tard, ne la faisait
+ * pas — et son apercu est reste noir. Une regle appliquee a un seul endroit
+ * n'est pas une regle ; elle attend le prochain appelant.
+ */
+function httpsTexture(url) {
+  return url ? String(url).replace(/^http:\/\//i, "https://") : null;
+}
+
 /** Profil Minecraft complet : skin actif, variante, capes possedees. */
 async function profilMinecraft(mcToken) {
   const res = await request(MC_PROFILE, { method: "GET", headers: bearer(mcToken) });
@@ -560,14 +577,15 @@ async function profilMinecraft(mcToken) {
   return {
     uuid: b.id || "",
     name: b.name || "",
-    skinUrl: skinActif ? skinActif.url : null,
+    skinUrl: skinActif ? httpsTexture(skinActif.url) : null,
     variante: skinActif && skinActif.variant
       ? String(skinActif.variant).toLowerCase() : "classic",
     /* Les capes que MOJANG a accordees au compte — migration, evenements,
        MineCon. Rien a voir avec les capes EverGreen, qui sont notres et ne
        quittent jamais notre relais. */
     capes: (b.capes || []).map((c) => ({
-      id: c.id, alias: c.alias || "", url: c.url || "", active: c.state === "ACTIVE",
+      id: c.id, alias: c.alias || "", url: httpsTexture(c.url) || "",
+      active: c.state === "ACTIVE",
     })),
     capeActive: capeActive ? capeActive.id : null,
   };
@@ -705,5 +723,6 @@ function motifMojang(res) {
 module.exports = {
   login, refresh, checkLicense, obtenirSessionRelais,
   profilMinecraft, verifierSkinPng, televerserSkin, reinitialiserSkin, choisirCape,
+  httpsTexture,
   postJson, getJson, bearer,
 };

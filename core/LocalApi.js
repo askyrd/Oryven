@@ -68,6 +68,8 @@ class LocalApi {
     this.onBoutique = typeof opts.onBoutique === "function" ? opts.onBoutique : null;
     this.onPortefeuille = typeof opts.onPortefeuille === "function"
       ? opts.onPortefeuille : null;
+    this.onOuvrirLauncher = typeof opts.onOuvrirLauncher === "function"
+      ? opts.onOuvrirLauncher : null;
     /* Gestion des amis depuis le jeu : le jeu nomme une personne, le
        launcher agit. Voir api/server.js pour pourquoi c'est un pseudo et
        jamais un identifiant d'amitie. */
@@ -111,6 +113,7 @@ class LocalApi {
         onShaderChoix: this.onShaderChoix,
         onBoutique: this.onBoutique,
         onPortefeuille: this.onPortefeuille,
+        onOuvrirLauncher: this.onOuvrirLauncher,
         onAmiDemande: this.onAmiDemande,
         onAmiReponse: this.onAmiReponse,
         onAmiRetrait: this.onAmiRetrait,

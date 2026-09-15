@@ -140,6 +140,14 @@ document.addEventListener("click", (e) => {
   if (t) go(t.dataset.go);
 });
 
+/* Le jeu peut demander une page. Le processus principal a deja ramene la
+   fenetre au premier plan ; il ne reste qu'a s'y rendre. */
+if (eg.onAllerA) {
+  eg.onAllerA((d) => {
+    if (d && typeof d.vue === "string") go(d.vue);
+  });
+}
+
 /* Commandes de fenetre */
 $("wMin").addEventListener("click", () => eg.winMin());
 $("wMax").addEventListener("click", () => eg.winMax());
@@ -222,6 +230,58 @@ function renderAccount() {
       : "Connexion requise";
   }
   $("heroEyebrow").textContent = a && a.name ? "Session de " + a.name : "Aucune session";
+  peindreTete();
+}
+
+/**
+ * Pose la tete du skin dans la pastille du compte.
+ *
+ * Le carre etait vide — une bordure et rien dedans. La tete est pourtant
+ * deja sur le disque de Mojang, a une adresse que le launcher connait.
+ *
+ * On la decoupe A MEME la planche de skin, en CSS, plutot que de passer par
+ * un service de vignettes comme Crafatar. Deux raisons, dans cet ordre :
+ * aucune requete de plus, et surtout aucun tiers a qui l'on annonce quel
+ * joueur est connecte, a quelle heure, depuis quelle adresse. Le skin, lui,
+ * on le telechargeait de toute facon pour l'apercu 3D.
+ *
+ * Le patron : sur une planche 64x64, la face avant de la tete occupe le
+ * carre (8,8)-(16,16), et le CHAPEAU — la couche posee par-dessus — le carre
+ * (40,8)-(48,16). Les deux sont empiles, le chapeau au-dessus : beaucoup de
+ * skins ne dessinent leurs cheveux que la.
+ */
+const TETE_PX = 22;      // la pastille, en pixels — voir .acct-face
+
+function peindreTete() {
+  const face = $("acctFace");
+  if (!face) return;
+
+  const brut = cfg.account && cfg.account.skinUrl;
+  if (!brut) {
+    /* Hors ligne, ou pas encore connecte : le carre reste nu plutot que de
+       montrer la tete de quelqu'un d'autre. */
+    face.style.backgroundImage = "";
+    face.style.backgroundSize = "";
+    face.style.backgroundPosition = "";
+    return;
+  }
+
+  /* https impose : la politique de securite de la page refuse le http pour
+     ce domaine, et Mojang rend ses adresses en http. */
+  const url = String(brut).replace(/^http:\/\//i, "https://");
+
+  /* La planche fait 64 pixels de large ; on veut en montrer 8. La planche
+     affichee mesure donc huit fois la pastille, et chaque region se place a
+     un multiple de sa taille. */
+  const k = TETE_PX;
+  const planche = k * 8;
+
+  face.style.backgroundImage = "url(\"" + url + "\"), url(\"" + url + "\")";
+  face.style.backgroundSize = planche + "px " + planche + "px, "
+                            + planche + "px " + planche + "px";
+  /* Le chapeau d'abord : en CSS, la premiere image est celle du dessus. */
+  face.style.backgroundPosition = (-5 * k) + "px " + (-1 * k) + "px, "
+                                + (-1 * k) + "px " + (-1 * k) + "px";
 }
 
 /* -------------------------------------------------------------------------
@@ -850,7 +910,34 @@ async function ouvrirReglagesVersion(id) {
     board.appendChild(r);
   };
   ligne("Version", id);
-  ligne("Mods EverGreen", "compiles pour " + id, "good");
+
+  /* Ce que la version emporte, dit franchement.
+   *
+   * La ligne affirmait « compiles pour <id> » quelle que soit la version —
+   * vrai tant qu'il n'y en avait qu'une, faux des la seconde. Une ligne
+   * d'etat qui se contente de recopier ce qu'on lui donne n'est pas un
+   * etat : c'est un echo. */
+  const avecMods = modsSurVersion(id);
+  ligne("Mods EverGreen", avecMods ? "actifs" : "indisponibles",
+        avecMods ? "good" : "warn");
+  /* La note est RETIREE avant d'etre reposee.
+   *
+   * Elle est soeur du tableau, que `textContent = ""` ne touche donc pas :
+   * l'inserer sans retirer la precedente en empile une par ouverture du
+   * panneau. C'est exactement ce que faisait le pave « Presence EverGreen »,
+   * qui ajoutait un paragraphe a chaque visite de l'onglet Options. */
+  const ancienne = $("vsVersionsNote");
+  if (ancienne) ancienne.remove();
+
+  if (!avecMods) {
+    const note = el("p", "hint");
+    note.id = "vsVersionsNote";
+    note.textContent = "Les mods EverGreen sont compiles contre les mappings "
+      + "de la " + LOCKED_VERSION + " et ne se chargent pas ailleurs. En "
+      + id + ", le jeu demarre en vanilla : ni cosmetiques en jeu, ni menu "
+      + "EverGreen, ni badge de presence.";
+    board.parentNode.insertBefore(note, board.nextSibling);
+  }
 }
 
 function fermerReglagesVersion() {
@@ -972,24 +1059,50 @@ $("vsFull").addEventListener("change", () =>
   vsEnregistrer({ pleinEcran: $("vsFull").checked }));
 
 /**
- * Client verrouille sur la 1.8.9.
+ * Les versions proposees, et ce qu'elles emportent.
  *
- * Les mods EverGreen sont compiles et remappes contre les mappings de cette
- * seule version (voir FabricInstaller.MODS_VERSION) : proposer tout le
- * catalogue Mojang, comme avant, remettrait a l'utilisateur des versions ou
- * les mods ne se chargeraient pas — ou pire, ou un mixin echoue au demarrage
- * du jeu plutot qu'a l'affichage d'un simple badge « incompatible ».
- * versionsList() reste appele, ne serait-ce que pour verifier que Mojang
- * repond, mais son resultat n'est plus utilise pour peupler le choix.
+ * Le choix etait VERROUILLE sur la 1.8.9. Le motif etait bon : les mods
+ * EverGreen sont compiles et remappes contre les mappings de cette seule
+ * version, et proposer tout le catalogue Mojang remettait a l'utilisateur
+ * des versions ou les mods ne se chargent pas — ou pire, ou un mixin echoue
+ * au demarrage du jeu plutot qu'a l'affichage d'un badge.
+ *
+ * Mais « ne pas proposer » n'etait pas la seule reponse possible. Une
+ * version peut etre proposee ET annoncer ce qu'elle n'a pas : c'est ce que
+ * fait `mods` ci-dessous, lu par l'ecran de version et par le tableau
+ * d'etat. Le joueur choisit en connaissance de cause au lieu de se demander
+ * pourquoi il n'y a qu'une case.
+ *
+ * `versionsList()` reste appele — ne serait-ce que pour verifier que Mojang
+ * repond — mais son resultat ne peuple toujours pas le choix : trois cents
+ * versions dont une seule porte les mods n'est pas un choix, c'est une
+ * liste.
  */
-const LOCKED_VERSION = "1.8.9";
+const VERSIONS = [
+  { id: "1.8.9", mods: true },
+  /* Vanilla pur : le jar de mods cible les mappings de la 1.8.9 et ne se
+     chargerait pas ici. LegacyFabric n'est meme pas installe pour elle. */
+  { id: "1.21.11", mods: false },
+];
+
+const LOCKED_VERSION = VERSIONS[0].id;
+
+/** Vrai si les mods EverGreen fonctionnent sur cette version. */
+function modsSurVersion(id) {
+  const v = VERSIONS.find((x) => x.id === id);
+  return !!(v && v.mods);
+}
 
 async function loadVersions() {
   await eg.versionsList();
 
-  allVersions = [LOCKED_VERSION];
-  picked = LOCKED_VERSION;
-  if (cfg.lastVersion !== LOCKED_VERSION) await eg.cfgSet({ lastVersion: LOCKED_VERSION });
+  allVersions = VERSIONS.map((v) => v.id);
+
+  /* On garde le choix precedent s'il est encore propose ; sinon on retombe
+     sur celle qui porte les mods, qui est le mode nominal du client. */
+  const connu = allVersions.includes(cfg.lastVersion) ? cfg.lastVersion : LOCKED_VERSION;
+  picked = connu;
+  if (cfg.lastVersion !== connu) await eg.cfgSet({ lastVersion: connu });
 
   buildVersionGrid();
   renderVersionInfo();
@@ -1036,7 +1149,7 @@ $("launchBtn").addEventListener("click", async () => {
   $("prog").hidden = false;
   $("killBtn").hidden = false;
   setProgress(0, "Preparation...");
-  pushLog("Lancement de Minecraft " + picked, "sys");
+  pushLog("Lancement de Minecraft " + picked + "…", "sys");
 
   const r = await eg.gameLaunch(picked);
   if (!r || !r.ok) {
@@ -1624,11 +1737,27 @@ async function renderSkins() {
   peindreCapes(p);
 
   /* L'apercu se construit une seule fois — un contexte WebGL par visite de
-     l'onglet finirait par atteindre la limite du navigateur. */
-  if (!skViewerPret && p.skinUrl && typeof window.skinViewerInit === "function") {
-    skViewerPret = await window.skinViewerInit("skCanvas", p.skinUrl);
-  } else if (skViewerPret && p.skinUrl) {
-    await window.skinViewerSet(p.skinUrl);
+     l'onglet finirait par atteindre la limite du navigateur.
+   *
+   * Et il se construit MEME si le skin distant ne charge pas : on retombe
+   * alors sur le skin local par defaut. Sans ce repli, un echec de
+   * chargement ne laissait rien du tout — un rectangle noir, sans canvas
+   * derriere, sans message, et sans rien dans aucun journal. C'est ce qui
+   * est arrive quand Mojang a rendu une URL en http que la politique de
+   * securite de la page refusait. Un modele generique se remarque et se
+   * signale ; un carre noir se prend pour une panne d'affichage. */
+  if (typeof window.skinViewerInit === "function") {
+    if (!skViewerPret) {
+      skViewerPret = await window.skinViewerInit("skCanvas",
+        p.skinUrl || "../assets/skins/default-classic.png");
+    }
+    if (skViewerPret && p.skinUrl) {
+      const pose = await window.skinViewerSet(p.skinUrl);
+      if (!pose) {
+        pushLog("Skin distant illisible (" + p.skinUrl + ") — apercu sur le "
+              + "modele par defaut.", "err");
+      }
+    }
   }
 }
 

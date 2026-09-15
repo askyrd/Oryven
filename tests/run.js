@@ -210,18 +210,23 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await wait(80);
   logs.push("apres selection        : " + $("modTally").textContent);
 
-  // Le client est verrouille sur 1.8.9 : une seule tuile dans la grille, et
-  // versionsList() n'influence plus le choix (voir loadVersions() dans
-  // app.js). L'ancien scenario testait ici le repli d'une version future
-  // hors des notes embarquees (1.99.0) — inatteignable depuis que la grille
-  // ne montre plus que la version verrouillee.
+  /* La grille ne montre QUE les versions declarees dans app.js, pas le
+     catalogue de Mojang : `versionsList()` est appele pour verifier que
+     Mojang repond, jamais pour peupler le choix.
+   *
+   * Le test exigeait une seule tuile, ce qui figeait une valeur plutot
+   * qu'une garantie : ajouter la 1.21.11 l'a fait tomber alors que rien ne
+   * s'etait casse. Ce qui compte est que la liste reste COURTE et connue —
+   * trois cents versions dont une seule porte les mods ne serait pas un
+   * choix, mais une liste. */
   const tiles = [...$("verGrid").children];
-  if (tiles.length !== 1) {
-    errors.push("grille de version : attendu 1 tuile (verrouillee), trouve " + tiles.length);
-  } else if (tiles[0].dataset.major !== "1.8") {
-    errors.push("tuile presente mais pour la mauvaise version : " + tiles[0].dataset.major);
+  const majeures = tiles.map((t) => t.dataset.major);
+  if (tiles.length === 0 || tiles.length > 4) {
+    errors.push("grille de version : liste courte attendue, trouve " + tiles.length);
+  } else if (!majeures.includes("1.8")) {
+    errors.push("la version qui porte les mods manque : " + majeures.join(", "));
   } else {
-    logs.push("grille verrouillee     : 1 tuile (1.8.9)");
+    logs.push("grille de versions     : " + majeures.join(", "));
   }
 
   click("launchBtn");

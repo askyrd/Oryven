@@ -87,6 +87,9 @@ contextBridge.exposeInMainWorld("eg", {
   /* Securite */
   securityAudit: ()      => ipcRenderer.invoke("security-audit"),
 
+  /* Le jeu demande une page : le launcher s'y rend. */
+  onAllerA:      (cb)    => on("aller-a", cb),
+
   /* Skin et cape du compte Minecraft */
   skinProfile:   ()      => ipcRenderer.invoke("skin-profile"),
   skinUpload:    (v)     => ipcRenderer.invoke("skin-upload", v),

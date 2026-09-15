@@ -271,6 +271,8 @@ function createApi(options = {}) {
   const onBoutique = typeof options.onBoutique === "function" ? options.onBoutique : null;
   const onPortefeuille = typeof options.onPortefeuille === "function"
     ? options.onPortefeuille : null;
+  const onOuvrirLauncher = typeof options.onOuvrirLauncher === "function"
+    ? options.onOuvrirLauncher : null;
 
   /* Tous les rappels du launcher sont ATTENDUS, meme ceux qui sont
    * synchrones aujourd'hui.
@@ -616,6 +618,46 @@ function createApi(options = {}) {
         return json(res, 400, { error: (r && r.error) || "refuse" });
       }
       return json(res, 200, { ok: true });
+    }
+
+    /* --- Ramener le launcher au premier plan, sur une page precise --- */
+    if (req.method === "POST" && url.pathname === "/v1/launcher") {
+      if (!jetonValide(req.headers["x-evergreen-local"])) {
+        store.stats.rejected++;
+        return json(res, 401, { error: "jeton local invalide" });
+      }
+      if (!onOuvrirLauncher) return json(res, 501, { error: "aucun launcher a l'ecoute" });
+
+      let body;
+      try {
+        body = JSON.parse(await readBody(req, 512));
+      } catch (e) {
+        if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
+        return json(res, 400, { error: "corps illisible" });
+      }
+
+      /* Une liste FERMEE de pages, exactement comme pour les dossiers.
+       *
+       * Le jeu NOMME une page ; il ne decrit ni URL ni chemin. Accepter une
+       * adresse ferait de cette route un « fais afficher ce que je veux dans
+       * le launcher » — et le jeton local vit dans un fichier que tout
+       * programme de la machine peut lire. */
+      const vue = typeof body.vue === "string" ? body.vue : "";
+      if (!/^[a-z]{1,16}$/.test(vue)) {
+        return json(res, 400, { error: "page invalide" });
+      }
+
+      let r;
+      try {
+        r = await onOuvrirLauncher(vue);
+      } catch (e) {
+        log.warn("Ouverture du launcher refusee — " + (e && e.message));
+        return json(res, 502, { error: "indisponible" });
+      }
+      if (!r || r.ok !== true) {
+        return json(res, 400, { error: (r && r.error) || "refuse" });
+      }
+      return json(res, 200, { ok: true, vue });
     }
 
     /* --- Reglages : le jeu demande, le launcher applique --- */

@@ -4,6 +4,7 @@ import fr.evergreen.mods.CosmeticState;
 import fr.evergreen.mods.EverGreenModsEntrypoint;
 import fr.evergreen.mods.DossiersEverGreen;
 import fr.evergreen.mods.Fond;
+import fr.evergreen.mods.LauncherEverGreen;
 import fr.evergreen.mods.ModManager;
 import fr.evergreen.mods.PortefeuilleEverGreen;
 import fr.evergreen.mods.compat.DrawContext;
@@ -425,11 +426,20 @@ public class EverGreenScreen extends Screen {
                 mc.setScreen(new EverGreenShadersScreen(EverGreenScreen.this)); } });
 
         by = bouton(ctx, "Cosmetiques", bx, by, bw, mouseX, mouseY, false,
-            /* Meme ecran que la boutique : ce que le joueur possede y est
-               marque « possedee » et s'equipe d'un clic. Deux ecrans pour
-               un catalogue et son sous-ensemble n'apporteraient rien. */
+            /* Ce que le joueur POSSEDE, et rien d'autre.
+             *
+             * Les deux boutons ouvraient le meme ecran — le catalogue
+             * entier — au motif que « deux ecrans pour un catalogue et son
+             * sous-ensemble n'apporteraient rien ». C'etait vrai tant que le
+             * catalogue tenait a l'ecran. Il compte trois cents pieces : y
+             * retrouver les seize qu'on possede demande de faire defiler
+             * quinze ecrans, ou de savoir qu'un filtre existe.
+             *
+             * « Cosmetiques » montre desormais le coffre. La boutique, elle,
+             * a sa propre porte — et elle mene au launcher, ou les dessins se
+             * voient. */
             new Runnable() { public void run() {
-                mc.setScreen(new EverGreenBoutiqueScreen(EverGreenScreen.this)); } });
+                mc.setScreen(new EverGreenBoutiqueScreen(EverGreenScreen.this, true)); } });
 
         by = bouton(ctx, capturesArmees() ? "Captures — confirmer ?" : "Captures",
             bx, by, bw, mouseX, mouseY, false,
@@ -456,11 +466,24 @@ public class EverGreenScreen extends Screen {
 
         // Seul accent de l'ecran.
         by = bouton(ctx, "BOUTIQUE", bx, by, bw, mouseX, mouseY, true,
-            /* Elle vit ici desormais : acheter et equiper sans quitter la
-               partie, ce qui etait tout l'interet — sur un serveur de
-               survie, changer de cape ne devrait pas couter sa place. */
+            /* La boutique ouvre le LAUNCHER, sur sa page Boutique.
+             *
+             * Elle vivait ici, et l'ecran en jeu faisait ce qu'il pouvait :
+             * des noms, des prix, une grille de texte. Mais quatre-vingt-
+             * quatre des trois cents pieces sont des capes ILLUSTREES, dont
+             * le dessin est tout l'interet. Une liste de noms ne les vend
+             * pas — elle demande d'acheter a l'aveugle.
+             *
+             * En tache de fond : la requete peut attendre son delai si le
+             * launcher a ete ferme, et ce temps ne doit pas figer le jeu. */
             new Runnable() { public void run() {
-                mc.setScreen(new EverGreenBoutiqueScreen(EverGreenScreen.this)); } });
+                showNotice("Ouverture du launcher...");
+                Fond.executer("launcher", new Runnable() { public void run() {
+                    String erreur = LauncherEverGreen.ouvrir("shop");
+                    showNotice(erreur != null ? erreur
+                             : "Boutique ouverte dans le launcher.");
+                } });
+            } });
 
         /* Quitter, detache du reste. L'ecart n'est pas decoratif : c'est ce
            qui evite de le cliquer en visant le bouton du dessus. */
