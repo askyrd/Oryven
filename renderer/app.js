@@ -132,6 +132,7 @@ function go(id) {
   if (id === "shaders") renderShaders();
   if (id === "mods") renderFabric();
   if (id === "friends") renderFriends();
+  if (id === "skins") renderSkins();
 }
 
 document.addEventListener("click", (e) => {
@@ -1578,6 +1579,146 @@ $("friendAdd").addEventListener("click", async () => {
 });
 
 $("friendIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("friendAdd").click(); });
+
+/* =========================================================================
+   Skins
+   =========================================================================
+
+   « Cet ecran arrivera apres la validation du compte Azure. » Elle a eu lieu
+   le 13/09/2026 : la connexion Microsoft fonctionne de bout en bout et l'API
+   Minecraft repond. L'ecran etait en attente d'une chose deja arrivee.
+
+   Ce qui se joue ici n'est PAS un reglage du launcher : le skin part chez
+   Mojang et remplace celui du compte, partout. D'ou le ton des libelles, et
+   d'ou le fait qu'on relise le profil apres chaque envoi plutot que de
+   supposer le resultat. */
+
+let skProfil = null;
+let skViewerPret = false;
+
+async function renderSkins() {
+  const horsLigne = (cfg.authMode || "offline") !== "msa";
+  $("skPanneau").hidden = true;
+  $("skHorsLigne").hidden = false;
+
+  if (horsLigne) {
+    /* Le mode hors-ligne n'a pas d'identite Mojang : il n'y a pas de skin a
+       changer, et le dire vaut mieux qu'un panneau qui echouerait. */
+    return;
+  }
+
+  const p = await eg.skinProfile();
+  if (!p || p.ok !== true) {
+    const e = $("skHorsLigne");
+    e.querySelector("h3").textContent = "Profil indisponible";
+    e.querySelector("p").textContent = (p && p.error)
+      || "Impossible de lire ton profil Minecraft.";
+    return;
+  }
+
+  skProfil = p;
+  $("skHorsLigne").hidden = true;
+  $("skPanneau").hidden = false;
+
+  $("skVariante").value = p.variante === "slim" ? "slim" : "classic";
+  peindreCapes(p);
+
+  /* L'apercu se construit une seule fois — un contexte WebGL par visite de
+     l'onglet finirait par atteindre la limite du navigateur. */
+  if (!skViewerPret && p.skinUrl && typeof window.skinViewerInit === "function") {
+    skViewerPret = await window.skinViewerInit("skCanvas", p.skinUrl);
+  } else if (skViewerPret && p.skinUrl) {
+    await window.skinViewerSet(p.skinUrl);
+  }
+}
+
+function peindreCapes(p) {
+  const box = $("skCapes");
+  box.textContent = "";
+
+  const capes = p.capes || [];
+  if (!capes.length) {
+    const vide = el("p", "hint");
+    vide.textContent = "Mojang n'a accorde aucune cape a ce compte.";
+    box.appendChild(vide);
+    return;
+  }
+
+  /* « Aucune » est une entree comme les autres : sans elle, on peut mettre
+     une cape et jamais la retirer. */
+  box.appendChild(carteCape({ id: null, alias: "Aucune", url: "" },
+                            p.capeActive === null));
+  for (const c of capes) box.appendChild(carteCape(c, c.id === p.capeActive));
+}
+
+function carteCape(cape, active) {
+  const carte = el("button", "sk-cape" + (active ? " on" : ""));
+
+  const vue = el("div", "sk-cape-vue");
+  if (cape.url) {
+    /* La texture d'une cape contient son dos, son revers et sa tranche cote
+       a cote. On ne montre que le dos — la region (1,1)-(11,17) du patron —
+       en agrandissant la planche et en la decalant. Afficher l'image entiere
+       ne ressemblerait a rien. */
+    vue.style.backgroundImage = "url(" + cape.url + ")";
+    vue.style.backgroundSize = "256px 128px";
+    vue.style.backgroundPosition = "-4px -4px";
+  } else {
+    vue.style.background = "repeating-linear-gradient(45deg,"
+      + "rgba(222,231,226,.05) 0 6px, transparent 6px 12px)";
+  }
+  carte.appendChild(vue);
+  carte.appendChild(el("div", "sk-cape-nom", cape.alias || "Cape"));
+
+  carte.addEventListener("click", async () => {
+    const r = await eg.capeSelect(cape.id);
+    if (!r || r.ok !== true) {
+      notify("Cape refusee", (r && r.error) || "Mojang n'a pas repondu.", "bad");
+      return;
+    }
+    notify(cape.id ? "Cape portee" : "Cape retiree", cape.alias || "");
+    await renderSkins();
+  });
+
+  return carte;
+}
+
+$("skEnvoyer").addEventListener("click", async () => {
+  const bouton = $("skEnvoyer");
+  bouton.disabled = true;
+  try {
+    const r = await eg.skinUpload($("skVariante").value);
+    if (r && r.annule) return;
+
+    if (!r || r.ok !== true) {
+      /* Le motif vient de Mojang ou de notre propre controle de format. Les
+         deux sont ecrits pour etre lus : on les transmet tels quels. */
+      notify("Skin refuse", (r && r.error) || "Envoi impossible.", "bad");
+      return;
+    }
+
+    notify("Skin change", "Il est en place sur tous les serveurs.");
+    skProfil = r;
+    if (r.skinUrl && skViewerPret) await window.skinViewerSet(r.skinUrl);
+    /* Le Locker montre le meme skin : le laisser sur l'ancien afficherait
+       deux apparences differentes dans le meme launcher. */
+    syncLockerSkin();
+    peindreCapes(r);
+  } finally {
+    bouton.disabled = false;
+  }
+});
+
+$("skDefaut").addEventListener("click", async () => {
+  const r = await eg.skinReset();
+  if (!r || r.ok !== true) {
+    notify("Retour impossible", (r && r.error) || "Mojang n'a pas repondu.", "bad");
+    return;
+  }
+  notify("Skin par defaut", "Ton compte est revenu a Steve ou Alex.");
+  await renderSkins();
+  syncLockerSkin();
+});
 
 /* -------------------------------------------------------------------------
    Options

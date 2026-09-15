@@ -2671,6 +2671,111 @@ ipcMain.handle("license-status", async () => {
  * elle. Faire echouer la liste entiere parce qu'on ne sait pas qui est en
  * ligne serait echanger une information contre toutes les autres.
  */
+/* ================================================================== */
+/* IPC : skin et cape du compte Minecraft                              */
+/* ================================================================== */
+/*
+ * Ces routes modifient le PROFIL REEL du joueur chez Mojang, pas un reglage
+ * du launcher : ce qui part se voit sur tous les serveurs et remplace ce qui
+ * s'y trouvait. Elles exigent donc une session Microsoft vivante, et le
+ * jeton MINECRAFT — jamais le jeton de relais, qui ne vaut que chez nous.
+ */
+
+ipcMain.handle("skin-profile", async () => {
+  if (!liveSession) return { ok: false, error: "Connecte-toi avec un compte Microsoft." };
+  try {
+    const p = await auth.profilMinecraft(liveSession.accessToken);
+    return Object.assign({ ok: true }, p);
+  } catch (e) {
+    return { ok: false, error: String(e && e.message || e) };
+  }
+});
+
+/**
+ * Choisit un PNG et le televerse comme skin.
+ *
+ * Le fichier est lu ICI, dans le processus principal : le renderer n'a
+ * aucun acces au disque, et c'est tres bien ainsi. Il nomme une variante,
+ * il ne decrit jamais un chemin.
+ */
+ipcMain.handle("skin-upload", async (_e, variante) => {
+  if (!liveSession) return { ok: false, error: "Connecte-toi avec un compte Microsoft." };
+
+  const r = await dialog.showOpenDialog(win, {
+    title: "Choisir un skin",
+    filters: [{ name: "Images PNG", extensions: ["png"] }],
+    properties: ["openFile"],
+  });
+  if (r.canceled || !r.filePaths || !r.filePaths[0]) return { ok: false, annule: true };
+
+  let donnees;
+  try {
+    donnees = fs.readFileSync(r.filePaths[0]);
+  } catch (e) {
+    return { ok: false, error: "Fichier illisible : " + String(e && e.message || e) };
+  }
+
+  const res = await auth.televerserSkin(liveSession.accessToken, donnees,
+                                        variante === "slim" ? "slim" : "classic");
+  if (!res.ok) return res;
+
+  /* Le profil est relu plutot que devine : Mojang renvoie une URL neuve, et
+     c'est elle qui doit alimenter l'apercu. Supposer que le skin televerse
+     est celui qui s'affiche desormais, c'est croire une requete sur parole. */
+  try {
+    const p = await auth.profilMinecraft(liveSession.accessToken);
+    majSkinDuCompte(p);
+    return Object.assign({ ok: true }, p);
+  } catch {
+    return { ok: true };
+  }
+});
+
+ipcMain.handle("skin-reset", async () => {
+  if (!liveSession) return { ok: false, error: "Connecte-toi avec un compte Microsoft." };
+
+  const res = await auth.reinitialiserSkin(liveSession.accessToken);
+  if (!res.ok) return res;
+
+  try {
+    const p = await auth.profilMinecraft(liveSession.accessToken);
+    majSkinDuCompte(p);
+    return Object.assign({ ok: true }, p);
+  } catch {
+    return { ok: true };
+  }
+});
+
+ipcMain.handle("cape-select", async (_e, capeId) => {
+  if (!liveSession) return { ok: false, error: "Connecte-toi avec un compte Microsoft." };
+  if (capeId !== null && (typeof capeId !== "string" || capeId.length > 80)) {
+    return { ok: false, error: "Cape invalide." };
+  }
+
+  const res = await auth.choisirCape(liveSession.accessToken, capeId);
+  if (!res.ok) return res;
+
+  try {
+    const p = await auth.profilMinecraft(liveSession.accessToken);
+    return Object.assign({ ok: true }, p);
+  } catch {
+    return { ok: true };
+  }
+});
+
+/**
+ * Range la nouvelle URL de skin dans la configuration.
+ *
+ * Sans cela, l'apercu 3D du Locker garderait l'ancien skin jusqu'a la
+ * prochaine connexion — le joueur vient d'en changer, et le launcher lui
+ * montrerait encore le precedent.
+ */
+function majSkinDuCompte(profil) {
+  if (!profil || !profil.skinUrl || !cfg.account) return;
+  cfg.account.skinUrl = profil.skinUrl;
+  writeCfg(cfg);
+}
+
 ipcMain.handle("friends-list", async () => {
   if (!liveSession) return { ok: false, error: "Connecte-toi avec un compte Microsoft." };
 

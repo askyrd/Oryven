@@ -87,6 +87,12 @@ contextBridge.exposeInMainWorld("eg", {
   /* Securite */
   securityAudit: ()      => ipcRenderer.invoke("security-audit"),
 
+  /* Skin et cape du compte Minecraft */
+  skinProfile:   ()      => ipcRenderer.invoke("skin-profile"),
+  skinUpload:    (v)     => ipcRenderer.invoke("skin-upload", v),
+  skinReset:     ()      => ipcRenderer.invoke("skin-reset"),
+  capeSelect:    (id)    => ipcRenderer.invoke("cape-select", id),
+
   /* Amis */
   licenseStatus: ()      => ipcRenderer.invoke("license-status"),
   friendsList:   ()      => ipcRenderer.invoke("friends-list"),

@@ -404,15 +404,55 @@
 
       <!-- SKINS -->
       <section id="skins" class="view">
+        <!--
+          « Cet ecran arrivera apres la validation du compte Azure. » Elle a
+          eu lieu le 13/09/2026 : la connexion Microsoft fonctionne de bout
+          en bout, et l'API Minecraft repond. La phrase est restee trois
+          jours de trop.
+        -->
         <div class="head">
           <div>
             <h1>Skins</h1>
-            <p class="lead">Gestion des apparences.</p>
+            <p class="lead">Ton apparence chez Mojang — elle te suit sur tous les
+               serveurs et dans tous les launchers, pas seulement ici.</p>
           </div>
         </div>
-        <div class="empty">
-          <h3>Pas encore disponible</h3>
-          <p>Le changement de skin passe par l'API Minecraft et demande une connexion Microsoft active. Cet ecran arrivera apres la validation du compte Azure.</p>
+
+        <div class="sk" id="skPanneau" hidden>
+          <div class="sk-vue">
+            <canvas id="skCanvas" class="sk-canvas"></canvas>
+            <p class="locker-hint">Glisse pour faire tourner</p>
+          </div>
+
+          <div class="sk-cmd">
+            <h2 class="sec">Changer de skin</h2>
+            <p class="hint">Un PNG de 64 &times; 64. Le fichier part chez Mojang et
+               remplace ton skin actuel — garde une copie du precedent si tu y tiens.</p>
+
+            <div class="field">
+              <label for="skVariante">Type de bras</label>
+              <select id="skVariante">
+                <option value="classic">Classique — bras de 4 pixels (Steve)</option>
+                <option value="slim">Fin — bras de 3 pixels (Alex)</option>
+              </select>
+            </div>
+
+            <div class="sk-acts">
+              <button class="btn solid" id="skEnvoyer">Choisir un fichier…</button>
+              <button class="btn ghost" id="skDefaut">Revenir au skin par defaut</button>
+            </div>
+
+            <h2 class="sec">Capes Mojang</h2>
+            <p class="hint">Celles que Mojang a accordees a ton compte — migration,
+               evenements. Les capes EverGreen sont ailleurs, dans la Boutique.</p>
+            <div class="sk-capes" id="skCapes"></div>
+          </div>
+        </div>
+
+        <div class="empty" id="skHorsLigne">
+          <h3>Connexion Microsoft requise</h3>
+          <p>Changer de skin passe par l'API Minecraft, qui exige une session
+             Microsoft vivante. Connecte-toi, puis reviens sur cet ecran.</p>
           <button class="btn ghost" data-go="options">Voir les options de compte</button>
         </div>
       </section>

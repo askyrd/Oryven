@@ -43,6 +43,8 @@ function request(urlStr, { method = "GET", headers = {}, body = null } = {}) {
     });
     req.on("error", reject);
     req.setTimeout(20000, () => { req.destroy(new Error("Delai depasse")); });
+    /* `body` peut etre un Buffer : le televersement d'un skin envoie du
+       multipart binaire, et le convertir en texte corromprait le PNG. */
     if (body) req.write(body);
     req.end();
   });
@@ -523,7 +525,185 @@ function bearer(accessToken) {
   return { Authorization: "Bearer " + accessToken };
 }
 
+/* ------------------------------------------------------------------ */
+/* Skin et cape du compte Minecraft                                     */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Ces trois routes modifient le PROFIL REEL du joueur chez Mojang, pas un
+ * reglage du launcher. Ce qu'on y envoie se voit sur tous les serveurs, dans
+ * tous les launchers, et remplace ce qui s'y trouvait.
+ *
+ * D'ou deux precautions qui ne sont pas de la politesse :
+ *
+ *   - le PNG est verifie ICI avant de partir (voir `verifierSkinPng`). Mojang
+ *     refuse un fichier mal forme, mais avec un message que personne ne
+ *     rattache a « mon image faisait 128 pixels de haut » ;
+ *   - le motif d'un refus est rendu tel quel. « HTTP 400 » ne dit pas si le
+ *     jeton a expire ou si l'image ne convient pas, et ces deux-la appellent
+ *     des gestes opposes.
+ */
+
+const MC_PROFILE = "https://api.minecraftservices.com/minecraft/profile";
+
+/** Profil Minecraft complet : skin actif, variante, capes possedees. */
+async function profilMinecraft(mcToken) {
+  const res = await request(MC_PROFILE, { method: "GET", headers: bearer(mcToken) });
+  if (res.status !== 200) {
+    throw new Error("Profil Minecraft refuse (HTTP " + res.status + ").");
+  }
+
+  const b = res.body || {};
+  const skinActif = (b.skins || []).find((x) => x.state === "ACTIVE") || null;
+  const capeActive = (b.capes || []).find((x) => x.state === "ACTIVE") || null;
+
+  return {
+    uuid: b.id || "",
+    name: b.name || "",
+    skinUrl: skinActif ? skinActif.url : null,
+    variante: skinActif && skinActif.variant
+      ? String(skinActif.variant).toLowerCase() : "classic",
+    /* Les capes que MOJANG a accordees au compte — migration, evenements,
+       MineCon. Rien a voir avec les capes EverGreen, qui sont notres et ne
+       quittent jamais notre relais. */
+    capes: (b.capes || []).map((c) => ({
+      id: c.id, alias: c.alias || "", url: c.url || "", active: c.state === "ACTIVE",
+    })),
+    capeActive: capeActive ? capeActive.id : null,
+  };
+}
+
+/**
+ * Verifie qu'un fichier est un skin Minecraft acceptable.
+ *
+ * On lit l'entete PNG a la main : ajouter une dependance d'image pour
+ * controler huit octets serait disproportionne, et ces huit octets sont
+ * fixes depuis 1996.
+ *
+ * @returns {{ok: boolean, motif?: string, largeur?: number, hauteur?: number}}
+ */
+function verifierSkinPng(donnees) {
+  if (!donnees || donnees.length < 24) {
+    return { ok: false, motif: "fichier vide ou tronque" };
+  }
+
+  const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  if (!donnees.slice(0, 8).equals(SIGNATURE)) {
+    return { ok: false, motif: "ce n'est pas un PNG" };
+  }
+
+  /* Le bloc IHDR suit immediatement la signature : longueur (4), type (4),
+     puis largeur et hauteur sur quatre octets chacune. */
+  if (donnees.slice(12, 16).toString("ascii") !== "IHDR") {
+    return { ok: false, motif: "PNG sans entete IHDR" };
+  }
+
+  const largeur = donnees.readUInt32BE(16);
+  const hauteur = donnees.readUInt32BE(20);
+
+  /* 64x64 depuis la 1.8 ; 64x32 reste accepte par Mojang pour les anciens
+     skins. Tout le reste est refuse — et le dire ici evite un « HTTP 400 »
+     que personne ne rattache a la taille de son image. */
+  const bon = largeur === 64 && (hauteur === 64 || hauteur === 32);
+  if (!bon) {
+    return {
+      ok: false, largeur, hauteur,
+      motif: "un skin fait 64x64 (ou 64x32 pour l'ancien format) ; celui-ci "
+           + "fait " + largeur + "x" + hauteur,
+    };
+  }
+
+  /* Un skin depasse rarement quelques kilo-octets. Au-dela, c'est une image
+     de 64 pixels qui embarque autre chose — metadonnees, ou pire. */
+  if (donnees.length > 512 * 1024) {
+    return { ok: false, motif: "fichier anormalement volumineux ("
+                             + Math.round(donnees.length / 1024) + " Ko)" };
+  }
+
+  return { ok: true, largeur, hauteur };
+}
+
+/**
+ * Televerse un skin. `variante` vaut "classic" (bras de 4px) ou "slim" (3px).
+ *
+ * Multipart construit a la main : le corps a deux champs et Node n'a pas de
+ * quoi le composer en standard. Une dependance pour trois lignes de
+ * delimiteurs serait un mauvais echange.
+ */
+async function televerserSkin(mcToken, donnees, variante) {
+  const controle = verifierSkinPng(donnees);
+  if (!controle.ok) return { ok: false, error: controle.motif };
+
+  const v = variante === "slim" ? "slim" : "classic";
+  const sep = "----EverGreen" + Date.now().toString(16);
+
+  const corps = Buffer.concat([
+    Buffer.from("--" + sep + "\r\n"
+      + "Content-Disposition: form-data; name=\"variant\"\r\n\r\n"
+      + v + "\r\n"
+      + "--" + sep + "\r\n"
+      + "Content-Disposition: form-data; name=\"file\"; filename=\"skin.png\"\r\n"
+      + "Content-Type: image/png\r\n\r\n", "utf8"),
+    donnees,
+    Buffer.from("\r\n--" + sep + "--\r\n", "utf8"),
+  ]);
+
+  const res = await request(MC_PROFILE + "/skins", {
+    method: "POST",
+    headers: Object.assign(bearer(mcToken), {
+      "Content-Type": "multipart/form-data; boundary=" + sep,
+      "Content-Length": corps.length,
+    }),
+    body: corps,
+  });
+
+  if (res.status !== 200) {
+    return { ok: false, error: motifMojang(res), status: res.status };
+  }
+  return { ok: true, variante: v };
+}
+
+/** Revient au skin par defaut (Steve ou Alex, selon l'UUID). */
+async function reinitialiserSkin(mcToken) {
+  const res = await request(MC_PROFILE + "/skins/active", {
+    method: "DELETE", headers: bearer(mcToken),
+  });
+  if (res.status !== 200 && res.status !== 204) {
+    return { ok: false, error: motifMojang(res), status: res.status };
+  }
+  return { ok: true };
+}
+
+/** Porte une des capes du compte, ou aucune si `capeId` est null. */
+async function choisirCape(mcToken, capeId) {
+  const res = capeId
+    ? await postJson(MC_PROFILE + "/capes/active", { capeId }, bearer(mcToken))
+    : await request(MC_PROFILE + "/capes/active",
+                    { method: "DELETE", headers: bearer(mcToken) });
+
+  if (res.status !== 200 && res.status !== 204) {
+    return { ok: false, error: motifMojang(res), status: res.status };
+  }
+  return { ok: true };
+}
+
+/**
+ * Le motif d'un refus de Mojang, en clair.
+ *
+ * « HTTP 400 » ne dit pas si le jeton a expire ou si l'image ne convient
+ * pas, et ces deux-la appellent des gestes opposes : se reconnecter, ou
+ * changer de fichier.
+ */
+function motifMojang(res) {
+  const b = res && res.body;
+  if (res && res.status === 401) return "Session Minecraft expiree — reconnecte-toi.";
+  if (b && b.errorMessage) return String(b.errorMessage).slice(0, 200);
+  if (b && b.error) return String(b.error).slice(0, 200);
+  return "Mojang a refuse (HTTP " + (res && res.status) + ").";
+}
+
 module.exports = {
   login, refresh, checkLicense, obtenirSessionRelais,
+  profilMinecraft, verifierSkinPng, televerserSkin, reinitialiserSkin, choisirCape,
   postJson, getJson, bearer,
 };

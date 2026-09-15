@@ -227,6 +227,102 @@ window.lockerSetSkin = async function lockerSetSkin(skinUrl) {
   return true;
 };
 
+/* =========================================================================
+   Apercu de l'ecran Skins
+   =========================================================================
+
+   Un SECOND apercu, independant de celui du Locker.
+
+   Le Locker montre un cosmetique EverGreen essaye sur un skin ; celui-ci
+   montre le skin seul, celui que Mojang sert au monde entier. Ils ne
+   changent pas au meme moment et ne repondent pas a la meme question —
+   partager un contexte les obligerait a se disputer le canvas a chaque
+   changement d'onglet.
+
+   Deux contextes WebGL, donc. Les navigateurs en limitent le nombre a une
+   quinzaine ; deux ne coute rien, et chacun se libere separement. */
+
+let skinState = null;
+
+window.skinViewerInit = async function skinViewerInit(canvasId, skinUrl) {
+  if (skinState) return true;
+
+  const THREE = await import("./vendor/three.module.min.js");
+  const canvas = document.getElementById(canvasId);
+  if (!canvas || !skinUrl) return false;
+
+  let texture;
+  try { texture = await loadTexture(THREE, skinUrl); }
+  catch { return false; }
+
+  const viewer = createViewer(canvas, texture);
+  const rect = canvas.getBoundingClientRect();
+  viewer.resize(rect.width || 280, rect.height || 340);
+
+  const t0 = performance.now();
+  let dragging = false, lastX = 0, pointeur = null;
+
+  function frame(now) {
+    viewer.character.idle((now - t0) / 1000, dragging);
+    viewer.renderer.render(viewer.scene, viewer.camera);
+    skinState.raf = requestAnimationFrame(frame);
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    dragging = true;
+    lastX = e.clientX;
+    pointeur = e.pointerId;
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* sans capture, tant pis */ }
+    e.preventDefault();
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    viewer.character.rotationJoueur += (e.clientX - lastX) * 0.012;
+    lastX = e.clientX;
+  });
+  const relacher = () => {
+    if (!dragging) return;
+    dragging = false;
+    if (pointeur !== null) {
+      try { canvas.releasePointerCapture(pointeur); } catch { /* deja relache */ }
+      pointeur = null;
+    }
+  };
+  canvas.addEventListener("pointerup", relacher);
+  canvas.addEventListener("pointercancel", relacher);
+  canvas.addEventListener("wheel", (e) => {
+    viewer.character.rotationJoueur += Math.sign(e.deltaY) * 0.25;
+    e.preventDefault();
+  }, { passive: false });
+
+  const ro = new ResizeObserver(() => {
+    const r = canvas.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) viewer.resize(r.width, r.height);
+  });
+  ro.observe(canvas);
+
+  skinState = { THREE, viewer, texture, ro, raf: null };
+  skinState.raf = requestAnimationFrame(frame);
+  return true;
+};
+
+/** Remplace le skin affiche. L'ancienne texture est liberee explicitement. */
+window.skinViewerSet = async function skinViewerSet(skinUrl) {
+  if (!skinState || !skinUrl) return false;
+
+  let texture;
+  try { texture = await loadTexture(skinState.THREE, skinUrl); }
+  catch { return false; }
+
+  const ancienne = skinState.texture;
+  skinState.viewer.character.setTexture(texture);
+  skinState.texture = texture;
+  /* Les textures WebGL vivent hors du ramasse-miettes : changer de skin
+     plusieurs fois sans les liberer accumule de la memoire graphique. */
+  if (ancienne && ancienne !== texture) ancienne.dispose();
+  return true;
+};
+
 window.lockerDispose = function lockerDispose() {
   if (!viewerState) return;
   cancelAnimationFrame(viewerState.raf);
