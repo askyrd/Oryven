@@ -1,12 +1,11 @@
 package fr.evergreen.mods.mods;
 
+import fr.evergreen.mods.EverGreenModsEntrypoint;
 import fr.evergreen.mods.HudMod;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
-import net.minecraft.text.LiteralText;
-import net.minecraft.text.Text;
 
 import java.util.List;
 
@@ -24,12 +23,34 @@ import java.util.List;
  * La 1.21 se branchait sur ItemTooltipCallback, un evenement Fabric. Ce
  * module n'a pas de republication utilisable pour cette version (voir le
  * commentaire de ModManager.registerAll()). ItemStackTooltipMixin le
- * remplace, avec require = 0 sur son injecteur : la signature exacte de
- * ItemStack.getTooltip() en 1.8.9 n'a jamais ete confrontee a un vrai build
- * depuis cet environnement — si elle differe de ce qui est suppose, le mod
- * se desactive silencieusement au lieu d'empecher le jeu de demarrer.
+ * remplace.
+ *
+ * ------------------------------------------------------------------------
+ * Des CHAINES, et c'est ce qui faisait planter le jeu
+ * ------------------------------------------------------------------------
+ *
+ * Ces lignes etaient ajoutees sous forme de `LiteralText`, comme en 1.21.
+ * En 1.8.9, `ItemStack.getTooltip` rend un `List<String>` — la signature
+ * exacte est `(Lwn;Z)Ljava/util/List;` — et `Screen.renderTooltip` CASTE
+ * chaque element en String.
+ *
+ * L'effacement des generiques laissait passer l'erreur a la compilation
+ * comme a l'injection : le mixin declarait `List<Text>`, personne ne
+ * verifiait, et les `LiteralText` entraient dans une liste de chaines sans
+ * un mot. Le jeu plantait au premier survol d'un objet dans un coffre —
+ * donc a la premiere connexion sur un serveur qui ouvre un menu :
+ *
+ *     java.lang.ClassCastException:
+ *       net.minecraft.class_1989 cannot be cast to java.lang.String
+ *
+ * `class_1989`, c'est LiteralText. La mise en forme se fait donc au
+ * caractere § , comme partout ailleurs en 1.8.9.
  */
 public class ItemTooltipMod extends HudMod {
+
+    /** Le desaccord de type ne se signale qu'une fois : il se repeterait a
+        chaque survol d'objet, et un journal noye ne se lit plus. */
+    private static boolean typeSignale = false;
 
     public ItemTooltipMod() {
         this.x = 10;
@@ -43,22 +64,48 @@ public class ItemTooltipMod extends HudMod {
      * Appele par le mixin, apres la construction normale de la liste : on
      * complete, on ne reconstruit rien.
      */
-    public static void appendLines(ItemStack stack, List<Text> lines) {
+    public static void appendLines(ItemStack stack, List<String> lines) {
         if (stack == null || lines == null) return;
+
+        /* On verifie ce qu'il y a DEJA dans la liste avant d'y ajouter.
+         *
+         * L'effacement des generiques rend `List<String>` invisible a
+         * l'execution : ni le compilateur ni l'injecteur de mixin ne
+         * garantissent que cette liste contient bien des chaines. C'est
+         * precisement ce qui a plante le jeu — des `LiteralText` y sont
+         * entres sans un mot, et le cast a explose des heures plus tard, au
+         * premier survol d'un objet dans un menu.
+         *
+         * Trois lignes pour transformer « plante a un moment imprevisible »
+         * en « ne fait rien, et le dit une fois ». */
+        if (!lines.isEmpty() && !(lines.get(0) instanceof String)) {
+            if (!typeSignale) {
+                typeSignale = true;
+                EverGreenModsEntrypoint.LOGGER.warn(
+                    "Infobulle : liste de " + lines.get(0).getClass().getName()
+                    + " la ou des chaines sont attendues — lignes non ajoutees.");
+            }
+            return;
+        }
 
         if (stack.isDamageable()) {
             int max = stack.getMaxDamage();
             int left = max - stack.getDamage();
             int pct = max > 0 ? (left * 100) / max : 0;
-            lines.add(new LiteralText(
-                "Durabilite : " + left + " / " + max + " (" + pct + "%)"));
+
+            /* Vert au-dessus de la moitie, orange au-dessus du quart, rouge
+               en dessous : la couleur porte l'information avant le chiffre. */
+            String teinte = pct > 50 ? "\u00a7a" : pct > 25 ? "\u00a76" : "\u00a7c";
+            lines.add(teinte + "Durabilite : " + left + " / " + max + " (" + pct + "%)");
         }
 
         if (stack.count > 1) {
-            lines.add(new LiteralText("Quantite : " + stack.count));
+            lines.add("\u00a77Quantite : " + stack.count);
         }
 
-        lines.add(new LiteralText(stack.getTranslationKey()));
+        /* Gris fonce : l'identifiant sert quand on ecrit une commande, il
+           n'a pas a disputer la vedette au nom de l'objet. */
+        lines.add("\u00a78" + stack.getTranslationKey());
     }
 
     /* Le mod n'a pas de presence a l'ecran : tout se joue dans l'infobulle. */

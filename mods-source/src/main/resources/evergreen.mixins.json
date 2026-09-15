@@ -12,7 +12,8 @@
     "ChatHudMixin",
     "PlayerListHudMixin",
     "PlayerCapeMixin",
-    "LivingEntityRendererWingsMixin"
+    "LivingEntityRendererWingsMixin",
+    "ScoreboardGuardMixin"
   ],
   "injectors": {
     "defaultRequire": 1
