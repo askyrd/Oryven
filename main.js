@@ -403,6 +403,65 @@ function appliquerAjoutServeur(adresse) {
   return { ok: true };
 }
 
+/**
+ * Le jar de mods que CE launcher embarque, ou null.
+ *
+ * Les jars « -sources » et « -dev » produits par Loom a cote du jar final ne
+ * doivent jamais etre installes : ils ne sont pas remappes et Fabric les
+ * refuserait.
+ */
+function jarModsEmbarque() {
+  const dir = path.join(__dirname, "assets", "mods");
+  try {
+    const trouves = fs.readdirSync(dir)
+      .filter((f) => /^evergreen-mods.*\.jar$/i.test(f))
+      .filter((f) => !/-(sources|dev|shadow)\.jar$/i.test(f))
+      .sort();
+    if (trouves.length) return path.join(dir, trouves[trouves.length - 1]);
+  } catch { /* dossier absent */ }
+  return null;
+}
+
+/**
+ * Remplace un jar EverGreen qui n'est pas le notre par le notre.
+ *
+ * ------------------------------------------------------------------------
+ * Pourquoi reparer plutot que bloquer
+ * ------------------------------------------------------------------------
+ *
+ * Le controle refusait de lancer et renvoyait le joueur vers l'onglet Mods,
+ * « reinstalle-le ». C'etait demander a la main un geste que le launcher
+ * sait faire seul : il EMBARQUE ce jar, il en connait l'empreinte, et il
+ * possede deja le code qui l'installe.
+ *
+ * Le cas normal est d'ailleurs le plus benin des deux : le launcher vient
+ * d'etre mis a jour, le jar du dossier de jeu date de la version
+ * precedente. Bloquer la partie pour cela revient a punir le joueur d'avoir
+ * accepte une mise a jour.
+ *
+ * Et dans le cas malveillant — un killaura.jar renomme — ecraser est
+ * exactement la bonne reaction : on ne fait pas confiance au fichier, on le
+ * REMPLACE par le notre. La garantie ne faiblit donc pas ; c'est le refus
+ * qui devient inutile.
+ *
+ * On le DIT quand meme. Remplacer en silence un fichier que quelqu'un a
+ * pose serait surprenant, et l'information compte si le remplacement se
+ * repete a chaque lancement — signe que quelque chose le repose.
+ */
+function reparerJarMods(gameDir, noms) {
+  const jar = jarModsEmbarque();
+  if (!jar) {
+    return { ok: false, motif: "aucun jar embarque dans assets/mods" };
+  }
+
+  const r = new FabricInstaller(gameDir, console).installMods(jar);
+  if (!r.ok) return { ok: false, motif: r.error || "copie impossible" };
+
+  console.warn("Jar de mods remplace (" + noms.join(", ") + ") par "
+               + path.basename(jar));
+  return { ok: true, jar: path.basename(jar), remplaces: noms };
+}
+
 /* Construit a la demande : le dossier de jeu est modifiable dans les
    options, et un gestionnaire garde en cache un chemin qui pourrait ne plus
    etre le bon. */
@@ -1193,18 +1252,7 @@ ipcMain.handle("fabric-install", async (_e, mcVersion) => {
          nom exact obligerait a modifier ce fichier a chaque build, et
          l'oubli se traduirait par un « jar non fourni » trompeur alors que
          le jar est bien la. */
-      const modsAssetDir = path.join(__dirname, "assets", "mods");
-      let jar = null;
-      try {
-        const found = fs.readdirSync(modsAssetDir)
-          .filter((f) => /^evergreen-mods.*\.jar$/i.test(f))
-          // Les jars « -sources » et « -dev » produits par Loom a cote du
-          // jar final ne doivent jamais etre installes : ils ne sont pas
-          // remappes et Fabric les refuserait.
-          .filter((f) => !/-(sources|dev|shadow)\.jar$/i.test(f))
-          .sort();
-        if (found.length) jar = path.join(modsAssetDir, found[found.length - 1]);
-      } catch { /* dossier absent */ }
+      const jar = jarModsEmbarque();
 
       if (jar) {
         const m = inst.installMods(jar);
@@ -1994,18 +2042,45 @@ async function lancerPartie(versionId) {
    * Le message distingue les deux causes possibles, parce qu'elles
    * appellent des gestes opposes : un jar perime se reinstalle, un
    * usurpateur se supprime. */
+  let jarRepare = null;
   if (scan.usurpateurs && scan.usurpateurs.length) {
-    return {
-      ok: false,
-      blocked: true,
-      usurpateurs: scan.usurpateurs,
-      dir: path.join(gameDir, "mods"),
-      error: "Lancement bloque : " + scan.usurpateurs.join(", ")
-           + " porte le nom du mod EverGreen mais n'est pas celui que ce "
-           + "launcher installe. Soit il vient d'une version anterieure — "
-           + "reinstalle-le depuis l'onglet Mods — soit il a ete substitue. "
-           + "Dossier : " + path.join(gameDir, "mods"),
-    };
+    /* On repare, on ne renvoie pas le joueur le faire a la main. Voir
+       reparerJarMods() pour pourquoi ecraser est la bonne reaction dans les
+       DEUX cas — jar perime comme jar substitue. */
+    const rep = reparerJarMods(gameDir, scan.usurpateurs);
+
+    if (!rep.ok) {
+      return {
+        ok: false,
+        blocked: true,
+        usurpateurs: scan.usurpateurs,
+        dir: path.join(gameDir, "mods"),
+        error: "Lancement bloque : " + scan.usurpateurs.join(", ")
+             + " porte le nom du mod EverGreen mais n'est pas celui que ce "
+             + "launcher installe, et le remplacer a echoue (" + rep.motif
+             + "). Dossier : " + path.join(gameDir, "mods"),
+      };
+    }
+
+    /* Re-controle apres reparation : on ne se fie pas au fait d'avoir
+       copie, on verifie que le dossier est redevenu propre. Un jar verrouille
+       par un autre processus se serait laisse « copier » sans changer. */
+    const apres = gameLauncher.scanModsFolder(gameDir, allow);
+    if (apres.usurpateurs && apres.usurpateurs.length) {
+      return {
+        ok: false,
+        blocked: true,
+        usurpateurs: apres.usurpateurs,
+        dir: path.join(gameDir, "mods"),
+        error: "Lancement bloque : " + apres.usurpateurs.join(", ")
+             + " porte le nom du mod EverGreen sans en avoir le contenu, et "
+             + "resiste au remplacement. Ferme le jeu s'il tourne, ou retire "
+             + "le fichier a la main. Dossier : " + path.join(gameDir, "mods"),
+      };
+    }
+
+    jarRepare = rep;
+    scan.usurpateurs = [];
   }
 
   if (cfg.blockUnknownMods !== false && scan.unknown.length) {
@@ -2218,7 +2293,7 @@ async function lancerPartie(versionId) {
     cfg.lastVersion = versionId;
     writeCfg(cfg);
     return { ok: true, pid: r.pid, java: r.java.major, rejectedJvm: r.rejectedJvm,
-             cosmetics: cosmeticResult };
+             cosmetics: cosmeticResult, jarRepare };
   } catch (err) {
     child = null;
     return { ok: false, error: err.message };

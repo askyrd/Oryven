@@ -59,6 +59,63 @@ console.log("\n=== Le jar authentique passe (sinon l'anti-triche est inutile) ==
   ok((s.usurpateurs || []).length === 0, "le vrai jar n'est pas pris pour un usurpateur");
 }
 
+console.log("\n=== Un jar EverGreen perime se REPARE, il ne bloque pas ===");
+{
+  /* Le controle refusait de lancer et renvoyait vers l'onglet Mods,
+     « reinstalle-le ». C'etait demander a la main un geste que le launcher
+     sait faire seul : il EMBARQUE ce jar et possede deja le code qui
+     l'installe.
+
+     Le cas normal est le plus benin des deux : le launcher vient d'etre mis
+     a jour, le jar du dossier de jeu date de la version precedente. Bloquer
+     la partie pour cela revient a punir le joueur d'avoir accepte une mise
+     a jour — et c'est exactement ce qui lui est arrive. */
+  const { gameDir, modsDir } = terrain();
+
+  /* Un jar d'une version anterieure : meme nom, contenu different. */
+  fs.writeFileSync(path.join(modsDir, "evergreen-mods-1.0.0.jar"),
+                   "PK ancienne version du mod");
+
+  const avant = scan(gameDir);
+  ok((avant.usurpateurs || []).includes("evergreen-mods-1.0.0.jar"),
+     "un jar perime est bien detecte");
+
+  /* La reparation, telle que main.js la fait : on installe le NOTRE. */
+  const { FabricInstaller } = require(ROOT + "/core/FabricInstaller");
+  const r = new FabricInstaller(gameDir, quiet).installMods(VRAI_JAR);
+  ok(r.ok, "le launcher reinstalle son propre jar");
+
+  const apres = scan(gameDir);
+  ok((apres.usurpateurs || []).length === 0 && !bloque(apres),
+     "et le dossier est redevenu sain : plus rien ne bloque");
+}
+
+console.log("\n=== Reparer, c'est ECRASER — la garantie ne faiblit pas ===");
+{
+  /* Dans le cas malveillant, remplacer est aussi la bonne reaction : on ne
+     fait pas confiance au fichier, on le SUPPRIME et on met le notre. Le
+     refus devient inutile, la protection reste entiere. */
+  const { gameDir, modsDir } = terrain();
+  const faux = path.join(modsDir, "evergreen-mods-killaura.jar");
+  fs.writeFileSync(faux, "PK contenu de triche");
+
+  ok((scan(gameDir).usurpateurs || []).includes("evergreen-mods-killaura.jar"),
+     "l'usurpateur est detecte");
+
+  const { FabricInstaller } = require(ROOT + "/core/FabricInstaller");
+  new FabricInstaller(gameDir, quiet).installMods(VRAI_JAR);
+
+  ok(!fs.existsSync(faux),
+     "le fichier de triche est SUPPRIME, pas seulement ignore");
+
+  const restants = fs.readdirSync(modsDir).filter((f) => /\.jar$/i.test(f));
+  ok(restants.length === 1 && restants[0] === "evergreen-mods-1.0.0.jar",
+     "il ne reste que le jar authentique : " + restants.join(", "));
+
+  const apres = scan(gameDir);
+  ok((apres.usurpateurs || []).length === 0, "et le controle est satisfait");
+}
+
 console.log("\n=== Attaque : un jar de triche sous son vrai nom ===");
 {
   const { gameDir, modsDir } = terrain();

@@ -100,26 +100,52 @@ function applyBoxUV(geometry, uv) {
   const attr = geometry.attributes.uv;
 
   order.forEach((box, faceIndex) => {
-    // Chaque face a 4 sommets, donc 8 valeurs (u,v) consecutives.
+    /* Chaque face a 4 sommets. BoxGeometry les range dans cet ordre :
+     *
+     *     0 ---- 1      0 = haut-gauche, 1 = haut-droite
+     *     |      |      2 = bas-gauche,  3 = bas-droite
+     *     2 ---- 3
+     *
+     * Le HAUT de la face doit donc recevoir le HAUT de la region de
+     * texture. `uvBox` rend v0 pour le bord superieur de la region et v1
+     * pour l'inferieur (v0 > v1, l'axe v montant vers le haut).
+     *
+     * Les sommets 0/1 recevaient v1 et les sommets 2/3 recevaient v0 :
+     * chaque face lisait sa region A L'ENVERS. Le modele restait
+     * parfaitement forme — d'ou le silence — mais le visage se retrouvait
+     * sous le menton, les cheveux en bas du crane, et chaque membre avait
+     * son epaule a la place de sa main.
+     *
+     * Le test qui gardait cette fonction ne comparait que les U. Il passait
+     * donc au vert sur une image retournee, et c'est exactement ce qui est
+     * arrive. */
     const i = faceIndex * 4;
-    attr.setXY(i + 0, box.u0, box.v1);
-    attr.setXY(i + 1, box.u1, box.v1);
-    attr.setXY(i + 2, box.u0, box.v0);
-    attr.setXY(i + 3, box.u1, box.v0);
+    attr.setXY(i + 0, box.u0, box.v0);
+    attr.setXY(i + 1, box.u1, box.v0);
+    attr.setXY(i + 2, box.u0, box.v1);
+    attr.setXY(i + 3, box.u1, box.v1);
   });
   attr.needsUpdate = true;
 }
 
 /** Une partie du corps : un cube (ou deux, si overlay demandee). */
 class BodyPart {
-  constructor(texW, texH, dims, base, overlay, material) {
+  /**
+   * @param {THREE.Material} matBase     opaque — la peau
+   * @param {THREE.Material} matOverlay  decoupee — le vetement par-dessus
+   *
+   * DEUX materiaux, et c'est la regle de Minecraft, pas un raffinement.
+   * Voir le commentaire de MinecraftCharacter pour ce que coutait le
+   * materiau unique.
+   */
+  constructor(texW, texH, dims, base, overlay, matBase, matOverlay) {
     const [w, h, d] = dims;
 
     this.group = new THREE.Group();
 
     const baseGeo = new THREE.BoxGeometry(w * U, h * U, d * U);
     applyBoxUV(baseGeo, limbUV(texW, texH, base.x, base.y, w, h, d));
-    this.baseMesh = new THREE.Mesh(baseGeo, material);
+    this.baseMesh = new THREE.Mesh(baseGeo, matBase);
     this.group.add(this.baseMesh);
 
     if (overlay) {
@@ -129,7 +155,7 @@ class BodyPart {
       const grow = 0.5 * U;
       const overGeo = new THREE.BoxGeometry(w * U + grow * 2, h * U + grow * 2, d * U + grow * 2);
       applyBoxUV(overGeo, limbUV(texW, texH, overlay.x, overlay.y, w, h, d));
-      this.overlayMesh = new THREE.Mesh(overGeo, material);
+      this.overlayMesh = new THREE.Mesh(overGeo, matOverlay);
       this.group.add(this.overlayMesh);
     }
   }
@@ -152,19 +178,42 @@ class BodyPart {
 export class MinecraftCharacter {
   constructor(texture, texW = 64, texH = 64) {
     this.root = new THREE.Group();
-    /* Un SEUL materiau pour les six parties : elles decoupent toutes la meme
-       feuille de skin, et c'est ce partage qui permet de changer de skin en
-       remplacant une reference (voir setTexture) au lieu de reconstruire le
-       modele. */
-    const material = new THREE.MeshLambertMaterial({
+
+    /* DEUX materiaux, et c'est la regle de Minecraft.
+     *
+     * Il n'y en avait qu'un, `transparent: true, alphaTest: 0.5`, partage
+     * par la couche de peau ET par le vetement pose dessus. Consequence : un
+     * pixel transparent de la couche de BASE etait decoupe comme s'il
+     * s'agissait d'un vetement — il perçait un trou dans le corps.
+     *
+     * Beaucoup de skins ont des zones de base transparentes, parce que leur
+     * auteur n'a dessine que l'overlay a cet endroit. Le skin du
+     * proprietaire en est un exemple : l'arriere de ses bras est entierement
+     * transparent sur la couche de base. Resultat a l'ecran, « la moitie du
+     * bras n'est pas visible ».
+     *
+     * Minecraft ne fait pas cela : il rend la base OPAQUE — l'alpha y est
+     * ignore — et n'applique la decoupe qu'a l'overlay. C'est ce que font
+     * les deux materiaux ci-dessous.
+     *
+     * Ils partagent la meme carte : changer de skin reste une seule
+     * reference a remplacer de chaque cote (voir setTexture). */
+    const materialBase = new THREE.MeshLambertMaterial({ map: texture });
+
+    const materialOverlay = new THREE.MeshLambertMaterial({
       map: texture,
       transparent: true,
       alphaTest: 0.5,   // evite les halos translucides sur les bords decoupes
     });
-    this.material = material;
+
+    this.materialBase = materialBase;
+    this.materialOverlay = materialOverlay;
+    /* Conserve pour les appelants qui lisaient `material` : il designe
+       desormais la couche de peau, celle qui porte le skin proprement dit. */
+    this.material = materialBase;
 
     const mk = (dims, base, overlay) =>
-      new BodyPart(texW, texH, dims, base, overlay, material);
+      new BodyPart(texW, texH, dims, base, overlay, materialBase, materialOverlay);
 
     // Dimensions en pixels-skin : largeur, hauteur, profondeur.
     this.head  = mk([8, 8, 8],  { x: 0,  y: 0 },  { x: 32, y: 0 });
@@ -217,8 +266,13 @@ export class MinecraftCharacter {
    */
   setTexture(texture) {
     if (!texture) return;
-    this.material.map = texture;
-    this.material.needsUpdate = true;
+    /* LES DEUX. N'en mettre qu'un a jour laisserait le vetement sur
+       l'ancien skin et la peau sur le nouveau — un modele composite, moitie
+       l'un moitie l'autre, sans la moindre erreur nulle part. */
+    for (const m of [this.materialBase, this.materialOverlay]) {
+      m.map = texture;
+      m.needsUpdate = true;
+    }
   }
 
   /** Anime une pose de presentation legere, appelee a chaque image. */

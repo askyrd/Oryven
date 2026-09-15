@@ -303,6 +303,74 @@ console.log("\n=== Le balancement de la cape s'ajoute, il ne remplace pas ===");
      "et ne suppose pas qu'une cape est toujours equipee");
 }
 
+console.log("\n=== Le HAUT d'une face lit le HAUT de sa region ===");
+{
+  /* Ce fichier verifiait deja « la geometrie reelle recoit les bonnes UV ».
+     Il ne comparait que les U.
+
+     Les V, eux, etaient inverses : les sommets du HAUT de chaque face
+     recevaient le bord INFERIEUR de la region de texture. Toutes les faces
+     du modele — tete, torse, bras, jambes — lisaient donc leur image a
+     l'envers. Le modele restait parfaitement forme, d'ou le silence, mais le
+     visage se retrouvait sous le menton et les cheveux en bas du crane.
+
+     Un test qui ne regarde qu'une moitie des coordonnees passe au vert sur
+     une image retournee. Il l'a fait pendant tout ce temps. */
+  const applyBoxUV = extractFunction("applyBoxUV");
+  const uv = limbUV(64, 64, 0, 0, 8, 8, 8);   // tete : face avant en (8,8)
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  applyBoxUV(geo, uv);
+  const a = geo.attributes.uv;
+
+  /* BoxGeometry, par face : sommet 0 = haut-gauche, 2 = bas-gauche.
+     Face +z (avant) = 5e face, donc sommets 16..19. */
+  const vHaut = a.getY(16), vBas = a.getY(18);
+  const ligneHaut = (1 - vHaut) * 64, ligneBas = (1 - vBas) * 64;
+
+  ok(vHaut > vBas,
+     "le haut de la face lit le haut de la region (lignes texture "
+     + ligneHaut.toFixed(0) + " -> " + ligneBas.toFixed(0) + ")");
+  ok(Math.abs(ligneHaut - 8) < 1e-6 && Math.abs(ligneBas - 16) < 1e-6,
+     "et ce sont les bonnes lignes : 8 en haut, 16 en bas");
+
+  /* Toutes les faces, pas seulement celle qu'on a sous les yeux : une seule
+     retournee suffit a poser un bras a l'envers. */
+  let retournees = 0;
+  for (let f = 0; f < 6; f++) {
+    if (a.getY(f * 4) <= a.getY(f * 4 + 2)) retournees++;
+  }
+  ok(retournees === 0, "aucune des six faces n'est retournee : " + retournees);
+}
+
+console.log("\n=== La peau est OPAQUE, seul le vetement est decoupe ===");
+{
+  /* Un seul materiau servait les deux couches, `alphaTest: 0.5`. Un pixel
+     transparent de la couche de BASE etait donc decoupe comme s'il
+     s'agissait d'un vetement : il percait un trou dans le corps.
+
+     Beaucoup de skins ont des zones de base transparentes — leur auteur n'a
+     dessine que l'overlay a cet endroit. Celui du proprietaire a l'arriere
+     des bras entierement transparent sur la base : « la moitie du bras
+     n'est pas visible ».
+
+     Minecraft rend la base opaque, l'alpha y est ignore, et n'applique la
+     decoupe qu'a l'overlay. C'est la reference, pas un raffinement. */
+  const bloc = src.slice(src.indexOf("const materialBase"),
+                         src.indexOf("this.materialBase"));
+
+  ok(/const materialBase = new THREE\.MeshLambertMaterial\(\{ map: texture \}\)/.test(bloc),
+     "la couche de peau n'a ni transparence ni alphaTest");
+  ok(/materialOverlay[\s\S]*alphaTest: 0\.5/.test(bloc),
+     "la couche de vetement, si");
+
+  /* Et changer de skin doit toucher LES DEUX : n'en mettre qu'un a jour
+     laisserait un modele composite, moitie l'ancien skin moitie le
+     nouveau, sans la moindre erreur nulle part. */
+  const st = src.slice(src.indexOf("setTexture(texture)"));
+  ok(/\[this\.materialBase, this\.materialOverlay\]/.test(st.slice(0, 600)),
+     "setTexture met a jour les deux materiaux");
+}
+
 console.log("\n=== Skin par defaut : coherence avec le patron attendu par le viewer ===");
 {
   const { PNG } = (() => {
