@@ -1700,9 +1700,17 @@ $("skEnvoyer").addEventListener("click", async () => {
     notify("Skin change", "Il est en place sur tous les serveurs.");
     skProfil = r;
     if (r.skinUrl && skViewerPret) await window.skinViewerSet(r.skinUrl);
+
     /* Le Locker montre le meme skin : le laisser sur l'ancien afficherait
-       deux apparences differentes dans le meme launcher. */
-    syncLockerSkin();
+       deux apparences differentes dans le meme launcher.
+     *
+     * `cfg` est relu AVANT : `syncLockerSkin()` lit `cfg.account.skinUrl`,
+     * que le processus principal vient de changer. Sans cette relecture,
+     * l'apercu de la Boutique se resynchroniserait sur l'ANCIENNE adresse —
+     * un rafraichissement qui ne rafraichit rien, et qui ne leve rien non
+     * plus. */
+    cfg = await eg.cfgGet();
+    await syncLockerSkin();
     peindreCapes(r);
   } finally {
     bouton.disabled = false;
@@ -1717,7 +1725,8 @@ $("skDefaut").addEventListener("click", async () => {
   }
   notify("Skin par defaut", "Ton compte est revenu a Steve ou Alex.");
   await renderSkins();
-  syncLockerSkin();
+  cfg = await eg.cfgGet();      // meme raison qu'au televersement
+  await syncLockerSkin();
 });
 
 /* -------------------------------------------------------------------------
