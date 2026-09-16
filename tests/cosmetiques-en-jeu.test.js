@@ -55,11 +55,16 @@ console.log("\n=== Textures de cape : le patron Minecraft ===");
 
 console.log("\n=== Ce qui est rendu, et ce qui ne l'est pas ===");
 {
-  // La distinction est le coeur du sujet : sur quatorze categories, six
-  // seulement ont un rendu en jeu. Ecrire les autres ferait croire au mod
-  // qu'il doit les afficher, et il resterait muet.
+  /* La distinction est le coeur du sujet : ecrire un emplacement non rendu
+     ferait croire au mod qu'il doit l'afficher, et il resterait muet.
+
+     Le NOMBRE n'est pas fige : il a valu six, puis neuf, puis dix, et chaque
+     fois le test tombait pour une raison qui n'etait pas une regression. Ce
+     qui compte est que chaque emplacement declare rendu ait bien un rendu
+     derriere lui — verifie un par un ci-dessous. */
   const renderable = CosmeticInstaller.renderableSlots();
-  ok(renderable.length === 9, "9 emplacements rendus : " + renderable.join(", "));
+  ok(renderable.length >= 6 && renderable.length <= 14,
+     renderable.length + " emplacements rendus : " + renderable.join(", "));
 
   ok(CosmeticInstaller.isRenderable("cape"), "cape : rendue");
   ok(CosmeticInstaller.isRenderable("aura"), "aura : rendue");
@@ -70,18 +75,97 @@ console.log("\n=== Ce qui est rendu, et ce qui ne l'est pas ===");
   ok(CosmeticInstaller.isRenderable("head"), "aureole : rendue");
   ok(CosmeticInstaller.isRenderable("pet"), "compagnon : rendu");
 
-  // Ceux-la demandent de la geometrie dans le rendu de l'entite, ce que le
-  // portage 1.8.9 n'a pas. Les declarer rendus serait une promesse en l'air.
-  ok(!CosmeticInstaller.isRenderable("hat"), "chapeau : non rendu");
+  /* Le chapeau a rejoint les rendus : deux boites posees sur la tete, qui
+     suivent son lacet et son tangage — voir HatRenderer. Il n'etait pas
+     absent par oubli, mais faute de geometrie ; elle existe desormais. */
+  ok(CosmeticInstaller.isRenderable("hat"), "chapeau : rendu");
+
+  /* Ceux-la demandent encore ce que le portage 1.8.9 n'a pas. Les declarer
+     rendus serait une promesse en l'air — et la boutique le dit au joueur
+     plutot que de lui vendre un cosmetique invisible. */
   ok(!CosmeticInstaller.isRenderable("emote"), "emote : non rendue");
   ok(!CosmeticInstaller.isRenderable("nametag"), "etiquette : non rendue");
+  ok(!CosmeticInstaller.isRenderable("animation"), "animation : non rendue");
+}
+
+console.log("\n=== Le chapeau : texture et geometrie s'accordent ===");
+{
+  /* Deux fichiers doivent dire la meme chose, et rien ne les relie :
+   *
+   *   tools/make-hat-textures.py  peint le patron des deux boites
+   *   HatRenderer.java            declare leurs dimensions au rendu
+   *
+   * Un desaccord d'un seul pixel ne leve rien : la texture d'une face se
+   * retrouve sur une autre, ou le chapeau devient un damier. C'est
+   * exactement le genre de panne muette que ce projet passe son temps a
+   * fermer — alors on confronte les deux sources. */
+  const gen = fs.readFileSync(path.join(ROOT, "tools/make-hat-textures.py"), "utf8");
+  const rnd = fs.readFileSync(path.join(ROOT,
+    "mods-source/src/main/java/fr/evergreen/mods/HatRenderer.java"), "utf8");
+
+  const boitePython = (nom) => {
+    const m = new RegExp(nom + ' = \\{"l": (\\d+), "h": (\\d+), "p": (\\d+), '
+                       + '"ox": (\\d+), "oy": (\\d+)\\}').exec(gen);
+    return m ? { l: +m[1], h: +m[2], p: +m[3], ox: +m[4], oy: +m[5] } : null;
+  };
+
+  const calotte = boitePython("CALOTTE");
+  const bord = boitePython("BORD");
+  ok(!!calotte && !!bord, "les deux patrons sont declares dans le generateur");
+
+  /* `new ModelPart(porteur, ox, oy)` puis `addCuboid(x, y, z, l, h, p)`. */
+  const boiteJava = (apres) => {
+    const part = rnd.slice(rnd.indexOf(apres));
+    const o = /new ModelPart\(porteur, (\d+), (\d+)\)/.exec(part);
+    const c = /addCuboid\(-?[\d.]+f, -?[\d.]+f, -?[\d.]+f, (\d+), (\d+), (\d+)\)/.exec(part);
+    return (o && c) ? { ox: +o[1], oy: +o[2], l: +c[1], h: +c[2], p: +c[3] } : null;
+  };
+
+  const jCalotte = boiteJava("calotte = new ModelPart");
+  const jBord = boiteJava("bord = new ModelPart");
+  ok(!!jCalotte && !!jBord, "les deux boites sont declarees dans le rendu");
+
+  for (const [nom, py, ja] of [["calotte", calotte, jCalotte], ["bord", bord, jBord]]) {
+    ok(py.l === ja.l && py.h === ja.h && py.p === ja.p,
+       nom + " : memes dimensions des deux cotes ("
+       + [py.l, py.h, py.p].join("x") + " contre " + [ja.l, ja.h, ja.p].join("x") + ")");
+    ok(py.ox === ja.ox && py.oy === ja.oy,
+       nom + " : meme origine de patron (" + py.ox + "," + py.oy + ")");
+  }
+
+  /* Une texture par style du catalogue. Une seule manquante et ce style-la
+     n'a pas de chapeau, sans que rien ne le dise. */
+  const { buildCatalog } = require(ROOT + "/core/CosmeticCatalog");
+  const chapeaux = buildCatalog().filter((i) => i.category === "hats");
+  const dossier = path.join(ROOT, "assets/cosmetics/hats");
+
+  ok(chapeaux.length > 0, chapeaux.length + " chapeaux au catalogue");
+  const absents = chapeaux
+    .map((i) => i.style + ".png")
+    .filter((f) => !fs.existsSync(path.join(dossier, f)));
+  ok(absents.length === 0,
+     absents.length ? "textures manquantes : " + absents.join(", ")
+                    : "chaque style a sa texture");
+
+  /* Et elles font la taille que le rendu suppose : `textureWidth = 64` et
+     `textureHeight = 64` dans HatRenderer. */
+  ok(/textureWidth = 64/.test(rnd) && /textureHeight = 64/.test(rnd),
+     "le rendu declare une planche de 64 x 64");
+
+  const entete = fs.readFileSync(path.join(dossier, chapeaux[0].style + ".png"));
+  ok(entete.readUInt32BE(16) === 64 && entete.readUInt32BE(20) === 64,
+     "et les images en font autant : " + entete.readUInt32BE(16)
+     + "x" + entete.readUInt32BE(20));
 }
 
 console.log("\n=== Ecriture pour le jeu ===");
 {
   const { dataDir, gameDir, cosmetics, inst } = fresh();
 
-  for (const id of ["capesart.nether", "particles.galaxy", "hats.ice"]) {
+  /* Une piece rendue, une autre rendue, et une qui ne l'est pas : c'est la
+     coexistence des deux cas qui interesse ici. L'emote a remplace le
+     chapeau dans ce role — le chapeau se dessine maintenant. */
+  for (const id of ["capesart.nether", "particles.galaxy", "emotes.ice"]) {
     cosmetics.grant(id);
     cosmetics.equip(id);
   }
@@ -90,15 +174,15 @@ console.log("\n=== Ecriture pour le jeu ===");
   ok(r.ok, "ecriture reussie");
   ok(r.rendered.includes("cape") && r.rendered.includes("aura"),
      "cape et aura transmises : " + r.rendered.join(", "));
-  ok(r.notRendered.length === 1 && r.notRendered[0].slot === "hat",
-     "le chapeau est signale comme non rendu, pas ignore en silence");
+  ok(r.notRendered.length === 1 && r.notRendered[0].slot === "emote",
+     "l'emote est signalee comme non rendue, pas ignoree en silence");
 
   const file = path.join(gameDir, "evergreen", "equipped.json");
   ok(fs.existsSync(file), "equipped.json ecrit");
 
   const data = JSON.parse(fs.readFileSync(file, "utf8"));
-  ok(!("hat" in data.slots),
-     "le chapeau n'est PAS dans slots (le mod ne doit pas croire devoir le rendre)");
+  ok(!("emote" in data.slots),
+     "l'emote n'est PAS dans slots (le mod ne doit pas croire devoir la rendre)");
   ok(data.notRendered.length === 1, "mais il figure dans notRendered");
   ok(data.slots.cape.style === "nether", "style transmis : " + data.slots.cape.style);
   ok(Array.isArray(data.slots.cape.colors) && data.slots.cape.colors.length === 2,

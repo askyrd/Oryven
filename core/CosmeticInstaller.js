@@ -23,6 +23,7 @@
  *         equipped.json      ce qui est equipe, par emplacement
  *         capes/active.png   la texture de la cape equipee
  *         wings/active.png   la texture des ailes equipees
+ *         hats/active.png    la texture du chapeau equipe
  *
  * ------------------------------------------------------------------------
  * Consequence de ce choix
@@ -48,6 +49,7 @@ const path = require("path");
  */
 const RENDERABLE_SLOTS = new Set([
   "cape",      // texture appliquee au joueur
+  "hat",       // chapeau : deux boites posees sur la tete
   "aura",      // particules autour du joueur
   "trail",     // particules en deplacement
   "footstep",  // particules aux pieds
@@ -66,7 +68,7 @@ const RENDERABLE_SLOTS = new Set([
  * et deux fichiers ne peuvent pas se partager un nom. Tout le reste suit la
  * convention.
  */
-const TEXTURE_DEFAUT = { cape: "capes", back: "wings" };
+const TEXTURE_DEFAUT = { cape: "capes", back: "wings", hat: "hats" };
 
 /** Dossier SOURCE d'une piece, ou null si son emplacement n'a pas de texture. */
 function dossierSource(item) {
@@ -237,7 +239,7 @@ class CosmeticInstaller {
     // Emplacement -> sous-dossier ou le JEU lira la texture. Le nom du
     // fichier y est toujours `active.png` : le mod n'a pas a connaitre les
     // styles, donc ajouter un style ne demande aucun changement dans le mod.
-    const DESTINATIONS = [["cape", "capes"], ["back", "wings"]];
+    const DESTINATIONS = [["cape", "capes"], ["back", "wings"], ["hat", "hats"]];
 
     let copied = 0;
     for (const [slot, dossier] of DESTINATIONS) {

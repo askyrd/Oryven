@@ -1,5 +1,6 @@
 package fr.evergreen.mods.mixin;
 
+import fr.evergreen.mods.HatRenderer;
 import fr.evergreen.mods.WingsRenderer;
 import net.minecraft.client.render.entity.LivingEntityRenderer;
 import net.minecraft.entity.LivingEntity;
@@ -49,5 +50,11 @@ public abstract class LivingEntityRendererWingsMixin {
                                        float tickDelta, float animationProgress, float headYaw,
                                        float headPitch, float scale, CallbackInfo ci) {
         WingsRenderer.render(entity, animationProgress);
+
+        /* Le chapeau partage ce point d'accroche : c'est le meme repere, et
+           la tete y est atteignable par les deux angles que le jeu passe
+           deja. Un second mixin sur la meme methode couterait une cible de
+           plus a resoudre pour exactement rien. */
+        HatRenderer.render(entity, headYaw, headPitch);
     }
 }

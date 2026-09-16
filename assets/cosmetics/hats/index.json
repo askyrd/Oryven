@@ -1,0 +1,116 @@
+{
+  "hats": [
+    {
+      "id": "hats.emerald",
+      "style": "emerald",
+      "name": "Chapeau Ã‰meraude",
+      "file": "hats/emerald.png",
+      "archetype": "melon"
+    },
+    {
+      "id": "hats.forest",
+      "style": "forest",
+      "name": "Chapeau ForÃªt",
+      "file": "hats/forest.png",
+      "archetype": "melon"
+    },
+    {
+      "id": "hats.fire",
+      "style": "fire",
+      "name": "Chapeau Feu",
+      "file": "hats/fire.png",
+      "archetype": "cone"
+    },
+    {
+      "id": "hats.ice",
+      "style": "ice",
+      "name": "Chapeau Glace",
+      "file": "hats/ice.png",
+      "archetype": "melon"
+    },
+    {
+      "id": "hats.dragon",
+      "style": "dragon",
+      "name": "Chapeau Dragon",
+      "file": "hats/dragon.png",
+      "archetype": "haut-de-forme"
+    },
+    {
+      "id": "hats.galaxy",
+      "style": "galaxy",
+      "name": "Chapeau Galaxie",
+      "file": "hats/galaxy.png",
+      "archetype": "haut-de-forme"
+    },
+    {
+      "id": "hats.crystal",
+      "style": "crystal",
+      "name": "Chapeau Cristal",
+      "file": "hats/crystal.png",
+      "archetype": "cone"
+    },
+    {
+      "id": "hats.shadow",
+      "style": "shadow",
+      "name": "Chapeau Ombre",
+      "file": "hats/shadow.png",
+      "archetype": "haut-de-forme"
+    },
+    {
+      "id": "hats.rainbow",
+      "style": "rainbow",
+      "name": "Chapeau Arc-en-ciel",
+      "file": "hats/rainbow.png",
+      "archetype": "cone"
+    },
+    {
+      "id": "hats.lightning",
+      "style": "lightning",
+      "name": "Chapeau Foudre",
+      "file": "hats/lightning.png",
+      "archetype": "cone"
+    },
+    {
+      "id": "hats.neon",
+      "style": "neon",
+      "name": "Chapeau NÃ©on",
+      "file": "hats/neon.png",
+      "archetype": "cone"
+    },
+    {
+      "id": "hats.nature",
+      "style": "nature",
+      "name": "Chapeau Nature",
+      "file": "hats/nature.png",
+      "archetype": "melon"
+    },
+    {
+      "id": "hats.sakura",
+      "style": "sakura",
+      "name": "Chapeau Sakura",
+      "file": "hats/sakura.png",
+      "archetype": "cone"
+    },
+    {
+      "id": "hats.mystic",
+      "style": "mystic",
+      "name": "Chapeau Mystique",
+      "file": "hats/mystic.png",
+      "archetype": "haut-de-forme"
+    },
+    {
+      "id": "hats.cyber",
+      "style": "cyber",
+      "name": "Chapeau Cyber",
+      "file": "hats/cyber.png",
+      "archetype": "cone"
+    },
+    {
+      "id": "hats.ocean",
+      "style": "ocean",
+      "name": "Chapeau OcÃ©an",
+      "file": "hats/ocean.png",
+      "archetype": "melon"
+    }
+  ]
+}
