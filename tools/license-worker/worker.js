@@ -2359,10 +2359,40 @@ const LIST_MAX = 1000;
 
 let enLigneCache = { a: 0, valeur: null };
 
-async function handleEnLigne(request, env) {
+/* Le cache d'isolat ne suffit PAS, et la mesure l'a montre.
+ *
+ * Deux appels consecutifs a la route, en production, ont tous deux repondu
+ * `cache:false` : Cloudflare avait servi deux isolats differents. La memoire
+ * d'un isolat ne franchit pas cette frontiere, et un isolat neuf a chaque
+ * requete rend la protection du quota purement theorique — c'est-a-dire
+ * inexistante, ce qui est le pire des deux etats puisqu'on la croit acquise.
+ *
+ * L'API Cache, elle, est partagee par tous les isolats d'un meme centre de
+ * donnees et ne consomme aucun quota KV. Elle est donc le vrai garde-fou ;
+ * la memoire d'isolat reste devant, parce qu'elle epargne meme le cout d'une
+ * lecture de cache quand plusieurs requetes tombent sur le meme isolat.
+ */
+const EN_LIGNE_CLE_CACHE = "https://evergreen-cache/v1/en-ligne";
+
+async function handleEnLigne(request, env, ctx) {
   const maintenant = Date.now();
   if (enLigneCache.valeur !== null && maintenant - enLigneCache.a < EN_LIGNE_CACHE_MS) {
-    return json({ ok: true, ...enLigneCache.valeur, cache: true });
+    return json({ ok: true, ...enLigneCache.valeur, cache: "isolat" });
+  }
+
+  /* Cache partage : ce qu'un autre isolat a deja compte reste valable. */
+  const cache = (typeof caches !== "undefined" && caches.default) || null;
+  if (cache) {
+    try {
+      const vu = await cache.match(EN_LIGNE_CLE_CACHE);
+      if (vu) {
+        const d = await vu.json();
+        if (d && Number.isFinite(d.enLigne)) {
+          enLigneCache = { a: maintenant, valeur: d };
+          return json({ ok: true, ...d, cache: "partage" });
+        }
+      }
+    } catch { /* cache indisponible : on compte, c'est tout */ }
   }
 
   if (!env.PRESENCE) return json({ ok: false, error: "stockage_indisponible" }, 503);
@@ -2386,6 +2416,19 @@ async function handleEnLigne(request, env) {
 
   const valeur = { enLigne: total, complet, fenetre: PRESENCE_TTL_SEC };
   enLigneCache = { a: maintenant, valeur };
+
+  /* Pose dans le cache partage pour les autres isolats. `waitUntil` plutot
+     qu'un await : le joueur n'a pas a attendre l'ecriture d'un cache. */
+  if (cache) {
+    const poser = cache.put(EN_LIGNE_CLE_CACHE, new Response(JSON.stringify(valeur), {
+      headers: {
+        "Content-Type": "application/json",
+        "Cache-Control": "max-age=" + Math.floor(EN_LIGNE_CACHE_MS / 1000),
+      },
+    })).catch(() => { /* un cache qui refuse ne casse rien */ });
+    if (ctx && ctx.waitUntil) ctx.waitUntil(poser);
+  }
+
   return json({ ok: true, ...valeur, cache: false });
 }
 

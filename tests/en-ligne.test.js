@@ -32,7 +32,7 @@ function extraire(nom) {
   return src.slice(i, j);
 }
 
-function neuf() {
+function neuf(caches) {
   const reponses = [];
   const json = (d, s) => { reponses.push({ corps: d, statut: s || 200 }); return reponses[reponses.length - 1]; };
   const ctx = {};
@@ -45,7 +45,7 @@ function neuf() {
     + "ctx.EN_LIGNE_CACHE_MS = EN_LIGNE_CACHE_MS;"
     + "ctx.LIST_MAX = LIST_MAX;";
   // eslint-disable-next-line no-new-func
-  new Function("json", "console", "ctx", code)(json, console, ctx);
+  new Function("json", "console", "ctx", "caches", code)(json, console, ctx, caches);
   return ctx;
 }
 
@@ -95,8 +95,48 @@ console.log("\n=== Le cache epargne le quota ===");
   ok(store.lists === 1, "100 appels -> " + store.lists + " enumeration(s)");
 
   const r = await ctx.handleEnLigne(null, { PRESENCE: store });
-  ok(r.corps.cache === true, "et la reponse se declare servie depuis le cache");
+  ok(r.corps.cache === "isolat", "et la reponse se declare servie depuis le cache d'isolat");
   ok(r.corps.enLigne === 3, "avec la bonne valeur");
+}
+
+console.log("\n=== Le cache PARTAGE franchit la frontiere d'isolat ===");
+{
+  /* Le cache d'isolat ne suffit pas, et la mesure en production l'a montre :
+     deux appels consecutifs ont tous deux repondu « pas de cache », parce
+     que Cloudflare avait servi deux isolats differents. Sans cache partage,
+     la protection du quota est theorique — donc inexistante.
+
+     On simule ici ce qui se passe vraiment : chaque requete tombe sur un
+     isolat NEUF, memoire vide. Seul un cache partage peut alors epargner
+     l'enumeration. */
+  const store = kv(9);
+  const partage = new Map();
+  const caches = {
+    default: {
+      async match(k) {
+        const v = partage.get(k);
+        return v === undefined ? undefined : { json: async () => v };
+      },
+      async put(k, rep) { partage.set(k, JSON.parse(await rep.text())); },
+    },
+  };
+  const attendre = [];
+  const ctxReq = { waitUntil: (p) => attendre.push(p) };
+
+  const etats = [];
+  for (let i = 0; i < 20; i++) {
+    const frais = neuf(caches);                       // isolat neuf a chaque tour
+    const r = await frais.handleEnLigne(null, { PRESENCE: store }, ctxReq);
+    await Promise.all(attendre.splice(0));
+    etats.push(r.corps);
+  }
+
+  ok(etats[0].cache === false, "le premier isolat compte lui-meme");
+  ok(etats.slice(1).every((e) => e.cache === "partage"),
+     "les 19 suivants lisent le cache partage");
+  ok(etats.every((e) => e.enLigne === 9), "et tous rendent la meme valeur");
+  ok(store.lists === 1,
+     "20 isolats neufs -> " + store.lists + " enumeration(s) (sans cache partage : 20)");
 }
 
 console.log("\n=== La fenetre de cache tient le quota du plan gratuit ===");
@@ -137,7 +177,7 @@ console.log("\n=== Une panne ne devient pas « personne en ligne » ===");
   const r = await ctx.handleEnLigne(null, { PRESENCE: kv(0, { leve: true }) });
 
   ok(r.corps.enLigne === 12, "la derniere valeur connue est rendue, pas zero");
-  ok(r.corps.cache === true || r.corps.perime === true,
+  ok(r.corps.cache === "isolat" || r.corps.perime === true,
      "et la reponse dit qu'elle n'est pas fraiche");
 }
 
