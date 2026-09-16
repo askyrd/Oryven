@@ -103,7 +103,7 @@ public class AutoTextMod extends HudMod {
                 "key.evergreen.autotext." + (i + 1),
                 InputUtil.Type.KEYSYM,
                 GLFW.GLFW_KEY_UNKNOWN,
-                "category.evergreen.autotext"
+                fr.evergreen.mods.EverGreenKeys.CATEGORIE
             ));
             macros.add(new Macro(kb, defaults[i]));
         }

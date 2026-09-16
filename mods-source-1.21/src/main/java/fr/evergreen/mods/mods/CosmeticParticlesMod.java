@@ -134,7 +134,7 @@ public class CosmeticParticlesMod extends HudMod {
         for (int i = 0; i < points; i++) {
             double angle = phase + (Math.PI * 2 * i / points);
             double radius = 0.8;
-            client.world.addParticle(effect,
+            client.world.addParticleClient(effect,
                 p.getX() + Math.cos(angle) * radius,
                 p.getY() + 0.9 + Math.sin(phase * 1.7) * 0.25,
                 p.getZ() + Math.sin(angle) * radius,
@@ -148,13 +148,13 @@ public class CosmeticParticlesMod extends HudMod {
 
         // Emission a l'oppose du deplacement, pour que la trainee suive
         // reellement plutot que d'entourer le joueur.
-        client.world.addParticle(effect,
+        client.world.addParticleClient(effect,
             p.getX() - v.x * 2, p.getY() + 0.4, p.getZ() - v.z * 2,
             -v.x * 0.2, 0.02, -v.z * 0.2);
     }
 
     private void emitAtFeet(MinecraftClient client, ClientPlayerEntity p, ParticleEffect effect) {
-        client.world.addParticle(effect,
+        client.world.addParticleClient(effect,
             p.getX(), p.getY() + 0.05, p.getZ(),
             0, 0.01, 0);
     }

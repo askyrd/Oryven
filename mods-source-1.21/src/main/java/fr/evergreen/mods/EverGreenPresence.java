@@ -154,8 +154,8 @@ public final class EverGreenPresence {
             String server = currentServer();
             if (server == null) return;   // solo : rien a annoncer
 
-            UUID self = client.player.getGameProfile().getId();
-            String name = client.player.getGameProfile().getName();
+            UUID self = client.player.getGameProfile().id();
+            String name = client.player.getGameProfile().name();
             if (self == null || name == null) return;
 
             JsonObject body = new JsonObject();
@@ -197,9 +197,9 @@ public final class EverGreenPresence {
             int n = 0;
             for (PlayerListEntry e : entries) {
                 if (n >= MAX_QUERY) break;
-                if (e.getProfile() == null || e.getProfile().getId() == null) continue;
+                if (e.getProfile() == null || e.getProfile().id() == null) continue;
                 if (n > 0) sb.append(',');
-                sb.append('"').append(e.getProfile().getId()).append('"');
+                sb.append('"').append(e.getProfile().id()).append('"');
                 n++;
             }
             sb.append("]}");

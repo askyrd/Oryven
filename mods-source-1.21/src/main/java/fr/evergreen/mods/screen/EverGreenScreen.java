@@ -193,7 +193,7 @@ public class EverGreenScreen extends Screen {
         Draw.panel(ctx, 8, y, RAIL_W - 16, cardH, Draw.NEEDLE, Draw.RULE);
 
         String name = client != null && client.player != null
-            ? client.player.getGameProfile().getName()
+            ? client.player.getGameProfile().name()
             : "Joueur";
         Draw.text(ctx, Draw.truncate(name, RAIL_W - 40), 18, y + 10, Draw.FROST);
         Draw.text(ctx, "EverGreen", 18, y + 23, Draw.LICHEN);
@@ -346,9 +346,26 @@ public class EverGreenScreen extends Screen {
     /* Interaction                                                         */
     /* ------------------------------------------------------------------ */
 
+    /**
+     * Le clic, nouvelle forme.
+     *
+     * La signature etait `(double x, double y, int bouton)`. En 1.21.11 les
+     * trois valeurs sont reunies dans un enregistrement `Click`, et un
+     * second parametre dit si le clic est DOUBLE. Les accesseurs de Click
+     * sont `x()`, `y()` et `button()` — la position n'est donc pas perdue,
+     * seulement rangee autrement.
+     *
+     * Conserver l'ancienne signature aurait ete pire qu'une erreur de
+     * compilation : sans @Override, la methode existerait toujours, ne
+     * serait jamais appelee, et l'ecran entier cesserait de repondre aux
+     * clics sans qu'aucun message ne le dise.
+     */
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
+    public boolean mouseClicked(net.minecraft.client.gui.Click click, boolean doubleClic) {
+        final double mouseX = click.x();
+        final double mouseY = click.y();
+
+        if (click.button() != 0) return super.mouseClicked(click, doubleClic);
 
         // Parcours en ordre inverse : les zones ajoutees en dernier sont
         // dessinees par-dessus, elles doivent donc recevoir le clic en
@@ -368,6 +385,6 @@ public class EverGreenScreen extends Screen {
             }
             return true;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(click, doubleClic);
     }
 }

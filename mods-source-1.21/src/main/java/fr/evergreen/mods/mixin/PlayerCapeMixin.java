@@ -5,7 +5,7 @@ import fr.evergreen.mods.CosmeticState;
 import fr.evergreen.mods.ModManager;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
-import net.minecraft.client.util.SkinTextures;
+import net.minecraft.entity.player.SkinTextures;
 import net.minecraft.util.Identifier;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -51,7 +51,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(AbstractClientPlayerEntity.class)
 public abstract class PlayerCapeMixin {
 
-    @Inject(method = "getSkinTextures", at = @At("RETURN"), cancellable = true)
+    /* La methode s'appelle getSkin() en 1.21.11, pas getSkinTextures().
+     *
+     * Le nom a survecu ailleurs — PlayerListEntry.getSkinTextures() existe
+     * toujours — ce qui rend l'erreur facile a ne pas voir : on cherche le
+     * nom, on le trouve, mais pas sur la classe qu'on vise.
+     *
+     * Et rien ne l'aurait signale a la compilation : la cible d'un @Inject
+     * est une CHAINE, resolue au chargement du jeu. Avec le `defaultRequire:
+     * 1` de evergreen.mixins.json, une cible introuvable ne degrade pas le
+     * mod : elle fait planter Minecraft au demarrage. C'est voulu — un mixin
+     * silencieusement inerte serait pire — mais cela veut dire que cette
+     * chaine doit etre verifiee contre le jar mappe, pas supposee. */
+    @Inject(method = "getSkin", at = @At("RETURN"), cancellable = true)
     private void evergreen$applyCape(CallbackInfoReturnable<SkinTextures> cir) {
         try {
             if (!ModManager.isModEnabled("cosmeticcape")) return;
@@ -71,14 +83,29 @@ public abstract class PlayerCapeMixin {
             SkinTextures original = cir.getReturnValue();
             if (original == null) return;
 
-            // On ne remplace que la cape. Reconstruire l'enregistrement en
-            // conservant la peau, le modele et l'elytre evite de perdre le
-            // reste de l'apparence du joueur.
+            /* On ne remplace que la cape. Reconstruire l'enregistrement en
+               conservant la peau, le modele et l'elytre evite de perdre le
+               reste de l'apparence du joueur.
+
+               SkinTextures a change de forme en 1.21.11, et pas seulement de
+               noms :
+
+                 - texture()/capeTexture()/elytraTexture() sont devenus
+                   body()/cape()/elytra() ;
+                 - ces trois-la ne sont plus des Identifier mais des
+                   AssetInfo.TextureAsset, qui portent l'identifiant ET le
+                   chemin de la texture ;
+                 - textureUrl() a DISPARU : l'adresse d'origine de la peau
+                   n'est plus transportee ici. Rien a remplacer, donc — un
+                   champ de moins a l'enregistrement.
+
+               Notre cape vient du disque et n'a pas d'entree dans un
+               catalogue d'assets : on l'enveloppe donc dans un
+               TextureAssetInfo construit directement sur son identifiant. */
             cir.setReturnValue(new SkinTextures(
-                original.texture(),
-                original.textureUrl(),
-                cape,
-                original.elytraTexture(),
+                original.body(),
+                new net.minecraft.util.AssetInfo.TextureAssetInfo(cape),
+                original.elytra(),
                 original.model(),
                 original.secure()));
 

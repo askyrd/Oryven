@@ -80,6 +80,47 @@ const MIN_LEGACY = "1.8";
  * a tort sur une version voisine echouerait au chargement du jeu, pas
  * seulement a l'affichage des mods.
  */
+/* Une TABLE, et non plus une seule version.
+ *
+ * Le client ne visait que la 1.8.9 ; il vise desormais aussi la 1.21.11, et
+ * les deux ont leur propre jar — compile contre ses propres mappings, avec
+ * ses propres mixins. Le contenu de cette table est donc l'unique endroit
+ * qui sache quelle version a quel jar.
+ *
+ * Elle nomme le FICHIER plutot que de le deviner. C'etait tentant de prendre
+ * le dernier jar par ordre alphabetique du dossier — c'est ce que faisait
+ * `jarModsEmbarque()` — mais « evergreen-mods-mc1.21.11-1.0.0.jar » trie
+ * APRES « evergreen-mods-1.0.0.jar » : ajouter la 1.21 aurait silencieusement
+ * fait installer son jar sur la 1.8.9, ou aucun de ses mixins ne s'applique.
+ * Le jeu n'aurait pas demarre, et rien n'aurait dit pourquoi.
+ *
+ * La correspondance reste EXACTE, jamais un seuil : les signatures obfusquees
+ * different d'une build a l'autre, donc un jar pose sur une version voisine
+ * echoue au chargement du jeu, pas seulement a l'affichage des mods. */
+const MODS_PAR_VERSION = Object.freeze({
+  "1.8.9":   "evergreen-mods-1.0.0.jar",
+  "1.21.11": "evergreen-mods-mc1.21.11-1.0.0.jar",
+});
+
+/* Les mods dont le NOTRE depend, et qu'il faut poser a cote.
+ *
+ * Le jar 1.21.11 declare `"fabric-api": "*"` en dependance DURE : sans elle,
+ * le chargeur refuse de charger le mod et affiche un ecran de dependance
+ * manquante. Le joueur verrait donc un jeu qui demarre, sans EverGreen, avec
+ * un message qui ne parle pas de nous.
+ *
+ * Elle est LIVREE plutot que telechargee. Le launcher sait telecharger, mais
+ * chaque telechargement est un mode de panne de plus — quota, coupure, depot
+ * indisponible au mauvais moment — et celui-ci se produirait au lancement
+ * d'une partie. Deux megaoctets dans l'archive achetent la certitude.
+ *
+ * La 1.8.9 n'y figure pas : LegacyFabric n'a pas de Fabric API, et notre jar
+ * 1.8.9 n'en depend pas. */
+const DEPENDANCES_PAR_VERSION = Object.freeze({
+  "1.21.11": ["fabric-api-0.141.6+1.21.11.jar"],
+});
+
+/* Conservee pour ce qui n'affiche qu'une version de reference. */
 const MODS_VERSION = "1.8.9";
 
 class FabricInstaller {
@@ -154,7 +195,36 @@ class FabricInstaller {
    */
   static modsWorkOn(mcVersion) {
     if (!FabricInstaller.isNumeric(mcVersion)) return null;
-    return mcVersion === MODS_VERSION;
+    return Object.prototype.hasOwnProperty.call(MODS_PAR_VERSION, mcVersion);
+  }
+
+  /**
+   * Le nom du jar de mods pour cette version, ou null.
+   *
+   * Le nom EXACT, jamais un motif. Deux jars cohabitent desormais dans
+   * assets/mods, et les distinguer par tri alphabetique faisait gagner le
+   * mauvais : « evergreen-mods-mc1.21.11-1.0.0.jar » trie APRES
+   * « evergreen-mods-1.0.0.jar ».
+   */
+  static jarPour(mcVersion) {
+    if (typeof mcVersion !== "string") return null;
+    return MODS_PAR_VERSION[mcVersion] || null;
+  }
+
+  /**
+   * Les mods dont le notre depend, pour cette version.
+   *
+   * Rend toujours un tableau, vide s'il n'y en a pas : un appelant qui
+   * boucle dessus n'a alors aucun cas particulier a traiter.
+   */
+  static dependancesPour(mcVersion) {
+    if (typeof mcVersion !== "string") return [];
+    return DEPENDANCES_PAR_VERSION[mcVersion] || [];
+  }
+
+  /** Les versions pour lesquelles un jar de mods existe. */
+  static versionsAvecMods() {
+    return Object.keys(MODS_PAR_VERSION);
   }
 
   static supportsFabric(mcVersion) {
@@ -354,7 +424,13 @@ class FabricInstaller {
    *
    * @param {string} jarPath  chemin du jar construit
    */
-  installMods(jarPath) {
+  /**
+   * Pose le jar de mods, et ce dont il depend.
+   *
+   * @param {string} jarPath    le jar EverGreen a installer
+   * @param {string} [mcVersion] la version visee, qui decide des dependances
+   */
+  installMods(jarPath, mcVersion) {
     if (!jarPath || !fs.existsSync(jarPath)) {
       return { ok: false, error: "jar introuvable", path: jarPath };
     }
@@ -367,7 +443,11 @@ class FabricInstaller {
       // jars EverGreen cote a cote ferait charger deux fois les memes mods,
       // et Fabric refuserait de demarrer sur le conflit d'identifiant.
       for (const f of fs.readdirSync(modsDir)) {
-        if (/^evergreen-mods.*\.jar$/i.test(f)) {
+        /* Nos jars ET les dependances qu'on a posees : une Fabric API d'une
+           version precedente laissee a cote de la nouvelle produit deux mods
+           du meme identifiant, et le chargeur refuse de demarrer. On ne
+           touche qu'a ce qu'on a mis la — les mods du joueur restent. */
+        if (/^evergreen-mods.*\.jar$/i.test(f) || /^fabric-api-.*\.jar$/i.test(f)) {
           fs.rmSync(path.join(modsDir, f), { force: true });
         }
       }
@@ -375,7 +455,31 @@ class FabricInstaller {
       const dest = path.join(modsDir, path.basename(jarPath));
       fs.copyFileSync(jarPath, dest);
       this.log.info("Mods EverGreen installes : " + path.basename(jarPath));
-      return { ok: true, path: dest };
+
+      /* Les dependances, dans la foulee et depuis le meme dossier que notre
+         jar. Sans Fabric API, le chargeur refuse notre mod 1.21 et affiche
+         un ecran de dependance manquante : le jeu demarre, EverGreen est
+         absent, et le message ne parle pas de nous.
+         Une dependance absente de l'archive n'interrompt PAS l'installation
+         — on la signale et on continue, parce qu'un mod qui manque vaut
+         mieux qu'une version qui ne s'installe plus du tout. */
+      const deps = FabricInstaller.dependancesPour(mcVersion);
+      const source = path.dirname(jarPath);
+      for (const nom of deps) {
+        const src = path.join(source, nom);
+        if (!fs.existsSync(src)) {
+          this.log.warn("Dependance absente de l'archive : " + nom);
+          continue;
+        }
+        try {
+          fs.copyFileSync(src, path.join(modsDir, nom));
+          this.log.info("Dependance installee : " + nom);
+        } catch (e) {
+          this.log.warn("Dependance non copiee (" + nom + ") : " + (e && e.message));
+        }
+      }
+
+      return { ok: true, path: dest, dependances: deps.length };
 
     } catch (e) {
       this.log.error("Copie des mods impossible", e);
@@ -475,6 +579,6 @@ function comparerVersionsLoader(a, b) {
 }
 
 module.exports = {
-  FabricInstaller, MIN_SUPPORTED, MIN_LEGACY, MODS_VERSION,
+  FabricInstaller, MIN_SUPPORTED, MIN_LEGACY, MODS_VERSION, MODS_PAR_VERSION,
   comparerVersionsLoader,
 };

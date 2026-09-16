@@ -45,7 +45,7 @@ public class ZoomMod extends HudMod {
             "key.evergreen.zoom",
             InputUtil.Type.KEYSYM,
             GLFW.GLFW_KEY_C,
-            "category.evergreen"
+            fr.evergreen.mods.EverGreenKeys.CATEGORIE
         ));
     }
 

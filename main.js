@@ -486,16 +486,32 @@ function appliquerAjoutServeur(adresse) {
  * un fichier que tout programme de la machine peut lire. */
 const VUES_OUVRABLES = new Set(["shop", "skins", "friends", "shaders", "mods"]);
 
-function jarModsEmbarque() {
-  const dir = path.join(__dirname, "assets", "mods");
+/**
+ * Le jar de mods a poser pour CETTE version de Minecraft.
+ *
+ * Il prenait le dernier fichier par ordre alphabetique du dossier. Cela a
+ * marche tant qu'il n'y en avait qu'un ; avec l'arrivee de la 1.21.11, deux
+ * jars cohabitent et « evergreen-mods-mc1.21.11-1.0.0.jar » trie APRES
+ * « evergreen-mods-1.0.0.jar ». Le jar de la 1.21 serait donc parti sur la
+ * 1.8.9, ou aucun de ses mixins ne s'applique : le jeu n'aurait pas demarre,
+ * et rien n'aurait dit pourquoi.
+ *
+ * Le nom vient desormais de la table de FabricInstaller, qui est le seul
+ * endroit a savoir quelle version a quel jar.
+ *
+ * @param {string} mcVersion
+ * @returns {string|null} chemin du jar, ou null si cette version n'en a pas
+ */
+function jarModsEmbarque(mcVersion) {
+  const nom = FabricInstaller.jarPour(mcVersion);
+  if (!nom) return null;
+
+  const chemin = path.join(__dirname, "assets", "mods", nom);
   try {
-    const trouves = fs.readdirSync(dir)
-      .filter((f) => /^evergreen-mods.*\.jar$/i.test(f))
-      .filter((f) => !/-(sources|dev|shadow)\.jar$/i.test(f))
-      .sort();
-    if (trouves.length) return path.join(dir, trouves[trouves.length - 1]);
-  } catch { /* dossier absent */ }
-  return null;
+    return fs.existsSync(chemin) ? chemin : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -524,13 +540,16 @@ function jarModsEmbarque() {
  * pose serait surprenant, et l'information compte si le remplacement se
  * repete a chaque lancement — signe que quelque chose le repose.
  */
-function reparerJarMods(gameDir, noms) {
-  const jar = jarModsEmbarque();
+function reparerJarMods(gameDir, noms, mcVersion) {
+  /* La version est indispensable : reposer le jar de la 1.8.9 dans une
+     installation 1.21 (ou l'inverse) « reparerait » l'installation en la
+     cassant plus surement encore. */
+  const jar = jarModsEmbarque(mcVersion);
   if (!jar) {
     return { ok: false, motif: "aucun jar embarque dans assets/mods" };
   }
 
-  const r = new FabricInstaller(gameDir, console).installMods(jar);
+  const r = new FabricInstaller(gameDir, console).installMods(jar, mcVersion);
   if (!r.ok) return { ok: false, motif: r.error || "copie impossible" };
 
   console.warn("Jar de mods remplace (" + noms.join(", ") + ") par "
@@ -1376,15 +1395,14 @@ ipcMain.handle("fabric-install", async (_e, mcVersion) => {
        et si la version peut le faire tourner. Copier un jar cible 1.21 dans
        une installation 1.9 empecherait Fabric de demarrer. */
     if (FabricInstaller.modsWorkOn(mcVersion)) {
-      /* Le nom du jar porte la version du mod (evergreen-mods-1.0.0.jar) et
-         changera a chaque publication. On cherche donc par motif : figer un
-         nom exact obligerait a modifier ce fichier a chaque build, et
-         l'oubli se traduirait par un « jar non fourni » trompeur alors que
-         le jar est bien la. */
-      const jar = jarModsEmbarque();
+      /* Le jar est choisi par VERSION, jamais par motif. Chercher
+         « evergreen-mods*.jar » et prendre le dernier marchait tant qu'il
+         n'y en avait qu'un ; avec la 1.21.11, celui de la 1.21 trie apres
+         celui de la 1.8.9 et serait parti sur la mauvaise version. */
+      const jar = jarModsEmbarque(mcVersion);
 
       if (jar) {
-        const m = inst.installMods(jar);
+        const m = inst.installMods(jar, mcVersion);
         r.modsInstalled = m.ok;
         r.modsJar = path.basename(jar);
       } else {
@@ -2243,7 +2261,7 @@ async function lancerPartie(versionId) {
     /* On repare, on ne renvoie pas le joueur le faire a la main. Voir
        reparerJarMods() pour pourquoi ecraser est la bonne reaction dans les
        DEUX cas — jar perime comme jar substitue. */
-    const rep = reparerJarMods(gameDir, scan.usurpateurs);
+    const rep = reparerJarMods(gameDir, scan.usurpateurs, versionId);
 
     if (!rep.ok) {
       return {

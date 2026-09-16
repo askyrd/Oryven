@@ -499,7 +499,7 @@ lancement en `npm start` avec LegacyFabric qui avait déjà validé M6.
 Hors périmètre de l'audit de sécurité lui-même : une demande de fonctionnalité
 faite juste après sa clôture. Au lancement, le joueur atterrissait sur le menu
 principal vanilla de Minecraft plutôt que sur un menu aux couleurs
-d'EverGreen. Le code existait déjà pour la 1.21 (`mods-source-1.21-backup/`,
+d'EverGreen. Le code existait déjà pour la 1.21 (`mods-source-1.21/`,
 avant la réorientation du projet sur la 1.8.9) mais n'avait jamais été porté.
 Portage complet demandé et fait : `screen/Draw.java`, `screen/
 EverGreenScreen.java`, `screen/TitleScreenSwapper.java`, `CosmeticState.java`,
@@ -2578,7 +2578,7 @@ passent par ces deux fonctions.
   Rejouer un verdict signé ne marche pas. Inchangé, revérifié.
 - **`isExpired`** — une date illisible refuse la licence au lieu de
   l'accorder. Le bon sens du refus par défaut, déjà en place.
-- **Les sauvegardes `mods-source-1.21-backup/` et `renderer-v1-backup/`** —
+- **Les sauvegardes `mods-source-1.21/` et `renderer-v1-backup/`** —
   candidates à la suppression au titre du poids mort. **Conservées** :
   `tests/deferred/LISEZMOI.md` les désigne comme la référence de trois tests
   différés en attente de portage. 588 Ko contre un mode d'emploi documenté,

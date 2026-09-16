@@ -93,7 +93,7 @@ const IGNORE = new Set([
   ".git",           // l'historique se verifie autrement, plus bas
   "build", ".gradle", "__pycache__",
   "assets",         // binaires : jars, textures
-  "mods-source-1.21-backup",
+  "mods-source-1.21",
 ]);
 const EXT = /[.](js|json|java|py|html|css|md|yml|yaml|sh|properties|txt|env)$/;
 

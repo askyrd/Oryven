@@ -41,7 +41,7 @@ public class PlayerListHudMixin {
         try {
             if (entry == null || entry.getProfile() == null) return;
 
-            UUID id = entry.getProfile().getId();
+            UUID id = entry.getProfile().id();
             if (!EverGreenPresence.isBadged(id)) return;
 
             Text original = cir.getReturnValue();

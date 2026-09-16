@@ -69,7 +69,12 @@ public final class CapeTexture {
 
             Identifier newId = Identifier.of("evergreen", "textures/cape.png");
             client.getTextureManager().registerTexture(
-                newId, new NativeImageBackedTexture(image));
+                newId, new NativeImageBackedTexture(
+                    /* Le constructeur prend desormais un fournisseur de NOM, en
+                       plus de l'image. Le nom sert aux messages de diagnostic du
+                       gestionnaire de textures : une texture anonyme qui echoue ne
+                       dit pas laquelle elle etait. */
+                    () -> "evergreen:cape", image));
 
             id = newId;
             EverGreenModsEntrypoint.LOGGER.info("Cape EverGreen chargee.");

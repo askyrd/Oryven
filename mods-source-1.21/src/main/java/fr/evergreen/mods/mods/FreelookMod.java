@@ -42,7 +42,7 @@ public class FreelookMod extends HudMod {
             "key.evergreen.freelook",
             InputUtil.Type.KEYSYM,
             GLFW.GLFW_KEY_LEFT_ALT,
-            "category.evergreen"
+            fr.evergreen.mods.EverGreenKeys.CATEGORIE
         ));
     }
 

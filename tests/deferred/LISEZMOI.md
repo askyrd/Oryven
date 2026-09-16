@@ -2,7 +2,7 @@
 
 Ces fichiers testent des fonctionnalites qui existaient dans `mods-source`
 avant que le projet ne soit reoriente sur Minecraft 1.8.9 (voir la
-sauvegarde `mods-source-1.21-backup/` a la racine, qui contient encore le
+sauvegarde `mods-source-1.21/` a la racine, qui contient encore le
 code qu'ils verifiaient) :
 
 - `build-config.test.js` — configuration Gradle/Loom du build 1.21.1

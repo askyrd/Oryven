@@ -26,7 +26,7 @@ public class ReachDisplayMod extends HudMod {
 		MinecraftClient client = MinecraftClient.getInstance();
 		if (client.player != null && client.targetedEntity != null) {
 			Vec3d playerPos = client.player.getEyePos();
-			Vec3d entityPos = client.targetedEntity.getPos();
+			Vec3d entityPos = client.targetedEntity.getEntityPos();
 			lastReach = playerPos.distanceTo(entityPos);
 		}
 	}

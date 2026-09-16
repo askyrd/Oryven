@@ -107,7 +107,7 @@ public class CosmeticKillEffectMod extends HudMod {
             double vy = Math.random() * 0.25;
             double vz = (Math.random() - 0.5) * 0.25;
 
-            client.world.addParticle(effect,
+            client.world.addParticleClient(effect,
                 e.getX(), e.getY() + 0.9, e.getZ(), vx, vy, vz);
         }
     }

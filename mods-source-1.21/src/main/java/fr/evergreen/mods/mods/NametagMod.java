@@ -67,7 +67,7 @@ public class NametagMod extends HudMod {
             // pleine action.
             int tint = dist <= 5 ? 0xE27C72 : this.color;
 
-            drawText(context, p.getGameProfile().getName()
+            drawText(context, p.getGameProfile().name()
                               + "  " + dist + "m  " + hp + "\u2665",
                      this.x, line, tint);
             line += 13;

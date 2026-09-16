@@ -21,7 +21,7 @@ public class WaypointsMod extends HudMod {
 		MinecraftClient client = MinecraftClient.getInstance();
 		if (client.player == null || waypoints.isEmpty()) return;
 
-		Vec3d playerPos = client.player.getPos();
+		Vec3d playerPos = client.player.getEntityPos();
 		int y = this.y;
 		for (Waypoint wp : waypoints) {
 			double dist = playerPos.distanceTo(wp.pos);
