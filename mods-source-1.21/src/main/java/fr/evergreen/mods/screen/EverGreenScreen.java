@@ -190,12 +190,18 @@ public class EverGreenScreen extends Screen {
                versions serait celle qu'on oublie de corriger. */
             new RailItem("Amis",
                 () -> fr.evergreen.mods.LauncherEverGreen.ouvrir("friends", this::showNotice), false),
+            /* Les cosmetiques se CONSULTENT en jeu : ce qu'on porte, et le
+               personnage qui le porte. L'achat, lui, reste au launcher — le
+               bouton du bas l'y mene. */
             new RailItem("Cosmetiques",
-                () -> fr.evergreen.mods.LauncherEverGreen.ouvrir("skins", this::showNotice), false),
+                () -> mc.setScreen(new EverGreenCosmetiquesScreen(this)), false),
             new RailItem("Boutique",
                 () -> fr.evergreen.mods.LauncherEverGreen.ouvrir("shop", this::showNotice), false),
+            /* Les mods se reglent EN JEU, eux : c'est un reglage d'affichage
+               qu'on veut juger en regardant l'ecran de jeu, et l'aller-retour
+               par le launcher etait le plus couteux de tous. */
             new RailItem("Mods",
-                () -> fr.evergreen.mods.LauncherEverGreen.ouvrir("mods", this::showNotice), false),
+                () -> mc.setScreen(new EverGreenModsScreen(this)), false),
             new RailItem("Parametres",
                 () -> mc.setScreen(new OptionsScreen(this, mc.options)), false),
             new RailItem("Quitter", () -> mc.scheduleStop(), false)

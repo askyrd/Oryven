@@ -185,6 +185,18 @@ public final class CosmeticState {
     }
 
     /** Nombre de pieces equipees dont le rendu en jeu n'existe pas. */
+    /**
+     * Les emplacements equipes, avec leur piece.
+     *
+     * L'ecran des cosmetiques en jeu en a besoin pour LISTER ce que le
+     * joueur porte. Une copie, pas la carte elle-meme : l'ecran ne doit
+     * pas pouvoir modifier l'etat en le parcourant.
+     */
+    public static java.util.Map<String, Piece> equipes() {
+        if (!loaded) load();
+        return new java.util.LinkedHashMap<>(equipped);
+    }
+
     public static int notRendered() {
         if (!loaded) load();
         return notRenderedCount;

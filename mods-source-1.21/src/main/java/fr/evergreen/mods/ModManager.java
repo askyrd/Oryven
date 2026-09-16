@@ -54,6 +54,16 @@ public final class ModManager {
     );
 
     private static final Map<String, Boolean> enabled = new HashMap<>();
+
+    /* Tous les identifiants portes, dans l'ordre d'enregistrement.
+       Une LISTE et non un ensemble : l'ordre des sections de registerAll
+       est celui que l'ecran en jeu affiche, et un ensemble le perdrait. */
+    private static final java.util.List<String> connus = new java.util.ArrayList<>();
+
+    /* Les noms lisibles, tels que le launcher les connait. Le mod n'a pas
+       a tenir sa propre table : elle divergerait du catalogue au premier
+       mod renomme, et c'est l'ecran en jeu qui afficherait l'ancien nom. */
+    private static final Map<String, String> nomsMods = new HashMap<>();
     private static boolean loaded = false;
     private static String pseudo = "";
     /* L'API locale du launcher, et le jeton qui l'ouvre. Le jeton est
@@ -159,6 +169,21 @@ public final class ModManager {
                 catch (RuntimeException ignored) { localToken = ""; }
             }
 
+            /* Vide a CHAQUE relecture plutot que fusionne : un mod retire
+               du catalogue doit disparaitre de l'ecran, pas y survivre
+               sous son ancien nom. */
+            nomsMods.clear();
+            if (root.has("modsCatalog") && root.get("modsCatalog").isJsonObject()) {
+                JsonObject cat = root.getAsJsonObject("modsCatalog");
+                for (String cle : cat.keySet()) {
+                    try { nomsMods.put(cle, cat.get(cle).getAsString()); }
+                    catch (RuntimeException ignored) {
+                        /* Une entree illisible ne doit pas emporter les autres :
+                           l'ecran retombera sur l'identifiant pour celle-la. */
+                    }
+                }
+            }
+
             pseudo = "";
             if (root.has("account") && root.get("account").isJsonObject()) {
                 try {
@@ -176,6 +201,90 @@ public final class ModManager {
         } catch (Exception e) {
             EverGreenModsEntrypoint.LOGGER.error(
                 "Configuration illisible a {} — les mods restent eteints.", path, e);
+        }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Reglage des mods EN JEU                                             */
+    /* ------------------------------------------------------------------ */
+
+    /** Tous les mods portes, dans l'ordre des sections de registerAll(). */
+    public static java.util.List<String> modsConnus() {
+        return new java.util.ArrayList<>(connus);
+    }
+
+    /** Le nom lisible, ou l'identifiant a defaut. */
+    public static String nomMod(String modId) {
+        String n = nomsMods.get(modId);
+        return (n != null && !n.isEmpty()) ? n : modId;
+    }
+
+    /**
+     * Le joueur peut-il regler ce mod depuis le jeu ?
+     *
+     * Non pour les modules d'identite : le menu, la cape, le repere dans la
+     * liste des joueurs sont ce qui FAIT le client. Les rendre optionnels
+     * n'avait pas de sens — un joueur qui achete une cape s'attend a la voir,
+     * pas a devoir activer un mod pour cela.
+     */
+    public static boolean reglable(String modId) {
+        return connus.contains(modId) && !ALWAYS_ON.contains(modId);
+    }
+
+    /**
+     * Allume ou eteint un mod, et tente de le retenir.
+     *
+     * Le reglage est applique IMMEDIATEMENT en memoire — HudRenderer relit
+     * isEnabled() a chaque image, il n'y a donc rien a recharger. La
+     * persistance, elle, passe par le launcher : les deux processus lisent le
+     * meme config.json, et deux ecrivains sur un fichier dont le launcher
+     * garde une copie en memoire feraient perdre au joueur, sans un mot, ce
+     * qu'il vient de regler dans l'autre.
+     *
+     * @return vrai si le launcher a confirme l'avoir retenu
+     */
+    public static boolean setModEnabled(String modId, boolean actif) {
+        if (!reglable(modId)) return false;
+        enabled.put(modId, actif);
+        return persister(modId, actif);
+    }
+
+    /**
+     * Demande au launcher d'ecrire ce reglage.
+     *
+     * Synchrone, et c'est assume : l'appel part d'un clic dans un ecran qui
+     * met le jeu en pause, avec un delai d'attente court. Le rendre
+     * asynchrone obligerait a afficher un etat « en cours » pour une requete
+     * qui aboutit en quelques millisecondes sur la boucle locale.
+     */
+    private static boolean persister(String modId, boolean actif) {
+        String api = localApi();
+        String jeton = localToken();
+        if (api.isEmpty() || jeton.isEmpty()) return false;
+
+        try {
+            String corps = "{\"id\":\"" + modId + "\",\"enabled\":" + actif + "}";
+            java.net.http.HttpRequest req =
+                java.net.http.HttpRequest.newBuilder(
+                        java.net.URI.create(api + "/v1/settings/mod"))
+                    .timeout(java.time.Duration.ofSeconds(3))
+                    .header("content-type", "application/json")
+                    .header("X-EverGreen-Local", jeton)
+                    .POST(java.net.http.HttpRequest.BodyPublishers.ofString(corps))
+                    .build();
+
+            java.net.http.HttpResponse<String> res = java.net.http.HttpClient.newBuilder()
+                .connectTimeout(java.time.Duration.ofSeconds(3))
+                .build()
+                .send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
+
+            return res.statusCode() == 200;
+        } catch (Exception e) {
+            /* Le launcher ferme, ou son API locale non demarree. Le reglage
+               reste applique pour CETTE partie et l'ecran le dit : annuler ce
+               que le joueur vient de voir prendre effet serait plus deroutant
+               que de le perdre au prochain demarrage. */
+            return false;
         }
     }
 
@@ -231,7 +340,26 @@ public final class ModManager {
      * retrouvait tout de meme cable aux mixins.
      */
     private static void reg(String id, Supplier<HudMod> factory) {
-        if (!isModEnabled(id)) return;
+        /* Le mod est construit MEME s'il est eteint.
+         *
+         * Il y avait ici un « if (!isModEnabled(id)) return; ». C'etait
+         * l'unique chose qui empechait de regler les mods EN JEU : un mod
+         * eteint au demarrage n'existait pas en memoire, donc l'allumer en
+         * cours de partie ne pouvait rien faire — il n'y avait rien a
+         * allumer.
+         *
+         * Le filtre est de toute facon redondant : HudRenderer teste
+         * `mod.isEnabled()` a chaque image ET a chaque battement. Un mod
+         * eteint construit ne dessine rien et ne bat pas.
+         *
+         * CE QUE CELA COUTE, et qu'il faut assumer : la 1.21 emploie de
+         * vraies KeyBinding Fabric, donc les raccourcis des mods eteints
+         * apparaissent desormais dans l'ecran des commandes du jeu. C'est
+         * un choix, pas un oubli — pouvoir assigner une touche avant
+         * d'activer le mod vaut mieux qu'une liste qui change sous les
+         * doigts. La 1.8.9 n'avait pas ce cout, ses mods lisant des touches
+         * fixes par LWJGL. */
+        connus.add(id);
         try {
             HudMod mod = factory.get();
             mod.registerKeys();
