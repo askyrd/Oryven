@@ -133,11 +133,65 @@ public final class WingsRenderer {
             construire();
             client.getTextureManager().bindTexture(texture);
 
-            // Battement lent. Les ailes s'ouvrent et se referment d'une
-            // quinzaine de degres : au-dela, elles traversent le corps.
-            float battement = 18.0f + 12.0f * (float) Math.sin(ageEnTicks * 0.06f);
+            /* Le battement suit le JOUEUR, pas seulement l'horloge.
+             *
+             * Une paire d'ailes qui bat au meme rythme, assis ou en pleine
+             * chute, ne se lit pas comme une paire d'ailes : elle se lit
+             * comme une image collee dans le dos. Ce qui fait la difference
+             * n'est pas la finesse du modele, c'est que le mouvement ait un
+             * RAPPORT avec ce qu'on est en train de faire.
+             *
+             * Deux entrees, l'une et l'autre deja portees par l'entite en
+             * 1.8.9 : la vitesse horizontale, et le fait d'avoir quitte le
+             * sol. On les lit en defensif — une entite en cours de
+             * disparition peut rendre n'importe quoi, et ce code tourne a
+             * soixante images par seconde. */
+            float vitesse = 0.0f;
+            boolean enVol = false;
+            try {
+                double vx = entity.velocityX;
+                double vz = entity.velocityZ;
+                double v = Math.sqrt(vx * vx + vz * vz);
+                if (v == v && !Double.isInfinite(v)) {        // ecarte NaN
+                    vitesse = (float) Math.min(v, 0.6) / 0.6f;
+                }
+                enVol = !entity.onGround;
+            } catch (Throwable ignore) {
+                /* Champs absents sur une version qu'on ne connait pas : on
+                   retombe sur le battement au repos, qui reste correct. */
+            }
+
+            /* L'effort : nul a l'arret, plein en course, et majore en l'air.
+               Le vol compte plus que la course — c'est le moment ou des
+               ailes immobiles choquent le plus. */
+            float effort = Math.min(1.0f, vitesse + (enVol ? 0.55f : 0.0f));
+
+            /* Le rythme s'accelere avec l'effort, l'amplitude s'ouvre. Au
+               repos on garde l'ancien mouvement, lent et discret. */
+            float cadence = 0.06f + 0.13f * effort;
+            float phase = ageEnTicks * cadence;
+
+            /* Une harmonique en plus : un sinus pur bat comme un metronome.
+               La seconde, trois fois plus rapide et huit fois plus faible,
+               suffit a casser la regularite sans devenir du bruit. */
+            float onde = (float) (Math.sin(phase) + 0.12 * Math.sin(phase * 3.0));
+
+            float ouverture = 18.0f + 10.0f * effort;         // ecart au repos
+            float ampleur   = 12.0f + 16.0f * effort;         // course du battement
+            float battement = ouverture + ampleur * onde;
+
+            /* Les ailes se relevent legerement quand elles s'ouvrent, au lieu
+               de balayer un plan. C'est ce qui leur donne un volume : deux
+               plans qui pivotent sur un seul axe restent deux plans. */
+            float releve = -6.0f * onde * (0.4f + 0.6f * effort);
 
             GlStateManager.pushMatrix();
+
+            /* Et le corps monte d'un cheveu au sommet du battement. Le
+               deplacement est minuscule — deux centimetres de bloc — mais
+               c'est lui qui relie les ailes au personnage plutot que de les
+               laisser flotter devant. */
+            GlStateManager.translate(0.0f, -0.02f * onde * effort, 0.0f);
 
             // La texture est trouee : sans fusion, les zones transparentes
             // se dessineraient en noir.
@@ -151,13 +205,19 @@ public final class WingsRenderer {
             // Legerement en arriere du torse, pour ne pas le traverser.
             GlStateManager.translate(0.0f, 0.0f, 0.14f);
 
+            /* L'ordre des rotations compte : le releve s'applique APRES
+               l'ouverture, donc dans le repere de l'aile deja ecartee. Pose
+               avant, il ferait pivoter les deux ailes ensemble comme un
+               seul bloc au lieu de les faire monter chacune sur son axe. */
             GlStateManager.pushMatrix();
             GlStateManager.rotate(battement, 0.0f, 1.0f, 0.0f);
+            GlStateManager.rotate(releve, 1.0f, 0.0f, 0.0f);
             aileDroite.render(ECHELLE);
             GlStateManager.popMatrix();
 
             GlStateManager.pushMatrix();
             GlStateManager.rotate(-battement, 0.0f, 1.0f, 0.0f);
+            GlStateManager.rotate(releve, 1.0f, 0.0f, 0.0f);
             aileGauche.render(ECHELLE);
             GlStateManager.popMatrix();
 

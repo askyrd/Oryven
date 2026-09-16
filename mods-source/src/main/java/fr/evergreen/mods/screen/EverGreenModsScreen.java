@@ -114,6 +114,11 @@ public class EverGreenModsScreen extends Screen {
     private String notice = null;
     private long noticeUntil = 0;
 
+    /* Ce que le joueur a tape. Quarante-trois mods dans une liste defilante,
+       pendant une partie, avec une souris qu'on vient de liberer : chercher
+       est le seul moyen raisonnable d'atteindre celui qu'on vise. */
+    private String recherche = "";
+
     public EverGreenModsScreen(Screen parent) {
         this.parent = parent;
     }
@@ -209,12 +214,36 @@ public class EverGreenModsScreen extends Screen {
                        + "  ·  " + reglables + " reglables ici",
                   PAD, PAD + 12, Draw.HAZE);
 
-        Draw.rect(ctx, PAD, PAD + 26, width - PAD * 2, 1, Draw.RULE);
+        /* La barre de recherche.
+         *
+         * Elle n'a pas de champ a cliquer : toute frappe imprimable y va
+         * directement. Avec une souris qu'on vient de liberer de la partie,
+         * exiger un clic prealable est une etape de trop — mais il faut
+         * alors que la barre DISE qu'elle ecoute, sinon la premiere lettre
+         * tapee semble se perdre. */
+        int by = PAD + 24;
+        int bw = width - PAD * 2;
+        Draw.roundRect(ctx, PAD, by, bw, 14, 2, Draw.alpha(Draw.BARK, 170));
+        Draw.outline(ctx, PAD, by, bw, 14, recherche.length() > 0 ? Draw.LICHEN : Draw.RULE);
+
+        if (recherche.length() == 0) {
+            Draw.text(ctx, "Tape pour chercher un mod", PAD + 6, by + 3, Draw.MUTE);
+        } else {
+            /* Le curseur clignotant : sans lui, on ne sait pas si la frappe
+               est prise en compte ou si l'ecran a simplement fige. */
+            boolean visible = (System.currentTimeMillis() / 500) % 2 == 0;
+            Draw.text(ctx, recherche + (visible ? "_" : ""), PAD + 6, by + 3, Draw.FROST);
+
+            String aide = "Echap efface";
+            Draw.text(ctx, aide, PAD + bw - 6 - Draw.width(aide), by + 3, Draw.MUTE);
+        }
+
+        Draw.rect(ctx, PAD, PAD + 42, width - PAD * 2, 1, Draw.RULE);
     }
 
-    /** Ordonnee de la premiere ligne. */
+    /** Ordonnee de la premiere ligne. Elle suit la barre de recherche. */
     private int listeY() {
-        return PAD + 34;
+        return PAD + 50;
     }
 
     /** Nombre de lignes qui tiennent a l'ecran. */
@@ -224,8 +253,16 @@ public class EverGreenModsScreen extends Screen {
     }
 
     private void drawListe(DrawContext ctx, int mouseX, int mouseY) {
-        final List<String> ids = ModManager.modsConnus();
+        final List<String> ids = filtres();
         final int n = visibles();
+
+        /* Une recherche sans resultat doit se dire. Une liste vide, sans un
+           mot, laisse croire que les mods ont disparu. */
+        if (ids.isEmpty()) {
+            Draw.centered(ctx, "Aucun mod ne correspond a \u00ab " + recherche + " \u00bb",
+                          width / 2, listeY() + 16, Draw.MUTE);
+            return;
+        }
 
         /* Bornage a chaque rendu, pas seulement au defilement : la fenetre
            peut etre redimensionnee, et un offset calcule pour une hauteur
@@ -328,6 +365,36 @@ public class EverGreenModsScreen extends Screen {
             }
         }
 
+        /* Bascule groupee, portee au RESULTAT AFFICHE.
+         *
+         * « Tout eteindre » sur une liste filtree ne doit toucher que ce qui
+         * est visible : eteindre quarante mods qu'on ne voit pas obligerait
+         * a les rallumer un par un pour comprendre ce qui a disparu. Le
+         * libelle le dit quand un filtre est en place. */
+        final boolean filtre = recherche.length() > 0;
+        final int gw = filtre ? 96 : 76;
+        int gx = PAD + (notice != null ? 0 : 0);
+        /* Poses a gauche, sous la liste : la sortie reste seule a droite,
+           ou le geste de fermeture se trouve deja. */
+        if (notice == null) {
+            for (int k = 0; k < 2; k++) {
+                final boolean vise = k == 0;
+                final int x = gx;
+                boolean sv = Draw.hover(mouseX, mouseY, x, by, gw, 16);
+                Draw.roundRect(ctx, x, by, gw, 16, 2,
+                    sv ? Draw.alpha(Draw.MOSS, 235) : Draw.alpha(Draw.NEEDLE, 190));
+                Draw.outline(ctx, x, by, gw, 16, sv ? Draw.RULE : Draw.alpha(Draw.RULE, 120));
+                Draw.centered(ctx,
+                    (vise ? "TOUT ACTIVER" : "TOUT ETEINDRE") + (filtre ? " (VU)" : ""),
+                    x + gw / 2, by + 4, sv ? Draw.FROST : Draw.HAZE);
+
+                hotspots.add(new Hotspot(x, by, gw, 16, new Runnable() {
+                    public void run() { basculerVisibles(vise); }
+                }, "groupe" + k));
+                gx += gw + 6;
+            }
+        }
+
         final int bw = 74;
         final int bx = width - PAD - bw;
         boolean survol = Draw.hover(mouseX, mouseY, bx, by, bw, 16);
@@ -417,9 +484,119 @@ public class EverGreenModsScreen extends Screen {
     @Override
     protected void keyPressed(char caractere, int touche) {
         if (touche == 1) {                       // Echap
+            /* Echap efface d'abord la recherche, et ne quitte qu'ensuite.
+               Sortir de l'ecran alors qu'un filtre masque quarante mods
+               obligerait a le rouvrir pour comprendre pourquoi la liste
+               paraissait vide. */
+            if (recherche.length() > 0) {
+                recherche = "";
+                offset = 0;
+                return;
+            }
             this.client.setScreen(parent);
             return;
         }
+
+        if (touche == 14) {                      // Retour arriere
+            if (recherche.length() > 0) {
+                recherche = recherche.substring(0, recherche.length() - 1);
+                offset = 0;
+            }
+            return;
+        }
+
+        /* Toute frappe imprimable alimente la recherche : pas de champ a
+           cliquer d'abord. Avec quarante-trois mods et une souris qu'on
+           vient de liberer de la partie, exiger un clic prealable est une
+           etape de trop. */
+        if (caractere >= ' ' && caractere != 127 && recherche.length() < 24) {
+            recherche += Character.toLowerCase(caractere);
+            offset = 0;
+            return;
+        }
+
         super.keyPressed(caractere, touche);
+    }
+
+    /* ------------------------------------------------------------------ */
+
+    /** Sans accents ni casse : « Etiquette » doit repondre a « etiquette ». */
+    private static String plat(String s) {
+        if (s == null) return "";
+        String bas = s.toLowerCase();
+        StringBuilder out = new StringBuilder(bas.length());
+        for (int i = 0; i < bas.length(); i++) {
+            char c = bas.charAt(i);
+            switch (c) {
+                case 'a': case 'e': case 'i': case 'o': case 'u': case 'y': case 'c':
+                    out.append(c); break;
+                case '\u00e9': case '\u00e8': case '\u00ea': case '\u00eb': out.append('e'); break;
+                case '\u00e0': case '\u00e2': case '\u00e4': out.append('a'); break;
+                case '\u00ee': case '\u00ef': out.append('i'); break;
+                case '\u00f4': case '\u00f6': out.append('o'); break;
+                case '\u00fb': case '\u00fc': case '\u00f9': out.append('u'); break;
+                case '\u00e7': out.append('c'); break;
+                default: out.append(c);
+            }
+        }
+        return out.toString();
+    }
+
+    /**
+     * Les mods que la recherche laisse passer.
+     *
+     * Le NOM et l'IDENTIFIANT sont tous deux interroges : le joueur lit
+     * « Etiquettes » a l'ecran mais peut avoir retenu « nametag » du
+     * launcher, et ne devrait pas avoir a deviner lequel des deux compte.
+     */
+    private java.util.List<String> filtres() {
+        java.util.List<String> tous = ModManager.modsConnus();
+        if (recherche.length() == 0) return tous;
+
+        String q = plat(recherche);
+        java.util.List<String> gardes = new ArrayList<String>();
+        for (int i = 0; i < tous.size(); i++) {
+            String id = tous.get(i);
+            if (plat(ModManager.nomMod(id)).indexOf(q) >= 0 || plat(id).indexOf(q) >= 0) {
+                gardes.add(id);
+            }
+        }
+        return gardes;
+    }
+
+    /** Combien de mods reglables sont actifs, sur le total reglable. */
+    private int[] compte() {
+        java.util.List<String> tous = ModManager.modsConnus();
+        int actifs = 0;
+        int reglables = 0;
+        for (int i = 0; i < tous.size(); i++) {
+            String id = tous.get(i);
+            if (!ModManager.reglable(id)) continue;
+            reglables++;
+            if (ModManager.isModEnabled(id)) actifs++;
+        }
+        return new int[] { actifs, reglables };
+    }
+
+    /**
+     * Bascule tout ce que la liste montre ACTUELLEMENT.
+     *
+     * Portee volontairement limitee au resultat filtre : « tout eteindre »
+     * sur une recherche visible eteindrait quarante mods qu'on ne voit pas,
+     * et il faudrait les rallumer un par un pour comprendre ce qui a
+     * disparu. Ce que le bouton touche est ce que le joueur a sous les yeux.
+     */
+    private void basculerVisibles(boolean vise) {
+        java.util.List<String> liste = filtres();
+        int touches = 0;
+        for (int i = 0; i < liste.size(); i++) {
+            String id = liste.get(i);
+            if (!ModManager.reglable(id)) continue;
+            if (ModManager.isModEnabled(id) == vise) continue;
+            if (ModManager.setModEnabled(id, vise)) touches++;
+        }
+        showNotice(touches == 0
+            ? "Rien a changer."
+            : touches + (vise ? " mod(s) active(s)." : " mod(s) eteint(s)."));
     }
 }

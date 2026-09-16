@@ -140,6 +140,22 @@ public final class HatRenderer {
             GlStateManager.blendFunc(SRC_ALPHA, ONE_MINUS_SRC_ALPHA);
             GlStateManager.alphaFunc(GREATER, 0.01f);
 
+            /* Accroupissement.
+             *
+             * Quand le joueur s'accroupit, le jeu baisse la tete ; nous
+             * dessinons le chapeau depuis l'origine de l'entite, donc rien
+             * ne le suivait et il restait fige la ou la tete serait DEBOUT —
+             * un chapeau flottant vingt centimetres au-dessus du crane,
+             * pendant tout un combat accroupi.
+             *
+             * Le decalage est celui que le jeu applique lui-meme a ses
+             * propres couches de tete en 1.8.9 : un cinquieme de bloc, sur
+             * un axe Y dont le sens est inverse dans le repere des modeles. */
+            boolean accroupi = false;
+            try { accroupi = entity.isSneaking(); }
+            catch (Throwable ignore) { /* API absente : le chapeau reste droit */ }
+            if (accroupi) GlStateManager.translate(0.0f, 0.2f, 0.0f);
+
             /* L'ordre compte : lacet puis tangage, comme ModelPart l'applique
                a la tete. */
             GlStateManager.rotate(headYaw, 0.0f, 1.0f, 0.0f);
