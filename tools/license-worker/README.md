@@ -43,15 +43,48 @@ qui tranche.
 ## Rotation de la cle Base44
 
 Si la cle `ApiKey` cote Base44 est regeneree (rotation de securite, cle
-compromise...), il faut reposer le secret ici :
+compromise...), il faut reposer le secret ici. Le relais est le SEUL
+consommateur en production : `worker.js` ne contient jamais la cle elle-meme,
+seulement `env.BASE44_API_KEY`, et le launcher ne parle jamais a Base44 en
+direct. Il n'y a donc qu'un endroit a changer.
+
+L'ordre compte. Chaque etape existe parce que l'inverse a deja coute quelque
+chose.
+
+**1. Generer la nouvelle cle** dans le tableau de bord Base44. Il s'agit de
+la cle de PLATEFORME, pas d'une cle applicative `lk_` — la confusion entre
+les deux est detaillee en tete de `tester-cle-base44.js`.
+
+**2. La verifier AVANT de l'installer :**
+
+```bash
+node tools/license-worker/tester-cle-base44.js
+```
+
+L'outil lit la cle sur l'entree standard et ne l'affiche jamais. Cette etape
+n'est pas une precaution de principe : une cle insuffisante ne provoque
+aucune erreur, Base44 repond 200 avec un tableau vide, et le relais rend
+« en attente » a des joueurs dont la licence est active. Installer d'abord et
+verifier ensuite revient a debuguer une panne silencieuse en production.
+
+**3. L'installer, sans pipe :**
 
 ```bash
 cd tools/license-worker
-echo "NOUVELLE_CLE" | npx wrangler secret put BASE44_API_KEY
+npx wrangler secret put BASE44_API_KEY
 ```
 
-Aucune autre modification necessaire — `worker.js` ne contient jamais la
-cle elle-meme, seulement `env.BASE44_API_KEY`.
+La commande demande la valeur et la lit au terminal. Ne PAS la passer par
+`echo ... |` ni en argument : sous PowerShell, PSReadLine ecrit chaque
+commande dans `ConsoleHost_history.txt`, en clair, sur le disque. Une
+procedure de rotation qui inscrit la nouvelle cle dans l'historique compromet
+celle qu'elle vient d'installer. C'est le meme raisonnement que celui qui
+interdit l'argument de ligne de commande a `tester-cle-base44.js`.
+
+**4. Verifier en production** que le relais lit de nouveau, puis seulement
+apres, **5. revoquer l'ancienne cle** cote Base44. Dans cet ordre : revoquer
+d'abord ouvrirait une fenetre pendant laquelle le relais n'a plus de cle
+valide, et toutes les licences repondraient « en attente ».
 
 ## Ajouter ou retirer une licence
 

@@ -208,6 +208,42 @@ console.log("\n=== Les secrets locaux restent hors de git ===");
   }
 }
 
+console.log("\n=== Aucune procedure n'installe un secret via l'historique ===");
+{
+  /* Une commande qui redirige une valeur vers `wrangler secret put` inscrit
+     cette valeur dans l'historique du terminal — PSReadLine ecrit chaque
+     commande dans ConsoleHost_history.txt, en clair, sur le disque. Une
+     procedure de rotation ecrite ainsi compromet la cle qu'elle vient
+     d'installer. Le README du relais l'a documentee de cette facon pendant
+     des mois, alors que tester-cle-base44.js, un dossier a cote, refuse deja
+     la cle en argument pour exactement cette raison.
+
+     Le motif est assemble, comme les appats plus haut : ecrit d'un seul
+     tenant, il ferait echouer ce fichier sur lui-meme. */
+  const MOTIF = "(?:echo|printf|type|cat|Write-Output)\\b[^\\n|]*"
+              + "\\|[^\\n]*\\bsecret\\s+put\\b";
+  const detecteur = () => new RegExp(MOTIF, "gi");
+
+  const coupables = [];
+  for (const p of fichiers(ROOT, [])) {
+    const rel = path.relative(ROOT, p).split(path.sep).join("/");
+    let txt;
+    try { txt = fs.readFileSync(p, "utf8"); } catch { continue; }
+    for (const m of txt.matchAll(detecteur())) {
+      coupables.push(rel + " : " + m[0].trim().slice(0, 60));
+    }
+  }
+  ok(coupables.length === 0,
+     coupables.length ? "un secret est pousse par un tube : " + coupables.join(" / ")
+                      : "aucune procedure ne redirige un secret vers `secret put`");
+
+  /* Et la detection tient : une procedure fautive serait bien vue. */
+  const faute = ["echo " + JSON.stringify("UNE_CLE"),
+                 "npx wrangler secret",
+                 "put X"].join(" | ").replace(" | put", " put");
+  ok(detecteur().test(faute), "et une procedure fautive serait bien reconnue");
+}
+
 console.log("\n=== Les installeurs egares ne peuvent pas etre commites ===");
 {
   /* Le dossier du projet est sous Downloads : un installeur y atterrit sans
