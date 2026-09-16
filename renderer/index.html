@@ -137,6 +137,15 @@
           s'allume que pour du non-lu — une pastille toujours allumee cesse
           d'etre lue.
         -->
+        <!-- Recherche : meme gabarit que la cloche, pour que les deux se
+             lisent comme une paire. Le raccourci est rappele dans l'infobulle,
+             parce qu'un raccourci que personne ne decouvre n'existe pas. -->
+        <button class="notif-btn" id="palBtn" title="Rechercher (Ctrl+K)">
+          <svg class="notif-ic" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10.5 3a7.5 7.5 0 105.1 13l4.2 4.2 1.4-1.4-4.2-4.2A7.5 7.5 0 0010.5 3zm0 2a5.5 5.5 0 110 11 5.5 5.5 0 010-11z"/>
+          </svg>
+        </button>
+
         <div class="notif-wrap">
           <button class="notif-btn" id="notifBtn" aria-haspopup="menu"
                   aria-expanded="false" title="Notifications">
@@ -652,6 +661,37 @@
     <div class="modal-actions">
       <button class="btn ghost tight" id="claimCancel">Fermer</button>
       <button class="btn tight" id="claimGo">Reclamer</button>
+    </div>
+  </div>
+</div>
+
+<!--
+  Palette de navigation (Ctrl+K).
+
+  Dix vues, plus les reglages qui vivent a l'interieur de certaines : la
+  barre laterale montre les premieres et cache les seconds. Chercher « ram »
+  ou « plein ecran » et y arriver d'une touche evite de se rappeler DANS
+  QUELLE page ils se trouvent.
+
+  Les destinations ne sont pas recopiees ici : app.js les DERIVE du balisage
+  (les boutons .nav portent deja data-go et data-label). Une vue ajoutee
+  demain entre donc dans la recherche sans qu'on y pense — et une vue
+  supprimee en sort.
+-->
+<div class="pal" id="palModal" hidden>
+  <div class="pal-card" role="dialog" aria-modal="true" aria-label="Rechercher">
+    <div class="pal-top">
+      <svg class="pal-ic" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M10.5 3a7.5 7.5 0 105.1 13l4.2 4.2 1.4-1.4-4.2-4.2A7.5 7.5 0 0010.5 3zm0 2a5.5 5.5 0 110 11 5.5 5.5 0 010-11z"/>
+      </svg>
+      <input type="text" id="palInput" placeholder="Rechercher une page, un reglage..."
+             spellcheck="false" autocomplete="off" aria-controls="palList">
+      <kbd class="pal-esc">esc</kbd>
+    </div>
+    <div class="pal-list" id="palList" role="listbox"></div>
+    <div class="pal-foot">
+      <span><kbd>&#8593;</kbd><kbd>&#8595;</kbd> Naviguer</span>
+      <span><kbd>&#8629;</kbd> Ouvrir</span>
     </div>
   </div>
 </div>

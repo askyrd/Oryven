@@ -140,6 +140,194 @@ document.addEventListener("click", (e) => {
   if (t) go(t.dataset.go);
 });
 
+/* --------------------------------------------------------------------
+   Palette de navigation (Ctrl+K)
+   --------------------------------------------------------------------
+
+   Dix vues, et des reglages caches a l'interieur de trois d'entre elles. La
+   barre laterale montre les vues ; elle ne dit rien de l'endroit ou se
+   regle la memoire ou le plein ecran. Chercher le mot et y arriver d'une
+   touche epargne d'avoir a se rappeler la page.
+
+   Les vues ne sont PAS recopiees ici. Elles se lisent dans le balisage, ou
+   chaque bouton .nav porte deja `data-go` et `data-label` : une vue ajoutee
+   demain entre dans la recherche sans qu'on y pense, et une vue supprimee
+   en sort. Recopier la liste aurait garanti qu'elle finisse fausse.
+
+   Seules les DESTINATIONS PROFONDES sont ecrites — un reglage n'a pas de
+   bouton de navigation d'ou le deduire. */
+
+const PAL_PROFONDES = [
+  { label: "Memoire allouee",      vue: "options", mots: "ram memoire gigaoctet go allocation java" },
+  { label: "Plein ecran",          vue: "options", mots: "fullscreen plein ecran fenetre" },
+  { label: "Resolution du jeu",    vue: "options", mots: "resolution largeur hauteur taille fenetre" },
+  { label: "Dossier de jeu",       vue: "options", mots: "dossier repertoire gamedir minecraft chemin" },
+  { label: "Environnement Java",   vue: "options", mots: "java jdk jre runtime chemin binaire" },
+  { label: "Mode de connexion",    vue: "options", mots: "microsoft hors-ligne offline compte auth mode" },
+  { label: "Profils de version",   vue: "versions", mots: "profil profils reglages version" },
+  { label: "Codes promotionnels",  vue: "shop",    mots: "code promo reclamer coins cadeau" },
+  { label: "Mes cosmetiques",      vue: "shop",    mots: "cosmetique cape ailes chapeau possede collection" },
+  { label: "Demandes d'ami",       vue: "friends", mots: "demande ami invitation ajouter" },
+  { label: "Changer de skin",      vue: "skins",   mots: "skin cape peau apparence televerser" },
+  { label: "Audit de securite",    vue: "security", mots: "securite audit verification integrite" },
+];
+
+let palItems = [];      // ce que la recherche courante propose
+let palIndex = 0;       // la ligne surlignee
+
+/** Toutes les destinations : les vues, lues du balisage, plus les profondes. */
+function palDestinations() {
+  const vues = [...document.querySelectorAll(".nav[data-go]")].map((n) => ({
+    label: n.dataset.label || n.dataset.go,
+    vue: n.dataset.go,
+    mots: (n.dataset.label || "") + " " + n.dataset.go,
+    page: true,
+  }));
+  return vues.concat(PAL_PROFONDES);
+}
+
+/** Sans accents et en minuscules : « Memoire » doit repondre a « memoire ». */
+function palPlat(s) {
+  return String(s || "").toLowerCase()
+    .normalize("NFD").replace(/[̀-ͯ]/g, "");
+}
+
+function palChercher(q) {
+  const t = palPlat(q).trim();
+  const tout = palDestinations();
+  if (!t) return tout.slice(0, 10);
+
+  /* Un score plutot qu'un filtre : « ser » doit proposer Serveurs avant
+     « Mes cosmetiques », qui ne contient le motif qu'au milieu d'un mot. */
+  return tout
+    .map((d) => {
+      const lab = palPlat(d.label);
+      const mots = palPlat(d.mots);
+      let score = 0;
+      if (lab === t) score = 100;
+      else if (lab.startsWith(t)) score = 80;
+      else if (lab.includes(t)) score = 60;
+      else if (new RegExp("(^| )" + t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(mots)) score = 40;
+      else if (mots.includes(t)) score = 20;
+      return { d, score };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 10)
+    .map((x) => x.d);
+}
+
+function palPeindre() {
+  const box = $("palList");
+  box.textContent = "";
+
+  if (!palItems.length) {
+    box.appendChild(el("div", "pal-vide", "Aucun resultat"));
+    return;
+  }
+
+  palItems.forEach((d, i) => {
+    const ligne = el("div", "pal-item" + (i === palIndex ? " on" : ""));
+    ligne.setAttribute("role", "option");
+    ligne.setAttribute("aria-selected", String(i === palIndex));
+    ligne.appendChild(el("span", "pal-lab", d.label));
+    if (!d.page) ligne.appendChild(el("span", "pal-ou", "dans " + palNomVue(d.vue)));
+    ligne.addEventListener("click", () => palOuvrir(i));
+    box.appendChild(ligne);
+  });
+
+  /* La ligne surlignee doit rester visible quand on descend au clavier. */
+  const on = box.querySelector(".pal-item.on");
+  if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" });
+}
+
+/* Le nom lisible d'une vue, pour le « dans ... » des destinations profondes.
+   Deux sources, dans l'ordre : le libelle du bouton de navigation, puis le
+   titre de la vue elle-meme. La seconde n'est pas un luxe — « Versions » n'a
+   PAS de bouton dans la barre laterale (on y arrive par la tuile d'accueil),
+   et sans elle la palette affichait « dans versions », en minuscules et sans
+   accent. Aucune des deux n'est recopiee : les deux se lisent du balisage. */
+function palNomVue(vue) {
+  const n = document.querySelector('.nav[data-go="' + vue + '"]');
+  if (n && n.dataset.label) return n.dataset.label;
+
+  const titre = document.querySelector("#" + vue + " .head h1, #" + vue + " h1");
+  if (titre && titre.textContent.trim()) return titre.textContent.trim();
+
+  return vue;
+}
+
+function palOuvrir(i) {
+  const d = palItems[i];
+  if (!d) return;
+  palFermer();
+  go(d.vue);
+}
+
+function palFermer() {
+  $("palModal").hidden = true;
+}
+
+function palLancer() {
+  $("palModal").hidden = false;
+  const champ = $("palInput");
+  champ.value = "";
+  palItems = palChercher("");
+  palIndex = 0;
+  palPeindre();
+  champ.focus();
+}
+
+$("palInput").addEventListener("input", () => {
+  palItems = palChercher($("palInput").value);
+  palIndex = 0;
+  palPeindre();
+});
+
+$("palInput").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown") {
+    e.preventDefault();
+    palIndex = palItems.length ? (palIndex + 1) % palItems.length : 0;
+    palPeindre();
+  } else if (e.key === "ArrowUp") {
+    e.preventDefault();
+    palIndex = palItems.length ? (palIndex - 1 + palItems.length) % palItems.length : 0;
+    palPeindre();
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    palOuvrir(palIndex);
+  } else if (e.key === "Escape") {
+    palFermer();
+  }
+});
+
+$("palModal").addEventListener("click", (e) => {
+  if (e.target === $("palModal")) palFermer();
+});
+
+document.addEventListener("keydown", (e) => {
+  /* Ctrl+K, la combinaison que tout le monde a deja dans les doigts.
+     On ne la capte PAS quand une saisie est en cours ailleurs : l'ecrire
+     dans un champ de recherche de mods doit rester possible. */
+  const dansUnChamp = e.target
+    && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA");
+  if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K")) {
+    e.preventDefault();
+    if ($("palModal").hidden) palLancer(); else palFermer();
+    return;
+  }
+  if (e.key === "Escape" && !$("palModal").hidden) palFermer();
+  /* La barre oblique ouvre aussi, comme dans beaucoup d'outils — mais
+     jamais pendant qu'on tape ailleurs. */
+  if (e.key === "/" && !dansUnChamp && $("palModal").hidden
+      && $("askModal").hidden) {
+    e.preventDefault();
+    palLancer();
+  }
+});
+
+$("palBtn").addEventListener("click", palLancer);
+
 /* Le jeu peut demander une page. Le processus principal a deja ramene la
    fenetre au premier plan ; il ne reste qu'a s'y rendre. */
 if (eg.onAllerA) {
