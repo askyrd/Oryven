@@ -96,12 +96,36 @@ console.log("\n=== Le remplacement existe et est cable ===");
        bouton + " a bien un ecouteur");
   }
 
-  const bloc = app.slice(app.indexOf('$("vsProfNouveau")'),
-                         app.indexOf('$("vsProfSuppr")') + 1500);
-  ok(/await demanderTexte\(/.test(bloc),
-     "les boutons de profil passent par demanderTexte()");
-  ok(/await demanderConfirmation\(/.test(bloc),
-     "et la suppression par demanderConfirmation()");
+  /* Le corps de chaque ecouteur, delimite par ses accolades.
+   *
+   * La version precedente decoupait une fenetre de taille FIXE autour des
+   * trois boutons. Elle a passe tant que le fichier avait la bonne longueur,
+   * puis a echoue en signalant un appel parfaitement present : le code
+   * ajoute au-dessus avait decale la fenetre de quelques caracteres, et
+   * l'appel recherche tombait a cheval sur sa fin — coupe en deux.
+   *
+   * Un test qui depend de la longueur du fichier qu'il examine finit
+   * toujours par mentir. On suit donc les accolades. */
+  function corpsEcouteur(id) {
+    const i = app.indexOf('$("' + id + '").addEventListener');
+    if (i < 0) return "";
+    let p = app.indexOf("{", i);
+    if (p < 0) return "";
+    let n = 0, j = p;
+    do {
+      if (app[j] === "{") n++;
+      else if (app[j] === "}") n--;
+      j++;
+    } while (n > 0 && j < app.length);
+    return app.slice(p, j);
+  }
+
+  ok(/await demanderTexte\(/.test(corpsEcouteur("vsProfNouveau")),
+     "« Nouveau » passe par demanderTexte()");
+  ok(/await demanderTexte\(/.test(corpsEcouteur("vsProfRenommer")),
+     "« Renommer » aussi");
+  ok(/await demanderConfirmation\(/.test(corpsEcouteur("vsProfSuppr")),
+     "et « Supprimer » par demanderConfirmation()");
 
   /* Le balisage que ces fonctions adressent doit exister, sinon $() rend
      null et la premiere methode appelee dessus tue tout le script. */
