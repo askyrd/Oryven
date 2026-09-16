@@ -104,7 +104,20 @@ public abstract class PlayerCapeMixin {
                TextureAssetInfo construit directement sur son identifiant. */
             cir.setReturnValue(new SkinTextures(
                 original.body(),
-                new net.minecraft.util.AssetInfo.TextureAssetInfo(cape),
+                /* DEUX arguments, et c'est le point qui a coute une cape noire.
+                 *
+                 * Le constructeur a un seul argument ne garde pas le chemin
+                 * tel quel : il le derive, par `id.withPath(...)`, selon la
+                 * convention des ressources du jeu. Notre
+                 * « evergreen:textures/cape.png » devenait donc un chemin qui
+                 * n'existe nulle part, et Minecraft dessine une texture
+                 * manquante en noir — pas d'erreur, pas de message, une cape
+                 * noire.
+                 *
+                 * La forme a deux arguments prend l'identifiant ET le chemin
+                 * sans rien transformer. Les deux sont le notre, parce que
+                 * c'est nous qui avons enregistre cette texture. */
+                new net.minecraft.util.AssetInfo.TextureAssetInfo(cape, cape),
                 original.elytra(),
                 original.model(),
                 original.secure()));

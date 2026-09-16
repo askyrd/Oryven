@@ -59,7 +59,9 @@ public final class CosmeticState {
     /* ------------------------------------------------------------------ */
 
     /** Dossier ecrit par le launcher, a cote des sauvegardes du jeu. */
-    private static Path baseDir() {
+    /** Le dossier evergreen/ du jeu. Public : CosmeticTexture en a besoin
+     *  pour toutes les textures, pas seulement la cape. */
+    public static Path baseDir() {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client == null || client.runDirectory == null) return null;
         return client.runDirectory.toPath().resolve("evergreen");

@@ -56,6 +56,12 @@ public final class ModManager {
     private static final Map<String, Boolean> enabled = new HashMap<>();
     private static boolean loaded = false;
     private static String pseudo = "";
+    /* L'API locale du launcher, et le jeton qui l'ouvre. Le jeton est
+       regenere a CHAQUE lancement : un jeton copie ne vaut rien la fois
+       suivante, ce qui borne ce qu'un fichier de configuration egare
+       permettrait. */
+    private static String localApi = "";
+    private static String localToken = "";
     private static String apiEndpoint = "";
 
     private ModManager() {
@@ -144,6 +150,15 @@ public final class ModManager {
              * Chaque etage est garde separement : un bloc `account` present
              * mais sans `name` ne doit pas faire perdre le reste de la
              * configuration. */
+            if (root.has("localApi")) {
+                try { localApi = root.get("localApi").getAsString(); }
+                catch (RuntimeException ignored) { localApi = ""; }
+            }
+            if (root.has("localToken")) {
+                try { localToken = root.get("localToken").getAsString(); }
+                catch (RuntimeException ignored) { localToken = ""; }
+            }
+
             pseudo = "";
             if (root.has("account") && root.get("account").isJsonObject()) {
                 try {
@@ -162,6 +177,16 @@ public final class ModManager {
             EverGreenModsEntrypoint.LOGGER.error(
                 "Configuration illisible a {} — les mods restent eteints.", path, e);
         }
+    }
+
+    /** Adresse de l'API locale du launcher, ou chaine vide. */
+    public static String localApi() {
+        return localApi;
+    }
+
+    /** Jeton qui authentifie nos appels a cette API. */
+    public static String localToken() {
+        return localToken;
     }
 
     /** Le pseudo du compte connecte, tel que le launcher le donne. */

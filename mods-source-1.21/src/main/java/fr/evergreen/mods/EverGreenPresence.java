@@ -66,6 +66,15 @@ public final class EverGreenPresence {
 
     private static final Set<UUID> badged = ConcurrentHashMap.newKeySet();
 
+    /* Ce que portent les autres joueurs, par UUID.
+     *
+     * ConcurrentHashMap : ecrite par le fil de presence, lue par le fil de
+     * RENDU a chaque image. Une HashMap ordinaire s'y corromprait
+     * silencieusement, et le symptome — un plantage au milieu d'une partie,
+     * loin d'ici — serait indiagnostiquable. */
+    private static final java.util.concurrent.ConcurrentHashMap<UUID, java.util.List<String>> portes =
+        new java.util.concurrent.ConcurrentHashMap<>();
+
     private static ScheduledExecutorService pool;
     private static HttpClient http;
     private static String endpoint;
@@ -129,6 +138,43 @@ public final class EverGreenPresence {
     /** Le badge doit-il s'afficher pour ce joueur ? */
     public static boolean isBadged(UUID uuid) {
         return uuid != null && badged.contains(uuid);
+    }
+
+    /* Le prefixe d'un identifiant de cosmetique donne son emplacement.
+     *
+     * Ensemble FERME, jamais un decoupage libre. Les identifiants arrivent du
+     * reseau, donc d'un joueur qui peut en annoncer n'importe lequel ; s'en
+     * servir pour construire un chemin de texture ouvrirait une traversee de
+     * repertoire. Ici l'identifiant ne sert qu'a decider OUI ou NON : il est
+     * reconnu et l'on dessine la texture posee par le launcher, ou il ne
+     * l'est pas et l'on ne fait rien.
+     *
+     * Les emplacements absents de cette table — pets, emotes, halos... — ne
+     * sont pas rendus en jeu : les nommer ici les ferait chercher pour rien. */
+    private static final java.util.Map<String, String> SLOT_PAR_PREFIXE =
+        java.util.Map.of(
+            "capesart", "cape",
+            "wings", "back",
+            "hats", "hat",
+            "nametags", "nametag");
+
+    /**
+     * L'identifiant du cosmetique que ce joueur porte a cet emplacement.
+     *
+     * @return l'identifiant, ou null s'il ne porte rien de reconnu la
+     */
+    public static String wornBy(UUID uuid, String slot) {
+        if (uuid == null || slot == null) return null;
+        java.util.List<String> ids = portes.get(uuid);
+        if (ids == null) return null;
+
+        for (String id : ids) {
+            if (id == null) continue;
+            int p = id.indexOf('.');
+            if (p <= 0) continue;
+            if (slot.equals(SLOT_PAR_PREFIXE.get(id.substring(0, p)))) return id;
+        }
+        return null;
     }
 
     public static boolean isDegraded() {
@@ -230,6 +276,34 @@ public final class EverGreenPresence {
             // de rendu lit cet ensemble en continu.
             badged.retainAll(fresh);
             badged.addAll(fresh);
+
+            /* Ce que portent les autres joueurs.
+             *
+             * Le relais renvoie DEJA ce bloc dans la meme reponse — la 1.8.9
+             * le lit depuis longtemps. Cote 1.21, personne ne le lisait, donc
+             * aucun cosmetique d'un autre joueur ne pouvait s'afficher : la
+             * donnee arrivait et tombait dans le vide.
+             *
+             * Ouvrir une seconde route aurait double le cout KV pour une
+             * information qui voyage avec les memes joueurs, au meme moment. */
+            if (root.has("cos") && root.get("cos").isJsonObject()) {
+                JsonObject cos = root.getAsJsonObject("cos");
+                for (String cle : cos.keySet()) {
+                    try {
+                        UUID u = UUID.fromString(cle);
+                        if (!cos.get(cle).isJsonArray()) continue;
+                        var arr = cos.getAsJsonArray(cle);
+                        java.util.List<String> ids = new java.util.ArrayList<>(arr.size());
+                        for (int i = 0; i < arr.size(); i++) ids.add(arr.get(i).getAsString());
+                        portes.put(u, java.util.Collections.unmodifiableList(ids));
+                    } catch (RuntimeException ignored) {
+                        // Une entree abimee ne doit pas faire perdre les autres.
+                    }
+                }
+                // Les joueurs partis cessent de porter quoi que ce soit.
+                portes.keySet().retainAll(fresh);
+            }
+
             noteSuccess();
 
         } catch (Exception e) {

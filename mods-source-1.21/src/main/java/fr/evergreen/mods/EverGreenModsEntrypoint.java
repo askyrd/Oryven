@@ -5,6 +5,8 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
+import net.minecraft.entity.EntityType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,6 +39,36 @@ public class EverGreenModsEntrypoint implements ClientModInitializer {
         // HudMod.registerKeys(). Fabric exige que cela se produise pendant
         // l'initialisation : plus tard, les touches sont ignorees en silence.
         ModManager.registerAll();
+
+        /* Les cosmetiques modeles : chapeaux et ailes.
+         *
+         * Ils s'enregistrent comme des COUCHES du rendu de joueur, pas comme
+         * un mixin. C'est la voie que Fabric expose, et la seule qui place le
+         * dessin au bon moment du pipeline — un mixin qui dessinerait de son
+         * cote court-circuiterait le tri des commandes de rendu, et les ailes
+         * apparaitraient par-dessus ce qui est devant elles.
+         *
+         * La cape, elle, n'est pas ici : elle passe par getSkin() et non par
+         * un modele — voir PlayerCapeMixin.
+         *
+         * Le filtre sur le type d'entite est indispensable : sans lui, on
+         * poserait des ailes sur les zombies et les squelettes, qui partagent
+         * le meme modele biped. */
+        LivingEntityFeatureRendererRegistrationCallback.EVENT.register(
+            (type, renderer, aide, ctx) -> {
+                if (type != EntityType.PLAYER) return;
+                try {
+                    aide.register(new WingsFeature(
+                        (net.minecraft.client.render.entity.feature.FeatureRendererContext) renderer));
+                    aide.register(new HatFeature(
+                        (net.minecraft.client.render.entity.feature.FeatureRendererContext) renderer));
+                } catch (Throwable t) {
+                    /* Un cosmetique qui refuse de s'enregistrer ne doit pas
+                       empecher le jeu de demarrer : on perd le chapeau, pas
+                       la partie. */
+                    LOGGER.warn("Cosmetiques modeles non enregistres.", t);
+                }
+            });
 
         HudRenderCallback.EVENT.register(HudRenderer::renderHud);
         ClientTickEvents.END_CLIENT_TICK.register(client -> HudRenderer.tickHud());

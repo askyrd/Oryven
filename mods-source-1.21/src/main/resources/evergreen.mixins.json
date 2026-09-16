@@ -10,7 +10,9 @@
     "ChatHudMixin",
     "BossBarHudAccessor",
     "PlayerListHudMixin",
-    "PlayerCapeMixin"
+    "PlayerCapeMixin",
+    "PlayerRenderStateMixin",
+    "PlayerRendererUuidMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -48,7 +48,9 @@ public class EverGreenScreen extends Screen {
 
     /* Disposition, en pixels d'interface. */
     private static final int RAIL_W = 172;
-    private static final int SIDE_W = 240;
+    /* Plus de colonne a droite : le centre va jusqu'au bord, moins la
+       marge qui laisse respirer l'identite posee la-haut. */
+    private static final int SIDE_W = 24;
     private static final int PAD = 14;
 
     private final Screen parent;
@@ -145,7 +147,7 @@ public class EverGreenScreen extends Screen {
         drawBackdrop(ctx);
         drawRail(ctx, mouseX, mouseY);
         drawCentre(ctx, mouseX, mouseY);
-        drawSide(ctx);
+        drawIdentite(ctx);
         drawFooter(ctx);
     }
 
@@ -177,12 +179,23 @@ public class EverGreenScreen extends Screen {
             new RailItem("Accueil", null, true),
             new RailItem("Multijoueur",
                 () -> mc.setScreen(new MultiplayerScreen(this)), false),
+            /* Ces entrees OUVRENT le launcher a la bonne page, au lieu
+               d'afficher un message disant qu'il faudrait le faire soi-meme.
+               Le launcher se met au premier plan et s'y rend : le geste est
+               le meme qu'un clic dans son propre rail.
+
+               On ne reimplemente pas ces pages en jeu. La boutique a son
+               catalogue, son apercu 3D, son portefeuille et son barrage de
+               licence ; la maintenir DEUX fois voudrait dire qu'une des deux
+               versions serait celle qu'on oublie de corriger. */
+            new RailItem("Amis",
+                () -> fr.evergreen.mods.LauncherEverGreen.ouvrir("friends", this::showNotice), false),
             new RailItem("Cosmetiques",
-                () -> showNotice("Les cosmetiques se gerent dans le launcher."), false),
+                () -> fr.evergreen.mods.LauncherEverGreen.ouvrir("skins", this::showNotice), false),
             new RailItem("Boutique",
-                () -> showNotice("La boutique se trouve dans le launcher."), false),
+                () -> fr.evergreen.mods.LauncherEverGreen.ouvrir("shop", this::showNotice), false),
             new RailItem("Mods",
-                () -> showNotice("Les mods se reglent dans le launcher."), false),
+                () -> fr.evergreen.mods.LauncherEverGreen.ouvrir("mods", this::showNotice), false),
             new RailItem("Parametres",
                 () -> mc.setScreen(new OptionsScreen(this, mc.options)), false),
             new RailItem("Quitter", () -> mc.scheduleStop(), false)
@@ -209,7 +222,8 @@ public class EverGreenScreen extends Screen {
             y += 30;
         }
 
-        drawAccountCard(ctx);
+        /* L'identite ne vit plus au pied du rail : elle est passee en haut
+           a droite, ou le regard la cherche. Voir drawIdentite. */
     }
 
     /**
@@ -219,30 +233,31 @@ public class EverGreenScreen extends Screen {
      * modifiable ici : acheter en jeu demanderait de rejouer toute la
      * boutique sans clavier confortable, pour un gain nul.
      */
-    private void drawAccountCard(DrawContext ctx) {
-        final int cardH = 40;
-        final int y = height - cardH * 2 - PAD - 8;
-
-        Draw.panel(ctx, 8, y, RAIL_W - 16, cardH, Draw.NEEDLE, Draw.RULE);
-
+    /**
+     * Identite et solde, en haut a DROITE.
+     *
+     * Ils occupaient deux cartes en bas du rail. Les deux panneaux de droite
+     * ayant disparu, ce coin etait vide — et c'est la qu'on regarde pour
+     * savoir « qui suis-je et combien ai-je », dans le launcher comme dans
+     * tous les clients. Le rail retrouve d'autant sa fonction : naviguer.
+     */
+    private void drawIdentite(DrawContext ctx) {
         /* Le joueur en partie d'abord, le launcher ensuite.
          *
          * `client.player` est NUL tant qu'aucun monde n'est charge : depuis
-         * le menu principal, cet ecran affichait donc « Joueur » a quelqu'un
-         * de parfaitement identifie. Le launcher connait ce pseudo — c'est
-         * meme lui qui le donne au jeu. */
-        String name = client != null && client.player != null
+         * le menu principal, cet ecran affichait « Joueur » a quelqu'un de
+         * parfaitement identifie. Le launcher connait ce pseudo — c'est meme
+         * lui qui le donne au jeu. */
+        String nom = client != null && client.player != null
             ? client.player.getGameProfile().name()
             : ModManager.pseudo();
-        if (name == null || name.isEmpty()) name = "Joueur";
-        Draw.text(ctx, Draw.truncate(name, RAIL_W - 40), 18, y + 10, Draw.FROST);
-        Draw.text(ctx, "EverGreen", 18, y + 23, Draw.LICHEN);
+        if (nom == null || nom.isEmpty()) nom = "Joueur";
 
-        // Ever Coins
-        final int cy = y + cardH + 8;
-        Draw.panel(ctx, 8, cy, RAIL_W - 16, cardH, Draw.NEEDLE, Draw.RULE);
-        Draw.text(ctx, String.valueOf(CosmeticState.coins()), 18, cy + 10, Draw.EMBER);
-        Draw.text(ctx, "EVER COINS", 18, cy + 23, Draw.MUTE);
+        String pieces = CosmeticState.coins() + " EVER COINS";
+
+        int droite = width - PAD;
+        Draw.text(ctx, nom, droite - Draw.width(nom), 20, Draw.FROST);
+        Draw.text(ctx, pieces, droite - Draw.width(pieces), 33, Draw.EMBER);
     }
 
     /* ------------------------------------------------------------------ */
@@ -254,28 +269,29 @@ public class EverGreenScreen extends Screen {
         final int right = width - SIDE_W;
         final int cx = (left + right) / 2;
 
-        Draw.centered(ctx, "EVERGREEN", cx, 62, Draw.FROST);
-        Draw.centered(ctx, "C L I E N T", cx, 76, Draw.LICHEN);
-        Draw.centered(ctx, "Choisis un mode de jeu pour commencer.", cx, 100, Draw.HAZE);
+        /* Ni titre ni phrase d'accueil au centre : « EVERGREEN CLIENT » est
+           deja ecrit en haut du rail, a deux centimetres de la. Le repeter
+           poussait les boutons vers le bas pour ne rien apprendre. */
 
         final MinecraftClient mc = this.client;
 
+        /* Multijoueur n'est PAS ici : il a deja son entree dans le rail, a
+           gauche. Le proposer aux deux endroits donnait deux chemins vers la
+           meme chose et allongeait la colonne sans rien ajouter. */
         String[][] entries = {
             { "SOLO", "Jouer en solo et decouvrir des mondes" },
-            { "MULTIJOUEUR", "Rejoindre un serveur" },
             { "OPTIONS", "Reglages du jeu" },
         };
 
         Runnable[] actions = {
             () -> mc.setScreen(new SelectWorldScreen(this)),
-            () -> mc.setScreen(new MultiplayerScreen(this)),
             () -> mc.setScreen(new OptionsScreen(this, mc.options)),
         };
 
         final int bw = Math.min(360, right - left - PAD * 4);
         final int bh = 44;
         final int bx = cx - bw / 2;
-        int by = 124;
+        int by = 70;
 
         for (int i = 0; i < entries.length; i++) {
             boolean hovered = Draw.hover(mouseX, mouseY, bx, by, bw, bh);
@@ -314,36 +330,13 @@ public class EverGreenScreen extends Screen {
     /* Colonne de droite                                                   */
     /* ------------------------------------------------------------------ */
 
-    private void drawSide(DrawContext ctx) {
-        final int x = width - SIDE_W + PAD;
-        final int w = SIDE_W - PAD * 2;
-        int y = 40;
+    /* Les panneaux « Etat du client » et « Dans le launcher » ont ete
+       retires a la demande du proprietaire.
 
-        // Etat de la session
-        Draw.panel(ctx, x, y, w, 92, Draw.NEEDLE, Draw.RULE);
-        Draw.text(ctx, "ETAT DU CLIENT", x + 12, y + 12, Draw.LICHEN);
-        Draw.rect(ctx, x + 12, y + 26, w - 24, 1, Draw.RULE);
-
-        int ry = y + 34;
-        row(ctx, x + 12, ry, w - 24, "Cosmetiques",
-            String.valueOf(CosmeticState.count()));
-        ry += 14;
-        row(ctx, x + 12, ry, w - 24, "Cape",
-            CosmeticState.has("cape") ? "equipee" : "aucune");
-        ry += 14;
-        row(ctx, x + 12, ry, w - 24, "Non rendus",
-            String.valueOf(CosmeticState.notRendered()));
-
-        y += 104;
-
-        // Rappel : ce qui ne se regle que dans le launcher
-        Draw.panel(ctx, x, y, w, 76, Draw.NEEDLE, Draw.RULE);
-        Draw.text(ctx, "DANS LE LAUNCHER", x + 12, y + 12, Draw.LICHEN);
-        Draw.rect(ctx, x + 12, y + 26, w - 24, 1, Draw.RULE);
-        Draw.textNoShadow(ctx, "Boutique, cosmetiques,", x + 12, y + 34, Draw.HAZE);
-        Draw.textNoShadow(ctx, "mods et shaders se reglent", x + 12, y + 46, Draw.HAZE);
-        Draw.textNoShadow(ctx, "avant de lancer la partie.", x + 12, y + 58, Draw.HAZE);
-    }
+       Ils decrivaient surtout ce qu'on ne peut PAS faire ici — « la boutique
+       se regle dans le launcher » — ce qui occupait un quart de l'ecran pour
+       dire une absence. L'information utile (cosmetiques possedes, cape
+       equipee) a sa place dans l'ecran Cosmetiques, pas en permanence. */
 
     /** Ligne « libelle .... valeur », alignee a droite. */
     private void row(DrawContext ctx, int x, int y, int w, String key, String value) {
@@ -385,8 +378,9 @@ public class EverGreenScreen extends Screen {
     private void drawFooter(DrawContext ctx) {
         Draw.rect(ctx, RAIL_W, height - 22, width - RAIL_W, 1, Draw.RULE);
 
-        String version = "Minecraft " + versionPropre();
-        Draw.textNoShadow(ctx, version, RAIL_W + PAD, height - 15, Draw.MUTE);
+        /* La version du jeu ne figure plus ici : c'est une information de
+           diagnostic, utile une fois, affichee a chaque partie sous le nez du
+           joueur. Elle reste lisible dans le launcher et dans F3. */
 
         /* La mention legale, a droite, a la place du simple nom du client :
            le jeu est un autre processus que le launcher, et le pied de page
