@@ -80,6 +80,7 @@ const { ApiManager } = require("./core/ApiManager");
 const { ShaderManager } = require("./core/ShaderManager");
 const { FabricInstaller, comparerVersionsLoader } = require("./core/FabricInstaller");
 const Profils = require("./core/Profils");
+const OptionsJeu = require("./core/OptionsJeu");
 const { CosmeticInstaller } = require("./core/CosmeticInstaller");
 const { LocalApi } = require("./core/LocalApi");
 const { createFriendsClient } = require("./core/FriendsManager");
@@ -1272,11 +1273,6 @@ function fabricInst() {
   return new FabricInstaller(gameDir, console);
 }
 
-ipcMain.handle("cosmetic-status", () => {
-  try { return cosmeticInst().status(); }
-  catch (e) { return { error: String(e && e.message || e), rendered: [], notRendered: [] }; }
-});
-
 ipcMain.handle("fabric-status", (_e, mcVersion) => {
   if (typeof mcVersion !== "string" || mcVersion.length > 40) {
     return { error: "version invalide" };
@@ -2241,6 +2237,24 @@ async function lancerPartie(versionId) {
      
      Un echec ici n'empeche pas de jouer — on perd les cosmetiques, pas la
      partie. */
+  /* Le plein ecran passe par options.txt : la 1.8.9 n'a pas d'argument de
+   * ligne de commande pour cela.
+   *
+   * La case existait, la valeur etait validee, rangee dans le profil et
+   * affichee — et elle n'allait nulle part. Un reglage qu'on peut poser et
+   * que personne ne lit donne l'illusion d'avoir agi, ce qui est pire qu'un
+   * reglage absent.
+   *
+   * Un echec ici n'empeche pas de jouer : on perd le plein ecran, pas la
+   * partie. Il est journalise, parce qu'un fichier d'options en lecture
+   * seule est une cause qu'on ne devine pas. */
+  try {
+    const r = OptionsJeu.poserPleinEcran(gameDir, reglages.pleinEcran === true);
+    if (!r.ok) console.warn("Plein ecran non applique : " + r.error);
+  } catch (e) {
+    console.warn("Plein ecran non applique : " + (e && e.message));
+  }
+
   let cosmeticResult = null;
   try {
     /* Le solde part avec les cosmetiques.
@@ -3049,13 +3063,6 @@ ipcMain.handle("friends-remove", (_e, friendshipId) => {
 /* ================================================================== */
 /* IPC : mods                                                          */
 /* ================================================================== */
-
-ipcMain.handle("mods-scan", () => {
-  const gameDir = cfg.gameDir || DEFAULT_GAME_DIR;
-  const allow = Object.keys(cfg.modsAllowlist || {});
-  const scan = gameLauncher.scanModsFolder(gameDir, allow);
-  return { ok: true, dir: path.join(gameDir, "mods"), jars: scan.jars, unknown: scan.unknown };
-});
 
 /* ================================================================== */
 /* IPC : audit de securite                                             */

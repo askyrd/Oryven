@@ -41,7 +41,6 @@ const eg = {
   onCoinsChanged: () => {},
   securityAudit: async () => ({ checks: [] }),
   javaStatus: async () => ({ autoJava: true, managed: [], bytes: 0, system: [] }),
-  modsScan: async () => ({ unknown: [] }),
   serverPing: async () => ({ ok: false }),
 
   // Le catalogue echoue — c'est la panne simulee.

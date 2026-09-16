@@ -19,8 +19,13 @@ Thumbs.db
 .DS_Store
 desktop.ini
 
-# Installeurs telecharges, sans rapport avec le projet
-Claude Setup*.exe
+# Installeurs telecharges, sans rapport avec le projet.
+#
+# La regle vise la RACINE seulement, pas les sous-dossiers : le dossier du
+# projet est sous Downloads, et un installeur y atterrit sans qu'on l'ait
+# voulu. Un depot a deja recu 293 Mo de cette facon.
+/*.exe
+/*.msi
 
 # Claude Code — secrets et etat locaux (ne JAMAIS committer)
 .claude/discord-webhook

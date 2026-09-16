@@ -148,6 +148,37 @@ if (eg.onAllerA) {
   });
 }
 
+/* Ce que le JEU a change pendant qu'on jouait.
+ *
+ * Un mod bascule depuis l'ecran en jeu, un serveur ajoute depuis la liste :
+ * le launcher l'applique et l'annonce. Personne n'ecoutait, si bien que
+ * l'ecran Mods du launcher contredisait celui du jeu jusqu'au prochain
+ * redemarrage — et on ne savait plus lequel disait vrai. C'est exactement ce
+ * que le commentaire de `appliquerReglageMod` promettait d'eviter.
+ *
+ * On ne redessine que si la vue concernee est A L'ECRAN : repeindre un
+ * ecran que personne ne regarde coute du travail pour rien, et `cfg` suffit
+ * a ce qu'il soit juste quand on y reviendra. */
+if (eg.onModsChanged) {
+  eg.onModsChanged((d) => {
+    if (!d || typeof d.id !== "string") return;
+    if (!cfg.mods || typeof cfg.mods !== "object") cfg.mods = {};
+    cfg.mods[d.id] = d.enabled === true;
+
+    if (currentView() === "mods") renderMods();
+    renderBoard();
+  });
+}
+
+if (eg.onServersChanged) {
+  eg.onServersChanged((d) => {
+    if (!d || !Array.isArray(d.servers)) return;
+    cfg.servers = d.servers;
+
+    if (currentView() === "servers") renderServers();
+  });
+}
+
 /* Commandes de fenetre */
 $("wMin").addEventListener("click", () => eg.winMin());
 $("wMax").addEventListener("click", () => eg.winMax());

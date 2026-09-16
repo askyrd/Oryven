@@ -48,9 +48,6 @@ contextBridge.exposeInMainWorld("eg", {
   /* Serveurs */
   serverPing:    (a)     => ipcRenderer.invoke("server-ping", a),
 
-  /* Mods */
-  modsScan:      ()      => ipcRenderer.invoke("mods-scan"),
-
   /* Java */
   javaStatus:    ()      => ipcRenderer.invoke("java-status"),
 
@@ -64,8 +61,6 @@ contextBridge.exposeInMainWorld("eg", {
   cosmeticUnequip:(k)    => ipcRenderer.invoke("cosmetic-unequip", k),
   cosmeticEquipped:()    => ipcRenderer.invoke("cosmetic-equipped"),
   promoRedeem:   (code)  => ipcRenderer.invoke("promo-redeem", code),
-
-  cosmeticStatus:()    => ipcRenderer.invoke("cosmetic-status"),
 
   /* Fabric */
   fabricStatus:  (v)     => ipcRenderer.invoke("fabric-status", v),
@@ -89,6 +84,17 @@ contextBridge.exposeInMainWorld("eg", {
 
   /* Le jeu demande une page : le launcher s'y rend. */
   onAllerA:      (cb)    => on("aller-a", cb),
+
+  /* Ce que le JEU a change, et que l'interface doit refleter.
+   *
+   * Les deux canaux existaient cote launcher — il les poussait a chaque
+   * bascule de mod et a chaque serveur ajoute depuis la partie — mais aucun
+   * pont ne les portait. L'interface ne pouvait donc pas les entendre, et
+   * l'ecran Mods contredisait l'ecran en jeu jusqu'au prochain redemarrage.
+   * L'intention etait ecrite noir sur blanc dans le commentaire du
+   * launcher ; c'est le cablage qui manquait d'un cote. */
+  onModsChanged:   (cb)  => on("mods-changed", cb),
+  onServersChanged:(cb)  => on("servers-changed", cb),
 
   /* Profils de jeu : un jeu de reglages par version */
   profilsList:   (v)     => ipcRenderer.invoke("profils-list", v),

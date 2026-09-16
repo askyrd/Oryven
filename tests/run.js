@@ -82,7 +82,6 @@ const eg = {
   serverPing: async (a) => a.startsWith("mc.")
     ? { ok: true, motd: "Serveur de test", online: 42, max: 200, ping: 38 }
     : { ok: false, error: "Injoignable" },
-  modsScan: async () => ({ unknown: [] }),
   walletGet: async () => shopBridge.wallet(),
   shopMeta: async () => shopBridge.meta(),
   shopList: async (q) => shopBridge.list(q),
