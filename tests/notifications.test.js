@@ -64,17 +64,87 @@ console.log("\n=== Bannissement et levee ===");
 console.log("\n=== Le temps de jeu n'est pas annonce, un credit admin si ===");
 {
   const n = neuf();
-  n.observer({ licence: "active", coins: 1000, demandes: [] });
+  n.observer({ licence: "active", coins: 1000, source: "serveur", demandes: [] });
 
   /* Cinq pieces par heure : entre deux observations, la hausse est toujours
      petite. L'annoncer ferait sonner la pastille en permanence. */
-  ok(n.observer({ licence: "active", coins: 1000 + SEUIL_CREDIT - 1, demandes: [] }) === 0,
+  ok(n.observer({ licence: "active", coins: 1000 + SEUIL_CREDIT - 1, source: "serveur", demandes: [] }) === 0,
      "une petite hausse (temps de jeu) ne declenche rien");
 
   const base = n.etat().liste.length;
-  n.observer({ licence: "active", coins: 50000, demandes: [] });
+  n.observer({ licence: "active", coins: 50000, source: "serveur", demandes: [] });
   ok(n.etat().liste.length === base + 1, "un gros credit est annonce");
   ok(n.etat().liste[0].type === "coins", "et porte le type coins : " + n.etat().liste[0].titre);
+}
+
+console.log("\n=== Un changement de SOURCE n'est pas un gain ===");
+{
+  /* Le defaut signale par le proprietaire : la meme annonce de credit a
+     chaque lancement, cinq fois de suite.
+
+     Le launcher a DEUX portefeuilles — celui du serveur et un portefeuille
+     local hors-ligne. Au demarrage, le premier releve tombe avant que la
+     session relais existe et rend donc le local (28) ; le suivant rend le
+     serveur (14 350). Compares l'un a l'autre, cela faisait un gain de
+     14 322 pieces, annonce comme un credit d'administrateur. A chaque
+     lancement, puisque chaque lancement rejoue la meme sequence. */
+  const n = neuf();
+  n.observer({ licence: "active", coins: 28, source: "local", demandes: [] });
+
+  ok(n.observer({ licence: "active", coins: 14350, source: "serveur", demandes: [] }) === 0,
+     "passer du portefeuille local au portefeuille serveur n'annonce rien");
+  ok(n.etat().liste.length === 0, "et le journal reste vide");
+
+  /* Mais un vrai credit, sur la MEME source, se dit toujours. */
+  ok(n.observer({ licence: "active", coins: 60000, source: "serveur", demandes: [] }) === 1,
+     "un credit reel sur la meme source est bien annonce");
+}
+
+console.log("\n=== Un solde sans source ne declenche rien ===");
+{
+  /* Faute de savoir d'ou vient le chiffre, on se tait : annoncer a tort
+     apprend a ignorer la pastille. */
+  const n = neuf();
+  n.observer({ licence: "active", coins: 100, demandes: [] });
+  ok(n.observer({ licence: "active", coins: 90000, demandes: [] }) === 0,
+     "sans source declaree, aucune annonce de credit");
+}
+
+console.log("\n=== La meme notification n'apparait jamais deux fois ===");
+{
+  /* Le filet de securite, en plus des conditions propres a chaque
+     evenement. Celles-ci PEUVENT se tromper — celle du solde s'est trompee. */
+  const n = neuf();
+  n.ajouter("coins", "14 322 Ever Coins recus", "Credit d'un administrateur.", "good");
+  n.ajouter("coins", "14 322 Ever Coins recus", "Credit d'un administrateur.", "good");
+  n.ajouter("coins", "14 322 Ever Coins recus", "Credit d'un administrateur.", "good");
+
+  ok(n.etat().liste.length === 1, "trois ajouts identiques -> une seule entree");
+
+  /* Un doublon separe par autre chose reste un doublon : le journal entier
+     est balaye, pas seulement la derniere entree. */
+  n.ajouter("ami", "Demande d'ami", "Bob veut t'ajouter.");
+  n.ajouter("coins", "14 322 Ever Coins recus", "Credit d'un administrateur.", "good");
+  ok(n.etat().liste.length === 2, "meme intercale, le doublon ne revient pas");
+
+  /* Ce qui DIFFERE passe : deux montants distincts sont deux evenements. */
+  n.ajouter("coins", "500 Ever Coins recus", "Credit d'un administrateur.", "good");
+  ok(n.etat().liste.length === 3, "un montant different est bien un autre evenement");
+}
+
+console.log("\n=== Le refus du doublon survit au redemarrage ===");
+{
+  /* Le point exact du defaut signale : c'est en RELANCANT le launcher que
+     l'annonce revenait. Un dedoublonnage qui ne vivrait qu'en memoire ne
+     reparerait donc rien. */
+  const d = dossier();
+  const a = neuf(d);
+  a.ajouter("coins", "14 322 Ever Coins recus", "Credit d'un administrateur.", "good");
+
+  const b = neuf(d);
+  b.ajouter("coins", "14 322 Ever Coins recus", "Credit d'un administrateur.", "good");
+  ok(b.etat().liste.length === 1,
+     "relancer le launcher ne fait pas revenir la meme annonce");
 }
 
 console.log("\n=== Une BAISSE de solde n'annonce jamais un gain ===");
@@ -82,8 +152,8 @@ console.log("\n=== Une BAISSE de solde n'annonce jamais un gain ===");
   /* Un achat fait baisser le solde. Si la comparaison etait faite en valeur
      absolue, chaque achat annoncerait un credit. */
   const n = neuf();
-  n.observer({ licence: "active", coins: 50000, demandes: [] });
-  ok(n.observer({ licence: "active", coins: 10000, demandes: [] }) === 0,
+  n.observer({ licence: "active", coins: 50000, source: "serveur", demandes: [] });
+  ok(n.observer({ licence: "active", coins: 10000, source: "serveur", demandes: [] }) === 0,
      "depenser 40 000 pieces n'annonce aucun credit");
 }
 

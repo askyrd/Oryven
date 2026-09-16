@@ -101,12 +101,13 @@ const notifs = new Notifications(DATA_DIR, (n) => {
   if (win && !win.isDestroyed()) win.webContents.send("notif-nouvelle", n);
 });
 
-const etatVu = { licence: null, coins: null, demandes: [] };
+const etatVu = { licence: null, coins: null, source: null, demandes: [] };
 
 function observerNotifs(partiel) {
   try {
     if (partiel.licence !== undefined) etatVu.licence = partiel.licence;
     if (partiel.coins !== undefined) etatVu.coins = partiel.coins;
+    if (partiel.source !== undefined) etatVu.source = partiel.source;
     if (partiel.demandes !== undefined) etatVu.demandes = partiel.demandes;
     notifs.observer(etatVu);
   } catch (e) {
@@ -1533,7 +1534,8 @@ async function portefeuille() {
        garder ferait afficher apres deconnexion le portefeuille d'un compte
        auquel on n'a plus acces. */
     shop.soldeServeur = null;
-    return { balance: currency.balance, redeemedCodes: promo.redeemedCount() };
+    return { balance: currency.balance, redeemedCodes: promo.redeemedCount(),
+             source: "local" };
   }
 
   const w = await walletRelay.get();
@@ -1543,7 +1545,8 @@ async function portefeuille() {
     shop.soldeServeur = w.coins;
     // Les codes sont consommes par compte cote relais, plus par
     // installation : c'est ce compteur-la qui fait foi ici.
-    return { balance: w.coins, redeemedCodes: w.redeemed_codes || 0 };
+    return { balance: w.coins, redeemedCodes: w.redeemed_codes || 0,
+             source: "serveur" };
   }
 
   /* Relais muet, mais session bien vivante.
@@ -1556,10 +1559,14 @@ async function portefeuille() {
    * Le dernier solde connu du serveur est certes peut-etre perime ; il reste
    * le bon ordre de grandeur, et il vient du bon portefeuille. */
   if (shop.soldeServeur != null) {
-    return { balance: shop.soldeServeur, redeemedCodes: promo.redeemedCount() };
+    /* Perime peut-etre, mais c'est bien le portefeuille du SERVEUR : le
+       comparer au releve serveur suivant est legitime. */
+    return { balance: shop.soldeServeur, redeemedCodes: promo.redeemedCount(),
+             source: "serveur" };
   }
 
-  return { balance: currency.balance, redeemedCodes: promo.redeemedCount() };
+  return { balance: currency.balance, redeemedCodes: promo.redeemedCount(),
+           source: "local" };
 }
 
 /**
@@ -1621,8 +1628,16 @@ async function acheterPiece(id) {
    hors-ligne, rien ne change : il n'y a pas d'identite verifiee a associer
    a un portefeuille serveur. */
 ipcMain.handle("wallet-get", async () => {
-  const { balance, redeemedCodes } = await portefeuille();
-  observerNotifs({ coins: Number.isFinite(balance) ? balance : undefined });
+  const { balance, redeemedCodes, source } = await portefeuille();
+  /* La SOURCE compte autant que le chiffre. Le launcher a deux
+     portefeuilles, et au demarrage le premier releve tombe avant que la
+     session relais existe : il rend le local, le suivant rend le serveur.
+     Sans la source, cet ecart se lisait comme un credit de quatorze mille
+     pieces, annonce a CHAQUE lancement. */
+  observerNotifs({
+    coins: Number.isFinite(balance) ? balance : undefined,
+    source,
+  });
   return {
     balance,
     playtime: playtime.summary(),
@@ -2452,6 +2467,49 @@ async function lancerPartie(versionId) {
    * demarre toujours. Perdre les mods vaut mieux que ne pas jouer. */
   let versionLancee = versionId;
   try {
+    /* Poser le chargeur s'il manque, plutot que de partir en vanilla.
+     *
+     * La detection ci-dessous savait deja dire « aucun profil Fabric pour
+     * cette version », et s'en tenait la : elle l'ecrivait dans un journal
+     * que personne ne lit, puis lancait le jeu nu. Resultat observe sur la
+     * 1.21.11 — les mods et Fabric API etaient bien copies dans mods/, mais
+     * versions/ ne portait aucun fabric-loader-*-1.21.11, donc le jeu
+     * ignorait le dossier entier et affichait le menu vanilla. Le joueur
+     * voyait un launcher qui annonce des mods et un jeu qui n'en a aucun,
+     * sans rien qui explique l'ecart.
+     *
+     * On n'installe que pour les versions dont on a les mods : ailleurs, le
+     * chargeur n'apporterait rien et ce serait un telechargement impose pour
+     * rien. Et un echec ne bloque PAS le lancement — la version nue demarre
+     * toujours, et ne pas jouer serait pire que jouer sans les mods. */
+    if (FabricInstaller.modsWorkOn(versionId)) {
+      const avant = fabricInst(versionId).status(versionId);
+      const dejaLa = (avant.installedProfiles || [])
+        .some((p) => p.mcVersion === versionId);
+
+      if (!dejaLa) {
+        console.log("Chargeur de mods absent pour " + versionId + " — installation.");
+        if (win && !win.isDestroyed()) {
+          win.webContents.send("game-progress",
+            { etape: "Installation du chargeur de mods", pct: 0 });
+        }
+        try {
+          const inst = await fabricInst(versionId).install(versionId,
+            (p) => win && !win.isDestroyed() && win.webContents.send("fabric-progress", p));
+
+          if (inst && inst.ok) {
+            const jar = jarModsEmbarque(versionId);
+            if (jar) fabricInst(versionId).installMods(jar, versionId);
+          } else {
+            console.warn("Chargeur non installe : "
+                       + ((inst && inst.error) || "cause inconnue"));
+          }
+        } catch (e) {
+          console.warn("Chargeur non installe : " + (e && e.message));
+        }
+      }
+    }
+
     const st = fabricInst(versionId).status(versionId);
     const profil = (st.installedProfiles || [])
       .filter((p) => p.mcVersion === versionId)

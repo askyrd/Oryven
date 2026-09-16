@@ -14,8 +14,25 @@ public class MouseMixin {
 		if (ZoomMod.instance != null) ZoomMod.instance.handleScroll(vertical);
 	}
 
+	/* La signature a change en 1.21.11, et c'est ce qui faisait planter le
+	 * jeu au demarrage.
+	 *
+	 * Elle etait (long, int bouton, int action, int modificateurs) ; elle est
+	 * maintenant (long, MouseInput, int action) — les trois entiers separes
+	 * sont devenus un objet qui porte le bouton et les modificateurs.
+	 *
+	 * Rien ne l'a signale avant l'execution. La cible d'un @Inject se resout
+	 * au CHARGEMENT, et la compilation ne compare aucun type : le jar se
+	 * construisait sans un avertissement, puis Mixin refusait l'injection
+	 * avec « Expected (JLnet/minecraft/class_11910;I...) but found (JIII...) »
+	 * et le jeu s'arretait. Le nom de la methode etait bon — seuls les types
+	 * ne l'etaient plus, ce qu'un controle par nom ne peut pas voir.
+	 */
 	@Inject(method = "onMouseButton", at = @At("HEAD"), cancellable = true)
-	private void onMouseButton(long window, int button, int action, int mods, CallbackInfo ci) {
+	private void onMouseButton(long window,
+	                           net.minecraft.client.input.MouseInput input,
+	                           int action, CallbackInfo ci) {
+		final int button = input.button();
 		if (CpsCounterMod.instance != null) CpsCounterMod.instance.recordClick(button, action);
 		if (ComboCounterMod.instance != null) ComboCounterMod.instance.recordClick(button);
 	}

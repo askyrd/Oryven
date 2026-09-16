@@ -34,15 +34,28 @@ public class GameRendererMixin {
      * Attention en changeant de version : getFov est passe a float en 1.21.4.
      * Ce mixin est ecrit pour 1.21.1.
      */
+    /* Float, pas Double.
+     *
+     * L'avertissement etait ecrit quelques lignes plus haut — « getFov est
+     * passe a float en 1.21.4, ce mixin est ecrit pour 1.21.1 » — et il a
+     * survecu au portage sans etre suivi. Un CallbackInfoReturnable<Double>
+     * sur une methode qui rend un float ne se voit pas a la compilation : le
+     * type generique est efface, et javac ne relie jamais un @Inject a sa
+     * cible. Mixin, lui, compare les descripteurs au CHARGEMENT et refuse
+     * l'injection — le jeu s'arrete au demarrage.
+     *
+     * Le calcul reste en double : diviser un champ de vision par un facteur
+     * de zoom en simple precision introduit un tremblement visible quand on
+     * vise de loin. Seule la valeur RENDUE redevient un float. */
     @Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
     private void evergreen$zoom(Camera camera, float tickDelta, boolean changing,
-                                CallbackInfoReturnable<Double> cir) {
+                                CallbackInfoReturnable<Float> cir) {
         if (!ModManager.isModEnabled("zoom")) return;
 
         ZoomMod zoom = ZoomMod.instance;
         if (zoom == null || !zoom.isZooming()) return;
 
         double fov = cir.getReturnValue();
-        cir.setReturnValue(fov / zoom.getFactor());
+        cir.setReturnValue((float) (fov / zoom.getFactor()));
     }
 }

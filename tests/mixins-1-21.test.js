@@ -179,6 +179,64 @@ console.log("\n=== Chaque methode ciblee existe sur SA classe ===");
   }
 }
 
+console.log("\n=== Les TYPES concordent, pas seulement les noms ===");
+{
+  /* Ce bloc existe parce que le controle par nom ne suffit pas, et qu'on l'a
+     appris par un plantage.
+
+     `onMouseButton` existait bien sur Mouse — mais sa signature etait passee
+     de (long, int bouton, int action, int modificateurs) a
+     (long, MouseInput, int action). Rien ne l'a signale : la compilation ne
+     compare aucun type entre un @Inject et sa cible. Mixin l'a refuse au
+     CHARGEMENT, et Minecraft s'est arrete au demarrage.
+
+     Le meme controle a ensuite trouve, AVANT execution, que getFov rend un
+     float depuis la 1.21.4 alors que le gestionnaire declarait
+     CallbackInfoReturnable<Double>. */
+
+  /* Les types que prend la cible, tels que javap les ecrit. */
+  function parametresCible(classe, methode) {
+    const txt = membres(classe);
+    if (!txt) return null;
+    const l = new RegExp("[ (]" + methode + "\\(([^)]*)\\)").exec(txt);
+    if (!l) return null;
+    return l[1].split(",").map((s) => s.trim()).filter(Boolean)
+      .map((t) => t.split(".").pop());          // le nom court suffit a comparer
+  }
+
+  /* Les types que declare notre gestionnaire, moins le CallbackInfo final. */
+  function parametresGestionnaire(src, methode) {
+    const i = src.indexOf('method = "' + methode + '"');
+    if (i < 0) return null;
+    const sig = /private\s+\w+\s+[\w$]+\s*\(([\s\S]*?)\)\s*\{/.exec(src.slice(i));
+    if (!sig) return null;
+    return sig[1].split(",").map((s) => s.trim()).filter(Boolean)
+      .map((p) => p.replace(/<[^>]*>/g, "").split(/\s+/)[0].split(".").pop())
+      .filter((t) => !/^CallbackInfo/.test(t));
+  }
+
+  for (const c of cibles()) {
+    if (!c.classe) continue;
+    const src = fs.readFileSync(path.join(SRC, c.f), "utf8");
+
+    for (const m of c.methodes) {
+      const attendus = parametresCible(c.classe, m);
+      const declares = parametresGestionnaire(src, m);
+      /* Les cibles avec descripteur explicite dans le @Inject, ou celles
+         d'un @Accessor, n'ont pas de gestionnaire de cette forme. */
+      if (!attendus || !declares) continue;
+
+      const accord = attendus.length === declares.length
+        && attendus.every((t, k) => t === declares[k]);
+      ok(accord,
+         c.f.replace(".java", "") + " : " + m
+         + (accord ? " (" + declares.join(", ") + ")"
+                   : " — attendu (" + attendus.join(", ")
+                     + "), declare (" + declares.join(", ") + ")"));
+    }
+  }
+}
+
 console.log("\n=== Une cible inventee serait bien refusee ===");
 {
   /* Un test qui ne sait pas echouer ne prouve rien. */

@@ -112,6 +112,29 @@ class Notifications {
    */
   ajouter(type, titre, note, ton) {
     if (!TYPES.has(type)) type = "systeme";
+
+    /* Rien deux fois.
+     *
+     * Le filet de securite, en plus des conditions propres a chaque
+     * evenement. Celles-ci peuvent se tromper — celle du solde s'est
+     * trompee, et le proprietaire a eu cinq fois la meme annonce de credit
+     * en relancant cinq fois le launcher. Une notification repetee apprend
+     * surtout a ignorer la pastille, et la fois ou elle comptera vraiment,
+     * personne ne la lira.
+     *
+     * On compare le type, le titre et la note : ce sont exactement les trois
+     * choses que le joueur LIT. Deux annonces qui se lisent pareil sont la
+     * meme annonce, quelle que soit la raison qui les a produites.
+     *
+     * Le journal entier est balaye, pas seulement la derniere entree : les
+     * evenements s'intercalent, et un doublon separe par une demande d'ami
+     * reste un doublon. */
+    const titrePropre = String(titre || "").slice(0, 120);
+    const notePropre = String(note || "").slice(0, 300);
+    const dejaLa = this.liste.find((x) =>
+      x.type === type && x.titre === titrePropre && x.note === notePropre);
+    if (dejaLa) return dejaLa;
+
     const n = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
       type,
@@ -159,7 +182,8 @@ class Notifications {
    *
    * @param {object} etat
    * @param {string}  [etat.licence]   "active" | "pending" | "refused" | "banned" | "expired"
-   * @param {number}  [etat.coins]     solde serveur
+   * @param {number}  [etat.coins]     solde
+   * @param {string}  [etat.source]    d'ou vient ce solde : "serveur" ou "local"
    * @param {string[]}[etat.demandes]  identifiants des demandes d'ami RECUES
    * @returns {number} nombre de notifications ajoutees
    */
@@ -167,6 +191,15 @@ class Notifications {
     const vu = {
       licence: typeof etat.licence === "string" ? etat.licence : null,
       coins: Number.isFinite(etat.coins) ? etat.coins : null,
+      /* D'ou vient le solde. Le launcher en a DEUX : celui du serveur et un
+         portefeuille local hors-ligne, figes a des valeurs tres differentes.
+         Au demarrage, le premier releve tombe souvent avant que la session
+         relais existe et rend donc le local ; le suivant rend le serveur.
+         Comparer ces deux-la revenait a annoncer un credit de quatorze mille
+         pieces a chaque lancement — le proprietaire l'a eu cinq fois de
+         suite. Un changement de SOURCE n'est pas un changement de VALEUR. */
+      source: etat.source === "serveur" || etat.source === "local"
+        ? etat.source : null,
       demandes: Array.isArray(etat.demandes) ? etat.demandes.map(String) : [],
     };
 
@@ -209,7 +242,13 @@ class Notifications {
     }
 
     /* --- Credit recu ----------------------------------------------- */
-    if (vu.coins != null && avant.coins != null && vu.coins > avant.coins) {
+    /* Les deux releves doivent venir de la MEME source. Sans cette
+       condition, le passage du portefeuille local au portefeuille serveur
+       — qui se produit a chaque demarrage, dans cet ordre — se lit comme un
+       gain enorme. */
+    const memeSource = vu.source != null && vu.source === avant.source;
+
+    if (memeSource && vu.coins != null && avant.coins != null && vu.coins > avant.coins) {
       /* On n'annonce QUE les hausses non expliquees par nos propres gains.
          Le temps de jeu est verse par quart d'heure et ne surprend
          personne ; un credit d'administrateur, si. Le seuil separe les
