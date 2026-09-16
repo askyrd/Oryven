@@ -2,6 +2,7 @@ package fr.evergreen.mods.screen;
 
 import fr.evergreen.mods.CosmeticState;
 import fr.evergreen.mods.EverGreenModsEntrypoint;
+import fr.evergreen.mods.ModManager;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -102,8 +103,40 @@ public class EverGreenScreen extends Screen {
     /* Rendu                                                               */
     /* ------------------------------------------------------------------ */
 
+    /**
+     * Rendu a une echelle plus fine que celle du jeu.
+     *
+     * Sans cela, l'ecran se composait dans l'unite de mesure du reglage
+     * « Interface » du joueur : a l'echelle 3 ou 4, le rail de navigation
+     * mordait sur la colonne centrale, les deux panneaux de droite se
+     * recouvraient, et les phrases etaient coupees en plein milieu. La mise
+     * en page etait juste — c'est l'unite qui ne l'etait pas.
+     *
+     * `width` et `height` sont reecrits pendant le dessin, puis restaures
+     * dans un `finally` : le reste du jeu lit ces deux champs, et les lui
+     * laisser fausses ferait deriver tout ce qui suit, y compris apres une
+     * exception.
+     */
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        final float f = Echelle.facteur(this.width);
+        final int largeurReelle = this.width;
+        final int hauteurReelle = this.height;
+
+        Echelle.entrer(ctx, f);
+        this.width = Echelle.virtuel(largeurReelle, f);
+        this.height = Echelle.virtuel(hauteurReelle, f);
+        try {
+            dessiner(ctx, Echelle.virtuel(mouseX, f), Echelle.virtuel(mouseY, f), delta);
+        } finally {
+            this.width = largeurReelle;
+            this.height = hauteurReelle;
+            Echelle.sortir(ctx, f);
+        }
+    }
+
+    /** Le rendu proprement dit, en coordonnees du repere agrandi. */
+    private void dessiner(DrawContext ctx, int mouseX, int mouseY, float delta) {
         // Les zones cliquables sont reconstruites au rendu, pas a
         // l'initialisation : la fenetre peut etre redimensionnee, et une
         // zone calculee une seule fois deviendrait fausse.
@@ -192,9 +225,16 @@ public class EverGreenScreen extends Screen {
 
         Draw.panel(ctx, 8, y, RAIL_W - 16, cardH, Draw.NEEDLE, Draw.RULE);
 
+        /* Le joueur en partie d'abord, le launcher ensuite.
+         *
+         * `client.player` est NUL tant qu'aucun monde n'est charge : depuis
+         * le menu principal, cet ecran affichait donc « Joueur » a quelqu'un
+         * de parfaitement identifie. Le launcher connait ce pseudo — c'est
+         * meme lui qui le donne au jeu. */
         String name = client != null && client.player != null
             ? client.player.getGameProfile().name()
-            : "Joueur";
+            : ModManager.pseudo();
+        if (name == null || name.isEmpty()) name = "Joueur";
         Draw.text(ctx, Draw.truncate(name, RAIL_W - 40), 18, y + 10, Draw.FROST);
         Draw.text(ctx, "EverGreen", 18, y + 23, Draw.LICHEN);
 
@@ -315,15 +355,44 @@ public class EverGreenScreen extends Screen {
     /* Pied de page                                                        */
     /* ------------------------------------------------------------------ */
 
+    /* Mention legale, en anglais comme celle de tous les launchers tiers :
+       c'est la formule que Mojang reconnait. */
+    private static final String MENTION = "Not affiliated with Mojang AB or Microsoft";
+
+    /**
+     * La version du JEU, pas celle du profil lance.
+     *
+     * `getGameVersion()` rend le nom du profil, c'est-a-dire
+     * « fabric-loader-0.19.5-1.21.11 » des qu'un chargeur est installe. C'est
+     * une information de diagnostic, utile une fois, affichee a chaque partie
+     * sous le nez du joueur — la 1.8.9 l'avait deja retiree pour cette raison.
+     *
+     * On retient donc ce qui suit le dernier tiret quand la chaine porte la
+     * marque d'un profil de chargeur, et on laisse le reste intact : une
+     * version nue comme « 1.21.11 » ne contient pas ce motif et traverse
+     * cette fonction sans changer.
+     */
+    private String versionPropre() {
+        String brut = (client != null && client.getGameVersion() != null)
+            ? client.getGameVersion() : "";
+        int i = brut.lastIndexOf('-');
+        if (i >= 0 && brut.startsWith("fabric-loader-")) {
+            return brut.substring(i + 1);
+        }
+        return brut;
+    }
+
     private void drawFooter(DrawContext ctx) {
         Draw.rect(ctx, RAIL_W, height - 22, width - RAIL_W, 1, Draw.RULE);
 
-        String version = "Minecraft "
-            + (client != null && client.getGameVersion() != null
-                ? client.getGameVersion() : "");
+        String version = "Minecraft " + versionPropre();
         Draw.textNoShadow(ctx, version, RAIL_W + PAD, height - 15, Draw.MUTE);
 
-        String right = "EverGreen Client";
+        /* La mention legale, a droite, a la place du simple nom du client :
+           le jeu est un autre processus que le launcher, et le pied de page
+           de celui-ci ne l'y suit pas. C'est le seul endroit d'EverGreen que
+           le joueur voie une fois en jeu. */
+        String right = "EverGreen Client · " + MENTION;
         Draw.textNoShadow(ctx, right, width - Draw.width(right) - PAD, height - 15, Draw.MUTE);
 
         // Message passager, au centre
@@ -362,8 +431,14 @@ public class EverGreenScreen extends Screen {
      */
     @Override
     public boolean mouseClicked(net.minecraft.client.gui.Click click, boolean doubleClic) {
-        final double mouseX = click.x();
-        final double mouseY = click.y();
+        /* Les coordonnees arrivent dans le repere REEL, alors que les zones
+           cliquables ont ete calculees dans le repere agrandi du rendu. Sans
+           cette conversion, les clics tombent a cote de ce qu'on voit —
+           d'autant plus loin qu'on s'eloigne du coin haut gauche, ce qui rend
+           le defaut deroutant : le haut du menu repond, le bas non. */
+        final float f = Echelle.facteur(this.width);
+        final double mouseX = click.x() / f;
+        final double mouseY = click.y() / f;
 
         if (click.button() != 0) return super.mouseClicked(click, doubleClic);
 

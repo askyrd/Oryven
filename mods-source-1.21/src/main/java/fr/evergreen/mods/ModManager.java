@@ -55,6 +55,7 @@ public final class ModManager {
 
     private static final Map<String, Boolean> enabled = new HashMap<>();
     private static boolean loaded = false;
+    private static String pseudo = "";
     private static String apiEndpoint = "";
 
     private ModManager() {
@@ -132,6 +133,27 @@ public final class ModManager {
                 }
             }
 
+            /* Le pseudo du compte connecte.
+             *
+             * L'ecran EverGreen le lisait sur `client.player`, qui est NUL
+             * tant qu'aucun monde n'est charge : depuis le menu principal, il
+             * affichait donc « Joueur » a un joueur parfaitement identifie.
+             * Le launcher, lui, connait ce pseudo — c'est meme lui qui le
+             * donne au jeu. Il suffisait de le lire.
+             *
+             * Chaque etage est garde separement : un bloc `account` present
+             * mais sans `name` ne doit pas faire perdre le reste de la
+             * configuration. */
+            pseudo = "";
+            if (root.has("account") && root.get("account").isJsonObject()) {
+                try {
+                    JsonObject compte = root.getAsJsonObject("account");
+                    if (compte.has("name")) pseudo = compte.get("name").getAsString();
+                } catch (RuntimeException ignored) {
+                    pseudo = "";
+                }
+            }
+
             long active = enabled.values().stream().filter(Boolean::booleanValue).count();
             EverGreenModsEntrypoint.LOGGER.info(
                 "Configuration lue : {} mods declares, {} actifs.", enabled.size(), active);
@@ -140,6 +162,11 @@ public final class ModManager {
             EverGreenModsEntrypoint.LOGGER.error(
                 "Configuration illisible a {} — les mods restent eteints.", path, e);
         }
+    }
+
+    /** Le pseudo du compte connecte, tel que le launcher le donne. */
+    public static String pseudo() {
+        return pseudo;
     }
 
     /** Adresse de l'API de presence, telle que reglee dans le launcher. */
