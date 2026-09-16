@@ -333,9 +333,21 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     logs.push("piece non possedee     : " + $("lockerAction").textContent);
   }
 
-  // --- Code promo ---
-  $("shopClaim").click();
-  await wait(80);
+  /* --- Code promo ---
+   *
+   * Le bouton « Reclamer un code » a quitte la barre de la boutique : il
+   * occupait une place permanente pour un geste qu'on fait deux fois par
+   * an. La fonction, elle, est intacte — elle se rejoint par la recherche.
+   * Ce banc suit donc le meme chemin qu'un joueur : ouvrir la palette,
+   * taper, cliquer la proposition. */
+  $("palBtn").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(120);
+  $("palInput").value = "code";
+  $("palInput").dispatchEvent(new w.Event("input", { bubbles: true }));
+  await wait(120);
+  const palCode = w.document.querySelector(".pal-item");
+  if (palCode) palCode.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(250);
   logs.push("modale code ouverte    : " + (!$("claimModal").hidden));
 
   $("claimInput").value = "codebidon123456789012345";

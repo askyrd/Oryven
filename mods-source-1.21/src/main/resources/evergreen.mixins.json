@@ -12,7 +12,8 @@
     "PlayerListHudMixin",
     "PlayerCapeMixin",
     "PlayerRenderStateMixin",
-    "PlayerRendererUuidMixin"
+    "PlayerRendererUuidMixin",
+    "ScreenshotMixin"
   ],
   "injectors": {
     "defaultRequire": 1

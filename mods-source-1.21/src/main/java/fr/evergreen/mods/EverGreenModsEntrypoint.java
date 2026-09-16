@@ -5,6 +5,9 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
 import net.minecraft.entity.EntityType;
 import org.slf4j.Logger;
@@ -69,6 +72,33 @@ public class EverGreenModsEntrypoint implements ClientModInitializer {
                     LOGGER.warn("Cosmetiques modeles non enregistres.", t);
                 }
             });
+
+        /* Les actions sur une capture d'ecran.
+         *
+         * Elles passent par des commandes CLIENT, jamais envoyees au serveur :
+         * copier une image et supprimer un fichier sont des gestes locaux, et
+         * les faire transiter par un serveur serait a la fois inutile et
+         * indiscret.
+         *
+         * Le joueur ne les tape pas — il clique les boutons que ScreenshotMixin
+         * ajoute au message du jeu. La commande est le CANAL, pas l'interface :
+         * c'est le seul moyen qu'un clic dans le chat declenche du code. */
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, acces) ->
+            dispatcher.register(ClientCommandManager.literal("evergreen-capture")
+                .then(ClientCommandManager.literal("copier")
+                    .then(ClientCommandManager.argument("nom", StringArgumentType.greedyString())
+                        .executes(ctx -> {
+                            ctx.getSource().sendFeedback(net.minecraft.text.Text.literal(
+                                CaptureEverGreen.copier(StringArgumentType.getString(ctx, "nom"))));
+                            return 1;
+                        })))
+                .then(ClientCommandManager.literal("supprimer")
+                    .then(ClientCommandManager.argument("nom", StringArgumentType.greedyString())
+                        .executes(ctx -> {
+                            ctx.getSource().sendFeedback(net.minecraft.text.Text.literal(
+                                CaptureEverGreen.supprimer(StringArgumentType.getString(ctx, "nom"))));
+                            return 1;
+                        })))));
 
         HudRenderCallback.EVENT.register(HudRenderer::renderHud);
         ClientTickEvents.END_CLIENT_TICK.register(client -> HudRenderer.tickHud());

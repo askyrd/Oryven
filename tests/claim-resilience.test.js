@@ -95,9 +95,16 @@ const $ = (id) => w.document.getElementById(id);
 
   await wait(200);
 
-  console.log("\n=== Bug signale : bouton inerte quand la boutique echoue ===");
+  console.log("\n=== Bug signale : reclamation inerte quand la boutique echoue ===");
 
-  ok($("shopClaim") !== null, "le bouton Reclamer existe dans la page");
+  /* Le bouton « Reclamer un code » a quitte la barre de la boutique : il
+     encombrait l'en-tete pour un geste qu'on fait deux fois par an. La
+     FONCTION n'a pas disparu — elle se rejoint par la recherche, seul chemin
+     desormais. Ce test suit donc ce chemin-la, exactement comme un joueur.
+
+     Son objet n'a pas change : la modale doit s'ouvrir MEME quand le
+     catalogue a echoue. C'est le bug signale a l'origine. */
+  ok($("palModal") !== null, "la palette de recherche existe dans la page");
 
   // On ouvre la Boutique : le catalogue va echouer.
   const nav = w.document.querySelector('[data-go="shop"]');
@@ -107,12 +114,25 @@ const $ = (id) => w.document.getElementById(id);
   ok($("shopGrid").textContent.includes("indisponible"),
      "l'echec du catalogue est signale a l'utilisateur, pas silencieux");
 
-  // Le point du bug : malgre l'echec, le bouton doit ouvrir la modale.
-  $("shopClaim").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
-  await wait(200);
+  /* Le point du bug : malgre l'echec, la reclamation doit rester atteignable.
+     On passe par la recherche, comme un joueur : ouvrir, taper, valider. */
+  $("palBtn").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(120);
+  ok(!$("palModal").hidden, "la palette s'ouvre");
+
+  $("palInput").value = "code";
+  $("palInput").dispatchEvent(new w.Event("input", { bubbles: true }));
+  await wait(120);
+
+  const premier = w.document.querySelector(".pal-item");
+  ok(premier !== null && /code/i.test(premier.textContent),
+     "elle propose la reclamation : " + (premier ? premier.textContent.trim() : "rien"));
+
+  premier.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(250);
 
   ok(!$("claimModal").hidden,
-     "le bouton ouvre la modale MEME si le catalogue a echoue");
+     "et la modale s'ouvre MEME si le catalogue a echoue");
 
   ok($("claimCount").textContent.includes("2"),
      "le nombre de codes deja utilises est affiche : " + $("claimCount").textContent);

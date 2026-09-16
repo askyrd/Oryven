@@ -165,7 +165,11 @@ const PAL_PROFONDES = [
   { label: "Environnement Java",   vue: "options", mots: "java jdk jre runtime chemin binaire" },
   { label: "Mode de connexion",    vue: "options", mots: "microsoft hors-ligne offline compte auth mode" },
   { label: "Profils de version",   vue: "versions", mots: "profil profils reglages version" },
-  { label: "Codes promotionnels",  vue: "shop",    mots: "code promo reclamer coins cadeau" },
+  /* Seul chemin vers les codes depuis que le bouton a quitte la barre de
+     la boutique. Une entree qui menerait seulement a la page laisserait le
+     joueur devant un ecran sans rien a cliquer. */
+  { label: "Reclamer un code",     vue: "shop",    mots: "code promo reclamer coins cadeau",
+    action: () => openClaim() },
   { label: "Mes cosmetiques",      vue: "shop",    mots: "cosmetique cape ailes chapeau possede collection" },
   { label: "Demandes d'ami",       vue: "friends", mots: "demande ami invitation ajouter" },
   { label: "Changer de skin",      vue: "skins",   mots: "skin cape peau apparence televerser" },
@@ -262,6 +266,13 @@ function palOuvrir(i) {
   if (!d) return;
   palFermer();
   go(d.vue);
+
+  /* Certaines destinations ne sont pas une PAGE mais un geste : ouvrir la
+     modale des codes promotionnels, par exemple. On s'y rend d'abord — la
+     modale doit s'ouvrir par-dessus le bon ecran — puis on le declenche. */
+  if (typeof d.action === "function") {
+    try { d.action(); } catch { /* un geste fautif ne doit pas figer la palette */ }
+  }
 }
 
 function palFermer() {
@@ -3990,13 +4001,16 @@ async function submitClaim() {
   }
 }
 
-/* Le bouton de reclamation est branche ici, au chargement, et non dans
-   initShop(). Il y etait auparavant, ce qui le rendait dependant du bon
-   chargement du catalogue de cosmetiques : si celui-ci echouait, le bouton
-   restait visible mais inerte, sans aucun message. Or reclamer un code ne
-   demande pas le catalogue — les deux fonctions n'ont aucune raison d'etre
-   liees. */
-$("shopClaim").addEventListener("click", openClaim);
+/* Les commandes de la modale sont branchees ICI, au chargement, et non
+   dans initShop(). Elles y etaient auparavant, ce qui les rendait
+   dependantes du bon chargement du catalogue de cosmetiques : s'il
+   echouait, la reclamation devenait inerte, sans aucun message. Or
+   reclamer un code ne demande pas le catalogue — les deux fonctions n'ont
+   aucune raison d'etre liees.
+
+   L'ouverture, elle, ne se fait plus depuis un bouton de la boutique : ce
+   bouton a ete retire, et openClaim() se declenche depuis la recherche
+   (Ctrl+K, « code »). Voir PAL_PROFONDES. */
 
 $("claimCancel").addEventListener("click", closeClaim);
 $("claimGo").addEventListener("click", submitClaim);
