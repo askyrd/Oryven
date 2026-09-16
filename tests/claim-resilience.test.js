@@ -40,6 +40,7 @@ const eg = {
   /* Centre de notifications : app.js s'y abonne au chargement. */
   onNotifNouvelle: () => {},
   enLigne:     async () => ({ ok: false }),
+  dossiersJeu: async () => ({ ok: true, existe: false, resourcepacks: [], shaderpacks: [], mondes: [], datapacks: [], captures: [] }),
   notifsEtat:  async () => ({ liste: [], nonLues: 0 }),
   notifsLues:  async () => ({ liste: [], nonLues: 0 }),
   notifsVider: async () => ({ liste: [], nonLues: 0 }),

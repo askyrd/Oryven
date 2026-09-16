@@ -82,6 +82,7 @@ const eg = {
   /* Centre de notifications : app.js s'y abonne au chargement. */
   onNotifNouvelle(){},
   async enLigne(){ return { ok: false }; },
+  async dossiersJeu(){ return { ok: true, existe: false, resourcepacks: [], shaderpacks: [], mondes: [], datapacks: [], captures: [] }; },
   async notifsEtat(){ return { liste: [], nonLues: 0 }; },
   async notifsLues(){ return { liste: [], nonLues: 0 }; },
   async notifsVider(){ return { liste: [], nonLues: 0 }; },

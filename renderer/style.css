@@ -2009,3 +2009,73 @@ select { cursor: pointer; }
 @media (max-width: 760px) {
   .enligne-lab { display: none; }
 }
+
+/* --------------------------------------------------------------------
+   Contenu du dossier de jeu, dans le panneau de version
+   -------------------------------------------------------------------- */
+.vs-sep {
+  height: 1px; margin: 7px 0;
+  background: var(--rule);
+}
+
+/* Borne la hauteur : un joueur assidu a des centaines de mondes et de
+   captures, et la liste ne doit jamais pousser le pied du panneau dehors. */
+.vs-liste {
+  max-height: min(46vh, 330px);
+  overflow-y: auto;
+  border: 1px solid var(--rule);
+  margin-bottom: 10px;
+}
+
+.vs-vide {
+  padding: 18px 12px; text-align: center;
+  color: var(--ink-dim); font-size: 12px;
+}
+
+.vs-item {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 12px; padding: 7px 11px;
+  border-bottom: 1px solid var(--rule);
+  border-left: 2px solid transparent;
+}
+.vs-item:last-child { border-bottom: 0; }
+.vs-item.bad { border-left-color: #c4685c; }
+.vs-item-g { min-width: 0; }
+.vs-item-n { font-size: 12.5px; color: var(--ink); word-break: break-word; }
+.vs-item-s { font-size: 10.5px; color: var(--ink-dim); margin-top: 1px; }
+.vs-item-d {
+  font-size: 11px; color: var(--ink-dim); white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Le monde qui porte les data packs : un data pack appartient a UNE partie,
+   et le groupement le dit sans avoir a l'ecrire. */
+.vs-groupe {
+  padding: 7px 11px 5px;
+  font-size: 10px; letter-spacing: .09em; text-transform: uppercase;
+  color: var(--ink-dim);
+  background: rgba(255,255,255,.03);
+  border-bottom: 1px solid var(--rule);
+}
+
+.vs-galerie {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: 8px;
+  max-height: min(46vh, 330px);
+  overflow-y: auto;
+  margin-bottom: 10px;
+}
+.vs-shot { margin: 0; border: 1px solid var(--rule); background: rgba(0,0,0,.25); }
+.vs-shot img {
+  display: block; width: 100%; aspect-ratio: 16 / 9;
+  object-fit: cover; background: #0c100e;
+}
+.vs-shot figcaption {
+  padding: 3px 6px; font-size: 9.5px; color: var(--ink-dim);
+  text-align: center;
+}
+
+/* La barre d'onglets porte desormais neuf entrees : elle defile plutot que
+   de deborder, et garde sa largeur pour que le contenu ne saute pas. */
+.vs-nav { overflow-y: auto; }

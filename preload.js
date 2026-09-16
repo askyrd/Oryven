@@ -107,6 +107,9 @@ contextBridge.exposeInMainWorld("eg", {
   onModsChanged:   (cb)  => on("mods-changed", cb),
   onServersChanged:(cb)  => on("servers-changed", cb),
 
+  /* Packs, mondes, data packs et captures du dossier de CETTE version. */
+  dossiersJeu:   (v)     => ipcRenderer.invoke("dossiers-jeu", v),
+
   /* Profils de jeu : un jeu de reglages par version */
   profilsList:   (v)     => ipcRenderer.invoke("profils-list", v),
   profilSet:     (p)     => ipcRenderer.invoke("profil-set", p),

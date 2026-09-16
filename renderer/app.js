@@ -1402,12 +1402,157 @@ function fermerReglagesVersion() {
   $("verSet").hidden = true;
 }
 
+/* Les onglets qui montrent le CONTENU du dossier, par opposition a ceux qui
+   reglent la partie. Ils partagent un seul inventaire : six allers-retours
+   feraient clignoter les onglets l'un apres l'autre. */
+const VS_CONTENU = new Set(["packs", "shaderpacks", "mondes", "datapacks", "galerie"]);
+
 function vsOnglet(nom) {
   document.querySelectorAll(".vs-tab").forEach((t) =>
     t.classList.toggle("on", t.dataset.vs === nom));
   document.querySelectorAll(".vs-page").forEach((p) =>
     p.classList.toggle("on", p.dataset.vspage === nom));
+
+  /* Relu a chaque ouverture d'onglet, jamais mis en cache : le joueur depose
+     ses packs par l'explorateur, souvent PENDANT que ce panneau est ouvert.
+     Un inventaire garde en memoire serait faux au moment precis ou il
+     compte. */
+  if (VS_CONTENU.has(nom)) peindreDossiers();
+  if (nom === "serveurs") peindreVsServeurs();
 }
+
+/* --------------------------------------------------------------------
+   Le contenu du dossier de jeu de cette version
+   -------------------------------------------------------------------- */
+
+function vsVide(texte) {
+  return el("div", "vs-vide", texte);
+}
+
+/** Une ligne « nom ... detail », commune aux packs et aux mondes. */
+function vsLigne(nom, detail, sourNote) {
+  const l = el("div", "vs-item");
+  const g = el("div", "vs-item-g");
+  g.appendChild(el("div", "vs-item-n", nom));
+  if (sourNote) g.appendChild(el("div", "vs-item-s", sourNote));
+  l.appendChild(g);
+  if (detail) l.appendChild(el("span", "vs-item-d", detail));
+  return l;
+}
+
+function vsTaille(octets) {
+  if (!Number.isFinite(octets) || octets <= 0) return "";
+  if (octets < 1024) return octets + " o";
+  if (octets < 1024 * 1024) return Math.round(octets / 1024) + " Ko";
+  if (octets < 1024 * 1024 * 1024) return (octets / (1024 * 1024)).toFixed(1) + " Mo";
+  return (octets / (1024 * 1024 * 1024)).toFixed(2) + " Go";
+}
+
+function vsDate(iso) {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return "";
+  return new Date(t).toLocaleDateString("fr-FR",
+    { day: "numeric", month: "short", year: "numeric" });
+}
+
+async function peindreDossiers() {
+  let inv;
+  try { inv = await eg.dossiersJeu(vsVersion); }
+  catch { inv = null; }
+
+  const boites = {
+    vsPacks: $("vsPacks"), vsShaderpacks: $("vsShaderpacks"),
+    vsMondes: $("vsMondes"), vsDatapacks: $("vsDatapacks"),
+    vsGalerie: $("vsGalerie"),
+  };
+  for (const b of Object.values(boites)) b.textContent = "";
+
+  if (!inv || inv.ok !== true) {
+    for (const b of Object.values(boites)) b.appendChild(vsVide("Dossier illisible"));
+    return;
+  }
+
+  /* Un dossier qui n'existe pas encore n'est pas une panne : c'est l'etat
+     normal avant la premiere partie. Le dire ainsi evite de chercher un
+     probleme qui n'existe pas. */
+  const rienEncore = inv.existe === false
+    ? "Ce dossier de jeu n'a pas encore servi."
+    : null;
+
+  for (const [boite, liste] of [[boites.vsPacks, inv.resourcepacks],
+                                [boites.vsShaderpacks, inv.shaderpacks]]) {
+    if (!liste.length) { boite.appendChild(vsVide(rienEncore || "Aucun pack ici.")); continue; }
+    for (const p of liste) {
+      boite.appendChild(vsLigne(p.nom, vsTaille(p.taille),
+        p.dossier ? "dossier" : "archive"));
+    }
+  }
+
+  if (!inv.mondes.length) {
+    boites.vsMondes.appendChild(vsVide(rienEncore || "Aucune partie sauvegardee."));
+  } else {
+    for (const m of inv.mondes) {
+      /* Un dossier sans level.dat est montre mais signale : le cacher
+         ferait chercher pourquoi le jeu ne le propose pas. */
+      const note = m.valide
+        ? (m.joue ? "joue le " + vsDate(m.joue) : "")
+        : "sans level.dat — le jeu ne le proposera pas";
+      const l = vsLigne(m.nom, vsTaille(m.taille), note);
+      if (!m.valide) l.classList.add("bad");
+      boites.vsMondes.appendChild(l);
+    }
+  }
+
+  if (!inv.datapacks.length) {
+    boites.vsDatapacks.appendChild(vsVide(
+      rienEncore || "Aucun data pack dans les mondes de cette version."));
+  } else {
+    for (const g of inv.datapacks) {
+      boites.vsDatapacks.appendChild(el("div", "vs-groupe", g.monde));
+      for (const p of g.packs) {
+        boites.vsDatapacks.appendChild(vsLigne(p.nom, vsTaille(p.taille)));
+      }
+    }
+  }
+
+  if (!inv.captures.length) {
+    boites.vsGalerie.appendChild(vsVide(rienEncore || "Aucune capture."));
+  } else {
+    for (const c of inv.captures.slice(0, 60)) {
+      const fig = el("figure", "vs-shot");
+      const img = document.createElement("img");
+      /* `file://` sur un chemin local : la CSP autorise img-src 'self' et
+         les schemas locaux. On encode, un nom de capture pouvant contenir
+         des caracteres a echapper. */
+      img.src = "file:///" + String(c.chemin).replace(/\\/g, "/")
+        .split("/").map(encodeURIComponent).join("/");
+      img.alt = c.nom;
+      img.loading = "lazy";
+      fig.appendChild(img);
+      fig.appendChild(el("figcaption", "", vsDate(c.prise)));
+      boites.vsGalerie.appendChild(fig);
+    }
+  }
+}
+
+/** Les serveurs que le launcher transmet au jeu. */
+function peindreVsServeurs() {
+  const boite = $("vsServeurs");
+  boite.textContent = "";
+  const liste = Array.isArray(cfg.servers) ? cfg.servers : [];
+  if (!liste.length) {
+    boite.appendChild(vsVide("Aucun serveur enregistre."));
+    return;
+  }
+  for (const s of liste) boite.appendChild(vsLigne(s, ""));
+}
+
+/* Les boutons « ouvrir le dossier » du panneau. Le renderer NOMME un
+   dossier ; le chemin se construit cote launcher, jamais ici. */
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-dossier]");
+  if (b) eg.ouvrirDossier(b.dataset.dossier);
+});
 
 /** L'etiquette de memoire, et l'avertissement qui compte des gigaoctets. */
 function vsMajRam() {

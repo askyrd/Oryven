@@ -837,6 +837,22 @@
           <button class="vs-tab on" data-vs="fichiers" role="tab">Fichiers</button>
           <button class="vs-tab" data-vs="java" role="tab">Environnement Java</button>
           <button class="vs-tab" data-vs="versions" role="tab">Versions</button>
+          <!--
+            Le CONTENU du dossier de cette version. Les trois onglets
+            ci-dessus reglent la partie ; ceux-ci montrent ce qu'elle
+            contient deja.
+
+            Chacun lit le dossier du PROFIL, pas le reglage global : c'est la
+            distinction qui a fait ecrire la cape dans un dossier que le jeu
+            ne lisait jamais.
+          -->
+          <div class="vs-sep" aria-hidden="true"></div>
+          <button class="vs-tab" data-vs="packs" role="tab">Packs de ressources</button>
+          <button class="vs-tab" data-vs="shaderpacks" role="tab">Shaders</button>
+          <button class="vs-tab" data-vs="mondes" role="tab">Mondes</button>
+          <button class="vs-tab" data-vs="datapacks" role="tab">Data packs</button>
+          <button class="vs-tab" data-vs="serveurs" role="tab">Serveurs</button>
+          <button class="vs-tab" data-vs="galerie" role="tab">Galerie</button>
         </nav>
 
         <div class="vs-pane">
@@ -881,6 +897,53 @@
             <label class="vs-check">
               <input type="checkbox" id="vsFull"> Lancer en plein ecran
             </label>
+          </section>
+
+          <section class="vs-page" data-vspage="packs">
+            <h3>Packs de ressources</h3>
+            <p class="hint">Deposes dans <code>resourcepacks</code>. Le jeu
+               accepte aussi bien un .zip qu'un dossier.</p>
+            <div class="vs-liste" id="vsPacks"></div>
+            <button class="btn ghost tight" data-dossier="resourcepacks">Ouvrir le dossier</button>
+          </section>
+
+          <section class="vs-page" data-vspage="shaderpacks">
+            <h3>Packs de shaders</h3>
+            <p class="hint">Deposes dans <code>shaderpacks</code>. Le choix du
+               pack actif se fait dans l'ecran Shaders.</p>
+            <div class="vs-liste" id="vsShaderpacks"></div>
+            <button class="btn ghost tight" data-dossier="shaders">Ouvrir le dossier</button>
+          </section>
+
+          <section class="vs-page" data-vspage="mondes">
+            <h3>Mondes</h3>
+            <p class="hint">Les parties sauvegardees de cette version, la plus
+               recemment jouee en tete.</p>
+            <div class="vs-liste" id="vsMondes"></div>
+            <button class="btn ghost tight" data-dossier="saves">Ouvrir le dossier</button>
+          </section>
+
+          <section class="vs-page" data-vspage="datapacks">
+            <h3>Data packs</h3>
+            <p class="hint">Un data pack appartient a UN monde, pas a
+               l'installation : il est donc range sous le monde qui le porte.</p>
+            <div class="vs-liste" id="vsDatapacks"></div>
+          </section>
+
+          <section class="vs-page" data-vspage="serveurs">
+            <h3>Serveurs</h3>
+            <p class="hint">La liste que le launcher transmet au jeu. Elle
+               s'edite dans l'ecran Serveurs.</p>
+            <div class="vs-liste" id="vsServeurs"></div>
+            <button class="btn ghost tight" data-go="servers" id="vsVersServeurs">Ouvrir l'ecran Serveurs</button>
+          </section>
+
+          <section class="vs-page" data-vspage="galerie">
+            <h3>Galerie</h3>
+            <p class="hint">Les captures prises en jeu, la plus recente
+               d'abord.</p>
+            <div class="vs-galerie" id="vsGalerie"></div>
+            <button class="btn ghost tight" data-dossier="captures">Ouvrir le dossier</button>
           </section>
 
           <section class="vs-page" data-vspage="versions">

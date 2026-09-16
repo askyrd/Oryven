@@ -81,6 +81,7 @@ const { ShaderManager } = require("./core/ShaderManager");
 const { FabricInstaller, comparerVersionsLoader } = require("./core/FabricInstaller");
 const Profils = require("./core/Profils");
 const { Notifications } = require("./core/Notifications");
+const DossiersJeu = require("./core/DossiersJeu");
 
 /* --------------------------------------------------------------------
    Notifications
@@ -326,6 +327,11 @@ function ouvrirDossierJeu(quoi) {
        qu'activer ce qui est deja la ; sans porte vers ce dossier, il fallait
        quitter la partie pour en ajouter un. */
     shaders:  path.join(gameDir, "shaderpacks"),
+    /* Les deux dossiers que le panneau de version inventorie. Ils entrent
+       ici plutot que d'etre construits cote interface : le renderer NOMME un
+       dossier, il n'en decrit jamais le chemin. */
+    resourcepacks: path.join(gameDir, "resourcepacks"),
+    saves:    path.join(gameDir, "saves"),
     jeu:      gameDir,
     /* Les journaux du JEU : c'est la que Minecraft ecrit latest.log et ses
        rapports de plantage, et c'est ce qu'on demande quand on cherche
@@ -2923,6 +2929,14 @@ ipcMain.handle("license-status", async () => {
  */
 
 /** Les profils d'une version, avec celui qui est actif. */
+/* Ce que contient le dossier de jeu d'une version : packs, mondes,
+   captures. Le dossier vient du PROFIL, jamais du reglage global — c'est
+   la distinction qui a fait disparaitre la cape, voir gameDirPour. */
+ipcMain.handle("dossiers-jeu", (_e, versionId) => {
+  const v = typeof versionId === "string" && versionId.length <= 64 ? versionId : null;
+  return DossiersJeu.inventaire(gameDirPour(v));
+});
+
 ipcMain.handle("profils-list", (_e, version) => {
   const v = typeof version === "string" ? version : (cfg.lastVersion || "");
   const { profils, actif, cree } = Profils.assurerProfil(cfg, v);
