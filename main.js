@@ -2487,6 +2487,22 @@ async function lancerPartie(versionId) {
       const dejaLa = (avant.installedProfiles || [])
         .some((p) => p.mcVersion === versionId);
 
+      /* Le chargeur peut etre la et le JAR perime.
+       *
+       * C'est arrive : une correction de mixin livree dans un nouveau jar, et
+       * le joueur continuant de lancer l'ancien — donc de subir le meme
+       * plantage apres la mise a jour censee le corriger. Les deux fichiers
+       * portent le meme nom, rien ne le signalait. */
+      const jarLivre = jarModsEmbarque(versionId);
+      if (dejaLa && jarLivre && !fabricInst(versionId).modsAJour(jarLivre)) {
+        console.log("Jar de mods perime pour " + versionId + " — remplacement.");
+        try {
+          fabricInst(versionId).installMods(jarLivre, versionId);
+        } catch (e) {
+          console.warn("Jar de mods non remplace : " + (e && e.message));
+        }
+      }
+
       if (!dejaLa) {
         console.log("Chargeur de mods absent pour " + versionId + " — installation.");
         if (win && !win.isDestroyed()) {

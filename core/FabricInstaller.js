@@ -222,6 +222,45 @@ class FabricInstaller {
     return DEPENDANCES_PAR_VERSION[mcVersion] || [];
   }
 
+  /**
+   * Le jar installe est-il celui qu'on livre ?
+   *
+   * ------------------------------------------------------------------------
+   * Le defaut que ceci repare
+   * ------------------------------------------------------------------------
+   *
+   * Rien ne remplacait un jar simplement PERIME. `install()` ne pose les mods
+   * que si le chargeur manque ; la reparation ne s'enclenche que sur un
+   * imposteur, c'est-a-dire un jar au nom inattendu. Un jar au bon nom mais
+   * d'une version precedente passait donc les deux filtres et restait en
+   * place — indefiniment.
+   *
+   * Le cas s'est produit : une correction de mixin livree dans un nouveau
+   * jar, et le joueur continuant de lancer l'ancien, donc de subir le meme
+   * plantage apres une mise a jour censee le corriger. Rien ne l'aurait
+   * signale, les deux fichiers portant le meme nom.
+   *
+   * On compare la TAILLE, pas une empreinte : lire deux fois deux cents
+   * kilo-octets a chaque lancement pour un fichier qu'on produit soi-meme
+   * serait payer cher une certitude qu'on a deja. Deux builds du meme source
+   * font le meme octetage ; deux builds differents, non.
+   *
+   * @returns {boolean} vrai si le jar en place est identique en taille
+   */
+  modsAJour(jarPath) {
+    if (!jarPath) return false;
+    try {
+      const attendu = fs.statSync(jarPath).size;
+      const pose = path.join(this.gameDir, "mods", path.basename(jarPath));
+      if (!fs.existsSync(pose)) return false;
+      return fs.statSync(pose).size === attendu;
+    } catch {
+      /* Dans le doute on reinstalle : recopier un fichier deja bon ne coute
+         rien, laisser tourner un jar perime coute un plantage. */
+      return false;
+    }
+  }
+
   /** Les versions pour lesquelles un jar de mods existe. */
   static versionsAvecMods() {
     return Object.keys(MODS_PAR_VERSION);

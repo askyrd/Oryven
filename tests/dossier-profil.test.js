@@ -34,6 +34,7 @@ const ROOT = path.resolve(__dirname, "..");
 let fails = 0;
 const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
 
+const { FabricInstaller } = require(ROOT + "/core/FabricInstaller");
 const main = fs.readFileSync(path.join(ROOT, "main.js"), "utf8");
 
 /* Sans commentaires : un « cfg.gameDir » cite dans une explication ne doit
@@ -136,6 +137,53 @@ console.log("\n=== Le dossier est bien un champ de profil ===");
   const profils = fs.readFileSync(path.join(ROOT, "core/Profils.js"), "utf8");
   ok(/CHAMPS\s*=\s*\[[^\]]*"gameDir"/.test(profils),
      "core/Profils declare gameDir parmi les champs d'un profil");
+}
+
+
+console.log("\n=== Un jar PERIME est remplace, pas conserve ===");
+{
+  /* Rien ne remplacait un jar simplement ancien. `install()` ne pose les
+     mods que si le chargeur manque ; la reparation ne s'enclenche que sur un
+     imposteur, c'est-a-dire un jar au nom inattendu. Un jar au BON nom mais
+     d'une version precedente passait les deux filtres et restait en place.
+
+     Le cas s'est produit : une correction de mixin livree dans un nouveau
+     jar, et le joueur continuant de lancer l'ancien — donc de subir le meme
+     plantage apres la mise a jour censee le corriger. Les deux fichiers
+     portent le meme nom, rien ne le signalait. */
+  const os = require("os");
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "eg-maj-"));
+  const muet = { info() {}, warn() {}, error() {} };
+  const jar = path.join(ROOT, "assets", "mods", "evergreen-mods-mc1.21.11-1.0.0.jar");
+  const inst = new FabricInstaller(d, muet);
+
+  ok(inst.modsAJour(jar) === false, "un jar absent n'est pas a jour");
+
+  inst.installMods(jar, "1.21.11");
+  ok(inst.modsAJour(jar) === true, "apres installation, il l'est");
+
+  /* Meme nom, contenu different : c'est exactement le cas qui passait. */
+  fs.writeFileSync(path.join(d, "mods", path.basename(jar)), "un vieux jar");
+  ok(inst.modsAJour(jar) === false,
+     "un jar au bon nom mais perime est reconnu comme perime");
+
+  inst.installMods(jar, "1.21.11");
+  ok(inst.modsAJour(jar) === true, "et le remplacement le remet a jour");
+
+  fs.rmSync(d, { recursive: true, force: true });
+}
+
+console.log("\n=== Le lancement verifie la fraicheur du jar ===");
+{
+  /* Le module peut etre parfait : s'il n'est appele de nulle part, le jar
+     perime reste en place. C'est le cablage qui manquait. */
+  const i = main.indexOf("async function lancerPartie");
+  const bloc = main.slice(i, i + 40000);
+
+  ok(/modsAJour\(jarLivre\)/.test(bloc),
+     "lancerPartie interroge modsAJour avant de lancer");
+  ok(/Jar de mods perime/.test(bloc),
+     "et le remplacement est journalise — un jar echange en silence se cherche longtemps");
 }
 
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
