@@ -1241,21 +1241,188 @@ eg.onCosmetiquesResync((d) => {
 
 const LOG_MAX = 500;
 
-function pushLog(line, kind) {
-  const box = $("console");
-  const row = el("div", "log" + (kind ? " " + kind : ""));
-  const t = new Date();
-  const stamp = String(t.getHours()).padStart(2, "0") + ":" +
-                String(t.getMinutes()).padStart(2, "0") + ":" +
-                String(t.getSeconds()).padStart(2, "0");
-  row.appendChild(el("span", "log-t", stamp));
-  row.appendChild(el("span", "log-m", line));
-  box.appendChild(row);
-  while (box.childElementCount > LOG_MAX) box.removeChild(box.firstChild);
-  box.scrollTop = box.scrollHeight;
+/* =========================================================================
+   Journal
+   =========================================================================
+
+   Les lignes vivent desormais dans un TABLEAU, et le document n'en montre
+   qu'une vue.
+
+   Elles etaient ecrites directement dans le document, ce qui rendait tout le
+   reste impossible : on ne peut pas filtrer, chercher ni recompter ce qu'on
+   n'a pas garde. Le mur de lignes n'avait aucune prise — et c'est pourtant
+   le seul endroit ou regarder quand quelque chose se passe mal.
+
+   Le modele est borne a LOG_MAX : un telechargement y ecrit deux mille
+   lignes en une minute, et garder tout ferait grossir la page sans fin. */
+
+const lignes = [];
+
+/* Les trois familles, et ce qui les distingue :
+     err   ce qui a echoue — toujours visible par defaut
+     game  la sortie brute du jeu, de loin la plus volumineuse
+     sys   ce que le launcher dit de lui-meme */
+const filtres = { sys: true, game: true, err: true };
+let recherche = "";
+
+/** La famille d'une ligne, a partir de sa classe d'affichage. */
+function familleDe(kind) {
+  if (kind === "err" || kind === "bad") return "err";
+  if (kind === "sys") return "sys";
+  return "game";
 }
 
-$("logClear").addEventListener("click", () => { $("console").textContent = ""; });
+function pushLog(line, kind) {
+  const t = new Date();
+  lignes.push({
+    t: String(t.getHours()).padStart(2, "0") + ":"
+     + String(t.getMinutes()).padStart(2, "0") + ":"
+     + String(t.getSeconds()).padStart(2, "0"),
+    m: String(line),
+    kind: kind || "",
+    famille: familleDe(kind),
+  });
+  while (lignes.length > LOG_MAX) lignes.shift();
+
+  peindreJournal();
+}
+
+/** Vrai si la ligne passe les filtres et la recherche. */
+function ligneVisible(l) {
+  if (!filtres[l.famille]) return false;
+  if (!recherche) return true;
+  return l.m.toLowerCase().includes(recherche);
+}
+
+/**
+ * Pose la ligne, en surlignant ce qui correspond a la recherche.
+ *
+ * Le texte est decoupe et repose par morceaux plutot qu'injecte en HTML :
+ * une ligne de journal contient ce que le jeu a bien voulu ecrire, y compris
+ * des chevrons, et la passer en innerHTML ferait de cette page un endroit ou
+ * du contenu exterieur s'execute.
+ */
+function poserTexte(cible, texte) {
+  if (!recherche) {
+    cible.textContent = texte;
+    return;
+  }
+
+  const bas = texte.toLowerCase();
+  let i = 0, j;
+  while ((j = bas.indexOf(recherche, i)) !== -1) {
+    if (j > i) cible.appendChild(document.createTextNode(texte.slice(i, j)));
+    cible.appendChild(el("mark", "log-hit", texte.slice(j, j + recherche.length)));
+    i = j + recherche.length;
+  }
+  if (i < texte.length) cible.appendChild(document.createTextNode(texte.slice(i)));
+}
+
+function peindreJournal() {
+  const box = $("console");
+  if (!box) return;
+
+  /* Suivre le flux TANT QU'ON EST EN BAS. Descendre de force pendant qu'on
+     lit une trace plus haut arracherait la page des mains. */
+  const enBas = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+
+  box.textContent = "";
+  const visibles = lignes.filter(ligneVisible);
+
+  for (const l of visibles) {
+    const row = el("div", "log" + (l.kind ? " " + l.kind : ""));
+    row.appendChild(el("span", "log-t", l.t));
+    const m = el("span", "log-m");
+    poserTexte(m, l.m);
+    row.appendChild(m);
+    box.appendChild(row);
+  }
+
+  if (!visibles.length) {
+    const vide = el("p", "jr-vide");
+    vide.textContent = lignes.length
+      ? "Aucune ligne ne correspond. " + lignes.length + " masquee(s) par les filtres."
+      : "Rien pour l'instant. Le journal se remplit au lancement du jeu.";
+    box.appendChild(vide);
+  }
+
+  const c = $("logCount");
+  if (c) {
+    c.textContent = visibles.length === lignes.length
+      ? lignes.length + (lignes.length > 1 ? " lignes" : " ligne")
+      : visibles.length + " sur " + lignes.length;
+  }
+
+  const live = $("logLive");
+  if (live) live.classList.toggle("off", !enBas);
+
+  if (enBas) box.scrollTop = box.scrollHeight;
+}
+
+/* --- La barre --- */
+
+$("logSearch").addEventListener("input", () => {
+  recherche = $("logSearch").value.trim().toLowerCase();
+  $("logSearchClear").hidden = recherche.length === 0;
+  peindreJournal();
+});
+
+$("logSearchClear").addEventListener("click", () => {
+  $("logSearch").value = "";
+  recherche = "";
+  $("logSearchClear").hidden = true;
+  peindreJournal();
+  $("logSearch").focus();
+});
+
+document.querySelectorAll(".jr-lvl").forEach((b) => {
+  b.addEventListener("click", () => {
+    const n = b.dataset.niveau;
+    filtres[n] = !filtres[n];
+    b.classList.toggle("on", filtres[n]);
+    peindreJournal();
+  });
+});
+
+$("logDense").addEventListener("click", () => {
+  const on = $("console").classList.toggle("dense");
+  $("logDense").classList.toggle("on", on);
+});
+
+$("logWrap").addEventListener("click", () => {
+  const on = $("console").classList.toggle("wrap");
+  $("logWrap").classList.toggle("on", on);
+});
+
+$("logCopy").addEventListener("click", async () => {
+  /* Ce qui est AFFICHE, filtres compris : on copie pour coller ailleurs, et
+     recopier deux mille lignes quand on en regarde douze n'aide personne. */
+  const texte = lignes.filter(ligneVisible).map((l) => l.t + "  " + l.m).join("\n");
+  if (!texte) { notify("Rien a copier", "Le journal est vide.", "bad"); return; }
+  try {
+    await navigator.clipboard.writeText(texte);
+    notify("Journal copie", texte.split("\n").length + " ligne(s).");
+  } catch {
+    notify("Copie impossible", "Le presse-papiers a refuse.", "bad");
+  }
+});
+
+$("logFolder").addEventListener("click", async () => {
+  const r = await eg.ouvrirDossier("journaux");
+  if (!r || !r.ok) {
+    notify("Dossier introuvable",
+           (r && r.error) || "Le dossier des journaux n'existe pas encore.", "bad");
+  }
+});
+
+$("logClear").addEventListener("click", () => {
+  lignes.length = 0;
+  peindreJournal();
+});
+
+/* Le compteur et l'etat vide sont justes des le premier affichage, sans
+   attendre la premiere ligne. */
+peindreJournal();
 
 /* -------------------------------------------------------------------------
    Mods

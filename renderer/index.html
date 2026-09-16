@@ -459,15 +459,52 @@
 
       <!-- JOURNAL -->
       <section id="journal" class="view">
+        <!--
+          Le journal etait un mur de lignes sans prise : ni recherche, ni
+          filtre, ni moyen d'atteindre le fichier. Quand quelque chose se
+          passe mal, c'est pourtant le seul endroit ou regarder — et il
+          arrivait a deux mille lignes en une minute de telechargement.
+        -->
         <div class="head">
           <div>
             <h1>Journal</h1>
             <p class="lead">Sortie brute du jeu et du telechargement.</p>
           </div>
-          <div class="head-tools">
-            <button class="btn ghost tight" id="logClear">Vider</button>
+        </div>
+
+        <div class="jr-bar">
+          <div class="jr-search">
+            <input type="text" id="logSearch" placeholder="Rechercher dans le journal…"
+                   spellcheck="false" autocomplete="off">
+            <button class="jr-x" id="logSearchClear" hidden
+                    title="Effacer la recherche" aria-label="Effacer la recherche">&times;</button>
+          </div>
+
+          <div class="jr-levels" role="group" aria-label="Types de ligne">
+            <button class="jr-lvl on" data-niveau="sys">Systeme</button>
+            <button class="jr-lvl on" data-niveau="game">Jeu</button>
+            <button class="jr-lvl on" data-niveau="err">Erreurs</button>
+          </div>
+
+          <div class="jr-tools">
+            <button class="jr-tool" id="logDense" title="Densite des lignes"
+                    aria-label="Densite des lignes">&#8801;</button>
+            <button class="jr-tool" id="logWrap" title="Couper les lignes longues"
+                    aria-label="Couper les lignes longues">&#8617;</button>
+            <button class="jr-tool" id="logCopy" title="Copier ce qui est affiche"
+                    aria-label="Copier">&#10064;</button>
+            <button class="jr-tool" id="logFolder" title="Ouvrir le dossier des journaux"
+                    aria-label="Ouvrir le dossier des journaux">&#128193;</button>
+            <button class="jr-tool danger" id="logClear" title="Vider"
+                    aria-label="Vider">&#128465;</button>
           </div>
         </div>
+
+        <div class="jr-state">
+          <span class="jr-live" id="logLive"><span class="jr-dot"></span>En direct</span>
+          <span id="logCount">0 ligne</span>
+        </div>
+
         <div class="console" id="console"></div>
       </section>
 

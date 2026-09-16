@@ -1703,3 +1703,95 @@ select { cursor: pointer; }
 }
 .sk-cape-nom { font-size: 12px; color: var(--haze); text-align: center; }
 .sk-cape.on .sk-cape-nom { color: var(--frost); }
+
+
+/* =========================================================================
+   Journal
+   =========================================================================
+
+   Il etait un mur de lignes sans prise. Quand quelque chose se passe mal,
+   c'est pourtant le seul endroit ou regarder — et un telechargement y ecrit
+   deux mille lignes en une minute.
+   ========================================================================= */
+
+.jr-bar {
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: 8px; flex-wrap: wrap;
+}
+
+.jr-search { position: relative; flex: 1; min-width: 200px; }
+.jr-search input { width: 100%; padding-right: 32px; }
+
+.jr-x {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  width: 22px; height: 22px;
+  color: var(--haze); font-size: 15px;
+}
+.jr-x:hover { color: var(--frost); }
+
+.jr-levels { display: flex; gap: 4px; }
+
+.jr-lvl {
+  padding: 8px 12px;
+  font-size: 12.5px; color: var(--mute);
+  background: var(--raise);
+  border: 1px solid var(--rule);
+  transition: color .13s, background .13s, border-color .13s;
+}
+.jr-lvl:hover { color: var(--haze); }
+/* Un filtre ACTIF se voit ; un filtre eteint se voit aussi, et c'est le
+   point : sans cela, on cherche une ligne qu'on a soi-meme masquee. */
+.jr-lvl.on { color: var(--frost); background: var(--bark); border-color: var(--lichen-d); }
+.jr-lvl[data-niveau="err"].on { border-color: var(--alarm); color: #ffd9d6; }
+
+.jr-tools { display: flex; gap: 4px; }
+
+.jr-tool {
+  width: 34px; height: 34px;
+  font-size: 14px; color: var(--haze);
+  background: var(--raise);
+  border: 1px solid var(--rule);
+  transition: color .13s, background .13s;
+}
+.jr-tool:hover { color: var(--frost); background: rgba(166,199,154,.09); }
+.jr-tool.on { color: var(--needle); background: var(--lichen); border-color: var(--lichen); }
+.jr-tool.danger:hover { background: var(--alarm); color: #fff; border-color: var(--alarm); }
+
+.jr-state {
+  display: flex; align-items: center; gap: 14px;
+  margin-bottom: 8px;
+  font-family: var(--data); font-size: 11.5px; color: var(--mute);
+}
+
+.jr-live { display: flex; align-items: center; gap: 6px; color: var(--lichen); }
+.jr-live.off { color: var(--mute); }
+
+.jr-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--lichen);
+  animation: jr-pouls 1.8s ease-in-out infinite;
+}
+.jr-live.off .jr-dot { background: var(--mute); animation: none; }
+
+@keyframes jr-pouls {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: .25; }
+}
+
+/* Densite resserree : de quoi voir deux fois plus de lignes quand on
+   cherche quelque chose plutot que de suivre ce qui arrive. */
+.console.dense .log { padding: 1px 0; line-height: 1.35; font-size: 11.5px; }
+
+/* Lignes coupees plutot que tronquees : une trace de pile ne se lit pas a
+   moitie. Eteint par defaut — une ligne par ligne reste plus facile a
+   parcourir. */
+.console.wrap .log-m { white-space: pre-wrap; word-break: break-word; }
+
+/* La portion qui correspond a la recherche. Le fond plutot que la couleur :
+   les lignes ont deja la leur, et repeindre le texte effacerait le niveau. */
+.log-hit { background: rgba(232,214,74,.28); color: var(--frost); }
+
+.jr-vide {
+  padding: 22px 4px;
+  font-family: var(--data); font-size: 12px; color: var(--mute);
+}

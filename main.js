@@ -290,6 +290,10 @@ function ouvrirDossierJeu(quoi) {
        quitter la partie pour en ajouter un. */
     shaders:  path.join(gameDir, "shaderpacks"),
     jeu:      gameDir,
+    /* Les journaux du JEU : c'est la que Minecraft ecrit latest.log et ses
+       rapports de plantage, et c'est ce qu'on demande quand on cherche
+       pourquoi une partie s'est fermee. */
+    journaux: path.join(gameDir, "logs"),
   };
 
   const cible = DOSSIERS[quoi];
