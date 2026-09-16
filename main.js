@@ -315,7 +315,7 @@ const localApi = new LocalApi(console, {
  * de jeu configure, et jamais recus.
  */
 function ouvrirDossierJeu(quoi) {
-  const gameDir = cfg.gameDir || DEFAULT_GAME_DIR;
+  const gameDir = gameDirPour(null);
 
   /* Liste fermee. Ajouter une entree ici est un choix explicite ; il n'y a
      pas de chemin generique a detourner. */
@@ -535,10 +535,53 @@ function reparerJarMods(gameDir, noms) {
 /* Construit a la demande : le dossier de jeu est modifiable dans les
    options, et un gestionnaire garde en cache un chemin qui pourrait ne plus
    etre le bon. */
-function cosmeticInst() {
-  const gameDir = cfg.gameDir || path.join(DATA_DIR, "minecraft");
+/**
+ * Le dossier de jeu REELLEMENT employe, pour une version donnee.
+ *
+ * ------------------------------------------------------------------------
+ * Le defaut que ceci repare
+ * ------------------------------------------------------------------------
+ *
+ * Les profils ont rendu le dossier de jeu propre a chaque version. Mais
+ * cinq endroits ont continue de lire le dossier GLOBAL, alors que
+ * `lancerPartie` lance le jeu dans celui du profil. Des qu'une version
+ * recevait son propre dossier — ce que les profils existent precisement
+ * pour permettre — le launcher ecrivait d'un cote et le jeu lisait de
+ * l'autre.
+ *
+ * Les consequences allaient du gene au fatal :
+ *
+ *   - les cosmetiques (equipped.json, capes/active.png) partaient dans un
+ *     dossier que le jeu ne lisait jamais : cape equipee, cape invisible,
+ *     et aucun message nulle part ;
+ *   - LegacyFabric et le jar de mods s'installaient au meme mauvais
+ *     endroit, si bien que le jeu demarrait en VANILLA — ni menu EverGreen,
+ *     ni badge de presence, ni aucun mod ;
+ *   - « ouvrir le dossier » montrait un dossier sans rapport, et l'audit de
+ *     securite analysait les mods d'une autre installation.
+ *
+ * Tout cela sans une seule erreur : les deux chemins existent, les deux
+ * ecritures reussissent, elles ne parlent simplement pas du meme endroit.
+ *
+ * Un seul point de resolution, donc, et il prend la version en argument.
+ * Sans version — un ecran qui n'en vise aucune — on retombe sur la version
+ * choisie, puis sur le reglage global.
+ */
+function gameDirPour(versionId) {
+  const v = versionId || cfg.lastVersion || null;
+  if (v) {
+    try {
+      const r = Profils.reglages(cfg, v);
+      if (r && r.gameDir) return r.gameDir;
+    } catch { /* profil illisible : le reglage global fera l'affaire */ }
+  }
+  return cfg.gameDir || DEFAULT_GAME_DIR;
+}
+
+function cosmeticInst(gameDir) {
   return new CosmeticInstaller(
-    gameDir, path.join(__dirname, "assets", "cosmetics"), cosmetics, console, currency);
+    gameDir || gameDirPour(null),
+    path.join(__dirname, "assets", "cosmetics"), cosmetics, console, currency);
 }
 
 /* Le solde change aussi tout seul, au fil du temps de jeu. L'interface doit
@@ -1294,25 +1337,23 @@ ipcMain.handle("java-status", async () => {
 /* Construit a la demande plutot qu'une fois pour toutes : le dossier de jeu
    est modifiable dans les options, et un gestionnaire garde en cache un
    chemin qui pourrait ne plus etre le bon. */
-function shaderMgr() {
-  const gameDir = cfg.gameDir || path.join(DATA_DIR, "minecraft");
-  return new ShaderManager(gameDir, console);
+function shaderMgr(versionId) {
+  return new ShaderManager(gameDirPour(versionId), console);
 }
 
 /* ------------------------------------------------------------------ */
 /* Fabric et mods                                                      */
 /* ------------------------------------------------------------------ */
 
-function fabricInst() {
-  const gameDir = cfg.gameDir || path.join(DATA_DIR, "minecraft");
-  return new FabricInstaller(gameDir, console);
+function fabricInst(versionId) {
+  return new FabricInstaller(gameDirPour(versionId), console);
 }
 
 ipcMain.handle("fabric-status", (_e, mcVersion) => {
   if (typeof mcVersion !== "string" || mcVersion.length > 40) {
     return { error: "version invalide" };
   }
-  try { return fabricInst().status(mcVersion); }
+  try { return fabricInst(mcVersion).status(mcVersion); }
   catch (e) { return { error: String(e && e.message || e) }; }
 });
 
@@ -1320,7 +1361,7 @@ ipcMain.handle("fabric-install", async (_e, mcVersion) => {
   if (typeof mcVersion !== "string" || mcVersion.length > 40) {
     return { ok: false, error: "version invalide" };
   }
-  const inst = fabricInst();
+  const inst = fabricInst(mcVersion);
   try {
     const r = await inst.install(mcVersion,
       (p) => win && win.webContents.send("fabric-progress", p));
@@ -2364,7 +2405,11 @@ async function lancerPartie(versionId) {
     try { soldeDepart = (await portefeuille()).balance; }
     catch (e) { console.warn("Solde de depart inconnu : " + (e && e.message)); }
 
-    cosmeticResult = cosmeticInst().write(soldeDepart);
+    /* Le dossier de CETTE partie, pas le reglage global : c'est la que le
+       jeu ira lire equipped.json et capes/active.png. Les passer au dossier
+       global ecrivait la cape dans un endroit que le jeu ne regardait
+       jamais — equipee dans le launcher, absente en jeu, sans un mot. */
+    cosmeticResult = cosmeticInst(gameDir).write(soldeDepart);
   } catch (e) {
     console.error("Cosmetiques non transmis au jeu.", e);
   }
@@ -2383,7 +2428,7 @@ async function lancerPartie(versionId) {
    * demarre toujours. Perdre les mods vaut mieux que ne pas jouer. */
   let versionLancee = versionId;
   try {
-    const st = fabricInst().status(versionId);
+    const st = fabricInst(versionId).status(versionId);
     const profil = (st.installedProfiles || [])
       .filter((p) => p.mcVersion === versionId)
       /* Ordre NUMERIQUE, pas lexical : localeCompare classait « 0.19.3 »
@@ -3181,7 +3226,7 @@ ipcMain.handle("friends-remove", (_e, friendshipId) => {
 
 ipcMain.handle("security-audit", () => {
   const wc = win ? win.webContents.getLastWebPreferences() : {};
-  const gameDir = cfg.gameDir || DEFAULT_GAME_DIR;
+  const gameDir = gameDirPour(null);
   const scan = gameLauncher.scanModsFolder(gameDir, Object.keys(cfg.modsAllowlist || {}));
   const extra = String(cfg.extraJvm || "").split(/\s+/).filter(Boolean);
   const screened = gameLauncher.screenJvmArgs(extra);

@@ -347,7 +347,11 @@ console.log("\n=== Un seul solde, et il est vivant ===");
      "il n'ecrit plus le portefeuille local sans condition");
 
   const main = fs.readFileSync(ROOT + "/main.js", "utf8");
-  ok(/cosmeticInst\(\)\.write\(soldeDepart\)/.test(main),
+  /* L'argument de cosmeticInst est le dossier de jeu du PROFIL : il etait
+     absent, et la fabrique relisait alors le dossier global pendant que le
+     jeu tournait dans celui du profil — cape equipee, cape invisible. Ce
+     test-ci ne parle que du solde ; tests/dossier-profil garde le dossier. */
+  ok(/cosmeticInst\([^)]*\)\.write\(soldeDepart\)/.test(main),
      "le launcher lui passe le solde de la source qui fait foi");
 
   // Point d'honnetete : le menu affiche le solde mais ne permet aucun achat.
