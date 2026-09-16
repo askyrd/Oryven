@@ -75,17 +75,22 @@ console.log("\n=== Ce qui est rendu, et ce qui ne l'est pas ===");
   ok(CosmeticInstaller.isRenderable("head"), "aureole : rendue");
   ok(CosmeticInstaller.isRenderable("pet"), "compagnon : rendu");
 
-  /* Le chapeau a rejoint les rendus : deux boites posees sur la tete, qui
-     suivent son lacet et son tangage — voir HatRenderer. Il n'etait pas
-     absent par oubli, mais faute de geometrie ; elle existe desormais. */
+  /* Trois emplacements ont rejoint les rendus :
+       chapeau     deux boites posees sur la tete (HatRenderer)
+       etiquette   la couleur du nom au-dessus du joueur (EtiquetteRenderer)
+       animation   une spirale qui monte le long du corps
+     Aucun n'etait absent par oubli : chacun attendait son rendu. */
   ok(CosmeticInstaller.isRenderable("hat"), "chapeau : rendu");
+  ok(CosmeticInstaller.isRenderable("nametag"), "etiquette : rendue");
+  ok(CosmeticInstaller.isRenderable("animation"), "animation : rendue");
 
-  /* Ceux-la demandent encore ce que le portage 1.8.9 n'a pas. Les declarer
-     rendus serait une promesse en l'air — et la boutique le dit au joueur
-     plutot que de lui vendre un cosmetique invisible. */
-  ok(!CosmeticInstaller.isRenderable("emote"), "emote : non rendue");
-  ok(!CosmeticInstaller.isRenderable("nametag"), "etiquette : non rendue");
-  ok(!CosmeticInstaller.isRenderable("animation"), "animation : non rendue");
+  /* L'emote reste dehors, et c'est un choix.
+   *
+   * Une emote est un GESTE qu'on declenche — elle demande une touche et un
+   * systeme de poses, pas un effet d'ambiance. La rendre par des particules
+   * autour du joueur vendrait quelque chose qui n'est pas une emote, et la
+   * boutique le dit plutot que de faire semblant. */
+  ok(!CosmeticInstaller.isRenderable("emote"), "emote : non rendue, et assumee");
 }
 
 console.log("\n=== Le chapeau : texture et geometrie s'accordent ===");

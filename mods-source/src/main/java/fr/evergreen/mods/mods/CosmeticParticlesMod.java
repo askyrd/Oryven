@@ -71,6 +71,7 @@ public class CosmeticParticlesMod extends HudMod {
     private static final int STEP_EVERY = 6;
     private static final int HALO_EVERY = 3;
     private static final int PET_EVERY = 2;
+    private static final int ANIM_EVERY = 2;
 
     /** En deca, on considere que le joueur ne se deplace pas. */
     private static final double MOVE_THRESHOLD = 0.0025;
@@ -182,6 +183,21 @@ public class CosmeticParticlesMod extends HudMod {
         if (pet != null && tick % PET_EVERY == 0) {
             emitPet(client, p, particleFor(pet));
         }
+
+        /* Animation : une spirale qui monte le long du joueur.
+         *
+         * Elle devait se distinguer des quatre autres formes deja emises —
+         * l'anneau de l'aura, l'anneau haut de l'aureole, l'orbite du
+         * compagnon, la trainee derriere. Une cinquieme forme qui ressemble
+         * aux precedentes ne serait qu'une aura de plus, et le joueur aurait
+         * paye deux fois la meme chose.
+         *
+         * La montee la rend reconnaissable au premier coup d'oeil : c'est la
+         * seule qui parcourt la hauteur du corps. */
+        String anim = styleDe(client, p, "animation");
+        if (anim != null && tick % ANIM_EVERY == 0) {
+            emitSpirale(client, p, particleFor(anim));
+        }
     }
 
     @Override
@@ -282,6 +298,31 @@ public class CosmeticParticlesMod extends HudMod {
         double vx = p.velocityX;
         double vz = p.velocityZ;
         return (vx * vx + vz * vz) > MOVE_THRESHOLD;
+    }
+
+    /**
+     * Spirale ascendante : deux brins opposes qui montent le long du joueur.
+     *
+     * Deux et non un : un brin seul se lit comme une particule perdue qui
+     * derive, deux en vis-a-vis dessinent une forme. Et la hauteur repart de
+     * zero a chaque tour, ce qui donne une montee continue plutot qu'un
+     * point qui monte puis disparait.
+     */
+    private void emitSpirale(MinecraftClient client, PlayerEntity p, ParticleType effect) {
+        double phase = (tick / (double) ANIM_EVERY) * 0.30;
+
+        /* Le modulo ramene la hauteur dans [0, 2) : le brin recommence en
+           bas des qu'il depasse la tete. */
+        double hauteur = (phase * 0.16) % 2.0;
+        double rayon = 0.55;
+
+        for (int i = 0; i < 2; i++) {
+            double angle = phase + Math.PI * i;
+            emitLocal(client, p, effect,
+                Math.cos(angle) * rayon,
+                hauteur,
+                Math.sin(angle) * rayon);
+        }
     }
 
     private void emitRing(MinecraftClient client, PlayerEntity p, ParticleType effect) {

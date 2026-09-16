@@ -13,7 +13,9 @@
     "PlayerListHudMixin",
     "PlayerCapeMixin",
     "LivingEntityRendererWingsMixin",
-    "ScoreboardGuardMixin"
+    "ScoreboardGuardMixin",
+    "ClientBrandMixin",
+    "EtiquetteMixin"
   ],
   "injectors": {
     "defaultRequire": 1

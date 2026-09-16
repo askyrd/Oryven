@@ -888,7 +888,7 @@ const ALLOWED_KEYS = new Set([
   "winSize", "lastVersion", "servers", "mods", "extraJvm", "javaPath",
   "blockUnknownMods", "autoJava", "apiEndpoint", "modsAllowlist",
   "statutPresence", "largeurJeu", "hauteurJeu", "pleinEcran",
-  "profils", "profilActif",
+  "profils", "profilActif", "clientVersion",
 ]);
 
 /* Statuts possibles.
@@ -2221,6 +2221,16 @@ async function lancerPartie(versionId) {
        personne comprenne pourquoi. */
     if (cfg.localApi !== undefined)   { delete cfg.localApi;   cfgAEcrire = true; }
     if (cfg.localToken !== undefined) { delete cfg.localToken; cfgAEcrire = true; }
+  }
+
+  /* Le mod annonce la marque du client aux serveurs, et il lui faut notre
+     version pour cela. Il ne peut pas la deduire : la sienne est celle du
+     jar, et les deux avancent separement. config.json est le seul canal qui
+     existe entre eux. */
+  const version = app.getVersion();
+  if (cfg.clientVersion !== version) {
+    cfg.clientVersion = version;
+    cfgAEcrire = true;
   }
 
   if (cfgAEcrire) writeCfg(cfg);

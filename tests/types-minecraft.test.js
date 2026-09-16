@@ -151,6 +151,83 @@ if (!jar || !bin) {
        "et le mod verifie le type reel avant d'ajouter quoi que ce soit");
   }
 
+  console.log("\n=== La marque annoncee aux serveurs ===");
+  {
+    /* A la connexion, le client envoie une charge utile sur « MC|Brand ».
+       Beaucoup de serveurs l'affichent — « Askyrd a rejoint avec fabric ».
+
+       Le point delicat : `ClientBrandRetriever` est fournie par Fabric
+       Loader a la place de celle du jeu, et les classes du chargeur ne sont
+       pas transformables. On redirige donc le SITE D'APPEL, qui lui est du
+       code de Minecraft. Ce test verifie que les deux moities tiennent. */
+    const brand = fs.readFileSync(path.join(ROOT,
+      "mods-source/src/main/java/fr/evergreen/mods/mixin/ClientBrandMixin.java"), "utf8");
+
+    ok(/@Mixin\(ClientPlayNetworkHandler\.class\)/.test(brand),
+       "le mixin vise la classe du jeu, pas celle du chargeur");
+    ok(/method = "onGameJoin"/.test(brand),
+       "sur la methode qui envoie la charge utile");
+    ok(/@Redirect/.test(brand) && !/@Inject/.test(brand),
+       "par redirection de l'appel : un second paquet parierait sur le "
+       + "comportement du serveur");
+
+    /* La methode existe, et la classe du chargeur porte bien ce nom. */
+    const h = signatures(bin, jar,
+      "net.minecraft.client.network.ClientPlayNetworkHandler") || "";
+    ok(/void onGameJoin\(/.test(h), "onGameJoin existe dans le jar mappe");
+
+    const r = signatures(bin, jar, "net.minecraft.client.ClientBrandRetriever") || "";
+    ok(/static java\.lang\.String getClientModName\(\)/.test(r),
+       "et getClientModName() a la signature redirigee");
+
+    /* La marque doit venir du launcher : la version du jar (1.0.0) n'est pas
+       celle du client, et les deux avancent separement. */
+    const marque = fs.readFileSync(path.join(ROOT,
+      "mods-source/src/main/java/fr/evergreen/mods/MarqueEverGreen.java"), "utf8");
+    ok(/ModManager\.versionLauncher\(\)/.test(marque),
+       "la version vient du launcher, pas du jar");
+
+    const main = fs.readFileSync(path.join(ROOT, "main.js"), "utf8");
+    ok(/cfg\.clientVersion = version/.test(main),
+       "et le launcher l'ecrit dans config.json — le seul canal entre eux");
+  }
+
+  console.log("\n=== L'etiquette modifie un ARGUMENT, elle ne redessine rien ===");
+  {
+    /* `renderLabelIfPresent` recoit le texte en argument : le remplacer a
+       l'entree laisse au jeu le cadre sombre, la distance d'affichage et
+       l'orientation face a la camera. Annuler l'appel pour redessiner
+       demanderait de refaire tout cela. */
+    const etq = fs.readFileSync(path.join(ROOT,
+      "mods-source/src/main/java/fr/evergreen/mods/mixin/EtiquetteMixin.java"), "utf8");
+
+    ok(/@ModifyVariable/.test(etq), "c'est bien un argument qu'on modifie");
+    ok(/argsOnly = true/.test(etq),
+       "et seulement un ARGUMENT — sans cela, une locale de meme type "
+       + "pourrait etre visee a la place");
+    ok(/method = "renderLabelIfPresent"/.test(etq), "sur la bonne methode");
+
+    const e = signatures(bin, jar,
+      "net.minecraft.client.render.entity.EntityRenderer") || "";
+    ok(/renderLabelIfPresent\([^)]*java\.lang\.String/.test(e),
+       "qui prend bien une chaine en argument : "
+       + ((e.split("\n").find((l) => /renderLabelIfPresent/.test(l)) || "").trim()));
+
+    /* La couleur plutot que des symboles : la police de la 1.8.9 ne rend pas
+       tous les glyphes, et un glyphe absent s'affiche en carre blanc. */
+    const rnd = fs.readFileSync(path.join(ROOT,
+      "mods-source/src/main/java/fr/evergreen/mods/EtiquetteRenderer.java"), "utf8");
+    /* Le caractere § lui-meme, pas son echappement : le fichier est en UTF-8
+       et `build.gradle` le declare (`options.encoding = 'UTF-8'`), donc le
+       caractere s'y trouve tel quel. */
+    ok(/§r"/.test(rnd),
+       "le texte se termine par une remise a zero — sinon la couleur "
+       + "deborderait sur ce qui suit");
+    ok(/instanceof PlayerEntity/.test(rnd),
+       "et seuls les joueurs sont decores : un zombie nomme n'a pas "
+       + "d'etiquette EverGreen");
+  }
+
   console.log("\n=== Le garde-fou du tableau des scores ===");
   {
     /* Un serveur qui retire un objectif jamais recu faisait lever une NPE

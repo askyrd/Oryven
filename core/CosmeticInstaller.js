@@ -50,6 +50,8 @@ const path = require("path");
 const RENDERABLE_SLOTS = new Set([
   "cape",      // texture appliquee au joueur
   "hat",       // chapeau : deux boites posees sur la tete
+  "nametag",   // etiquette : couleur du nom au-dessus du joueur
+  "animation", // animation : spirale de particules le long du joueur
   "aura",      // particules autour du joueur
   "trail",     // particules en deplacement
   "footstep",  // particules aux pieds

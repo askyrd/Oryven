@@ -171,10 +171,31 @@ console.log("\n=== Le refmap a bien resolu les cibles vers l'intermediary ===");
   const refmap = JSON.parse(lireDansZip(JAR, "evergreen-mods-refmap.json"));
   const parClasse = refmap.mappings || {};
 
+  /* Ce qui n'appartient PAS a Minecraft ne se remappe pas, et c'est normal.
+   *
+   * `ClientBrandRetriever` est fournie par Fabric Loader a la place de celle
+   * du jeu : elle n'est dans aucun mapping Minecraft, donc son nom est deja
+   * le nom d'execution. Exiger un `class_NNN` la-dessus ferait echouer le
+   * controle sur une cible parfaitement valide — et c'est arrive.
+   *
+   * La liste est fermee et courte a dessein : y ajouter une entree est un
+   * choix explicite, pas un moyen commode de faire taire le controle. */
+  const HORS_MAPPINGS = [
+    "net/minecraft/client/ClientBrandRetriever",
+  ];
+
   const resolues = [];
   for (const cls of Object.keys(parClasse)) {
     for (const [nom, cible] of Object.entries(parClasse[cls])) {
       resolues.push({ cls: cls.split("/").pop(), nom, cible });
+
+      if (HORS_MAPPINGS.some((h) => cible.includes(h))) {
+        ok(true, cls.split("/").pop() + "." + nom
+           + " vise une classe hors mappings (chargeur) : normal qu'elle ne "
+           + "soit pas remappee");
+        continue;
+      }
+
       /* Une cible resolue pointe vers un nom intermediaire (class_NNN /
          method_NNN). Si elle est restee en nom Yarn lisible, le remapping
          n'a pas eu lieu et l'injection echouera silencieusement en jeu. */

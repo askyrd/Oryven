@@ -102,6 +102,14 @@ public final class ModManager {
        fichier. */
     private static String presenceToken = "";
 
+    /* Version du launcher, ecrite par lui dans config.json.
+     *
+     * Elle sert a la marque annoncee aux serveurs — « EverGreen Client
+     * 1.24.0 » plutot que « fabric ». Le mod ne peut pas la deduire : sa
+     * propre version (1.0.0) est celle du JAR, pas celle du launcher, et les
+     * deux avancent separement. */
+    private static String versionLauncher = "";
+
     /* Pseudo du compte connecte, tel que le launcher l'a ecrit.
 
        Pourquoi ne pas le demander a Minecraft : sur un ECRAN DE MENU, il
@@ -238,6 +246,16 @@ public final class ModManager {
                 presenceToken = "";
             }
 
+            if (root.has("clientVersion")) {
+                try {
+                    versionLauncher = root.get("clientVersion").getAsString();
+                } catch (RuntimeException ignored) {
+                    versionLauncher = "";
+                }
+            } else {
+                versionLauncher = "";
+            }
+
             if (root.has("apiEndpoint")) {
                 try {
                     apiEndpoint = root.get("apiEndpoint").getAsString();
@@ -349,6 +367,16 @@ public final class ModManager {
     /** Adresse de l'API locale du launcher, ou chaine vide. */
     public static String localApi() {
         return localApi;
+    }
+
+    /** Version du launcher, ou chaine vide s'il ne l'a pas dite.
+     *
+     * Comme les autres accesseurs : la configuration est lue une fois au
+     * demarrage, pas a chaque appel. Celui-ci est interroge au moment de la
+     * connexion a un serveur, et relire un fichier la n'apporterait rien
+     * qu'une lecture disque sur le fil du reseau. */
+    public static String versionLauncher() {
+        return versionLauncher;
     }
 
     /** Jeton de l'API locale, ou chaine vide. */
