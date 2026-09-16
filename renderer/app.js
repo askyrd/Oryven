@@ -2568,6 +2568,108 @@ const NOTIF_MS = 4200;
  * messages contient des noms de pieces et des retours du processus principal,
  * et rien ne justifie d'y autoriser du balisage.
  */
+/* --------------------------------------------------------------------
+   Centre de notifications
+   --------------------------------------------------------------------
+
+   `notify()` juste en dessous fait passer un message ephemere : il disparait
+   au bout de quelques secondes et ne laisse aucune trace. C'est ce qu'il
+   faut pour « reglages enregistres », et exactement ce qu'il ne faut pas
+   pour « ta licence a ete accordee » — un evenement qu'on veut retrouver
+   meme si on regardait ailleurs au moment ou il s'est produit.
+
+   Les deux coexistent donc : le toast previent, le journal garde. Une
+   notification du journal fait AUSSI un toast quand elle arrive pendant que
+   le launcher est ouvert. */
+
+const NOTIF_ICONES = {
+  ami: "\u{1F464}",
+  licence: "\u{1F4DC}",
+  bannissement: "⛔",
+  coins: "\u{1FA99}",
+  achat: "\u{1F6CD}",
+  systeme: "ℹ",
+};
+
+function notifDate(iso) {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return "";
+  const ecart = Date.now() - t;
+  if (ecart < 60e3) return "a l'instant";
+  if (ecart < 3600e3) return "il y a " + Math.floor(ecart / 60e3) + " min";
+  if (ecart < 86400e3) return "il y a " + Math.floor(ecart / 3600e3) + " h";
+  const j = Math.floor(ecart / 86400e3);
+  return "il y a " + j + " jour" + (j > 1 ? "s" : "");
+}
+
+function peindreNotifs(etat) {
+  const liste = $("notifList");
+  liste.textContent = "";
+
+  if (!etat || !etat.liste || !etat.liste.length) {
+    liste.appendChild(el("div", "notif-vide", "Pas de notifications"));
+  } else {
+    for (const n of etat.liste) {
+      const ligne = el("div", "notif-item" + (n.lue ? "" : " neuve")
+                                          + (n.ton ? " " + n.ton : ""));
+      ligne.appendChild(el("span", "notif-ic-t", NOTIF_ICONES[n.type] || NOTIF_ICONES.systeme));
+
+      const corps = el("div", "notif-corps");
+      corps.appendChild(el("div", "notif-t", n.titre));
+      if (n.note) corps.appendChild(el("div", "notif-n", n.note));
+      corps.appendChild(el("div", "notif-d", notifDate(n.date)));
+      ligne.appendChild(corps);
+      liste.appendChild(ligne);
+    }
+  }
+
+  const nb = (etat && etat.nonLues) || 0;
+  const dot = $("notifDot");
+  dot.hidden = nb === 0;
+  dot.textContent = nb > 9 ? "9+" : String(nb);
+  $("notifBtn").classList.toggle("has", nb > 0);
+}
+
+async function rafraichirNotifs() {
+  try { peindreNotifs(await eg.notifsEtat()); } catch { /* sans consequence */ }
+}
+
+$("notifBtn").addEventListener("click", async () => {
+  const menu = $("notifMenu");
+  const ouvre = menu.hidden;
+  menu.hidden = !ouvre;
+  $("notifBtn").setAttribute("aria-expanded", String(ouvre));
+  if (!ouvre) return;
+
+  await rafraichirNotifs();
+  /* Marque lu A L'OUVERTURE, pas au clic sur chaque ligne : le joueur a vu
+     la liste, la pastille n'a plus rien a lui apprendre. Le repeindre
+     ensuite retire le liseré des lignes neuves sans les faire disparaitre. */
+  try { peindreNotifs(await eg.notifsLues()); } catch { /* sans consequence */ }
+});
+
+$("notifVider").addEventListener("click", async () => {
+  try { peindreNotifs(await eg.notifsVider()); } catch { /* sans consequence */ }
+});
+
+document.addEventListener("click", (e) => {
+  /* Un menu ouvert qui ne se ferme qu'en recliquant son bouton finit par
+     rester ouvert sous un autre ecran. */
+  if (!$("notifMenu").hidden
+      && !$("notifMenu").contains(e.target)
+      && !$("notifBtn").contains(e.target)) {
+    $("notifMenu").hidden = true;
+    $("notifBtn").setAttribute("aria-expanded", "false");
+  }
+});
+
+eg.onNotifNouvelle((n) => {
+  /* Le toast en plus du journal : une notification qui arrive pendant qu'on
+     regarde l'ecran doit se voir sans ouvrir de menu. */
+  if (n && n.titre) notify(n.titre, n.note || "", n.ton || "");
+  rafraichirNotifs();
+});
+
 function notify(title, note, kind) {
   const box = $("toasts");
   if (!box) return;

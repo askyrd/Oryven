@@ -1843,3 +1843,77 @@ select { cursor: pointer; }
   background: linear-gradient(to top, rgba(10, 14, 13, .62), transparent);
   text-shadow: 0 1px 2px rgba(0, 0, 0, .8);
 }
+
+/* --------------------------------------------------------------------
+   Centre de notifications
+   -------------------------------------------------------------------- */
+.notif-wrap { position: relative; }
+
+.notif-btn {
+  position: relative;
+  display: grid; place-items: center;
+  width: 34px; height: 34px;
+  border: 1px solid var(--rule);
+  background: transparent;
+  color: var(--ink-dim);
+  cursor: pointer;
+  transition: color .15s, border-color .15s;
+}
+.notif-btn:hover, .notif-btn.has { color: var(--ink); border-color: var(--edge); }
+.notif-ic { width: 17px; height: 17px; fill: currentColor; }
+
+/* La pastille ne s'allume que pour du non-lu : allumee en permanence, elle
+   cesserait d'etre lue. */
+.notif-dot {
+  position: absolute; top: -5px; right: -5px;
+  min-width: 15px; height: 15px; padding: 0 3px;
+  display: grid; place-items: center;
+  border-radius: 999px;
+  background: var(--ember, #e08a4b);
+  color: #14110c;
+  font-size: 9px; font-weight: 700; line-height: 1;
+}
+
+.notif-menu {
+  position: absolute; top: calc(100% + 8px); right: 0;
+  width: min(330px, 78vw);
+  z-index: 60;
+  border: 1px solid var(--edge);
+  background: var(--panel, #131a17);
+  box-shadow: 0 14px 34px rgba(0,0,0,.5);
+}
+
+.notif-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; padding: 9px 11px;
+  border-bottom: 1px solid var(--rule);
+}
+.notif-title { font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-dim); }
+.notif-clear {
+  border: 0; background: transparent; cursor: pointer;
+  color: var(--ink-dim); font-size: 11px; padding: 2px 4px;
+}
+.notif-clear:hover { color: var(--ink); text-decoration: underline; }
+
+/* Borne la hauteur : trente notifications ne doivent pas pousser le menu
+   hors de l'ecran. */
+.notif-list { max-height: min(60vh, 420px); overflow-y: auto; }
+
+.notif-vide { padding: 22px 12px; text-align: center; color: var(--ink-dim); font-size: 12px; }
+
+.notif-item {
+  display: flex; gap: 9px; align-items: flex-start;
+  padding: 9px 11px;
+  border-bottom: 1px solid var(--rule);
+  border-left: 2px solid transparent;
+}
+.notif-item:last-child { border-bottom: 0; }
+.notif-item.neuve { background: rgba(255,255,255,.03); border-left-color: var(--ember, #e08a4b); }
+.notif-item.good.neuve { border-left-color: var(--lichen, #8fbf6a); }
+.notif-item.bad.neuve  { border-left-color: #c4685c; }
+
+.notif-ic-t { font-size: 14px; line-height: 1.25; flex: 0 0 auto; }
+.notif-corps { min-width: 0; }
+.notif-t { font-size: 12.5px; color: var(--ink); }
+.notif-n { font-size: 11.5px; color: var(--ink-dim); margin-top: 1px; word-break: break-word; }
+.notif-d { font-size: 10px; color: var(--ink-dim); opacity: .72; margin-top: 3px; }

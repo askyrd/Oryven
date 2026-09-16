@@ -128,6 +128,33 @@
           </svg>
           <span class="coins-n" id="coinsN">0</span>
         </button>
+        <!--
+          Notifications.
+
+          Le relais n'annonce rien de lui-meme : une licence accordee, un
+          bannissement leve, un credit recu se decouvrent en comparant. Ce
+          bouton montre le resultat de ces comparaisons, et la pastille ne
+          s'allume que pour du non-lu — une pastille toujours allumee cesse
+          d'etre lue.
+        -->
+        <div class="notif-wrap">
+          <button class="notif-btn" id="notifBtn" aria-haspopup="menu"
+                  aria-expanded="false" title="Notifications">
+            <svg class="notif-ic" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2a6 6 0 00-6 6v3.6l-1.7 3.1A1 1 0 005.2 16h13.6a1 1 0 00.9-1.3L18 11.6V8a6 6 0 00-6-6zm0 20a2.8 2.8 0 002.8-2.6H9.2A2.8 2.8 0 0012 22z"/>
+            </svg>
+            <span class="notif-dot" id="notifDot" hidden></span>
+          </button>
+
+          <div class="notif-menu" id="notifMenu" role="menu" hidden>
+            <div class="notif-head">
+              <span class="notif-title">Notifications</span>
+              <button class="notif-clear" id="notifVider">Tout effacer</button>
+            </div>
+            <div class="notif-list" id="notifList"></div>
+          </div>
+        </div>
+
         <div class="acct-wrap">
           <button class="acct" id="acct" aria-haspopup="menu" aria-expanded="false">
             <span class="acct-face" id="acctFace"></span>

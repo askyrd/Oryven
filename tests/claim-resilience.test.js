@@ -37,6 +37,11 @@ const eg = {
   /* Canal d'anomalie anti-triche : app.js s'y abonne au chargement, donc
      son absence fait echouer l'evaluation entiere du fichier. */
   onModsAnomalie: () => {},
+  /* Centre de notifications : app.js s'y abonne au chargement. */
+  onNotifNouvelle: () => {},
+  notifsEtat:  async () => ({ liste: [], nonLues: 0 }),
+  notifsLues:  async () => ({ liste: [], nonLues: 0 }),
+  notifsVider: async () => ({ liste: [], nonLues: 0 }),
   onCosmetiquesResync: () => {},
   onCoinsChanged: () => {},
   securityAudit: async () => ({ checks: [] }),

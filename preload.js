@@ -53,6 +53,13 @@ contextBridge.exposeInMainWorld("eg", {
 
   /* Boutique et monnaie */
   walletGet:     ()      => ipcRenderer.invoke("wallet-get"),
+
+  /* Notifications : le journal se lit, se marque lu, se vide. Les nouvelles
+     arrivent en plus par `onNotifNouvelle`, parce qu'une notification qui
+     n'apparait qu'au prochain rafraichissement manuel n'en est pas une. */
+  notifsEtat:    ()      => ipcRenderer.invoke("notifs-etat"),
+  notifsLues:    ()      => ipcRenderer.invoke("notifs-lues"),
+  notifsVider:   ()      => ipcRenderer.invoke("notifs-vider"),
   shopMeta:      ()      => ipcRenderer.invoke("shop-meta"),
   shopList:      (q)     => ipcRenderer.invoke("shop-list", q),
   shopIcons:     ()      => ipcRenderer.invoke("shop-icons"),
@@ -93,6 +100,7 @@ contextBridge.exposeInMainWorld("eg", {
    * l'ecran Mods contredisait l'ecran en jeu jusqu'au prochain redemarrage.
    * L'intention etait ecrite noir sur blanc dans le commentaire du
    * launcher ; c'est le cablage qui manquait d'un cote. */
+  onNotifNouvelle: (cb)  => on("notif-nouvelle", cb),
   onModsChanged:   (cb)  => on("mods-changed", cb),
   onServersChanged:(cb)  => on("servers-changed", cb),
 

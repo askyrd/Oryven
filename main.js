@@ -80,6 +80,41 @@ const { ApiManager } = require("./core/ApiManager");
 const { ShaderManager } = require("./core/ShaderManager");
 const { FabricInstaller, comparerVersionsLoader } = require("./core/FabricInstaller");
 const Profils = require("./core/Profils");
+const { Notifications } = require("./core/Notifications");
+
+/* --------------------------------------------------------------------
+   Notifications
+   --------------------------------------------------------------------
+
+   Le relais n'annonce rien : ni licence accordee, ni bannissement leve, ni
+   credit recu. Le launcher les DECOUVRE en comparant ce qu'il voit
+   maintenant a ce qu'il voyait avant. Toute la comparaison vit dans
+   core/Notifications ; ici on ne fait que lui donner a voir.
+
+   `etatVu` accumule ce que les differents appels apprennent — la licence
+   vient de license-status, le solde du portefeuille, les demandes d'ami de
+   friends-list. Chacun n'en connait qu'un morceau, et une observation faite
+   sur un etat partiel effacerait les deux autres du repere : on garde donc
+   le dernier etat connu de chaque champ et on observe l'ensemble. */
+const notifs = new Notifications(DATA_DIR, (n) => {
+  if (win && !win.isDestroyed()) win.webContents.send("notif-nouvelle", n);
+});
+
+const etatVu = { licence: null, coins: null, demandes: [] };
+
+function observerNotifs(partiel) {
+  try {
+    if (partiel.licence !== undefined) etatVu.licence = partiel.licence;
+    if (partiel.coins !== undefined) etatVu.coins = partiel.coins;
+    if (partiel.demandes !== undefined) etatVu.demandes = partiel.demandes;
+    notifs.observer(etatVu);
+  } catch (e) {
+    /* Une notification ratee ne doit jamais faire echouer l'action qui
+       l'a declenchee : on ne perd pas un achat parce que la pastille
+       n'a pas su s'allumer. */
+    console.warn("Notifications : " + (e && e.message));
+  }
+}
 const OptionsJeu = require("./core/OptionsJeu");
 const { CosmeticInstaller } = require("./core/CosmeticInstaller");
 const { LocalApi } = require("./core/LocalApi");
@@ -1522,6 +1557,7 @@ async function acheterPiece(id) {
    a un portefeuille serveur. */
 ipcMain.handle("wallet-get", async () => {
   const { balance, redeemedCodes } = await portefeuille();
+  observerNotifs({ coins: Number.isFinite(balance) ? balance : undefined });
   return {
     balance,
     playtime: playtime.summary(),
@@ -1529,6 +1565,22 @@ ipcMain.handle("wallet-get", async () => {
     redeemedCodes,
     totalCodes: promoHashes.entries.length,
   };
+});
+
+/* --------------------------------------------------------------------
+   Notifications : lecture, marquage, purge
+   -------------------------------------------------------------------- */
+
+ipcMain.handle("notifs-etat", () => notifs.etat());
+
+ipcMain.handle("notifs-lues", () => {
+  notifs.marquerLues();
+  return notifs.etat();
+});
+
+ipcMain.handle("notifs-vider", () => {
+  notifs.vider();
+  return notifs.etat();
 });
 
 ipcMain.handle("shop-meta", () => shop.meta());
@@ -1563,7 +1615,21 @@ ipcMain.handle("shop-list", async (_e, query) => {
    peut retarder d'un cran par rapport au vrai solde. */
 ipcMain.handle("shop-buy", async (_e, id) => {
   if (typeof id !== "string" || id.length > 80) return { ok: false, message: "Requete invalide." };
-  return acheterPiece(id);
+  const r = await acheterPiece(id);
+
+  /* Confirmation d'achat. Notee ICI plutot que deduite d'une variation de
+     solde : l'achat est le seul evenement dont le launcher soit la source,
+     donc le seul qu'il puisse nommer avec certitude. Le deduire du solde
+     donnerait « credit recu » pour une depense.
+
+     Le solde qui suit est aussi porte au repere, sinon la baisse serait
+     comparee au tour suivant contre un solde d'avant l'achat. */
+  if (r && r.ok === true) {
+    const nom = (r.item && (r.item.name || r.item.id)) || "Cosmetique";
+    notifs.ajouter("achat", "Achat confirme", nom, "good");
+    if (Number.isFinite(r.coins)) observerNotifs({ coins: r.coins });
+  }
+  return r;
 });
 
 ipcMain.handle("cosmetic-equip", (_e, id) => {
@@ -2729,6 +2795,12 @@ ipcMain.handle("license-status", async () => {
   // de la session, bien avant que le joueur clique sur Jouer.
   adminVerifie = lic.licensed === true && lic.admin === true;
 
+  /* Uniquement si le relais a REPONDU. Une panne rend `status` absent, et
+     l'observer comme un changement annoncerait « licence refusee » a un
+     joueur dont la licence est parfaitement valable — le relais n'ayant
+     simplement rien dit. */
+  if (lic.ok !== false && lic.status) observerNotifs({ licence: lic.status });
+
   return {
     ok: lic.ok !== false,
     applicable: true,
@@ -2992,6 +3064,16 @@ ipcMain.handle("friends-list", async () => {
 
   const res = await friends.list();
   if (!res || res.ok !== true || !Array.isArray(res.friends)) return res;
+
+  /* Les demandes RECUES, par pseudo du demandeur. On n'observe que si le
+     relais a repondu : une liste vide pour cause de panne ferait croire que
+     toutes les demandes ont disparu, et la prochaine reponse valide les
+     reannoncerait toutes comme neuves. */
+  observerNotifs({
+    demandes: (res.incoming || [])
+      .map((d) => String((d && (d.requester_pseudo || d.other_pseudo)) || ""))
+      .filter(Boolean),
+  });
 
   const uuids = res.friends.map((f) => f.other_uuid).filter(Boolean);
   if (!uuids.length) return res;

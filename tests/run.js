@@ -79,6 +79,11 @@ const eg = {
   onGameProgress(cb){ handlers.prog = cb; },
   onGameLog(cb){ handlers.log = cb; },
   onGameExit(cb){ handlers.exit = cb; },
+  /* Centre de notifications : app.js s'y abonne au chargement. */
+  onNotifNouvelle(){},
+  async notifsEtat(){ return { liste: [], nonLues: 0 }; },
+  async notifsLues(){ return { liste: [], nonLues: 0 }; },
+  async notifsVider(){ return { liste: [], nonLues: 0 }; },
   serverPing: async (a) => a.startsWith("mc.")
     ? { ok: true, motd: "Serveur de test", online: 42, max: 200, ping: 38 }
     : { ok: false, error: "Injoignable" },
