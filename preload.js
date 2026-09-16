@@ -90,6 +90,14 @@ contextBridge.exposeInMainWorld("eg", {
   /* Le jeu demande une page : le launcher s'y rend. */
   onAllerA:      (cb)    => on("aller-a", cb),
 
+  /* Profils de jeu : un jeu de reglages par version */
+  profilsList:   (v)     => ipcRenderer.invoke("profils-list", v),
+  profilSet:     (p)     => ipcRenderer.invoke("profil-set", p),
+  profilCreer:   (o)     => ipcRenderer.invoke("profil-creer", o),
+  profilChoisir: (id)    => ipcRenderer.invoke("profil-choisir", id),
+  profilRenommer:(o)     => ipcRenderer.invoke("profil-renommer", o),
+  profilSupprimer:(id)   => ipcRenderer.invoke("profil-supprimer", id),
+
   /* Skin et cape du compte Minecraft */
   skinProfile:   ()      => ipcRenderer.invoke("skin-profile"),
   skinUpload:    (v)     => ipcRenderer.invoke("skin-upload", v),

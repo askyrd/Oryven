@@ -64,6 +64,21 @@ function pont(sur, j) {
       return JSON.parse(JSON.stringify(j.cfg));
     },
     machineMemoire: async () => ({ totalGo: 32, libreGo: 23.9 }),
+
+    /* Les reglages de la partie vivent dans un PROFIL, pas dans la
+       configuration globale : changer la memoire pour la 1.8.9 ne doit pas
+       la changer pour la 1.21.11. Le pont simule donc les routes de profil,
+       et `j.profil` tient lieu de fichier. */
+    profilsList: async (v) => ({
+      ok: true, version: v, actif: j.profil.id, profils: [j.profil],
+    }),
+    profilSet: async (patch) => {
+      j.patches.push(patch);
+      Object.assign(j.profil, patch);
+      return { ok: true, profil: JSON.parse(JSON.stringify(j.profil)) };
+    },
+    profilChoisir: async () => ({ ok: true }),
+    profilCreer: async () => ({ ok: true }),
     choisirDossierJeu: async () => ({ ok: true, path: "D:\\Jeux\\minecraft" }),
     ouvrirDossier: async (q) => { j.dossiers.push(q); return { ok: true }; },
     appInfo: async () => ({ version: "test" }),
@@ -81,13 +96,23 @@ function pont(sur, j) {
 }
 
 function journal(cfg) {
+  const c = Object.assign({
+    authMode: "offline", mods: {}, servers: [],
+    account: { name: "Askyrd", mode: "offline" },
+    gameDir: "C:\\jeu\\.minecraft", ramMax: "8G",
+    largeurJeu: 854, hauteurJeu: 480, pleinEcran: false,
+  }, cfg || {});
+
   return {
-    cfg: Object.assign({
-      authMode: "offline", mods: {}, servers: [],
-      account: { name: "Askyrd", mode: "offline" },
-      gameDir: "C:\\jeu\\.minecraft", ramMax: "8G",
-      largeurJeu: 854, hauteurJeu: 480, pleinEcran: false,
-    }, cfg || {}),
+    cfg: c,
+    /* Le profil part des memes valeurs : c'est ce que fait le launcher pour
+       une configuration ecrite avant les profils. */
+    profil: {
+      id: "p1", nom: "Par defaut", version: "1.8.9",
+      gameDir: c.gameDir, ramMax: c.ramMax,
+      largeurJeu: c.largeurJeu, hauteurJeu: c.hauteurJeu,
+      pleinEcran: c.pleinEcran,
+    },
     patches: [], dossiers: [],
   };
 }
@@ -191,7 +216,7 @@ async function ouvrirPanneau(w) {
        "8 Go sur 32 : il s'eteint");
   }
 
-  console.log("\n=== Chaque reglage part vers la configuration ===");
+  console.log("\n=== Chaque reglage part vers le PROFIL, pas vers le global ===");
   {
     const j = journal();
     const { w } = monter(pont({}, j));
@@ -238,10 +263,12 @@ async function ouvrirPanneau(w) {
     const main = fs.readFileSync(path.join(ROOT, "main.js"), "utf8");
     const appel = main.slice(main.indexOf("gameLauncher.launch({"));
 
-    ok(/width: Number\(cfg\.largeurJeu\)/.test(appel.slice(0, 900)),
-       "la largeur est transmise au lancement");
-    ok(/height: Number\(cfg\.hauteurJeu\)/.test(appel.slice(0, 900)),
+    ok(/width: Number\(reglages\.largeurJeu\)/.test(appel.slice(0, 900)),
+       "la largeur est transmise au lancement, depuis le profil");
+    ok(/height: Number\(reglages\.hauteurJeu\)/.test(appel.slice(0, 900)),
        "la hauteur aussi");
+    ok(/ramMax: reglages\.ramMax/.test(appel.slice(0, 900)),
+       "et la memoire — sinon le profil ne servirait qu'a l'affichage");
 
     const lanceur = fs.readFileSync(path.join(ROOT, "launcher.js"), "utf8");
     ok(/resolution_width: width \|\| 854/.test(lanceur),

@@ -79,6 +79,7 @@ const { CosmeticManager, ShopManager } = require("./core/ShopManager");
 const { ApiManager } = require("./core/ApiManager");
 const { ShaderManager } = require("./core/ShaderManager");
 const { FabricInstaller, comparerVersionsLoader } = require("./core/FabricInstaller");
+const Profils = require("./core/Profils");
 const { CosmeticInstaller } = require("./core/CosmeticInstaller");
 const { LocalApi } = require("./core/LocalApi");
 const { createFriendsClient } = require("./core/FriendsManager");
@@ -887,6 +888,7 @@ const ALLOWED_KEYS = new Set([
   "winSize", "lastVersion", "servers", "mods", "extraJvm", "javaPath",
   "blockUnknownMods", "autoJava", "apiEndpoint", "modsAllowlist",
   "statutPresence", "largeurJeu", "hauteurJeu", "pleinEcran",
+  "profils", "profilActif",
 ]);
 
 /* Statuts possibles.
@@ -913,6 +915,8 @@ function publicCfg() {
     largeurJeu: Number(cfg.largeurJeu) || 854,
     hauteurJeu: Number(cfg.hauteurJeu) || 480,
     pleinEcran: cfg.pleinEcran === true,
+    profils: Array.isArray(cfg.profils) ? cfg.profils : [],
+    profilActif: cfg.profilActif || null,
     bgMode: cfg.bgMode || "photo",
     winSize: cfg.winSize || "medium",
     lastVersion: cfg.lastVersion || null,
@@ -1164,6 +1168,20 @@ ipcMain.handle("cfg-set", (_e, patch) => {
      * Le plafond de 64 Go n'est pas une recommandation : c'est la limite
      * au-dela de laquelle la valeur ne peut plus venir que d'une erreur ou
      * d'un fichier trafique. */
+    /* Les profils sont assainis par leur propre module : un profil est une
+       entree de configuration comme une autre, et le fait qu'il vienne d'un
+       fichier plutot que de l'interface ne le rend pas plus digne de
+       confiance. */
+    if (k === "profils") {
+      cfg.profils = Profils.assainir(v);
+      continue;
+    }
+    if (k === "profilActif") {
+      if (typeof v !== "string" || !/^[a-z0-9]{1,16}$/.test(v)) continue;
+      cfg.profilActif = v;
+      continue;
+    }
+
     /* Resolution de la fenetre de jeu.
      *
      * `launcher.js` acceptait deja `width`/`height` — et personne ne les lui
@@ -2001,13 +2019,20 @@ ipcMain.handle("game-launch", async (_e, versionId) => {
 });
 
 async function lancerPartie(versionId) {
+  /* Les reglages de la PARTIE viennent du profil de cette version.
+   *
+   * Ils etaient globaux : changer la memoire pour la 1.8.9 la changeait
+   * aussi pour la 1.21.11, et rien ne permettait de garder deux dossiers de
+   * jeu separes. Le repli sur le global reste, pour une configuration
+   * ecrite avant les profils. */
   if (typeof versionId !== "string" || !/^[\w.\-+]{1,64}$/.test(versionId)) {
     return { ok: false, error: "Identifiant de version invalide." };
   }
   if (child) return { ok: false, error: "Une partie est deja en cours." };
   if (!cfg.account) return { ok: false, error: "Aucun compte connecte." };
 
-  const gameDir = cfg.gameDir || DEFAULT_GAME_DIR;
+  const reglages = Profils.reglages(cfg, versionId);
+  const gameDir = reglages.gameDir || DEFAULT_GAME_DIR;
 
   let sess;
   if (cfg.account.mode === "msa") {
@@ -2267,13 +2292,13 @@ async function lancerPartie(versionId) {
       /* Le profil lance n'est pas ce que le joueur a choisi : il attend
          « 1.8.9 », pas « fabric-loader-0.19.3-1.8.9 ». */
       versionAffichee: versionId,
-      ramMin: cfg.ramMin || "2G", ramMax: cfg.ramMax || "4G",
+      ramMin: cfg.ramMin || "2G", ramMax: reglages.ramMax || cfg.ramMax || "4G",
       javaPath: cfg.javaPath || null,
       /* Transmise pour de bon. `launch()` les acceptait depuis toujours ;
          personne ne les lui passait, donc le jeu demarrait en 854x480 quoi
          qu'affiche le launcher. */
-      width: Number(cfg.largeurJeu) || null,
-      height: Number(cfg.hauteurJeu) || null,
+      width: Number(reglages.largeurJeu) || null,
+      height: Number(reglages.hauteurJeu) || null,
       extraJvm,
       modsAllowlist: allow,
       dataDir: DATA_DIR,
@@ -2716,6 +2741,132 @@ ipcMain.handle("license-status", async () => {
  * s'y trouvait. Elles exigent donc une session Microsoft vivante, et le
  * jeton MINECRAFT — jamais le jeton de relais, qui ne vaut que chez nous.
  */
+
+/* ================================================================== */
+/* IPC : profils de jeu                                                */
+/* ================================================================== */
+/*
+ * Un profil porte le dossier de jeu, la memoire et la resolution — les
+ * reglages qui parlent de la PARTIE. Le reste (chemin Java, blocage des
+ * mods, mode d'authentification) reste global : il parle de la machine, et
+ * le dupliquer obligerait a le corriger autant de fois qu'on a de profils.
+ */
+
+/** Les profils d'une version, avec celui qui est actif. */
+ipcMain.handle("profils-list", (_e, version) => {
+  const v = typeof version === "string" ? version : (cfg.lastVersion || "");
+  const { profils, actif, cree } = Profils.assurerProfil(cfg, v);
+
+  /* Un profil fabrique a la volee est ECRIT : sinon il serait recree a
+     chaque appel, et le premier reglage qu'on y poserait irait dans un objet
+     que personne ne relira. */
+  if (cree) {
+    cfg.profils = profils;
+    cfg.profilActif = actif.id;
+    writeCfg(cfg);
+  }
+
+  return {
+    ok: true,
+    version: v,
+    actif: actif.id,
+    profils: Profils.pourVersion(profils, v),
+  };
+});
+
+/** Ecrit dans le profil ACTIF de la version courante. */
+ipcMain.handle("profil-set", (_e, patch) => {
+  if (!patch || typeof patch !== "object") return { ok: false, error: "requete invalide" };
+
+  const v = cfg.lastVersion || "";
+  const { profils, actif } = Profils.assurerProfil(cfg, v);
+
+  const fusion = Object.assign({}, actif, patch, {
+    id: actif.id, version: actif.version,
+  });
+
+  /* On repasse par l'assainisseur plutot que de faire confiance au patch :
+     c'est le meme controle que pour un profil venu du disque, et il n'y a
+     aucune raison d'en avoir deux. */
+  const propres = Profils.assainir(profils.map((p) => (p.id === actif.id ? fusion : p)));
+  const garde = propres.find((p) => p.id === actif.id);
+  if (!garde) return { ok: false, error: "reglage refuse" };
+
+  cfg.profils = propres;
+  cfg.profilActif = actif.id;
+  writeCfg(cfg);
+
+  return { ok: true, profil: garde };
+});
+
+/** Cree un profil pour une version, a partir des reglages en place. */
+ipcMain.handle("profil-creer", (_e, opts) => {
+  const o = (opts && typeof opts === "object") ? opts : {};
+  const v = typeof o.version === "string" ? o.version : (cfg.lastVersion || "");
+
+  const { profils, actif } = Profils.assurerProfil(cfg, v);
+  if (profils.length >= Profils.MAX_PROFILS) {
+    return { ok: false, error: "trop de profils" };
+  }
+
+  /* On part du profil COURANT, pas de valeurs par defaut : « nouveau
+     profil » sert presque toujours a varier d'un reglage, pas a tout
+     reprendre a zero. */
+  const neuf = Profils.profilNeuf(v, actif, profils);
+  neuf.nom = Profils.nomPropre(o.nom, "Profil " + (Profils.pourVersion(profils, v).length + 1));
+
+  const propres = Profils.assainir(profils.concat([neuf]));
+  cfg.profils = propres;
+  cfg.profilActif = neuf.id;
+  writeCfg(cfg);
+
+  return { ok: true, actif: neuf.id, profils: Profils.pourVersion(propres, v) };
+});
+
+/** Choisit le profil actif. */
+ipcMain.handle("profil-choisir", (_e, id) => {
+  if (typeof id !== "string" || !/^[a-z0-9]{1,16}$/.test(id)) {
+    return { ok: false, error: "profil invalide" };
+  }
+  const existe = (cfg.profils || []).some((p) => p.id === id);
+  if (!existe) return { ok: false, error: "profil inconnu" };
+
+  cfg.profilActif = id;
+  writeCfg(cfg);
+  return { ok: true, actif: id };
+});
+
+ipcMain.handle("profil-renommer", (_e, opts) => {
+  const o = (opts && typeof opts === "object") ? opts : {};
+  const profils = Array.isArray(cfg.profils) ? cfg.profils : [];
+  const vise = profils.find((p) => p.id === o.id);
+  if (!vise) return { ok: false, error: "profil inconnu" };
+
+  vise.nom = Profils.nomPropre(o.nom, vise.nom);
+  cfg.profils = Profils.assainir(profils);
+  writeCfg(cfg);
+  return { ok: true, profils: Profils.pourVersion(cfg.profils, vise.version) };
+});
+
+ipcMain.handle("profil-supprimer", (_e, id) => {
+  const profils = Array.isArray(cfg.profils) ? cfg.profils : [];
+  const vise = profils.find((p) => p.id === id);
+  if (!vise) return { ok: false, error: "profil inconnu" };
+
+  /* Le dernier profil d'une version ne se supprime pas : il serait recree
+     au prochain regard, vide, et le joueur aurait perdu ses reglages pour
+     rien. */
+  if (Profils.pourVersion(profils, vise.version).length <= 1) {
+    return { ok: false, error: "c'est le seul profil de cette version" };
+  }
+
+  cfg.profils = profils.filter((p) => p.id !== id);
+  const restants = Profils.pourVersion(cfg.profils, vise.version);
+  if (cfg.profilActif === id) cfg.profilActif = restants[0].id;
+  writeCfg(cfg);
+
+  return { ok: true, actif: cfg.profilActif, profils: restants };
+});
 
 ipcMain.handle("skin-profile", async () => {
   if (!liveSession) return { ok: false, error: "Connecte-toi avec un compte Microsoft." };

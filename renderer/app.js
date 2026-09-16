@@ -880,26 +880,25 @@ async function selectVersion(id) {
    demarrait donc invariablement en 854x480. */
 
 let vsMachine = null;   // { totalGo, libreGo }, relu a chaque ouverture
+let vsVersion = null;   // la version dont le panneau montre les reglages
+let vsProfil = null;    // le profil actif pour cette version
 
 async function ouvrirReglagesVersion(id) {
+  vsVersion = id;
   $("vsTitre").textContent = "Minecraft " + id;
   $("verSet").hidden = false;
   vsOnglet("fichiers");
   $("vsSaved").textContent = "";
 
   cfg = await eg.cfgGet();
+  await chargerProfils(id);
 
   /* La memoire libre bouge sans arret, et c'est bien ce qu'on veut savoir :
      ce qu'on peut donner MAINTENANT. On la relit donc a chaque ouverture. */
   try { vsMachine = await eg.machineMemoire(); }
   catch { vsMachine = null; }
 
-  $("vsDir").textContent = cfg.gameDir || "—";
-  $("vsRam").value = String(ramVersGo(cfg.ramMax || "4G"));
-  $("vsW").value = String(cfg.largeurJeu || 854);
-  $("vsH").value = String(cfg.hauteurJeu || 480);
-  $("vsFull").checked = cfg.pleinEcran === true;
-  vsMajRam();
+  remplirChamps();
 
   const board = $("vsVersions");
   board.textContent = "";
@@ -939,6 +938,104 @@ async function ouvrirReglagesVersion(id) {
     board.parentNode.insertBefore(note, board.nextSibling);
   }
 }
+
+/**
+ * Un reglage du panneau, profil d'abord puis configuration globale.
+ *
+ * Le repli n'est pas decoratif : un profil ne porte pas forcement tous les
+ * champs — il vient peut-etre d'une version anterieure du launcher — et un
+ * champ absent doit valoir ce qu'il valait avant, pas « undefined ».
+ */
+function valeurProfil(champ, defaut) {
+  if (vsProfil && vsProfil[champ] !== undefined) return vsProfil[champ];
+  return cfg[champ] !== undefined && cfg[champ] !== "" ? cfg[champ] : defaut;
+}
+
+function remplirChamps() {
+  $("vsDir").textContent = valeurProfil("gameDir", "") || "—";
+  $("vsRam").value = String(ramVersGo(valeurProfil("ramMax", "4G")));
+  $("vsW").value = String(valeurProfil("largeurJeu", 854));
+  $("vsH").value = String(valeurProfil("hauteurJeu", 480));
+  $("vsFull").checked = valeurProfil("pleinEcran", false) === true;
+  vsMajRam();
+}
+
+/** Relit la liste des profils de la version et repeint le selecteur. */
+async function chargerProfils(version) {
+  const r = await eg.profilsList(version);
+  const liste = (r && r.ok && Array.isArray(r.profils)) ? r.profils : [];
+
+  vsProfil = liste.find((p) => p.id === (r && r.actif)) || liste[0] || null;
+
+  const sel = $("vsProfil");
+  sel.textContent = "";
+  for (const p of liste) {
+    const o = el("option", null, p.nom);
+    o.value = p.id;
+    sel.appendChild(o);
+  }
+  if (vsProfil) sel.value = vsProfil.id;
+
+  /* Le dernier profil d'une version ne se supprime pas : il serait recree au
+     prochain regard, vide, et le joueur aurait perdu ses reglages pour rien.
+     On grise plutot que de laisser cliquer pour rien. */
+  $("vsProfSuppr").disabled = liste.length <= 1;
+}
+
+$("vsProfil").addEventListener("change", async () => {
+  const r = await eg.profilChoisir($("vsProfil").value);
+  if (!r || r.ok !== true) {
+    notify("Profil indisponible", (r && r.error) || "", "bad");
+    return;
+  }
+  await chargerProfils(vsVersion);
+  remplirChamps();
+  refreshLaunch();
+  renderBoard();
+});
+
+$("vsProfNouveau").addEventListener("click", async () => {
+  const nom = prompt("Nom du nouveau profil", "Profil " + ($("vsProfil").length + 1));
+  if (nom === null) return;
+
+  const r = await eg.profilCreer({ version: vsVersion, nom });
+  if (!r || r.ok !== true) {
+    notify("Creation impossible", (r && r.error) || "", "bad");
+    return;
+  }
+  await chargerProfils(vsVersion);
+  remplirChamps();
+  notify("Profil cree", "Il part des reglages courants.");
+});
+
+$("vsProfRenommer").addEventListener("click", async () => {
+  if (!vsProfil) return;
+  const nom = prompt("Nouveau nom", vsProfil.nom);
+  if (nom === null) return;
+
+  const r = await eg.profilRenommer({ id: vsProfil.id, nom });
+  if (!r || r.ok !== true) {
+    notify("Renommage impossible", (r && r.error) || "", "bad");
+    return;
+  }
+  await chargerProfils(vsVersion);
+});
+
+$("vsProfSuppr").addEventListener("click", async () => {
+  if (!vsProfil) return;
+  if (!confirm("Supprimer le profil « " + vsProfil.nom + " » ?")) return;
+
+  const r = await eg.profilSupprimer(vsProfil.id);
+  if (!r || r.ok !== true) {
+    notify("Suppression impossible", (r && r.error) || "", "bad");
+    return;
+  }
+  await chargerProfils(vsVersion);
+  remplirChamps();
+  refreshLaunch();
+  renderBoard();
+  notify("Profil supprime", "");
+});
 
 function fermerReglagesVersion() {
   $("verSet").hidden = true;
@@ -988,9 +1085,18 @@ function vsMajRam() {
   }
 }
 
-/** Enregistre un reglage et le dit, brievement. */
+/**
+ * Enregistre un reglage dans le PROFIL actif, et le dit brievement.
+ *
+ * Ces reglages allaient dans la configuration globale : changer la memoire
+ * pour la 1.8.9 la changeait aussi pour la 1.21.11, et rien ne permettait
+ * de garder deux dossiers de jeu separes. Ils appartiennent a la partie, pas
+ * au launcher.
+ */
 async function vsEnregistrer(patch) {
-  cfg = await eg.cfgSet(patch);
+  const r = await eg.profilSet(patch);
+  if (r && r.ok && r.profil) vsProfil = r.profil;
+  cfg = await eg.cfgGet();
   $("vsSaved").textContent = "Enregistre";
   clearTimeout(vsEnregistrer._t);
   vsEnregistrer._t = setTimeout(() => { $("vsSaved").textContent = ""; }, 1600);
@@ -1020,13 +1126,12 @@ $("vsDirPick").addEventListener("click", async () => {
   const r = await eg.choisirDossierJeu();
   if (!r || !r.ok) return;
   await vsEnregistrer({ gameDir: r.path });
-  $("vsDir").textContent = cfg.gameDir || r.path;
+  $("vsDir").textContent = valeurProfil("gameDir", "") || r.path;
 });
 
 $("vsDirReset").addEventListener("click", async () => {
   await vsEnregistrer({ gameDir: "" });
-  cfg = await eg.cfgGet();
-  $("vsDir").textContent = cfg.gameDir || "—";
+  $("vsDir").textContent = valeurProfil("gameDir", "") || "—";
 });
 
 $("vsDirOpen").addEventListener("click", async () => {

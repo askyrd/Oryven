@@ -1795,3 +1795,18 @@ select { cursor: pointer; }
   padding: 22px 4px;
   font-family: var(--data); font-size: 12px; color: var(--mute);
 }
+
+
+/* Barre de profil, en tete du panneau de version. Tout ce qui suit lui
+   appartient — sans elle, on reglerait la memoire sans savoir pour quoi. */
+.vs-prof {
+  display: flex; align-items: center; gap: 8px;
+  padding: 11px 22px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--bark);
+}
+.vs-prof label {
+  font-family: var(--data); font-size: 11px; letter-spacing: .1em;
+  text-transform: uppercase; color: var(--mute);
+}
+.vs-prof select { flex: 1; min-width: 0; max-width: 260px; }

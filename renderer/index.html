@@ -717,6 +717,20 @@
         <button class="vs-x" id="vsFermer" aria-label="Fermer">&times;</button>
       </header>
 
+      <!--
+        Le profil, en tete du panneau : tout ce qui suit lui appartient.
+        Sans cette barre, on reglerait la memoire sans savoir POUR QUOI —
+        les reglages etaient globaux, et changer celle de la 1.8.9 changeait
+        aussi celle de la 1.21.11.
+      -->
+      <div class="vs-prof">
+        <label for="vsProfil">Profil</label>
+        <select id="vsProfil"></select>
+        <button class="btn ghost tight" id="vsProfNouveau">Nouveau</button>
+        <button class="btn ghost tight" id="vsProfRenommer">Renommer</button>
+        <button class="btn ghost tight" id="vsProfSuppr">Supprimer</button>
+      </div>
+
       <div class="vs-body">
         <nav class="vs-nav" role="tablist">
           <button class="vs-tab on" data-vs="fichiers" role="tab">Fichiers</button>
