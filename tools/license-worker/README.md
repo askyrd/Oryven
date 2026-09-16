@@ -89,10 +89,18 @@ valide, et toutes les licences repondraient « en attente ».
 ## Ajouter ou retirer une licence
 
 Pas d'interface pour l'instant : passe par le chat Base44 de l'appli
-(`splendid-cloud-node-core`) et demande-lui de creer/modifier un
-enregistrement `LicenceJoueur` (`minecraft_uuid`, `pseudo`, `licence`,
-`actif`). Une interface d'administration est envisageable plus tard si la
-liste des joueurs licencies grandit.
+(`CloudNode Manager`) et demande-lui de creer/modifier un enregistrement
+`LicenceJoueur` (`minecraft_uuid`, `pseudo`, `licence`, `actif`).
+
+La file d'attente, elle, existe deja : le relais ecrit une ligne
+`DemandeAcces` a CHAQUE lancement du launcher, pour tout joueur, licencie ou
+non. Un joueur sans ligne `LicenceJoueur` recoit `status: "pending"` et ne
+peut pas jouer. Ce qui manque n'est pas le mecanisme mais l'ecran — voir
+`spec-panneau-demandes.md`, redige pour etre colle dans le chat Base44.
+
+Attention en accordant une licence a la main : une licence n'est valable que
+si `statut` vaut `acceptee` ET `actif` est vrai ET elle n'est pas expiree.
+Poser l'un sans l'autre donne un joueur bloque sans rien d'anormal a l'ecran.
 
 ## Fail-closed
 
