@@ -2326,6 +2326,69 @@ async function handlePresenceHealth(request, env) {
   return json({ ok: true, persistence: "Cloudflare KV, ttl " + PRESENCE_TTL_SEC + "s" });
 }
 
+/* ------------------------------------------------------------------------
+ * Combien de joueurs en ligne
+ * ------------------------------------------------------------------------
+ *
+ * Compter, c'est enumerer les cles `p:` — donc une operation LIST. Et c'est
+ * la ressource la plus rare du plan gratuit, de loin :
+ *
+ *     lectures   100 000 / jour
+ *     ecritures    1 000 / jour
+ *     LIST         1 000 / jour
+ *
+ * Un compteur rafraichi toutes les trente secondes par chaque launcher
+ * ouvert epuiserait le quota en quelques heures, et une fois LIST sature
+ * c'est tout ce qui en depend qui tombe. Ce fichier decrit deux fois plus
+ * haut ce que coute une ecriture declenchable sans identifiant ; une
+ * enumeration declenchable sans identifiant est du meme ordre.
+ *
+ * D'ou le cache d'isolat, et son dimensionnement : 120 secondes donnent au
+ * pire 720 enumerations par jour et par isolat. Cloudflare peut en faire
+ * tourner plusieurs, mais ils ne servent pas tous en meme temps un public de
+ * cette taille, et la valeur est DECORATIVE — un compteur en retard de deux
+ * minutes n'a aucune consequence, un relais sature en a.
+ *
+ * L'enumeration est bornee elle aussi : au-dela de LIST_MAX cles on rend le
+ * compte atteint plutot que de paginer. Personne ne lit « 1 000+ » comme un
+ * chiffre exact, et pagienr multiplierait le cout par le nombre de pages.
+ */
+
+const EN_LIGNE_CACHE_MS = 120 * 1000;
+const LIST_MAX = 1000;
+
+let enLigneCache = { a: 0, valeur: null };
+
+async function handleEnLigne(request, env) {
+  const maintenant = Date.now();
+  if (enLigneCache.valeur !== null && maintenant - enLigneCache.a < EN_LIGNE_CACHE_MS) {
+    return json({ ok: true, ...enLigneCache.valeur, cache: true });
+  }
+
+  if (!env.PRESENCE) return json({ ok: false, error: "stockage_indisponible" }, 503);
+
+  let total = 0;
+  let complet = true;
+  try {
+    const r = await env.PRESENCE.list({ prefix: "p:", limit: LIST_MAX });
+    total = (r.keys || []).length;
+    complet = r.list_complete !== false;
+  } catch (e) {
+    console.error("/v1/en-ligne:", e.message);
+    /* On rend la DERNIERE valeur connue plutot qu'un zero. « 0 joueur en
+       ligne » est une affirmation ; une panne d'enumeration n'en est pas
+       une, et afficher zero ferait croire que le launcher est desert. */
+    if (enLigneCache.valeur !== null) {
+      return json({ ok: true, ...enLigneCache.valeur, perime: true });
+    }
+    return json({ ok: false, error: "indisponible" }, 503);
+  }
+
+  const valeur = { enLigne: total, complet, fenetre: PRESENCE_TTL_SEC };
+  enLigneCache = { a: maintenant, valeur };
+  return json({ ok: true, ...valeur, cache: false });
+}
+
 /* Cibles FIXES, en dur. Aucune adresse ne vient de la requete : une sonde
    qui accepterait une URL du dehors ferait de ce relais un relais tout
    court, capable d'aller frapper n'importe quoi depuis nos adresses. */
@@ -2967,6 +3030,11 @@ const ROUTES = {
   "/v1/check":             { lecture: true, POST: handlePresenceCheck },
   "/v1/health":            { lecture: true, GET: handlePresenceHealth },
   "/v1/joignable":         { lecture: true, GET: handleJoignable },
+  /* Ouverte, comme /v1/health : elle ne rend qu'un nombre, et le launcher
+     doit pouvoir l'afficher avant meme qu'une session existe. Son cout est
+     borne par le cache d'isolat, pas par l'authentification — voir
+     handleEnLigne et le quota LIST. */
+  "/v1/en-ligne":          { lecture: true, GET: handleEnLigne },
 
   /* Les deux etapes de la preuve par certificat. Sans authentification,
      evidemment : elles SONT l'authentification.

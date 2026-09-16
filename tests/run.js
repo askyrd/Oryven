@@ -81,6 +81,7 @@ const eg = {
   onGameExit(cb){ handlers.exit = cb; },
   /* Centre de notifications : app.js s'y abonne au chargement. */
   onNotifNouvelle(){},
+  async enLigne(){ return { ok: false }; },
   async notifsEtat(){ return { liste: [], nonLues: 0 }; },
   async notifsLues(){ return { liste: [], nonLues: 0 }; },
   async notifsVider(){ return { liste: [], nonLues: 0 }; },

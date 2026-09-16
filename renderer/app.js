@@ -328,6 +328,57 @@ document.addEventListener("keydown", (e) => {
 
 $("palBtn").addEventListener("click", palLancer);
 
+/* --------------------------------------------------------------------
+   Joueurs en ligne
+   --------------------------------------------------------------------
+
+   Le relais compte ses cles de presence. Sa route porte deja un cache de
+   deux minutes dimensionne sur le quota d'enumeration du plan gratuit, donc
+   interroger plus souvent ne rendrait pas le chiffre plus frais : on suit le
+   meme rythme plutot que de marteler pour rien.
+
+   En panne, le compteur DISPARAIT au lieu d'afficher zero. « Personne en
+   ligne » est une affirmation ; « je ne sais pas » n'en est pas une, et les
+   confondre ferait croire le launcher desert a chaque hoquet du reseau. */
+
+/* Pas de minuteur.
+ *
+ * Un `setInterval` aurait tourne meme fenetre cachee, pour rien — et il
+ * retenait la boucle Node des tests qui montent cette page sous JSDOM, qui
+ * ne rendaient alors jamais la main.
+ *
+ * On rafraichit donc sur ce qui arrive DEJA : l'ouverture, le retour au
+ * premier plan, et un changement de vue. Le garde de fraicheur evite de
+ * marteler — inutile de toute facon, la route porte son propre cache de deux
+ * minutes et n'aurait rien de plus recent a dire. */
+const EN_LIGNE_MS = 120 * 1000;
+let enLigneVu = 0;
+
+async function rafraichirEnLigne(force) {
+  const maintenant = Date.now();
+  if (!force && maintenant - enLigneVu < EN_LIGNE_MS) return;
+  enLigneVu = maintenant;
+
+  try {
+    const r = await eg.enLigne();
+    const boite = $("enLigne");
+    if (!r || r.ok !== true) { boite.hidden = true; return; }
+
+    $("enLigneN").textContent = r.enLigne.toLocaleString("fr-FR")
+                              + (r.complet === false ? "+" : "");
+    boite.hidden = false;
+  } catch {
+    $("enLigne").hidden = true;
+  }
+}
+
+rafraichirEnLigne(true);
+window.addEventListener("focus", () => rafraichirEnLigne(false));
+document.addEventListener("click", (e) => {
+  /* Un changement de vue est le moment ou le joueur regarde l'en-tete. */
+  if (e.target.closest("[data-go]")) rafraichirEnLigne(false);
+});
+
 /* Le jeu peut demander une page. Le processus principal a deja ramene la
    fenetre au premier plan ; il ne reste qu'a s'y rendre. */
 if (eg.onAllerA) {

@@ -39,6 +39,7 @@ const eg = {
   onModsAnomalie: () => {},
   /* Centre de notifications : app.js s'y abonne au chargement. */
   onNotifNouvelle: () => {},
+  enLigne:     async () => ({ ok: false }),
   notifsEtat:  async () => ({ liste: [], nonLues: 0 }),
   notifsLues:  async () => ({ liste: [], nonLues: 0 }),
   notifsVider: async () => ({ liste: [], nonLues: 0 }),

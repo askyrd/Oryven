@@ -54,6 +54,9 @@ contextBridge.exposeInMainWorld("eg", {
   /* Boutique et monnaie */
   walletGet:     ()      => ipcRenderer.invoke("wallet-get"),
 
+  /* Combien de joueurs utilisent le launcher, la maintenant. */
+  enLigne:       ()      => ipcRenderer.invoke("en-ligne"),
+
   /* Notifications : le journal se lit, se marque lu, se vide. Les nouvelles
      arrivent en plus par `onNotifNouvelle`, parce qu'une notification qui
      n'apparait qu'au prochain rafraichissement manuel n'en est pas une. */

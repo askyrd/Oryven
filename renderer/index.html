@@ -137,6 +137,15 @@
           s'allume que pour du non-lu — une pastille toujours allumee cesse
           d'etre lue.
         -->
+        <!-- Joueurs en ligne. Masque tant que le relais n'a pas repondu :
+             afficher « 0 en ligne » serait une affirmation, et une panne
+             n'en est pas une. -->
+        <span class="enligne" id="enLigne" hidden>
+          <span class="enligne-dot" aria-hidden="true"></span>
+          <span class="enligne-n" id="enLigneN">0</span>
+          <span class="enligne-lab">en ligne</span>
+        </span>
+
         <!-- Recherche : meme gabarit que la cloche, pour que les deux se
              lisent comme une paire. Le raccourci est rappele dans l'infobulle,
              parce qu'un raccourci que personne ne decouvre n'existe pas. -->

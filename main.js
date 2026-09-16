@@ -1676,6 +1676,35 @@ ipcMain.handle("promo-redeem", async (_e, code) => {
   return promo.redeem(code);
 });
 
+/* --------------------------------------------------------------------
+   Joueurs en ligne
+   --------------------------------------------------------------------
+
+   Le relais enumere ses cles de presence et rend un nombre. La route porte
+   deja un cache d'isolat de deux minutes, dimensionne sur le quota LIST du
+   plan gratuit ; le launcher n'a donc pas a se retenir d'appeler, mais il
+   n'y gagnerait rien non plus a le faire souvent — d'ou le rythme calme
+   cote interface.
+
+   Une panne rend `ok:false` et l'interface masque simplement le compteur.
+   Afficher « 0 en ligne » serait une AFFIRMATION, et une panne n'en est
+   pas une. */
+const EN_LIGNE_URL =
+  "https://evergreen-license-relay.asevergreenstudio.workers.dev/v1/en-ligne";
+
+ipcMain.handle("en-ligne", async () => {
+  try {
+    const r = await auth.getJson(EN_LIGNE_URL);
+    if (!r || r.ok !== true || !Number.isFinite(r.enLigne)) {
+      return { ok: false };
+    }
+    return { ok: true, enLigne: r.enLigne, complet: r.complet !== false };
+  } catch (e) {
+    console.warn("Joueurs en ligne indisponible : " + (e && e.message));
+    return { ok: false };
+  }
+});
+
 ipcMain.handle("app-info", () => ({
   version: app.getVersion(),
   electron: process.versions.electron,
