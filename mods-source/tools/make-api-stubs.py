@@ -170,9 +170,13 @@ public @interface Accessor { String value() default ""; }"""),
 @java.lang.annotation.Target({java.lang.annotation.ElementType.FIELD, java.lang.annotation.ElementType.METHOD})
 public @interface Shadow {}"""),
 
+# `target` designe l'appel precis que @Redirect remplace, sous forme de
+# descripteur JVM. Sans lui, @At se reduisait a son seul `value` ("HEAD",
+# "RETURN", "INVOKE"...) et tout @Redirect refusait de compiler.
+# `ordinal` sert quand le meme appel figure plusieurs fois dans la methode.
 ("org.spongepowered.asm.mixin.injection", "At", """
 @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
-public @interface At { String value(); }"""),
+public @interface At { String value(); String target() default ""; int ordinal() default -1; }"""),
 
 ("org.spongepowered.asm.mixin.injection", "Inject", """
 @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
@@ -186,10 +190,23 @@ public @interface At { String value(); }"""),
    la signature devinee serait fausse. */
 public @interface Inject { String method(); At[] at(); boolean cancellable() default false; int require() default -1; }"""),
 
+# `ordinal` designe LEQUEL des arguments du meme type est vise. Il manquait,
+# et EtiquetteMixin (qui remplace le premier String de renderLabelIfPresent)
+# ne compilait donc pas : "symbol: method ordinal()". La declaration du stub
+# doit couvrir tout ce que les mixins emploient reellement, sinon le controle
+# echoue sur du code parfaitement valable.
 ("org.spongepowered.asm.mixin.injection", "ModifyVariable", """
 @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
 @java.lang.annotation.Target(java.lang.annotation.ElementType.METHOD)
-public @interface ModifyVariable { String method(); At at(); boolean argsOnly() default false; int require() default -1; }"""),
+public @interface ModifyVariable { String method(); At at(); boolean argsOnly() default false; int ordinal() default -1; int index() default -1; int require() default -1; }"""),
+
+# @Redirect remplace UN appel a l'interieur d'une methode, la ou @Inject se
+# greffe a un point de passage. ClientBrandMixin s'en sert pour changer la
+# marque annoncee au serveur sans toucher au reste de onGameJoin.
+("org.spongepowered.asm.mixin.injection", "Redirect", """
+@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
+@java.lang.annotation.Target(java.lang.annotation.ElementType.METHOD)
+public @interface Redirect { String method(); At at(); int require() default -1; }"""),
 
 ("org.spongepowered.asm.mixin.injection.callback", "CallbackInfo", """
 public class CallbackInfo { public void cancel() {} }"""),
@@ -939,6 +956,15 @@ public class ModelPart {
     public void rotateAndRender(float scale) {}
     public void preRender(float scale) {}
     public ModelPart setTextureSize(int w, int h) { return null; }
+}"""),
+
+# La classe mere de tous les rendus d'entite. EtiquetteMixin la vise pour
+# intercepter renderLabelIfPresent, qui dessine le nom flottant au-dessus d'un
+# joueur : c'est le seul endroit ou ce texte passe, quel que soit le type
+# d'entite. Elle manquait au generateur, donc le mixin ne compilait pas.
+("net.minecraft.client.render.entity", "EntityRenderer", """
+public abstract class EntityRenderer<T extends net.minecraft.entity.Entity> {
+    protected void renderLabelIfPresent(T e, String texte, double x, double y, double z, int i) {}
 }"""),
 
 ("net.minecraft.client.render.entity", "LivingEntityRenderer", """

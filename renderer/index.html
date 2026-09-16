@@ -630,6 +630,31 @@
 </div>
 
 <!--
+  Saisie et confirmation.
+
+  Electron n'implemente PAS window.prompt() — c'est une omission deliberee et
+  documentee. L'appel leve une exception, le gestionnaire de clic meurt sur
+  place, et le bouton ne fait RIEN : aucune erreur visible, aucun message.
+  C'est ce qui rendait « Nouveau » et « Renommer » inertes dans les reglages
+  de version, et « Supprimer » desactive a vie puisqu'on ne pouvait jamais
+  creer le second profil qui l'aurait active.
+
+  confirm() fonctionne, lui, mais fige tout le processus de rendu tant que la
+  boite native est ouverte. Cette modale-ci sert donc les deux usages.
+-->
+<div class="modal" id="askModal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="askTitre">
+    <h2 id="askTitre"></h2>
+    <p class="modal-lead" id="askLead"></p>
+    <input type="text" id="askInput" class="claim-input" spellcheck="false" autocomplete="off">
+    <div class="modal-actions">
+      <button class="btn ghost tight" id="askNon">Annuler</button>
+      <button class="btn tight" id="askOui">Valider</button>
+    </div>
+  </div>
+</div>
+
+<!--
   Barrage de licence.
 
   Affiche des la connexion, pas au clic sur Jouer : un joueur sans licence
@@ -799,6 +824,23 @@
       </footer>
     </div>
   </div>
+
+<!--
+  Mention legale.
+
+  Posee UNE fois, en pied de page fixe, plutot que recopiee dans chacune des
+  dix vues : une mention dupliquee dix fois finit par manquer a la onzieme,
+  et c'est precisement celle-la qu'on nous reprochera. Elle reste donc
+  visible quelle que soit la vue affichee, y compris par-dessus la boutique
+  et les parametres.
+
+  Le mod affiche la sienne separement dans le menu EverGreen en jeu : ce
+  pied de page ne l'y suit pas, le jeu etant un autre processus.
+-->
+<footer class="legal" id="legalNote">
+  EverGreen Client n'est pas affilie a Mojang AB ni a Microsoft.
+  Minecraft est une marque de Mojang AB.
+</footer>
 
 <script src="app.js"></script>
 

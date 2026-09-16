@@ -322,6 +322,12 @@ public class EverGreenScreen extends Screen {
     /** Signature en pied : le studio, pas le produit. */
     private static final String STUDIO = "EverGreen Studio";
 
+    /* Mention legale, en anglais comme celle de tous les launchers tiers :
+       c'est la formule que Mojang reconnait, et la traduire n'apporterait
+       rien a sa fonction. */
+    private static final String MENTION =
+        "Not affiliated with Mojang AB or Microsoft";
+
     private void drawMarque(DrawContext ctx) {
         int cx = centreX();
 
@@ -665,6 +671,13 @@ public class EverGreenScreen extends Screen {
            diagnostic, utile une fois, affichee a chaque partie sous le nez du
            joueur. Elle reste consultable dans le launcher. */
         Draw.centered(ctx, STUDIO, cx, height - 28, Draw.alpha(Draw.LICHEN, 190));
+
+        /* Mention legale. Le launcher a la sienne en pied de page, mais le
+           jeu est un AUTRE processus : elle ne l'y suit pas, et cet ecran est
+           le seul endroit d'EverGreen que le joueur voie une fois en jeu.
+           Plus discrete que la ligne du studio — elle doit etre lisible, pas
+           encombrante. */
+        Draw.centered(ctx, MENTION, cx, height - 16, Draw.alpha(Draw.LICHEN, 110));
 
         // Message passager, dans la bande que drawPile lui laisse libre.
         if (notice != null) {

@@ -789,16 +789,17 @@ function renderBoard() {
     { k: "Version", v: picked || "aucune", s: picked ? "good" : "warn" },
     { k: "Compte",  v: cfg.account && cfg.account.name ? cfg.account.name : "non connecte",
                     s: cfg.account && cfg.account.name ? "good" : "warn" },
-    { k: "Mode",    v: (cfg.authMode === "msa" ? "Microsoft" : "hors-ligne") },
     { k: "Mods actifs", v: modCount() + " / " + availableMods(), s: "good" },
     { k: "Memoire", v: (cfg.ramMax || "4G").replace("G", " Go") },
-    { k: "Java",    v: cfg.javaPath ? "chemin impose"
-                        : (cfg.autoJava === false ? "systeme seulement" : "installe au besoin"),
-                    s: cfg.javaPath ? "warn" : "good" },
-    { k: "Jeton",   v: cfg.encryptionAvailable ? "chiffre par l'OS" : "non conserve",
-                    s: cfg.encryptionAvailable ? "good" : "warn" },
     { k: "Client",  v: "v" + (info.version || "?") },
   ];
+
+  /* Mode, Java et Jeton ont ete retires de ce panneau a la demande du
+     proprietaire. Ils ne disparaissent pas du launcher pour autant : le mode
+     d'authentification se lit et se change dans Parametres, le chemin Java
+     dans les reglages de version, et l'etat du chiffrement du jeton reste
+     rapporte par l'audit de securite. Ce panneau est un coup d'oeil, pas
+     l'inventaire complet — trois lignes de moins le rendent lisible. */
 
   rows.forEach((r) => {
     const row = el("div", "board-row");
@@ -909,6 +910,90 @@ async function selectVersion(id) {
    La resolution, elle, n'existait meme pas : `launcher.js` acceptait
    `width`/`height` depuis toujours et personne ne les lui passait. Le jeu
    demarrait donc invariablement en 854x480. */
+
+/* --------------------------------------------------------------------
+   Demander quelque chose au joueur
+   --------------------------------------------------------------------
+
+   `window.prompt()` N'EXISTE PAS dans Electron. Ce n'est pas un bogue de
+   cette application : Electron a choisi de ne jamais l'implementer, et
+   l'appel leve « prompt() is and will not be supported ».
+
+   La consequence etait invisible et totale. Le gestionnaire de clic mourait
+   sur l'exception, donc le bouton ne faisait rien — pas de message, pas
+   d'erreur a l'ecran, rien a quoi se raccrocher. « Nouveau » et « Renommer »
+   etaient inertes, et « Supprimer » desactive a vie : il ne s'active qu'a
+   partir de deux profils, et le seul moyen d'en creer un second passait par
+   le bouton casse. Un seul defaut, trois boutons morts.
+
+   Aucun test ne pouvait le voir : sous JSDOM comme dans un navigateur,
+   `prompt` existe. C'est le RUNTIME qui differe, pas le code.
+
+   On rend donc une promesse plutot que de bloquer, ce qui evite au passage
+   le gel du rendu que provoque `confirm()` natif. */
+
+let askEnCours = null;
+
+function askFermer(valeur) {
+  if (!askEnCours) return;
+  const resoudre = askEnCours;
+  askEnCours = null;
+  $("askModal").hidden = true;
+  resoudre(valeur);
+}
+
+/**
+ * Demande une ligne de texte. Rend la chaine saisie, ou null si annule.
+ * @param {string} titre
+ * @param {string} lead    explication courte, peut etre vide
+ * @param {string} defaut  valeur pre-remplie et pre-selectionnee
+ */
+function demanderTexte(titre, lead, defaut) {
+  askFermer(null);                       // une demande deja ouverte est abandonnee
+  return new Promise((resoudre) => {
+    askEnCours = resoudre;
+    $("askTitre").textContent = titre;
+    $("askLead").textContent = lead || "";
+    $("askLead").hidden = !lead;
+    const champ = $("askInput");
+    champ.hidden = false;
+    champ.value = defaut == null ? "" : String(defaut);
+    $("askOui").textContent = "Valider";
+    $("askModal").hidden = false;
+    champ.focus();
+    champ.select();
+  });
+}
+
+/** Demande une confirmation. Rend true ou false, sans figer le rendu. */
+function demanderConfirmation(titre, lead, motBouton) {
+  askFermer(null);
+  return new Promise((resoudre) => {
+    askEnCours = (v) => resoudre(v !== null);
+    $("askTitre").textContent = titre;
+    $("askLead").textContent = lead || "";
+    $("askLead").hidden = !lead;
+    $("askInput").hidden = true;
+    $("askOui").textContent = motBouton || "Confirmer";
+    $("askModal").hidden = false;
+    $("askOui").focus();
+  });
+}
+
+$("askOui").addEventListener("click", () => {
+  askFermer($("askInput").hidden ? "" : $("askInput").value);
+});
+$("askNon").addEventListener("click", () => askFermer(null));
+$("askModal").addEventListener("click", (e) => {
+  /* Le clic sur le voile ferme ; celui sur la carte ne doit pas. */
+  if (e.target === $("askModal")) askFermer(null);
+});
+$("askInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") askFermer($("askInput").value);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && askEnCours) askFermer(null);
+});
 
 let vsMachine = null;   // { totalGo, libreGo }, relu a chaque ouverture
 let vsVersion = null;   // la version dont le panneau montre les reglages
@@ -1026,8 +1111,11 @@ $("vsProfil").addEventListener("change", async () => {
 });
 
 $("vsProfNouveau").addEventListener("click", async () => {
-  const nom = prompt("Nom du nouveau profil", "Profil " + ($("vsProfil").length + 1));
-  if (nom === null) return;
+  const nom = await demanderTexte(
+    "Nouveau profil",
+    "Il part des reglages courants de cette version.",
+    "Profil " + ($("vsProfil").length + 1));
+  if (nom === null || !nom.trim()) return;
 
   const r = await eg.profilCreer({ version: vsVersion, nom });
   if (!r || r.ok !== true) {
@@ -1041,8 +1129,8 @@ $("vsProfNouveau").addEventListener("click", async () => {
 
 $("vsProfRenommer").addEventListener("click", async () => {
   if (!vsProfil) return;
-  const nom = prompt("Nouveau nom", vsProfil.nom);
-  if (nom === null) return;
+  const nom = await demanderTexte("Renommer le profil", "", vsProfil.nom);
+  if (nom === null || !nom.trim()) return;
 
   const r = await eg.profilRenommer({ id: vsProfil.id, nom });
   if (!r || r.ok !== true) {
@@ -1054,7 +1142,10 @@ $("vsProfRenommer").addEventListener("click", async () => {
 
 $("vsProfSuppr").addEventListener("click", async () => {
   if (!vsProfil) return;
-  if (!confirm("Supprimer le profil « " + vsProfil.nom + " » ?")) return;
+  const oui = await demanderConfirmation(
+    "Supprimer ce profil ?",
+    "« " + vsProfil.nom + " » et ses reglages seront perdus.", "Supprimer");
+  if (!oui) return;
 
   const r = await eg.profilSupprimer(vsProfil.id);
   if (!r || r.ok !== true) {
