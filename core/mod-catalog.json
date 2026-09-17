@@ -243,6 +243,11 @@
         "d": "Gerbe de particules quand une creature meurt pres de toi"
       },
       {
+        "id": "cosmeticemote",
+        "n": "Emotes",
+        "d": "Emote equipee dans la boutique, declenchee par la touche B"
+      },
+      {
         "id": "nametag",
         "n": "Joueurs proches",
         "d": "Etiquettes des joueurs"

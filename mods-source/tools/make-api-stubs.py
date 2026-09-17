@@ -134,6 +134,9 @@ public class Mouse {
 public class Keyboard {
     public static boolean isKeyDown(int keyCode) { return false; }
     public static final int KEY_C = 46;
+    /* B : declenche l'emote (CosmeticEmoteMod). 0x30 en code d'analyse
+       DirectInput, meme table que KEY_C au-dessus. */
+    public static final int KEY_B = 48;
     public static final int KEY_LMENU = 56;
     /* MAJ DROITE : ouvre les reglages EverGreen en partie
        (RaccourciReglages). 0x36 en code d'analyse DirectInput, comme

@@ -102,7 +102,7 @@ public class CosmeticParticlesMod extends HudMod {
      * — retombe sur une particule neutre plutot que de ne rien afficher :
      * le joueur a paye pour un effet, il doit en voir un.
      */
-    private static ParticleType particleFor(String style) {
+    public static ParticleType particleFor(String style) {
         if (style == null) return ParticleType.FIREWORK_SPARK;
 
         /* La moitie du catalogue vise des particules posterieures a la

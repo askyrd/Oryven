@@ -60,6 +60,7 @@ const RENDERABLE_SLOTS = new Set([
   "back",      // ailes : modele texture dans le dos
   "head",      // aureole : anneau de particules au-dessus de la tete
   "pet",       // compagnon : lueur en orbite autour du joueur
+  "emote",     // emote : spirale de particules, declenchee a la touche
 ]);
 
 /**
