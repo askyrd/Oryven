@@ -1008,9 +1008,54 @@ const ALLOWED_KEYS = new Set([
  * rien n'est publie et personne ne peut savoir qu'on joue. */
 const STATUTS_PRESENCE = new Set(["en_ligne", "invisible"]);
 
+/**
+ * Identifiant de l'application Azure d'EverGreen.
+ *
+ * ------------------------------------------------------------------------
+ * Le defaut qu'il repare
+ * ------------------------------------------------------------------------
+ *
+ * Il etait lu depuis la configuration, et UNIQUEMENT depuis elle. L'ancienne
+ * interface avait un champ pour le saisir (`$("clientId")`, voir
+ * renderer-v1-backup/app.js) ; la reecriture l'a perdu et ne l'a jamais
+ * remplace. Sur une installation NEUVE, `cfg.clientId` valait donc la chaine
+ * vide, `auth.login()` refuse en dessous de dix caracteres, et la connexion
+ * Microsoft etait impossible — sans qu'aucun ecran ne permette d'y remedier.
+ *
+ * Invisible sur une machine de developpement : le config.json y garde la
+ * valeur posee par l'ancienne interface. Le defaut n'apparaissait que chez
+ * quelqu'un qui installait pour la premiere fois.
+ *
+ * ------------------------------------------------------------------------
+ * Pourquoi embarquer plutot que remettre un champ
+ * ------------------------------------------------------------------------
+ *
+ * Tous les utilisateurs de CE launcher passent par la MEME application —
+ * celle que Mojang a approuvee le 13/09/2026. C'est le launcher qui a une
+ * identite, pas le joueur ; lui demander de coller un identifiant Azure
+ * reviendrait a lui faire declarer l'identite du logiciel qu'il vient
+ * d'installer.
+ *
+ * Un identifiant d'application PUBLIQUE n'est pas confidentiel : il voyage
+ * en clair dans chaque demande de code d'appareil, et ne donne aucun pouvoir
+ * a lui seul — le flux exige que le joueur s'authentifie lui-meme chez
+ * Microsoft. Il ne se traite donc pas comme BASE44_API_KEY ou SERVER_KEY,
+ * qui, eux, ne sont nulle part dans ce depot.
+ *
+ * `cfg.clientId` reste prioritaire : qui veut pointer sa propre application
+ * Azure le peut toujours, en editant config.json.
+ */
+const CLIENT_ID_EVERGREEN = "4f39d714-ebcd-4a9d-a021-5440c76d5c5e";
+
+/** L'identifiant reellement utilise : celui du joueur, sinon le notre. */
+function clientIdActif() {
+  const perso = String((cfg && cfg.clientId) || "").trim();
+  return perso.length >= 10 ? perso : CLIENT_ID_EVERGREEN;
+}
+
 function publicCfg() {
   return {
-    clientId: cfg.clientId || "",
+    clientId: clientIdActif(),
     authMode: cfg.authMode || "offline",
     ramMin: cfg.ramMin || "2G",
     ramMax: cfg.ramMax || "4G",
@@ -1919,7 +1964,7 @@ ipcMain.handle("auth-login", async (_e, opts) => {
 
   cancelAuth = false;
   try {
-    const r = await auth.login(cfg.clientId, {
+    const r = await auth.login(clientIdActif(), {
       onCode: (dc) => win && win.webContents.send("auth-code", {
         userCode: dc.userCode, verificationUri: dc.verificationUri, expiresIn: dc.expiresIn,
       }),
@@ -2040,21 +2085,20 @@ function stopPlaytimeClaims() {
 ipcMain.handle("auth-restore", async () => {
   if (cfg.account && cfg.account.mode === "offline") return { ok: true, account: cfg.account };
   const rt = loadSecret();
-  if (!rt || !cfg.clientId) {
-    /* Rendre `{ ok: false }` nu laissait l'interface sans rien a dire. Les
-       deux causes n'appellent pourtant pas la meme reaction : un jeton
-       illisible se repare en se reconnectant, un Client ID absent se repare
-       dans les Options. */
+  if (!rt) {
+    /* Rendre `{ ok: false }` nu laissait l'interface sans rien a dire.
+       L'identifiant d'application ne peut plus manquer — il est embarque —
+       donc il ne reste qu'une cause, et le message la nomme. Le renvoi « se
+       repare dans les Options » designait de toute facon un champ que
+       l'interface actuelle n'a pas. */
     return {
       ok: false,
-      error: !cfg.clientId
-        ? "aucun Client ID Azure configure"
-        : "jeton de reprise illisible (chiffrement du systeme indisponible, "
-          + "ou fichier ecrit par une autre installation)",
+      error: "jeton de reprise illisible (chiffrement du systeme indisponible, "
+        + "ou fichier ecrit par une autre installation)",
     };
   }
   try {
-    const r = await auth.refresh(cfg.clientId, rt);
+    const r = await auth.refresh(clientIdActif(), rt);
     cfg.account = {
       name: r.profile.name, uuid: r.profile.uuid,
       avatarUrl: r.profile.avatarUrl, skinUrl: r.profile.skinUrl, mode: "msa",
@@ -2209,9 +2253,9 @@ async function lancerPartie(versionId) {
   if (cfg.account.mode === "msa") {
     if (!liveSession) {
       const rt = loadSecret();
-      if (!rt || !cfg.clientId) return { ok: false, error: "Session expiree, reconnecte-toi." };
+      if (!rt) return { ok: false, error: "Session expiree, reconnecte-toi." };
       try {
-        const r = await auth.refresh(cfg.clientId, rt);
+        const r = await auth.refresh(clientIdActif(), rt);
         if (r.refreshToken) saveSecret(r.refreshToken);
         liveSession = { name: r.profile.name, uuid: r.profile.uuid, accessToken: r.mcToken, type: "msa" };
     await poserSessionRelais(r);

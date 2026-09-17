@@ -108,11 +108,25 @@ jobs:
             exit 1
           }
 
+      # `withSourcesJar()` (build.gradle) produit AUSSI
+      # « evergreen-mods-<version>-sources.jar », que le motif ci-dessus
+      # attrapait : le journal disait « there will be 2 files uploaded », et
+      # l'etape d'installation copiait les deux dans assets/mods/. Le
+      # launcher se serait retrouve avec deux jars au meme prefixe et en
+      # aurait installe un au hasard du tri — exactement le danger que le
+      # commentaire de l'etape d'installation decrit.
       - uses: actions/upload-artifact@v4
         with:
           name: evergreen-mods-jar
-          path: mods-source/build/libs/evergreen-mods-*.jar
+          path: |
+            mods-source/build/libs/evergreen-mods-*.jar
+            !mods-source/build/libs/evergreen-mods-*-sources.jar
           if-no-files-found: error
+          # Cet artefact ne sert qu'a passer d'une tache a l'autre dans le
+          # MEME run. Le garder trois mois — le defaut — remplit le quota de
+          # stockage pour rien : c'est ce qui a fini par bloquer toute
+          # publication, et donc par sauter la tache des tests.
+          retention-days: 1
 
   exe:
     name: Launcher Windows
@@ -139,6 +153,15 @@ jobs:
       - name: Installer le jar fraichement construit
         run: |
           rm -f assets/mods/evergreen-mods-*.jar
+          # Ceinture ET bretelles. Le motif d'envoi exclut deja le jar de
+          # sources, mais si un jour l'arbre en produit un troisieme, mieux
+          # vaut une erreur ici qu'un launcher qui installe au hasard du tri.
+          n=$(ls -1 /tmp/jar/evergreen-mods-*.jar | wc -l)
+          if [ "$n" -ne 1 ]; then
+            echo "::error::$n jars recus, un seul est attendu :"
+            ls -la /tmp/jar/
+            exit 1
+          fi
           cp /tmp/jar/evergreen-mods-*.jar assets/mods/
           ls -la assets/mods/
 
@@ -157,11 +180,21 @@ jobs:
           zip -rq "EverGreen-Client-win32-x64.zip" "EverGreen Client-win32-x64"
           ls -lh *.zip
 
+      # Cette archive pese pres de deux cents megaoctets. Conservee quatre-
+      # vingt-dix jours par defaut et produite a chaque poussee, elle sature
+      # le quota de stockage du depot ; une fois sature, `upload-artifact`
+      # ECHOUE, la tache tombe, et les tests ne tournent plus du tout. Cinq
+      # jours suffisent largement a recuperer une construction, et bornent le
+      # stockage aux quelques dernieres.
+      #
+      # Les releases sur etiquette « v… », elles, ne sont pas concernees :
+      # elles vivent hors du quota d'artefacts et restent permanentes.
       - uses: actions/upload-artifact@v4
         with:
           name: EverGreen-Client-windows
           path: dist/EverGreen-Client-win32-x64.zip
           if-no-files-found: error
+          retention-days: 5
 
   release:
     name: Publier la release
