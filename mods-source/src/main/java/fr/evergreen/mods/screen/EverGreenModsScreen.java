@@ -84,7 +84,7 @@ public class EverGreenModsScreen extends Screen {
      * donnait l'impression qu'il n'y en avait que six. La molette repare
      * l'acces au reste (voir Molette), mais montrer davantage d'un coup evite
      * d'avoir a defiler pour decouvrir que le catalogue existe. */
-    private static final int ROW_H   = 24;
+    private static final int ROW_H   = 30;
     private static final int ROW_GAP = 3;
 
     /** Pastille d'etat, a droite de chaque ligne. */
@@ -252,7 +252,67 @@ public class EverGreenModsScreen extends Screen {
         return Math.max(1, dispo / (ROW_H + ROW_GAP));
     }
 
+    /**
+     * Le plan de la liste : des titres de section et des mods.
+     *
+     * Les sections viennent du launcher, qui les affiche deja ainsi. Une
+     * liste plate de quarante-quatre entrees se parcourt une par une ; six
+     * groupes nommes se survolent. Quand le launcher est plus ancien et
+     * n en envoie pas, on retombe sur la liste plate — ce qui a toujours
+     * ete affiche.
+     *
+     * Une RECHERCHE en cours efface les titres : ils n auraient plus de sens
+     * sur trois resultats epars, et le titre d une section vide serait du
+     * bruit.
+     */
+    private List<Object[]> plan() {
+        List<Object[]> out = new java.util.ArrayList<Object[]>();
+        List<String> ids = filtres();
+
+        if (recherche.length() > 0 || ModManager.sections().isEmpty()) {
+            for (int i = 0; i < ids.size(); i++) {
+                out.add(new Object[] { "mod", ids.get(i) });
+            }
+            return out;
+        }
+
+        java.util.Set<String> vus = new java.util.HashSet<String>();
+        List<ModManager.Section> secs = ModManager.sections();
+        for (int i = 0; i < secs.size(); i++) {
+            ModManager.Section sec = secs.get(i);
+            List<String> presents = new java.util.ArrayList<String>();
+            for (int k = 0; k < sec.ids.size(); k++) {
+                /* Le catalogue du launcher couvre les DEUX versions. Un mod
+                   qu il nomme mais que cet arbre n enregistre pas donnerait
+                   une ligne cliquable et sans effet. */
+                if (ids.contains(sec.ids.get(k))) presents.add(sec.ids.get(k));
+            }
+            if (presents.isEmpty()) continue;
+            out.add(new Object[] { "titre", sec });
+            for (int k = 0; k < presents.size(); k++) {
+                out.add(new Object[] { "mod", presents.get(k) });
+                vus.add(presents.get(k));
+            }
+        }
+
+        /* Ceux qu aucune section ne nomme : plutot les montrer a la fin que
+           les faire disparaitre. */
+        List<String> orphelins = new java.util.ArrayList<String>();
+        for (int i = 0; i < ids.size(); i++) {
+            if (!vus.contains(ids.get(i))) orphelins.add(ids.get(i));
+        }
+        if (!orphelins.isEmpty()) {
+            out.add(new Object[] { "titre",
+                new ModManager.Section("AUTRES", "", orphelins) });
+            for (int i = 0; i < orphelins.size(); i++) {
+                out.add(new Object[] { "mod", orphelins.get(i) });
+            }
+        }
+        return out;
+    }
+
     private void drawListe(DrawContext ctx, int mouseX, int mouseY) {
+        final List<Object[]> lignes = plan();
         final List<String> ids = filtres();
         final int n = visibles();
 
@@ -268,21 +328,34 @@ public class EverGreenModsScreen extends Screen {
            peut etre redimensionnee, et un offset calcule pour une hauteur
            qui n'existe plus laisserait une liste vide sous les yeux du
            joueur. */
-        int max = Math.max(0, ids.size() - n);
+        int max = Math.max(0, lignes.size() - n);
         if (offset > max) offset = max;
         if (offset < 0) offset = 0;
 
         int y = listeY();
-        for (int i = offset; i < ids.size() && i < offset + n; i++) {
-            drawLigne(ctx, ids.get(i), y, mouseX, mouseY);
+        for (int i = offset; i < lignes.size() && i < offset + n; i++) {
+            Object[] ligne = lignes.get(i);
+            if ("titre".equals(ligne[0])) {
+                ModManager.Section sec = (ModManager.Section) ligne[1];
+                Draw.text(ctx, sec.titre.toUpperCase(), PAD, y + 8, Draw.LICHEN);
+                if (sec.note.length() > 0) {
+                    Draw.text(ctx, sec.note,
+                              PAD + Draw.width(sec.titre.toUpperCase()) + 10,
+                              y + 8, Draw.MUTE);
+                }
+                Draw.rect(ctx, PAD, y + ROW_H - 6, width - PAD * 2, 1,
+                          Draw.alpha(Draw.RULE, 120));
+            } else {
+                drawLigne(ctx, (String) ligne[1], y, mouseX, mouseY);
+            }
             y += ROW_H + ROW_GAP;
         }
 
         /* Reperes de defilement. Sans eux, rien ne distingue « fin de la
            liste » de « la liste s'arrete la ». */
-        if (ids.size() > n) {
-            String pos = (offset + 1) + "-" + Math.min(ids.size(), offset + n)
-                       + " / " + ids.size();
+        if (lignes.size() > n) {
+            String pos = (offset + 1) + "-" + Math.min(lignes.size(), offset + n)
+                       + " / " + lignes.size();
             Draw.text(ctx, pos, width - PAD - Draw.width(pos), PAD + 12, Draw.MUTE);
         }
     }
@@ -303,8 +376,19 @@ public class EverGreenModsScreen extends Screen {
         Draw.rect(ctx, x, y, 2, ROW_H, actif ? Draw.LICHEN : Draw.RULE);
 
         String nom = Draw.truncate(ModManager.nomMod(id), w - PILL_W - 24);
-        Draw.text(ctx, nom, x + 10, y + (ROW_H - 8) / 2,
-                  actif ? Draw.FROST : Draw.HAZE);
+
+        /* Le nom seul obligeait a deviner ce que « Tab Editor » ou « Hit
+           Delay » font, ou a ouvrir le launcher pour le lire. La phrase est
+           deja ecrite au catalogue — elle voyage maintenant avec le nom. */
+        String desc = ModManager.descMod(id);
+        if (desc.length() == 0) {
+            Draw.text(ctx, nom, x + 10, y + (ROW_H - 8) / 2,
+                      actif ? Draw.FROST : Draw.HAZE);
+        } else {
+            Draw.text(ctx, nom, x + 10, y + 6, actif ? Draw.FROST : Draw.HAZE);
+            Draw.text(ctx, Draw.truncate(desc, w - PILL_W - 24), x + 10, y + 17,
+                      Draw.MUTE);
+        }
 
         int px = x + w - PILL_W - 6;
         int py = y + (ROW_H - PILL_H) / 2;

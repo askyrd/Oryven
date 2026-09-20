@@ -172,6 +172,32 @@ console.log("\n=== Les mods arrivent groupes et expliques ===");
   ok(/modsConnus\(\)\.contains\(id\)/.test(ecran),
      "une section n'affiche que les mods reellement enregistres ici");
 
+  /* ET LA 1.8.9. Le launcher envoyait deja les sections et les descriptions
+     aux deux arbres ; seul celui de la 1.21 les lisait. L'autre montrait
+     quarante-quatre lignes plates et sans explication — deux ecrans pour les
+     memes mods, dont un seul renseigne. */
+  const B189 = ROOT + "/mods-source/src/main/java/fr/evergreen/mods/";
+  const mm189 = fs.readFileSync(B189 + "ModManager.java", "utf8");
+  const ec189 = fs.readFileSync(B189 + "screen/EverGreenModsScreen.java", "utf8");
+
+  ok(/"modsSections"/.test(mm189) && /"modsDesc"/.test(mm189),
+     "1.8.9 : le mod lit lui aussi les sections et les descriptions");
+  ok(/public static String descMod\(/.test(mm189)
+     && /public static List<Section> sections\(\)/.test(mm189),
+     "1.8.9 : et les expose a son ecran");
+  ok(/ModManager\.sections\(\)/.test(ec189) && /ModManager\.descMod\(id\)/.test(ec189),
+     "1.8.9 : l'ecran groupe et decrit");
+  ok(/ids\.contains\(sec\.ids\.get\(k\)\)/.test(ec189),
+     "1.8.9 : une section n'affiche que les mods enregistres dans CET arbre");
+  ok(/recherche\.length\(\) > 0 \|\| ModManager\.sections\(\)\.isEmpty\(\)/.test(ec189),
+     "1.8.9 : et retombe sur la liste plate en recherche ou sans sections");
+
+  /* La 1.8.9 garde une LISTE quand la 1.21 passe en grille, et c'est un
+     choix : elle dessine dans un repere agrandi ou trois colonnes de cartes
+     laisseraient des noms coupes a mi-mot. */
+  ok(!/COLONNES/.test(ec189),
+     "1.8.9 : la liste reste une liste, sans colonnes");
+
   /* La liste etait refiltree a chaque image. */
   ok(/private List<String> visibles = null;/.test(ecran)
      && /if \(visibles != null\s*\n\s*&& java\.util\.Objects\.equals\(cacheCategorie, categorie\)/.test(ecran),

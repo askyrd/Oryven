@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -99,6 +100,33 @@ public final class ModManager {
         new java.util.HashMap<String, Integer>();
 
     private static final Map<String, String> nomsMods = new HashMap<String, String>();
+
+    /* Description et regroupement, pour l ecran en jeu.
+
+       Le launcher les envoie depuis le MEME catalogue que celui qu il
+       affiche. Cet arbre ne les lisait pas : l ecran en jeu montrait
+       quarante-quatre lignes plates et sans explication, la ou la 1.21
+       les range en sections depuis. Deux ecrans pour les memes mods,
+       dont un seul renseigne. */
+    private static final Map<String, String> descMods = new HashMap<String, String>();
+    private static final List<Section> sections = new java.util.ArrayList<Section>();
+
+    /** Un groupe du catalogue : son titre, sa note, et ses mods dans l ordre. */
+    public static final class Section {
+        public final String titre;
+        public final String note;
+        public final List<String> ids;
+
+        /* PUBLIC : l'ecran des mods vit dans un autre paquet, et construit une
+           section « AUTRES » pour les mods qu'aucun groupe ne nomme. Un
+           constructeur de paquet suffisait tant que seule cette classe en
+           fabriquait. */
+        public Section(String titre, String note, List<String> ids) {
+            this.titre = titre;
+            this.note = note;
+            this.ids = ids;
+        }
+    }
 
     /* Jeton de presence, depose dans config.json par le launcher.
 
@@ -308,6 +336,37 @@ public final class ModManager {
                 }
             }
 
+            /* Les descriptions et les sections. Absentes d un config.json
+               ecrit par un launcher plus ancien : l ecran retombe alors sur
+               une liste plate, ce qu il a toujours affiche. */
+            descMods.clear();
+            if (root.has("modsDesc") && root.get("modsDesc").isJsonObject()) {
+                JsonObject d = root.getAsJsonObject("modsDesc");
+                for (java.util.Map.Entry<String, com.google.gson.JsonElement> e
+                         : d.entrySet()) {
+                    try { descMods.put(e.getKey(), e.getValue().getAsString()); }
+                    catch (RuntimeException ignore) { }
+                }
+            }
+
+            sections.clear();
+            if (root.has("modsSections") && root.get("modsSections").isJsonArray()) {
+                com.google.gson.JsonArray arr = root.getAsJsonArray("modsSections");
+                for (int i = 0; i < arr.size(); i++) {
+                    try {
+                        JsonObject o = arr.get(i).getAsJsonObject();
+                        List<String> ids = new java.util.ArrayList<String>();
+                        com.google.gson.JsonArray a = o.getAsJsonArray("ids");
+                        for (int k = 0; k < a.size(); k++) ids.add(a.get(k).getAsString());
+                        sections.add(new Section(
+                            o.has("c") ? o.get("c").getAsString() : "",
+                            o.has("n") ? o.get("n").getAsString() : "", ids));
+                    } catch (RuntimeException ignore) {
+                        /* Une section abimee n emporte pas les autres. */
+                    }
+                }
+            }
+
             nomsMods.clear();
             if (root.has("modsCatalog") && root.get("modsCatalog").isJsonObject()) {
                 JsonObject cat = root.getAsJsonObject("modsCatalog");
@@ -428,6 +487,22 @@ public final class ModManager {
     public static String nomMod(String modId) {
         String n = nomsMods.get(modId);
         return (n != null && n.length() > 0) ? n : modId;
+    }
+
+    /** Ce que ce mod fait, en une phrase, ou une chaine vide. */
+    public static String descMod(String modId) {
+        String d = descMods.get(modId);
+        return d == null ? "" : d;
+    }
+
+    /**
+     * Les mods groupes comme dans le launcher, ou une liste vide.
+     *
+     * Vide quand le launcher est plus ancien que cette information :
+     * l ecran retombe alors sur la liste plate, qui reste juste.
+     */
+    public static List<Section> sections() {
+        return java.util.Collections.unmodifiableList(sections);
     }
 
     /** Tous les mods portes, dans l'ordre des sections de registerAll(). */
