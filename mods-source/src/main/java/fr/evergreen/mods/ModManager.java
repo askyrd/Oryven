@@ -86,6 +86,12 @@ public final class ModManager {
      *
      * Absent, l'ecran retombe sur l'identifiant : « fps » plutot que rien.
      * Moins joli, jamais vide. */
+    /* Ou le joueur a pose chaque information du HUD, s il l a deplacee.
+       Vide pour un mod jamais bouge : il garde alors la position choisie a
+       l ecriture du mod, qui reste un defaut raisonnable. */
+    private static final Map<String, int[]> positionsHud =
+        new java.util.HashMap<String, int[]>();
+
     private static final Map<String, String> nomsMods = new HashMap<String, String>();
 
     /* Jeton de presence, depose dans config.json par le launcher.
@@ -268,6 +274,27 @@ public final class ModManager {
                demarre. On les remet donc a vide a chaque relecture plutot
                que de garder les precedentes : une adresse morte ferait
                echouer chaque bascule sans que personne comprenne pourquoi. */
+            /* Les positions posees en jeu. Bornes RELUES ici : le fichier
+               peut avoir ete edite a la main entre deux lancements, et une
+               coordonnee absurde placerait un compteur hors de l ecran sans
+               moyen de le rattraper autrement qu en editant le fichier. */
+            positionsHud.clear();
+            if (root.has("modsHud") && root.get("modsHud").isJsonObject()) {
+                JsonObject h = root.getAsJsonObject("modsHud");
+                for (java.util.Map.Entry<String, com.google.gson.JsonElement> e
+                         : h.entrySet()) {
+                    try {
+                        JsonObject o = e.getValue().getAsJsonObject();
+                        int px = o.get("x").getAsInt();
+                        int py = o.get("y").getAsInt();
+                        if (px < 0 || py < 0 || px > 8192 || py > 8192) continue;
+                        positionsHud.put(e.getKey(), new int[] { px, py });
+                    } catch (RuntimeException ignore) {
+                        /* Une entree abimee n emporte pas les autres. */
+                    }
+                }
+            }
+
             nomsMods.clear();
             if (root.has("modsCatalog") && root.get("modsCatalog").isJsonObject()) {
                 JsonObject cat = root.getAsJsonObject("modsCatalog");
@@ -440,6 +467,75 @@ public final class ModManager {
      * ecrivains, et le dernier a fermer efface l'autre — sans un mot, ce qui
      * est la pire forme de perte de reglages.
      */
+    /**
+     * Applique les positions retenues aux mods deja construits.
+     *
+     * APRES registerAll, jamais pendant : un mod qui explose a la
+     * construction n existe pas, et lui poser une position avant de savoir
+     * s il existe demanderait de gerer ce cas deux fois.
+     */
+    public static void appliquerPositions() {
+        for (java.util.Map.Entry<String, int[]> e : positionsHud.entrySet()) {
+            HudMod mod = HudRenderer.parId(e.getKey());
+            if (mod != null) mod.setPosition(e.getValue()[0], e.getValue()[1]);
+        }
+    }
+
+    /**
+     * Deplace une information du HUD, et tente de le retenir.
+     *
+     * Comme pour la bascule : le deplacement est applique IMMEDIATEMENT —
+     * le joueur le voit sous sa souris — et la persistance passe par le
+     * launcher. S il ne repond pas, la position vaut pour cette partie et
+     * l ecran le dit, plutot que de sauter sous les doigts.
+     */
+    public static boolean setPosition(String modId, int px, int py) {
+        HudMod mod = HudRenderer.parId(modId);
+        if (mod == null) return false;
+        if (px < 0) px = 0;
+        if (py < 0) py = 0;
+        if (px > 8192) px = 8192;
+        if (py > 8192) py = 8192;
+
+        mod.setPosition(px, py);
+        positionsHud.put(modId, new int[] { px, py });
+        return persisterPosition(modId, px, py);
+    }
+
+    private static boolean persisterPosition(String modId, int px, int py) {
+        if (localApi.isEmpty() || localToken.isEmpty()) return false;
+
+        java.net.HttpURLConnection conn = null;
+        try {
+            /* HttpURLConnection et non java.net.http.HttpClient : ce dernier
+               est apparu en Java 11, et le mod compile sous --release 8. */
+            conn = (java.net.HttpURLConnection)
+                new java.net.URL(localApi + "/v1/settings/hud").openConnection();
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(2000);
+            conn.setReadTimeout(2000);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setRequestProperty("X-EverGreen-Local", localToken);
+
+            String corps = "{\"id\":\"" + modId + "\",\"x\":" + px
+                         + ",\"y\":" + py + "}";
+            conn.getOutputStream().write(corps.getBytes(StandardCharsets.UTF_8));
+            conn.getOutputStream().flush();
+            return conn.getResponseCode() == 200;
+
+        } catch (IOException e) {
+            EverGreenModsEntrypoint.LOGGER.warn(
+                "Launcher injoignable — position de « " + modId + " » non retenue.");
+            return false;
+        } catch (RuntimeException e) {
+            EverGreenModsEntrypoint.LOGGER.error("Position non transmise.", e);
+            return false;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
     private static boolean persister(String modId, boolean actif) {
         if (localApi.isEmpty() || localToken.isEmpty()) {
             EverGreenModsEntrypoint.LOGGER.warn(

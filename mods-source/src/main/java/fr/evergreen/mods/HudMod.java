@@ -27,6 +27,22 @@ public abstract class HudMod {
 
     public abstract String getModId();
 
+    /* La position etait fixee a l ecriture du mod et ne bougeait plus.
+       Un compteur pose sur l interface d un serveur y restait pour
+       toujours : le seul recours etait d eteindre le mod. */
+    public int getX() {
+        return this.x;
+    }
+
+    public int getY() {
+        return this.y;
+    }
+
+    public void setPosition(int x, int y) {
+        this.x = x;
+        this.y = y;
+    }
+
     /**
      * Declare les raccourcis clavier du mod.
      *

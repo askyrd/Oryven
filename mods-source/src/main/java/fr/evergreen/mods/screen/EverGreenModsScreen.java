@@ -393,6 +393,23 @@ public class EverGreenModsScreen extends Screen {
                 }, "groupe" + k));
                 gx += gw + 6;
             }
+
+            /* La DISPOSITION se regle en regardant l'ecran de jeu, pas une
+               liste : le bouton ouvre l'editeur, ou chaque mod se prend a la
+               souris et se pose ou on veut. */
+            final int dw = 92;
+            final int dx = gx;
+            boolean sd = Draw.hover(mouseX, mouseY, dx, by, dw, 16);
+            Draw.roundRect(ctx, dx, by, dw, 16, 2,
+                sd ? Draw.alpha(Draw.MOSS, 235) : Draw.alpha(Draw.NEEDLE, 190));
+            Draw.outline(ctx, dx, by, dw, 16, sd ? Draw.LICHEN : Draw.alpha(Draw.RULE, 120));
+            Draw.centered(ctx, "DISPOSITION", dx + dw / 2, by + 4,
+                          sd ? Draw.FROST : Draw.HAZE);
+            hotspots.add(new Hotspot(dx, by, dw, 16, new Runnable() {
+                public void run() {
+                    client.setScreen(new EverGreenHudScreen(EverGreenModsScreen.this));
+                }
+            }, "disposition"));
         }
 
         final int bw = 74;

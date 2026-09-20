@@ -1,0 +1,284 @@
+package fr.evergreen.mods.screen;
+
+import fr.evergreen.mods.EverGreenModsEntrypoint;
+import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.HudRenderer;
+import fr.evergreen.mods.ModManager;
+import fr.evergreen.mods.compat.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.util.Window;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Placer soi-meme ce que les mods affichent.
+ *
+ * ------------------------------------------------------------------------
+ * Ce qui manquait
+ * ------------------------------------------------------------------------
+ *
+ * Chaque mod d'affichage portait deja un `x` et un `y` — choisis a
+ * l'ecriture du mod, et jamais modifiables. Sur un serveur qui met son
+ * propre affichage a gauche, le compteur de FPS se posait dessus, et le seul
+ * recours etait d'eteindre le mod.
+ *
+ * ------------------------------------------------------------------------
+ * Pourquoi l'ecran dessine les VRAIS mods
+ * ------------------------------------------------------------------------
+ *
+ * Il aurait ete plus simple d'afficher des rectangles nommes. Mais on place
+ * un affichage pour ce qu'il MESURE : un compteur de FPS occupe trois fois
+ * moins de largeur qu'une ligne de coordonnees, et une liste de potions
+ * grandit avec le nombre d'effets. Un rectangle generique aurait donne une
+ * disposition juste dans l'editeur et fausse en jeu.
+ *
+ * ------------------------------------------------------------------------
+ * Ce qui differe de la 1.21, et pourquoi
+ * ------------------------------------------------------------------------
+ *
+ * Aucune Echelle ici — ni la-bas. Le HUD se dessine dans le repere du JEU :
+ * l'agrandir comme les autres ecrans EverGreen placerait les blocs a un
+ * endroit dans l'editeur et a un autre en partie, c'est-a-dire exactement ce
+ * que cet ecran existe pour eviter.
+ *
+ * Les signatures sont celles de la 1.8.9 : `mouseDragged` recoit en plus la
+ * duree depuis le clic, et `mouseReleased` un etat plutot qu'un bouton.
+ * Relevees au javap sur le jar mappe, comme toujours — une signature
+ * approchee compilerait sans @Override et ne serait jamais appelee.
+ */
+public class EverGreenHudScreen extends Screen {
+
+    private static final int PAD = 16;
+
+    /** Pas de la grille d'accrochage, en pixels de HUD. */
+    private static final int GRILLE = 5;
+
+    private final Screen parent;
+
+    /* Le mod en cours de deplacement, et l'ecart entre le coin du bloc et le
+       point ou la souris l'a saisi : sans lui, le bloc saute pour coller son
+       coin sous le curseur au premier mouvement. */
+    private HudMod saisi = null;
+    private int ecartX = 0;
+    private int ecartY = 0;
+
+    private boolean grille = true;
+
+    private String notice = null;
+    private long noticeUntil = 0;
+
+    public EverGreenHudScreen(Screen parent) {
+        this.parent = parent;
+    }
+
+    @Override
+    public boolean shouldPauseGame() {
+        return true;
+    }
+
+    /* ------------------------------------------------------------------ */
+
+    /** Les mods actifs, donc ceux qui dessinent quelque chose a placer. */
+    private List<HudMod> placables() {
+        List<HudMod> out = new ArrayList<HudMod>();
+        List<HudMod> tous = HudRenderer.tous();
+        for (int i = 0; i < tous.size(); i++) {
+            HudMod m = tous.get(i);
+            if (!m.isEnabled()) continue;
+            out.add(m);
+        }
+        return out;
+    }
+
+    /**
+     * La boite occupee par un mod.
+     *
+     * Estimee, et assumee comme telle : rien dans l'API ne dit ce qu'un
+     * `render` va dessiner. On prend une largeur confortable et la hauteur
+     * d'une ligne, ce qui suffit a attraper le bloc a la souris. Une boite
+     * trop juste rendrait certains mods insaisissables ; c'est le seul
+     * defaut qu'on ne veut pas ici.
+     */
+    private static int[] boite(HudMod m) {
+        return new int[] { m.getX() - 2, m.getY() - 2, 108, 14 };
+    }
+
+    @Override
+    public void render(int mouseX, int mouseY, float delta) {
+        renderBackground();
+
+        DrawContext ctx = new DrawContext(new Window(this.client));
+        dessinerGrille(ctx);
+
+        List<HudMod> liste = placables();
+        for (int i = 0; i < liste.size(); i++) {
+            HudMod m = liste.get(i);
+            int[] b = boite(m);
+            boolean survol = m == saisi
+                || (saisi == null && Draw.hover(mouseX, mouseY, b[0], b[1], b[2], b[3]));
+
+            Draw.roundRect(ctx, b[0], b[1], b[2], b[3], 2,
+                Draw.alpha(survol ? Draw.MOSS : Draw.NEEDLE, survol ? 200 : 120));
+            Draw.outline(ctx, b[0], b[1], b[2], b[3], survol ? Draw.LICHEN : Draw.RULE);
+
+            /* Le mod dessine LUI-MEME, par le meme chemin qu'en partie. */
+            try {
+                m.render(ctx, null);
+            } catch (Throwable t) {
+                /* `render` recoit ici un compteur nul : un mod qui s'en sert
+                   levera, et c'est acceptable — on montre alors son nom a la
+                   place, plutot que de perdre l'editeur entier. */
+                Draw.text(ctx, ModManager.nomMod(m.getModId()), b[0] + 4, b[1] + 3, Draw.HAZE);
+            }
+        }
+
+        dessinerAide(ctx);
+    }
+
+    private void dessinerGrille(DrawContext ctx) {
+        if (!grille) return;
+        /* Une grille discrete : elle sert a aligner, pas a decorer. Plus
+           serree, elle devient un quadrillage qui gene la lecture des blocs. */
+        for (int x = 0; x < width; x += GRILLE * 4) {
+            Draw.rect(ctx, x, 0, 1, height, Draw.alpha(Draw.RULE, 25));
+        }
+        for (int y = 0; y < height; y += GRILLE * 4) {
+            Draw.rect(ctx, 0, y, width, 1, Draw.alpha(Draw.RULE, 25));
+        }
+    }
+
+    private void dessinerAide(DrawContext ctx) {
+        final int h = 44;
+        final int y = height - h - PAD;
+
+        Draw.panel(ctx, PAD, y, 300, h, Draw.NEEDLE, Draw.RULE);
+        Draw.text(ctx, "DISPOSITION DU HUD", PAD + 10, y + 8, Draw.FROST);
+
+        boolean message = notice != null && System.currentTimeMillis() < noticeUntil;
+        String ligne = message
+            ? notice
+            : "Glisse un bloc pour le deplacer  ·  " + placables().size() + " affiches";
+        Draw.text(ctx, Draw.truncate(ligne, 280), PAD + 10, y + 20,
+                  message ? Draw.EMBER : Draw.HAZE);
+
+        Draw.text(ctx, "G : grille " + (grille ? "active" : "eteinte")
+                       + "   ·   R : tout remettre   ·   Echap : terminer",
+                  PAD + 10, y + 31, Draw.MUTE);
+    }
+
+    private void montrer(String texte) {
+        notice = texte;
+        noticeUntil = System.currentTimeMillis() + 3000;
+    }
+
+    /* ------------------------------------------------------------------ */
+
+    @Override
+    protected void mouseClicked(int mouseX, int mouseY, int button) {
+        if (button != 0) {
+            super.mouseClicked(mouseX, mouseY, button);
+            return;
+        }
+
+        /* Du DERNIER au premier : les blocs dessines en dernier sont au-dessus,
+           et c'est celui qu'on voit qu'on veut attraper. */
+        List<HudMod> liste = placables();
+        for (int i = liste.size() - 1; i >= 0; i--) {
+            HudMod m = liste.get(i);
+            int[] b = boite(m);
+            if (mouseX >= b[0] && mouseX <= b[0] + b[2]
+                && mouseY >= b[1] && mouseY <= b[1] + b[3]) {
+                saisi = m;
+                ecartX = mouseX - m.getX();
+                ecartY = mouseY - m.getY();
+                return;
+            }
+        }
+        super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    protected void mouseDragged(int mouseX, int mouseY, int button, long depuis) {
+        if (saisi == null) {
+            super.mouseDragged(mouseX, mouseY, button, depuis);
+            return;
+        }
+
+        int x = mouseX - ecartX;
+        int y = mouseY - ecartY;
+
+        if (grille) {
+            x = Math.round(x / (float) GRILLE) * GRILLE;
+            y = Math.round(y / (float) GRILLE) * GRILLE;
+        }
+
+        /* Borne a l'ecran : un bloc pose dehors serait invisible ET
+           insaisissable — il faudrait editer config.json pour le recuperer. */
+        x = Math.max(0, Math.min(x, width - 20));
+        y = Math.max(0, Math.min(y, height - 12));
+
+        saisi.setPosition(x, y);
+    }
+
+    @Override
+    protected void mouseReleased(int mouseX, int mouseY, int etat) {
+        if (saisi == null) {
+            super.mouseReleased(mouseX, mouseY, etat);
+            return;
+        }
+
+        /* ECRIT au relachement, pas a chaque pixel : un seul glissement
+           enverrait sinon une centaine de requetes au launcher. */
+        final HudMod m = saisi;
+        saisi = null;
+
+        boolean retenu = ModManager.setPosition(m.getModId(), m.getX(), m.getY());
+        montrer(retenu
+            ? ModManager.nomMod(m.getModId()) + " deplace."
+            : ModManager.nomMod(m.getModId())
+              + " deplace — pour cette partie seulement (launcher injoignable).");
+    }
+
+    @Override
+    protected void keyPressed(char caractere, int touche) {
+        if (touche == 34) {                 // G
+            grille = !grille;
+            return;
+        }
+        if (touche == 19) {                 // R
+            remettre();
+            return;
+        }
+        if (touche == 1) {                  // Echap
+            this.client.setScreen(parent);
+            return;
+        }
+        super.keyPressed(caractere, touche);
+    }
+
+    /**
+     * Remet chaque bloc a la position d'origine de son mod.
+     *
+     * Utile quand une disposition a mal tourne : sans cela, retrouver les
+     * valeurs choisies a l'ecriture demanderait de lire le code source.
+     */
+    private void remettre() {
+        int n = 0;
+        List<HudMod> liste = placables();
+        for (int i = 0; i < liste.size(); i++) {
+            HudMod m = liste.get(i);
+            try {
+                HudMod neuf = m.getClass().getDeclaredConstructor().newInstance();
+                if (ModManager.setPosition(m.getModId(), neuf.getX(), neuf.getY())) n++;
+                else m.setPosition(neuf.getX(), neuf.getY());
+            } catch (Throwable t) {
+                /* Un mod dont le constructeur ne se rejoue pas garde sa
+                   position : on ne peut pas deviner son origine autrement. */
+                EverGreenModsEntrypoint.LOGGER.warn(
+                    "Position d'origine inconnue pour " + m.getModId() + ".");
+            }
+        }
+        montrer(n + " bloc(s) remis a leur place d'origine.");
+    }
+}

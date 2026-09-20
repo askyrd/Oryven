@@ -32,6 +32,9 @@ public class EverGreenModsEntrypoint implements ClientModInitializer {
         // l'initialisation : plus tard, les touches sont ignorees en silence.
         ModManager.registerAll();
 
+        /* Les positions posees en jeu, une fois les mods construits. */
+        ModManager.appliquerPositions();
+
         // Badge de presence (tabbadge) : hors fil principal, voir
         // EverGreenPresence. Sans adresse d'API configuree, start() ne fait
         // rien.

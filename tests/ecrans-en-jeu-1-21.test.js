@@ -265,6 +265,7 @@ console.log("\n=== Les amis se gerent en jeu, comme en 1.8.9 ===");
 console.log("\n=== La disposition du HUD se regle en jeu, et se retient ===");
 {
   const ecran = lire("screen/EverGreenHudScreen.java");
+  const ecranMods121 = lire("screen/EverGreenModsScreen.java");
   const mm = lire("ModManager.java");
   const hud = lire("HudMod.java");
   const api = fs.readFileSync(ROOT + "/api/server.js", "utf8");
@@ -312,6 +313,41 @@ console.log("\n=== La disposition du HUD se regle en jeu, et se retient ===");
      possible de la fonction qu'elle appelle. */
   ok(/8192/.test(api) && /8192/.test(main) && /8192/.test(mm),
      "les coordonnees sont bornees a chaque etape, pas une seule");
+
+  /* ET LA 1.8.9 AUSSI. Un editeur qui n'existe que sur une version laisse
+     l'autre avec des positions figees a l'ecriture du mod — et c'est la
+     1.8.9 qui est le mode nominal du client. */
+  const B189 = ROOT + "/mods-source/src/main/java/fr/evergreen/mods/";
+  const l189 = (f) => fs.readFileSync(B189 + f, "utf8");
+
+  const e189 = l189("screen/EverGreenHudScreen.java");
+  const m189 = l189("ModManager.java");
+  const h189 = l189("HudMod.java");
+
+  ok(/public void setPosition\(int x, int y\)/.test(h189),
+     "1.8.9 : un mod peut etre deplace aussi");
+  ok(/protected void mouseDragged\(int mouseX, int mouseY, int button, long depuis\)/.test(e189),
+     "1.8.9 : avec la signature de CETTE version, relevee au javap");
+  ok(/protected void mouseReleased\(int mouseX, int mouseY, int etat\)/.test(e189),
+     "1.8.9 : et celle du relachement");
+  ok(/\/v1\/settings\/hud/.test(m189), "1.8.9 : meme route vers le launcher");
+  /* Commentaires RETIRES : ce fichier explique a trois endroits pourquoi il
+     n'emploie PAS java.net.http.HttpClient, et une assertion qui lit la prose
+     finit toujours par juger la prose. */
+  const code189 = m189
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/^\s*\/\/.*$/gm, " ");
+  ok(/HttpURLConnection/.test(code189) && !/java\.net\.http\.HttpClient/.test(code189),
+     "1.8.9 : avec l'outillage de Java 8, comme le reste de cet arbre");
+  ok(/appliquerPositions\(\)/.test(l189("EverGreenModsEntrypoint.java")),
+     "1.8.9 : les positions sont appliquees au demarrage");
+  ok(/8192/.test(m189), "1.8.9 : et bornees de ce cote aussi");
+
+  /* Le bouton, sinon l'editeur est injoignable. */
+  ok(/EverGreenHudScreen/.test(l189("screen/EverGreenModsScreen.java")),
+     "1.8.9 : l'ecran des mods y mene");
+  ok(/EverGreenHudScreen/.test(ecranMods121),
+     "1.21 : le sien aussi");
 }
 
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
