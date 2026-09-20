@@ -48,7 +48,14 @@ const ICON = path.join(ROOT, "build", "icon.ico");
    fenetre — le processus vivait, mais createWindow() n'etait jamais atteint. */
 const IGNORE = [
   /^\/dist($|\/)/,
-  /^\/mods-source($|\/)/,
+  /* Les DEUX arbres de mods, et tout arbre a venir.
+
+     Le motif s'arretait a « mods-source($|/) » : il attrapait la 1.8.9 et
+     laissait passer mods-source-1.21, dont le nom ne se termine pas la. Cent
+     trente megaoctets de Java, de Gradle et de caches de compilation
+     partaient donc dans la livraison — pour un dossier qui ne sert qu'a
+     fabriquer le jar, lequel est deja copie dans assets/mods/. */
+  /^\/mods-source[^/]*($|\/)/,
   /^\/renderer-v1-backup($|\/)/,
   /^\/tests($|\/)/,
   /^\/tools($|\/)/,
@@ -57,6 +64,23 @@ const IGNORE = [
   /^\/[^/]*\.md$/i,
   /^\/package-lock\.json$/,
   /^\/setup\.js$/,
+
+  /* Les installeurs qui atterrissent a la racine.
+   *
+   * Le dossier du projet est sous Downloads : un .exe telecharge s'y depose
+   * sans qu'on l'ait voulu. .gitignore le sait depuis qu'un depot a recu
+   * 293 Mo de cette facon (« /*.exe », « /*.msi ») — mais cette liste-ci est
+   * une SECONDE liste, et elle ne le savait pas.
+   *
+   * Consequence mesuree sur la livraison du 20/09 : 305 Mo d'installeurs
+   * etrangers — SignalRGB, Chrome, iCUE, ASUS DriverHub — empaquetes DANS
+   * app.asar, soit plus de la moitie du poids total du launcher. Aucune
+   * erreur nulle part : l'archive contenait simplement ce qu'on lui avait
+   * donne.
+   *
+   * La racine seulement, comme .gitignore : un .exe dans assets/ serait, lui,
+   * quelque chose qu'on a voulu. */
+  /^\/[^/]*\.(exe|msi|zip|7z|rar)$/i,
 ];
 
 /**

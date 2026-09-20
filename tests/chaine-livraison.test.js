@@ -87,6 +87,61 @@ const gradle = fs.readFileSync(path.join(ROOT, "mods-source/build.gradle"), "utf
        "les tests tournent avant l'empaquetage");
   }
 
+  console.log("\n=== Les sources des mods ne partent pas dans la livraison ===");
+  {
+    /* Le motif d'exclusion de build-exe.js nommait « mods-source » d'une
+       facon qui ne couvrait que le premier arbre. Le second,
+       mods-source-1.21, pesait cent trente megaoctets avec ses caches
+       Gradle, et partait dans le .exe sans rien y faire : seul le jar
+       compte, et il est copie dans assets/mods/ bien avant l'empaquetage.
+
+       On ne compare pas a une liste de noms ecrite ici. On lit les dossiers
+       REELS et on exige qu'un motif les couvre — un troisieme arbre ajoute
+       demain sera donc verifie sans que ce test soit touche. */
+    const build = fs.readFileSync(path.join(ROOT, "tools/build-exe.js"), "utf8");
+    const debut = build.indexOf("const IGNORE = [");
+    const bloc = build.slice(debut, build.indexOf("];", debut));
+
+    /* Les motifs sont ceux du fichier, evalues tels quels : les recopier
+       ici en ferait une seconde liste, qui derive. */
+    const motifs = [...bloc.matchAll(/^\s*(\/\^.*?\/[a-z]*),\s*$/gm)]
+      .map((m) => { try { return eval(m[1]); } catch { return null; } })
+      .filter(Boolean);
+    ok(motifs.length > 5, "les motifs d'exclusion se relisent : " + motifs.length);
+
+    const arbres = fs.readdirSync(ROOT, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && /^mods-source/.test(e.name))
+      .map((e) => e.name);
+    ok(arbres.length >= 2, "arbres de mods sur le disque : " + arbres.join(", "));
+
+    const oublies = arbres.filter((n) => !motifs.some((r) => r.test("/" + n)));
+    ok(oublies.length === 0,
+       oublies.length
+         ? "arbre(s) embarque(s) dans le .exe pour rien : " + oublies.join(", ")
+         : "chaque arbre de mods est exclu de l'empaquetage");
+
+    /* Et les installeurs egares.
+     *
+     * Le projet vit sous Downloads : un .exe telecharge s'y depose tout
+     * seul. .gitignore le sait — « /*.exe », ajoute apres qu'un depot a recu
+     * 293 Mo de cette facon — mais IGNORE est une seconde liste, et elle ne
+     * le savait pas. La livraison du 20/09 portait 305 Mo d'installeurs
+     * etrangers dans app.asar, plus de la moitie de son poids.
+     *
+     * On lit la racine REELLE plutot qu'une liste de noms : le prochain
+     * installeur n'aura pas le meme nom que ceux-la. */
+    const binaires = fs.readdirSync(ROOT, { withFileTypes: true })
+      .filter((e) => e.isFile() && /\.(exe|msi|zip|7z|rar)$/i.test(e.name))
+      .map((e) => e.name);
+
+    const embarques = binaires.filter((n) => !motifs.some((r) => r.test("/" + n)));
+    ok(embarques.length === 0,
+       embarques.length
+         ? "binaire(s) etranger(s) embarque(s) : " + embarques.join(", ")
+         : "aucun binaire de la racine ne part dans la livraison"
+           + (binaires.length ? " (" + binaires.length + " ecarte(s))" : ""));
+  }
+
   console.log(fails ? "\n" + fails + " echec(s)" : "\nTous les tests passent");
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log("  ECHEC  scenario rompu : " + (e && e.stack || e)); process.exit(1); });
