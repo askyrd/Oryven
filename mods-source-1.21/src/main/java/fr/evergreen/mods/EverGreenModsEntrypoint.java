@@ -38,6 +38,12 @@ public class EverGreenModsEntrypoint implements ClientModInitializer {
         // pas pendant la partie.
         CosmeticState.load();
 
+        /* Le coffre — ce que le joueur POSSEDE, et non seulement ce qu'il
+           porte. Charge ici plutot qu'a la premiere ouverture de l'ecran :
+           lire dix-huit kilo-octets pendant qu'un menu s'ouvre se voit, et
+           l'ecran s'ouvre justement au moment ou l'on regarde. */
+        CoffreEverGreen.load();
+
         // registerAll declare aussi les raccourcis de chaque mod, via
         // HudMod.registerKeys(). Fabric exige que cela se produise pendant
         // l'initialisation : plus tard, les touches sont ignorees en silence.

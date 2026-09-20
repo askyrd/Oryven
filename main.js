@@ -2422,17 +2422,44 @@ async function lancerPartie(versionId) {
    * Ecrits juste avant le lancement plutot qu'au demarrage : c'est le seul
    * moment ou l'on sait quel port l'API a reellement obtenu (8787 peut etre
    * pris par une autre instance) et ou le jeu va relire le fichier. */
-  /* Noms lisibles des mods, pour l'ecran de reglages en jeu.
+  /* Ce que l'ecran de reglages EN JEU sait des mods.
    *
-   * Une carte plate identifiant -> nom, et rien d'autre : le mod n'a besoin
-   * ni des descriptions ni des categories, et config.json n'a pas a grossir
-   * de ce qu'il ne lit pas. */
+   * Il n'a longtemps recu que les NOMS — une carte plate identifiant -> nom
+   * — au motif que « le mod n'a besoin ni des descriptions ni des
+   * categories ». C'etait vrai d'une liste plate de quarante-cinq entrees.
+   *
+   * Elle n'est plus tenable : quarante-cinq lignes sans regroupement ni
+   * explication se parcourent une par une, la ou le launcher, lui, les
+   * range en six sections et dit ce que chacune fait. Deux ecrans pour les
+   * memes mods, dont un seul renseigne.
+   *
+   * On envoie donc les trois, et toujours depuis la MEME source : les noms
+   * pour compatibilite avec un jar plus ancien, les sections pour l'ordre et
+   * les titres, les descriptions pour la ligne du dessous. Cela ajoute
+   * environ trois kilo-octets a config.json. */
   const noms = {};
+  const desc = {};
+  const sections = [];
   for (const groupe of MOD_CATALOG) {
-    for (const m of groupe.items) noms[m.id] = m.n;
+    const ids = [];
+    for (const m of groupe.items) {
+      noms[m.id] = m.n;
+      if (m.d) desc[m.id] = m.d;
+      ids.push(m.id);
+    }
+    sections.push({ c: groupe.cat, n: groupe.note, ids });
   }
+
   if (JSON.stringify(cfg.modsCatalog) !== JSON.stringify(noms)) {
     cfg.modsCatalog = noms;
+    cfgAEcrire = true;
+  }
+  if (JSON.stringify(cfg.modsSections) !== JSON.stringify(sections)) {
+    cfg.modsSections = sections;
+    cfgAEcrire = true;
+  }
+  if (JSON.stringify(cfg.modsDesc) !== JSON.stringify(desc)) {
+    cfg.modsDesc = desc;
     cfgAEcrire = true;
   }
 

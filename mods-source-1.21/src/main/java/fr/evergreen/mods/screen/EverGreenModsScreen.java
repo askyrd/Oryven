@@ -46,7 +46,7 @@ import java.util.List;
 public class EverGreenModsScreen extends Screen {
 
     private static final int PAD = 24;
-    private static final int ROW_H = 24;
+    private static final int ROW_H = 30;
     private static final int ROW_GAP = 3;
     private static final int PILL_W = 94;
     private static final int PILL_H = 20;
@@ -60,6 +60,16 @@ public class EverGreenModsScreen extends Screen {
 
     /** Premiere ligne affichee. */
     private int offset = 0;
+
+    /* La liste affichee, calculee UNE FOIS par changement de recherche.
+
+       Elle etait refiltree a chaque image : quarante-cinq comparaisons et
+       autant de chaines normalisees, soixante fois par seconde, pour un
+       resultat qui ne change que lorsqu on tape. Rien de dramatique a cette
+       echelle — mais c est du travail jete dans un ecran qui s ouvre
+       justement pour regler les performances. */
+    private List<Object[]> lignes = null;
+    private String ligneesPour = null;
 
     private String notice = null;
     private long noticeUntil = 0;
@@ -171,12 +181,12 @@ public class EverGreenModsScreen extends Screen {
     }
 
     private void drawListe(DrawContext ctx, int mouseX, int mouseY) {
-        final List<String> ids = filtres();
+        final List<Object[]> plan = plan();
         final int n = visibles();
 
         /* Une recherche sans resultat doit se dire. Une liste vide, sans un
            mot, laisse croire que les mods ont disparu. */
-        if (ids.isEmpty()) {
+        if (plan.isEmpty()) {
             Draw.centered(ctx, "Aucun mod ne correspond a « " + recherche + " »",
                           width / 2, listeY() + 16, Draw.MUTE);
             return;
@@ -184,22 +194,35 @@ public class EverGreenModsScreen extends Screen {
 
         /* Bornage a chaque rendu, pas seulement au defilement : la fenetre
            peut etre redimensionnee, et un offset calcule pour une hauteur qui
-           n'existe plus laisserait une liste vide sous les yeux du joueur. */
-        int max = Math.max(0, ids.size() - n);
+           n existe plus laisserait une liste vide sous les yeux du joueur. */
+        int max = Math.max(0, plan.size() - n);
         if (offset > max) offset = max;
         if (offset < 0) offset = 0;
 
         int y = listeY();
-        for (int i = offset; i < ids.size() && i < offset + n; i++) {
-            drawLigne(ctx, ids.get(i), y, mouseX, mouseY);
+        for (int i = offset; i < plan.size() && i < offset + n; i++) {
+            Object[] ligne = plan.get(i);
+            if ("titre".equals(ligne[0])) {
+                ModManager.Section sec = (ModManager.Section) ligne[1];
+                Draw.text(ctx, sec.titre().toUpperCase(), PAD, y + 8, Draw.LICHEN);
+                if (!sec.note().isEmpty()) {
+                    String note = sec.note();
+                    Draw.text(ctx, note, PAD + Draw.width(sec.titre().toUpperCase()) + 10,
+                              y + 8, Draw.MUTE);
+                }
+                Draw.rect(ctx, PAD, y + ROW_H - 6, width - PAD * 2, 1,
+                          Draw.alpha(Draw.RULE, 120));
+            } else {
+                drawLigne(ctx, (String) ligne[1], y, mouseX, mouseY);
+            }
             y += ROW_H + ROW_GAP;
         }
 
         /* Reperes de defilement. Sans eux, rien ne distingue « fin de la
-           liste » de « la liste s'arrete la ». */
-        if (ids.size() > n) {
-            String pos = (offset + 1) + "-" + Math.min(ids.size(), offset + n)
-                       + " / " + ids.size();
+           liste » de « la liste s arrete la ». */
+        if (plan.size() > n) {
+            String pos = (offset + 1) + "-" + Math.min(plan.size(), offset + n)
+                       + " / " + plan.size();
             Draw.text(ctx, pos, width - PAD - Draw.width(pos), PAD + 12, Draw.MUTE);
         }
     }
@@ -220,7 +243,17 @@ public class EverGreenModsScreen extends Screen {
         Draw.rect(ctx, x, y, 2, ROW_H, actif ? Draw.LICHEN : Draw.RULE);
 
         String nom = Draw.truncate(ModManager.nomMod(id), w - PILL_W - 24);
-        Draw.text(ctx, nom, x + 10, y + (ROW_H - 8) / 2, actif ? Draw.FROST : Draw.HAZE);
+        String desc = ModManager.descMod(id);
+
+        /* Le nom seul obligeait a deviner ce que « Tab Editor » ou « Hit
+           Delay » font, ou a ouvrir le launcher pour le lire. La phrase est
+           deja ecrite au catalogue — elle voyage maintenant avec le nom. */
+        if (desc.isEmpty()) {
+            Draw.text(ctx, nom, x + 10, y + (ROW_H - 8) / 2, actif ? Draw.FROST : Draw.HAZE);
+        } else {
+            Draw.text(ctx, nom, x + 10, y + 6, actif ? Draw.FROST : Draw.HAZE);
+            Draw.text(ctx, Draw.truncate(desc, w - PILL_W - 24), x + 10, y + 17, Draw.MUTE);
+        }
 
         int px = x + w - PILL_W - 6;
         int py = y + (ROW_H - PILL_H) / 2;
@@ -430,24 +463,78 @@ public class EverGreenModsScreen extends Screen {
      * « Etiquettes » a l'ecran mais peut avoir retenu « nametag » du
      * launcher, et ne devrait pas avoir a deviner lequel des deux compte.
      */
-    private List<String> filtres() {
-        List<String> tous = ModManager.modsConnus();
-        if (recherche.isEmpty()) return tous;
+    /**
+     * Le plan de la liste : des titres de section et des mods.
+     *
+     * Les sections viennent du launcher, qui les affiche deja ainsi. Une
+     * liste plate de quarante-cinq entrees se parcourt une par une ; six
+     * groupes nommes se survolent. Quand le launcher est plus ancien et
+     * n en envoie pas, on retombe sur la liste plate — ce qui a toujours
+     * ete affiche.
+     *
+     * Une RECHERCHE en cours efface les sections : elles n auraient plus de
+     * sens sur trois resultats epars, et le titre d une section vide serait
+     * du bruit.
+     */
+    private List<Object[]> plan() {
+        if (lignes != null && recherche.equals(ligneesPour)) return lignes;
 
-        String q = plat(recherche);
-        List<String> gardes = new ArrayList<>();
-        for (String id : tous) {
-            if (plat(ModManager.nomMod(id)).contains(q) || plat(id).contains(q)) {
-                gardes.add(id);
+        List<Object[]> out = new ArrayList<>();
+
+        if (!recherche.isEmpty()) {
+            String q = plat(recherche);
+            for (String id : ModManager.modsConnus()) {
+                if (plat(ModManager.nomMod(id)).contains(q)
+                    || plat(ModManager.descMod(id)).contains(q)
+                    || plat(id).contains(q)) {
+                    out.add(new Object[] { "mod", id });
+                }
+            }
+        } else {
+            List<ModManager.Section> sections = ModManager.sections();
+            if (sections.isEmpty()) {
+                for (String id : ModManager.modsConnus()) out.add(new Object[] { "mod", id });
+            } else {
+                java.util.Set<String> vus = new java.util.HashSet<>();
+                for (ModManager.Section sec : sections) {
+                    List<String> presents = new ArrayList<>();
+                    for (String id : sec.ids()) {
+                        /* Le catalogue du launcher couvre les DEUX versions.
+                           Un mod qu il nomme mais que cet arbre n enregistre
+                           pas ne doit pas apparaitre : la ligne serait
+                           cliquable et sans effet. */
+                        if (ModManager.modsConnus().contains(id)) presents.add(id);
+                    }
+                    if (presents.isEmpty()) continue;
+                    out.add(new Object[] { "titre", sec });
+                    for (String id : presents) {
+                        out.add(new Object[] { "mod", id });
+                        vus.add(id);
+                    }
+                }
+                /* Et ceux qu aucune section ne nomme : plutot les montrer a
+                   la fin que les faire disparaitre. */
+                List<String> orphelins = new ArrayList<>();
+                for (String id : ModManager.modsConnus()) if (!vus.contains(id)) orphelins.add(id);
+                if (!orphelins.isEmpty()) {
+                    out.add(new Object[] { "titre",
+                        new ModManager.Section("AUTRES", "", orphelins) });
+                    for (String id : orphelins) out.add(new Object[] { "mod", id });
+                }
             }
         }
-        return gardes;
+
+        lignes = out;
+        ligneesPour = recherche;
+        return out;
     }
 
     /** Bascule tout ce que la liste montre ACTUELLEMENT. */
     private void basculerVisibles(boolean vise) {
         int touches = 0;
-        for (String id : filtres()) {
+        for (Object[] ligne : plan()) {
+            if (!"mod".equals(ligne[0])) continue;   // un titre ne se bascule pas
+            final String id = (String) ligne[1];
             if (!ModManager.reglable(id)) continue;
             if (ModManager.isModEnabled(id) == vise) continue;
             if (ModManager.setModEnabled(id, vise)) touches++;

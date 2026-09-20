@@ -87,6 +87,19 @@ public final class ModManager {
        a tenir sa propre table : elle divergerait du catalogue au premier
        mod renomme, et c'est l'ecran en jeu qui afficherait l'ancien nom. */
     private static final Map<String, String> nomsMods = new HashMap<>();
+
+    /* Description et regroupement, pour l ecran en jeu.
+
+       Le launcher les envoie depuis le MEME catalogue que celui qu il
+       affiche : une seconde liste en Java aurait derive sans que rien ne le
+       signale, deux noms pour un meme mod selon l ecran ou on le regarde. */
+    private static final Map<String, String> descMods = new HashMap<>();
+    private static final java.util.List<Section> sections = new java.util.ArrayList<>();
+
+    /** Un groupe du catalogue : son titre, sa note, et ses mods dans l ordre. */
+    public record Section(String titre, String note, java.util.List<String> ids) {
+    }
+
     private static boolean loaded = false;
     private static String pseudo = "";
     /* L'API locale du launcher, et le jeton qui l'ouvre. Le jeton est
@@ -207,6 +220,34 @@ public final class ModManager {
                 }
             }
 
+            /* Les descriptions et les sections. Absentes d un config.json
+               ecrit par un launcher plus ancien : l ecran retombe alors sur
+               une liste plate, ce qu il a toujours affiche. */
+            descMods.clear();
+            if (root.has("modsDesc") && root.get("modsDesc").isJsonObject()) {
+                JsonObject d = root.getAsJsonObject("modsDesc");
+                for (String cle : d.keySet()) {
+                    try { descMods.put(cle, d.get(cle).getAsString()); }
+                    catch (RuntimeException ignored) { }
+                }
+            }
+
+            sections.clear();
+            if (root.has("modsSections") && root.get("modsSections").isJsonArray()) {
+                for (var e : root.getAsJsonArray("modsSections")) {
+                    try {
+                        JsonObject o = e.getAsJsonObject();
+                        java.util.List<String> ids = new java.util.ArrayList<>();
+                        for (var i : o.getAsJsonArray("ids")) ids.add(i.getAsString());
+                        sections.add(new Section(
+                            o.has("c") ? o.get("c").getAsString() : "",
+                            o.has("n") ? o.get("n").getAsString() : "", ids));
+                    } catch (RuntimeException ignored) {
+                        /* Une section abimee n emporte pas les autres. */
+                    }
+                }
+            }
+
             pseudo = "";
             if (root.has("account") && root.get("account").isJsonObject()) {
                 try {
@@ -240,6 +281,22 @@ public final class ModManager {
     public static String nomMod(String modId) {
         String n = nomsMods.get(modId);
         return (n != null && !n.isEmpty()) ? n : modId;
+    }
+
+    /** Ce que ce mod fait, en une phrase, ou une chaine vide. */
+    public static String descMod(String modId) {
+        String d = descMods.get(modId);
+        return d == null ? "" : d;
+    }
+
+    /**
+     * Les mods groupes comme dans le launcher, ou une liste vide.
+     *
+     * Vide quand le launcher est plus ancien que cette information : l ecran
+     * retombe alors sur la liste plate, qui reste juste.
+     */
+    public static java.util.List<Section> sections() {
+        return java.util.Collections.unmodifiableList(sections);
     }
 
     /**

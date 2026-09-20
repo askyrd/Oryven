@@ -1,0 +1,230 @@
+"use strict";
+
+/* Les ecrans EN JEU de la 1.21, et ce que le launcher doit leur transmettre.
+ *
+ * ------------------------------------------------------------------------
+ * Le defaut de fond
+ * ------------------------------------------------------------------------
+ *
+ * Un ecran en jeu ne sait que ce que le launcher lui ecrit. Quand il lui
+ * manque une information, il ne se plaint pas : il affiche ce qu'il a, et
+ * c'est le joueur qui conclut a une perte.
+ *
+ * Trois fois de suite, c'est exactement ce qui est arrive :
+ *
+ *   - le COFFRE. Le jeu ne recevait que l'equipe. Un joueur avec dix-neuf
+ *     pieces achetees en voyait UNE — celle qu'il portait — et l'ecran
+ *     s'appelait pourtant « Cosmetiques » ;
+ *
+ *   - les MODS. Quarante-cinq lignes sans regroupement ni explication, la
+ *     ou le launcher les range en six sections et dit ce que chacune fait.
+ *     Seuls les noms traversaient ;
+ *
+ *   - les AMIS. L'entree du menu ouvrait le launcher, ce qui veut dire
+ *     quitter le plein ecran pour accepter une demande. La 1.8.9 le faisait
+ *     deja en jeu.
+ *
+ * Ces tests verifient les DEUX BOUTS de chaque chaine : que le launcher
+ * ecrit, et que le mod lit. Un seul des deux ne prouve rien — c'est
+ * precisement ainsi que chacun de ces trois defauts a vecu.
+ */
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const ROOT = path.resolve(__dirname, "..");
+
+const { SaveManager } = require(ROOT + "/core/SaveManager");
+const { CosmeticManager } = require(ROOT + "/core/ShopManager");
+const { CosmeticInstaller } = require(ROOT + "/core/CosmeticInstaller");
+
+let fails = 0;
+const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
+const muet = { info() {}, warn() {}, error() {} };
+
+const SRC = ROOT + "/mods-source-1.21/src/main/java/fr/evergreen/mods/";
+const lire = (p) => fs.readFileSync(SRC + p, "utf8");
+
+/* ===================================================================== */
+console.log("\n=== Le coffre traverse vraiment jusqu'au jeu ===");
+{
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "egdata-"));
+  const gameDir = fs.mkdtempSync(path.join(os.tmpdir(), "eggame-"));
+
+  const save = new SaveManager(dataDir, muet);
+  save.load();
+  const cosmetics = new CosmeticManager(save, muet);
+  const inst = new CosmeticInstaller(gameDir, ROOT + "/assets/cosmetics", cosmetics, muet);
+
+  /* Trois pieces achetees, UNE equipee : c'est la configuration qui a
+     revele le defaut — l'ecran n'en montrait qu'une. */
+  const achetees = ["capesart.ocean", "wings.fire", "pets.galaxy"];
+  for (const id of achetees) cosmetics.grant(id);
+  cosmetics.equip("capesart.ocean");
+
+  inst.write();
+
+  const cat = JSON.parse(
+    fs.readFileSync(path.join(gameDir, "evergreen", "catalogue.json"), "utf8"));
+
+  ok(Array.isArray(cat.owned), "catalogue.json porte la liste des pieces possedees");
+  ok(cat.owned.length === achetees.length,
+     "les " + achetees.length + " pieces achetees y sont : " + cat.owned.length);
+  for (const id of achetees) {
+    ok(cat.owned.includes(id), id + " est declaree possedee");
+  }
+
+  /* Le NOM, pour que le jeu n'ait pas a le reconstruire. « Cape » + « ocean »
+     donnerait « Cape ocean » la ou la boutique dit « Cape Ocean ». */
+  const p = cat.pieces["capesart.ocean"];
+  ok(p && typeof p.n === "string" && p.n.length > 0,
+     "chaque piece porte son nom : " + (p && p.n));
+
+  ok(Array.isArray(cat.rendus) && cat.rendus.length > 0,
+     "et les emplacements reellement rendus : " + (cat.rendus || []).length);
+  ok((cat.rendus || []).join(",") === CosmeticInstaller.renderableSlots().join(","),
+     "exactement ceux que le launcher declare rendus");
+
+  /* Une piece possedee mais RETIREE du catalogue existe : des styles
+     disparaissent d'une version a l'autre. Elle ne doit pas figurer dans
+     `owned` en pointant vers rien. */
+  const inconnues = cat.owned.filter((id) => !cat.pieces[id]);
+  ok(inconnues.length === 0,
+     "aucune piece possedee ne pointe vers une entree absente"
+     + (inconnues.length ? " — " + inconnues.join(", ") : ""));
+
+  fs.rmSync(dataDir, { recursive: true, force: true });
+  fs.rmSync(gameDir, { recursive: true, force: true });
+}
+
+console.log("\n=== Et le mod lit ce coffre, au lieu de sa propre liste ===");
+{
+  const coffre = lire("CoffreEverGreen.java");
+  const ecran = lire("screen/EverGreenCosmetiquesScreen.java");
+
+  ok(/catalogue\.json/.test(coffre), "le mod lit catalogue.json");
+  ok(/"owned"/.test(coffre) && /"rendus"/.test(coffre),
+     "il y cherche les pieces possedees ET les emplacements rendus");
+  ok(/if \(index\.containsKey\(id\)\) possedees\.add\(id\)/.test(coffre),
+     "une piece possedee absente du catalogue est ignoree, pas affichee vide");
+
+  ok(/CoffreEverGreen\.parEmplacement\(\)/.test(ecran),
+     "l'ecran affiche le coffre, groupe par emplacement");
+  ok(/CoffreEverGreen\.estRendu\(/.test(ecran),
+     "et demande au launcher ce qui est rendu");
+
+  /* La liste ecrite a la main dans l'ecran a cesse d'etre vraie des que le
+     halo, le compagnon et l'animation ont recu leur rendu : elle annoncait
+     qu'un compagnon achete ne s'affiche pas. */
+  ok(!/Set<String> RENDUS/.test(ecran),
+     "l'ecran ne tient plus sa propre liste d'emplacements rendus");
+
+  ok(/mouseScrolled/.test(ecran),
+     "le coffre se fait defiler — il depasse l'ecran des la dixieme piece");
+}
+
+/* ===================================================================== */
+console.log("\n=== Les mods arrivent groupes et expliques ===");
+{
+  const main = fs.readFileSync(ROOT + "/main.js", "utf8");
+  const mm = lire("ModManager.java");
+  const ecran = lire("screen/EverGreenModsScreen.java");
+
+  /* Les trois viennent de MOD_CATALOG, une seule fois : une seconde boucle
+     sur une autre source finirait par donner deux noms pour un mod. */
+  const bloc = main.slice(main.indexOf("const noms = {};"),
+                          main.indexOf("const adresseLocale"));
+  ok(/modsSections/.test(bloc) && /modsDesc/.test(bloc),
+     "le launcher ecrit les sections et les descriptions");
+  ok((bloc.match(/for \(const groupe of MOD_CATALOG\)/g) || []).length === 1,
+     "et les tire d'un seul parcours du catalogue");
+
+  ok(/"modsSections"/.test(mm) && /"modsDesc"/.test(mm),
+     "le mod les lit dans config.json");
+  ok(/public static String descMod\(/.test(mm) && /public static java\.util\.List<Section> sections\(/.test(mm),
+     "et les expose a l'ecran");
+
+  ok(/ModManager\.sections\(\)/.test(ecran),
+     "l'ecran groupe par section");
+  ok(/if \(sections\.isEmpty\(\)\)/.test(ecran),
+     "et retombe sur la liste plate si le launcher est plus ancien");
+  ok(/ModManager\.descMod\(id\)/.test(ecran),
+     "chaque ligne dit ce que le mod fait");
+
+  /* Un mod que le catalogue nomme mais que CET arbre n'enregistre pas
+     donnerait une ligne cliquable sans effet — le catalogue couvre les deux
+     versions. */
+  ok(/modsConnus\(\)\.contains\(id\)/.test(ecran),
+     "une section n'affiche que les mods reellement enregistres ici");
+
+  /* La liste etait refiltree a chaque image. */
+  ok(/private List<Object\[\]> lignes = null;/.test(ecran)
+     && /if \(lignes != null && recherche\.equals\(ligneesPour\)\) return lignes;/.test(ecran),
+     "le plan de la liste est calcule une fois par recherche, pas par image");
+  ok(!/private List<String> filtres\(\)/.test(ecran),
+     "l'ancien filtrage par image a disparu");
+}
+
+/* ===================================================================== */
+console.log("\n=== Les amis se gerent en jeu, comme en 1.8.9 ===");
+{
+  const amis = lire("AmisEverGreen.java");
+  const ecran = lire("screen/EverGreenAmisScreen.java");
+  const menu = lire("screen/EverGreenScreen.java");
+
+  ok(/new EverGreenAmisScreen\(this\)/.test(menu),
+     "le menu ouvre l'ecran, il n'ouvre plus le launcher");
+  ok(!/ouvrir\("friends"/.test(menu),
+     "l'entree Amis du rail ne redirige plus");
+
+  /* Tout passe par le launcher : le relais exige le jeton Minecraft, que le
+     mod n'a pas et ne doit pas avoir. */
+  ok(/X-EverGreen-Local/.test(amis),
+     "les appels portent le jeton local du launcher");
+  ok(/\/v1\/friends/.test(amis) && /\/v1\/friends\/request/.test(amis)
+     && /\/v1\/friends\/respond/.test(amis) && /\/v1\/friends\/remove/.test(amis),
+     "lister, demander, repondre, retirer : les quatre routes");
+
+  /* On nomme une PERSONNE, jamais une relation : un jeton local vole ne
+     permet alors d'agir que sur les relations reelles du joueur. */
+  ok(/"pseudo"/.test(amis) && !/friendshipId|relationId/.test(amis),
+     "on nomme un pseudo, jamais un identifiant d'amitie");
+  ok(/\[A-Za-z0-9_\]\{3,16\}/.test(amis),
+     "le pseudo est valide avant tout envoi");
+
+  /* Le fil de rendu ne doit jamais attendre le reseau. */
+  ok(/setDaemon\(true\)/.test(amis),
+     "le reseau tourne sur un fil demon, jamais sur le fil de rendu");
+  ok(/volatile/.test(ecran),
+     "et l'ecran lit un resultat publie en une affectation volatile");
+
+  /* Ce que l'ecran doit permettre, sinon il ne vaut pas mieux qu'un lien. */
+  for (const [motif, quoi] of [
+    ["ACCEPTER", "accepter une demande"],
+    ["REFUSER", "la refuser"],
+    ["RETIRER", "retirer un ami"],
+    ["AJOUTER", "en ajouter un"],
+    ["ACTUALISER", "recharger la liste"],
+  ]) {
+    ok(new RegExp('"' + motif + '"').test(ecran), "on peut " + quoi);
+  }
+
+  /* Une erreur doit etre DITE telle quelle : « lance le jeu depuis
+     EverGreen » et « connecte-toi avec Microsoft » appellent deux gestes
+     differents. */
+  ok(/r\.erreur\(\)/.test(ecran), "l'erreur exacte est affichee, pas un message generique");
+
+  /* Les memes phrases que la 1.8.9 pour les memes motifs : deux versions du
+     meme client qui expliquent differemment le meme refus donneraient deux
+     experiences a soutenir. */
+  const a189 = fs.readFileSync(
+    ROOT + "/mods-source/src/main/java/fr/evergreen/mods/AmisEverGreen.java", "utf8");
+  const motifs = [...a189.matchAll(/"([a-z_ ]+)"\.equals\(motif\)/g)].map((m) => m[1]);
+  ok(motifs.length >= 5, "la 1.8.9 traduit " + motifs.length + " motifs de refus");
+  const manquants = motifs.filter((m) => !amis.includes('"' + m + '"'));
+  ok(manquants.length === 0,
+     "la 1.21 traduit les memes" + (manquants.length ? " — absents : " + manquants.join(", ") : ""));
+}
+
+console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
+process.exitCode = fails ? 1 : 0;

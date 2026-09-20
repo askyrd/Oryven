@@ -188,8 +188,12 @@ public class EverGreenScreen extends Screen {
                catalogue, son apercu 3D, son portefeuille et son barrage de
                licence ; la maintenir DEUX fois voudrait dire qu'une des deux
                versions serait celle qu'on oublie de corriger. */
+            /* Les amis se gerent EN JEU depuis la 1.21 : accepter une demande
+               en pleine partie ne devrait pas demander de basculer de
+               fenetre. La 1.8.9 le faisait deja. Le launcher reste joignable
+               depuis l ecran, pour tout ce qu il fait de plus. */
             new RailItem("Amis",
-                () -> fr.evergreen.mods.LauncherEverGreen.ouvrir("friends", this::showNotice), false),
+                () -> mc.setScreen(new EverGreenAmisScreen(this)), false),
             /* Les cosmetiques se CONSULTENT en jeu : ce qu'on porte, et le
                personnage qui le porte. L'achat, lui, reste au launcher — le
                bouton du bas l'y mene. */

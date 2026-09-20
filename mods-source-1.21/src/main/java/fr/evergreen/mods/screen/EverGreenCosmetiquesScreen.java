@@ -1,5 +1,6 @@
 package fr.evergreen.mods.screen;
 
+import fr.evergreen.mods.CoffreEverGreen;
 import fr.evergreen.mods.CosmeticState;
 import fr.evergreen.mods.LauncherEverGreen;
 import net.minecraft.client.gui.DrawContext;
@@ -12,18 +13,24 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Les cosmetiques EQUIPES, et le personnage qui les porte.
+ * Le COFFRE du joueur, et le personnage qui porte ce qu il a choisi.
  *
  * ------------------------------------------------------------------------
  * Ce que cet ecran montre, et ce qu'il ne montre pas
  * ------------------------------------------------------------------------
  *
- * Ce qui est EQUIPE, pas tout ce qui est possede. La distinction compte :
- * le launcher connait le coffre entier — deux cent quatre-vingt-douze pieces,
- * avec leur rarete, leur prix, leur apercu — et le jeu ne recoit que ce que
- * le joueur porte, par `equipped.json`. Pretendre lister le coffre ici
- * demanderait de transmettre tout le catalogue au jeu pour un ecran qu'on
- * ouvre trois fois.
+ * TOUT ce que le joueur possede, groupe par emplacement, celle qu'il porte
+ * marquee.
+ *
+ * Cet ecran ne montrait que l'EQUIPE, et le justifiait ici meme : lister le
+ * coffre « demanderait de transmettre tout le catalogue au jeu ». Il l'etait
+ * deja. `catalogue.json` est ecrit a chaque lancement — dix-huit kilo-octets,
+ * deux cent quatre-vingt-douze pieces — pour que le mod sache dessiner la
+ * cape des AUTRES joueurs ; il ne manquait que la liste de celles qui
+ * appartiennent a celui-ci.
+ *
+ * Un joueur avec dix-neuf pieces achetees en voyait donc UNE, celle qu'il
+ * portait, sans que rien ne lui dise pourquoi.
  *
  * L'apercu, lui, est REEL : c'est le joueur lui-meme qui est dessine, avec
  * sa cape, ses ailes et son chapeau tels que les couches de rendu les
@@ -62,18 +69,14 @@ public class EverGreenCosmetiquesScreen extends Screen {
         Map.entry("pet", "Compagnon"),
         Map.entry("head", "Halo"));
 
-    /* Les emplacements REELLEMENT dessines en jeu. Les autres sont equipes
-       et visibles dans le launcher, mais rien ne les rend ici — le dire
-       evite de chercher pourquoi un compagnon achete n'apparait pas. */
-    private static final java.util.Set<String> RENDUS =
-        java.util.Set.of("cape", "back", "hat", "nametag",
-                         "aura", "trail", "footstep", "kill", "crosshair");
-
     private final Screen parent;
     private final List<Hotspot> hotspots = new ArrayList<>();
 
     private record Hotspot(int x, int y, int w, int h, Runnable action) {
     }
+
+    /** Premiere ligne affichee. Le coffre depasse vite la hauteur d un ecran. */
+    private int offset = 0;
 
     private String notice = null;
     private long noticeUntil = 0;
@@ -167,44 +170,99 @@ public class EverGreenCosmetiquesScreen extends Screen {
         }
     }
 
-    /** La colonne de gauche : ce qui est equipe, emplacement par emplacement. */
+    /**
+     * La colonne de gauche : TOUT ce que le joueur possede.
+     *
+     * Elle ne montrait que l'equipe — une ligne par emplacement porte. Un
+     * joueur avec dix-neuf pieces achetees en voyait une, et rien ne lui
+     * disait pourquoi : ni « voici ton coffre », ni « voici seulement ce que
+     * tu portes ». Le coffre vient maintenant de catalogue.json, que le
+     * launcher ecrivait deja.
+     *
+     * Groupe par emplacement, parce qu'une liste plate de dix-neuf capes,
+     * ailes et compagnons melanges ne se lit pas : on cherche « mes capes »,
+     * pas « ma quatorzieme piece ».
+     */
     private void drawListe(DrawContext ctx, Map<String, CosmeticState.Piece> equipes) {
         final int x = PAD;
         final int w = width - PAD * 2 - 170;
-        int y = PAD + 40;
+        final int bas = height - 52;
 
-        if (equipes.isEmpty()) {
-            Draw.centered(ctx, "Aucun cosmetique equipe.", x + w / 2, y + 30, Draw.MUTE);
-            Draw.centered(ctx, "Equipe-les dans le launcher, ils suivront en jeu.",
+        Map<String, List<CoffreEverGreen.Piece>> coffre = CoffreEverGreen.parEmplacement();
+
+        if (coffre.isEmpty()) {
+            int y = PAD + 40;
+            Draw.centered(ctx, "Ton coffre est vide.", x + w / 2, y + 30, Draw.MUTE);
+            Draw.centered(ctx, "Les pieces achetees dans la boutique apparaissent ici.",
                           x + w / 2, y + 44, Draw.MUTE);
             return;
         }
 
-        for (Map.Entry<String, CosmeticState.Piece> e : equipes.entrySet()) {
-            if (y + ROW_H > height - 52) break;   // la place du pied
+        /* Les lignes a dessiner, mises a plat : un en-tete d'emplacement
+           compte comme une ligne, chaque piece aussi. C'est ce qui permet de
+           faire defiler sans couper un groupe en deux a l'ecran. */
+        List<Object[]> lignes = new ArrayList<>();
+        for (Map.Entry<String, List<CoffreEverGreen.Piece>> e : coffre.entrySet()) {
+            lignes.add(new Object[] { "titre", e.getKey(), null });
+            for (CoffreEverGreen.Piece p : e.getValue()) {
+                lignes.add(new Object[] { "piece", e.getKey(), p });
+            }
+        }
 
-            final String slot = e.getKey();
-            final CosmeticState.Piece p = e.getValue();
-            final boolean rendu = RENDUS.contains(slot);
+        final int hauteurDispo = bas - (PAD + 40);
+        final int visibles = Math.max(1, hauteurDispo / (ROW_H + ROW_GAP));
 
-            Draw.roundRect(ctx, x, y, w, ROW_H, 2, Draw.alpha(Draw.NEEDLE, 190));
-            Draw.rect(ctx, x, y, 2, ROW_H, rendu ? Draw.LICHEN : Draw.RULE);
+        int max = Math.max(0, lignes.size() - visibles);
+        if (offset > max) offset = max;
+        if (offset < 0) offset = 0;
 
-            String genre = LIBELLES.getOrDefault(slot, slot);
-            Draw.text(ctx, genre, x + 10, y + 5, Draw.HAZE);
+        int y = PAD + 40;
+        for (int i = offset; i < lignes.size() && i < offset + visibles; i++) {
+            Object[] ligne = lignes.get(i);
+            final String slot = (String) ligne[1];
 
-            String nom = p.name() != null && !p.name().isEmpty() ? p.name() : p.id();
-            Draw.text(ctx, Draw.truncate(nom, w - 110), x + 10, y + 15, Draw.FROST);
+            if ("titre".equals(ligne[0])) {
+                String genre = LIBELLES.getOrDefault(slot, slot);
+                int n = coffre.get(slot).size();
+                Draw.text(ctx, genre.toUpperCase() + "  ·  " + n, x, y + 8, Draw.LICHEN);
 
-            /* Un cosmetique equipe mais NON rendu en jeu doit le dire.
-               Sans cela on cherche pendant dix minutes pourquoi le compagnon
-               qu'on vient d'acheter n'apparait pas derriere soi. */
-            if (!rendu) {
-                String m = "pas rendu en jeu";
-                Draw.text(ctx, m, x + w - 8 - Draw.width(m), y + 10, Draw.MUTE);
+                /* Dit UNE FOIS par emplacement, pas sur chaque ligne : ce qui
+                   n'est pas rendu ne l'est pas piece par piece, c'est la
+                   categorie entiere qui ne se dessine pas. */
+                if (!CoffreEverGreen.estRendu(slot)) {
+                    String m = "pas rendu en jeu";
+                    Draw.text(ctx, m, x + w - Draw.width(m), y + 8, Draw.MUTE);
+                }
+                Draw.rect(ctx, x, y + ROW_H - 4, w, 1, Draw.alpha(Draw.RULE, 120));
+            } else {
+                final CoffreEverGreen.Piece p = (CoffreEverGreen.Piece) ligne[2];
+                final CosmeticState.Piece porte = equipes.get(slot);
+                final boolean equipe = porte != null && p.id().equals(porte.id());
+
+                Draw.roundRect(ctx, x, y, w, ROW_H, 2,
+                    Draw.alpha(Draw.NEEDLE, equipe ? 230 : 160));
+                Draw.rect(ctx, x, y, 2, ROW_H, equipe ? Draw.LICHEN : Draw.RULE);
+
+                String nom = p.nom() != null && !p.nom().isEmpty() ? p.nom() : p.id();
+                Draw.text(ctx, Draw.truncate(nom, w - 90), x + 10, y + 9,
+                          equipe ? Draw.FROST : Draw.HAZE);
+
+                if (equipe) {
+                    String m = "EQUIPE";
+                    Draw.text(ctx, m, x + w - 8 - Draw.width(m), y + 9, Draw.LICHEN);
+                }
             }
 
             y += ROW_H + ROW_GAP;
+        }
+
+        /* Reperes de defilement : sans eux, rien ne distingue « fin du
+           coffre » de « la liste s'arrete la ». */
+        if (lignes.size() > visibles) {
+            String pos = CoffreEverGreen.nombrePossedees() + " piece(s)  ·  "
+                       + (offset + 1) + "-" + Math.min(lignes.size(), offset + visibles)
+                       + " / " + lignes.size();
+            Draw.text(ctx, pos, x, height - 44, Draw.MUTE);
         }
     }
 
@@ -252,6 +310,14 @@ public class EverGreenCosmetiquesScreen extends Screen {
     }
 
     /* ------------------------------------------------------------------ */
+
+    /* Le coffre depasse la hauteur d un ecran des la dixieme piece : sans
+       molette, tout ce qui suit serait inatteignable. */
+    @Override
+    public boolean mouseScrolled(double mx, double my, double h, double v) {
+        offset -= (int) Math.signum(v);
+        return true;
+    }
 
     @Override
     public boolean mouseClicked(net.minecraft.client.gui.Click click, boolean doubleClic) {

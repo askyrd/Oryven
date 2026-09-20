@@ -295,7 +295,12 @@ class CosmeticInstaller {
          le mod ne saurait pas quel style porte le joueur d'en face, et
          l'aura des autres ne se serait jamais affichee : une panne muette,
          puisque rien n'aurait leve d'erreur. */
-      index[item.id] = { slot: item.slot, style: item.style };
+      /* Le NOM vient avec. Le mod le reconstruisait sinon a partir de
+         l'emplacement et du style — « Cape » + « ocean » — ce qui donne
+         « Cape ocean » la ou la boutique dit « Cape Océan », et se trompe
+         franchement sur les pieces dont le nom n'est pas mecanique. Deux
+         noms pour une meme piece selon l'ecran ou on la regarde. */
+      index[item.id] = { slot: item.slot, style: item.style, n: item.name };
 
       const dossier = dossierSource(item);
       if (!dossier) continue;   // emplacement sans texture (particules, HUD)
@@ -327,13 +332,45 @@ class CosmeticInstaller {
     // lire cet index pendant que le launcher le remplace.
     const cible = path.join(this.outDir, "catalogue.json");
     const tmp = cible + ".tmp";
-    fs.writeFileSync(tmp, JSON.stringify({ version: 1, pieces: index }));
+
+    /* CE QUE LE JOUEUR POSSEDE, et ce qui se dessine vraiment.
+     *
+     * Le jeu ne recevait que l'EQUIPE. L'ecran Cosmetiques en jeu n'avait
+     * donc rien d'autre a montrer : dix-huit pieces achetees, une seule
+     * affichee — celle qu'on porte. L'ecran l'assumait meme en commentaire,
+     * au motif qu'envoyer le catalogue entier serait trop cher. Or il est
+     * deja envoye, juste au-dessus, et pese dix-huit kilo-octets : il ne
+     * manquait que de dire lesquelles sont a lui.
+     *
+     * `rendus` evite une troisieme copie de la liste des emplacements
+     * dessines. Le mod en tenait une, ecrite a la main, qui ignorait les
+     * derniers rendus ajoutes : l'ecran annoncait qu'un compagnon achete ne
+     * s'affiche pas, alors qu'il s'affiche depuis. Le launcher sait, il le
+     * dit. */
+    let possedees = [];
+    try {
+      possedees = this.cosmetics.ownedIds ? this.cosmetics.ownedIds() : [];
+    } catch {
+      /* Un coffre illisible ne doit pas empecher l'ecriture du catalogue :
+         le mod retombe sur « rien de possede », ce qui est faux mais sans
+         danger — la ou un catalogue absent prive AUSSI les autres joueurs de
+         leurs cosmetiques. */
+      possedees = [];
+    }
+
+    fs.writeFileSync(tmp, JSON.stringify({
+      version: 1,
+      pieces: index,
+      owned: possedees,
+      rendus: [...RENDERABLE_SLOTS],
+    }));
     fs.renameSync(tmp, cible);
 
     return {
       copiees,
       indexees: Object.keys(index).length,
       texturees: Object.values(index).filter((v) => v.tex).length,
+      possedees: possedees.length,
     };
   }
 
