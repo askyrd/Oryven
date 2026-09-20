@@ -87,6 +87,43 @@ const gradle = fs.readFileSync(path.join(ROOT, "mods-source/build.gradle"), "utf
        "les tests tournent avant l'empaquetage");
   }
 
+  console.log("\n=== La release part dans un depot PUBLIC, pas dans celui-ci ===");
+  {
+    /* Ce depot est prive. Une release dans un depot prive l'est aussi : son
+       lien de telechargement exige une authentification GitHub, et donne a
+       un joueur il affiche une page 404, pas un fichier.
+
+       Le canal de mise a jour aurait donc porte une adresse que personne
+       d'autre que le proprietaire ne pouvait ouvrir — une chaine complete,
+       et inutilisable au dernier metre. */
+    const bloc = wf.slice(wf.indexOf("  release:"));
+
+    ok(/DEPOT_PUBLIC:\s*[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+/.test(bloc),
+       "un depot de destination est nomme");
+    ok(/--repo "\$DEPOT_PUBLIC"/.test(bloc),
+       "et la release y est creee, pas dans $GITHUB_REPOSITORY");
+
+    /* Le jeton automatique de GitHub est limite au depot qui execute le
+       workflow : l'employer pour ecrire ailleurs echoue a chaque etiquette,
+       avec une erreur de permission que rien n'annonce avant la premiere
+       tentative. */
+    ok(/GH_TOKEN:\s*\$\{\{\s*secrets\.RELEASES_TOKEN\s*\}\}/.test(bloc),
+       "elle emploie un jeton propre, pose en secret");
+    ok(!/GH_TOKEN:\s*\$\{\{\s*github\.token\s*\}\}/.test(bloc),
+       "et jamais le jeton automatique, qui ne peut pas ecrire ailleurs");
+
+    /* Un secret absent doit s'arreter bruyamment. Une etiquette poussee sans
+       release publiee ne se remarque pas : le tag existe, la page des
+       versions reste vide. */
+    ok(/if \[ -z "\$GH_TOKEN" \]/.test(bloc) && /::error::/.test(bloc),
+       "un secret manquant arrete l'etape avec un message, pas en silence");
+
+    /* Et plus aucun droit d'ecriture sur CE depot : l'etape n'y ecrit rien. */
+    const perms = bloc.slice(bloc.indexOf("permissions:"), bloc.indexOf("steps:"));
+    ok(/contents:\s*read/.test(perms) && !/contents:\s*write/.test(perms),
+       "le job ne garde aucun droit d'ecriture dont il ne se sert plus");
+  }
+
   console.log("\n=== Le quota est libere avant qu'on cherche a y ecrire ===");
   {
     /* `retention-days` ne vaut que pour l'avenir. Les artefacts deposes

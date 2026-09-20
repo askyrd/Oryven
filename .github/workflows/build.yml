@@ -267,6 +267,33 @@ jobs:
           if-no-files-found: error
           retention-days: 5
 
+  # --------------------------------------------------------------------------
+  # La release va dans un AUTRE depot, et c'est le coeur du sujet
+  # --------------------------------------------------------------------------
+  #
+  # Ce depot-ci est prive. Une release dans un depot prive l'est aussi : son
+  # lien de telechargement exige une authentification GitHub. Donne a un
+  # joueur, il n'affiche pas un fichier — il affiche une page 404.
+  #
+  # Le canal de mise a jour dependait donc d'une adresse que personne d'autre
+  # que le proprietaire ne pouvait ouvrir. La table `LauncherVersion` pouvait
+  # bien etre remplie : le lien qu'elle aurait porte n'aurait mene nulle part.
+  #
+  # Un second depot, PUBLIC et ne contenant que des releases, donne un lien
+  # ouvert a tous sans publier une ligne de code. C'est le seul des trois
+  # chemins possibles qui ne demande ni de rendre le source public, ni de
+  # monter un hebergement a part.
+  #
+  # CE QU'IL FAUT POUR QUE CA MARCHE, et qui ne peut pas etre fait d'ici :
+  #
+  #   1. creer le depot public (vide suffit) ;
+  #   2. y donner droit d'ecriture a un jeton personnel, pose en secret sous
+  #      le nom RELEASES_TOKEN dans CE depot.
+  #
+  # Le jeton automatique de GitHub (`github.token`) ne convient pas : il est
+  # limite au depot qui execute le workflow. L'employer ici echouerait a
+  # chaque etiquette, avec une erreur de permission que rien n'annonce avant
+  # la premiere tentative.
   release:
     name: Publier la release
     runs-on: ubuntu-latest
@@ -274,8 +301,11 @@ jobs:
     # Uniquement sur une etiquette. Une release par poussee remplirait la
     # page de versions dont aucune n'a ete choisie par personne.
     if: startsWith(github.ref, 'refs/tags/v')
+    # Aucun droit sur CE depot : la release est ecrite ailleurs, avec un
+    # jeton propre. Laisser `contents: write` ici ne servirait qu'a donner
+    # un droit dont l'etape ne se sert plus.
     permissions:
-      contents: write
+      contents: read
     steps:
       # Pour les notes de version. Rien d'autre du depot n'est utilise ici.
       - uses: actions/checkout@v4
@@ -299,10 +329,26 @@ jobs:
 
       - name: Publier
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          DEPOT_PUBLIC: askyrd/EverGreen-Client-Releases
         run: |
+          # Le secret absent doit s'ARRETER ici, bruyamment. Sans ce controle,
+          # `gh` echouerait plus loin sur une erreur d'authentification que
+          # personne ne relierait a un secret jamais pose — et une etiquette
+          # poussee sans release publiee ne se remarque pas : le tag existe,
+          # la page des versions est vide.
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Le secret RELEASES_TOKEN n'est pas pose. La release" \
+                 "ne peut pas etre publiee dans $DEPOT_PUBLIC : le jeton" \
+                 "automatique de GitHub ne peut ecrire que dans ce depot-ci," \
+                 "qui est prive. Voir le commentaire au-dessus du job."
+            exit 1
+          fi
+
           gh release create "$GITHUB_REF_NAME" \
-            --repo "$GITHUB_REPOSITORY" \
+            --repo "$DEPOT_PUBLIC" \
             --title "EverGreen Client ${GITHUB_REF_NAME#v}" \
             --notes-file .github/release-notes.md \
             livraison/*.zip
+
+          echo "::notice::Publiee : https://github.com/$DEPOT_PUBLIC/releases/latest"
