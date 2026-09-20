@@ -2083,9 +2083,98 @@ peindreJournal();
    Mods
    ------------------------------------------------------------------------- */
 
+/**
+ * La barre de profils de mods.
+ *
+ * Un profil est une PHOTO des reglages : les bascules et la disposition,
+ * rien d'autre. Ni le compte, ni la version, ni le dossier de jeu — ce sont
+ * des reglages du launcher, pas une facon de jouer, et les emporter ferait
+ * qu'appliquer « PvP » changerait de compte.
+ *
+ * Le compte affiche est celui des mods ACTIFS, pas le nombre de clefs : une
+ * carte peut porter quarante entrees dont deux a true, et annoncer « 40 »
+ * serait un chiffre faux au moment precis ou il sert a choisir.
+ */
+async function renderProfilsMods() {
+  const box = $("modProfils");
+  if (!box) return;
+  box.textContent = "";
+
+  let etat;
+  try {
+    etat = await eg.modsProfils();
+  } catch {
+    /* Le pont a echoue : pas de barre, plutot qu'une barre vide qu'on
+       prendrait pour « aucun profil ». */
+    return;
+  }
+  if (!etat || !Array.isArray(etat.profils)) return;
+
+  const lead = el("span", "modprofils-lead", "Profils");
+  box.appendChild(lead);
+
+  etat.profils.forEach((p) => {
+    const actif = p.nom === etat.actif;
+    const chip = el("button", "profil" + (actif ? " on" : ""));
+    chip.appendChild(el("span", "profil-nom", p.nom));
+    chip.appendChild(el("span", "profil-n", String(p.actifs)));
+    chip.title = p.actifs + " mod(s) actif(s), " + p.places + " bloc(s) places";
+
+    chip.addEventListener("click", async () => {
+      const r = await eg.modsProfilApply(p.nom);
+      if (!r || !r.ok) {
+        notify("Profil", (r && r.error) || "Application impossible.", "bad");
+        return;
+      }
+      /* La configuration a change cote launcher : on la relit plutot que de
+         deviner ce qu'elle contient. Deviner, c'est afficher un etat qui
+         n'est pas celui du fichier. */
+      cfg = await eg.cfgGet();
+      renderMods();
+      renderBoard();
+      notify("Profil applique", p.nom + " · " + p.actifs + " mod(s) actif(s)");
+    });
+
+    /* Le clic droit supprime : un bouton de suppression par profil
+       encombrerait une barre qu'on parcourt du regard, et supprimer est un
+       geste rare. */
+    chip.addEventListener("contextmenu", async (e) => {
+      e.preventDefault();
+      const oui = await demanderConfirmation("Supprimer le profil",
+        "« " + p.nom + " » sera oublie. Les reglages en cours ne changent pas.");
+      if (!oui) return;
+      const r = await eg.modsProfilDelete(p.nom);
+      if (r && r.ok) renderProfilsMods();
+    });
+
+    box.appendChild(chip);
+  });
+
+  const ajout = el("button", "profil ghost", "+ Enregistrer");
+  ajout.title = "Enregistre les reglages actuels sous un nom";
+  ajout.addEventListener("click", async () => {
+    const nom = await demanderTexte("Nom du profil",
+      "Les mods coches et la disposition du HUD sont enregistres.", etat.actif || "");
+    if (!nom) return;
+    const r = await eg.modsProfilSave(nom);
+    if (!r || !r.ok) {
+      notify("Profil", (r && r.error) || "Enregistrement impossible.", "bad");
+      return;
+    }
+    renderProfilsMods();
+    notify("Profil enregistre", r.nom);
+  });
+  box.appendChild(ajout);
+}
+
 function renderMods() {
   const box = $("modBody");
   box.textContent = "";
+
+  /* La barre de profils se repeint avec la liste : appliquer un profil
+     change les cases, et une barre qui garderait l'ancien actif contredirait
+     ce qu'on voit juste en dessous. */
+  renderProfilsMods();
 
   /* Dire de QUELLE version on parle.
    *

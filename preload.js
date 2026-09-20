@@ -20,6 +20,12 @@ contextBridge.exposeInMainWorld("eg", {
   cfgGet:        ()      => ipcRenderer.invoke("cfg-get"),
   modCatalog:    ()      => ipcRenderer.invoke("mod-catalog"),
   modsVersions:  ()      => ipcRenderer.invoke("mods-versions"),
+
+  /* Profils de mods : des jeux de reglages nommes, qu'on applique d'un clic. */
+  modsProfils:       ()     => ipcRenderer.invoke("mods-profils"),
+  modsProfilSave:    (nom)  => ipcRenderer.invoke("mods-profil-enregistrer", nom),
+  modsProfilApply:   (nom)  => ipcRenderer.invoke("mods-profil-appliquer", nom),
+  modsProfilDelete:  (nom)  => ipcRenderer.invoke("mods-profil-supprimer", nom),
   skinUrl:       (p)     => ipcRenderer.invoke("skin-url", p),
   cfgSet:        (patch) => ipcRenderer.invoke("cfg-set", patch),
 

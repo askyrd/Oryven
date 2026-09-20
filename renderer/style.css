@@ -571,6 +571,50 @@ h1 {
 
 .tally { font-family: var(--data); font-size: 13px; color: var(--lichen); }
 
+/* Profils de mods.
+ *
+ * Une barre, pas une liste deroulante : trois ou quatre profils se lisent
+ * d'un regard, la ou un menu demande un clic pour savoir ce qu'il contient.
+ * Elle se replie sur plusieurs lignes plutot que de deborder. */
+.modprofils {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin-bottom: 18px;
+}
+.modprofils:empty { display: none; }
+
+.modprofils-lead {
+  font-size: 12px; color: var(--mute);
+  letter-spacing: .14em; text-transform: uppercase;
+  margin-right: 4px;
+}
+
+.profil {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 5px 11px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--haze);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color .12s, color .12s, background .12s;
+}
+.profil:hover { border-color: var(--lichen); color: var(--frost); }
+
+.profil.on {
+  border-color: var(--lichen);
+  color: var(--frost);
+  background: color-mix(in srgb, var(--lichen) 12%, transparent);
+}
+
+.profil-n {
+  font-family: var(--data); font-size: 11px; color: var(--mute);
+}
+.profil.on .profil-n { color: var(--lichen); }
+
+.profil.ghost { color: var(--mute); border-style: dashed; }
+.profil.ghost:hover { color: var(--frost); border-style: solid; }
+
 .modbody { padding-bottom: 8px; }
 
 .modgroup { margin-bottom: 30px; }

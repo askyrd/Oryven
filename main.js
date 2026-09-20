@@ -1206,6 +1206,48 @@ const ModsParVersion = require("./core/ModsParVersion");
 
 ipcMain.handle("mods-versions", () => ModsParVersion.table());
 
+/* Profils de mods : des jeux de reglages nommes.
+ *
+ * On ne joue pas en PvP comme en survie, et les reglages de mods sont
+ * uniques : changer de facon de jouer demandait de recocher une quinzaine de
+ * cases et de redeplacer autant de blocs, dans les deux sens. Ce qui revient
+ * a ne pas le faire.
+ *
+ * La logique vit dans core/ProfilsMods.js — elle ne touche ni au disque ni a
+ * Electron, ce qui la rend testable telle quelle. Ici, on ecrit et on
+ * previent. */
+const ProfilsMods = require("./core/ProfilsMods");
+
+ipcMain.handle("mods-profils", () => ProfilsMods.liste(cfg));
+
+ipcMain.handle("mods-profil-enregistrer", (_e, nom) => {
+  const r = ProfilsMods.enregistrer(cfg, nom);
+  if (r.ok) writeCfg(cfg);
+  return r;
+});
+
+ipcMain.handle("mods-profil-appliquer", (_e, nom) => {
+  const r = ProfilsMods.appliquer(cfg, nom);
+  if (!r.ok) return r;
+
+  writeCfg(cfg);
+
+  /* L'interface doit se repeindre : un profil applique change des cases a
+     cocher qu'elle affiche deja. Sans ce signal, l'ecran garderait l'ancien
+     etat jusqu'au prochain changement de vue — et le joueur croirait que
+     rien ne s'est passe. */
+  for (const w of BrowserWindow.getAllWindows()) {
+    if (!w.isDestroyed()) w.webContents.send("mods-changed", { profil: r.nom });
+  }
+  return r;
+});
+
+ipcMain.handle("mods-profil-supprimer", (_e, nom) => {
+  const r = ProfilsMods.supprimer(cfg, nom);
+  if (r.ok) writeCfg(cfg);
+  return r;
+});
+
 /* ------------------------------------------------------------------------
  * Skins de reference pour l'apercu de la boutique
  * ------------------------------------------------------------------------
