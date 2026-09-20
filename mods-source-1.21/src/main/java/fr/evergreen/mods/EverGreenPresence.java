@@ -149,14 +149,29 @@ public final class EverGreenPresence {
      * reconnu et l'on dessine la texture posee par le launcher, ou il ne
      * l'est pas et l'on ne fait rien.
      *
-     * Les emplacements absents de cette table — pets, emotes, halos... — ne
-     * sont pas rendus en jeu : les nommer ici les ferait chercher pour rien. */
+     * Les emplacements absents de cette table ne sont pas rendus sur AUTRUI :
+     * les nommer ici les ferait chercher pour rien. C'est le cas du viseur,
+     * qui n'existe que sur son propre ecran, et de l'emote, dont ce canal ne
+     * saurait pas porter le declenchement — il annonce un etat toutes les
+     * quarante-cinq secondes, pas un geste. */
     private static final java.util.Map<String, String> SLOT_PAR_PREFIXE =
-        java.util.Map.of(
-            "capesart", "cape",
-            "wings", "back",
-            "hats", "hat",
-            "nametags", "nametag");
+        java.util.Map.ofEntries(
+            java.util.Map.entry("capesart", "cape"),
+            java.util.Map.entry("wings", "back"),
+            java.util.Map.entry("hats", "hat"),
+            java.util.Map.entry("nametags", "nametag"),
+            /* Les effets a particules. Ils etaient absents de cette table, et
+               le commentaire disait qu'ils ne sont pas rendus en jeu — vrai
+               au moment ou il a ete ecrit. Depuis, l'aura, la trainee et les
+               empreintes le sont, et le halo, le compagnon et l'animation
+               viennent de l'etre : sans leur prefixe ici, ils ne
+               s'affichaient que sur SOI, jamais sur les autres joueurs. */
+            java.util.Map.entry("particles", "aura"),
+            java.util.Map.entry("trails", "trail"),
+            java.util.Map.entry("footsteps", "footstep"),
+            java.util.Map.entry("halos", "head"),
+            java.util.Map.entry("pets", "pet"),
+            java.util.Map.entry("animations", "animation"));
 
     /**
      * L'identifiant du cosmetique que ce joueur porte a cet emplacement.
@@ -205,10 +220,22 @@ public final class EverGreenPresence {
             if (self == null || name == null) return;
 
             JsonObject body = new JsonObject();
-            // Gson n'expose pas addProperty dans nos declarations minimales ;
-            // on construit le corps a la main, il reste trivial.
+            /* Gson n'expose pas addProperty dans nos declarations minimales ;
+               on construit le corps a la main, il reste trivial.
+
+               LA VERSION VIENT DU JEU, pas d'une chaine ecrite ici. Il y
+               avait « 1.21.1 » en dur — un reste du portage initial, jamais
+               corrige quand l'arbre est passe a la 1.21.11. Chaque joueur de
+               cette version etait donc annonce au relais sous une version
+               qui n'est pas la sienne, sans que rien ne puisse le signaler :
+               une chaine litterale ne se perime pas bruyamment.
+
+               `getGameVersion()` rend exactement ce que le client execute.
+               Elle ne peut pas diverger de la version reelle, ce qu'aucune
+               constante ne peut promettre. */
             String payload = "{\"uuid\":\"" + self + "\",\"name\":\"" + name
-                           + "\",\"version\":\"1.21.1\",\"server\":\"" + escape(server) + "\"}";
+                           + "\",\"version\":\"" + escape(client.getGameVersion())
+                           + "\",\"server\":\"" + escape(server) + "\"}";
 
             HttpRequest req = HttpRequest.newBuilder(URI.create(endpoint + "/v1/presence"))
                 .timeout(TIMEOUT)

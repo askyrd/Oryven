@@ -200,5 +200,39 @@ console.log("\n=== Le mod refait le controle de son cote ===");
      "et n'a plus de controle par prefixe");
 }
 
+console.log("\n=== La version annoncee est celle qu'on execute ===");
+{
+  /* Le corps de /v1/presence porte un champ « version ». Cote 1.21, il
+     valait « 1.21.1 » en dur — un reste du portage initial, jamais corrige
+     quand l'arbre est passe a la 1.21.11. Chaque joueur de cette version
+     etait donc enregistre au relais sous une version qui n'etait pas la
+     sienne, et rien ne pouvait le signaler : une chaine litterale ne se
+     perime pas bruyamment.
+
+     Les deux arbres sont traites differemment, et c'est assume. La 1.21
+     demande la version au client, ce qui ne peut pas diverger. La 1.8.9
+     n'a pas cette API sous --release 8 : elle garde un litteral, et ce test
+     le confronte a gradle.properties — la seule autre place ou la version
+     visee est ecrite. */
+  const p121 = fs.readFileSync(
+    ROOT + "/mods-source-1.21/src/main/java/fr/evergreen/mods/EverGreenPresence.java", "utf8");
+
+  ok(/getGameVersion\(\)/.test(p121),
+     "1.21 : la version vient du client");
+  ok(!/\\"version\\":\\"1\.[0-9]/.test(p121),
+     "1.21 : plus aucune version de Minecraft ecrite en dur dans le corps");
+
+  const p189 = fs.readFileSync(
+    ROOT + "/mods-source/src/main/java/fr/evergreen/mods/EverGreenPresence.java", "utf8");
+  const gradle = fs.readFileSync(ROOT + "/mods-source/gradle.properties", "utf8");
+  const visee = (/^minecraft_version\s*=\s*(.+)$/m.exec(gradle) || [])[1];
+
+  ok(!!visee, "1.8.9 : gradle.properties declare la version visee : " + visee);
+  const litteral = (/\\"version\\":\\"([0-9][^\\"]*)\\"/.exec(p189) || [])[1];
+  ok(litteral === (visee || "").trim(),
+     "1.8.9 : le litteral du corps est celui vise (" + litteral + " / "
+     + (visee || "?").trim() + ")");
+}
+
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
 process.exitCode = fails ? 1 : 0;

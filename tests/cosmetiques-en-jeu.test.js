@@ -98,6 +98,96 @@ console.log("\n=== Ce qui est rendu, et ce qui ne l'est pas ===");
      "emote : rendue, declenchee a la touche");
 }
 
+console.log("\n=== « Visible en jeu » vaut pour LES DEUX versions ===");
+{
+  /* RENDERABLE_SLOTS est unique, et la boutique s'en sert pour annoncer
+     « Visible en jeu » — quelle que soit la version lancee. Les mods, eux,
+     sont ecrits deux fois.
+
+     Quatre emplacements etaient donc annonces rendus et ne l'etaient qu'en
+     1.8.9 : l'etiquette, l'aureole, le compagnon et l'animation. Un joueur
+     qui en achetait un sur la 1.21 lisait « Visible en jeu » dans la
+     boutique, payait, puis ne voyait rien. Aucune erreur nulle part — rien
+     ne lisait ces emplacements, tout simplement.
+
+     On cherche l'emplacement cite dans le code de CHAQUE arbre, hors du
+     paquet `screen` : les ecrans se contentent de les lister pour les
+     nommer a l'utilisateur, ce qui ne dessine rien sur le personnage. */
+  const ARBRES = {
+    "1.8.9": ROOT + "/mods-source/src/main/java/fr/evergreen/mods",
+    "1.21.11": ROOT + "/mods-source-1.21/src/main/java/fr/evergreen/mods",
+  };
+
+  function sources(dir, acc) {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        if (e.name === "screen") continue;
+        sources(p, acc);
+      } else if (e.name.endsWith(".java")) {
+        acc.push(p);
+      }
+    }
+    return acc;
+  }
+
+  for (const [version, dir] of Object.entries(ARBRES)) {
+    const texte = sources(dir, []).map((f) => fs.readFileSync(f, "utf8")).join("\n");
+    const absents = [...CosmeticInstaller.renderableSlots()]
+      .filter((s) => !new RegExp('"' + s + '"').test(texte));
+
+    ok(absents.length === 0,
+       version + " : chaque emplacement annonce rendu est lu par le mod"
+       + (absents.length ? " — jamais lu : " + absents.join(", ") : ""));
+  }
+}
+
+console.log("\n=== Les autres joueurs aussi portent leurs effets ===");
+{
+  /* La 1.21 ne decorait que SOI : la boucle sur les joueurs proches
+     n'existait pas, et un joueur qui achetait une aura etait le seul a la
+     voir. Le canal de presence portait pourtant deja ce qu'ils equipent.
+
+     Et le canal doit savoir TRADUIRE l'emplacement : `wornBy` recoit un
+     identifiant annonce par un autre joueur et doit en deduire l'emplacement.
+     S'il n'y arrive pas il rend null, et l'effet ne s'affiche que sur soi —
+     en silence, sans la moindre trace.
+
+     Les deux arbres s'y prennent differemment, et c'est assume. La 1.8.9 lit
+     le catalogue JSON pose par le launcher, qui porte le champ `slot` : elle
+     traduit donc n'importe quel emplacement sans rien coder en dur. La 1.21
+     n'a pas cette bibliotheque et se sert d'une table de prefixes — fermee,
+     parce que ces identifiants viennent du reseau. Une table fermee se
+     perime : c'est elle qui ne connaissait ni halo, ni compagnon, ni
+     animation. */
+  for (const [version, chemin] of Object.entries({
+    "1.8.9": "/mods-source/src/main/java/fr/evergreen/mods/",
+    "1.21.11": "/mods-source-1.21/src/main/java/fr/evergreen/mods/",
+  })) {
+    const fx = fs.readFileSync(ROOT + chemin + "mods/CosmeticParticlesMod.java", "utf8");
+    const presence = fs.readFileSync(ROOT + chemin + "EverGreenPresence.java", "utf8");
+
+    ok(/EverGreenPresence\.wornBy\(/.test(fx),
+       version + " : les effets des autres joueurs sont lus sur le canal de presence");
+    ok(/MAX_AUTRES/.test(fx) && /PORTEE/.test(fx),
+       version + " : et bornes en nombre comme en distance");
+
+    /* Traduction generique : la bibliotheque lit `slot` dans le catalogue du
+       launcher, donc aucun emplacement ne peut lui manquer. */
+    const generique = /CosmeticLibrary\.piece\(/.test(presence);
+
+    if (generique) {
+      ok(true, version + " : la traduction passe par le catalogue du launcher, "
+                       + "aucun emplacement ne peut y manquer");
+    } else {
+      for (const slot of ["aura", "trail", "footstep", "head", "pet", "animation"]) {
+        ok(new RegExp('"' + slot + '"').test(presence),
+           version + " : la table de prefixes traduit « " + slot + " »");
+      }
+    }
+  }
+}
+
 console.log("\n=== Le chapeau : texture et geometrie s'accordent ===");
 {
   /* Deux fichiers doivent dire la meme chose, et rien ne les relie :

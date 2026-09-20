@@ -51,9 +51,80 @@ permissions:
   contents: read
 
 jobs:
+  # --------------------------------------------------------------------------
+  # Le quota de stockage, avant tout le reste
+  # --------------------------------------------------------------------------
+  #
+  # `retention-days` ne vaut que pour les artefacts A VENIR. Ceux deja
+  # deposes avant qu'il n'existe gardent leur retention de quatre-vingt-dix
+  # jours : a pres de deux cents megaoctets par poussee, ils suffisent a eux
+  # seuls a maintenir le quota sature.
+  #
+  # Et un quota sature ne se contente pas d'empecher un envoi. `upload-artifact`
+  # ECHOUE, la tache tombe, la tache suivante — celle qui lance les tests — est
+  # SAUTEE : trois poussees ont ete construites en aveugle sans autre signe
+  # qu'une croix rouge parmi d'autres.
+  #
+  # Cette tache passe donc AVANT, et les deux suivantes l'attendent : la place
+  # est liberee avant qu'on ne cherche a y ecrire.
+  #
+  # Ce qu'elle ne touche jamais : les artefacts de CE run (il vient de les
+  # produire, les taches suivantes les lisent) et les releases sur etiquette
+  # « v… », qui vivent hors du quota d'artefacts.
+  menage:
+    name: Purger les artefacts perimes
+    runs-on: ubuntu-latest
+    permissions:
+      # Le seul droit d'ecriture de tout ce fichier hors publication, et il
+      # est borne a cette tache : « actions: write » permet de supprimer un
+      # artefact, rien du contenu du depot.
+      actions: write
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const JOURS = 5;
+            const limite = Date.now() - JOURS * 24 * 60 * 60 * 1000;
+
+            /* On collecte AVANT de supprimer. Supprimer en parcourant les
+               pages decale la pagination et en saute silencieusement. */
+            const tous = await github.paginate(
+              github.rest.actions.listArtifactsForRepo,
+              { owner: context.repo.owner, repo: context.repo.repo, per_page: 100 });
+
+            const aSupprimer = tous.filter((a) => {
+              if (a.expired) return false;
+              if (a.workflow_run && a.workflow_run.id === context.runId) return false;
+              return new Date(a.created_at).getTime() < limite;
+            });
+
+            let octets = 0;
+            for (const a of aSupprimer) {
+              try {
+                await github.rest.actions.deleteArtifact({
+                  owner: context.repo.owner, repo: context.repo.repo, artifact_id: a.id });
+                octets += a.size_in_bytes || 0;
+              } catch (e) {
+                /* Un artefact disparu entre la liste et la suppression n'est
+                   pas une erreur : c'est le resultat voulu. */
+                core.info("Non supprime (" + a.name + ") : " + e.message);
+              }
+            }
+
+            const mo = (octets / 1048576).toFixed(1);
+            core.info(tous.length + " artefacts, " + aSupprimer.length
+              + " supprimes, " + mo + " Mo liberes.");
+            await core.summary
+              .addRaw("Artefacts : " + tous.length + " au total, "
+                + aSupprimer.length + " supprimes (plus de " + JOURS + " jours), "
+                + mo + " Mo liberes.")
+              .write();
+
   jar:
     name: Jar des mods (1.8.9)
     runs-on: ubuntu-latest
+    # La place d'abord : sans elle, l'envoi du jar echoue et tout s'arrete.
+    needs: menage
     steps:
       - uses: actions/checkout@v4
 

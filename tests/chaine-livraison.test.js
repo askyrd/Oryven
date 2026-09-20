@@ -87,6 +87,34 @@ const gradle = fs.readFileSync(path.join(ROOT, "mods-source/build.gradle"), "utf
        "les tests tournent avant l'empaquetage");
   }
 
+  console.log("\n=== Le quota est libere avant qu'on cherche a y ecrire ===");
+  {
+    /* `retention-days` ne vaut que pour l'avenir. Les artefacts deposes
+       avant qu'il n'existe gardent quatre-vingt-dix jours, et suffisent a
+       maintenir le quota sature — donc a faire echouer l'envoi, tomber la
+       tache, et SAUTER celle des tests. La purge doit donc passer avant. */
+    ok(/^\s{2}menage:/m.test(wf), "une tache de purge existe");
+    ok(/needs:\s*menage/.test(wf), "et les taches suivantes l'attendent");
+
+    const bloc = wf.slice(wf.indexOf("  menage:"), wf.indexOf("  jar:"));
+    ok(/permissions:[\s\S]*?actions:\s*write/.test(bloc),
+       "elle declare le droit de supprimer un artefact");
+    ok(!/contents:\s*write/.test(bloc),
+       "et rien de plus — pas de droit d'ecriture sur le depot");
+
+    /* Les deux gardes qui empechent la purge de manger ce qu'elle vient de
+       produire : les taches suivantes lisent le jar de CE run. */
+    ok(/workflow_run\.id === context\.runId/.test(bloc),
+       "elle epargne explicitement les artefacts du run en cours");
+    ok(/created_at\)\.getTime\(\) < limite/.test(bloc),
+       "et ne supprime que ce qui a passe l'age declare");
+
+    /* Une suppression pendant la pagination decale les pages et en saute :
+       on collecte d'abord. */
+    ok(/github\.paginate\(/.test(bloc) && bloc.indexOf("github.paginate(") < bloc.indexOf("deleteArtifact"),
+       "elle liste tout avant de supprimer quoi que ce soit");
+  }
+
   console.log("\n=== Les sources des mods ne partent pas dans la livraison ===");
   {
     /* Le motif d'exclusion de build-exe.js nommait « mods-source » d'une
