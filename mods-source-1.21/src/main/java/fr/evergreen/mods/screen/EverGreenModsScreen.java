@@ -21,6 +21,19 @@ import java.util.List;
  * constater, recommencer.
  *
  * ------------------------------------------------------------------------
+ * Pourquoi une GRILLE, et non plus une liste
+ * ------------------------------------------------------------------------
+ *
+ * Quarante-cinq lignes, meme groupees, se parcourent une par une : on lit
+ * chaque nom jusqu'a trouver le bon. Une grille de cartes se BALAYE — l'oeil
+ * saute aux etats colores, et trois colonnes font tenir quinze mods la ou la
+ * liste en montrait sept.
+ *
+ * Les categories deviennent des filtres plutot que des titres. Un titre de
+ * section oblige a faire defiler pour atteindre la suivante ; un filtre y va
+ * directement, et dit combien de mods il porte avant meme qu'on clique.
+ *
+ * ------------------------------------------------------------------------
  * Ce qui rend la bascule immediate
  * ------------------------------------------------------------------------
  *
@@ -46,10 +59,12 @@ import java.util.List;
 public class EverGreenModsScreen extends Screen {
 
     private static final int PAD = 24;
-    private static final int ROW_H = 30;
-    private static final int ROW_GAP = 3;
-    private static final int PILL_W = 94;
-    private static final int PILL_H = 20;
+
+    /* Trois colonnes : deux gaspillent la largeur, quatre reduisent les
+       cartes au point qu'un nom de mod n'y tient plus. */
+    private static final int COLONNES = 3;
+    private static final int CARTE_H = 62;
+    private static final int GAP = 8;
 
     private final Screen parent;
 
@@ -58,26 +73,29 @@ public class EverGreenModsScreen extends Screen {
     private record Hotspot(int x, int y, int w, int h, Runnable action) {
     }
 
-    /** Premiere ligne affichee. */
+    /** Premiere RANGEE affichee. */
     private int offset = 0;
 
-    /* La liste affichee, calculee UNE FOIS par changement de recherche.
+    /* Ce qui est affiche, calcule une fois par changement de filtre.
 
-       Elle etait refiltree a chaque image : quarante-cinq comparaisons et
-       autant de chaines normalisees, soixante fois par seconde, pour un
-       resultat qui ne change que lorsqu on tape. Rien de dramatique a cette
-       echelle — mais c est du travail jete dans un ecran qui s ouvre
-       justement pour regler les performances. */
-    private List<Object[]> lignes = null;
-    private String ligneesPour = null;
+       La liste etait refiltree a chaque image : quarante-cinq comparaisons
+       et autant de chaines normalisees, soixante fois par seconde, pour un
+       resultat qui ne change que lorsqu'on tape. Du travail jete dans un
+       ecran qu'on ouvre justement pour regler les performances. */
+    private List<String> visibles = null;
+    private String cacheCategorie = null;
+    private String cacheRecherche = null;
 
     private String notice = null;
     private long noticeUntil = 0;
 
-    /* Ce que le joueur a tape. Avec quarante-trois mods, une souris qu'on
-       vient de liberer de la partie et une dizaine de lignes visibles,
-       chercher est le seul moyen raisonnable d'atteindre celui qu'on vise. */
+    /* Ce que le joueur a tape. Avec quarante-cinq mods et une souris qu'on
+       vient de liberer de la partie, chercher reste le chemin le plus court
+       vers celui qu'on vise. */
     private String recherche = "";
+
+    /** Categorie choisie, ou null pour tout. */
+    private String categorie = null;
 
     public EverGreenModsScreen(Screen parent) {
         super(Text.literal("Mods EverGreen"));
@@ -126,12 +144,12 @@ public class EverGreenModsScreen extends Screen {
         hotspots.clear();
 
         Draw.vGradient(ctx, 0, 0, width, height, Draw.BARK, Draw.NEEDLE);
-        drawEntete(ctx);
-        drawListe(ctx, mouseX, mouseY);
+        drawEntete(ctx, mouseX, mouseY);
+        drawGrille(ctx, mouseX, mouseY);
         drawPied(ctx, mouseX, mouseY);
     }
 
-    private void drawEntete(DrawContext ctx) {
+    private void drawEntete(DrawContext ctx, int mouseX, int mouseY) {
         Draw.text(ctx, "MODS", PAD, PAD, Draw.FROST);
 
         /* Le compte se calcule, il n'est pas ecrit en dur : une liste qui
@@ -146,143 +164,218 @@ public class EverGreenModsScreen extends Screen {
                        + "  ·  " + reglables + " reglables ici",
                   PAD, PAD + 12, Draw.HAZE);
 
-        /* La barre de recherche.
-         *
-         * Elle n'a pas de champ a cliquer : toute frappe imprimable y va
-         * directement. Avec une souris qu'on vient de liberer de la partie,
-         * exiger un clic prealable est une etape de trop — mais il faut alors
-         * qu'elle DISE qu'elle ecoute, sinon la premiere lettre tapee semble
-         * se perdre. */
-        int by = PAD + 24;
-        int bw = width - PAD * 2;
-        Draw.roundRect(ctx, PAD, by, bw, 14, 2, Draw.alpha(Draw.BARK, 170));
-        Draw.outline(ctx, PAD, by, bw, 14,
-                     recherche.isEmpty() ? Draw.RULE : Draw.LICHEN);
+        /* La recherche, a droite : les filtres de categorie prennent la
+           gauche, qui se lit en premier. */
+        final int cw = Math.min(200, width / 3);
+        final int cx = width - PAD - cw;
+        final int cy = PAD + 24;
+        Draw.roundRect(ctx, cx, cy, cw, 14, 2, Draw.alpha(Draw.BARK, 170));
+        Draw.outline(ctx, cx, cy, cw, 14, recherche.isEmpty() ? Draw.RULE : Draw.LICHEN);
 
         if (recherche.isEmpty()) {
-            Draw.text(ctx, "Tape pour chercher un mod", PAD + 6, by + 3, Draw.MUTE);
+            Draw.text(ctx, "Tape pour chercher", cx + 6, cy + 3, Draw.MUTE);
         } else {
-            boolean visible = (System.currentTimeMillis() / 500) % 2 == 0;
-            Draw.text(ctx, recherche + (visible ? "_" : ""), PAD + 6, by + 3, Draw.FROST);
-            String aide = "Echap efface";
-            Draw.text(ctx, aide, PAD + bw - 6 - Draw.width(aide), by + 3, Draw.MUTE);
+            boolean curseur = (System.currentTimeMillis() / 500) % 2 == 0;
+            Draw.text(ctx, Draw.truncate(recherche + (curseur ? "_" : ""), cw - 12),
+                      cx + 6, cy + 3, Draw.FROST);
         }
 
-        Draw.rect(ctx, PAD, PAD + 42, width - PAD * 2, 1, Draw.RULE);
+        drawFiltres(ctx, mouseX, mouseY, cx - 8);
+
+        Draw.rect(ctx, PAD, PAD + 44, width - PAD * 2, 1, Draw.RULE);
     }
 
-    private int listeY() {
-        return PAD + 50;
+    /**
+     * Les categories, en pastilles.
+     *
+     * Elles viennent du launcher, qui range deja les mods ainsi. Une
+     * categorie que CET arbre ne porte pas — le catalogue couvre les deux
+     * versions — n'apparait pas : une pastille qui ne rend rien est un
+     * chemin vers une grille vide.
+     */
+    private void drawFiltres(DrawContext ctx, int mouseX, int mouseY, int limite) {
+        int x = PAD;
+        final int y = PAD + 24;
+
+        x = pastille(ctx, x, y, "TOUT", categorie == null,
+                     ModManager.modsConnus().size(), mouseX, mouseY,
+                     () -> { categorie = null; offset = 0; });
+
+        for (ModManager.Section sec : ModManager.sections()) {
+            int n = 0;
+            for (String id : sec.ids()) if (ModManager.modsConnus().contains(id)) n++;
+            if (n == 0) continue;
+
+            final String titre = sec.titre();
+            final int l = Draw.width(titre.toUpperCase()) + 24;
+            if (x + l > limite) break;   // on ne deborde pas sur la recherche
+
+            x = pastille(ctx, x, y, titre.toUpperCase(),
+                         titre.equals(categorie), n, mouseX, mouseY,
+                         () -> { categorie = titre; offset = 0; });
+        }
     }
 
-    private int visibles() {
-        int dispo = height - listeY() - 34;   // 34 : la place du pied
-        return Math.max(1, dispo / (ROW_H + ROW_GAP));
+    private int pastille(DrawContext ctx, int x, int y, String libelle, boolean choisie,
+                         int compte, int mouseX, int mouseY, Runnable action) {
+        final int w = Draw.width(libelle) + 22;
+        boolean survol = Draw.hover(mouseX, mouseY, x, y, w, 14);
+
+        Draw.roundRect(ctx, x, y, w, 14, 2,
+            choisie ? Draw.alpha(Draw.LICHEN, 70)
+                    : survol ? Draw.alpha(Draw.MOSS, 200) : Draw.alpha(Draw.BARK, 170));
+        Draw.outline(ctx, x, y, w, 14, choisie ? Draw.LICHEN : Draw.alpha(Draw.RULE, 140));
+        Draw.text(ctx, libelle, x + 6, y + 3, choisie ? Draw.FROST : Draw.HAZE);
+
+        /* Le compte sur la pastille : il dit ce qu'on va trouver avant de
+           cliquer, ce qu'un titre de section ne faisait pas. */
+        String n = String.valueOf(compte);
+        Draw.text(ctx, n, x + w - 4 - Draw.width(n), y + 3, Draw.MUTE);
+
+        hotspots.add(new Hotspot(x, y, w, 14, action));
+        return x + w + 4;
     }
 
-    private void drawListe(DrawContext ctx, int mouseX, int mouseY) {
-        final List<Object[]> plan = plan();
-        final int n = visibles();
+    private int grilleY() {
+        return PAD + 52;
+    }
 
-        /* Une recherche sans resultat doit se dire. Une liste vide, sans un
-           mot, laisse croire que les mods ont disparu. */
-        if (plan.isEmpty()) {
-            Draw.centered(ctx, "Aucun mod ne correspond a « " + recherche + " »",
-                          width / 2, listeY() + 16, Draw.MUTE);
+    private int rangeesVisibles() {
+        int dispo = height - grilleY() - 34;   // 34 : la place du pied
+        return Math.max(1, dispo / (CARTE_H + GAP));
+    }
+
+    private void drawGrille(DrawContext ctx, int mouseX, int mouseY) {
+        final List<String> ids = visibles();
+
+        if (ids.isEmpty()) {
+            /* Une recherche sans resultat doit se dire. Une grille vide,
+               sans un mot, laisse croire que les mods ont disparu. */
+            Draw.centered(ctx,
+                recherche.isEmpty() ? "Aucun mod dans cette categorie."
+                                    : "Aucun mod ne correspond a « " + recherche + " »",
+                width / 2, grilleY() + 20, Draw.MUTE);
             return;
         }
 
+        final int larg = (width - PAD * 2 - GAP * (COLONNES - 1)) / COLONNES;
+        final int rangees = (ids.size() + COLONNES - 1) / COLONNES;
+        final int visiblesR = rangeesVisibles();
+
         /* Bornage a chaque rendu, pas seulement au defilement : la fenetre
-           peut etre redimensionnee, et un offset calcule pour une hauteur qui
-           n existe plus laisserait une liste vide sous les yeux du joueur. */
-        int max = Math.max(0, plan.size() - n);
+           peut etre redimensionnee, et un offset calcule pour une hauteur
+           qui n'existe plus laisserait une grille vide sous les yeux. */
+        int max = Math.max(0, rangees - visiblesR);
         if (offset > max) offset = max;
         if (offset < 0) offset = 0;
 
-        int y = listeY();
-        for (int i = offset; i < plan.size() && i < offset + n; i++) {
-            Object[] ligne = plan.get(i);
-            if ("titre".equals(ligne[0])) {
-                ModManager.Section sec = (ModManager.Section) ligne[1];
-                Draw.text(ctx, sec.titre().toUpperCase(), PAD, y + 8, Draw.LICHEN);
-                if (!sec.note().isEmpty()) {
-                    String note = sec.note();
-                    Draw.text(ctx, note, PAD + Draw.width(sec.titre().toUpperCase()) + 10,
-                              y + 8, Draw.MUTE);
-                }
-                Draw.rect(ctx, PAD, y + ROW_H - 6, width - PAD * 2, 1,
-                          Draw.alpha(Draw.RULE, 120));
-            } else {
-                drawLigne(ctx, (String) ligne[1], y, mouseX, mouseY);
+        for (int r = offset; r < rangees && r < offset + visiblesR; r++) {
+            for (int c = 0; c < COLONNES; c++) {
+                int i = r * COLONNES + c;
+                if (i >= ids.size()) break;
+
+                int x = PAD + c * (larg + GAP);
+                int y = grilleY() + (r - offset) * (CARTE_H + GAP);
+                drawCarte(ctx, ids.get(i), x, y, larg, mouseX, mouseY);
             }
-            y += ROW_H + ROW_GAP;
         }
 
-        /* Reperes de defilement. Sans eux, rien ne distingue « fin de la
-           liste » de « la liste s arrete la ». */
-        if (plan.size() > n) {
-            String pos = (offset + 1) + "-" + Math.min(plan.size(), offset + n)
-                       + " / " + plan.size();
+        if (rangees > visiblesR) {
+            String pos = ids.size() + " mods  ·  rangee " + (offset + 1)
+                       + " / " + rangees;
             Draw.text(ctx, pos, width - PAD - Draw.width(pos), PAD + 12, Draw.MUTE);
         }
     }
 
-    private void drawLigne(DrawContext ctx, final String id, int y, int mouseX, int mouseY) {
-        final int x = PAD;
-        final int w = width - PAD * 2;
+    private void drawCarte(DrawContext ctx, final String id, int x, int y, int w,
+                           int mouseX, int mouseY) {
         final boolean actif = ModManager.isModEnabled(id);
         final boolean reglable = ModManager.reglable(id);
-        final boolean survol = reglable && Draw.hover(mouseX, mouseY, x, y, w, ROW_H);
+        final boolean survol = Draw.hover(mouseX, mouseY, x, y, w, CARTE_H);
 
-        Draw.roundRect(ctx, x, y, w, ROW_H, 2,
-            survol ? Draw.alpha(Draw.MOSS, 235) : Draw.alpha(Draw.NEEDLE, 190));
-        if (survol) Draw.outline(ctx, x, y, w, ROW_H, Draw.RULE);
+        Draw.roundRect(ctx, x, y, w, CARTE_H, 2,
+            Draw.alpha(survol && reglable ? Draw.MOSS : Draw.NEEDLE, survol ? 230 : 190));
+        Draw.outline(ctx, x, y, w, CARTE_H,
+            actif ? Draw.alpha(Draw.LICHEN, 160) : Draw.alpha(Draw.RULE, 120));
 
-        /* Lisere d'etat a gauche : la couleur d'une ligne entiere se lit de
-           loin, la seule pastille a droite demande de chercher. */
-        Draw.rect(ctx, x, y, 2, ROW_H, actif ? Draw.LICHEN : Draw.RULE);
+        Draw.text(ctx, Draw.truncate(ModManager.nomMod(id), w - 16), x + 8, y + 8,
+                  actif ? Draw.FROST : Draw.HAZE);
 
-        String nom = Draw.truncate(ModManager.nomMod(id), w - PILL_W - 24);
+        /* La description, sur deux lignes au plus : le nom seul obligeait a
+           deviner ce que « Tab Editor » ou « Hit Delay » font, ou a ouvrir
+           le launcher pour le lire. */
         String desc = ModManager.descMod(id);
-
-        /* Le nom seul obligeait a deviner ce que « Tab Editor » ou « Hit
-           Delay » font, ou a ouvrir le launcher pour le lire. La phrase est
-           deja ecrite au catalogue — elle voyage maintenant avec le nom. */
-        if (desc.isEmpty()) {
-            Draw.text(ctx, nom, x + 10, y + (ROW_H - 8) / 2, actif ? Draw.FROST : Draw.HAZE);
-        } else {
-            Draw.text(ctx, nom, x + 10, y + 6, actif ? Draw.FROST : Draw.HAZE);
-            Draw.text(ctx, Draw.truncate(desc, w - PILL_W - 24), x + 10, y + 17, Draw.MUTE);
+        if (!desc.isEmpty()) {
+            List<String> lignes = couper(desc, w - 16, 2);
+            int ly = y + 21;
+            for (String l : lignes) {
+                Draw.text(ctx, l, x + 8, ly, Draw.MUTE);
+                ly += 10;
+            }
         }
 
-        int px = x + w - PILL_W - 6;
-        int py = y + (ROW_H - PILL_H) / 2;
+        /* La barre d'etat occupe toute la largeur du bas : c'est elle qu'on
+           vise, et une pastille de soixante pixels demandait de la chercher. */
+        final int bh = 15;
+        final int by = y + CARTE_H - bh - 4;
+        final int bx = x + 4;
+        final int bw = w - 8;
 
         if (!reglable) {
-            /* Marque plutot que masque : un joueur qui cherche pourquoi il ne
-               peut pas retirer le badge du TAB doit trouver la reponse ici,
-               pas une absence.
+            /* Marque plutot que masquee : un joueur qui cherche pourquoi il
+               ne peut pas retirer le badge du TAB doit trouver la reponse
+               ici, pas une absence.
 
                DEUX raisons de ne pas etre reglable, et elles n'ont rien a
                voir. « TOUJOURS » dit qu'il tourne quoi qu'il arrive ; le
-               porter sur un mod inerte serait un mensonge exactement inverse
-               — il ne tourne jamais. */
-            Draw.roundRect(ctx, px, py, PILL_W, PILL_H, 2, Draw.alpha(Draw.RULE, 90));
+               porter sur un mod inerte serait le mensonge exactement
+               inverse — il ne tourne jamais. */
+            Draw.roundRect(ctx, bx, by, bw, bh, 2, Draw.alpha(Draw.RULE, 70));
             Draw.centered(ctx, ModManager.indisponible(id) ? "SANS EFFET" : "TOUJOURS",
-                px + PILL_W / 2, py + 3, Draw.MUTE);
+                          bx + bw / 2, by + 3, Draw.MUTE);
             return;
         }
 
-        Draw.roundRect(ctx, px, py, PILL_W, PILL_H, 2,
-            actif ? Draw.alpha(Draw.LICHEN, 70) : Draw.alpha(Draw.BARK, 200));
-        Draw.outline(ctx, px, py, PILL_W, PILL_H, actif ? Draw.LICHEN : Draw.RULE);
-        Draw.centered(ctx, actif ? "ACTIF" : "ETEINT",
-                      px + PILL_W / 2, py + 3, actif ? Draw.FROST : Draw.MUTE);
+        Draw.roundRect(ctx, bx, by, bw, bh, 2,
+            actif ? Draw.alpha(Draw.LICHEN, 90) : Draw.alpha(Draw.BARK, 200));
+        Draw.outline(ctx, bx, by, bw, bh, actif ? Draw.LICHEN : Draw.RULE);
+        Draw.centered(ctx, actif ? "ACTIVE" : "DESACTIVE", bx + bw / 2, by + 3,
+                      actif ? Draw.FROST : Draw.MUTE);
 
-        /* Toute la ligne est cliquable, pas seulement la pastille : viser
-           soixante pixels de large a la souris pendant une partie est une
+        /* Toute la carte est cliquable, pas seulement la barre : viser une
+           bande de quinze pixels a la souris pendant une partie est une
            exigence inutile. */
-        hotspots.add(new Hotspot(x, y, w, ROW_H, () -> basculer(id)));
+        hotspots.add(new Hotspot(x, y, w, CARTE_H, () -> basculer(id)));
+    }
+
+    /**
+     * Coupe un texte en lignes qui tiennent dans une largeur.
+     *
+     * Aux ESPACES, jamais au milieu d'un mot : « Coordonnees, biome et
+     * direct- / ion » se lit plus mal qu'une ligne tronquee. La derniere
+     * ligne est tronquee avec des points de suspension plutot que coupee
+     * net, pour qu'on sache qu'il en manque.
+     */
+    private static List<String> couper(String texte, int largeur, int maxLignes) {
+        List<String> out = new ArrayList<>();
+        StringBuilder courante = new StringBuilder();
+
+        for (String mot : texte.split(" ")) {
+            String essai = courante.length() == 0 ? mot : courante + " " + mot;
+            if (Draw.width(essai) <= largeur) {
+                courante.setLength(0);
+                courante.append(essai);
+            } else {
+                if (courante.length() > 0) out.add(courante.toString());
+                courante.setLength(0);
+                courante.append(mot);
+                if (out.size() == maxLignes - 1) break;
+            }
+        }
+        if (courante.length() > 0 && out.size() < maxLignes) {
+            out.add(Draw.truncate(courante.toString(), largeur));
+        }
+        return out;
     }
 
     private void basculer(String id) {
@@ -316,10 +409,11 @@ public class EverGreenModsScreen extends Screen {
 
         /* Bascule groupee, portee au RESULTAT AFFICHE.
          *
-         * « Tout eteindre » sur une liste filtree ne doit toucher que ce qui
-         * est visible : eteindre quarante mods qu'on ne voit pas obligerait a
-         * les rallumer un par un pour comprendre ce qui a disparu. */
-        final boolean filtre = !recherche.isEmpty();
+         * « Tout eteindre » sur une grille filtree ne doit toucher que ce
+         * qui est visible : eteindre quarante mods qu'on ne voit pas
+         * obligerait a les rallumer un par un pour comprendre ce qui a
+         * disparu. */
+        final boolean filtre = !recherche.isEmpty() || categorie != null;
         final int gw = filtre ? 96 : 76;
         if (notice == null) {
             int gx = PAD;
@@ -338,8 +432,8 @@ public class EverGreenModsScreen extends Screen {
                 gx += gw + 6;
             }
 
-            /* La DISPOSITION se regle en regardant l ecran de jeu, pas une
-               liste : le bouton ouvre l editeur, ou chaque mod se prend a la
+            /* La DISPOSITION se regle en regardant l'ecran de jeu, pas une
+               liste : le bouton ouvre l'editeur, ou chaque mod se prend a la
                souris et se pose ou on veut. */
             final int dw = 92;
             boolean sd = Draw.hover(mouseX, mouseY, gx, by, dw, 16);
@@ -368,31 +462,30 @@ public class EverGreenModsScreen extends Screen {
     }
 
     /* ------------------------------------------------------------------ */
-    /* Interaction                                                         */
+    /* Entrees                                                             */
     /* ------------------------------------------------------------------ */
 
     @Override
     public boolean mouseClicked(net.minecraft.client.gui.Click click, boolean doubleClic) {
-        /* Les coordonnees arrivent dans le repere REEL, alors que les zones
-           cliquables ont ete calculees dans le repere agrandi du rendu. */
         final float f = Echelle.facteur(this.width);
         final double mx = click.x() / f;
         final double my = click.y() / f;
 
         if (click.button() != 0) return super.mouseClicked(click, doubleClic);
 
-        /* Parcours en ordre inverse : les zones ajoutees en dernier sont
-           dessinees par-dessus, elles doivent donc recevoir le clic en
-           premier si deux se chevauchaient. */
-        for (int i = hotspots.size() - 1; i >= 0; i--) {
-            Hotspot h = hotspots.get(i);
-            if (!Draw.hover(mx, my, h.x(), h.y(), h.w(), h.h())) continue;
-            try {
-                h.action().run();
-            } catch (Exception e) {
-                showNotice("Action indisponible.");
+        for (Hotspot h : hotspots) {
+            if (mx >= h.x() && mx <= h.x() + h.w() && my >= h.y() && my <= h.y() + h.h()) {
+                try {
+                    h.action().run();
+                } catch (Throwable t) {
+                    // Un bouton fautif ne doit pas fermer le menu ni figer le
+                    // jeu : le joueur doit pouvoir revenir a sa partie.
+                    fr.evergreen.mods.EverGreenModsEntrypoint.LOGGER.warn(
+                        "Action de l'ecran Mods en echec.", t);
+                    showNotice("Action impossible.");
+                }
+                return true;
             }
-            return true;
         }
         return super.mouseClicked(click, doubleClic);
     }
@@ -412,12 +505,17 @@ public class EverGreenModsScreen extends Screen {
     public boolean keyPressed(net.minecraft.client.input.KeyInput entree) {
         final int key = entree.getKeycode();
         if (key == 256) {                       // Echap
-            /* Echap efface d'abord la recherche, et ne quitte qu'ensuite.
+            /* Echap rend d'abord les filtres, et ne quitte qu'ensuite.
                Sortir alors qu'un filtre masque quarante mods obligerait a
-               rouvrir l'ecran pour comprendre pourquoi la liste paraissait
+               rouvrir l'ecran pour comprendre pourquoi la grille paraissait
                vide. */
             if (!recherche.isEmpty()) {
                 recherche = "";
+                offset = 0;
+                return true;
+            }
+            if (categorie != null) {
+                categorie = null;
                 offset = 0;
                 return true;
             }
@@ -469,84 +567,64 @@ public class EverGreenModsScreen extends Screen {
     }
 
     /**
-     * Les mods que la recherche laisse passer.
+     * Les mods affiches, dans l'ordre du catalogue.
      *
-     * Le NOM et l'IDENTIFIANT sont tous deux interroges : le joueur lit
-     * « Etiquettes » a l'ecran mais peut avoir retenu « nametag » du
-     * launcher, et ne devrait pas avoir a deviner lequel des deux compte.
+     * Calcule une fois par changement de filtre, pas a chaque image. Le
+     * cache retient les DEUX filtres : n'en retenir qu'un laisserait la
+     * grille figee au changement de l'autre — le genre de panne qu'on met
+     * dix minutes a attribuer au cache plutot qu'au filtre.
      */
-    /**
-     * Le plan de la liste : des titres de section et des mods.
-     *
-     * Les sections viennent du launcher, qui les affiche deja ainsi. Une
-     * liste plate de quarante-cinq entrees se parcourt une par une ; six
-     * groupes nommes se survolent. Quand le launcher est plus ancien et
-     * n en envoie pas, on retombe sur la liste plate — ce qui a toujours
-     * ete affiche.
-     *
-     * Une RECHERCHE en cours efface les sections : elles n auraient plus de
-     * sens sur trois resultats epars, et le titre d une section vide serait
-     * du bruit.
-     */
-    private List<Object[]> plan() {
-        if (lignes != null && recherche.equals(ligneesPour)) return lignes;
+    private List<String> visibles() {
+        /* DEUX CHAMPS et non une clef concatenee : concatener demande un
+           separateur, et tout separateur peut un jour apparaitre dans une
+           des deux valeurs — deux filtres differents donneraient alors la
+           meme clef, et la grille resterait figee sans raison visible. */
+        if (visibles != null
+            && java.util.Objects.equals(cacheCategorie, categorie)
+            && recherche.equals(cacheRecherche)) {
+            return visibles;
+        }
 
-        List<Object[]> out = new ArrayList<>();
-
-        if (!recherche.isEmpty()) {
-            String q = plat(recherche);
-            for (String id : ModManager.modsConnus()) {
-                if (plat(ModManager.nomMod(id)).contains(q)
-                    || plat(ModManager.descMod(id)).contains(q)
-                    || plat(id).contains(q)) {
-                    out.add(new Object[] { "mod", id });
-                }
-            }
+        List<String> depart = new ArrayList<>();
+        if (categorie == null) {
+            depart.addAll(ModManager.modsConnus());
         } else {
-            List<ModManager.Section> sections = ModManager.sections();
-            if (sections.isEmpty()) {
-                for (String id : ModManager.modsConnus()) out.add(new Object[] { "mod", id });
-            } else {
-                java.util.Set<String> vus = new java.util.HashSet<>();
-                for (ModManager.Section sec : sections) {
-                    List<String> presents = new ArrayList<>();
-                    for (String id : sec.ids()) {
-                        /* Le catalogue du launcher couvre les DEUX versions.
-                           Un mod qu il nomme mais que cet arbre n enregistre
-                           pas ne doit pas apparaitre : la ligne serait
-                           cliquable et sans effet. */
-                        if (ModManager.modsConnus().contains(id)) presents.add(id);
-                    }
-                    if (presents.isEmpty()) continue;
-                    out.add(new Object[] { "titre", sec });
-                    for (String id : presents) {
-                        out.add(new Object[] { "mod", id });
-                        vus.add(id);
-                    }
-                }
-                /* Et ceux qu aucune section ne nomme : plutot les montrer a
-                   la fin que les faire disparaitre. */
-                List<String> orphelins = new ArrayList<>();
-                for (String id : ModManager.modsConnus()) if (!vus.contains(id)) orphelins.add(id);
-                if (!orphelins.isEmpty()) {
-                    out.add(new Object[] { "titre",
-                        new ModManager.Section("AUTRES", "", orphelins) });
-                    for (String id : orphelins) out.add(new Object[] { "mod", id });
+            for (ModManager.Section sec : ModManager.sections()) {
+                if (!sec.titre().equals(categorie)) continue;
+                for (String id : sec.ids()) {
+                    /* Le catalogue du launcher couvre les DEUX versions. Un
+                       mod qu'il nomme mais que cet arbre n'enregistre pas
+                       donnerait une carte cliquable et sans effet. */
+                    if (ModManager.modsConnus().contains(id)) depart.add(id);
                 }
             }
         }
 
-        lignes = out;
-        ligneesPour = recherche;
+        List<String> out;
+        if (recherche.isEmpty()) {
+            out = depart;
+        } else {
+            final String q = plat(recherche);
+            out = new ArrayList<>();
+            for (String id : depart) {
+                if (plat(ModManager.nomMod(id)).contains(q)
+                    || plat(ModManager.descMod(id)).contains(q)
+                    || plat(id).contains(q)) {
+                    out.add(id);
+                }
+            }
+        }
+
+        visibles = out;
+        cacheCategorie = categorie;
+        cacheRecherche = recherche;
         return out;
     }
 
-    /** Bascule tout ce que la liste montre ACTUELLEMENT. */
+    /** Bascule tout ce que la grille montre ACTUELLEMENT. */
     private void basculerVisibles(boolean vise) {
         int touches = 0;
-        for (Object[] ligne : plan()) {
-            if (!"mod".equals(ligne[0])) continue;   // un titre ne se bascule pas
-            final String id = (String) ligne[1];
+        for (String id : visibles()) {
             if (!ModManager.reglable(id)) continue;
             if (ModManager.isModEnabled(id) == vise) continue;
             if (ModManager.setModEnabled(id, vise)) touches++;

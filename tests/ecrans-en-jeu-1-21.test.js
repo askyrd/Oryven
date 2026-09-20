@@ -145,11 +145,26 @@ console.log("\n=== Les mods arrivent groupes et expliques ===");
      "et les expose a l'ecran");
 
   ok(/ModManager\.sections\(\)/.test(ecran),
-     "l'ecran groupe par section");
-  ok(/if \(sections\.isEmpty\(\)\)/.test(ecran),
-     "et retombe sur la liste plate si le launcher est plus ancien");
+     "l'ecran connait les sections du launcher");
+
+  /* Les sections sont devenues des FILTRES plutot que des titres : un titre
+     oblige a faire defiler pour atteindre la section suivante, une pastille
+     y va directement — et dit combien de mods elle porte avant le clic. */
+  ok(/private int pastille\(/.test(ecran), "elles s'affichent en pastilles");
+  ok(/categorie = titre/.test(ecran) && /categorie = null/.test(ecran),
+     "on filtre par categorie, et on revient a tout");
+
+  /* Un launcher plus ancien n'envoie pas de sections : il ne reste alors que
+     la pastille « TOUT », et la grille montre tous les mods connus. */
+  ok(/depart\.addAll\(ModManager\.modsConnus\(\)\)/.test(ecran),
+     "sans sections, la grille montre quand meme tout");
+  ok(/if \(n == 0\) continue;/.test(ecran),
+     "une categorie que cet arbre ne porte pas n'a pas de pastille");
+
   ok(/ModManager\.descMod\(id\)/.test(ecran),
-     "chaque ligne dit ce que le mod fait");
+     "chaque carte dit ce que le mod fait");
+  ok(/private static List<String> couper\(/.test(ecran),
+     "et la description est coupee aux espaces, pas au milieu d'un mot");
 
   /* Un mod que le catalogue nomme mais que CET arbre n'enregistre pas
      donnerait une ligne cliquable sans effet — le catalogue couvre les deux
@@ -158,11 +173,31 @@ console.log("\n=== Les mods arrivent groupes et expliques ===");
      "une section n'affiche que les mods reellement enregistres ici");
 
   /* La liste etait refiltree a chaque image. */
-  ok(/private List<Object\[\]> lignes = null;/.test(ecran)
-     && /if \(lignes != null && recherche\.equals\(ligneesPour\)\) return lignes;/.test(ecran),
-     "le plan de la liste est calcule une fois par recherche, pas par image");
+  ok(/private List<String> visibles = null;/.test(ecran)
+     && /if \(visibles != null\s*\n\s*&& java\.util\.Objects\.equals\(cacheCategorie, categorie\)/.test(ecran),
+     "ce qui est affiche est calcule une fois par filtre, pas par image");
   ok(!/private List<String> filtres\(\)/.test(ecran),
      "l'ancien filtrage par image a disparu");
+
+  /* Le cache retient les DEUX filtres. N'en retenir qu'un laisserait la
+     grille figee au changement de l'autre — une panne qu'on met dix minutes
+     a attribuer au cache plutot qu'au filtre.
+
+     Deux CHAMPS et non une clef concatenee : concatener demande un
+     separateur, et tout separateur peut un jour apparaitre dans une des
+     valeurs. La premiere version employait un octet NUL, ce qui rendait le
+     fichier binaire aux yeux de git. */
+  ok(/recherche\.equals\(cacheRecherche\)/.test(ecran),
+     "et il retient la categorie ET la recherche");
+  ok(!ecran.includes(String.fromCharCode(0)),
+     "aucun caractere de controle ne traine dans le source");
+
+  /* Une grille, pas une liste : trois colonnes font tenir quinze mods la ou
+     la liste en montrait sept. */
+  ok(/COLONNES = 3/.test(ecran) && /private void drawCarte\(/.test(ecran),
+     "les mods s'affichent en cartes sur trois colonnes");
+  ok(/"ACTIVE" : "DESACTIVE"/.test(ecran),
+     "chaque carte porte une barre d'etat sur toute sa largeur");
 }
 
 /* ===================================================================== */
