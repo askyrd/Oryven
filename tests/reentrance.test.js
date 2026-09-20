@@ -36,6 +36,7 @@ function pont(sur) {
     cfgGet:      async () => ({ authMode: "offline", mods: {}, servers: [], account: null }),
     appInfo:     async () => ({ version: "test" }),
     modCatalog:  async () => [],
+    modsVersions: async () => require(ROOT + "/core/ModsParVersion").table(),
     shopList:    async () => ({ items: [], total: 0 }),
     walletGet:   async () => ({ balance: 0, playtime: { totalMs: 0 }, collection: {} }),
     shopMeta:    async () => JSON.parse(JSON.stringify(META)),

@@ -132,6 +132,37 @@ console.log("\n=== Chaque classe de la source est dans le jar ===");
   }
 }
 
+console.log("\n=== Les mods forces en « toujours actif » existent vraiment ===");
+{
+  /* Le launcher ne dessine aucune case pour eux : le joueur ne peut ni les
+     voir ni les eteindre. Si l'un manque au jar, il est force ET inexistant
+     — la pire combinaison, parce qu'elle ne laisse aucune prise pour s'en
+     apercevoir. C'est ce qui etait arrive a tabbadge en 1.8.9.
+     La 1.21 en force SEPT, contre deux en 1.8.9 : le controle y compte
+     d'autant plus. */
+  const permanents = require(ROOT + "/core/ModsParVersion").pourVersion("1.21.11").permanents;
+  ok(permanents.length > 0, "mods forces en 1.21.11 : " + permanents.join(", "));
+
+  const classes = new Set(entrees
+    .filter((f) => f.startsWith("fr/evergreen/mods/") && f.endsWith(".class"))
+    .map((f) => f.slice("fr/evergreen/mods/".length, -".class".length).split("$")[0]));
+
+  /* Correspondance id -> classe : on lit getModId() dans chaque source,
+     plutot que de deviner le nom de classe depuis l'identifiant. */
+  const parId = new Map();
+  for (const nom of sources(SRC, SRC, [])) {
+    const g = /getModId\(\)\s*\{\s*return\s+"([^"]+)"/
+      .exec(fs.readFileSync(path.join(SRC, nom + ".java"), "utf8"));
+    if (g) parId.set(g[1], nom);
+  }
+
+  for (const id of permanents) {
+    const cls = parId.get(id);
+    ok(cls !== undefined, "« " + id + " » correspond a une classe source : " + cls);
+    if (cls) ok(classes.has(cls), "« " + id + " » est bien livre dans le jar (" + cls + ")");
+  }
+}
+
 console.log("\n=== Les mixins declares sont ceux qui sont livres ===");
 {
   const cfg = JSON.parse(fs.readFileSync(path.join(RES, "evergreen.mixins.json"), "utf8"));

@@ -283,11 +283,11 @@ console.log("\n=== Les mods morts ne sont pas repeints ===");
      capturer. Les habiller donnerait l'apparence d'une fonction a quelque
      chose qui n'en est pas une — et ils sont deja marques INDISPONIBLE dans
      le launcher. */
-  const app = fs.readFileSync(ROOT + "/renderer/app.js", "utf8");
-  const bloc = /const UNAVAILABLE = new Set\(\[([^\]]*)\]\)/.exec(app)[1];
+  /* La liste vivait dans renderer/app.js ; elle est passee dans le coeur,
+     ou elle sert aussi bien au launcher qu'au calcul par version. */
+  const SANS_EFFET = require(ROOT + "/core/ModsParVersion").SANS_EFFET;
   for (const id of ["hitcolor", "replay", "screenshot"]) {
-    ok(bloc.includes('"' + id + '"'),
-       id + " reste declare indisponible");
+    ok(SANS_EFFET.includes(id), id + " reste declare sans effet");
   }
 }
 

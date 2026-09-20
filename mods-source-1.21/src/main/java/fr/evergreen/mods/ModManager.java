@@ -53,6 +53,29 @@ public final class ModManager {
         "nametag"             // joueurs proches
     );
 
+    /**
+     * Mods dont le code ne fait rien.
+     *
+     * Verifies un par un : hitcolor a render() et tick() vides, replay
+     * affiche un chronometre pour un enregistrement qui n'existe pas, et la
+     * methode de screenshot journalise sans capturer ni envoyer quoi que ce
+     * soit — rien ne l'appelle d'ailleurs.
+     *
+     * L'arbre 1.8.9 les bloquait deja (INDISPONIBLES, et le launcher fait de
+     * meme). Pas celui-ci : l'ecran en jeu les proposait donc a l'activation
+     * sur cette version seule, et les allumer ne produisait rien. Un mod
+     * qu'on peut allumer et qui ne fait rien est pire qu'un mod absent : le
+     * joueur cherche ce qu'il a mal regle.
+     *
+     * Ils restent VISIBLES, marques sans effet : quelqu'un qui cherche
+     * « pourquoi Replay ne fait rien » doit trouver la reponse ici.
+     */
+    private static final java.util.Set<String> INDISPONIBLES = java.util.Set.of(
+        "hitcolor",    // render() et tick() vides
+        "replay",      // chronometre sans enregistrement
+        "screenshot"   // journalise, ne capture pas
+    );
+
     private static final Map<String, Boolean> enabled = new HashMap<>();
 
     /* Tous les identifiants portes, dans l'ordre d'enregistrement.
@@ -228,7 +251,14 @@ public final class ModManager {
      * pas a devoir activer un mod pour cela.
      */
     public static boolean reglable(String modId) {
-        return connus.contains(modId) && !ALWAYS_ON.contains(modId);
+        return connus.contains(modId)
+            && !ALWAYS_ON.contains(modId)
+            && !INDISPONIBLES.contains(modId);
+    }
+
+    /** Vrai si ce mod figure au catalogue mais n'a aucun effet. */
+    public static boolean indisponible(String modId) {
+        return INDISPONIBLES.contains(modId);
     }
 
     /**
@@ -309,6 +339,12 @@ public final class ModManager {
     }
 
     public static boolean isModEnabled(String modId) {
+        /* Avant tout le reste : un mod sans effet ne doit pas se dire actif,
+           meme si config.json le porte a true — regle faite dans le launcher
+           avant que ce mod ne soit reconnu inerte, ou configuration recopiee
+           d'une installation plus ancienne. */
+        if (INDISPONIBLES.contains(modId)) return false;
+
         // Les modules d'identite ne consultent pas la configuration : ils
         // sont actifs meme si le fichier est absent, illisible, ou porte
         // une valeur a false heritee d'une version precedente.

@@ -61,6 +61,7 @@ const eg = {
   /* Le vrai catalogue, pas un echantillon : l'ecran Mods est exerce sur
      les 44 entrees reelles, donc sur les vrais identifiants. */
   modCatalog: async () => require(ROOT + "/core/mod-catalog.json"),
+  modsVersions: async () => require(ROOT + "/core/ModsParVersion").table(),
   /* Resolution de skin : le vrai appel sort du reseau, donc on rend une
      adresse plausible. Ce qui est exerce ici est le CHEMIN, pas Mojang. */
   skinUrl: async (p) => (/^[A-Za-z0-9_]{3,16}$/.test(p)

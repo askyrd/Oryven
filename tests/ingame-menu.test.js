@@ -377,7 +377,16 @@ console.log("\n=== Mods toujours actifs : les deux listes s'accordent ===");
   const app = fs.readFileSync(ROOT + "/renderer/app.js", "utf8");
   const mm = read("ModManager.java");
 
-  const uiM = app.match(/ALWAYS_ON = new Set\(\[([\s\S]*?)\]\)/);
+  /* Le launcher ne tient plus sa propre liste.
+   *
+   * Elle etait ecrite en dur dans app.js, et valait pour toutes les
+   * versions — ce qui est faux depuis que la 1.21 en force cinq de plus.
+   * Elle vient maintenant de core/ModsParVersion.js, par version. On
+   * compare donc CE QUE LE LAUNCHER DIRA DE LA 1.8.9 a ce que le Java de la
+   * 1.8.9 fait, ce qui est la comparaison qui avait du sens depuis le
+   * debut. */
+  const uiIdsSrc = require(ROOT + "/core/ModsParVersion").pourVersion("1.8.9").permanents;
+
   // Peu importe la construction exacte cote Java (Set.of, singleton,
   // unmodifiableSet(new HashSet<>(Arrays.asList(...)))...) : Set.of()
   // n'existe qu'a partir de Java 9, indisponible sous --release 8 meme
@@ -387,11 +396,11 @@ console.log("\n=== Mods toujours actifs : les deux listes s'accordent ===");
   // de figer une syntaxe qui redeviendrait perimee au prochain ajout.
   const javaM = mm.match(/ALWAYS_ON =([\s\S]*?);/);
 
-  ok(uiM !== null, "liste ALWAYS_ON trouvee dans l'interface");
+  ok(uiIdsSrc.length > 0, "liste des mods permanents lue dans le coeur");
   ok(javaM !== null, "liste ALWAYS_ON trouvee dans le Java");
 
-  if (uiM && javaM) {
-    const uiIds = [...uiM[1].matchAll(/"([a-z]+)"/g)].map((x) => x[1]).sort();
+  if (uiIdsSrc.length && javaM) {
+    const uiIds = uiIdsSrc.slice().sort();
     const javaIds = [...javaM[1].matchAll(/"([a-z]+)"/g)].map((x) => x[1]).sort();
 
     ok(uiIds.length === javaIds.length,
@@ -427,7 +436,7 @@ console.log("\n=== Mods toujours actifs : les deux listes s'accordent ===");
   // L'interface ne doit meme pas construire de carte pour un mod
   // obligatoire — pas juste la desactiver au clic, qui laisserait un
   // vestige visible et suggererait un reglage la ou il n'y en a pas.
-  ok(/ALWAYS_ON\.has\(m\.id\)/.test(app),
+  ok(/estPermanent\(m\.id\)/.test(app),
      "le rendu du catalogue filtre les mods obligatoires");
   ok(/visible\.length === 0\) return/.test(app),
      "un groupe entierement obligatoire ne laisse pas un titre de section vide");
@@ -447,8 +456,8 @@ console.log("\n=== Enregistrement et catalogue ===");
      "titlescreen est enregistre dans ModManager");
   ok(catalogue.has("titlescreen"),
      "titlescreen figure au catalogue du launcher");
-  ok(!/"titlescreen"/.test(app.match(/const UNAVAILABLE = new Set\(\[([\s\S]*?)\]\)/)[1]),
-     "titlescreen n'est plus marque indisponible");
+  ok(!require(ROOT + "/core/ModsParVersion").SANS_EFFET.includes("titlescreen"),
+     "titlescreen n'est plus marque sans effet");
 }
 
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));

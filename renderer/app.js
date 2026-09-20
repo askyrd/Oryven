@@ -67,49 +67,46 @@ const NEWS = [
  * raison (voir ModManager). */
 let MOD_CATALOG = [];
 
-/* Mods toujours actifs, non desactivables — l'identite du launcher, pas un
-   reglage de confort. Un joueur ne doit pas pouvoir se retrouver sur le
-   menu Minecraft nu ni desactiver le badge EverGreen : ce sont ces mods-la
-   qui font qu'une partie se reconnait comme EverGreen plutot que comme du
-   Minecraft ordinaire. Les cosmetiques achetes en boutique (cape, effets,
-   viseur...) et les mods de confort (tooltip, chat, nametag, autotext) n'en
-   font pas partie : ce sont des reglages, pas l'identite du launcher.
+/* Ce que porte la version choisie : mods presents, forces, sans effet.
+ *
+ * ------------------------------------------------------------------------
+ * Il y avait ici DEUX listes ecrites en dur
+ * ------------------------------------------------------------------------
+ *
+ * `ALWAYS_ON` et `UNAVAILABLE`, et toutes deux affirmaient la meme chose
+ * pour toutes les versions. C'etait vrai tant qu'il n'y en avait qu'une.
+ *
+ * Depuis la 1.21.11, c'est faux de deux facons. Cinq cosmetiques y sont
+ * FORCES — cape, effets, viseur, effet d'elimination, joueurs proches — et
+ * la liste ne le savait pas : le joueur decochait une case qui ne faisait
+ * rien. Et « hitdelay », grise partout, fonctionne pourtant en 1.21 ; c'est
+ * la 1.8.9 qui n'a pas de delai d'attaque a montrer, la notion datant de la
+ * 1.9.
+ *
+ * La table vient maintenant du coeur (core/ModsParVersion.js), qu'un test
+ * confronte aux deux ModManager.java — ceux qui tournent vraiment dans le
+ * jeu. Recopier ici ce qu'ils disent etait exactement la facon dont l'ecart
+ * s'est installe sans bruit. */
+let MODS_VERSIONS = {};
 
-   Doit rester aligne sur ALWAYS_ON dans ModManager.java — un test le
-   verifie. */
-const ALWAYS_ON = new Set(["titlescreen", "tabbadge"]);
+/** L'etat des mods pour la version selectionnee. */
+function modsDeLaVersion() {
+  const t = MODS_VERSIONS[picked];
+  return t || { connue: false, mods: [], permanents: [], sansEffet: [], reglables: [] };
+}
 
-/* Mods du catalogue qui ne tournent pas dans le jar 1.8.9 livre. Un seul :
-   hitdelay. Le cooldown d'attaque qu'il affiche est une addition de la 1.9
-   (Combat Update) — en 1.8.9 tous les coups portent des degats pleins quel
-   que soit le rythme, il n'existe aucune valeur a afficher. Ce n'est pas un
-   portage incomplet, c'est une fonctionnalite absente du jeu.
+function estPermanent(id) {
+  return modsDeLaVersion().permanents.includes(id);
+}
 
-   Doit rester aligne sur le commentaire de ModManager.registerAll() (1.8.9)
-   — un test le verifie. La carte reste au catalogue, grisee, plutot que
-   disparaitre sans explication — une bascule qui s'evapore est plus
-   deroutante qu'une carte inerte qui dit pourquoi. */
-/* Mods au catalogue mais sans effet reel — declares comme tels plutot que
-   proposes a l'activation.
+function estSansEffet(id) {
+  return modsDeLaVersion().sansEffet.includes(id);
+}
 
-   Un mod qu'on peut allumer et qui ne fait rien est pire qu'un mod absent :
-   le joueur l'active, ne voit rien, et cherche ce qu'il a mal regle. Les
-   trois ajoutes ici ont ete verifies un par un dans mods-source :
-
-   - hitcolor  : render() et tick() vides, litteralement aucune instruction.
-                 Ce qu'il promet (« couleur des degats ») est de toute facon
-                 deja rendu par damagetint, qui fonctionne.
-   - replay    : affiche un chronometre pour un enregistrement qui n'existe
-                 pas ; sa methode toggleRecording() n'est appelee de nulle
-                 part et rien n'enregistre quoi que ce soit.
-   - screenshot: sa methode takeScreenshot() ecrit « Screenshot saved » dans
-                 le journal. Elle ne prend aucune capture et n'envoie rien,
-                 et rien ne l'appelle non plus.
-
-   Les rendre reellement fonctionnels est un travail a part : un vrai mod de
-   replay est un projet en soi, et l'envoi de captures demande un service
-   pour les recevoir. */
-const UNAVAILABLE = new Set(["hitdelay", "hitcolor", "replay", "screenshot"]);
+function estAbsent(id) {
+  const t = modsDeLaVersion();
+  return t.connue && !t.mods.includes(id);
+}
 
 const RECOMMENDED = ["waypoints","coords","fps","ping","clock","togglesprint","zoom","freelook","crosshair","armorstatus","keystrokes","cps"];
 
@@ -1005,13 +1002,16 @@ function renderNews() {
  * d'ecart qui fait conclure a une panne.
  */
 function modCount() {
-  // Un mod indisponible peut rester a true dans la configuration — reglage
-  // fait avant que le jar ne change de version, ou config recopiee d'une
-  // ancienne installation. Le compter donnerait un total superieur au
-  // nombre de mods qui tournent reellement.
+  /* Un mod coche dans la configuration ne tourne pas forcement SUR CETTE
+     VERSION : il peut y etre force (donc deja compte), sans effet, ou
+     simplement absent de son arbre. Le compter quand meme donnerait un
+     total superieur au nombre de modules qui tournent vraiment — et ce
+     total change avec la version choisie, sans que rien ne soit coche ni
+     decoche. */
+  const t = modsDeLaVersion();
   const fromConfig = Object.keys(cfg.mods || {})
-    .filter((k) => cfg.mods[k] && !ALWAYS_ON.has(k) && !UNAVAILABLE.has(k)).length;
-  return fromConfig + ALWAYS_ON.size;
+    .filter((k) => cfg.mods[k] && t.reglables.includes(k)).length;
+  return fromConfig + t.permanents.length;
 }
 
 /** Nombre total de mods au catalogue, calcule plutot que code en dur. */
@@ -1024,11 +1024,12 @@ function totalMods() {
  *
  * Utilise comme denominateur du tableau d'etat plutot que totalMods() :
  * afficher « 12 / 44 » suggererait qu'atteindre 44 est une question de
- * cocher des cases, alors que douze d'entre eux sont grises et ne
- * tourneront pas tant qu'ils n'auront pas ete portes.
+ * cocher des cases, alors que certains sont forces, d'autres inertes, et
+ * d'autres absents de l'arbre de cette version.
  */
 function availableMods() {
-  return totalMods() - UNAVAILABLE.size;
+  const t = modsDeLaVersion();
+  return t.connue ? t.reglables.length : totalMods();
 }
 
 function renderBoard() {
@@ -1138,6 +1139,10 @@ async function selectVersion(id) {
   buildVersionGrid();
   renderVersionInfo();
   refreshLaunch();
+  /* Les mods ne sont pas les memes d'une version a l'autre : forces ici,
+     reglables la, absents ailleurs. Laisser l'ecran tel quel apres un
+     changement afficherait les cases de la version precedente. */
+  renderMods();
   renderBoard();
 
   /* Choisir une version ouvre ses reglages — dossier, memoire, resolution.
@@ -1283,7 +1288,15 @@ async function ouvrirReglagesVersion(id) {
    * d'etat qui se contente de recopier ce qu'on lui donne n'est pas un
    * etat : c'est un echo. */
   const avecMods = modsSurVersion(id);
-  ligne("Mods EverGreen", avecMods ? "actifs" : "indisponibles",
+
+  /* Trois etats, pas deux. « indisponibles » sur une version dont on ne sait
+     rien — parce que la table n'a pas traverse le pont — serait une
+     affirmation qu'on n'est pas en mesure de faire. */
+  const t = MODS_VERSIONS[id];
+  ligne("Mods EverGreen",
+        avecMods === null ? "etat inconnu"
+          : avecMods ? "actifs · " + t.mods.length + " portes"
+          : "indisponibles",
         avecMods ? "good" : "warn");
   /* La note est RETIREE avant d'etre reposee.
    *
@@ -1294,12 +1307,11 @@ async function ouvrirReglagesVersion(id) {
   const ancienne = $("vsVersionsNote");
   if (ancienne) ancienne.remove();
 
-  if (!avecMods) {
+  if (avecMods === false) {
     const note = el("p", "hint");
     note.id = "vsVersionsNote";
-    note.textContent = "Les mods EverGreen sont compiles contre les mappings "
-      + "de la " + LOCKED_VERSION + " et ne se chargent pas ailleurs. En "
-      + id + ", le jeu demarre en vanilla : ni cosmetiques en jeu, ni menu "
+    note.textContent = "Aucun jar de mods n'est construit pour la " + id
+      + " : le jeu demarrera en vanilla — ni cosmetiques en jeu, ni menu "
       + "EverGreen, ni badge de presence.";
     board.parentNode.insertBefore(note, board.nextSibling);
   }
@@ -1701,18 +1713,33 @@ $("vsFull").addEventListener("change", () =>
  * liste.
  */
 const VERSIONS = [
-  { id: "1.8.9", mods: true },
-  /* Vanilla pur : le jar de mods cible les mappings de la 1.8.9 et ne se
-     chargerait pas ici. LegacyFabric n'est meme pas installe pour elle. */
-  { id: "1.21.11", mods: false },
+  { id: "1.8.9" },
+  { id: "1.21.11" },
 ];
 
 const LOCKED_VERSION = VERSIONS[0].id;
 
-/** Vrai si les mods EverGreen fonctionnent sur cette version. */
+/**
+ * Les mods EverGreen fonctionnent-ils sur cette version ?
+ *
+ * Chaque entree ci-dessus portait un champ `mods`, ecrit a la main. Celui de
+ * la 1.21.11 valait false, avec un commentaire expliquant que le jar cible
+ * les mappings de la 1.8.9 et ne se chargerait pas. C'etait vrai — jusqu'a
+ * ce qu'un jar 1.21.11 soit construit, livre et installe. Personne n'est
+ * revenu corriger le champ : le tableau d'etat a donc continue d'annoncer
+ * « Mods EverGreen : indisponibles » sur une version ou ils tournaient, avec
+ * une note d'explication devenue fausse.
+ *
+ * La reponse vient desormais de la table du coeur, celle-la meme qui dit
+ * quels mods chaque version porte. Une version absente de la table n'a pas
+ * nos mods ; une table vide — le pont a echoue — ne permet de conclure ni
+ * dans un sens ni dans l'autre, d'ou `null` plutot qu'un `false` qui
+ * mentirait aussi surement que l'ancien champ.
+ */
 function modsSurVersion(id) {
-  const v = VERSIONS.find((x) => x.id === id);
-  return !!(v && v.mods);
+  if (!MODS_VERSIONS || Object.keys(MODS_VERSIONS).length === 0) return null;
+  const t = MODS_VERSIONS[id];
+  return !!(t && t.connue);
 }
 
 async function loadVersions() {
@@ -1729,6 +1756,12 @@ async function loadVersions() {
   buildVersionGrid();
   renderVersionInfo();
   refreshLaunch();
+
+  /* L'ecran Mods depend de la version : il a ete peint une premiere fois au
+     demarrage, avant que `picked` ne soit connue, donc sans filtre. Sans ce
+     second passage il garderait cet etat neutre jusqu'au premier changement
+     de version — c'est-a-dire, pour la plupart des joueurs, toujours. */
+  renderMods();
   renderBoard();
 }
 
@@ -2054,13 +2087,28 @@ function renderMods() {
   const box = $("modBody");
   box.textContent = "";
 
+  /* Dire de QUELLE version on parle.
+   *
+   * Les cartes changent d'une version a l'autre — forcees ici, absentes la.
+   * Sans cette ligne, la page se reorganisait en silence apres un changement
+   * de version, ce qui ressemble a un bug bien plus qu'a une explication. */
+  const etat = modsDeLaVersion();
+  const lead = $("modLead");
+  if (lead) {
+    lead.textContent = etat.connue
+      ? "Modules de confort et d'affichage pour la " + picked + " · "
+        + etat.reglables.length + " reglables, " + etat.permanents.length
+        + " toujours actifs. Aucun mod de triche."
+      : "Modules de confort et d'affichage. Aucun mod de triche.";
+  }
+
   MOD_CATALOG.forEach((group) => {
-    // Les mods obligatoires (ALWAYS_ON) n'ont rien a decider : ils
+    // Les mods forces sur CETTE version n'ont rien a decider : ils
     // n'apparaissent pas du tout, plutot qu'une carte verrouillee qu'on
     // pourrait confondre avec un reglage. Un groupe qui n'a plus rien a
     // montrer une fois ce filtre applique ne s'affiche pas non plus \u2014 un
     // titre de section sans aucune carte en dessous serait juste un bug.
-    const visible = group.items.filter((m) => !ALWAYS_ON.has(m.id));
+    const visible = group.items.filter((m) => !estPermanent(m.id));
     if (visible.length === 0) return;
 
     const sec = el("div", "modgroup");
@@ -2072,7 +2120,14 @@ function renderMods() {
 
     const grid = el("div", "modgrid");
     visible.forEach((m) => {
-      const unavailable = UNAVAILABLE.has(m.id);
+      /* DEUX raisons de ne pas etre reglable, et le joueur doit savoir
+         laquelle : un mod inerte le restera sur toutes les versions, un mod
+         absent de cet arbre-ci marche peut-etre sur l'autre. L'ancien
+         message disait \u00AB Pas encore disponible en 1.8.9 \u00BB dans les deux cas
+         \u2014 donc a tort pour trois mods sur quatre, et a tort tout court quand
+         la version choisie n'etait pas la 1.8.9. */
+      const absent = estAbsent(m.id);
+      const unavailable = absent || estSansEffet(m.id);
       const on = !unavailable && !!(cfg.mods && cfg.mods[m.id]);
 
       const card = el("button", "mod" + (on ? " on" : "") + (unavailable ? " unavailable" : ""));
@@ -2084,7 +2139,11 @@ function renderMods() {
       if (m.star) name.appendChild(el("span", "mod-star", "\u25C6"));
       body.appendChild(name);
       body.appendChild(el("span", "mod-desc", m.d));
-      if (unavailable) body.appendChild(el("span", "mod-unavailable", "Pas encore disponible en 1.8.9"));
+      if (unavailable) {
+        body.appendChild(el("span", "mod-unavailable",
+          absent ? "Pas disponible en " + picked
+                 : "Sans effet : ce mod ne fait rien pour l'instant"));
+      }
       card.appendChild(body);
 
       if (unavailable) {
@@ -2870,6 +2929,13 @@ document.addEventListener("keydown", (e) => {
     MOD_CATALOG = [];
     pushLog("Catalogue des mods illisible — l'ecran Mods restera vide.", "bad");
   }
+
+  /* Ce que chaque version porte. Une table absente laisse `connue` a faux
+     partout : aucune carte n'est alors declaree forcee ni absente, et
+     l'ecran reste utilisable au lieu de tout griser sur une panne de pont.
+     C'est le comportement d'avant cette table — degrade, pas casse. */
+  try { MODS_VERSIONS = await eg.modsVersions(); } catch { MODS_VERSIONS = {}; }
+  if (!MODS_VERSIONS || typeof MODS_VERSIONS !== "object") MODS_VERSIONS = {};
 
   startPointerParallax();
   renderAccount();

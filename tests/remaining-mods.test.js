@@ -162,16 +162,23 @@ console.log("\n=== Mods annonces indisponibles : la liste dit la verite ===");
      screenshot etaient proposes a l'activation alors que leur code ne fait
      rien (render et tick vides, ou une methode qui journalise sans agir et
      que personne n'appelle). Ce test fige ce qui a ete VERIFIE — il faudra
-     retirer un identifiant d'ici le jour ou le mod fonctionnera vraiment. */
-  const attendus = ["hitcolor", "hitdelay", "replay", "screenshot"];
+     retirer un identifiant d'ici le jour ou le mod fonctionnera vraiment.
 
-  const unavailM = app.match(/const UNAVAILABLE = new Set\(\[([\s\S]*?)\]\)/);
-  ok(unavailM !== null, "liste UNAVAILABLE trouvee");
-  if (unavailM) {
-    const ids = [...unavailM[1].matchAll(/"([a-z]+)"/g)].map((x) => x[1]).sort();
-    ok(JSON.stringify(ids) === JSON.stringify(attendus),
-       "le launcher declare les quatre : " + ids.join(", "));
-  }
+     « hitdelay » a QUITTE cette liste, sans revenir pour autant a
+     l'activation : il n'est pas sans effet, il est absent de l'arbre 1.8.9,
+     la 1.8.9 n'ayant aucun delai d'attaque a montrer. Melanger les deux
+     raisons faisait griser en 1.21 un mod qui y fonctionne. Voir
+     core/ModsParVersion.js : `absents` d'un cote, `SANS_EFFET` de l'autre. */
+  const MPV = require(ROOT + "/core/ModsParVersion");
+  const attendus = ["hitcolor", "replay", "screenshot"];
+
+  ok(JSON.stringify(MPV.SANS_EFFET.slice().sort()) === JSON.stringify(attendus),
+     "le coeur declare les trois mods inertes : " + MPV.SANS_EFFET.join(", "));
+  ok(MPV.pourVersion("1.8.9").absents.includes("hitdelay")
+     && !MPV.SANS_EFFET.includes("hitdelay"),
+     "hitdelay est declare ABSENT de la 1.8.9, et non sans effet");
+  ok(MPV.pourVersion("1.21.11").mods.includes("hitdelay"),
+     "et il est bien present en 1.21.11, ou il fonctionne");
 
   /* Les deux cotes doivent s'accorder : un mod grise dans le launcher mais
      activable en jeu laisserait croire que le jeu sait faire ce que le
@@ -244,10 +251,11 @@ console.log("\n=== Enregistrement : chaque mod porte l'est bien dans ModManager 
     "autotext",
   ];
 
+  const MPV2 = require(ROOT + "/core/ModsParVersion");
   for (const id of ported) {
     ok(new RegExp(`reg\\("${id}"`).test(mm), `${id} enregistre dans ModManager`);
-    ok(new RegExp(`"${id}"`).test(app.match(/const UNAVAILABLE = new Set\(\[([\s\S]*?)\]\)/)[1]) === false,
-       `${id} n'est plus dans UNAVAILABLE`);
+    ok(!MPV2.SANS_EFFET.includes(id) && !MPV2.pourVersion("1.8.9").absents.includes(id),
+       `${id} est bien propose en 1.8.9`);
   }
 }
 

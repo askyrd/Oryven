@@ -226,11 +226,17 @@ public class EverGreenModsScreen extends Screen {
         int py = y + (ROW_H - PILL_H) / 2;
 
         if (!reglable) {
-            /* Marque « TOUJOURS » plutot que masque : un joueur qui cherche
-               pourquoi il ne peut pas retirer le badge du TAB doit trouver la
-               reponse ici, pas une absence. */
+            /* Marque plutot que masque : un joueur qui cherche pourquoi il ne
+               peut pas retirer le badge du TAB doit trouver la reponse ici,
+               pas une absence.
+
+               DEUX raisons de ne pas etre reglable, et elles n'ont rien a
+               voir. « TOUJOURS » dit qu'il tourne quoi qu'il arrive ; le
+               porter sur un mod inerte serait un mensonge exactement inverse
+               — il ne tourne jamais. */
             Draw.roundRect(ctx, px, py, PILL_W, PILL_H, 2, Draw.alpha(Draw.RULE, 90));
-            Draw.centered(ctx, "TOUJOURS", px + PILL_W / 2, py + 3, Draw.MUTE);
+            Draw.centered(ctx, ModManager.indisponible(id) ? "SANS EFFET" : "TOUJOURS",
+                px + PILL_W / 2, py + 3, Draw.MUTE);
             return;
         }
 

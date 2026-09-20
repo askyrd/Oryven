@@ -1111,6 +1111,16 @@ const MOD_CATALOG = require("./core/mod-catalog.json");
 
 ipcMain.handle("mod-catalog", () => MOD_CATALOG);
 
+/* Ce que chaque version porte, mod par mod.
+ *
+ * Le catalogue ci-dessus est unique ; les arbres de mods sont deux. Sans
+ * cette table, l'interface presentait les memes cases quelle que soit la
+ * version — y compris celles que l'autre version force, ou ne porte pas du
+ * tout. Voir core/ModsParVersion.js pour le detail des ecarts. */
+const ModsParVersion = require("./core/ModsParVersion");
+
+ipcMain.handle("mods-versions", () => ModsParVersion.table());
+
 /* ------------------------------------------------------------------------
  * Skins de reference pour l'apercu de la boutique
  * ------------------------------------------------------------------------

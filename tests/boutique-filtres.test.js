@@ -104,6 +104,7 @@ function boutique(solde) {
       cfgGet: async () => ({ authMode: "offline", mods: {}, servers: [], account: null }),
       appInfo: async () => ({ version: "test" }),
       modCatalog: async () => [],
+      modsVersions: async () => require(ROOT + "/core/ModsParVersion").table(),
       walletGet: async () => ({ balance: 300, playtime: { totalMs: 0 }, collection: {} }),
       shopMeta: async () => JSON.parse(JSON.stringify(meta)),
       shopIcons: async () => shop.icons(),

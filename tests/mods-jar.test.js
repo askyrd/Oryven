@@ -255,12 +255,11 @@ console.log("\n=== Les mods forces en « toujours actif » existent vraiment ===
      ni les eteindre. Si l'un d'eux n'est pas dans le jar, il est force ET
      inexistant — la pire combinaison, parce qu'elle ne laisse aucune prise
      pour s'en apercevoir. C'est exactement ce qui est arrive a tabbadge. */
-  const app = fs.readFileSync(path.join(ROOT, "renderer/app.js"), "utf8");
-  const m = /const ALWAYS_ON = new Set\(\[([^\]]*)\]\)/.exec(app);
-  ok(m !== null, "la liste des mods obligatoires est lisible dans app.js");
-
-  const ids = m ? [...m[1].matchAll(/"([a-z]+)"/g)].map((x) => x[1]) : [];
-  ok(ids.length > 0, "mods obligatoires : " + ids.join(", "));
+  /* La liste vivait en dur dans app.js, valable pour toutes les versions.
+     Elle vient desormais du coeur, PAR VERSION — et c'est celle de la
+     1.8.9 qui compte ici : ce fichier examine le jar 1.8.9. */
+  const ids = require(path.join(ROOT, "core/ModsParVersion")).pourVersion("1.8.9").permanents;
+  ok(ids.length > 0, "mods obligatoires en 1.8.9 : " + ids.join(", "));
 
   /* Correspondance id -> classe : on lit getModId() dans chaque source. */
   const parId = new Map();

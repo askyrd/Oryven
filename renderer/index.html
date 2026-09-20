@@ -284,7 +284,14 @@
         <div class="head">
           <div>
             <h1>Mods</h1>
-            <p class="lead">Modules de confort et d'affichage. Aucun mod de triche.</p>
+            <!--
+              La phrase porte la VERSION decrite, ecrite par renderMods().
+              Sans elle, la page changeait de contenu quand on changeait de
+              version sans jamais dire pourquoi : des cartes disparaissaient,
+              d'autres se grisaient, et rien n'expliquait que c'est la
+              version choisie qui en decide.
+            -->
+            <p class="lead" id="modLead">Modules de confort et d'affichage. Aucun mod de triche.</p>
           </div>
           <div class="head-tools">
             <span class="tally" id="modTally">0 actif</span>

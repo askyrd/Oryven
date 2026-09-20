@@ -6,33 +6,31 @@
  * Le defaut que ce fichier existe pour attraper
  * ------------------------------------------------------------------------
  *
- * core/mod-catalog.json est unique. Le launcher l'affiche tel quel, quelle
- * que soit la version lancee — il n'a aucune notion de version. Les mods,
- * eux, sont ecrits DEUX FOIS : mods-source pour la 1.8.9, mods-source-1.21
- * pour la 1.21.11.
+ * core/mod-catalog.json est unique : il donne les noms et les descriptions.
+ * Les mods, eux, sont ecrits DEUX FOIS — mods-source pour la 1.8.9,
+ * mods-source-1.21 pour la 1.21.11 — et les deux arbres ne disent pas la
+ * meme chose.
  *
  * Un mod ajoute d'un seul cote produit donc une carte qu'on peut cocher et
  * qui ne fait rien sur l'autre version. Aucune erreur, aucun journal : le
  * joueur active « Emotes », appuie sur la touche, et rien ne se passe.
  *
  * C'est arrive. `cosmeticemote` a vecu trois jours au catalogue et dans le
- * seul arbre 1.8.9 ; en 1.21 la case existait, cochable, sans rien derriere.
- * Le controle qui existait — tests/mods-screen.test.js — n'allait que dans
- * un sens (tout mod enregistre a un nom au catalogue) et ne lisait que
- * l'arbre 1.8.9. Les deux angles morts se recouvraient exactement.
+ * seul arbre 1.8.9. Le controle qui existait — tests/mods-screen — n'allait
+ * que dans un sens (tout mod enregistre a un nom au catalogue) et ne lisait
+ * que l'arbre 1.8.9. Les deux angles morts se recouvraient exactement.
  *
  * ------------------------------------------------------------------------
- * L'echappatoire, et pourquoi elle est legitime
+ * Ce que ce fichier garde, maintenant qu'il y a une table
  * ------------------------------------------------------------------------
  *
- * UNAVAILABLE, dans renderer/app.js, declare les mods du catalogue qu'on ne
- * propose PAS a l'activation. Un mod absent d'un arbre y est acceptable :
- * le joueur ne peut pas le cocher, donc rien ne lui ment. `hitdelay` est
- * dans ce cas — il affiche le delai d'attaque, que la 1.8.9 n'a tout
- * simplement pas.
+ * core/ModsParVersion.js dit ce que chaque version porte : les mods
+ * absents, ceux qui sont forces, ceux qui n'ont aucun effet. C'est de la
+ * DONNEE, et une donnee recopiee d'un fichier Java derive toujours.
  *
- * Ce qui est refuse ici, c'est la combinaison : offert a l'activation ET
- * absent d'un arbre.
+ * Ce test est le seul lien entre les deux. Il confronte la table a ce que
+ * les ModManager.java font REELLEMENT — eux tournent dans le jeu, ils ont
+ * toujours raison — et refuse toute difference.
  */
 
 const fs = require("fs");
@@ -43,6 +41,7 @@ let fails = 0;
 const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
 
 const lire = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
+const trie = (a) => a.slice().sort().join(", ");
 
 const ARBRES = {
   "1.8.9": "mods-source/src/main/java/fr/evergreen/mods/ModManager.java",
@@ -53,100 +52,142 @@ const ARBRES = {
    seule liste qui compte : une classe presente mais jamais `reg(...)` ne
    tourne pas, et un `reg(...)` sans classe ne compilerait pas. */
 function enregistres(chemin) {
-  return new Set([...lire(chemin).matchAll(/^\s*reg\("([a-z0-9_]+)"/gm)].map((m) => m[1]));
+  return [...lire(chemin).matchAll(/^\s*reg\("([a-z0-9_]+)"/gm)].map((m) => m[1]);
 }
 
-/* Un ensemble declare dans app.js, lu par son nom. */
-function ensembleDuLauncher(nom) {
-  const app = lire("renderer/app.js");
-  const m = new RegExp("const " + nom + " = new Set\\(\\[([\\s\\S]*?)\\]\\)").exec(app);
+/* Un ensemble Java, quelle que soit sa construction — Set.of, HashSet,
+   unmodifiableSet(Arrays.asList(...)). Set.of() n'existe qu'a partir de
+   Java 9, indisponible sous --release 8 : la forme change d'un arbre a
+   l'autre, et figer une syntaxe ici serait perime au prochain ajout. */
+function ensembleJava(chemin, nom) {
+  const m = new RegExp(nom + "\\s*=([\\s\\S]*?);").exec(lire(chemin));
   if (!m) return null;
-  return new Set([...m[1].matchAll(/"([a-z0-9_]+)"/g)].map((x) => x[1]));
+  return [...m[1].matchAll(/"([a-z0-9_]+)"/g)].map((x) => x[1]);
 }
 
-const CATALOGUE = require(ROOT + "/core/mod-catalog.json")
-  .flatMap((g) => g.items.map((m) => m.id));
+const MPV = require(ROOT + "/core/ModsParVersion");
+const CATALOGUE = MPV.tousLesMods();
 
-const INDISPONIBLES = ensembleDuLauncher("UNAVAILABLE");
-const PERMANENTS = ensembleDuLauncher("ALWAYS_ON");
-
-console.log("\n=== Les deux listes se lisent ===");
+console.log("\n=== La table et le catalogue se lisent ===");
 {
   ok(CATALOGUE.length > 40, "le catalogue porte " + CATALOGUE.length + " mods");
-  ok(INDISPONIBLES !== null && INDISPONIBLES.size > 0,
-     "UNAVAILABLE est lisible dans app.js : "
-     + (INDISPONIBLES ? [...INDISPONIBLES].join(", ") : "introuvable"));
-  ok(PERMANENTS !== null, "ALWAYS_ON aussi");
   ok(new Set(CATALOGUE).size === CATALOGUE.length,
      "aucun identifiant en double au catalogue");
+  ok(trie(MPV.versions()) === trie(Object.keys(ARBRES)),
+     "la table couvre exactement les arbres presents : " + MPV.versions().join(", "));
+}
+
+console.log("\n=== La table dit ce que le Java fait ===");
+{
+  for (const [version, chemin] of Object.entries(ARBRES)) {
+    const t = MPV.pourVersion(version);
+    const regs = enregistres(chemin);
+
+    /* Les mods que la table annonce pour cette version doivent etre
+       exactement ceux que son ModManager enregistre. Un ecart dans un sens
+       donne une case sans rien derriere ; dans l'autre, un mod qui tourne
+       sans jamais apparaitre. */
+    ok(trie(t.mods) === trie(regs),
+       version + " : les mods annonces sont ceux enregistres ("
+       + t.mods.length + " / " + regs.length + ")");
+
+    const enTrop = t.mods.filter((m) => !regs.includes(m));
+    const oublies = regs.filter((m) => !t.mods.includes(m));
+    if (enTrop.length) console.log("      annonces mais absents du Java : " + enTrop.join(", "));
+    if (oublies.length) console.log("      enregistres mais absents de la table : " + oublies.join(", "));
+
+    /* Les permanents : le launcher ne dessine aucune case pour eux, le Java
+       ignore la configuration a leur sujet. Une divergence donne soit une
+       carte verrouillee sans raison, soit un mod qu'on croit pouvoir
+       eteindre et qui reste actif. */
+    const alwaysOn = ensembleJava(chemin, "ALWAYS_ON");
+    ok(alwaysOn !== null, version + " : ALWAYS_ON se lit dans le Java");
+    ok(alwaysOn && trie(t.permanents) === trie(alwaysOn),
+       version + " : memes mods permanents que le Java — "
+       + (alwaysOn ? trie(alwaysOn) : "?"));
+
+    /* Les inertes : declares des deux cotes, sinon l'ecran en jeu propose
+       d'activer ce que le launcher refuse — ou l'inverse. */
+    const indispo = ensembleJava(chemin, "INDISPONIBLES");
+    ok(indispo !== null,
+       version + " : INDISPONIBLES se lit dans le Java"
+       + (indispo === null ? " — absent, l'ecran en jeu proposerait des mods inertes" : ""));
+    ok(indispo && trie(t.sansEffet) === trie(indispo),
+       version + " : memes mods sans effet que le Java — "
+       + (indispo ? trie(indispo) : "?"));
+
+    /* Et le Java doit s'en servir, pas seulement le declarer. */
+    const src = lire(chemin);
+    ok(/INDISPONIBLES\.contains\(modId\)\)\s*return false;/.test(src),
+       version + " : isModEnabled repond faux pour un mod sans effet");
+  }
 }
 
 console.log("\n=== Rien n'est enregistre sans nom au catalogue ===");
 {
-  /* Sens deja couvert pour la 1.8.9 par tests/mods-screen.test.js ; il
-     manquait pour la 1.21. Un mod sans entree au catalogue s'affiche en jeu
-     sous son identifiant brut — « cosmeticemote » au lieu de « Emotes ». */
   const noms = new Set(CATALOGUE);
   for (const [version, chemin] of Object.entries(ARBRES)) {
-    const absents = [...enregistres(chemin)].filter((id) => !noms.has(id));
+    const absents = enregistres(chemin).filter((id) => !noms.has(id));
     ok(absents.length === 0,
        version + " : chaque mod enregistre a un nom au catalogue"
        + (absents.length ? " — manquants : " + absents.join(", ") : ""));
   }
 }
 
-console.log("\n=== Rien n'est proposable sans exister des deux cotes ===");
+console.log("\n=== Rien n'est proposable sans exister sur cette version ===");
 {
-  const a = enregistres(ARBRES["1.8.9"]);
-  const b = enregistres(ARBRES["1.21.11"]);
-
-  const fautifs = CATALOGUE.filter(
-    (id) => (!a.has(id) || !b.has(id)) && !INDISPONIBLES.has(id));
-
-  for (const id of fautifs) {
-    console.log("      " + id + " — absent de "
-      + (!a.has(id) ? "1.8.9" : "") + (!a.has(id) && !b.has(id) ? " et " : "")
-      + (!b.has(id) ? "1.21.11" : ""));
+  /* L'invariant final, celui qui compte pour le joueur : une carte cochable
+     doit correspondre a du code qui tourne SUR LA VERSION CHOISIE. */
+  for (const version of MPV.versions()) {
+    const t = MPV.pourVersion(version);
+    const regs = new Set(enregistres(ARBRES[version]));
+    const menteuses = t.reglables.filter((id) => !regs.has(id));
+    ok(menteuses.length === 0,
+       version + " : toute case cochable a du code derriere"
+       + (menteuses.length ? " — " + menteuses.join(", ") : "")
+       + " (" + t.reglables.length + " reglables)");
   }
-  ok(fautifs.length === 0,
-     fautifs.length
-       ? fautifs.length + " mod(s) cochables dans le launcher sans rien derriere sur une version"
-       : "tout mod proposable est implemente en 1.8.9 ET en 1.21.11");
 
-  /* L'ecart RESTANT est connu et assume, mais il doit rester celui-la : un
-     nouveau mod absent d'un arbre doit faire rougir le test ci-dessus, pas
-     s'ajouter discretement a une liste d'exceptions. */
-  const ecart = CATALOGUE.filter((id) => !a.has(id) || !b.has(id));
-  ok(ecart.length === 1 && ecart[0] === "hitdelay",
-     "le seul mod absent d'un arbre est hitdelay, declare indisponible : "
-     + (ecart.join(", ") || "aucun"));
+  /* L'ecart entre les deux arbres est connu ; il doit rester celui-la. Un
+     mod ajoute d'un seul cote sans etre declare `absent` fera rougir le
+     bloc « la table dit ce que le Java fait » juste au-dessus. */
+  const a = MPV.pourVersion("1.8.9");
+  ok(trie(a.absents) === "hitdelay",
+     "le seul mod absent d'un arbre reste hitdelay : " + (trie(a.absents) || "aucun"));
+  ok(MPV.pourVersion("1.21.11").absents.length === 0,
+     "et la 1.21.11 porte tout le catalogue");
 }
 
-console.log("\n=== UNAVAILABLE ne porte rien de mort ===");
+console.log("\n=== L'interface ne tient plus sa propre copie ===");
 {
-  const noms = new Set(CATALOGUE);
-  const fantomes = [...INDISPONIBLES].filter((id) => !noms.has(id));
-  ok(fantomes.length === 0,
-     "chaque mod declare indisponible existe au catalogue"
-     + (fantomes.length ? " — inconnus : " + fantomes.join(", ") : ""));
+  /* Les deux listes vivaient en dur dans app.js, valables pour toutes les
+     versions. Les y remettre annulerait tout ce que ce fichier garde. */
+  const app = lire("renderer/app.js");
+  ok(!/const ALWAYS_ON = new Set\(\[/.test(app),
+     "aucune liste de mods permanents recopiee dans l'interface");
+  ok(!/const UNAVAILABLE = new Set\(\[/.test(app),
+     "aucune liste de mods inertes non plus");
+  ok(/eg\.modsVersions\(\)/.test(app),
+     "l'interface demande la table au coeur");
+  ok(/estPermanent\(|estSansEffet\(|estAbsent\(/.test(app),
+     "et decide carte par carte a partir d'elle");
 
-  /* Un mod a la fois permanent et indisponible serait force actif tout en
-     etant declare sans effet : les deux ne peuvent pas etre vrais. */
-  const contradictoires = [...INDISPONIBLES].filter((id) => PERMANENTS.has(id));
-  ok(contradictoires.length === 0,
-     "aucun mod n'est a la fois permanent et indisponible"
-     + (contradictoires.length ? " — " + contradictoires.join(", ") : ""));
+  /* Le pont doit exister de bout en bout : sans le canal ou sans le
+     gestionnaire, l'appel echoue et tout redevient neutre — en silence. */
+  ok(/modsVersions:\s*\(\)\s*=>\s*ipcRenderer\.invoke\("mods-versions"\)/
+     .test(lire("preload.js")), "le preload expose modsVersions");
+  ok(/ipcMain\.handle\("mods-versions"/.test(lire("main.js")),
+     "et le processus principal y repond");
 }
 
 console.log("\n=== L'emote, des deux cotes ===");
 {
-  const a = enregistres(ARBRES["1.8.9"]);
-  const b = enregistres(ARBRES["1.21.11"]);
-
-  ok(a.has("cosmeticemote") && b.has("cosmeticemote"),
-     "cosmeticemote est enregistre dans les deux arbres");
-  ok(!PERMANENTS.has("cosmeticemote"),
-     "et reste optionnel : une emote se declenche, elle ne s'impose pas");
+  for (const version of MPV.versions()) {
+    ok(MPV.pourVersion(version).mods.includes("cosmeticemote"),
+       version + " : cosmeticemote est porte");
+    ok(!MPV.pourVersion(version).permanents.includes("cosmeticemote"),
+       version + " : et reste optionnel — une emote se declenche, elle ne s'impose pas");
+  }
 
   /* Le rendu tient a une seule table de styles. La recopier dans l'emote
      aurait garanti la divergence au premier style ajoute. */

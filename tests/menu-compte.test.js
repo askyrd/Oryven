@@ -77,6 +77,7 @@ function pont(sur, journal) {
     ouvrirDossier: async (quoi) => { journal.dossiers.push(quoi); return { ok: true }; },
     appInfo: async () => ({ version: "test" }),
     modCatalog: async () => [],
+    modsVersions: async () => require(ROOT + "/core/ModsParVersion").table(),
     walletGet: async () => ({ balance: 0, playtime: { totalMs: 0 }, collection: {} }),
     shopMeta: async () => ({ categories: [], styles: [], rarities: [] }),
     shopIcons: async () => ({}),
