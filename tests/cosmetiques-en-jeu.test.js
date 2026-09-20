@@ -84,13 +84,18 @@ console.log("\n=== Ce qui est rendu, et ce qui ne l'est pas ===");
   ok(CosmeticInstaller.isRenderable("nametag"), "etiquette : rendue");
   ok(CosmeticInstaller.isRenderable("animation"), "animation : rendue");
 
-  /* L'emote reste dehors, et c'est un choix.
-   *
-   * Une emote est un GESTE qu'on declenche — elle demande une touche et un
-   * systeme de poses, pas un effet d'ambiance. La rendre par des particules
-   * autour du joueur vendrait quelque chose qui n'est pas une emote, et la
-   * boutique le dit plutot que de faire semblant. */
-  ok(!CosmeticInstaller.isRenderable("emote"), "emote : non rendue, et assumee");
+  /* L'emote a rejoint les rendus a son tour, et c'est le CATALOGUE qui a
+     tranche : ses seize emotes ne decrivent aucun geste — ce sont seize
+     STYLES, « Feu », « Glace », exactement comme les seize auras. Leur
+     donner une animation du squelette aurait donc produit seize saluts
+     identiques, distingues par un nom seul.
+
+     Elle emprunte donc la grammaire de l'aura — le style choisit la
+     particule — et s'en distingue par sa FORME, une spirale montante, et
+     par le fait qu'elle se DECLENCHE. Permanente, elle se confondrait avec
+     l'aura que le joueur porte peut-etre deja. */
+  ok(CosmeticInstaller.isRenderable("emote"),
+     "emote : rendue, declenchee a la touche");
 }
 
 console.log("\n=== Le chapeau : texture et geometrie s'accordent ===");
@@ -168,9 +173,13 @@ console.log("\n=== Ecriture pour le jeu ===");
   const { dataDir, gameDir, cosmetics, inst } = fresh();
 
   /* Une piece rendue, une autre rendue, et une qui ne l'est pas : c'est la
-     coexistence des deux cas qui interesse ici. L'emote a remplace le
-     chapeau dans ce role — le chapeau se dessine maintenant. */
-  for (const id of ["capesart.nether", "particles.galaxy", "emotes.ice"]) {
+     coexistence des deux cas qui interesse ici.
+
+     Le role de la piece non rendue a change deux fois : le chapeau, puis
+     l'emote, tous deux dessines depuis. Il revient au FOND, et il y reste :
+     un fond de launcher ne se dessinera JAMAIS en jeu, par nature. C'est le
+     seul exemple que l'avancement du rendu ne perimera pas. */
+  for (const id of ["capesart.nether", "particles.galaxy", "backgrounds.emerald"]) {
     cosmetics.grant(id);
     cosmetics.equip(id);
   }
@@ -179,15 +188,15 @@ console.log("\n=== Ecriture pour le jeu ===");
   ok(r.ok, "ecriture reussie");
   ok(r.rendered.includes("cape") && r.rendered.includes("aura"),
      "cape et aura transmises : " + r.rendered.join(", "));
-  ok(r.notRendered.length === 1 && r.notRendered[0].slot === "emote",
-     "l'emote est signalee comme non rendue, pas ignoree en silence");
+  ok(r.notRendered.length === 1 && r.notRendered[0].slot === "background",
+     "le fond est signale comme non rendu en jeu, pas ignore en silence");
 
   const file = path.join(gameDir, "evergreen", "equipped.json");
   ok(fs.existsSync(file), "equipped.json ecrit");
 
   const data = JSON.parse(fs.readFileSync(file, "utf8"));
-  ok(!("emote" in data.slots),
-     "l'emote n'est PAS dans slots (le mod ne doit pas croire devoir la rendre)");
+  ok(!("background" in data.slots),
+     "le fond n'est PAS dans slots (le mod ne doit pas croire devoir le rendre)");
   ok(data.notRendered.length === 1, "mais il figure dans notRendered");
   ok(data.slots.cape.style === "nether", "style transmis : " + data.slots.cape.style);
   ok(Array.isArray(data.slots.cape.colors) && data.slots.cape.colors.length === 2,
@@ -305,9 +314,15 @@ console.log("\n=== L'interface ne tient plus sa propre liste ===");
   ok(/it\.effet/.test(app),
      "l'interface lit l'effet fourni par le coeur");
 
-  /* Et le coeur doit reellement le fournir, pour les trois etats. Sans cela
-     l'interface afficherait « Pas encore actif » sur tout le catalogue —
-     l'effet etant absent, la valeur de repli s'appliquerait partout. */
+  /* Et le coeur doit reellement le fournir. Sans cela l'interface afficherait
+     « Pas encore actif » sur tout le catalogue — l'effet etant absent, la
+     valeur de repli s'appliquerait partout.
+
+     Ce test exigeait les TROIS etats. Il n'en reste que deux occupes, et
+     c'est la le resultat cherche : « inactif » existe toujours dans le code
+     — il attend un emplacement futur qu'aucun rendu ne suivrait — mais plus
+     une seule piece achetable n'y tombe. On assure donc l'inverse de ce
+     qu'on assurait : qu'aucune piece ne soit inerte. */
   const { CosmeticManager, ShopManager } = require(ROOT + "/core/ShopManager.js");
   const save = { get: () => ({}), set: () => {} };
   const muet = { info() {}, warn() {}, error() {} };
@@ -317,8 +332,9 @@ console.log("\n=== L'interface ne tient plus sa propre liste ===");
   const effets = {};
   for (const i of shop.list({})) effets[i.effet] = (effets[i.effet] || 0) + 1;
 
-  ok(Object.keys(effets).sort().join(",") === "inactif,jeu,launcher",
-     "le coeur distingue les trois etats : " + JSON.stringify(effets));
+  ok(!effets.inactif && effets.jeu > 0 && effets.launcher > 0,
+     "aucune piece inerte, et les deux etats utiles sont peuples : "
+     + JSON.stringify(effets));
   const rendus = new Set(CosmeticInstaller.renderableSlots());
   const liste = shop.list({});
   ok(liste.filter((i) => i.effet === "jeu").every((i) => rendus.has(i.slot)),

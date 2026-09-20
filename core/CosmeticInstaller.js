@@ -83,9 +83,15 @@ function dossierSource(item) {
  * Emplacements qui font quelque chose DANS LE LAUNCHER, faute d'etre rendus
  * en jeu.
  *
- * Un seul aujourd'hui : le fond de launcher, reellement applique (voir
- * renderer/app.js, appliquerFond). Les autres categories non rendues —
- * chapeaux, emotes, etiquettes, animations — ne font rien, nulle part.
+ * Un seul, et il est desormais le SEUL emplacement du catalogue a ne pas se
+ * dessiner en jeu : le fond de launcher, reellement applique (voir
+ * renderer/app.js, appliquerFond).
+ *
+ * Les categories que ce commentaire citait autrefois comme inertes —
+ * chapeaux, emotes, etiquettes, animations — ont toutes recu leur rendu
+ * depuis. Il ne reste donc plus une seule piece achetable sans effet, ce qui
+ * etait le but ; et le fond, lui, ne rejoindra jamais la liste du dessus :
+ * un fond de launcher n'a rien a faire dans le jeu.
  */
 const LAUNCHER_SLOTS = new Set(["background"]);
 
@@ -95,6 +101,11 @@ const LAUNCHER_SLOTS = new Set(["background"]);
  * ------------------------------------------------------------------------
  * Pourquoi trois etats et non deux
  * ------------------------------------------------------------------------
+ *
+ * (Deux seulement sont peuples aujourd'hui : 276 pieces « jeu » et 16
+ * « launcher ». « inactif » n'est plus atteint par aucune piece — il reste
+ * comme garde, pour qu'un emplacement ajoute sans rendu se signale au lieu
+ * de se faire passer pour visible.)
  *
  * La boutique n'en connaissait que deux : « Visible en jeu » ou « Launcher
  * seulement ». Le second etait FAUX pour soixante-quatre pieces sur

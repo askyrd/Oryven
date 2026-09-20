@@ -146,24 +146,37 @@ function boutique(solde) {
     const champ = w.document.getElementById("shopRendu");
     ok(champ !== null, "le filtre « rendu » existe dans le balisage");
 
-    /* « Pas encore actif » : soixante-quatre pieces que rien ne dessine, ni en
-       jeu ni dans le launcher. C'est l'etat que la boutique taisait — elle les
-       annoncait « Launcher seulement », ce qui etait faux. */
-    champ.value = "inactif";
+    /* Ce bloc filtrait sur « Pas encore actif » : soixante-quatre pieces que
+       rien ne dessinait. Il n'en reste AUCUNE — les chapeaux, etiquettes,
+       animations puis emotes ont tous recu leur rendu — et un filtre qui ne
+       peut plus rendre qu'une grille vide a quitte l'interface.
+
+       Ce que ce test protege n'a pas change : le resume suit le filtre, et
+       chaque carte annonce son etat. On le verifie donc sur l'etat qui reste
+       minoritaire, « Actif dans le launcher » — seize fonds, qui ne se
+       dessineront jamais en jeu par nature. */
+    champ.value = "launcher";
     champ.dispatchEvent(new w.Event("change", { bubbles: true }));
     await new Promise((r) => setTimeout(r, 200));
 
-    const attenduInactif = shop.list({ effet: "inactif" }).length;
-    ok(resume().indexOf(String(attenduInactif) + " pieces") === 0,
+    const attenduLauncher = shop.list({ effet: "launcher" }).length;
+    ok(resume().indexOf(String(attenduLauncher) + " pieces") === 0,
        "le resume suit le filtre : " + resume());
-    ok(attenduInactif > 0 && attenduInactif !== 308,
-       "et ce n'est pas le catalogue entier : " + attenduInactif);
+    ok(attenduLauncher > 0 && attenduLauncher < total,
+       "et ce n'est pas le catalogue entier : " + attenduLauncher + " / " + total);
 
     /* Ces cartes doivent le DIRE, pas seulement etre filtrables. */
     const badges = [...w.document.querySelectorAll("#shopGrid .piece-ingame")]
       .map((e) => e.textContent);
-    ok(badges.length > 0 && badges.every((t) => t === "Pas encore actif"),
+    ok(badges.length > 0 && badges.every((t) => t === "Actif dans le launcher"),
        "chaque carte annonce son etat reel : " + (badges[0] || "(aucune)"));
+
+    /* Et l'option retiree ne doit pas revenir seule : elle ne se justifierait
+       que si une piece retombait dans cet etat, ce que le coeur signalerait. */
+    ok(champ.querySelector('option[value="inactif"]') === null,
+       "le filtre ne propose plus un etat que plus aucune piece n'occupe");
+    ok(shop.list({ effet: "inactif" }).length === 0,
+       "et le catalogue confirme : aucune piece inerte");
 
     /* Le resume doit dire le budget, pas seulement le compte : c'est la
        raison d'etre de la ligne. */

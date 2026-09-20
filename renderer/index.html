@@ -331,7 +331,17 @@
                 <option value="">Effet : tout</option>
                 <option value="jeu">Visible en jeu</option>
                 <option value="launcher">Actif dans le launcher</option>
-                <option value="inactif">Pas encore actif</option>
+                <!--
+                  « Pas encore actif » a quitte cette liste : plus aucune piece
+                  du catalogue n'est dans cet etat depuis que les emotes sont
+                  rendues. L'option ne pouvait donc plus rendre qu'une grille
+                  vide — un choix qui ne mene nulle part.
+
+                  L'etat, lui, EXISTE toujours (EFFET_LIBELLE, effetDe) : il
+                  qualifie un emplacement qu'on ajouterait sans rendu. Si cela
+                  arrive, tests/cosmetiques-en-jeu le dira avant le joueur, et
+                  cette option sera a remettre.
+                -->
               </select>
               <select id="shopBudget">
                 <option value="">Prix : tout</option>
