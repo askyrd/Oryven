@@ -92,6 +92,12 @@ public final class ModManager {
     private static final Map<String, int[]> positionsHud =
         new java.util.HashMap<String, int[]>();
 
+    /* Et la couleur choisie, quand il y en a une. Carte distincte : une
+       case vide dans un tableau d entiers ne sait pas dire « aucune »,
+       la ou l absence de clef le dit. */
+    private static final Map<String, Integer> couleursHud =
+        new java.util.HashMap<String, Integer>();
+
     private static final Map<String, String> nomsMods = new HashMap<String, String>();
 
     /* Jeton de presence, depose dans config.json par le launcher.
@@ -289,6 +295,13 @@ public final class ModManager {
                         int py = o.get("y").getAsInt();
                         if (px < 0 || py < 0 || px > 8192 || py > 8192) continue;
                         positionsHud.put(e.getKey(), new int[] { px, py });
+
+                        if (o.has("c")) {
+                            int c = o.get("c").getAsInt();
+                            if (c >= 0 && c <= 0xFFFFFF) {
+                                couleursHud.put(e.getKey(), Integer.valueOf(c));
+                            }
+                        }
                     } catch (RuntimeException ignore) {
                         /* Une entree abimee n emporte pas les autres. */
                     }
@@ -479,6 +492,27 @@ public final class ModManager {
             HudMod mod = HudRenderer.parId(e.getKey());
             if (mod != null) mod.setPosition(e.getValue()[0], e.getValue()[1]);
         }
+        for (java.util.Map.Entry<String, Integer> e : couleursHud.entrySet()) {
+            HudMod mod = HudRenderer.parId(e.getKey());
+            if (mod != null) mod.setColor(e.getValue().intValue());
+        }
+    }
+
+    /**
+     * Change la teinte d une information du HUD, et tente de la retenir.
+     *
+     * La POSITION voyage avec : la route ecrit l entree entiere, et
+     * omettre la position l effacerait a chaque choix de couleur.
+     */
+    public static boolean setCouleur(String modId, int couleur) {
+        HudMod mod = HudRenderer.parId(modId);
+        if (mod == null) return false;
+        if (couleur < 0) couleur = 0;
+        if (couleur > 0xFFFFFF) couleur = 0xFFFFFF;
+
+        mod.setColor(couleur);
+        couleursHud.put(modId, Integer.valueOf(couleur));
+        return persisterHud(modId, mod.getX(), mod.getY(), Integer.valueOf(couleur));
     }
 
     /**
@@ -499,10 +533,12 @@ public final class ModManager {
 
         mod.setPosition(px, py);
         positionsHud.put(modId, new int[] { px, py });
-        return persisterPosition(modId, px, py);
+        /* La couleur deja choisie part avec : omettre la teinte
+           l effacerait a chaque deplacement. */
+        return persisterHud(modId, px, py, couleursHud.get(modId));
     }
 
-    private static boolean persisterPosition(String modId, int px, int py) {
+    private static boolean persisterHud(String modId, int px, int py, Integer couleur) {
         if (localApi.isEmpty() || localToken.isEmpty()) return false;
 
         java.net.HttpURLConnection conn = null;
@@ -519,7 +555,9 @@ public final class ModManager {
             conn.setRequestProperty("X-EverGreen-Local", localToken);
 
             String corps = "{\"id\":\"" + modId + "\",\"x\":" + px
-                         + ",\"y\":" + py + "}";
+                         + ",\"y\":" + py
+                         + (couleur == null ? "" : ",\"c\":" + couleur.intValue())
+                         + "}";
             conn.getOutputStream().write(corps.getBytes(StandardCharsets.UTF_8));
             conn.getOutputStream().flush();
             return conn.getResponseCode() == 200;

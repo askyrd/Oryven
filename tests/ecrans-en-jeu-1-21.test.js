@@ -348,6 +348,46 @@ console.log("\n=== La disposition du HUD se regle en jeu, et se retient ===");
      "1.8.9 : l'ecran des mods y mene");
   ok(/EverGreenHudScreen/.test(ecranMods121),
      "1.21 : le sien aussi");
+
+  /* --- La couleur, seul reglage par mod qui existait deja dans le code --- */
+
+  /* Trente-cinq mods se choisissent une teinte a l'ecriture ; aucune n'etait
+     modifiable. Une couleur se juge pourtant en regardant l'ecran de jeu —
+     un jaune lisible sur la pierre disparait sur le desert. */
+  ok(/public void setColor\(int color\)/.test(hud) && /public int getColor\(\)/.test(hud),
+     "1.21 : la couleur d'un mod se lit et se pose");
+  ok(/public void setColor\(int color\)/.test(h189) && /public int getColor\(\)/.test(h189),
+     "1.8.9 : aussi");
+
+  /* Elle se choisit dans l'EDITEUR, pas dans un second ecran : un clic sans
+     deplacement selectionne le bloc, un glissement le deplace. */
+  for (const [version, src] of [["1.21", ecran], ["1.8.9", e189]]) {
+    ok(/private static final int\[\] PALETTE/.test(src),
+       version + " : une palette est proposee");
+    ok(/aBouge/.test(src),
+       version + " : un clic se distingue d un glissement");
+    ok(/ModManager\.setCouleur\(/.test(src),
+       version + " : et la couleur choisie part au launcher");
+  }
+
+  /* La position voyage AVEC la couleur, et inversement : la route ecrit
+     l'entree entiere, donc n'envoyer qu'une moitie effacerait l'autre. */
+  ok(/persisterHud\(modId, mod\.getX\(\), mod\.getY\(\), couleur\)/.test(mm),
+     "1.21 : poser une couleur n'efface pas la position");
+  ok(/persisterHud\(modId, x, y, couleursHud\.get\(modId\)\)/.test(mm),
+     "1.21 : et deplacer n'efface pas la couleur");
+  ok(/persisterHud\(modId, mod\.getX\(\), mod\.getY\(\), Integer\.valueOf\(couleur\)\)/.test(m189),
+     "1.8.9 : poser une couleur n'efface pas la position");
+  ok(/persisterHud\(modId, px, py, couleursHud\.get\(modId\)\)/.test(m189),
+     "1.8.9 : et deplacer n'efface pas la couleur");
+
+  /* Facultative de bout en bout : un mod jamais reteinte ne doit pas se voir
+     imposer une couleur, et une entree { x, y, c: null } serait lue comme un
+     choix de couleur nul. */
+  ok(/couleurApres === null \? \{ x, y \} : \{ x, y, c: couleurApres \}/.test(main),
+     "le launcher n'ecrit la couleur que si elle a ete choisie");
+  ok(/body\.c !== undefined && body\.c !== null/.test(api),
+     "et la route l'accepte absente");
 }
 
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));

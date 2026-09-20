@@ -182,10 +182,10 @@ const localApi = new LocalApi(console, {
   token: localToken,
   onReglage: (id, actif) => appliquerReglageMod(id, actif),
 
-  /* Disposition du HUD : le joueur deplace un mod EN JEU, le launcher
-     retient. Le geste n'a de sens que la-bas — on place un compteur en
-     regardant l'ecran de jeu, pas une liste de reglages. */
-  onHudPosition: (id, x, y) => appliquerPositionHud(id, x, y),
+  /* Reglages du HUD : le joueur deplace un mod ou en change la couleur EN
+     JEU, le launcher retient. Le geste n'a de sens que la-bas — on place un
+     compteur, et on choisit sa teinte, en regardant l'ecran de jeu. */
+  onHudPosition: (id, x, y, c) => appliquerPositionHud(id, x, y, c),
   onServeur: (adresse) => appliquerAjoutServeur(adresse),
 
   /* Shaders : le jeu consulte et choisit, le launcher ecrit. Le mod de
@@ -457,13 +457,27 @@ function appliquerReglageMod(id, actif) {
  */
 const HUD_MAX = 8192;
 
-function appliquerPositionHud(id, x, y) {
+/** Blanc pur exclu : une couleur est bornee a ce qu'un canal RGB peut dire. */
+const COULEUR_MAX = 0xFFFFFF;
+
+function appliquerPositionHud(id, x, y, couleur) {
   if (typeof id !== "string" || !id || id.length >= 64 || !/^[a-z0-9_]+$/.test(id)) {
     return { ok: false, error: "identifiant invalide" };
   }
   if (!Number.isInteger(x) || !Number.isInteger(y)
       || x < 0 || y < 0 || x > HUD_MAX || y > HUD_MAX) {
     return { ok: false, error: "position invalide" };
+  }
+
+  /* La couleur est FACULTATIVE : un mod deplace sans qu'on touche a sa
+     teinte n'a pas a en envoyer une, et lui en inventer une ici ecraserait
+     celle que le mod s'est choisie a l'ecriture. */
+  let c = null;
+  if (couleur !== undefined && couleur !== null) {
+    if (!Number.isInteger(couleur) || couleur < 0 || couleur > COULEUR_MAX) {
+      return { ok: false, error: "couleur invalide" };
+    }
+    c = couleur;
   }
 
   const mods = (cfg.mods && typeof cfg.mods === "object" && !Array.isArray(cfg.mods))
@@ -476,9 +490,17 @@ function appliquerPositionHud(id, x, y) {
     ? cfg.modsHud : {};
 
   const avant = hud[id];
-  if (avant && avant.x === x && avant.y === y) return { ok: true };   // rien a ecrire
+  const couleurAvant = avant && Number.isInteger(avant.c) ? avant.c : null;
+  const couleurApres = c === null ? couleurAvant : c;
 
-  hud[id] = { x, y };
+  if (avant && avant.x === x && avant.y === y && couleurAvant === couleurApres) {
+    return { ok: true };   // rien a ecrire
+  }
+
+  /* On ne pose la clef `c` que si une couleur a ete choisie un jour : une
+     entree { x, y, c: null } ferait croire a un choix de couleur nul, et le
+     jeu la lirait comme telle. */
+  hud[id] = couleurApres === null ? { x, y } : { x, y, c: couleurApres };
   cfg.modsHud = hud;
   writeCfg(cfg);
   return { ok: true };

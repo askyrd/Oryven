@@ -54,6 +54,24 @@ public class EverGreenHudScreen extends Screen {
     /** Pas de la grille d'accrochage, en pixels de HUD. */
     private static final int GRILLE = 5;
 
+    /**
+     * Les teintes proposees.
+     *
+     * Douze, pas une roue chromatique : sur un HUD, ce qui compte est
+     * qu une information se distingue des autres et du decor, pas qu on
+     * puisse viser un ton exact. Douze couleurs franches se choisissent
+     * d un clic ; un selecteur continu demanderait de viser au pixel avec
+     * une souris qu on vient de liberer de la partie.
+     *
+     * Le blanc casse ouvre la liste parce que c est le defaut de HudMod, et
+     * qu y revenir doit etre le geste le plus court.
+     */
+    private static final int[] PALETTE = {
+        0xE9F0EB, 0xFFFFFF, 0xA8B7B0, 0x7BC96F,
+        0x00FF00, 0x00FFFF, 0x55AAFF, 0xFF55FF,
+        0xFFFF55, 0xFFAA00, 0xFF5555, 0xAA00FF,
+    };
+
     private final Screen parent;
 
     /* Le mod en cours de deplacement, et l'ecart entre le coin du bloc et le
@@ -64,6 +82,14 @@ public class EverGreenHudScreen extends Screen {
     private int ecartY = 0;
 
     private boolean grille = true;
+
+    /* Le bloc dont on regle la couleur. Selectionne par un clic SANS
+       deplacement : un glissement deplace, un clic choisit. */
+    private HudMod choisi = null;
+    private boolean aBouge = false;
+
+    /* Les zones cliquables de la palette, refaites a chaque rendu. */
+    private final List<int[]> pastilles = new ArrayList<int[]>();
 
     private String notice = null;
     private long noticeUntil = 0;
@@ -134,6 +160,7 @@ public class EverGreenHudScreen extends Screen {
         }
 
         dessinerAide(ctx);
+        dessinerPalette(ctx, mouseX, mouseY, height - 44 - PAD);
     }
 
     private void dessinerGrille(DrawContext ctx) {
@@ -167,6 +194,49 @@ public class EverGreenHudScreen extends Screen {
                   PAD + 10, y + 31, Draw.MUTE);
     }
 
+    /**
+     * La palette du bloc selectionne.
+     *
+     * Elle n'apparait qu'apres un CLIC sur un bloc : l'afficher en permanence
+     * demanderait de deviner a quoi elle s'applique.
+     */
+    private void dessinerPalette(DrawContext ctx, int mouseX, int mouseY, int yAide) {
+        pastilles.clear();
+        if (choisi == null) return;
+
+        final int larg = PALETTE.length * 16 + 16;
+        final int x = PAD + 312;
+        final int y = yAide;
+
+        Draw.panel(ctx, x, y, larg, 44, Draw.NEEDLE, Draw.RULE);
+        Draw.text(ctx, Draw.truncate(ModManager.nomMod(choisi.getModId()), larg - 20),
+                  x + 10, y + 8, Draw.FROST);
+
+        for (int i = 0; i < PALETTE.length; i++) {
+            int couleur = PALETTE[i];
+            int cx = x + 10 + i * 16;
+            int cy = y + 22;
+            boolean survol = Draw.hover(mouseX, mouseY, cx, cy, 12, 12);
+            boolean courante = (choisi.getColor() & 0xFFFFFF) == couleur;
+
+            Draw.rect(ctx, cx, cy, 12, 12, 0xFF000000 | couleur);
+            Draw.outline(ctx, cx - 1, cy - 1, 14, 14,
+                courante ? Draw.FROST : (survol ? Draw.LICHEN : Draw.alpha(Draw.RULE, 120)));
+
+            pastilles.add(new int[] { cx, cy, couleur });
+        }
+    }
+
+    private void poserCouleur(int couleur) {
+        if (choisi == null) return;
+        final String id = choisi.getModId();
+        boolean retenu = ModManager.setCouleur(id, couleur);
+        montrer(retenu
+            ? ModManager.nomMod(id) + " : couleur changee."
+            : ModManager.nomMod(id)
+              + " : couleur changee — pour cette partie seulement.");
+    }
+
     private void montrer(String texte) {
         notice = texte;
         noticeUntil = System.currentTimeMillis() + 3000;
@@ -181,6 +251,18 @@ public class EverGreenHudScreen extends Screen {
             return;
         }
 
+        /* La palette D'ABORD : elle est dessinee PAR-DESSUS les blocs, et un
+           clic sur une pastille posee au-dessus d'un bloc doit choisir la
+           couleur, pas attraper le bloc. */
+        for (int i = 0; i < pastilles.size(); i++) {
+            int[] p = pastilles.get(i);
+            if (mouseX >= p[0] && mouseX <= p[0] + 12
+                && mouseY >= p[1] && mouseY <= p[1] + 12) {
+                poserCouleur(p[2]);
+                return;
+            }
+        }
+
         /* Du DERNIER au premier : les blocs dessines en dernier sont au-dessus,
            et c'est celui qu'on voit qu'on veut attraper. */
         List<HudMod> liste = placables();
@@ -190,6 +272,7 @@ public class EverGreenHudScreen extends Screen {
             if (mouseX >= b[0] && mouseX <= b[0] + b[2]
                 && mouseY >= b[1] && mouseY <= b[1] + b[3]) {
                 saisi = m;
+                aBouge = false;
                 ecartX = mouseX - m.getX();
                 ecartY = mouseY - m.getY();
                 return;
@@ -218,6 +301,12 @@ public class EverGreenHudScreen extends Screen {
         x = Math.max(0, Math.min(x, width - 20));
         y = Math.max(0, Math.min(y, height - 12));
 
+        /* Un deplacement d un pixel est un tremblement, pas un geste :
+           sans ce seuil, un clic un peu long compterait comme un
+           glissement et la palette ne s ouvrirait jamais. */
+        if (Math.abs(x - saisi.getX()) > 1 || Math.abs(y - saisi.getY()) > 1) {
+            aBouge = true;
+        }
         saisi.setPosition(x, y);
     }
 
@@ -232,6 +321,12 @@ public class EverGreenHudScreen extends Screen {
            enverrait sinon une centaine de requetes au launcher. */
         final HudMod m = saisi;
         saisi = null;
+
+        /* Relache sans avoir bouge : c est un clic, donc une selection. */
+        if (!aBouge) {
+            choisi = (choisi == m) ? null : m;
+            return;
+        }
 
         boolean retenu = ModManager.setPosition(m.getModId(), m.getX(), m.getY());
         montrer(retenu

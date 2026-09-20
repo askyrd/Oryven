@@ -730,7 +730,14 @@ function createApi(options = {}) {
         return json(res, 400, { error: "position invalide" });
       }
 
-      const r = await onHudPosition(id, body.x, body.y);
+      /* La couleur est facultative — un deplacement n'en change pas — mais
+         si elle est la, elle doit tenir dans trois canaux. */
+      if (body.c !== undefined && body.c !== null
+          && (!Number.isInteger(body.c) || body.c < 0 || body.c > 0xFFFFFF)) {
+        return json(res, 400, { error: "couleur invalide" });
+      }
+
+      const r = await onHudPosition(id, body.x, body.y, body.c);
       if (!r || r.ok !== true) {
         return json(res, 400, { error: (r && r.error) || "refuse" });
       }

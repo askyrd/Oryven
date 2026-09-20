@@ -38,6 +38,18 @@ public abstract class HudMod {
         this.y = y;
     }
 
+    /* La couleur etait, elle aussi, fixee a l ecriture du mod. Trente-
+       cinq mods s en choisissent une ; aucune n etait modifiable, alors
+       qu une teinte se juge en regardant l ecran de jeu — un jaune
+       lisible sur la pierre disparait sur le desert. */
+    public int getColor() {
+        return this.color;
+    }
+
+    public void setColor(int color) {
+        this.color = color;
+    }
+
     /**
      * Declare les raccourcis clavier du mod.
      *

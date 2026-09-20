@@ -736,9 +736,9 @@ const U3 = "33333333-3333-4333-8333-333333333333";
     const api = createApi({
       logger: quiet,
       token: JETON,
-      onHudPosition: (id, x, y) => {
+      onHudPosition: (id, x, y, c) => {
         if (id === "inconnu") return { ok: false, error: "mod inconnu du launcher" };
-        poses.push([id, x, y]);
+        poses.push([id, x, y, c]);
         return { ok: true };
       },
     });
@@ -776,11 +776,26 @@ const U3 = "33333333-3333-4333-8333-333333333333";
       ["une coordonnee absente", { id: "fps", y: 0 }],
       ["un identifiant avec un chemin", { id: "../fps", x: 0, y: 0 }],
       ["un identifiant vide", { id: "", x: 0, y: 0 }],
+      ["une couleur negative", { id: "fps", x: 0, y: 0, c: -1 }],
+      ["une couleur au-dela de trois canaux", { id: "fps", x: 0, y: 0, c: 0x1000000 }],
+      ["une couleur en texte", { id: "fps", x: 0, y: 0, c: "#FF0000" }],
+      ["une couleur a virgule", { id: "fps", x: 0, y: 0, c: 1.5 }],
     ]) {
       const rr = await poste(corps, JETON);
       ok(rr.status === 400, quoi + " : refuse (" + rr.status + ")");
     }
-    ok(poses.length === avant, "aucune de ces huit n'a atteint le launcher");
+    ok(poses.length === avant, "aucune de ces douze n'a atteint le launcher");
+
+    /* La couleur est FACULTATIVE : un mod deplace sans qu'on touche a sa
+       teinte n'en envoie pas, et la route ne doit pas en exiger une. */
+    r = await poste({ id: "fps", x: 5, y: 6 }, JETON);
+    ok(r.status === 200, "une position sans couleur : acceptee (" + r.status + ")");
+
+    r = await poste({ id: "fps", x: 5, y: 6, c: 0x00FF00 }, JETON);
+    ok(r.status === 200, "une position AVEC couleur : acceptee (" + r.status + ")");
+    const derniere = poses[poses.length - 1];
+    ok(derniere && derniere[3] === 0x00FF00,
+       "et la couleur atteint le launcher : " + JSON.stringify(derniere));
 
     /* Un mod que le launcher ne connait pas : c'est LUI qui tranche, et son
        refus doit remonter comme tel. */
