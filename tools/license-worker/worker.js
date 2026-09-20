@@ -2803,14 +2803,47 @@ async function handleLauncherVersion(request, env) {
     return json(versionCache.valeur);
   }
 
+  /* ------------------------------------------------------------------
+     DEUX NOMS POUR CHAQUE CHAMP, et la raison vaut d'etre dite.
+
+     Cette route lisait `url_telechargement`, `version_minimale` et
+     `date_publication`. L'entite, elle, porte `file_url` et `checksum` —
+     releve dans l'audit du depot. Les deux vocabulaires n'ont jamais eu
+     l'occasion de se contredire parce que la table est VIDE : personne n'a
+     jamais publie de version.
+
+     Le jour ou quelqu'un en publie une, la contradiction se paierait au pire
+     endroit. Avec `file_url`, la route rendrait une version sans adresse : le
+     launcher annoncerait « nouvelle version disponible » et n'aurait aucun
+     lien a montrer. Et `version_minimale` absent veut dire que le seul levier
+     capable de retirer d'un coup une version dangereuse ne se leverait
+     jamais.
+
+     On accepte donc les deux ecritures plutot que de parier sur l'une. Ce
+     n'est pas de l'indulgence : c'est refuser qu'une route depende d'un nom
+     de champ que personne n'a verifie. ------------------------------------ */
+  const champ = (r, ...noms) => {
+    for (const n of noms) {
+      if (r && r[n] !== undefined && r[n] !== null && String(r[n]) !== "") return String(r[n]);
+    }
+    return "";
+  };
+
   let record = null;
   try {
     const rows = await base44Get(env, "/entities/LauncherVersion", {});
     if (Array.isArray(rows) && rows.length) {
-      /* La plus recente au sens de la date de publication, jamais la
-         premiere rendue : l'ordre de Base44 n'est pas garanti. */
+      /* La plus recente, jamais la premiere rendue : l'ordre de Base44 n'est
+         pas garanti.
+
+         `created_date` en dernier recours : Base44 la pose sur CHAQUE
+         enregistrement, alors que `date_publication` est un champ qu'on
+         suppose. Sans ce repli, deux versions publiees sans cette date
+         auraient toutes deux une chaine vide, et le tri rendrait celle que
+         le hasard place en tete. */
       record = rows.slice().sort((x, y) =>
-        String(y.date_publication || "").localeCompare(String(x.date_publication || "")))[0];
+        champ(y, "date_publication", "created_date")
+          .localeCompare(champ(x, "date_publication", "created_date")))[0];
     }
   } catch (e) {
     console.error("version:", e.message);
@@ -2821,13 +2854,13 @@ async function handleLauncherVersion(request, env) {
 
   const valeur = {
     ok: true,
-    version: String(record.version || "").slice(0, 32),
+    version: champ(record, "version").slice(0, 32),
     /* Version minimale en deca de laquelle le launcher doit refuser de
        jouer : seul levier permettant de retirer d'un coup une version dont
        on decouvre qu'elle est dangereuse. */
-    minimum: String(record.version_minimale || "").slice(0, 32),
-    url: String(record.url_telechargement || "").slice(0, 500),
-    notes: String(record.notes || "").slice(0, 2000),
+    minimum: champ(record, "version_minimale", "min_version").slice(0, 32),
+    url: champ(record, "url_telechargement", "file_url").slice(0, 500),
+    notes: champ(record, "notes").slice(0, 2000),
   };
 
   versionCache = { a: maintenant, valeur };
