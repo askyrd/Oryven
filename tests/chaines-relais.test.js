@@ -136,5 +136,110 @@ console.log("\n=== Les deux routes relais appelees en URL absolue existent ===")
                          + [...new Set(absolues)].join(", "));
 }
 
+/* ------------------------------------------------------------------ */
+/* Ce que chaque route exige de l'appelant                             */
+/* ------------------------------------------------------------------ */
+
+console.log("\n=== Chaque route declare sa protection, et on l'a ecrite ici ===");
+{
+  /* Le relais declare la protection dans la TABLE, pas dans les handlers :
+     `auth: true` fait verifier l'identite par le repartiteur avant meme
+     d'appeler le code de la route. C'est le bon endroit — mais rien
+     n'empechait d'ajouter une route en oubliant le drapeau, auquel cas elle
+     serait servie a n'importe qui sans qu'une seule ligne ne change ailleurs.
+     Une route ouverte par omission ne se voit pas : elle repond.
+
+     Cette table-ci est la DECISION, ecrite a la main. Ajouter une route au
+     relais fait echouer ce test tant qu'on n'a pas dit, ici, ce qu'elle est.
+     C'est le seul moment ou la question se pose vraiment. */
+  const ATTENDU = {
+    /* Elle porte sa PROPRE authentification, par cle de serveur partagee
+       avec le plugin (voir handleServerAccess) : un inconnu s'y fait
+       refuser en 401 sans jamais toucher Base44. Le drapeau `lecture` ne
+       concerne que son plafond de debit. */
+    "/v1/access": "lecture",
+
+    /* Identite Minecraft exigee : elles lisent ou ecrivent le compte. */
+    "/v1/presence-token": "auth",
+    "/check-license": "auth",
+    "/friends/request": "auth",
+    "/friends/respond": "auth",
+    "/friends/remove": "auth",
+    "/friends/list": "auth",
+    "/wallet/get": "auth",
+    "/wallet/claim-playtime": "auth",
+    "/promo/redeem": "auth",
+    "/shop/buy": "auth",
+    "/shop/owned": "auth",
+    "/v1/diagnostic": "auth",
+
+    /* Ouvertes, et c'est un choix. `/v1/presence` exige un jeton de presence
+       signe verifie dans son handler ; les autres ne rendent qu'un compte,
+       un etat ou un numero de version, et le launcher doit pouvoir les
+       interroger avant meme qu'une session existe. */
+    "/v1/presence": "lecture",
+    "/v1/check": "lecture",
+    "/v1/health": "lecture",
+    "/v1/joignable": "lecture",
+    "/v1/en-ligne": "lecture",
+    "/v1/version": "lecture",
+
+    /* Elles SONT l'authentification : les proteger par une authentification
+       n'aurait pas de sens. Plafond propre et serre. */
+    "/v1/defi": "preuve",
+    "/v1/session": "preuve",
+  };
+
+  const trouve = {};
+  const re = /"(\/[a-z0-9/_-]+)":\s*\{([^}]*)\}/gi;
+  let m;
+  while ((m = re.exec(blocRoutes)) !== null) {
+    const drapeaux = [];
+    if (/auth:\s*true/.test(m[2])) drapeaux.push("auth");
+    if (/lecture:\s*true/.test(m[2])) drapeaux.push("lecture");
+    if (/preuve:\s*true/.test(m[2])) drapeaux.push("preuve");
+    trouve[m[1]] = drapeaux.join("+") || "aucune";
+  }
+
+  ok(Object.keys(trouve).length === routes.length,
+     "les " + routes.length + " routes ont ete relues avec leurs drapeaux");
+
+  const sansDrapeau = Object.entries(trouve).filter(([, d]) => d === "aucune");
+  ok(sansDrapeau.length === 0,
+     sansDrapeau.length
+       ? "route(s) sans aucune protection declaree : " + sansDrapeau.map((e) => e[0]).join(", ")
+       : "aucune route n'est servie sans protection declaree");
+
+  const nouvelles = Object.keys(trouve).filter((r) => !(r in ATTENDU));
+  ok(nouvelles.length === 0,
+     nouvelles.length
+       ? "route(s) ajoutee(s) sans decision ecrite ici : " + nouvelles.join(", ")
+       : "aucune route inattendue");
+
+  const disparues = Object.keys(ATTENDU).filter((r) => !(r in trouve));
+  ok(disparues.length === 0,
+     disparues.length ? "route(s) disparue(s) du relais : " + disparues.join(", ")
+                      : "aucune route attendue ne manque");
+
+  const changees = Object.keys(ATTENDU)
+    .filter((r) => r in trouve && trouve[r] !== ATTENDU[r])
+    .map((r) => r + " : " + ATTENDU[r] + " -> " + trouve[r]);
+  ok(changees.length === 0,
+     changees.length ? "protection changee sans decision : " + changees.join(", ")
+                     : "les 21 protections sont celles attendues");
+
+  /* Et la declaration doit etre APPLIQUEE. Une table qui dit « auth » sans
+     repartiteur qui la lise serait une etiquette sur une porte ouverte. */
+  ok(/if \(route\.auth\) \{[\s\S]{0,400}identify\(request, env\)/.test(worker),
+     "le repartiteur exige l'identite quand la route la declare");
+  ok(worker.indexOf("if (route.auth)") < worker.indexOf("return await handler("),
+     "et il le fait AVANT d'appeler le handler");
+
+  /* L'ecretage passe avant l'authentification : valider un jeton coute un
+     appel chez Mojang, qu'une rafale ne doit pas declencher en boucle. */
+  ok(worker.indexOf("rateLimitedMemoire(ip") < worker.indexOf("if (route.auth)"),
+     "et l'ecretage precede la validation, pour qu'une rafale ne la declenche pas");
+}
+
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
 process.exitCode = fails ? 1 : 0;
