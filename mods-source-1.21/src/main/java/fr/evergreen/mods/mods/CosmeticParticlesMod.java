@@ -65,8 +65,13 @@ public class CosmeticParticlesMod extends HudMod {
      * — parce que la boutique en a gagne un que le mod ne connait pas encore
      * — retombe sur une particule neutre plutot que de ne rien afficher :
      * le joueur a paye pour un effet, il doit en voir un.
+     *
+     * PUBLIQUE parce que l'emote s'en sert aussi : elle emprunte la meme
+     * grammaire de styles. Recopier la table des seize aurait garanti que les
+     * deux divergent des le premier style ajoute — une emote « Sakura » sans
+     * petales, et rien pour le signaler.
      */
-    private static ParticleEffect particleFor(String style) {
+    public static ParticleEffect particleFor(String style) {
         if (style == null) return ParticleTypes.END_ROD;
 
         return switch (style) {

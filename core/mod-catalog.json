@@ -245,7 +245,7 @@
       {
         "id": "cosmeticemote",
         "n": "Emotes",
-        "d": "Emote equipee dans la boutique, declenchee par la touche B"
+        "d": "Emote equipee dans la boutique, touche B (reassignable en 1.21)"
       },
       {
         "id": "nametag",

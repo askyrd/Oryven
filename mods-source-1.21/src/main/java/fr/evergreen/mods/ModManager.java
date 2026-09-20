@@ -427,6 +427,7 @@ public final class ModManager {
         reg("cosmeticfx",   CosmeticParticlesMod::new);
         reg("cosmeticcrosshair", CosmeticCrosshairMod::new);
         reg("cosmetickill", CosmeticKillEffectMod::new);
+        reg("cosmeticemote", CosmeticEmoteMod::new);
 
         /* --- Divers --- */
         reg("screenshot",   ScreenshotUploaderMod::new);
