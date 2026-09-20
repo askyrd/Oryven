@@ -24,6 +24,25 @@ public final class HudRenderer {
         mods.add(mod);
     }
 
+    /**
+     * Les mods dans l ordre d enregistrement.
+     *
+     * L ecran de disposition en a besoin : il dessine chaque mod la ou il
+     * est et laisse le deplacer. Une copie, pour qu un parcours en cours
+     * de rendu ne puisse pas etre modifie par l appelant.
+     */
+    public static List<HudMod> tous() {
+        return new ArrayList<>(mods);
+    }
+
+    public static HudMod parId(String id) {
+        if (id == null) return null;
+        for (int i = 0; i < mods.size(); i++) {
+            if (id.equals(mods.get(i).getModId())) return mods.get(i);
+        }
+        return null;
+    }
+
     public static int count() {
         return mods.size();
     }

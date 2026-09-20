@@ -265,6 +265,8 @@ function createApi(options = {}) {
    * `npm run api`), la route repond 501 : elle n'a alors personne a qui
    * transmettre, et pretendre le contraire ecrirait dans le vide. */
   const onReglage = typeof options.onReglage === "function" ? options.onReglage : null;
+  const onHudPosition = typeof options.onHudPosition === "function"
+    ? options.onHudPosition : null;
   const onServeur = typeof options.onServeur === "function" ? options.onServeur : null;
   const onShaders = typeof options.onShaders === "function" ? options.onShaders : null;
   const onShaderChoix = typeof options.onShaderChoix === "function" ? options.onShaderChoix : null;
@@ -695,6 +697,44 @@ function createApi(options = {}) {
         return json(res, 400, { error: (r && r.error) || "refuse" });
       }
       return json(res, 200, { ok: true, id, enabled: body.enabled });
+    }
+
+    /* --- Disposition du HUD : le joueur deplace, le launcher retient --- */
+    if (req.method === "POST" && url.pathname === "/v1/settings/hud") {
+      if (!jetonValide(req.headers["x-evergreen-local"])) {
+        store.stats.rejected++;
+        return json(res, 401, { error: "jeton local invalide" });
+      }
+      if (!onHudPosition) {
+        return json(res, 501, { error: "aucun launcher a l'ecoute" });
+      }
+
+      let body;
+      try {
+        body = JSON.parse(await readBody(req, 4096));
+      } catch (e) {
+        if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
+        return json(res, 400, { error: "corps illisible" });
+      }
+
+      /* Memes bornes que la bascule, plus celles des coordonnees. Elles sont
+         RE-VERIFIEES dans main.js : une garde qui depend de son appelant
+         n'est pas une garde, et cette route n'est pas le seul appelant
+         possible de la fonction qu'elle appelle. */
+      const id = typeof body.id === "string" ? body.id.trim() : "";
+      if (!id || id.length >= 64 || !/^[a-z0-9_]+$/.test(id)) {
+        return json(res, 400, { error: "identifiant invalide" });
+      }
+      if (!Number.isInteger(body.x) || !Number.isInteger(body.y)
+          || body.x < 0 || body.y < 0 || body.x > 8192 || body.y > 8192) {
+        return json(res, 400, { error: "position invalide" });
+      }
+
+      const r = await onHudPosition(id, body.x, body.y);
+      if (!r || r.ok !== true) {
+        return json(res, 400, { error: (r && r.error) || "refuse" });
+      }
+      return json(res, 200, { ok: true, id, x: body.x, y: body.y });
     }
 
     /* --- Boutique : catalogue, achat, equipement --- */

@@ -337,6 +337,18 @@ public class EverGreenModsScreen extends Screen {
                 hotspots.add(new Hotspot(bx, by, gw, 16, () -> basculerVisibles(vise)));
                 gx += gw + 6;
             }
+
+            /* La DISPOSITION se regle en regardant l ecran de jeu, pas une
+               liste : le bouton ouvre l editeur, ou chaque mod se prend a la
+               souris et se pose ou on veut. */
+            final int dw = 92;
+            boolean sd = Draw.hover(mouseX, mouseY, gx, by, dw, 16);
+            Draw.roundRect(ctx, gx, by, dw, 16, 2,
+                sd ? Draw.alpha(Draw.MOSS, 235) : Draw.alpha(Draw.NEEDLE, 190));
+            Draw.outline(ctx, gx, by, dw, 16, sd ? Draw.LICHEN : Draw.alpha(Draw.RULE, 120));
+            Draw.centered(ctx, "DISPOSITION", gx + dw / 2, by + 4, sd ? Draw.FROST : Draw.HAZE);
+            hotspots.add(new Hotspot(gx, by, dw, 16,
+                () -> this.client.setScreen(new EverGreenHudScreen(this))));
         }
 
         final int bw = 74;

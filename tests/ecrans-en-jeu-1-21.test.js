@@ -226,5 +226,58 @@ console.log("\n=== Les amis se gerent en jeu, comme en 1.8.9 ===");
      "la 1.21 traduit les memes" + (manquants.length ? " — absents : " + manquants.join(", ") : ""));
 }
 
+/* ===================================================================== */
+console.log("\n=== La disposition du HUD se regle en jeu, et se retient ===");
+{
+  const ecran = lire("screen/EverGreenHudScreen.java");
+  const mm = lire("ModManager.java");
+  const hud = lire("HudMod.java");
+  const api = fs.readFileSync(ROOT + "/api/server.js", "utf8");
+  const main = fs.readFileSync(ROOT + "/main.js", "utf8");
+
+  /* Chaque mod portait deja un x et un y, fixes a l'ecriture du mod et
+     jamais modifiables : un compteur pose sur l'affichage d'un serveur y
+     restait, et le seul recours etait d'eteindre le mod. */
+  ok(/public void setPosition\(int x, int y\)/.test(hud), "un mod peut etre deplace");
+  ok(/public int getX\(\)/.test(hud) && /public int getY\(\)/.test(hud),
+     "et sa position se lit");
+
+  ok(/mouseDragged/.test(ecran) && /mouseReleased/.test(ecran),
+     "l'editeur prend les blocs a la souris");
+
+  /* L'ecran dessine les VRAIS mods : on place un affichage pour ce qu'il
+     MESURE, et un rectangle generique donnerait une disposition juste dans
+     l'editeur et fausse en jeu. */
+  ok(/m\.render\(ctx, null\)/.test(ecran),
+     "il dessine chaque mod par le meme chemin que le HUD");
+  ok(/catch \(Throwable/.test(ecran), "un mod fautif n'emporte pas l'editeur");
+
+  /* Ecrire a chaque pixel enverrait une centaine de requetes par
+     glissement. */
+  ok(ecran.indexOf("ModManager.setPosition") > ecran.indexOf("mouseReleased"),
+     "la position n'est ecrite qu'au relachement");
+
+  /* Borne : un bloc pose hors de l'ecran serait invisible ET insaisissable
+     — il faudrait editer config.json pour le recuperer. */
+  ok(/Math\.max\(0, Math\.min\(x, width/.test(ecran),
+     "un bloc ne peut pas sortir de l'ecran");
+
+  /* La chaine complete, sinon le deplacement ne survit pas a la partie. */
+  ok(/\/v1\/settings\/hud/.test(mm), "le jeu envoie la position au launcher");
+  ok(/\/v1\/settings\/hud/.test(api), "l'API locale porte la route");
+  ok(/onHudPosition/.test(api) && /onHudPosition/.test(main),
+     "et le launcher y est branche");
+  ok(/appliquerPositionHud/.test(main), "il ecrit la position dans config.json");
+  ok(/"modsHud"/.test(mm), "et le jeu la relit au demarrage");
+  ok(/appliquerPositions\(\)/.test(lire("EverGreenModsEntrypoint.java")),
+     "les positions sont appliquees apres la construction des mods");
+
+  /* Les memes bornes des DEUX cotes du pont : une garde qui depend de son
+     appelant n'est pas une garde, et cette route n'est pas le seul appelant
+     possible de la fonction qu'elle appelle. */
+  ok(/8192/.test(api) && /8192/.test(main) && /8192/.test(mm),
+     "les coordonnees sont bornees a chaque etape, pas une seule");
+}
+
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
 process.exitCode = fails ? 1 : 0;

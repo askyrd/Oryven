@@ -62,6 +62,7 @@ class LocalApi {
     this.error = null;
     this.token = typeof opts.token === "string" ? opts.token : "";
     this.onReglage = typeof opts.onReglage === "function" ? opts.onReglage : null;
+    this.onHudPosition = typeof opts.onHudPosition === "function" ? opts.onHudPosition : null;
     this.onServeur = typeof opts.onServeur === "function" ? opts.onServeur : null;
     this.onShaders = typeof opts.onShaders === "function" ? opts.onShaders : null;
     this.onShaderChoix = typeof opts.onShaderChoix === "function" ? opts.onShaderChoix : null;
@@ -108,6 +109,7 @@ class LocalApi {
         logger: this.log,
         token: this.token,
         onReglage: this.onReglage,
+        onHudPosition: this.onHudPosition,
         onServeur: this.onServeur,
         onShaders: this.onShaders,
         onShaderChoix: this.onShaderChoix,

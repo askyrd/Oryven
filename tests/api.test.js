@@ -725,6 +725,83 @@ const U3 = "33333333-3333-4333-8333-333333333333";
     api.server.close();
   }
 
+  console.log("\n=== Disposition du HUD : le jeu pose, le launcher retient ===");
+  {
+    /* Le joueur deplace un affichage EN JEU — on juge une position en
+       regardant l'ecran, pas une liste de reglages — mais le jeu ne peut
+       rien retenir : il relit config.json au demarrage et ne l'ecrit
+       jamais. Cette route est le seul chemin entre les deux. */
+    const JETON = "c".repeat(64);
+    const poses = [];
+    const api = createApi({
+      logger: quiet,
+      token: JETON,
+      onHudPosition: (id, x, y) => {
+        if (id === "inconnu") return { ok: false, error: "mod inconnu du launcher" };
+        poses.push([id, x, y]);
+        return { ok: true };
+      },
+    });
+    await new Promise((r) => api.server.listen(0, r));
+    const b = "http://127.0.0.1:" + api.server.address().port;
+
+    const poste = (corps, jeton) => fetch(b + "/v1/settings/hud", {
+      method: "POST",
+      headers: Object.assign({ "content-type": "application/json" },
+                             jeton === null ? {} : { "x-evergreen-local": jeton }),
+      body: JSON.stringify(corps),
+    });
+
+    let r = await poste({ id: "fps", x: 10, y: 20 }, null);
+    ok(r.status === 401, "sans jeton : refuse (" + r.status + ")");
+    r = await poste({ id: "fps", x: 10, y: 20 }, "d".repeat(64));
+    ok(r.status === 401, "avec un mauvais jeton : refuse (" + r.status + ")");
+    ok(poses.length === 0, "et rien n'a ete pose");
+
+    r = await poste({ id: "fps", x: 10, y: 20 }, JETON);
+    ok(r.status === 200, "avec le bon jeton : accepte (" + r.status + ")");
+    ok(poses.length === 1 && poses[0][0] === "fps" && poses[0][1] === 10 && poses[0][2] === 20,
+       "le launcher recoit la position : " + JSON.stringify(poses));
+
+    /* Les bornes. Une coordonnee arrive d'un processus qu'on ne controle
+       pas entierement : sans elles, `modsHud` accepterait n'importe quoi et
+       ferait grossir config.json de cles que rien ne lit. */
+    const avant = poses.length;
+    for (const [quoi, corps] of [
+      ["une abscisse negative", { id: "fps", x: -1, y: 0 }],
+      ["une ordonnee negative", { id: "fps", x: 0, y: -1 }],
+      ["une position hors de tout ecran", { id: "fps", x: 99999, y: 0 }],
+      ["une coordonnee a virgule", { id: "fps", x: 1.5, y: 0 }],
+      ["une coordonnee en texte", { id: "fps", x: "10", y: 0 }],
+      ["une coordonnee absente", { id: "fps", y: 0 }],
+      ["un identifiant avec un chemin", { id: "../fps", x: 0, y: 0 }],
+      ["un identifiant vide", { id: "", x: 0, y: 0 }],
+    ]) {
+      const rr = await poste(corps, JETON);
+      ok(rr.status === 400, quoi + " : refuse (" + rr.status + ")");
+    }
+    ok(poses.length === avant, "aucune de ces huit n'a atteint le launcher");
+
+    /* Un mod que le launcher ne connait pas : c'est LUI qui tranche, et son
+       refus doit remonter comme tel. */
+    r = await poste({ id: "inconnu", x: 0, y: 0 }, JETON);
+    ok(r.status === 400, "un mod inconnu du launcher : refuse (" + r.status + ")");
+
+    /* Sans launcher a l'ecoute, la route ne fait pas semblant d'ecrire. */
+    const seule = createApi({ logger: quiet, token: JETON });
+    await new Promise((rr) => seule.server.listen(0, rr));
+    const r2 = await fetch("http://127.0.0.1:" + seule.server.address().port
+                           + "/v1/settings/hud", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-evergreen-local": JETON },
+      body: JSON.stringify({ id: "fps", x: 0, y: 0 }),
+    });
+    ok(r2.status === 501, "sans launcher a l'ecoute : 501 (" + r2.status + ")");
+    await new Promise((rr) => seule.server.close(rr));
+
+    api.server.close();
+  }
+
   server.close();
   console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
   process.exitCode = fails ? 1 : 0;

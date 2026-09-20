@@ -96,6 +96,11 @@ public final class ModManager {
     private static final Map<String, String> descMods = new HashMap<>();
     private static final java.util.List<Section> sections = new java.util.ArrayList<>();
 
+    /* Ou le joueur a pose chaque information du HUD, s il l a deplacee.
+       Vide pour un mod jamais bouge : il garde alors la position choisie a
+       l ecriture du mod, qui reste un defaut raisonnable. */
+    private static final Map<String, int[]> positionsHud = new HashMap<>();
+
     /** Un groupe du catalogue : son titre, sa note, et ses mods dans l ordre. */
     public record Section(String titre, String note, java.util.List<String> ids) {
     }
@@ -244,6 +249,26 @@ public final class ModManager {
                             o.has("n") ? o.get("n").getAsString() : "", ids));
                     } catch (RuntimeException ignored) {
                         /* Une section abimee n emporte pas les autres. */
+                    }
+                }
+            }
+
+            /* Les positions posees en jeu. Bornes RELUES ici : le fichier
+               peut avoir ete edite a la main entre deux lancements, et une
+               coordonnee absurde placerait un compteur hors de l ecran sans
+               moyen de le rattraper autrement qu en editant le fichier. */
+            positionsHud.clear();
+            if (root.has("modsHud") && root.get("modsHud").isJsonObject()) {
+                JsonObject h = root.getAsJsonObject("modsHud");
+                for (String cle : h.keySet()) {
+                    try {
+                        JsonObject o = h.getAsJsonObject(cle);
+                        int x = o.get("x").getAsInt();
+                        int y = o.get("y").getAsInt();
+                        if (x < 0 || y < 0 || x > 8192 || y > 8192) continue;
+                        positionsHud.put(cle, new int[] { x, y });
+                    } catch (RuntimeException ignored) {
+                        /* Une entree abimee n emporte pas les autres. */
                     }
                 }
             }
@@ -466,6 +491,70 @@ public final class ModManager {
             // Un mod qui explose a la construction ne doit pas empecher
             // les autres de se charger.
             EverGreenModsEntrypoint.LOGGER.error("Mod '{}' non charge.", id, e);
+        }
+    }
+
+    /**
+     * Applique les positions retenues aux mods deja construits.
+     *
+     * APRES registerAll, jamais pendant : un mod qui explose a la
+     * construction n existe pas, et lui poser une position avant de savoir
+     * s il existe demanderait de gerer ce cas deux fois.
+     */
+    public static void appliquerPositions() {
+        for (Map.Entry<String, int[]> e : positionsHud.entrySet()) {
+            HudMod mod = HudRenderer.parId(e.getKey());
+            if (mod != null) mod.setPosition(e.getValue()[0], e.getValue()[1]);
+        }
+    }
+
+    /**
+     * Deplace une information du HUD, et tente de le retenir.
+     *
+     * Comme pour la bascule : le deplacement est applique IMMEDIATEMENT —
+     * le joueur le voit sous sa souris — et la persistance passe par le
+     * launcher. S il ne repond pas, la position vaut pour cette partie et
+     * l ecran le dit, plutot que de sauter sous les doigts.
+     *
+     * @return vrai si le launcher a confirme l avoir retenue
+     */
+    public static boolean setPosition(String modId, int x, int y) {
+        HudMod mod = HudRenderer.parId(modId);
+        if (mod == null) return false;
+        if (x < 0) x = 0;
+        if (y < 0) y = 0;
+        if (x > 8192) x = 8192;
+        if (y > 8192) y = 8192;
+
+        mod.setPosition(x, y);
+        positionsHud.put(modId, new int[] { x, y });
+        return persisterPosition(modId, x, y);
+    }
+
+    private static boolean persisterPosition(String modId, int x, int y) {
+        String api = localApi();
+        String jeton = localToken();
+        if (api.isEmpty() || jeton.isEmpty()) return false;
+
+        try {
+            String corps = "{\"id\":\"" + modId + "\",\"x\":" + x + ",\"y\":" + y + "}";
+            java.net.http.HttpRequest req =
+                java.net.http.HttpRequest.newBuilder(
+                        java.net.URI.create(api + "/v1/settings/hud"))
+                    .timeout(java.time.Duration.ofSeconds(3))
+                    .header("content-type", "application/json")
+                    .header("X-EverGreen-Local", jeton)
+                    .POST(java.net.http.HttpRequest.BodyPublishers.ofString(corps))
+                    .build();
+
+            java.net.http.HttpResponse<String> res = java.net.http.HttpClient.newBuilder()
+                .connectTimeout(java.time.Duration.ofSeconds(3))
+                .build()
+                .send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
+
+            return res.statusCode() == 200;
+        } catch (Exception e) {
+            return false;
         }
     }
 

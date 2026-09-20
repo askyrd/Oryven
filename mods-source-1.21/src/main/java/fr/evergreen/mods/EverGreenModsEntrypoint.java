@@ -49,6 +49,9 @@ public class EverGreenModsEntrypoint implements ClientModInitializer {
         // l'initialisation : plus tard, les touches sont ignorees en silence.
         ModManager.registerAll();
 
+        /* Les positions posees en jeu, une fois les mods construits. */
+        ModManager.appliquerPositions();
+
         /* Les cosmetiques modeles : chapeaux et ailes.
          *
          * Ils s'enregistrent comme des COUCHES du rendu de joueur, pas comme

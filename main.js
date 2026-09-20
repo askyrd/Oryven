@@ -181,6 +181,11 @@ const localToken = require("crypto").randomBytes(32).toString("hex");
 const localApi = new LocalApi(console, {
   token: localToken,
   onReglage: (id, actif) => appliquerReglageMod(id, actif),
+
+  /* Disposition du HUD : le joueur deplace un mod EN JEU, le launcher
+     retient. Le geste n'a de sens que la-bas — on place un compteur en
+     regardant l'ecran de jeu, pas une liste de reglages. */
+  onHudPosition: (id, x, y) => appliquerPositionHud(id, x, y),
   onServeur: (adresse) => appliquerAjoutServeur(adresse),
 
   /* Shaders : le jeu consulte et choisit, le launcher ecrit. Le mod de
@@ -418,6 +423,64 @@ function appliquerReglageMod(id, actif) {
   for (const w of BrowserWindow.getAllWindows()) {
     if (!w.isDestroyed()) w.webContents.send("mods-changed", { id, enabled: actif });
   }
+  return { ok: true };
+}
+
+/**
+ * Retient ou une information du HUD a ete posee en jeu.
+ *
+ * ------------------------------------------------------------------------
+ * Pourquoi le launcher garde une position qu'il n'affiche pas
+ * ------------------------------------------------------------------------
+ *
+ * Chaque mod d'affichage porte deja un x et un y, choisis a l'ecriture du
+ * mod. Rien ne permettait de les changer : un compteur pose sur un element
+ * de l'interface du serveur y restait pour toujours, et le seul recours
+ * etait d'eteindre le mod.
+ *
+ * Le placement se fait EN JEU — on juge une position en regardant l'ecran,
+ * pas une liste de reglages — mais le jeu ne peut rien retenir : il relit
+ * config.json a chaque demarrage et ne l'ecrit jamais. Deux ecrivains sur
+ * un fichier dont le launcher garde une copie en memoire feraient perdre au
+ * joueur ce qu'il vient de regler dans l'autre.
+ *
+ * ------------------------------------------------------------------------
+ * Les bornes, et pourquoi elles sont la
+ * ------------------------------------------------------------------------
+ *
+ * Une coordonnee arrive du jeu, donc d'un processus qu'on ne controle pas
+ * entierement. Sans borne, `modsHud` accepterait des milliers d'entrees
+ * absurdes et ferait grossir config.json indefiniment. On borne donc a
+ * l'ecran le plus grand qu'on puisse raisonnablement rencontrer, et on
+ * refuse tout identifiant que le launcher ne connait pas — meme regle que
+ * pour les bascules.
+ */
+const HUD_MAX = 8192;
+
+function appliquerPositionHud(id, x, y) {
+  if (typeof id !== "string" || !id || id.length >= 64 || !/^[a-z0-9_]+$/.test(id)) {
+    return { ok: false, error: "identifiant invalide" };
+  }
+  if (!Number.isInteger(x) || !Number.isInteger(y)
+      || x < 0 || y < 0 || x > HUD_MAX || y > HUD_MAX) {
+    return { ok: false, error: "position invalide" };
+  }
+
+  const mods = (cfg.mods && typeof cfg.mods === "object" && !Array.isArray(cfg.mods))
+    ? cfg.mods : {};
+  if (!Object.prototype.hasOwnProperty.call(mods, id)) {
+    return { ok: false, error: "mod inconnu du launcher" };
+  }
+
+  const hud = (cfg.modsHud && typeof cfg.modsHud === "object" && !Array.isArray(cfg.modsHud))
+    ? cfg.modsHud : {};
+
+  const avant = hud[id];
+  if (avant && avant.x === x && avant.y === y) return { ok: true };   // rien a ecrire
+
+  hud[id] = { x, y };
+  cfg.modsHud = hud;
+  writeCfg(cfg);
   return { ok: true };
 }
 
