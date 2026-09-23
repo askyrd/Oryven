@@ -19,6 +19,12 @@ et non à un jar figé dans le dépôt.
 
 ## Connexion
 
-Le mode hors-ligne fonctionne immédiatement. La connexion Microsoft demande
-un identifiant d'application Azure à renseigner dans les options — voir
-[`GUIDE-AZURE.md`](../blob/master/GUIDE-AZURE.md).
+Les deux modes fonctionnent sans rien configurer :
+
+- **Hors-ligne** — un pseudo suffit, aucun compte requis.
+- **Microsoft** — le launcher embarque son propre identifiant d'application,
+  approuvé par Microsoft. Tu te connectes avec ton compte Minecraft, rien
+  d'autre à renseigner.
+
+Le champ *Client ID* des options n'existe que pour qui veut brancher sa
+propre application Azure. Laissé vide, c'est celui du launcher qui sert.

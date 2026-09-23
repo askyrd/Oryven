@@ -273,6 +273,35 @@ const gradle = fs.readFileSync(path.join(ROOT, "mods-source/build.gradle"), "utf
            + (scripts.length ? " (" + scripts.join(", ") + ")" : ""));
   }
 
+  console.log("\n=== Les notes de version ne renvoient a rien d'inaccessible ===");
+  {
+    /* Meme defaut que le lien de telechargement, une case plus loin.
+     *
+     * Ce fichier est le corps de la release — mais la release est publiee
+     * dans l'AUTRE depot. Un lien relatif y est donc resolu contre
+     * EverGreen-Client-Releases, qui ne contient aucun fichier du projet :
+     * « ../blob/master/GUIDE-AZURE.md » y menait a une page 404.
+     *
+     * Et l'ecrire en absolu vers le depot prive ne corrige rien : le joueur
+     * n'y a pas acces non plus. Ce qui doit etre lu par un joueur doit tenir
+     * DANS les notes. */
+    const notes = fs.readFileSync(path.join(ROOT, ".github/release-notes.md"), "utf8");
+
+    const relatifs = [...notes.matchAll(/\]\((\.\.?\/[^)]*)\)/g)].map((m) => m[1]);
+    ok(relatifs.length === 0,
+       relatifs.length
+         ? "lien(s) relatif(s), resolus dans le mauvais depot : " + relatifs.join(", ")
+         : "aucun lien relatif");
+
+    const prive = [...notes.matchAll(/https?:\/\/github\.com\/[^)\s]+/g)]
+      .map((m) => m[0])
+      .filter((u) => !/EverGreen-Client-Releases/.test(u) && /EverGreen-Client/.test(u));
+    ok(prive.length === 0,
+       prive.length
+         ? "lien(s) vers le depot prive, inaccessibles au joueur : " + prive.join(", ")
+         : "ni aucun lien vers le depot prive");
+  }
+
   console.log(fails ? "\n" + fails + " echec(s)" : "\nTous les tests passent");
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log("  ECHEC  scenario rompu : " + (e && e.stack || e)); process.exit(1); });
