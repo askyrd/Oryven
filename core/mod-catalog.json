@@ -250,7 +250,12 @@
       {
         "id": "nametag",
         "n": "Joueurs proches",
-        "d": "Etiquettes des joueurs"
+        "d": "Liste des joueurs autour, distance et sante"
+      },
+      {
+        "id": "selfnametag",
+        "n": "Mon etiquette",
+        "d": "Ton pseudo au-dessus de toi, en vue exterieure"
       }
     ]
   },

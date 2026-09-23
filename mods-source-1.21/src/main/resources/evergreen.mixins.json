@@ -14,7 +14,9 @@
     "PlayerRenderStateMixin",
     "PlayerRendererUuidMixin",
     "EtiquetteMixin",
-    "ScreenshotMixin"
+    "ScreenshotMixin",
+    "TableauScoresMixin",
+    "EtiquetteSoiMixin"
   ],
   "injectors": {
     "defaultRequire": 1

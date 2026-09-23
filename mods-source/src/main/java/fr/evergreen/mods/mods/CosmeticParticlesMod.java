@@ -361,6 +361,12 @@ public class CosmeticParticlesMod extends HudMod {
     public void render(DrawContext context, RenderTickCounter tickCounter) {
     }
 
+    /** Agit par mixin : rien a placer, rien a teinter. */
+    @Override
+    public boolean dessine() {
+        return false;
+    }
+
     @Override
     public String getModId() {
         return "cosmeticfx";

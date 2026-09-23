@@ -906,6 +906,7 @@ public final class ModManager {
         reg("chat",         ChatMod::new);
         reg("tabbadge",     TabBadgeMod::new);
         reg("nametag",      NametagMod::new);
+        reg("selfnametag",  EtiquetteSoiMod::new);
 
         /* --- Cosmetiques --- */
         reg("cosmeticcape",      CosmeticCapeMod::new);

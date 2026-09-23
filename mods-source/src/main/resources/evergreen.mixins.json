@@ -15,7 +15,9 @@
     "LivingEntityRendererWingsMixin",
     "ScoreboardGuardMixin",
     "ClientBrandMixin",
-    "EtiquetteMixin"
+    "EtiquetteMixin",
+    "TableauScoresMixin",
+    "EtiquetteSoiMixin"
   ],
   "injectors": {
     "defaultRequire": 1

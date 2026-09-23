@@ -74,6 +74,28 @@ public abstract class HudMod {
         return ModManager.isModEnabled(getModId());
     }
 
+    /**
+     * Ce mod dessine-t-il quelque chose a l'ecran ?
+     *
+     * Vrai par defaut, parce que c'est le cas de la grande majorite. Sept
+     * mods repondent non : ils agissent par mixin — la couleur d'un pseudo
+     * dans le chat, une cape, des particules, l'ecran-titre — et n'ont ni
+     * position ni couleur propres.
+     *
+     * Le tableau de bord s'en sert. Il annoncait dans son commentaire « les
+     * mods qui dessinent quelque chose, donc qui se placent », mais ne
+     * filtrait que sur l'activation : ces sept-la y apparaissaient comme des
+     * blocs qu'on pouvait saisir, deplacer, teinter — sans le moindre effet.
+     * Rien ne le disait ; le bloc se deplacait normalement, et seul le
+     * retour en jeu revelait que rien n'avait bouge.
+     *
+     * Le test derive la reponse du code source — un `render` vide — plutot
+     * que d'une liste ecrite a cote, qui aurait derive au premier mod ajoute.
+     */
+    public boolean dessine() {
+        return true;
+    }
+
     protected void drawText(DrawContext context, String text, int x, int y, int color) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.textRenderer == null) return;

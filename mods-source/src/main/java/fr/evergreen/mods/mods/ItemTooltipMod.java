@@ -113,6 +113,12 @@ public class ItemTooltipMod extends HudMod {
     public void render(DrawContext context, RenderTickCounter tickCounter) {
     }
 
+    /** Agit par mixin : rien a placer, rien a teinter. */
+    @Override
+    public boolean dessine() {
+        return false;
+    }
+
     @Override
     public void tick() {
     }

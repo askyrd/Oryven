@@ -115,11 +115,26 @@ public class EverGreenHudScreen extends Screen {
 
     /* ------------------------------------------------------------------ */
 
-    /** Les mods qui dessinent quelque chose, donc qui se placent. */
+    /**
+     * Les mods qui dessinent quelque chose, donc qui se placent.
+     *
+     * Ce commentaire disait deja cela — mais le filtre ne testait que
+     * l'activation. Sept mods agissent par mixin et ne dessinent rien :
+     * la couleur d'un pseudo dans le chat, une cape, des particules, un effet
+     * d'elimination, une infobulle, l'ecran-titre. Ils apparaissaient ici
+     * comme des blocs qu'on pouvait saisir, trainer, teinter — sans le
+     * moindre effet, et sans que rien ne le dise. Le bloc suivait la souris
+     * normalement ; seul le retour en jeu revelait que rien n'avait bouge.
+     *
+     * `dessine()` repond a leur place, et le test derive la reponse du code
+     * source plutot que d'une liste ecrite ici, qui aurait derive au premier
+     * mod ajoute.
+     */
     private List<HudMod> placables() {
         List<HudMod> out = new ArrayList<>();
         for (HudMod m : HudRenderer.tous()) {
             if (!m.isEnabled()) continue;          // eteint : rien a placer
+            if (!m.dessine()) continue;            // sans dessin : rien a placer non plus
             out.add(m);
         }
         return out;

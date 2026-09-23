@@ -636,6 +636,7 @@ public final class ModManager {
         reg("tooltip",      ItemTooltipMod::new);
         reg("chat",         ChatMod::new);
         reg("nametag",      NametagMod::new);
+        reg("selfnametag",  EtiquetteSoiMod::new);
         reg("scoreboard",   ScoreboardMod::new);
         reg("bossbar",      BossBarMod::new);
         reg("tabeditor",    TabEditorMod::new);
