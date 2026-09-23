@@ -81,6 +81,23 @@ const IGNORE = [
    * La racine seulement, comme .gitignore : un .exe dans assets/ serait, lui,
    * quelque chose qu'on a voulu. */
   /^\/[^/]*\.(exe|msi|zip|7z|rar)$/i,
+
+  /* Le plugin SERVEUR, et ce qui ne sert qu'ici.
+   *
+   * plugin/ est l'autre moitie du dispositif : EverGreenPlugin, LicenceGuard,
+   * PresenceCodec — le code qui decide, cote serveur, qui entre et qui reste
+   * dehors. Le launcher ne le lit jamais : aucune ligne du runtime n'y fait
+   * reference (le test le verifie). Il partait pourtant dans CHAQUE copie du
+   * client, et la premiere release publique l'aurait distribue a qui le
+   * demande — donner le garde-barriere a celui qu'il doit arreter.
+   *
+   * Les dotfiles de la racine suivent la meme logique. .github/workflows,
+   * .claude/settings.json et .gitignore ne portent aucune valeur secrete,
+   * seulement des NOMS de secrets ; mais ils decrivent la chaine de
+   * construction, et un joueur n'en a aucun usage. deploy.sh non plus. */
+  /^\/plugin($|\/)/,
+  /^\/\.[^/]+($|\/)/,
+  /^\/[^/]*\.(sh|ps1|bat|cmd)$/i,
 ];
 
 /**

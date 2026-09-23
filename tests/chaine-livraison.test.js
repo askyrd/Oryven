@@ -207,6 +207,72 @@ const gradle = fs.readFileSync(path.join(ROOT, "mods-source/build.gradle"), "utf
            + (binaires.length ? " (" + binaires.length + " ecarte(s))" : ""));
   }
 
+  console.log("\n=== Le plugin serveur ne part pas chez les joueurs ===");
+  {
+    /* Decouvert en inspectant l'app.asar juste avant la PREMIERE release
+     * publique : plugin/ y etait, 56 fichiers — dont LicenceGuard.java,
+     * c'est-a-dire le code qui decide cote SERVEUR qui a le droit d'entrer.
+     *
+     * Tant que le .exe circulait de la main a la main, ca restait une
+     * maladresse. Publie sur une page de releases ouverte, ca devient la
+     * distribution du garde-barriere a qui veut le contourner.
+     *
+     * L'exclusion n'est sure que tant que le runtime ne lit rien dans
+     * plugin/. On le verifie ici plutot que de le supposer : le jour ou
+     * quelqu'un l'y branche, ce test dira que l'exclusion casse. */
+    const build = fs.readFileSync(path.join(ROOT, "tools/build-exe.js"), "utf8");
+    const debut = build.indexOf("const IGNORE = [");
+    const bloc = build.slice(debut, build.indexOf("];", debut));
+    const motifs = [...bloc.matchAll(/^\s*(\/\^.*?\/[a-z]*),\s*$/gm)]
+      .map((m) => { try { return eval(m[1]); } catch { return null; } })
+      .filter(Boolean);
+
+    const couvert = (n) => motifs.some((r) => r.test("/" + n));
+
+    if (fs.existsSync(path.join(ROOT, "plugin"))) {
+      ok(couvert("plugin"), "plugin/ est exclu de l'empaquetage");
+
+      /* Les fichiers REELS du runtime, pas une liste ecrite ici. */
+      const runtime = ["main.js", "preload.js", "launcher.js", "auth.js", "runtime.js"]
+        .filter((f) => fs.existsSync(path.join(ROOT, f)))
+        .map((f) => fs.readFileSync(path.join(ROOT, f), "utf8"));
+      for (const d of ["core", "api", "renderer"]) {
+        const dir = path.join(ROOT, d);
+        if (!fs.existsSync(dir)) continue;
+        for (const f of fs.readdirSync(dir)) {
+          if (/\.(js|html)$/.test(f)) runtime.push(fs.readFileSync(path.join(dir, f), "utf8"));
+        }
+      }
+      ok(runtime.length > 0, "les fichiers du runtime se relisent : " + runtime.length);
+      ok(!runtime.some((s) => /["'`][^"'`]*\bplugin\//.test(s)),
+         "et aucun ne lit quoi que ce soit dans plugin/ (sinon l'exclusion casse)");
+    }
+
+    /* Les dotfiles de la racine et les scripts de deploiement : aucune
+     * valeur secrete, seulement des noms de secrets — mais ils decrivent la
+     * chaine de construction, et un joueur n'en a aucun usage. On lit la
+     * racine reelle : le prochain dotfile n'aura pas le nom de ceux-ci. */
+    const racine = fs.readdirSync(ROOT, { withFileTypes: true });
+
+    const points = racine.filter((e) => e.name.startsWith(".")).map((e) => e.name);
+    const pointsOublies = points.filter((n) => !couvert(n));
+    ok(pointsOublies.length === 0,
+       pointsOublies.length
+         ? "dotfile(s) embarque(s) : " + pointsOublies.join(", ")
+         : "aucun dotfile de la racine ne part dans la livraison ("
+           + points.length + " ecarte(s))");
+
+    const scripts = racine
+      .filter((e) => e.isFile() && /\.(sh|ps1|bat|cmd)$/i.test(e.name))
+      .map((e) => e.name);
+    const scriptsOublies = scripts.filter((n) => !couvert(n));
+    ok(scriptsOublies.length === 0,
+       scriptsOublies.length
+         ? "script(s) de developpement embarque(s) : " + scriptsOublies.join(", ")
+         : "ni aucun script de la racine"
+           + (scripts.length ? " (" + scripts.join(", ") + ")" : ""));
+  }
+
   console.log(fails ? "\n" + fails + " echec(s)" : "\nTous les tests passent");
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log("  ECHEC  scenario rompu : " + (e && e.stack || e)); process.exit(1); });

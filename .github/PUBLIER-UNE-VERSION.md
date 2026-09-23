@@ -15,8 +15,12 @@ Crée donc un second dépôt, **public**, qui ne contiendra que des releases :
 
 - **Nom** : `EverGreen-Client-Releases`
 - **Visibilité** : publique
-- **Contenu** : rien. Un dépôt vide suffit — ni README, ni licence, ni
-  `.gitignore`. Aucune ligne de code n'y sera jamais poussée.
+- **Contenu** : un `README`, et **rien d'autre**. Aucune ligne du launcher
+  n'y sera jamais poussée.
+
+⚠ Le README n'est pas décoratif. Un dépôt **réellement vide** n'a ni commit
+ni branche par défaut, et une release a besoin d'une cible : `gh release
+create` y échoue. Cocher *Add a README* à la création suffit.
 
 Le nom compte : il est écrit dans `.github/workflows/build.yml`
 (`DEPOT_PUBLIC`). Si tu en choisis un autre, change-le là aussi.
