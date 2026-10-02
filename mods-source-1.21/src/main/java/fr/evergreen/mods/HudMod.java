@@ -91,6 +91,64 @@ public abstract class HudMod {
         return true;
     }
 
+    /**
+     * Ce mod a-t-il une couleur que le joueur puisse choisir ?
+     *
+     * Vrai par defaut, et faux pour ceux dont le texte vient d'ailleurs. Le
+     * tableau des scores en est le seul cas aujourd'hui : ses couleurs sont
+     * celles que le SERVEUR envoie, et lui poser une teinte ne changerait
+     * rien — une palette qui ne fait rien est le meme defaut que les blocs
+     * fantomes du tableau de bord, en plus discret.
+     */
+    public boolean teintable() {
+        return dessine();
+    }
+
+    /**
+     * Pourquoi ce mod n a pas de palette, en une ligne montrable.
+     *
+     * La phrase appartient au MOD, pas a l ecran. L ecran l ecrivait en
+     * dur — « Couleurs envoyees par le serveur » — ce qui etait vrai du
+     * tableau des scores et faux du prochain mod non teintable, quel
+     * qu il soit. Un test aurait passe, et le joueur aurait lu une
+     * explication inventee.
+     */
+    public String raisonSansTeinte() {
+        return "Couleur non reglable pour ce mod";
+    }
+
+    /**
+     * La boite que ce mod occupe a l ecran, pour l attraper a la souris.
+     *
+     * Estimee, et assumee comme telle : rien dans l API ne dit ce qu un
+     * render va dessiner. Mais l estimation appartient au MOD, pas a
+     * l editeur — et c est ce qui manquait.
+     *
+     * L editeur supposait que la boite d un mod etait sa position, a deux
+     * pixels pres. Vrai de tous ceux qui se dessinent eux-memes ; faux du
+     * tableau des scores, que VANILLA place contre le bord droit et dont
+     * la position stockee n est qu un ecart. Sa poignee se retrouvait au
+     * milieu de l ecran pendant que le tableau vivait a droite : on tirait
+     * un bloc qui n etait pas sous le curseur.
+     *
+     * Rend {x, y, largeur, hauteur} dans le repere du HUD.
+     */
+    public int[] boiteEcran(int largeurEcran, int hauteurEcran) {
+        return new int[] { getX() - 2, getY() - 2, 108, 14 };
+    }
+
+    /**
+     * Deplace la BOITE de (dx, dy), et ajuste la position en consequence.
+     *
+     * L editeur manipule une boite ; le mod decide ce que cela veut dire
+     * pour lui. Pour la plupart, boite et position bougent ensemble. Pour
+     * le tableau des scores, deplacer la boite revient a creuser l ecart.
+     * Dans les deux cas l editeur n a pas a le savoir.
+     */
+    public void deplacerBoite(int dx, int dy) {
+        setPosition(getX() + dx, getY() + dy);
+    }
+
     protected void drawText(DrawContext context, String text, int x, int y, int color) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.textRenderer == null) return;

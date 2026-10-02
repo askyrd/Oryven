@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mixin;
 
-import fr.evergreen.mods.ModManager;
+import com.mojang.blaze3d.platform.GlStateManager;
+import fr.evergreen.mods.mods.ScoreboardMod;
 import net.minecraft.client.gui.hud.InGameHud;
 import net.minecraft.client.util.Window;
 import net.minecraft.scoreboard.ScoreboardObjective;
@@ -10,40 +11,85 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Un seul tableau des scores a l'ecran, pas deux.
+ * Deplace le tableau des scores du jeu, sans le redessiner.
  *
- * Le jumeau 1.8.9 de TableauScoresMixin, et il repare le MEME defaut : le
- * mod lit le tableau du serveur et le dessine a la position choisie, pendant
- * que le jeu continue de dessiner le sien a sa place fixe. Deux tableaux
- * superposes, des lignes illisibles des que les positions se rapprochent.
+ * Le jumeau 1.8.9. Meme raisonnement mot pour mot : le mod redessinait le
+ * tableau pendant que le jeu dessinait le sien — deux tableaux superposes —
+ * et l'annulation du premier essai a fait disparaitre avec le doublon les
+ * couleurs du serveur, ses icones, le fond et l'alignement. On laisse donc
+ * le jeu dessiner SON tableau, entier, et on se contente de le deplacer.
  *
- * Le defaut a ete VU sur la 1.21 — une capture en jeu, la colonne de droite
- * doublee. Celui-ci n'a jamais ete rapporte : cet arbre est simplement
- * construit pareil, et la meme cause y produit la meme chose. Le corriger
- * seulement la ou on l'a vu aurait laisse le second derriere.
+ * Une seule difference, et elle est d'epoque : la 1.8.9 n'a pas de matrice
+ * portee par un contexte de dessin. La pile est celle d'OpenGL, atteinte par
+ * GlStateManager — que cet arbre emploie deja pour les chapeaux. Le geste
+ * reste le meme : empiler, translater, dessiner, depiler.
  *
- * Seul le nom de la methode change : la 1.8.9 dit
- * `renderScoreboardObjective(ScoreboardObjective, Window)` la ou la 1.21 dit
- * `renderScoreboardSidebar(DrawContext, RenderTickCounter)`. Ici l'objectif
- * est deja choisi par l'appelant et passe en argument — il n'y a donc qu'une
- * seule methode a viser.
+ * `@At("RETURN")` couvre chaque sortie normale, retours anticipes compris —
+ * mais pas le cas ou l'on n'atteint jamais ces RETURN : un autre mixin qui
+ * annule la methode, ou une exception pendant le dessin. D'ou le rattrapage
+ * a l'entree, qui depile ce qui reste de l'image precedente et borne la
+ * casse a une seule image.
  *
- * `require = 0` : une cible manquee redonne deux tableaux, pas un client qui
- * refuse de demarrer.
+ * `require = 0` : une cible manquee rend un tableau qu'on ne peut plus
+ * bouger, pas un client qui refuse de demarrer.
  */
 @Mixin(InGameHud.class)
 public class TableauScoresMixin {
 
+    /** Empile-t-on une matrice pour cette image ? Lue au RETURN pour savoir
+        s'il faut la depiler — sans quoi une image ou l'ecart devient nul
+        entre les deux injections depilerait une matrice qui n'est pas a
+        nous, et deformerait tout le reste du HUD. */
+    private boolean evergreen$matriceEmpilee;
+
     @Inject(method = "renderScoreboardObjective(Lnet/minecraft/scoreboard/ScoreboardObjective;Lnet/minecraft/client/util/Window;)V",
-            at = @At("HEAD"), cancellable = true, require = 0)
-    private void evergreen$unSeulTableau(ScoreboardObjective objectif,
+            at = @At("HEAD"), require = 0)
+    private void evergreen$deplacerAvant(ScoreboardObjective objectif,
                                          Window fenetre,
                                          CallbackInfo ci) {
+        /* Une matrice restee de l'image precedente se depile ICI.
+         *
+         * Le depilage de la fin n'est pas garanti : un autre mixin qui
+         * ANNULE cette methode rend la main a son propre point d'injection
+         * sans jamais atteindre les RETURN auxquels notre depilage est
+         * accroche, et une exception pendant le dessin fait de meme.
+         *
+         * Sans ce rattrapage, remettre le drapeau a faux abandonnait la
+         * matrice orpheline : l'image suivante en empilait une de plus, et
+         * la pile d'OpenGL — qui a un fond, contrairement a celle de la
+         * 1.21 — finissait sur GL_STACK_OVERFLOW, tout le HUD ayant derive
+         * entre-temps. */
+        if (this.evergreen$matriceEmpilee) {
+            this.evergreen$matriceEmpilee = false;
+            try {
+                GlStateManager.popMatrix();
+            } catch (Throwable ignore) {
+            }
+        }
+
         try {
-            if (ModManager.isModEnabled("scoreboard")) ci.cancel();
+            int[] ecart = ScoreboardMod.ecart();
+            if (ecart == null) return;
+
+            GlStateManager.pushMatrix();
+            GlStateManager.translate((float) ecart[0], (float) ecart[1], 0.0f);
+            this.evergreen$matriceEmpilee = true;
         } catch (Throwable ignore) {
-            /* Le mod n'a pas pu repondre : on laisse le jeu dessiner. Un
-               tableau vanilla vaut mieux qu'aucun tableau. */
+            /* Le tableau reste ou le jeu le met. */
+            this.evergreen$matriceEmpilee = false;
+        }
+    }
+
+    @Inject(method = "renderScoreboardObjective(Lnet/minecraft/scoreboard/ScoreboardObjective;Lnet/minecraft/client/util/Window;)V",
+            at = @At("RETURN"), require = 0)
+    private void evergreen$restaurerApres(ScoreboardObjective objectif,
+                                          Window fenetre,
+                                          CallbackInfo ci) {
+        if (!this.evergreen$matriceEmpilee) return;
+        this.evergreen$matriceEmpilee = false;
+        try {
+            GlStateManager.popMatrix();
+        } catch (Throwable ignore) {
         }
     }
 }

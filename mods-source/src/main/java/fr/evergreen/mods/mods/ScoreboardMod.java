@@ -1,142 +1,136 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
-import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.scoreboard.Scoreboard;
-import net.minecraft.scoreboard.ScoreboardObjective;
-import net.minecraft.scoreboard.ScoreboardPlayerScore;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.List;
 
 /**
- * Tableau de scores du serveur, affiche a l'endroit choisi.
+ * Le tableau de scores du serveur, a l'endroit qu'on choisit.
  *
  * ------------------------------------------------------------------------
- * Ce qu'il faisait avant
+ * Ce mod a eu deux versions fausses, et voici la difference
  * ------------------------------------------------------------------------
  *
- * Il ecrivait le mot « Scoreboard » a l'ecran. Rien d'autre : aucune lecture
- * du monde, aucun score, une etiquette figee. Le mod figurait pourtant au
- * catalogue comme n'importe quel autre, activable, sans rien qui indique
- * qu'il ne montrerait jamais le moindre score.
+ * La premiere ecrivait le mot « Scoreboard » a l'ecran. Un mod vendu
+ * « Tableau de scores » qui affichait son propre nom.
+ *
+ * La seconde lisait le vrai tableau du serveur et le redessinait. C'etait
+ * mieux, et c'etait quand meme faux : redessiner veut dire REFAIRE, et on ne
+ * refait pas gratuitement ce que le jeu fait deja. Etaient perdus au
+ * passage les couleurs du serveur, ses icones, le fond sombre, l'alignement
+ * a droite et le format des nombres.
+ *
+ * Le defaut a ete VU sur la 1.21 — une colonne grise qui debordait de
+ * l'ecran, la ou le joueur avait avant un tableau lisible. Cet arbre-ci
+ * portait exactement le meme, pour exactement la meme raison.
  *
  * ------------------------------------------------------------------------
- * Ce qu'il fait maintenant
+ * Ce qu'il fait maintenant : rien, et c'est le but
  * ------------------------------------------------------------------------
  *
- * Il lit le vrai tableau du serveur : l'objectif affiche dans la barre
- * laterale (emplacement 1), ses scores, et les ordonne du plus haut au plus
- * bas comme le fait Minecraft. Sans serveur, ou sans tableau affiche, il ne
- * dessine rien plutot que d'inventer un cadre vide.
+ * Le jeu dessine son tableau, comme il l'a toujours fait. TableauScoresMixin
+ * le DEPLACE, en translatant la matrice avant le dessin. Ce mod ne porte
+ * plus que deux choses : un interrupteur et une position.
  *
- * ------------------------------------------------------------------------
- * Pourquoi une limite de lignes
- * ------------------------------------------------------------------------
- *
- * Un serveur peut declarer autant d'entrees qu'il veut. Les dessiner toutes
- * remplirait l'ecran verticalement et recouvrirait le jeu. Minecraft s'en
- * tient a quinze pour la meme raison ; on garde ce nombre plutot que d'en
- * choisir un autre sans motif.
+ * La position est un ECART par rapport a une valeur neutre, non une adresse :
+ * vanilla place son tableau contre le bord droit, a une hauteur qui depend de
+ * la fenetre et du nombre de lignes, et recopier ce calcul reviendrait a
+ * refaire ce qu'on vient d'arreter de refaire. A l'etat neutre l'ecart vaut
+ * zero, et le tableau ne bouge pas d'un pixel.
  */
 public class ScoreboardMod extends HudMod {
 
-    /** Emplacement « barre laterale » dans les conventions de Minecraft. */
-    private static final int SLOT_LATERAL = 1;
+    /** A cette position, l'ecart est nul : le tableau ne bouge pas. */
+    public static final int NEUTRE_X = 400;
+    public static final int NEUTRE_Y = 10;
 
-    private static final int MAX_LIGNES = 15;
+    /** L instance construite, comme les autres mods de cet arbre.
+     *
+     * ecart() la cherchait par HudRenderer.parId("scoreboard") — un
+     * parcours de la quarantaine de mods, avec un String.equals chacun, a
+     * CHAQUE image. Le patron est deja celui de ComboCounterMod,
+     * CpsCounterMod, FpsCounterMod et des autres ; et ModManager.reg()
+     * construit desormais tout mod, meme eteint, donc le champ est
+     * toujours rempli. */
+    public static ScoreboardMod instance;
 
     public ScoreboardMod() {
-        this.x = 400;
-        this.y = 10;
-        this.color = 0x00FFFF;
+        instance = this;
+        this.x = NEUTRE_X;
+        this.y = NEUTRE_Y;
     }
 
-    /* Ce que tick() prepare et que render() se contente de dessiner.
+    /**
+     * L'ecart a appliquer au tableau de vanilla, ou null s'il n'y a rien a
+     * faire — mod absent, eteint, ou laisse a sa position neutre.
      *
-     * Le tri et la copie se faisaient dans render(), donc SOIXANTE fois par
-     * seconde : une allocation et un tri complet par image, pour une donnee
-     * qui ne bouge qu'au rythme du serveur. tick() tourne a vingt — trois
-     * fois moins — et c'est deja plus que ce que l'affichage demande.
+     * Rendre null plutot que {0, 0} evite au mixin d'empiler et de depiler
+     * une matrice soixante fois par seconde pour une translation nulle.
+     */
+    public static int[] ecart() {
+        ScoreboardMod mod = instance;
+        if (mod == null || !mod.isEnabled()) return null;
+
+        int dx = mod.getX() - NEUTRE_X;
+        int dy = mod.getY() - NEUTRE_Y;
+        return (dx == 0 && dy == 0) ? null : new int[] { dx, dy };
+    }
+
+    /** Le jeu dessine ; ce mod ne fait que dire ou. */
+    @Override
+    public void render(DrawContext context, RenderTickCounter tickCounter) {
+    }
+
+    /**
+     * Il se place — c'est meme sa seule raison d'etre — mais ce n'est pas lui
+     * qui dessine. Le tableau de bord doit donc l'afficher comme bloc.
+     */
+    @Override
+    public boolean dessine() {
+        return true;
+    }
+
+    /**
+     * En revanche, aucune couleur a lui donner : celles du tableau viennent
+     * du serveur. Une palette qui ne change rien est exactement le genre de
+     * reglage fantome qu'on vient de retirer d'ailleurs.
+     */
+    @Override
+    public boolean teintable() {
+        return false;
+    }
+
+    /** Et on dit ou elles sont decidees, plutot que de laisser deviner. */
+    @Override
+    public String raisonSansTeinte() {
+        return "Couleurs envoyees par le serveur";
+    }
+
+    /**
+     * Vanilla colle son tableau au bord DROIT, a mi-hauteur. La poignee
+     * doit donc le suivre, pas rester a la position stockee — laquelle
+     * n est qu un ecart.
      *
-     * Volatile n'est pas necessaire (meme fil) mais la liste est REMPLACEE
-     * d'un bloc plutot que videe puis remplie : render() ne peut donc jamais
-     * tomber sur un etat a moitie construit. */
-    private List<ScoreboardPlayerScore> prets = java.util.Collections.emptyList();
-    private String titrePret = null;
+     * On se sert de la regle de vanilla (bord droit, centre vertical),
+     * jamais de sa mise en page. La nuance compte : refaire sa mise en
+     * page pour DESSINER nous avait fait perdre couleurs et icones ;
+     * l approcher pour poser une POIGNEE est ce que cet editeur assume
+     * depuis toujours — une boite trop juste rendrait un mod
+     * insaisissable, quelques pixels d ecart ne genent personne.
+     */
+    @Override
+    public int[] boiteEcran(int largeurEcran, int hauteurEcran) {
+        final int largeur = 108;
+        return new int[] {
+            largeurEcran - 3 - largeur + (getX() - NEUTRE_X),
+            hauteurEcran / 2 + (getY() - NEUTRE_Y),
+            largeur, 14
+        };
+    }
 
     @Override
     public void tick() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.world == null) { vider(); return; }
-
-        Scoreboard tableau = client.world.getScoreboard();
-        if (tableau == null) { vider(); return; }
-
-        ScoreboardObjective objectif = tableau.getObjectiveForSlot(SLOT_LATERAL);
-        if (objectif == null) { vider(); return; }   // le serveur n'affiche rien
-
-        List<ScoreboardPlayerScore> scores =
-            new ArrayList<ScoreboardPlayerScore>(tableau.getAllPlayerScores(objectif));
-
-        /* Du plus haut au plus bas : c'est l'ordre auquel un joueur s'attend,
-           et celui que Minecraft emploie pour sa propre barre laterale. */
-        Collections.sort(scores, new Comparator<ScoreboardPlayerScore>() {
-            @Override
-            public int compare(ScoreboardPlayerScore a, ScoreboardPlayerScore b) {
-                return Integer.compare(b.getScore(), a.getScore());
-            }
-        });
-
-        titrePret = objectif.getDisplayName();
-        prets = scores;
     }
-
-    private void vider() {
-        prets = java.util.Collections.emptyList();
-        titrePret = null;
-    }
-
-    @Override
-    public void render(DrawContext context, RenderTickCounter tickCounter) {
-        final List<ScoreboardPlayerScore> scores = prets;
-        if (scores.isEmpty()) return;
-
-        int ligne = this.y;
-
-        if (titrePret != null && titrePret.length() > 0) {
-            StyleHud.ligne(context, this.x, ligne, titrePret, this.color);
-            ligne += StyleHud.hauteurLigne() + 2;
-        }
-
-        int montrees = 0;
-        for (int i = 0; i < scores.size(); i++) {
-            if (montrees >= MAX_LIGNES) break;
-            ScoreboardPlayerScore s = scores.get(i);
-
-            String nom = s.getPlayerName();
-            if (nom == null) continue;
-
-            /* Les entrees techniques du serveur commencent par « # » dans la
-               convention de Minecraft : elles portent des donnees, pas des
-               lignes a lire. */
-            if (nom.startsWith("#")) continue;
-
-            /* Pseudo sourd, score vif : sur un tableau de vingt lignes, ce
-               sont les CHIFFRES qu'on parcourt — les noms servent seulement
-               a savoir a qui appartient celui qu'on a repere. */
-            StyleHud.paire(context, this.x, ligne, nom,
-                           String.valueOf(s.getScore()), 0xFFFFFFFF);
-            ligne += StyleHud.hauteurLigne() + 1;
-            montrees++;
-        }
-    }
-
 
     @Override
     public String getModId() {

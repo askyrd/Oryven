@@ -391,9 +391,22 @@ console.log("\n=== render() dessine, tick() calcule ===");
      "aucun render() ne collecte, ne trie ni ne parcourt le monde"
      + (coupables.length ? " — " + coupables.join(", ") : ""));
 
-  /* Et les cinq corriges doivent avoir un tick() qui fait le travail : sans
-     cela, le deplacement aurait simplement supprime la fonctionnalite. */
-  for (const f of ["ScoreboardMod", "PotionEffectsMod", "NametagMod",
+  /* Et les corriges doivent avoir un tick() qui fait le travail : sans cela,
+     le deplacement aurait simplement supprime la fonctionnalite.
+
+     ScoreboardMod ne figure plus dans cette liste, et ce n'est pas un
+     relachement. Le raisonnement ci-dessus vaut pour un mod dont le travail
+     a ete DEPLACE de render() vers tick() : si tick() est vide, le travail a
+     disparu. Le tableau des scores, lui, n'a pas deplace son travail — il
+     l'a RENDU au jeu. Vanilla dessine son propre tableau, TableauScoresMixin
+     se contente de le translater, et le mod ne porte plus qu'un interrupteur
+     et une position. Un tick() vide y est donc la bonne reponse, pas une
+     fonctionnalite perdue.
+
+     Ce que le mod doit encore prouver est verifie ailleurs, et plus
+     precisement : tests/hud-un-seul-dessin.test.js exige qu'il ne redessine
+     rien, qu'il expose un ecart, et qu'un mixin s'en serve. */
+  for (const f of ["PotionEffectsMod", "NametagMod",
                    "ItemPhysicsMod", "BossBarMod"]) {
     const src = read("mods/" + f + ".java");
     const t = /public void tick\(\)\s*\{/.exec(src);

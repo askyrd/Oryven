@@ -135,13 +135,20 @@ public class EverGreenHudScreen extends Screen {
      * La boite occupee par un mod.
      *
      * Estimee, et assumee comme telle : rien dans l'API ne dit ce qu'un
-     * `render` va dessiner. On prend une largeur confortable et la hauteur
-     * d'une ligne, ce qui suffit a attraper le bloc a la souris. Une boite
-     * trop juste rendrait certains mods insaisissables ; c'est le seul
-     * defaut qu'on ne veut pas ici.
+     * `render` va dessiner. Une boite trop juste rendrait certains mods
+     * insaisissables ; c'est le seul defaut qu'on ne veut pas ici.
+     *
+     * Ce calcul etait fait ICI, et supposait que la boite d'un mod etait sa
+     * position a deux pixels pres. Vrai de tous ceux qui se dessinent
+     * eux-memes ; faux du tableau des scores, que vanilla place contre le
+     * bord droit et dont la position stockee n'est qu'un ecart. Sa poignee
+     * se retrouvait au milieu de l'ecran pendant que le tableau vivait a
+     * droite — on tirait un bloc qui n'etait pas sous le curseur.
+     *
+     * L'editeur ne suppose donc plus rien : il demande.
      */
-    private static int[] boite(HudMod m) {
-        return new int[] { m.getX() - 2, m.getY() - 2, 108, 14 };
+    private int[] boite(HudMod m) {
+        return m.boiteEcran(width, height);
     }
 
     @Override
@@ -226,6 +233,22 @@ public class EverGreenHudScreen extends Screen {
         Draw.text(ctx, Draw.truncate(ModManager.nomMod(choisi.getModId()), larg - 20),
                   x + 10, y + 8, Draw.FROST);
 
+        /* Un mod dont la couleur ne lui appartient pas n'a pas de palette.
+           Le cadre et son nom restent — sans eux, le clic sur le bloc
+           n'aurait aucune reponse et on le croirait ignore — mais on dit ou
+           va chercher la couleur plutot que d'offrir seize pastilles qui ne
+           changent rien. C'est le meme defaut que les blocs fantomes d'a
+           cote, en plus discret.
+
+           La raison vient du mod, pas d'ici : le tableau des scores repond
+           « le serveur », un autre repondra autre chose, et une phrase
+           ecrite en dur mentirait des le deuxieme. */
+        if (!choisi.teintable()) {
+            Draw.text(ctx, Draw.truncate(choisi.raisonSansTeinte(), larg - 20),
+                      x + 10, y + 24, Draw.MUTE);
+            return;
+        }
+
         for (int i = 0; i < PALETTE.length; i++) {
             int couleur = PALETTE[i];
             int cx = x + 10 + i * 16;
@@ -287,8 +310,11 @@ public class EverGreenHudScreen extends Screen {
                 && mouseY >= b[1] && mouseY <= b[1] + b[3]) {
                 saisi = m;
                 aBouge = false;
-                ecartX = mouseX - m.getX();
-                ecartY = mouseY - m.getY();
+                /* Par rapport a la BOITE, pas a la position : c'est la boite
+                   qu'on voit et qu'on tire, et pour le tableau des scores
+                   les deux n'ont rien a voir l'une avec l'autre. */
+                ecartX = mouseX - b[0];
+                ecartY = mouseY - b[1];
                 return;
             }
         }
@@ -301,6 +327,13 @@ public class EverGreenHudScreen extends Screen {
             super.mouseDragged(mouseX, mouseY, button, depuis);
             return;
         }
+
+        /* On raisonne en BOITE, plus en position. L ecran posait
+           directement setPosition(souris - ecart), ce qui confondait les
+           deux : pour un mod qui se dessine lui-meme elles ne different
+           que de deux pixels, mais la position du tableau des scores est
+           un ECART par rapport a l endroit ou vanilla dessine. */
+        int[] avant = boite(saisi);
 
         int x = mouseX - ecartX;
         int y = mouseY - ecartY;
@@ -318,10 +351,10 @@ public class EverGreenHudScreen extends Screen {
         /* Un deplacement d un pixel est un tremblement, pas un geste :
            sans ce seuil, un clic un peu long compterait comme un
            glissement et la palette ne s ouvrirait jamais. */
-        if (Math.abs(x - saisi.getX()) > 1 || Math.abs(y - saisi.getY()) > 1) {
+        if (Math.abs(x - avant[0]) > 1 || Math.abs(y - avant[1]) > 1) {
             aBouge = true;
         }
-        saisi.setPosition(x, y);
+        saisi.deplacerBoite(x - avant[0], y - avant[1]);
     }
 
     @Override

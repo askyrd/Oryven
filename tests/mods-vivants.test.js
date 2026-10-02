@@ -154,25 +154,45 @@ for (const [version, dir] of Object.entries(ARBRES)) {
        : "tout mod vide a bien un effet ailleurs (mixin, evenement, ecran)");
 }
 
-console.log("\n=== Le tableau de scores lit le VRAI tableau, des deux cotes ===");
+console.log("\n=== Le tableau de scores arrive bien a l'ecran, des deux cotes ===");
 {
-  /* Le cas qui a motive ce fichier. Les deux arbres doivent consulter le
-     tableau du serveur, pas ecrire un mot. */
-  for (const [version, chemin] of Object.entries({
-    "1.8.9": "/mods-source/src/main/java/fr/evergreen/mods/mods/ScoreboardMod.java",
-    "1.21.11": "/mods-source-1.21/src/main/java/fr/evergreen/mods/mods/ScoreboardMod.java",
+  /* Le cas qui a motive ce fichier — et qui a depuis change de reponse.
+   *
+   * Ce bloc exigeait que ScoreboardMod LISE le tableau du serveur. C'etait
+   * juste tant qu'il le redessinait lui-meme, et ca a cesse de l'etre : en
+   * redessinant, on perdait les couleurs du serveur (`Text.getString()` rend
+   * le texte nu), ses icones, le fond sombre et l'alignement a droite. Le
+   * mod ne lit donc plus rien ; c'est le JEU qui dessine, et un mixin qui
+   * deplace.
+   *
+   * Ce qui compte ici n'est plus « lit-il le tableau » mais « quelque chose
+   * le porte-t-il jusqu'a l'ecran ». Le detail du deplacement est verifie
+   * par tests/hud-un-seul-dessin.test.js ; on ne le redit pas ici.
+   *
+   * Commentaires RETIRES avant d'affirmer quoi que ce soit : ces fichiers
+   * citent les versions precedentes pour expliquer ce qui a ete corrige, et
+   * un test qui lit la prose finit toujours par juger la prose. */
+  for (const [version, arbre] of Object.entries({
+    "1.8.9": "/mods-source",
+    "1.21.11": "/mods-source-1.21",
   })) {
-    /* Commentaires RETIRES avant d'affirmer quoi que ce soit : le fichier
-       1.21 cite l'ancienne ebauche pour expliquer ce qui a ete corrige, et
-       cette citation faisait echouer l'assertion qui la cherchait. Un test
-       qui lit la prose finit toujours par juger la prose. */
-    const src = nu(fs.readFileSync(ROOT + chemin, "utf8"));
-    ok(/getScoreboard\(\)/.test(src),
-       version + " : il demande le tableau au monde");
-    ok(/getObjectiveForSlot/.test(src),
-       version + " : et l'objectif que le serveur affiche");
+    const src = nu(fs.readFileSync(
+      ROOT + arbre + "/src/main/java/fr/evergreen/mods/mods/ScoreboardMod.java", "utf8"));
+
     ok(!/drawString\(context, "Scoreboard"\)/.test(src),
        version + " : il n'ecrit plus son propre nom");
+    ok(/static int\[\] ecart\(\)/.test(src),
+       version + " : il porte la position, en ecart");
+
+    /* Qu'un mixin s'en serve reellement est verifie par
+       tests/hud-un-seul-dessin.test.js, qui controle en plus la forme du
+       deplacement — empiler, translater, depiler, ne pas annuler. Le
+       repeter ici ferait deux gardes du meme invariant, ecrites
+       differemment : celle qu'on oublierait de mettre a jour serait celle
+       qui continuerait de passer.
+
+       Le controle generique de ce fichier — « tout mod vide a bien un effet
+       ailleurs » — couvre deja ScoreboardMod par TableauScoresMixin. */
   }
 }
 

@@ -196,13 +196,21 @@ console.log("\n=== Mods annonces indisponibles : la liste dit la verite ===");
   ok(/INDISPONIBLES\.contains\(modId\)\)\s*return false;/.test(mm),
      "isModEnabled repond faux pour un mod sans effet");
 
-  /* Le scoreboard, lui, a ete REPARE plutot que declare indisponible : il
-     lit desormais le vrai tableau du serveur. */
+  /* Le scoreboard, lui, a ete REPARE plutot que declare indisponible.
+   *
+   * Ce bloc exigeait qu'il LISE le tableau du serveur. C'etait juste tant
+   * qu'il le redessinait lui-meme, et ca a cesse de l'etre : en redessinant,
+   * on perdait les couleurs du serveur, ses icones, le fond et l'alignement.
+   * Il ne lit donc plus rien — vanilla dessine, un mixin translate.
+   *
+   * Ce qui compte ici reste le meme : ce mod n'est pas une etiquette figee.
+   * Le detail du deplacement est verifie par
+   * tests/hud-un-seul-dessin.test.js, on ne le redit pas. */
   const sb = stripComments(read("mods/ScoreboardMod.java"));
-  ok(/getScoreboard\(\)/.test(sb) && /getObjectiveForSlot/.test(sb),
-     "ScoreboardMod lit le vrai tableau du serveur");
   ok(!/drawString\(context, "Scoreboard"\)/.test(sb),
-     "et n'affiche plus l'etiquette figee « Scoreboard »");
+     "ScoreboardMod n'affiche plus l'etiquette figee « Scoreboard »");
+  ok(/static int\[\] ecart\(\)/.test(sb),
+     "et porte une position que le jeu applique a son propre tableau");
 
   // Le motif documente doit etre la 1.9, pas juste "pas encore porte" —
   // pour ne pas laisser croire qu'un futur portage le debloquera.

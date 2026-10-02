@@ -1,6 +1,6 @@
 package fr.evergreen.mods.mixin;
 
-import fr.evergreen.mods.ModManager;
+import fr.evergreen.mods.mods.ScoreboardMod;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.hud.InGameHud;
 import net.minecraft.client.render.RenderTickCounter;
@@ -10,66 +10,116 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Un seul tableau des scores a l'ecran, pas deux.
+ * Deplace le tableau des scores du jeu, sans le redessiner.
  *
  * ------------------------------------------------------------------------
- * Le symptome
+ * Deux defauts corriges l'un apres l'autre, par la meme methode
  * ------------------------------------------------------------------------
  *
- * Sur une capture en jeu, la colonne de droite etait illisible : « ARGENT »
- * chevauchait « CRISTAUX », « TOKENS » chevauchait « /WARP », chaque ligne
- * doublee et decalee de quelques pixels. Pas un defaut de police ni de
- * mise a l'echelle — DEUX tableaux dessines l'un sur l'autre.
+ * D'abord il y en avait DEUX a l'ecran : ScoreboardMod redessinait le
+ * tableau a la position choisie pendant que le jeu continuait de dessiner le
+ * sien. Sur une capture en jeu, la colonne de droite etait illisible.
+ *
+ * On a donc annule celui du jeu. Le doublon a disparu, et avec lui les
+ * couleurs, les icones, le fond sombre et l'alignement a droite : ne
+ * restait que la version redessinee, plus pauvre que l'originale. Corriger
+ * en supprimant le meilleur des deux.
+ *
+ * La bonne reponse tenait entre les deux : laisser le jeu dessiner SON
+ * tableau, entier, et se contenter de le deplacer. On translate la matrice
+ * avant le dessin, on la restaure apres. Tout ce que le serveur envoie
+ * traverse intact, y compris ce qu'il inventera plus tard.
  *
  * ------------------------------------------------------------------------
- * La cause
+ * Pourquoi RETURN suffit a depiler
  * ------------------------------------------------------------------------
  *
- * ScoreboardMod lit le vrai tableau du serveur et le dessine a la position
- * choisie dans le tableau de bord. C'est ce qu'on lui demande. Mais le jeu
- * dessine DEJA ce meme tableau, a sa place fixe, dans InGameHud.render —
- * et rien n'a jamais dit au jeu d'arreter.
+ * `@At("RETURN")` s'applique a CHAQUE sortie normale de la methode, y
+ * compris les retours anticipes — et cette methode en a un, quand aucun
+ * objectif n'est affiche. Une seule paire suffit donc.
  *
- * Le mod n'ajoutait donc pas un affichage : il en ajoutait un SECOND. Tant
- * que sa position par defaut tombait loin du bord droit, les deux ne se
- * touchaient pas et le defaut passait pour un choix. Des qu'on rapproche le
- * mod de l'endroit ou vanilla ecrit — c'est-a-dire des qu'on se sert du
- * tableau de bord pour le placer la ou on le veut — les deux se marchent
- * dessus.
+ * Ce qu'elle ne couvre pas, c'est le cas ou l'on n'atteint JAMAIS ces
+ * RETURN : un autre mixin qui annule la methode (`ci.cancel()` rend la main
+ * a son propre point d'injection), ou une exception levee pendant le dessin.
+ * La matrice reste alors empilee.
  *
- * Aucun des deux arbres n'avait ce garde-fou. La 1.8.9 porte le meme defaut
- * depuis aussi longtemps ; seule la 1.21 a ete vue de pres.
+ * D'ou le rattrapage a l'entree. Remettre simplement le drapeau a faux
+ * abandonnait la matrice orpheline, et l'image suivante en empilait une de
+ * plus : le HUD entier derivait d'un cran par image jusqu'a saturer la pile,
+ * sans autre issue que relancer le jeu. On depile donc d'abord ce qui reste,
+ * ce qui borne la casse a une seule image.
  *
  * ------------------------------------------------------------------------
- * Pourquoi annuler plutot que deplacer
+ * Ne rien faire quand il n'y a rien a faire
  * ------------------------------------------------------------------------
  *
- * Deplacer le dessin de vanilla demanderait de reecrire sa mise en page —
- * fond, alignement a droite, format des nombres. Annuler laisse au mod la
- * seule responsabilite de l'affichage quand il est allume, et rend au jeu
- * la sienne quand il est eteint. Un etat, un seul dessinateur.
+ * `ecart()` rend null tant que le joueur n'a pas deplace le tableau. On
+ * n'empile alors aucune matrice : a l'etat neutre, ce mixin coute un test de
+ * nullite par image, et le tableau est EXACTEMENT celui d'avant — au pixel.
  *
- * La cible est la surcharge a DEUX arguments, celle qu'appelle `render` :
- * elle choisit l'objectif puis delegue a l'autre. L'annuler ici supprime
- * l'ensemble, sans avoir a viser la seconde.
- *
- * `require = 0` : si la cible venait a manquer, le pire est de revoir deux
- * tableaux. Empecher le jeu de demarrer pour autant serait hors de
- * proportion.
+ * `require = 0` : une cible manquee rend un tableau qu'on ne peut plus
+ * bouger. C'est un agrement perdu, pas un client qui refuse de demarrer.
  */
 @Mixin(InGameHud.class)
 public class TableauScoresMixin {
 
+    /** Empile-t-on une matrice pour cette image ? Lue au RETURN pour savoir
+        s'il faut la depiler — sans quoi une image ou l'ecart devient nul
+        entre les deux injections depilerait une matrice qui n'est pas a
+        nous, et deformerait tout le reste du HUD. */
+    private boolean evergreen$matriceEmpilee;
+
     @Inject(method = "renderScoreboardSidebar(Lnet/minecraft/client/gui/DrawContext;Lnet/minecraft/client/render/RenderTickCounter;)V",
-            at = @At("HEAD"), cancellable = true, require = 0)
-    private void evergreen$unSeulTableau(DrawContext context,
+            at = @At("HEAD"), require = 0)
+    private void evergreen$deplacerAvant(DrawContext context,
                                          RenderTickCounter tickCounter,
                                          CallbackInfo ci) {
+        /* Une matrice restee de l'image precedente se depile ICI.
+         *
+         * Le depilage de la fin n'est pas garanti. Deux chemins le sautent :
+         * un autre mixin qui ANNULE cette methode — `ci.cancel()` rend la
+         * main a son propre point d'injection, sans jamais atteindre les
+         * RETURN auxquels notre depilage est accroche, et l'ordre
+         * d'application des mixins decide lequel gagne — ou une exception
+         * levee pendant le dessin de vanilla.
+         *
+         * Sans ce rattrapage, remettre simplement le drapeau a faux
+         * abandonnait la matrice orpheline : l'image suivante en empilait une
+         * de plus, et ainsi de suite. Le HUD entier derivait d'un cran par
+         * image jusqu'a saturer la pile. Une fuite qu'on ne peut pas ne pas
+         * voir, mais qu'on ne pouvait pas non plus arreter sans relancer le
+         * jeu. */
+        if (this.evergreen$matriceEmpilee) {
+            this.evergreen$matriceEmpilee = false;
+            try {
+                context.getMatrices().popMatrix();
+            } catch (Throwable ignore) {
+            }
+        }
+
         try {
-            if (ModManager.isModEnabled("scoreboard")) ci.cancel();
+            int[] ecart = ScoreboardMod.ecart();
+            if (ecart == null) return;
+
+            context.getMatrices().pushMatrix();
+            context.getMatrices().translate(ecart[0], ecart[1]);
+            this.evergreen$matriceEmpilee = true;
         } catch (Throwable ignore) {
-            /* Le mod n'a pas pu repondre : on laisse le jeu dessiner. Un
-               tableau vanilla vaut mieux qu'aucun tableau. */
+            /* Le tableau reste ou le jeu le met. */
+            this.evergreen$matriceEmpilee = false;
+        }
+    }
+
+    @Inject(method = "renderScoreboardSidebar(Lnet/minecraft/client/gui/DrawContext;Lnet/minecraft/client/render/RenderTickCounter;)V",
+            at = @At("RETURN"), require = 0)
+    private void evergreen$restaurerApres(DrawContext context,
+                                          RenderTickCounter tickCounter,
+                                          CallbackInfo ci) {
+        if (!this.evergreen$matriceEmpilee) return;
+        this.evergreen$matriceEmpilee = false;
+        try {
+            context.getMatrices().popMatrix();
+        } catch (Throwable ignore) {
         }
     }
 }

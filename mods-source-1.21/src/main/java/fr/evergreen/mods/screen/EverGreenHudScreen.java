@@ -141,16 +141,23 @@ public class EverGreenHudScreen extends Screen {
     }
 
     /**
-     * La boite occupee par un mod.
+     * La boite occupee par un mod — c'est LUI qui la donne.
      *
      * Estimee, et assumee comme telle : rien dans l'API ne dit ce qu'un
-     * `render` va dessiner. On prend une largeur confortable et la hauteur
-     * d'une ligne, ce qui suffit a attraper le bloc a la souris. Une boite
-     * trop juste rendrait certains mods insaisissables ; c'est le seul
-     * defaut qu'on ne veut pas ici.
+     * `render` va dessiner. Une boite trop juste rendrait certains mods
+     * insaisissables ; c'est le seul defaut qu'on ne veut pas ici.
+     *
+     * Ce calcul etait fait ICI, et supposait que la boite d'un mod etait sa
+     * position a deux pixels pres. Vrai de tous ceux qui se dessinent
+     * eux-memes ; faux du tableau des scores, que vanilla place contre le
+     * bord droit et dont la position stockee n'est qu'un ecart. Sa poignee
+     * se retrouvait au milieu de l'ecran pendant que le tableau vivait a
+     * droite — on tirait un bloc qui n'etait pas sous le curseur.
+     *
+     * L'editeur ne suppose donc plus rien : il demande.
      */
-    private static int[] boite(HudMod m) {
-        return new int[] { m.getX() - 2, m.getY() - 2, 108, 14 };
+    private int[] boite(HudMod m) {
+        return m.boiteEcran(width, height);
     }
 
     @Override
@@ -239,6 +246,22 @@ public class EverGreenHudScreen extends Screen {
         Draw.text(ctx, Draw.truncate(ModManager.nomMod(choisi.getModId()), larg - 20),
                   x + 10, y + 8, Draw.FROST);
 
+        /* Un mod dont la couleur ne lui appartient pas n'a pas de palette.
+           Le cadre et son nom restent — sans eux, le clic sur le bloc
+           n'aurait aucune reponse et on le croirait ignore — mais on dit ou
+           va chercher la couleur plutot que d'offrir seize pastilles qui ne
+           changent rien. C'est le meme defaut que les blocs fantomes d'a
+           cote, en plus discret.
+
+           La raison vient du mod, pas d'ici : le tableau des scores repond
+           « le serveur », un autre repondra autre chose, et une phrase
+           ecrite en dur mentirait des le deuxieme. */
+        if (!choisi.teintable()) {
+            Draw.text(ctx, Draw.truncate(choisi.raisonSansTeinte(), larg - 20),
+                      x + 10, y + 24, Draw.MUTE);
+            return;
+        }
+
         for (int i = 0; i < PALETTE.length; i++) {
             final int couleur = PALETTE[i];
             int cx = x + 10 + i * 16;
@@ -297,8 +320,11 @@ public class EverGreenHudScreen extends Screen {
             if (mx >= b[0] && mx <= b[0] + b[2] && my >= b[1] && my <= b[1] + b[3]) {
                 saisi = m;
                 aBouge = false;
-                ecartX = mx - m.getX();
-                ecartY = my - m.getY();
+                /* Par rapport a la BOITE, pas a la position : c'est la boite
+                   qu'on voit et qu'on tire, et pour le tableau des scores
+                   les deux n'ont rien a voir l'une avec l'autre. */
+                ecartX = mx - b[0];
+                ecartY = my - b[1];
                 return true;
             }
         }
@@ -309,6 +335,19 @@ public class EverGreenHudScreen extends Screen {
     public boolean mouseDragged(net.minecraft.client.gui.Click click, double dx, double dy) {
         if (saisi == null) return super.mouseDragged(click, dx, dy);
 
+        /* On raisonne en BOITE, plus en position.
+         *
+         * L'ecran posait directement `setPosition(souris - ecart)`, ce qui
+         * confondait les deux. Pour un mod qui se dessine lui-meme elles ne
+         * different que de deux pixels, et la confusion ne se voyait pas ;
+         * pour le tableau des scores, la position est un ECART par rapport a
+         * l'endroit ou vanilla dessine, et poser la souris dedans envoyait
+         * le tableau a l'autre bout de l'ecran.
+         *
+         * On calcule donc ou la BOITE doit aller, et on demande au mod de
+         * l'y amener. Lui seul sait ce que cela veut dire pour lui. */
+        int[] avant = boite(saisi);
+
         int x = (int) click.x() - ecartX;
         int y = (int) click.y() - ecartY;
 
@@ -318,17 +357,20 @@ public class EverGreenHudScreen extends Screen {
         }
 
         /* Borne a l'ecran : un bloc pose dehors serait invisible ET
-           insaisissable — il faudrait editer config.json pour le recuperer. */
+           insaisissable — il faudrait editer config.json pour le recuperer.
+           C'est la BOITE qu'on borne, donc ce que le joueur voit : le
+           tableau des scores ne peut plus sortir de l'ecran pendant que sa
+           poignee, elle, resterait visible. */
         x = Math.max(0, Math.min(x, width - 20));
         y = Math.max(0, Math.min(y, height - 12));
 
         /* Un deplacement d un pixel est un tremblement, pas un geste :
            sans ce seuil, un clic un peu long compterait comme un
            glissement et la palette ne s ouvrirait jamais. */
-        if (Math.abs(x - saisi.getX()) > 1 || Math.abs(y - saisi.getY()) > 1) {
+        if (Math.abs(x - avant[0]) > 1 || Math.abs(y - avant[1]) > 1) {
             aBouge = true;
         }
-        saisi.setPosition(x, y);
+        saisi.deplacerBoite(x - avant[0], y - avant[1]);
         return true;
     }
 

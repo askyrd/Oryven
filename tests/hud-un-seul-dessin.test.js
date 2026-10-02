@@ -1,28 +1,33 @@
 "use strict";
 
-/* Un affichage, un seul dessinateur — et rien a placer qui ne se dessine.
+/* Un affichage, un seul dessinateur — et rien a regler qui ne serve.
  *
- * Deux defauts vus sur une capture en jeu, le meme jour, sur la 1.21 :
+ * Trois defauts vus en jeu, corriges l'un apres l'autre, dont un que la
+ * correction precedente avait elle-meme introduit. C'est la raison d'etre de
+ * ce fichier : chacun se ressemble assez pour revenir.
  *
- *   1. La colonne de droite etait ILLISIBLE : « ARGENT » sur « CRISTAUX »,
- *      « TOKENS » sur « /WARP », chaque ligne doublee et decalee de quelques
- *      pixels. ScoreboardMod lit le tableau du serveur et le dessine a la
- *      position choisie — pendant que le jeu continue de dessiner le sien.
- *      Personne n'avait jamais dit au jeu d'arreter. Tant que la position
- *      par defaut du mod tombait loin du bord droit, les deux ne se
- *      touchaient pas et le defaut passait pour un choix ; des qu'on se sert
- *      du tableau de bord pour rapprocher le mod, ils se marchent dessus.
+ *   1. DEUX tableaux des scores a l'ecran. ScoreboardMod redessinait le
+ *      tableau du serveur a la position choisie pendant que le jeu dessinait
+ *      le sien. La colonne de droite etait illisible.
  *
- *   2. Le tableau de bord annoncait dans son propre commentaire « les mods
- *      qui dessinent quelque chose, donc qui se placent », mais ne filtrait
- *      que sur l'activation. Sept mods par arbre agissent par mixin et ne
- *      dessinent rien : ils y apparaissaient comme des blocs qu'on pouvait
- *      saisir, trainer, teinter — sans le moindre effet, et sans que rien ne
- *      le dise.
+ *   2. On a donc annule celui du jeu — et avec le doublon ont disparu les
+ *      COULEURS du serveur (`Text.getString()` rend le texte nu), ses icones,
+ *      le fond sombre et l'alignement a droite. Le joueur a retrouve une
+ *      colonne grise qui debordait de l'ecran. Corriger en supprimant le
+ *      meilleur des deux.
  *
- * Les deux arbres sont verifies. Le premier defaut n'a ete VU qu'en 1.21,
- * mais la 1.8.9 est construite pareil : la meme cause y produit la meme
- * chose, et corriger seulement la ou on regarde laisse l'autre derriere.
+ *      La bonne reponse tenait entre les deux : laisser le jeu dessiner son
+ *      tableau, entier, et se contenter de le DEPLACER.
+ *
+ *   3. Le tableau de bord annoncait « les mods qui dessinent quelque chose,
+ *      donc qui se placent », mais ne filtrait que sur l'activation. Sept
+ *      mods par arbre agissent par mixin et ne dessinent rien : ils y
+ *      apparaissaient comme des blocs qu'on pouvait saisir, trainer,
+ *      teinter — sans le moindre effet, et sans que rien ne le dise.
+ *
+ * Les deux arbres sont verifies. Les defauts ont ete VUS sur la 1.21, mais
+ * la 1.8.9 est construite pareil : la meme cause y produit la meme chose, et
+ * corriger seulement la ou on regarde laisse l'autre derriere.
  */
 
 const fs = require("fs");
@@ -47,87 +52,162 @@ const ARBRES = [
     const base = path.join(ROOT, arbre.dir, "src/main/java/fr/evergreen/mods");
     if (!fs.existsSync(base)) { ok(false, "arbre introuvable : " + arbre.dir); continue; }
 
-    console.log("\n=== " + arbre.nom + " : le tableau des scores n'est dessine qu'une fois ===");
+    const modsDir = path.join(base, "mods");
+    const mixDir = path.join(base, "mixin");
+    const mixins = fs.readdirSync(mixDir).filter((f) => f.endsWith(".java"));
+    const lireMixin = (f) => sansCommentaires(fs.readFileSync(path.join(mixDir, f), "utf8"));
+
+    console.log("\n=== " + arbre.nom + " : le tableau des scores est DEPLACE, pas refait ===");
     {
-      const modsDir = path.join(base, "mods");
-      const sb = path.join(modsDir, "ScoreboardMod.java");
-      ok(fs.existsSync(sb), "ScoreboardMod existe");
+      const sb = sansCommentaires(
+        fs.readFileSync(path.join(modsDir, "ScoreboardMod.java"), "utf8"));
 
-      /* Le garde-fou n'a de sens que tant que le mod dessine VRAIMENT le
-         tableau du serveur. S'il redevenait une ebauche, c'est ce test-la
-         qui doit le dire — pas un mixin d'annulation devenu decoratif. */
-      const src = sansCommentaires(fs.readFileSync(sb, "utf8"));
-      const litLeVrai = /getObjectiveForSlot|getObjective\(/.test(src);
-      ok(litLeVrai, "il lit le vrai tableau du serveur (sinon ce garde-fou est a retirer)");
+      /* Le mod ne doit plus redessiner : c'est la ou les couleurs se
+         perdaient. S'il se remet a lire le tableau pour l'ecrire lui-meme,
+         c'est ce test qui doit le dire. */
+      ok(!/getObjectiveForSlot|getScoreboardEntries|ScoreboardPlayerScore/.test(sb),
+         "ScoreboardMod ne relit plus le tableau pour le redessiner");
+      ok(!/drawText\(|drawString\(/.test(sb),
+         "et ne dessine plus rien lui-meme — sinon les couleurs du serveur se perdent");
 
-      if (litLeVrai) {
-        const mixDir = path.join(base, "mixin");
-        const mixins = fs.readdirSync(mixDir).filter((f) => f.endsWith(".java"));
+      /* Il ne porte plus qu'une position, exprimee en ECART. */
+      ok(/NEUTRE_X/.test(sb) && /NEUTRE_Y/.test(sb),
+         "il declare une position neutre");
+      ok(/static int\[\] ecart\(\)/.test(sb),
+         "et rend un ecart, non une adresse — vanilla place son tableau lui-meme");
+      /* On exige le COMPORTEMENT — un ecart nul se traduit par null, et le
+         mixin ne fait rien de null — pas une orthographe precise. La version
+         d'avant cherchait « dx == 0 && dy == 0) ? null » : reecrire le meme
+         test en `if (...) return null;` l'aurait fait echouer sans que rien
+         ne change. Ce fichier previent lui-meme qu'un test qui lit la prose
+         finit par juger la prose ; il le faisait. */
+      ok(/return\s+null\s*;/.test(sb) || /\?\s*null\s*:/.test(sb),
+         "un ecart nul rend null : rien a empiler quand rien n'a bouge");
 
-        const annulateurs = mixins.filter((f) => {
-          const m = sansCommentaires(fs.readFileSync(path.join(mixDir, f), "utf8"));
-          return m.includes(arbre.vanille)
-              && /ci\.cancel\(\)/.test(m)
-              && /"scoreboard"/.test(m);
-        });
+      const deplaceurs = mixins.filter((f) => {
+        const m = lireMixin(f);
+        return m.includes(arbre.vanille) && /ScoreboardMod\.ecart\(\)/.test(m);
+      });
+      ok(deplaceurs.length === 1,
+         deplaceurs.length === 1
+           ? "un mixin deplace le tableau de vanilla : " + deplaceurs[0]
+           : "mixins de deplacement trouves : " + (deplaceurs.length || "AUCUN"));
 
-        ok(annulateurs.length === 1,
-           annulateurs.length === 1
-             ? "un mixin annule le tableau de vanilla : " + annulateurs[0]
-             : "annulateurs trouves : " + (annulateurs.length || "AUCUN")
-               + " — le tableau serait dessine " + (annulateurs.length ? "en double" : "deux fois"));
+      if (deplaceurs.length === 1) {
+        const m = lireMixin(deplaceurs[0]);
 
-        if (annulateurs.length === 1) {
-          const m = sansCommentaires(
-            fs.readFileSync(path.join(mixDir, annulateurs[0]), "utf8"));
+        /* LE point du correctif : deplacer, jamais annuler. Annuler, c'est
+           perdre le rendu du serveur — couleurs, icones, fond, alignement. */
+        ok(!/ci\.cancel\(\)/.test(m),
+           "il n'annule PAS le dessin du jeu — c'est ce qui avait fait perdre les couleurs");
+        ok(/pushMatrix\(\)/.test(m) && /popMatrix\(\)/.test(m),
+           "il empile et depile une matrice");
+        ok(/translate\(/.test(m), "et translate entre les deux");
 
-          /* L'annulation doit etre CONDITIONNELLE. Annuler toujours
-             supprimerait le tableau pour qui n'a pas allume le mod. */
-          ok(/isModEnabled\("scoreboard"\)/.test(m),
-             "et seulement quand le mod est allume — sinon plus de tableau du tout");
+        /* Depiler ce qu'on n'a pas empile deformerait tout le HUD. */
+        ok(/matriceEmpilee/.test(m),
+           "il retient s'il a empile, pour ne pas depiler la matrice d'autrui");
 
-          ok(/require\s*=\s*0/.test(m),
-             "une cible manquee redonne deux tableaux, pas un client qui ne demarre pas");
-        }
+        const head = (m.match(/@At\("HEAD"\)/g) || []).length;
+        const ret = (m.match(/@At\("RETURN"\)/g) || []).length;
+        ok(head === 1 && ret === 1,
+           "une injection a l'entree et une au retour : " + head + " / " + ret);
+
+        ok((m.match(/require\s*=\s*0/g) || []).length === 2,
+           "les deux se desactivent plutot que d'empecher le jeu de demarrer");
       }
     }
 
-    console.log("\n=== " + arbre.nom + " : rien a placer qui ne se dessine ===");
+    console.log("\n=== " + arbre.nom + " : rien a regler qui ne serve ===");
     {
-      const modsDir = path.join(base, "mods");
       const fichiers = fs.readdirSync(modsDir).filter((f) => f.endsWith(".java"));
       ok(fichiers.length > 30, "mods lus : " + fichiers.length);
 
       /* La verite est DANS le code : un `render` vide ne dessine rien. On ne
          compare pas a une liste de noms ecrite ici, qui aurait derive au
-         premier mod ajoute. */
-      const sansDessin = [];
-      const avecDessin = [];
+         premier mod ajoute.
+
+         La regle n'est PAS « render vide => pas de position ». Le tableau des
+         scores a un render vide et se place quand meme : c'est un mixin qui
+         dessine pour lui. La regle est donc : un render vide oblige a TRANCHER
+         explicitement, et trancher « je me place » oblige a montrer qui
+         dessine a sa place. */
+      const vides = [];
+      const pleins = [];
       for (const f of fichiers) {
         const src = sansCommentaires(fs.readFileSync(path.join(modsDir, f), "utf8"));
         const m = /public void render\([^)]*\)\s*\{([\s\S]*?)\n\s*\}/.exec(src);
         if (!m) continue;
-        const declare = /public boolean dessine\(\)[\s\S]{0,120}?return\s+false\s*;/.test(src);
-        (m[1].trim() === "" ? sansDessin : avecDessin).push([f.replace(".java", ""), declare]);
+        const nom = f.replace(".java", "");
+        const declare = /public boolean dessine\(\)/.test(src);
+        const valeur = /public boolean dessine\(\)[\s\S]{0,200}?return\s+(true|false)\s*;/.exec(src);
+        (m[1].trim() === "" ? vides : pleins).push({
+          nom, declare, valeur: valeur ? valeur[1] : null,
+        });
       }
 
-      ok(sansDessin.length > 0, "mods sans dessin detectes : " + sansDessin.length);
+      ok(vides.length > 0, "mods au render vide : " + vides.length);
 
-      const muets = sansDessin.filter(([, d]) => !d).map(([n]) => n);
+      const muets = vides.filter((v) => !v.declare).map((v) => v.nom);
       ok(muets.length === 0,
          muets.length
-           ? "ne dessinent rien mais se laissent placer : " + muets.join(", ")
-           : "chacun declare dessine() = false ("
-             + sansDessin.map(([n]) => n).join(", ") + ")");
+           ? "render vide sans dessine() declare : " + muets.join(", ")
+           : "chacun tranche explicitement");
 
-      /* Le sens inverse compte autant : declarer « je ne dessine pas » sur un
-         mod qui dessine le ferait disparaitre du tableau de bord, et il
-         deviendrait impossible de le deplacer. */
-      const menteurs = avecDessin.filter(([, d]) => d).map(([n]) => n);
+      /* Ceux qui se declarent placables doivent prouver qu'on dessine pour
+         eux, sinon on retombe sur le bloc fantome. */
+      const toutMixin = mixins.map(lireMixin).join("\n");
+      const suspects = vides
+        .filter((v) => v.valeur === "true")
+        .filter((v) => !toutMixin.includes(v.nom));
+      ok(suspects.length === 0,
+         suspects.length
+           ? "se disent placables sans qu'aucun mixin ne dessine pour eux : "
+             + suspects.join(", ")
+           : "et ceux qui se disent placables ont bien un mixin qui dessine pour eux");
+
+      /* Le sens inverse compte autant : se declarer muet en dessinant ferait
+         disparaitre le mod du tableau de bord, sans recours. */
+      const menteurs = pleins.filter((p) => p.valeur === "false").map((p) => p.nom);
       ok(menteurs.length === 0,
          menteurs.length
            ? "dessinent mais se declarent sans dessin : " + menteurs.join(", ")
-           : "et aucun mod qui dessine ne se declare muet (" + avecDessin.length + " verifies)");
+           : "aucun mod qui dessine ne se declare muet (" + pleins.length + " verifies)");
+    }
+
+    console.log("\n=== " + arbre.nom + " : la poignee est la ou se trouve le mod ===");
+    {
+      /* L'editeur calculait la boite lui-meme, « position moins deux
+         pixels ». Vrai de tout mod qui se dessine lui-meme ; faux du tableau
+         des scores, que vanilla colle au bord droit et dont la position
+         stockee n'est qu'un ecart. On tirait un bloc qui n'etait pas sous le
+         curseur, et le tableau partait a l'autre bout de l'ecran.
+
+         Le mod repond desormais lui-meme, et l'editeur raisonne en BOITE. */
+      const hud = sansCommentaires(
+        fs.readFileSync(path.join(base, "HudMod.java"), "utf8"));
+      ok(/public int\[\] boiteEcran\(int \w+, int \w+\)/.test(hud),
+         "HudMod expose sa boite a l'ecran");
+      ok(/public void deplacerBoite\(int \w+, int \w+\)/.test(hud),
+         "et sait deplacer cette boite, le mod decidant ce que cela veut dire");
+
+      const ecran = sansCommentaires(fs.readFileSync(
+        path.join(base, "screen/EverGreenHudScreen.java"), "utf8"));
+      ok(/m\.boiteEcran\(/.test(ecran),
+         "l'editeur demande la boite au mod au lieu de la deviner");
+      ok(!/new int\[\]\s*\{\s*m\.getX\(\) - 2/.test(ecran),
+         "et ne la recalcule plus depuis la position");
+      ok(/deplacerBoite\(/.test(ecran) && !/saisi\.setPosition\(/.test(ecran),
+         "le glissement deplace la boite, il ne pose plus une position");
+
+      const sb = sansCommentaires(
+        fs.readFileSync(path.join(modsDir, "ScoreboardMod.java"), "utf8"));
+      ok(/public int\[\] boiteEcran/.test(sb),
+         "le tableau des scores donne la sienne");
+      ok(/largeurEcran\s*-\s*\d+\s*-/.test(sb),
+         "calee sur le bord droit, comme vanilla le dessine");
+      ok(/NEUTRE_X/.test(sb) && /NEUTRE_Y/.test(sb),
+         "et decalee de l'ecart choisi par le joueur");
     }
 
     console.log("\n=== " + arbre.nom + " : le tableau de bord s'en sert ===");
@@ -136,15 +216,29 @@ const ARBRES = [
       ok(fs.existsSync(ecran), "l'ecran du tableau de bord existe");
       if (fs.existsSync(ecran)) {
         const src = sansCommentaires(fs.readFileSync(ecran, "utf8"));
+
         const bloc = /private List<HudMod> placables\(\)[\s\S]*?\n    \}/.exec(src);
         ok(bloc !== null, "la selection des blocs placables est lisible");
         if (bloc) {
-          ok(/dessine\(\)/.test(bloc[0]),
-             "elle ecarte les mods qui ne dessinent rien");
-          ok(/isEnabled\(\)/.test(bloc[0]),
-             "et garde le filtre sur les mods eteints");
+          ok(/dessine\(\)/.test(bloc[0]), "elle ecarte les mods qui ne dessinent rien");
+          ok(/isEnabled\(\)/.test(bloc[0]), "et garde le filtre sur les mods eteints");
+        }
+
+        /* Une palette qui ne change rien est le meme defaut, en plus
+           discret : les couleurs du tableau des scores viennent du serveur. */
+        const pal = /private void dessinerPalette\([\s\S]*?\n    \}/.exec(src);
+        ok(pal !== null, "la palette est lisible");
+        if (pal) {
+          ok(/teintable\(\)/.test(pal[0]),
+             "elle ne s'affiche pas pour un mod dont la couleur vient d'ailleurs");
         }
       }
+
+      /* Et le mod le declare. */
+      const sb = sansCommentaires(
+        fs.readFileSync(path.join(modsDir, "ScoreboardMod.java"), "utf8"));
+      ok(/public boolean teintable\(\)[\s\S]{0,200}?return\s+false\s*;/.test(sb),
+         "le tableau des scores se declare non teintable");
     }
   }
 

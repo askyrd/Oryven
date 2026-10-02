@@ -1,117 +1,151 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
-import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.scoreboard.Scoreboard;
-import net.minecraft.scoreboard.ScoreboardDisplaySlot;
-import net.minecraft.scoreboard.ScoreboardEntry;
-import net.minecraft.scoreboard.ScoreboardObjective;
-
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
 
 /**
  * Le tableau de scores du serveur, a l'endroit qu'on choisit.
  *
  * ------------------------------------------------------------------------
- * Ce qu'il y avait ici
+ * Ce mod a eu deux versions fausses, et voici la difference
  * ------------------------------------------------------------------------
  *
- *     public void render(DrawContext context, RenderTickCounter t) {
- *         drawString(context, "Scoreboard");
- *     }
+ * La premiere dessinait le mot « Scoreboard » sur le HUD. Un mod vendu
+ * « Tableau de scores » qui affichait son propre nom.
  *
- * Le mot « Scoreboard », ecrit sur le HUD. Pas une ebauche marquee comme
- * telle : un mod propose a l'activation, decrit « Tableau de scores » au
- * catalogue, et qui affichait son propre nom. Pire qu'inerte — un mod qui
- * ne fait rien se remarque, celui-la avait l'air de fonctionner.
+ * La seconde — la mienne — lisait le vrai tableau du serveur et le
+ * redessinait. C'etait mieux, et c'etait quand meme faux : redessiner veut
+ * dire REFAIRE, et on ne refait pas gratuitement ce que le jeu fait deja.
+ * Etaient perdus au passage :
  *
- * L'arbre 1.8.9 lisait le vrai tableau depuis toujours (le depot a meme un
- * test qui l'exige, apres l'avoir deja repare une fois). Seule la 1.21
- * etait restee sur l'ebauche.
+ *   - les COULEURS. `Text.getString()` rend le texte NU, sans son style.
+ *     Un serveur qui colore ses lignes les voyait revenir en gris uni.
+ *   - les ICONES et la mise en forme que le serveur envoie dans le meme
+ *     Text, pour la meme raison.
+ *   - le FOND sombre, l'alignement a DROITE, le format des nombres, la
+ *     regle qui masque le score quand le serveur le demande.
+ *
+ * Resultat en jeu : une colonne grise qui debordait de l'ecran, la ou le
+ * joueur avait avant un tableau lisible. Le defaut precedent — deux tableaux
+ * superposes — etait corrige, et remplace par un tableau abime.
  *
  * ------------------------------------------------------------------------
- * Ce que la 1.21 change dans l'API
+ * Ce qu'il fait maintenant : rien, et c'est le but
  * ------------------------------------------------------------------------
  *
- * Les scores ne sont plus des objets mutables portant leur proprietaire :
- * `getScoreboardEntries(objectif)` rend des enregistrements — `owner()`,
- * `value()`, `display()` — et c'est le tableau qui decide de l'objectif
- * affiche, par `getObjectiveForSlot(SIDEBAR)`.
+ * Le jeu dessine son tableau, comme il l'a toujours fait, avec tout ce qui
+ * precede. TableauScoresMixin le DEPLACE, en translatant la matrice avant le
+ * dessin. Ce mod ne fait plus que porter deux choses : un interrupteur et une
+ * position.
  *
- * `display()` merite qu'on s'y arrete : sur un serveur moderne, le nom
- * affiche n'est PAS le proprietaire de la ligne. Les serveurs y mettent un
- * texte colore et se servent du proprietaire comme d'une clef technique.
- * Afficher `owner()` donnerait des lignes illisibles la ou vanilla montre
- * un tableau propre.
+ * Le gain est qu'il n'y a plus rien a maintenir en face du jeu. Un serveur
+ * qui inventera demain une mise en forme la verra rendue, sans que personne
+ * ici ait a l'apprendre.
+ *
+ * ------------------------------------------------------------------------
+ * La position est un DECALAGE, pas une adresse
+ * ------------------------------------------------------------------------
+ *
+ * Vanilla place son tableau contre le bord droit, a une hauteur qui depend
+ * de la taille de la fenetre et du nombre de lignes. Cette adresse-la n'est
+ * pas connue d'avance, et la recopier reviendrait a refaire son calcul —
+ * c'est-a-dire a refaire ce qu'on vient d'arreter de refaire.
+ *
+ * On compte donc en ECART par rapport a une position neutre. Tant que le
+ * joueur n'a rien deplace, l'ecart vaut zero et le tableau est exactement la
+ * ou il a toujours ete. Le tirer de cinquante pixels vers le bas le descend
+ * de cinquante pixels, quelle que soit la resolution.
  */
 public class ScoreboardMod extends HudMod {
 
-    /** Au-dela, on mange l'ecran : un tableau de serveur peut etre long. */
-    private static final int MAX_LIGNES = 15;
+    /** A cette position, l'ecart est nul : le tableau ne bouge pas d'un pixel. */
+    public static final int NEUTRE_X = 400;
+    public static final int NEUTRE_Y = 10;
+
+    /** L instance construite, comme les autres mods de cet arbre.
+     *
+     * ecart() la cherchait par HudRenderer.parId("scoreboard") — un
+     * parcours de la quarantaine de mods, avec un String.equals chacun, a
+     * CHAQUE image. Le patron est deja celui de ComboCounterMod,
+     * CpsCounterMod, FpsCounterMod et des autres ; et ModManager.reg()
+     * construit desormais tout mod, meme eteint, donc le champ est
+     * toujours rempli. */
+    public static ScoreboardMod instance;
 
     public ScoreboardMod() {
-        this.x = 400;
-        this.y = 10;
-        this.color = 0x00FFFF;
+        instance = this;
+        this.x = NEUTRE_X;
+        this.y = NEUTRE_Y;
     }
 
+    /**
+     * L'ecart a appliquer au tableau de vanilla, ou null s'il n'y a rien a
+     * faire — mod absent, eteint, ou laisse a sa position neutre.
+     *
+     * Rendre null plutot que {0, 0} n'est pas un detail : le mixin evite
+     * ainsi d'empiler et de depiler une matrice soixante fois par seconde
+     * pour une translation nulle.
+     */
+    public static int[] ecart() {
+        ScoreboardMod mod = instance;
+        if (mod == null || !mod.isEnabled()) return null;
+
+        int dx = mod.getX() - NEUTRE_X;
+        int dy = mod.getY() - NEUTRE_Y;
+        return (dx == 0 && dy == 0) ? null : new int[] { dx, dy };
+    }
+
+    /** Le jeu dessine ; ce mod ne fait que dire ou. */
     @Override
     public void render(DrawContext context, RenderTickCounter tickCounter) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.world == null) return;
+    }
 
-        Scoreboard tableau = client.world.getScoreboard();
-        if (tableau == null) return;
+    /**
+     * Il se place — c'est meme sa seule raison d'etre — mais ce n'est pas lui
+     * qui dessine. Le tableau de bord doit donc l'afficher comme bloc.
+     */
+    @Override
+    public boolean dessine() {
+        return true;
+    }
 
-        ScoreboardObjective objectif = tableau.getObjectiveForSlot(ScoreboardDisplaySlot.SIDEBAR);
-        if (objectif == null) return;   // le serveur n'en affiche pas : rien a montrer
+    /**
+     * En revanche, aucune couleur a lui donner : celles du tableau viennent
+     * du serveur. Une palette qui ne change rien est exactement le genre de
+     * reglage fantome qu'on vient de retirer d'ailleurs.
+     */
+    @Override
+    public boolean teintable() {
+        return false;
+    }
 
-        List<ScoreboardEntry> lignes = new ArrayList<>(tableau.getScoreboardEntries(objectif));
-        if (lignes.isEmpty()) return;
+    /** Et on dit ou elles sont decidees, plutot que de laisser deviner. */
+    @Override
+    public String raisonSansTeinte() {
+        return "Couleurs envoyees par le serveur";
+    }
 
-        /* Score decroissant, comme le tableau vanilla. Sans tri, l'ordre est
-           celui de la table de hachage du serveur : il change d'une image a
-           l'autre et le tableau clignote. */
-        lignes.sort(Comparator.comparingInt(ScoreboardEntry::value).reversed());
-
-        int ligne = this.y;
-
-        String titre = objectif.getDisplayName() != null
-                     ? objectif.getDisplayName().getString() : objectif.getName();
-        if (titre != null && !titre.isEmpty()) {
-            drawText(context, titre, this.x, ligne, this.color);
-            ligne += 11;
-        }
-
-        int montrees = 0;
-        for (ScoreboardEntry e : lignes) {
-            if (montrees >= MAX_LIGNES) break;
-
-            /* Les entrees techniques du serveur commencent par « # » dans la
-               convention de Minecraft : elles portent des donnees, pas des
-               lignes a lire. Et `hidden()` dit explicitement de ne pas
-               afficher celle-la. */
-            if (e.hidden()) continue;
-            String proprietaire = e.owner();
-            if (proprietaire != null && proprietaire.startsWith("#")) continue;
-
-            String nom = e.display() != null ? e.display().getString() : proprietaire;
-            if (nom == null || nom.isEmpty()) continue;
-
-            /* Pseudo sourd, score vif : sur un tableau de quinze lignes, ce
-               sont les CHIFFRES qu'on parcourt — les noms servent seulement a
-               savoir a qui appartient celui qu'on a repere. */
-            drawText(context, nom, this.x, ligne, 0xFFDDDDDD);
-            String score = String.valueOf(e.value());
-            drawText(context, score, this.x + 110, ligne, this.color);
-
-            ligne += 10;
-            montrees++;
-        }
+    /**
+     * Vanilla colle son tableau au bord DROIT, a mi-hauteur. La poignee
+     * doit donc le suivre, pas rester a la position stockee — laquelle
+     * n est qu un ecart.
+     *
+     * On se sert de la regle de vanilla (bord droit, centre vertical),
+     * jamais de sa mise en page. La nuance compte : refaire sa mise en
+     * page pour DESSINER nous avait fait perdre couleurs et icones ;
+     * l approcher pour poser une POIGNEE est ce que cet editeur assume
+     * depuis toujours — une boite trop juste rendrait un mod
+     * insaisissable, quelques pixels d ecart ne genent personne.
+     */
+    @Override
+    public int[] boiteEcran(int largeurEcran, int hauteurEcran) {
+        final int largeur = 108;
+        return new int[] {
+            largeurEcran - 3 - largeur + (getX() - NEUTRE_X),
+            hauteurEcran / 2 + (getY() - NEUTRE_Y),
+            largeur, 14
+        };
     }
 
     @Override

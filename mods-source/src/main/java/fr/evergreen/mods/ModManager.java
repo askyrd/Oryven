@@ -582,6 +582,16 @@ public final class ModManager {
     public static boolean setCouleur(String modId, int couleur) {
         HudMod mod = HudRenderer.parId(modId);
         if (mod == null) return false;
+
+        /* Un mod dont la couleur vient d ailleurs la refuse ici aussi.
+         *
+         * Le tableau de bord a cesse d offrir la palette pour ces mods-la,
+         * mais cette methode reste atteignable par la route /v1/settings/hud
+         * de l API locale. Sans ce controle elle repondait « fait » et
+         * ecrivait une couleur que rien ne lit jamais — le meme reglage
+         * fantome qu on vient de retirer de l ecran, une couche plus bas. */
+        if (!mod.teintable()) return false;
+
         if (couleur < 0) couleur = 0;
         if (couleur > 0xFFFFFF) couleur = 0xFFFFFF;
 
