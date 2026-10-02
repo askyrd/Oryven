@@ -359,6 +359,15 @@ public class ItemStack {
 # --- Minecraft : entites ---
 ("net.minecraft.entity", "Entity", """
 public class Entity {
+    /* Ajoutes apres que le filet de secours a cesse de compiler le code
+       reel : ces membres existent dans le vrai jar 1.8.9 mais manquaient
+       ici. Tant que Gradle avait compile recemment, le controle sur stubs
+       etait saute et personne ne le voyait ; sur une machine sans cache
+       Loom — un clone neuf, la CI hors reseau — il echouait d entree. Un
+       filet qui ne tient que lorsqu on n en a pas besoin ne sert a rien. */
+    public net.minecraft.entity.Entity rider;
+    public boolean isInvisibleTo(net.minecraft.entity.player.PlayerEntity joueur) { return false; }
+
     public int getId() { return 0; }
     /* Nom reel en 1.8.9, confirme par le premier vrai build Gradle :
        getEntityId(), pas getId() — CosmeticKillEffectMod l'appelle tel
@@ -746,6 +755,17 @@ public class GlStateManager {
 
 ("net.minecraft.client.gui.screen", "Screen", """
 public class Screen {
+    /* Ajoutes apres que le filet de secours a cesse de compiler le code
+       reel : ces membres existent dans le vrai jar 1.8.9 (verifies au javap)
+       mais manquaient ici. Tant que Gradle avait compile recemment, le
+       controle sur stubs etait saute et personne ne le voyait ; sur une
+       machine sans cache Loom — un clone neuf, la CI hors reseau — il
+       echouait d entree. Un filet qui ne tient que lorsqu on n en a pas
+       besoin ne sert a rien. */
+    public void renderBackground() { }
+    protected void mouseDragged(int x, int y, int bouton, long depuis) { }
+    protected void mouseReleased(int x, int y, int etat) { }
+
     /* Surface confirmee par le premier vrai build Gradle local (reseau +
        Loom disponibles, indisponibles dans le sandbox qui a ecrit la
        premiere version de ce fichier) : shouldPauseGame() et non
@@ -1058,6 +1078,14 @@ public class ServerInfo {
 
 ("net.minecraft.client", "MinecraftClient", """
 public class MinecraftClient {
+    /* Ajoutes apres que le filet de secours a cesse de compiler le code
+       reel : ces membres existent dans le vrai jar 1.8.9 mais manquaient
+       ici. Tant que Gradle avait compile recemment, le controle sur stubs
+       etait saute et personne ne le voyait ; sur une machine sans cache
+       Loom — un clone neuf, la CI hors reseau — il echouait d entree. Un
+       filet qui ne tient que lorsqu on n en a pas besoin ne sert a rien. */
+    public static boolean isHudEnabled() { return true; }
+
     public net.minecraft.entity.player.ClientPlayerEntity player;
     public net.minecraft.client.world.ClientWorld world;
     public net.minecraft.client.option.GameOptions options;

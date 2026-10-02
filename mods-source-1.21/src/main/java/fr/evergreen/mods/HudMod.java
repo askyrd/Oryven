@@ -134,7 +134,7 @@ public abstract class HudMod {
      * Rend {x, y, largeur, hauteur} dans le repere du HUD.
      */
     public int[] boiteEcran(int largeurEcran, int hauteurEcran) {
-        return new int[] { getX() - 2, getY() - 2, 108, 14 };
+        return new int[] { getX() - 2, getY() - 2, largeur() + 4, hauteur() + 4 };
     }
 
     /**
@@ -147,6 +147,43 @@ public abstract class HudMod {
      */
     public void deplacerBoite(int dx, int dy) {
         setPosition(getX() + dx, getY() + dy);
+    }
+
+    /**
+     * La hauteur reellement occupee a l ecran, en pixels, MAINTENANT.
+     *
+     * Une ligne par defaut, parce que c est le cas de la plupart. Mais
+     * certains en dessinent autant qu il y a de choses a dire : un effet
+     * de potion par ligne, une piece d armure par ligne, un joueur proche
+     * par ligne. Rien ne le disait, et la disposition par defaut rangeait
+     * les mods tous les quinze pixels comme s ils faisaient tous une
+     * ligne.
+     *
+     * Avec dix effets actifs, la liste des potions couvrait cent
+     * cinquante pixels : elle passait par-dessus les quatre mods ranges
+     * en dessous, puis par-dessus le chat. Illisible, et rien dans le
+     * code ne pouvait s en apercevoir — personne ne connaissait la
+     * hauteur de personne.
+     */
+    public int hauteur() {
+        return 12;
+    }
+
+    /** La largeur reellement occupee. Meme raison. */
+    public int largeur() {
+        return 108;
+    }
+
+    /**
+     * Ce mod peut-il etre range automatiquement en colonne ?
+     *
+     * Vrai par defaut. Faux de ceux que le JEU place lui-meme : le
+     * tableau des scores est colle au bord droit par vanilla, et
+     * l empiler a gauche reviendrait a le deplacer de la moitie de
+     * l ecran — ce que personne ne demande en cliquant « ranger ».
+     */
+    public boolean rangeable() {
+        return true;
     }
 
     protected void drawText(DrawContext context, String text, int x, int y, int color) {

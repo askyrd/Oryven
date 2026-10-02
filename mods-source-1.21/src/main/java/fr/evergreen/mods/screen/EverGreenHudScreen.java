@@ -223,7 +223,7 @@ public class EverGreenHudScreen extends Screen {
                       ? Draw.EMBER : Draw.HAZE);
 
         Draw.text(ctx, "G : grille " + (grille ? "active" : "eteinte")
-                       + "   ·   R : tout remettre   ·   Echap : terminer",
+                       + "   ·   A : ranger   ·   R : tout remettre   ·   Echap",
                   PAD + 10, y + 31, Draw.MUTE);
 
         dessinerPalette(ctx, mouseX, mouseY, y);
@@ -405,6 +405,10 @@ public class EverGreenHudScreen extends Screen {
             grille = !grille;
             return true;
         }
+        if (code == 65) {                 // A
+            ranger();
+            return true;
+        }
         if (code == 82) {                 // R
             remettre();
             return true;
@@ -418,6 +422,59 @@ public class EverGreenHudScreen extends Screen {
      * Utile quand une disposition a mal tourne : sans cela, retrouver les
      * valeurs choisies a l'ecriture demanderait de lire le code source.
      */
+    /**
+     * Range les blocs en colonnes, sans chevauchement, chat epargne.
+     *
+     * Les positions par defaut etaient ecrites a la main, tous les quinze
+     * pixels, comme si chaque mod tenait sur une ligne. Faux de plusieurs :
+     * les effets de potion en dessinent un par effet, l armure une par
+     * piece, les joueurs proches un par joueur. Avec dix effets actifs, la
+     * liste couvrait cent cinquante pixels et passait par-dessus les quatre
+     * mods ranges dessous, puis par-dessus le chat.
+     *
+     * On empile donc selon la hauteur REELLE que chaque mod declare, et on
+     * s arrete avant la bande du bas, la ou le jeu ecrit. Une colonne
+     * pleine renvoie a la suivante.
+     *
+     * Les mods non rangeables sont laisses tranquilles : le tableau des
+     * scores est place par vanilla contre le bord droit, l empiler a gauche
+     * reviendrait a le deplacer de la moitie de l ecran.
+     */
+    private void ranger() {
+        final int MARGE = 6;
+        /* La bande du bas appartient au chat et a la barre d objets. */
+        final int bas = height - 70;
+
+        int colonneX = MARGE;
+        int curseurY = MARGE;
+        int largeurColonne = 0;
+        int n = 0;
+
+        for (HudMod m : placables()) {
+            if (!m.rangeable()) continue;
+
+            int h = Math.max(10, m.hauteur());
+            int l = Math.max(40, m.largeur());
+
+            if (curseurY + h > bas && curseurY > MARGE) {
+                colonneX += largeurColonne + MARGE;
+                curseurY = MARGE;
+                largeurColonne = 0;
+            }
+
+            /* En BOITE, comme le glissement : le mod sait ce que cela veut
+               dire pour lui. */
+            int[] b = boite(m);
+            m.deplacerBoite(colonneX - b[0], curseurY - b[1]);
+            ModManager.setPosition(m.getModId(), m.getX(), m.getY());
+
+            curseurY += h + MARGE;
+            largeurColonne = Math.max(largeurColonne, l);
+            n++;
+        }
+        montrer(n + " bloc(s) ranges, sans chevauchement.");
+    }
+
     private void remettre() {
         int n = 0;
         for (HudMod m : placables()) {

@@ -210,6 +210,50 @@ const ARBRES = [
          "et decalee de l'ecart choisi par le joueur");
     }
 
+    console.log("\n=== " + arbre.nom + " : un mod qui s'etire le dit ===");
+    {
+      /* La disposition par defaut rangeait les mods tous les quinze pixels,
+         comme si chacun tenait sur une ligne. Faux de plusieurs : un effet de
+         potion par ligne, une piece d'armure par ligne, un joueur proche par
+         ligne. Avec dix effets actifs la liste couvrait cent cinquante
+         pixels, passait par-dessus les quatre mods ranges dessous, puis
+         par-dessus le chat — et rien dans le code ne pouvait s'en apercevoir,
+         personne ne connaissant la hauteur de personne.
+
+         On lit le code : un render qui BOUCLE en avancant un y dessine un
+         nombre variable de lignes, et doit donc declarer sa hauteur. */
+      const hud = sansCommentaires(
+        fs.readFileSync(path.join(base, "HudMod.java"), "utf8"));
+      ok(/public int hauteur\(\)/.test(hud) && /public int largeur\(\)/.test(hud),
+         "HudMod expose sa taille reelle");
+      ok(/largeur\(\)/.test(hud) && /hauteur\(\)/.test(hud)
+         && /boiteEcran/.test(hud),
+         "et la boite s'en sert, au lieu d'une taille fixe");
+
+      const extensibles = [];
+      const muets = [];
+      for (const f of fs.readdirSync(modsDir).filter((n) => n.endsWith(".java"))) {
+        const src = sansCommentaires(fs.readFileSync(path.join(modsDir, f), "utf8"));
+        const m = /public void render\([^)]*\)\s*\{([\s\S]*?)\n    \}/.exec(src);
+        if (!m) continue;
+        const corps = m[1];
+        /* Une boucle QUI AVANCE EN Y : c'est cela qui s'etire. Une boucle qui
+           dessine toujours au meme endroit, elle, tient sur une ligne. */
+        const setire = /(for|while)\s*\(/.test(corps)
+                    && /\b(line|ligne|y)\s*\+=/.test(corps);
+        if (!setire) continue;
+        extensibles.push(f.replace(".java", ""));
+        if (!/public int hauteur\(\)/.test(src)) muets.push(f.replace(".java", ""));
+      }
+
+      ok(extensibles.length > 0,
+         "mods a hauteur variable : " + extensibles.join(", "));
+      ok(muets.length === 0,
+         muets.length
+           ? "s'etirent sans declarer leur hauteur : " + muets.join(", ")
+           : "chacun declare la sienne");
+    }
+
     console.log("\n=== " + arbre.nom + " : le tableau de bord s'en sert ===");
     {
       const ecran = path.join(base, "screen/EverGreenHudScreen.java");

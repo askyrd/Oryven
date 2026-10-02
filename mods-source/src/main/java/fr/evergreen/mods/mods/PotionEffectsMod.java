@@ -32,6 +32,7 @@ public class PotionEffectsMod extends HudMod {
     @Override
     public void render(DrawContext context, RenderTickCounter tickCounter) {
         final List<StatusEffectInstance> effects = prets;
+        this.lignesDessinees = effects.size();
         if (effects.isEmpty()) return;
 
         int line = this.y;
@@ -141,5 +142,15 @@ public class PotionEffectsMod extends HudMod {
     @Override
     public String getModId() {
         return "potionfx";
+    }
+
+    /* Combien de lignes la derniere image a dessinees.
+       Mesure, pas devinee : le nombre depend de ce que le joueur porte
+       ou de qui l entoure, et varie d une seconde a l autre. */
+    private int lignesDessinees = 1;
+
+    @Override
+    public int hauteur() {
+        return Math.max(1, lignesDessinees) * (StyleHud.hauteurLigne() + 1);
     }
 }

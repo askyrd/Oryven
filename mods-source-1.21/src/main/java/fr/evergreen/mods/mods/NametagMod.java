@@ -56,6 +56,7 @@ public class NametagMod extends HudMod {
 
         int line = this.y;
         int shown = Math.min(near.size(), MAX_ROWS);
+        this.lignesDessinees = shown + (near.size() > shown ? 1 : 0);
 
         for (int i = 0; i < shown; i++) {
             PlayerEntity p = near.get(i);
@@ -86,5 +87,15 @@ public class NametagMod extends HudMod {
     @Override
     public String getModId() {
         return "nametag";
+    }
+
+    /* Combien de lignes la derniere image a dessinees.
+       Mesure, pas devinee : le nombre depend de ce que le joueur porte
+       ou de qui l entoure, et varie d une seconde a l autre. */
+    private int lignesDessinees = 1;
+
+    @Override
+    public int hauteur() {
+        return Math.max(1, lignesDessinees) * (11);
     }
 }

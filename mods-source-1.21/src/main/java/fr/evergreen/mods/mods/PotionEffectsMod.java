@@ -36,6 +36,7 @@ public class PotionEffectsMod extends HudMod {
 
         List<StatusEffectInstance> effects =
             new ArrayList<>(client.player.getStatusEffects());
+        this.lignesDessinees = effects.size();
         if (effects.isEmpty()) return;
 
         // Le plus proche de l'expiration en premier : c'est celui qui appelle
@@ -83,5 +84,15 @@ public class PotionEffectsMod extends HudMod {
     @Override
     public String getModId() {
         return "potionfx";
+    }
+
+    /* Combien de lignes la derniere image a dessinees.
+       Mesure, pas devinee : le nombre depend de ce que le joueur porte
+       ou de qui l entoure, et varie d une seconde a l autre. */
+    private int lignesDessinees = 1;
+
+    @Override
+    public int hauteur() {
+        return Math.max(1, lignesDessinees) * (11);
     }
 }

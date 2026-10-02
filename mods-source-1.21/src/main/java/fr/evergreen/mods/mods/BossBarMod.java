@@ -37,6 +37,7 @@ public class BossBarMod extends HudMod {
             fr.evergreen.mods.BossBars.get(
                 client.inGameHud.getBossBarHud());
 
+        this.lignesDessinees = (bars == null) ? 0 : bars.size();
         if (bars == null || bars.isEmpty()) return;
 
         int line = this.y;
@@ -71,5 +72,14 @@ public class BossBarMod extends HudMod {
     @Override
     public String getModId() {
         return "bossbar";
+    }
+
+    /* Combien de barres la derniere image a dessinees : un serveur peut
+       en afficher plusieurs, et la liste change en cours de partie. */
+    private int lignesDessinees = 1;
+
+    @Override
+    public int hauteur() {
+        return Math.max(1, lignesDessinees) * 13;
     }
 }

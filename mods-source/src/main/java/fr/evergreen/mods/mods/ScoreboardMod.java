@@ -106,6 +106,13 @@ public class ScoreboardMod extends HudMod {
         return "Couleurs envoyees par le serveur";
     }
 
+    /** Vanilla le place ; le ranger en colonne le deplacerait de la
+        moitie de l ecran. */
+    @Override
+    public boolean rangeable() {
+        return false;
+    }
+
     /**
      * Vanilla colle son tableau au bord DROIT, a mi-hauteur. La poignee
      * doit donc le suivre, pas rester a la position stockee — laquelle

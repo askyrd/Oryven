@@ -69,6 +69,12 @@ public class ArmorStatusMod extends HudMod {
             drawText(context, text, this.x, line, tint);
             line += 13;
         }
+
+        /* Deduite du dessin plutot que recomptee : line a avance d un pas
+           par piece reellement affichee, quelle que soit la branche prise.
+           Recompter les pieces ailleurs ferait une seconde regle, qui
+           finirait par diverger de celle qui dessine. */
+        this.lignesDessinees = (line - this.y) / 13;
     }
 
     @Override
@@ -78,5 +84,15 @@ public class ArmorStatusMod extends HudMod {
     @Override
     public String getModId() {
         return "armorstatus";
+    }
+
+    /* Combien de lignes la derniere image a dessinees.
+       Mesure, pas devinee : le nombre depend de ce que le joueur porte
+       ou de qui l entoure, et varie d une seconde a l autre. */
+    private int lignesDessinees = 1;
+
+    @Override
+    public int hauteur() {
+        return Math.max(1, lignesDessinees) * (13);
     }
 }
