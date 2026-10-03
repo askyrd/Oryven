@@ -72,8 +72,7 @@ public final class ModManager {
      */
     private static final java.util.Set<String> INDISPONIBLES = java.util.Set.of(
         "hitcolor",    // render() et tick() vides
-        "replay",      // chronometre sans enregistrement
-        "screenshot"   // journalise, ne capture pas
+        "replay"       // chronometre sans enregistrement
     );
 
     private static final Map<String, Boolean> enabled = new HashMap<>();

@@ -48,7 +48,7 @@ public final class ModManager {
        regle. */
     private static final java.util.Set<String> INDISPONIBLES =
         java.util.Collections.unmodifiableSet(new java.util.HashSet<String>(
-            java.util.Arrays.asList("hitcolor", "replay", "screenshot")));
+            java.util.Arrays.asList("hitcolor", "replay")));
 
     private static final Map<String, Boolean> enabled = new HashMap<String, Boolean>();
     private static boolean loaded = false;

@@ -18,7 +18,9 @@
     "EtiquetteMixin",
     "TableauScoresMixin",
     "EtiquetteSoiMixin",
-    "MenuPauseMixin"
+    "MenuPauseMixin",
+    "ScreenshotMixin",
+    "ChatCommandeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

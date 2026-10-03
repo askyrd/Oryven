@@ -43,6 +43,71 @@ HEADER = ("// Declaration generee — surface d'API seulement, aucun comportemen
 
 STUBS = [
 
+# --- Ce que le portage des captures en 1.8.9 a demande (03/10) -------------
+#
+# Meme lecon que la fois precedente : ces classes existent dans le vrai jar
+# — Gradle compile sans broncher — mais manquaient ici. Le filet de secours
+# ne compilait donc plus le code reel, et personne ne le voyait tant que
+# Gradle avait tourne recemment.
+
+("net.minecraft.text", "ClickEvent", """
+public class ClickEvent {
+    public enum Action { OPEN_URL, OPEN_FILE, RUN_COMMAND, TWITCH_USER_INFO,
+                         SUGGEST_COMMAND, CHANGE_PAGE }
+    public ClickEvent(Action action, String value) { }
+    public Action getAction() { return null; }
+    public String getValue() { return null; }
+}"""),
+
+("net.minecraft.text", "HoverEvent", """
+public class HoverEvent {
+    public enum Action { SHOW_TEXT, SHOW_ACHIEVEMENT, SHOW_ITEM, SHOW_ENTITY }
+    public HoverEvent(Action action, net.minecraft.text.Text value) { }
+}"""),
+
+("net.minecraft.text", "Style", """
+public class Style {
+    public Style setClickEvent(net.minecraft.text.ClickEvent e) { return this; }
+    public Style setHoverEvent(net.minecraft.text.HoverEvent e) { return this; }
+    public Style setBold(Boolean b) { return this; }
+    public Style setUnderline(Boolean b) { return this; }
+    public net.minecraft.text.ClickEvent getClickEvent() { return null; }
+}"""),
+
+("net.minecraft.text", "LiteralText", """
+public class LiteralText implements net.minecraft.text.Text {
+    public LiteralText(String s) { }
+    public String getRawString() { return ""; }
+    public net.minecraft.text.Style getStyle() { return null; }
+    public net.minecraft.text.Text append(net.minecraft.text.Text t) { return this; }
+    public net.minecraft.text.Text append(String s) { return this; }
+    public String getString() { return ""; }
+    public String asFormattedString() { return ""; }
+}"""),
+
+("net.minecraft.scoreboard", "Team", """
+public class Team {
+    public String getName() { return ""; }
+}"""),
+
+("net.minecraft.client.gl", "Framebuffer", """
+public class Framebuffer {
+}"""),
+
+("net.minecraft.client.util", "ScreenshotUtils", """
+public class ScreenshotUtils {
+    public static net.minecraft.text.Text saveScreenshot(
+        java.io.File dossier, int largeur, int hauteur,
+        net.minecraft.client.gl.Framebuffer tampon) { return null; }
+}"""),
+
+("net.minecraft.client.gui.screen", "GameMenuScreen", """
+public class GameMenuScreen extends net.minecraft.client.gui.screen.Screen {
+    public void init() { }
+    protected void buttonClicked(net.minecraft.client.gui.widget.ButtonWidget b) { }
+}"""),
+
+
 # --- Gson (fourni par Minecraft) ---
 ("com.google.gson", "JsonElement", """
 public class JsonElement {
@@ -264,12 +329,23 @@ public class KeyBindingHelper {
 ("net.minecraft.text", "Text", """
 public interface Text {
     String asFormattedString();
+    /* Ajoutes le 03/10 : CaptureEverGreen enchaine ses actions sur le message
+       de vanilla, et relit le ClickEvent que le jeu y a pose. */
+    net.minecraft.text.Text append(net.minecraft.text.Text t);
+    net.minecraft.text.Text append(String s);
+    net.minecraft.text.Style getStyle();
+    String getString();
 }"""),
 
 ("net.minecraft.text", "LiteralText", """
 public class LiteralText implements Text {
     public LiteralText(String s) {}
     public String asFormattedString() { return null; }
+    public String getRawString() { return ""; }
+    public net.minecraft.text.Style getStyle() { return null; }
+    public net.minecraft.text.Text append(net.minecraft.text.Text t) { return this; }
+    public net.minecraft.text.Text append(String s) { return this; }
+    public String getString() { return ""; }
 }"""),
 
 ("net.minecraft.util", "Formatting", """
@@ -615,6 +691,11 @@ public class Window {
 
 ("net.minecraft.client.gui", "DrawableHelper", """
 public class DrawableHelper {
+    /* Ajoutee le 03/10 : la boutique dessine la vignette d une piece en
+       decoupant une region d une planche de taille connue. */
+    public static void drawTexture(int x, int y, float u, float v,
+                                   int largeur, int hauteur,
+                                   float largeurTexture, float hauteurTexture) { }
     /* protected static, et non public : fr.evergreen.mods.compat.
        DrawContext.fill() la redeclare en public static (masquage autorise),
        exactement comme le commente ce fichier. */
@@ -662,6 +743,13 @@ public class ChatHud {
 ("net.minecraft.client.gui.hud", "InGameHud", """
 public class InGameHud {
     public net.minecraft.client.gui.hud.BossBarHud getBossBarHud() { return null; }
+    /* Ajoute le 03/10 : ChatCommandeMixin repond au joueur dans le chat. */
+    public net.minecraft.client.gui.hud.ChatHud getChatHud() { return null; }
+}"""),
+
+("net.minecraft.client.gui.hud", "ChatHud", """
+public class ChatHud {
+    public void addMessage(net.minecraft.text.Text message) { }
 }"""),
 
 ("net.minecraft.client.network", "PlayerListEntry", """
@@ -763,6 +851,8 @@ public class Screen {
        echouait d entree. Un filet qui ne tient que lorsqu on n en a pas
        besoin ne sert a rien. */
     public void renderBackground() { }
+    /* Ajoute le 03/10 : MenuPauseMixin ajoute son bouton a cette liste. */
+    protected java.util.List<net.minecraft.client.gui.widget.ButtonWidget> buttons;
     protected void mouseDragged(int x, int y, int bouton, long depuis) { }
     protected void mouseReleased(int x, int y, int etat) { }
 
@@ -884,7 +974,13 @@ public abstract class ClickableWidget {
 }"""),
 
 ("net.minecraft.client.gui.widget", "ButtonWidget", """
-public class ButtonWidget extends ClickableWidget {}"""),
+public class ButtonWidget extends ClickableWidget {
+    /* Ajoutes le 03/10 : MenuPauseMixin pose un bouton dans le menu Echap et
+       reconnait le sien par son identifiant. */
+    public int id;
+    public ButtonWidget(int id, int x, int y, String libelle) { }
+    public ButtonWidget(int id, int x, int y, int largeur, int hauteur, String libelle) { }
+}"""),
 
 ("net.fabricmc.fabric.api.client.screen.v1", "Screens", """
 public class Screens {

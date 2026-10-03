@@ -44,15 +44,26 @@ const CATALOGUE = require("./mod-catalog.json");
 /**
  * Mods dont le code ne fait rien, sur les DEUX versions.
  *
- * Ce n'est pas une affaire de version mais d'implementation : render() et
+ * Ce n est pas une affaire de version mais d implementation : render() et
  * tick() vides pour hitcolor, un chronometre sans enregistrement pour
- * replay, une methode qui journalise sans capturer pour screenshot. Ils
- * restent visibles — quelqu'un qui cherche « pourquoi Replay ne fait rien »
+ * replay. Ils restent visibles — quelqu'un qui cherche « pourquoi Replay ne fait rien »
  * doit trouver la reponse, pas une absence — mais non activables.
  *
  * Doit rester d'accord avec INDISPONIBLES dans les deux ModManager.java.
+ *
+ * « screenshot » en est sorti le 03/10. Il n'y avait jamais ete a sa
+ * place en 1.21 : ScreenshotMixin y est declare et actif depuis
+ * longtemps, CaptureEverGreen porte copier / ouvrir / supprimer, et les
+ * commandes client sont enregistrees. Mais la premiere ligne du mixin est
+ * `if (!isModEnabled("screenshot")) return;` — et isModEnabled rend FAUX
+ * pour tout ce que cette liste contient. Une fonction entiere, complete,
+ * eteinte par la liste censee decrire ce qui n'existe pas.
+ *
+ * La 1.8.9 ne l'avait reellement pas : LegacyFabric n'a pas
+ * ClientCommandRegistrationCallback. Les actions y passent desormais par
+ * une ligne de chat interceptee avant l'envoi.
  */
-const SANS_EFFET = ["hitcolor", "replay", "screenshot"];
+const SANS_EFFET = ["hitcolor", "replay"];
 
 /**
  * Les versions qui portent nos mods, dans l'ordre d'affichage.

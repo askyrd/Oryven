@@ -45,11 +45,60 @@ console.log("\n=== Aucun mixin : le jeu doit toujours demarrer ===");
   ok(!/@Inject|@Redirect|@ModifyVariable/.test(screen + swapper),
      "aucune injection dans le bytecode");
 
+  /* Cette assertion filtrait les NOMS, pas les cibles.
+   *
+   * « aucun mixin dont le nom contient Title ou Screen ». Elle a rougi sur
+   * ScreenshotMixin, qui vise ScreenshotUtils — un utilitaire, pas un ecran.
+   * Et elle laissait passer MenuPauseMixin, qui vise GameMenuScreen,
+   * c'est-a-dire exactement ce qu'elle croyait interdire : le nom ne
+   * contient ni « Title » ni « Screen ».
+   *
+   * Ce qu'elle protege vraiment, c'est que l'ecran d'accueil EverGreen ne
+   * soit pas obtenu en injectant dans TitleScreen — remplacer un ecran
+   * entier etant le cas ou l'injection serait la plus lourde. Et la raison
+   * donnee — « un mixin qui rate sa cible empeche Minecraft de demarrer » —
+   * ne vaut que sous le defaultRequire: 1 de la configuration.
+   *
+   * On lit donc la CIBLE de chaque mixin declare, et on exige deux choses :
+   * personne ne touche a TitleScreen, et ce qui touche a un ecran se
+   * desactive proprement. */
   const mixinJson = JSON.parse(
     fs.readFileSync(ROOT + "/mods-source/src/main/resources/evergreen.mixins.json", "utf8"));
   const declared = [...(mixinJson.mixins || []), ...(mixinJson.client || [])];
-  ok(!declared.some((m) => /Title|Screen/i.test(m)),
-     "aucun mixin d'ecran declare : " + declared.join(", "));
+
+  const cibles = declared.map((nom) => {
+    const f = ROOT + "/mods-source/src/main/java/fr/evergreen/mods/mixin/" + nom + ".java";
+    if (!fs.existsSync(f)) return [nom, null, ""];
+    const src = fs.readFileSync(f, "utf8");
+    const m = /@Mixin\(([A-Za-z0-9_.]+)\.class\)/.exec(src);
+    return [nom, m ? m[1] : null, src];
+  });
+
+  const auTitre = cibles.filter(([, c]) => c && /TitleScreen/.test(c));
+  ok(auTitre.length === 0,
+     "aucun mixin ne vise TitleScreen"
+     + (auTitre.length ? " : " + auTitre.map((x) => x[0]).join(", ") : ""));
+
+  /* Un mixin sur un ecran reste permis — MenuPauseMixin en est un — a la
+     condition qui fondait l'objection : il se desactive au lieu d'empecher
+     le jeu de demarrer. */
+  const surEcran = cibles.filter(([, c]) => c && /Screen$/.test(c));
+  /* Sans les commentaires : MenuPauseMixin CITE « require = 0 » dans son
+     en-tete, pour expliquer pourquoi cette voie est redevenue permise. En
+     comptant la prose, on trouvait trois occurrences pour deux injections,
+     et le test rougissait sur un fichier parfaitement correct. Troisieme
+     fois que ce depot se fait prendre par la meme chose. */
+  const sansCommentaires = (s) =>
+    s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+
+  for (const [nom, cible, brut] of surEcran) {
+    const src = sansCommentaires(brut);
+    const injections = (src.match(/@Inject\(/g) || []).length;
+    const souples = (src.match(/require\s*=\s*0/g) || []).length;
+    ok(injections > 0 && souples === injections,
+       nom + " vise " + cible + " et chacune de ses " + injections
+       + " injection(s) porte require = 0");
+  }
 
   // Pas de ClientTickEvents ici : indisponible en 1.8.9 (voir le
   // commentaire de build.gradle et de EverGreenModsEntrypoint). La bascule

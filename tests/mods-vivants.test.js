@@ -130,8 +130,29 @@ for (const [version, dir] of Object.entries(ARBRES)) {
         new RegExp(cls.replace(/[^A-Za-z0-9]/g, "") + "(?:::|\\.)([A-Za-z_][A-Za-z0-9_]*)", "g"))]
         .map((m) => m[1]).filter((n) => n !== "new");
 
-      const parId = new RegExp('"' + id + '"').test(autres.split("INDISPONIBLES")[0]
-        + (autres.split("INDISPONIBLES")[1] || "").split(";").slice(1).join(";"));
+      /* On retire la DECLARATION d'INDISPONIBLES, et rien d'autre.
+       *
+       * Ce qu'il fallait exclure : un mod cite dans cette liste y est nomme
+       * parce qu'il ne fait RIEN — l'y trouver ne prouve donc aucun crochet.
+       *
+       * Le decoupage d'avant faisait bien plus que cela. « INDISPONIBLES »
+       * apparait quatre fois dans ModManager — la declaration et trois
+       * usages — donc split() rendait cinq morceaux, dont seuls les deux
+       * premiers etaient relus. Les trois autres, soit la majeure partie du
+       * corpus, etaient jetes. Qu'un mod passe ou non dependait de l'endroit
+       * ou le mot tombait : retirer « screenshot » de la liste a suffi a
+       * faire basculer EtiquetteSoiMod du cote des muets, alors que
+       * EtiquetteSoiMixin l'appelle par son identifiant depuis toujours. */
+      const sansListe = autres
+        .replace(/INDISPONIBLES\s*=[\s\S]*?;/, "INDISPONIBLES = ;")
+        /* L'ENREGISTREMENT ne prouve rien non plus. `reg("hitcolor",
+           HitColorMod::new)` nomme l'identifiant, mais c'est la ligne qui
+           CREE le mod, pas une qui s'en sert. Sans cette seconde exclusion,
+           tout mod enregistre paraissait avoir un crochet — et le controle
+           rouge l'a montre : retirer hitcolor d'INDISPONIBLES, alors qu'il
+           est vide de bout en bout, ne le faisait pas sortir. */
+        .replace(/reg\("[a-z0-9_]+",/g, "reg(");
+      const parId = new RegExp('"' + id + '"').test(sansListe);
 
       if (appels.length === 0 && !parId) {
         muets.push(id + " (" + cls + ")");

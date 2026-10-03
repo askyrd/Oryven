@@ -278,16 +278,43 @@ console.log("\n=== La boussole ne saute plus de quatre-vingt-dix degres ===");
 
 console.log("\n=== Les mods morts ne sont pas repeints ===");
 {
-  /* hitcolor, replay et screenshot ne font rien : render() et tick() vides,
-     un chronometre sans enregistrement, une methode qui journalise sans
-     capturer. Les habiller donnerait l'apparence d'une fonction a quelque
-     chose qui n'en est pas une — et ils sont deja marques INDISPONIBLE dans
-     le launcher. */
+  /* hitcolor et replay ne font rien : render() et tick() vides pour l'un,
+     un chronometre sans enregistrement pour l'autre. Les habiller donnerait
+     l'apparence d'une fonction a quelque chose qui n'en est pas une — et ils
+     sont deja marques INDISPONIBLE dans le launcher. */
   /* La liste vivait dans renderer/app.js ; elle est passee dans le coeur,
      ou elle sert aussi bien au launcher qu'au calcul par version. */
   const SANS_EFFET = require(ROOT + "/core/ModsParVersion").SANS_EFFET;
-  for (const id of ["hitcolor", "replay", "screenshot"]) {
+  for (const id of ["hitcolor", "replay"]) {
     ok(SANS_EFFET.includes(id), id + " reste declare sans effet");
+  }
+
+  /* « screenshot » en est sorti le 03/10, et il n'aurait jamais du y etre en
+     1.21 : ScreenshotMixin y etait declare et actif, CaptureEverGreen portait
+     copier / ouvrir / supprimer, les commandes client etaient enregistrees.
+     Mais la premiere ligne du mixin est `if (!isModEnabled("screenshot"))
+     return;` — et isModEnabled rend FAUX pour tout ce que cette liste
+     contient. Une fonction entiere, eteinte par la liste censee decrire ce
+     qui n'existe pas.
+
+     La 1.8.9 ne l'avait reellement pas, faute de ClientCommandRegistration-
+     Callback en LegacyFabric ; les actions y passent desormais par une ligne
+     de chat interceptee avant l'envoi. */
+  ok(!SANS_EFFET.includes("screenshot"),
+     "screenshot n'est plus declare sans effet : les deux arbres le portent");
+
+  for (const [version, arbre] of Object.entries({
+    "1.8.9": "/mods-source",
+    "1.21.11": "/mods-source-1.21",
+  })) {
+    const mixins = require("fs").readdirSync(
+      ROOT + arbre + "/src/main/java/fr/evergreen/mods/mixin");
+    ok(mixins.includes("ScreenshotMixin.java"),
+       version + " : le mixin de capture existe");
+    const conf = JSON.parse(require("fs").readFileSync(
+      ROOT + arbre + "/src/main/resources/evergreen.mixins.json", "utf8"));
+    ok((conf.client || []).includes("ScreenshotMixin"),
+       version + " : et il est declare — un mixin non declare ne s'applique pas");
   }
 }
 

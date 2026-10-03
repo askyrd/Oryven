@@ -158,11 +158,19 @@ console.log("\n=== Mods annonces indisponibles : la liste dit la verite ===");
   const mm = read("ModManager.java");
   const app = fs.readFileSync(ROOT + "/renderer/app.js", "utf8");
 
-  /* La liste a grandi apres une revue mod par mod : hitcolor, replay et
-     screenshot etaient proposes a l'activation alors que leur code ne fait
-     rien (render et tick vides, ou une methode qui journalise sans agir et
-     que personne n'appelle). Ce test fige ce qui a ete VERIFIE — il faudra
-     retirer un identifiant d'ici le jour ou le mod fonctionnera vraiment.
+  /* La liste a grandi apres une revue mod par mod, puis elle a MAIGRI — ce
+     que la phrase d'alors annoncait : « il faudra retirer un identifiant
+     d'ici le jour ou le mod fonctionnera vraiment ». Ce jour est le 03/10,
+     pour screenshot.
+
+     Et il n'aurait jamais du y figurer pour la 1.21 : ScreenshotMixin y
+     etait declare et actif, CaptureEverGreen portait copier / ouvrir /
+     supprimer, les commandes client etaient enregistrees. Mais la premiere
+     ligne du mixin est `if (!isModEnabled("screenshot")) return;` — et
+     isModEnabled rend FAUX pour tout ce que cette liste contient. La
+     fonction entiere etait eteinte par la liste censee decrire ce qui
+     n'existe pas. La 1.8.9, elle, ne l'avait reellement pas ; elle l'a
+     depuis, par une ligne de chat interceptee avant l'envoi.
 
      « hitdelay » a QUITTE cette liste, sans revenir pour autant a
      l'activation : il n'est pas sans effet, il est absent de l'arbre 1.8.9,
@@ -170,10 +178,10 @@ console.log("\n=== Mods annonces indisponibles : la liste dit la verite ===");
      raisons faisait griser en 1.21 un mod qui y fonctionne. Voir
      core/ModsParVersion.js : `absents` d'un cote, `SANS_EFFET` de l'autre. */
   const MPV = require(ROOT + "/core/ModsParVersion");
-  const attendus = ["hitcolor", "replay", "screenshot"];
+  const attendus = ["hitcolor", "replay"];
 
   ok(JSON.stringify(MPV.SANS_EFFET.slice().sort()) === JSON.stringify(attendus),
-     "le coeur declare les trois mods inertes : " + MPV.SANS_EFFET.join(", "));
+     "le coeur declare les mods inertes : " + MPV.SANS_EFFET.join(", "));
   ok(MPV.pourVersion("1.8.9").absents.includes("hitdelay")
      && !MPV.SANS_EFFET.includes("hitdelay"),
      "hitdelay est declare ABSENT de la 1.8.9, et non sans effet");
@@ -187,7 +195,7 @@ console.log("\n=== Mods annonces indisponibles : la liste dit la verite ===");
   ok(indispoM !== null, "liste INDISPONIBLES trouvee cote mod");
   if (indispoM) {
     const ids = [...indispoM[1].matchAll(/"([a-z]+)"/g)].map((x) => x[1]).sort();
-    ok(JSON.stringify(ids) === JSON.stringify(["hitcolor", "replay", "screenshot"]),
+    ok(JSON.stringify(ids) === JSON.stringify(["hitcolor", "replay"]),
        "et le jeu refuse les memes (hitdelay n'y est pas enregistre) : " + ids.join(", "));
   }
 
