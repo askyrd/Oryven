@@ -23,6 +23,7 @@ public class WaypointsMod extends HudMod {
 
 		Vec3d playerPos = client.player.getEntityPos();
 		int y = this.y;
+		this.lignesDessinees = waypoints.size();
 		for (Waypoint wp : waypoints) {
 			double dist = playerPos.distanceTo(wp.pos);
 			String text = String.format("%s (%.0fm)", wp.name, dist);
@@ -51,5 +52,15 @@ public class WaypointsMod extends HudMod {
 			this.name = name;
 			this.pos = pos;
 		}
+	}
+
+	/* Combien de reperes la derniere image a dessines.
+	   Mesure, pas devinee : le joueur en pose et en retire en cours de
+	   partie, et la hauteur du bloc suit. */
+	private int lignesDessinees = 1;
+
+	@Override
+	public int hauteur() {
+		return Math.max(1, lignesDessinees) * (15);
 	}
 }

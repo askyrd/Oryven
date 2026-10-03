@@ -28,6 +28,7 @@ public class WaypointsMod extends HudMod {
 		double pz = client.player.z;
 
 		int line = this.y;
+		this.lignesDessinees = waypoints.size();
 		for (Waypoint wp : waypoints) {
 			double dx = px - wp.x, dy = py - wp.y, dz = pz - wp.z;
 			double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -68,5 +69,15 @@ public class WaypointsMod extends HudMod {
 			this.y = y;
 			this.z = z;
 		}
+	}
+
+	/* Combien de reperes la derniere image a dessines.
+	   Mesure, pas devinee : le joueur en pose et en retire en cours de
+	   partie, et la hauteur du bloc suit. */
+	private int lignesDessinees = 1;
+
+	@Override
+	public int hauteur() {
+		return Math.max(1, lignesDessinees) * (StyleHud.hauteurLigne() + 1);
 	}
 }

@@ -17,6 +17,12 @@ public class HitColorMod extends HudMod {
 	@Override
 	public void tick() {}
 
+	/** Inerte : ni position ni couleur a regler, rien a placer. */
+	@Override
+	public boolean dessine() {
+		return false;
+	}
+
 	@Override
 	public String getModId() {
 		return "hitcolor";

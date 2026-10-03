@@ -42,6 +42,31 @@ const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (
 const sansCommentaires = (s) =>
   s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
 
+/* Le corps d une methode, par comptage d ACCOLADES.
+ *
+ * Les motifs d avant s ancraient sur « 
+    } » — quatre espaces. La
+ * moitie des mods de ce depot est indentee par TABULATIONS : vingt-quatre
+ * sur quarante-cinq en 1.8.9, vingt-cinq sur quarante-six en 1.21 passaient
+ * donc a travers le test sans jamais etre examines. Un garde-fou qui ne
+ * regarde qu une moitie du code donne la meme impression qu un garde-fou,
+ * et ne protege rien.
+ *
+ * On compte les accolades : l indentation n entre plus en ligne de compte. */
+const corpsDe = (src, entete) => {
+  const i = src.search(entete);
+  if (i < 0) return null;
+  const o = src.indexOf("{", i);
+  if (o < 0) return null;
+  let p = 1, j = o + 1;
+  while (j < src.length && p > 0) {
+    if (src[j] === "{") p++;
+    else if (src[j] === "}") p--;
+    j++;
+  }
+  return src.slice(o + 1, j - 1);
+};
+
 const ARBRES = [
   { nom: "1.21",  dir: "mods-source-1.21", vanille: "renderScoreboardSidebar" },
   { nom: "1.8.9", dir: "mods-source",      vanille: "renderScoreboardObjective" },
@@ -136,12 +161,12 @@ const ARBRES = [
       const pleins = [];
       for (const f of fichiers) {
         const src = sansCommentaires(fs.readFileSync(path.join(modsDir, f), "utf8"));
-        const m = /public void render\([^)]*\)\s*\{([\s\S]*?)\n\s*\}/.exec(src);
-        if (!m) continue;
+        const corps = corpsDe(src, /public void render\s*\(/);
+        if (corps === null) continue;
         const nom = f.replace(".java", "");
         const declare = /public boolean dessine\(\)/.test(src);
         const valeur = /public boolean dessine\(\)[\s\S]{0,200}?return\s+(true|false)\s*;/.exec(src);
-        (m[1].trim() === "" ? vides : pleins).push({
+        (corps.trim() === "" ? vides : pleins).push({
           nom, declare, valeur: valeur ? valeur[1] : null,
         });
       }
@@ -234,9 +259,8 @@ const ARBRES = [
       const muets = [];
       for (const f of fs.readdirSync(modsDir).filter((n) => n.endsWith(".java"))) {
         const src = sansCommentaires(fs.readFileSync(path.join(modsDir, f), "utf8"));
-        const m = /public void render\([^)]*\)\s*\{([\s\S]*?)\n    \}/.exec(src);
-        if (!m) continue;
-        const corps = m[1];
+        const corps = corpsDe(src, /public void render\s*\(/);
+        if (corps === null) continue;
         /* Une boucle QUI AVANCE EN Y : c'est cela qui s'etire. Une boucle qui
            dessine toujours au meme endroit, elle, tient sur une ligne. */
         const setire = /(for|while)\s*\(/.test(corps)
