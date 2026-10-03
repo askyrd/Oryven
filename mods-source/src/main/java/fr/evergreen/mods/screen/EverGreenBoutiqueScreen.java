@@ -325,7 +325,21 @@ public class EverGreenBoutiqueScreen extends Screen {
      */
     private void drawApercu(DrawContext ctx, int mouseX, int mouseY) {
         if (!apercuVisible()) return;
-        if (client == null || client.player == null) return;
+        if (client == null) return;
+
+        /* Pas de joueur — on vient de l'ecran-titre.
+         *
+         * L'apercu se contentait de disparaitre. Sans monde, pas d'entite a
+         * rendre : `return` et plus rien a droite, sans un mot. C'est
+         * exactement la ou l'on PREPARE son equipement, au calme, avant de
+         * se connecter — le seul moment ou l'on regarde vraiment ses capes.
+         *
+         * On montre donc la cape a plat, lue dans sa texture. Moins beau
+         * qu'un modele tournant, et infiniment mieux qu'un cadre vide. */
+        if (client.player == null) {
+            dessinerCapeAPlat(ctx);
+            return;
+        }
 
         int x = width - PAD - APERCU_W;
         int y = listeY();
@@ -355,6 +369,63 @@ public class EverGreenBoutiqueScreen extends Screen {
         }
 
         Draw.centered(ctx, "Glisse la souris", cx, y + h - 12, Draw.MUTE);
+    }
+
+    /**
+     * La cape equipee, a plat, lue dans sa texture.
+     *
+     * Une cape Minecraft est une planche de 64 par 32 dont le DOS occupe
+     * dix pixels sur seize, a un pixel du coin. On agrandit cette region au
+     * cadre : `drawTexture` ne sait pas mettre a l echelle, d ou la matrice.
+     *
+     * color(1,1,1,1) avant de dessiner : la teinte courante multiplie la
+     * texture, et une teinte laissee par un dessin precedent rendrait la
+     * cape sombre sans que rien ne l explique.
+     */
+    private void dessinerCapeAPlat(DrawContext ctx) {
+        int x = width - PAD - APERCU_W;
+        int y = listeY();
+        int h = height - y - 52;
+        if (h < 60) return;
+
+        Draw.roundRect(ctx, x, y, APERCU_W, h, 2, Draw.alpha(Draw.NEEDLE, 170));
+        Draw.outline(ctx, x, y, APERCU_W, h, Draw.RULE);
+
+        net.minecraft.util.Identifier cape = null;
+        try {
+            if (fr.evergreen.mods.CosmeticState.has("cape")) {
+                cape = fr.evergreen.mods.CapeTexture.get();
+            }
+        } catch (Throwable ignore) {
+        }
+
+        if (cape == null) {
+            Draw.centered(ctx, "aucune cape equipee", x + APERCU_W / 2, y + h / 2 - 4, Draw.MUTE);
+            Draw.centered(ctx, "Connecte-toi pour te voir", x + APERCU_W / 2, y + h - 12, Draw.MUTE);
+            return;
+        }
+
+        /* Dix sur seize : on prend le plus petit des deux rapports pour que
+           la cape tienne entiere, sans etre etiree. */
+        final int marge = 12;
+        int k = Math.max(1, Math.min((APERCU_W - marge * 2) / 10, (h - marge * 3) / 16));
+        int lx = x + (APERCU_W - 10 * k) / 2;
+        int ly = y + marge;
+
+        try {
+            com.mojang.blaze3d.platform.GlStateManager.color(1f, 1f, 1f, 1f);
+            client.getTextureManager().bindTexture(cape);
+            com.mojang.blaze3d.platform.GlStateManager.pushMatrix();
+            com.mojang.blaze3d.platform.GlStateManager.translate((float) lx, (float) ly, 0f);
+            com.mojang.blaze3d.platform.GlStateManager.scale((float) k, (float) k, 1f);
+            net.minecraft.client.gui.DrawableHelper.drawTexture(0, 0, 1f, 1f, 10, 16, 64f, 32f);
+            com.mojang.blaze3d.platform.GlStateManager.popMatrix();
+        } catch (Throwable t) {
+            Draw.centered(ctx, "apercu indisponible", x + APERCU_W / 2, y + h / 2 - 4, Draw.MUTE);
+            return;
+        }
+
+        Draw.centered(ctx, "Connecte-toi pour te voir", x + APERCU_W / 2, y + h - 12, Draw.MUTE);
     }
 
     private int listeY() {
