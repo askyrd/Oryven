@@ -382,6 +382,76 @@ public class EverGreenBoutiqueScreen extends Screen {
      * texture, et une teinte laissee par un dessin precedent rendrait la
      * cape sombre sans que rien ne l explique.
      */
+    /**
+     * La piece, en petit, lue dans sa texture. Vrai si elle a ete dessinee.
+     *
+     * Trois familles portent une texture, et pas la meme disposition —
+     * releve sur les cent trente-cinq fichiers poses par le launcher :
+     *
+     *   cape  64x32  le DOS occupe dix pixels sur seize, a un du coin
+     *   back  64x32  les ailes, planche entiere
+     *   hat   64x64  le chapeau, planche entiere
+     *
+     * Pour une cape on decoupe donc le dos ; pour les deux autres on montre
+     * la planche. Decouper au hasard d une disposition qu on ne connait pas
+     * donnerait un carre de couleur sans forme — pire qu un cadre vide,
+     * parce qu on croirait voir la piece.
+     *
+     * Les neuf autres emplacements — particules, emotes, auras — n ont pas
+     * de texture du tout : il n y a rien a montrer, et la carte reprend
+     * toute sa largeur pour le texte.
+     */
+    private boolean dessinerVignette(DrawContext ctx, String id,
+                                     int bx, int by, int bw, int bh) {
+        if (id == null) return false;
+        try {
+            fr.evergreen.mods.CosmeticLibrary.Piece piece =
+                fr.evergreen.mods.CosmeticLibrary.piece(id);
+            if (piece == null || !piece.aTexture()) return false;
+
+            net.minecraft.util.Identifier tex =
+                fr.evergreen.mods.CosmeticLibrary.texture(id);
+            if (tex == null) return false;
+
+            final int su, sv, sw, sh, tw, th;
+            if ("cape".equals(piece.slot)) {
+                su = 1; sv = 1; sw = 10; sh = 16; tw = 64; th = 32;
+            } else if ("hat".equals(piece.slot)) {
+                su = 0; sv = 0; sw = 64; sh = 64; tw = 64; th = 64;
+            } else {
+                su = 0; sv = 0; sw = 64; sh = 32; tw = 64; th = 32;
+            }
+
+            /* Le plus petit des deux rapports : la piece tient entiere et
+               garde ses proportions. Etiree, une cape ne ressemble plus a
+               une cape. */
+            float k = Math.min((float) bw / sw, (float) bh / sh);
+            if (k <= 0f) return false;
+
+            int dx = bx + Math.round((bw - sw * k) / 2f);
+            int dy = by + Math.round((bh - sh * k) / 2f);
+
+            /* color(1,1,1,1) : la teinte courante multiplie la texture, et
+               une teinte laissee par un dessin precedent assombrirait la
+               vignette sans que rien ne l explique. */
+            com.mojang.blaze3d.platform.GlStateManager.color(1f, 1f, 1f, 1f);
+            com.mojang.blaze3d.platform.GlStateManager.enableBlend();
+            client.getTextureManager().bindTexture(tex);
+            com.mojang.blaze3d.platform.GlStateManager.pushMatrix();
+            com.mojang.blaze3d.platform.GlStateManager.translate((float) dx, (float) dy, 0f);
+            com.mojang.blaze3d.platform.GlStateManager.scale(k, k, 1f);
+            net.minecraft.client.gui.DrawableHelper.drawTexture(
+                0, 0, (float) su, (float) sv, sw, sh, (float) tw, (float) th);
+            com.mojang.blaze3d.platform.GlStateManager.popMatrix();
+            return true;
+
+        } catch (Throwable t) {
+            /* Une texture illisible ne doit pas emporter la boutique : la
+               carte se dessine sans vignette, comme avant. */
+            return false;
+        }
+    }
+
     private void dessinerCapeAPlat(DrawContext ctx) {
         int x = width - PAD - APERCU_W;
         int y = listeY();
@@ -536,10 +606,21 @@ public class EverGreenBoutiqueScreen extends Screen {
            sur toute la grille, sans lire une seule etiquette. */
         Draw.rect(ctx, x, y, 2, CARTE_H, p.equipee ? Draw.LICHEN : Draw.RULE);
 
+        /* La vignette occupe la droite ; le texte se retrecit d autant.
+           Une carte qui ne portait que des mots obligeait a equiper une
+           piece pour savoir a quoi elle ressemble — vingt allers-retours
+           pour choisir une cape. */
+        final int vw = 30;
+        final int vh = CARTE_H - 14;
+        final int vx = x + CARTE_W - vw - 6;
+        final int vy = y + 7;
+        final boolean vignettePosee = dessinerVignette(ctx, p.id, vx, vy, vw, vh);
+
         int tx = x + 8;
-        Draw.text(ctx, Draw.truncate(p.nom, CARTE_W - 16), tx, y + 7,
+        final int largeurTexte = (vignettePosee ? CARTE_W - vw - 20 : CARTE_W - 16);
+        Draw.text(ctx, Draw.truncate(p.nom, largeurTexte), tx, y + 7,
                   p.possedee ? Draw.FROST : Draw.HAZE);
-        Draw.text(ctx, p.rarete, tx, y + 20, Draw.MUTE);
+        Draw.text(ctx, Draw.truncate(p.rarete, largeurTexte), tx, y + 20, Draw.MUTE);
 
         String prix = p.possedee ? "possedee" : (p.prix + " EC");
         Draw.text(ctx, prix, tx, y + 32, p.possedee ? Draw.LICHEN_D : Draw.EMBER);

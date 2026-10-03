@@ -344,6 +344,52 @@ const ARBRES = [
        "et la passe au launcher");
   }
 
+  console.log("\n=== Les cosmetiques se voient, ils ne se lisent pas ===");
+  {
+    /* La boutique en jeu ne portait que des mots : pour savoir a quoi
+       ressemble une cape, il fallait l'equiper. Vingt allers-retours pour en
+       choisir une.
+
+       Trois familles portent une texture, et pas la meme disposition —
+       releve sur les fichiers poses par le launcher : cape 64x32 dont le dos
+       occupe 10x16 a un pixel du coin, back 64x32 entiere, hat 64x64
+       entiere. Decouper au hasard d'une disposition inconnue donnerait un
+       carre de couleur sans forme, qu'on croirait etre la piece. */
+    const boutique = sansCommentaires(fs.readFileSync(path.join(
+      ROOT, "mods-source/src/main/java/fr/evergreen/mods/screen/EverGreenBoutiqueScreen.java"),
+      "utf8"));
+
+    ok(/private boolean dessinerVignette\(/.test(boutique),
+       "la boutique sait dessiner une piece");
+    ok(/dessinerVignette\(ctx, p\.id,/.test(boutique),
+       "et chaque carte en demande une");
+
+    for (const [slot, forme] of [['"cape"', "10x16 decoupes"],
+                                 ['"hat"', "64x64 entiere"]]) {
+      ok(boutique.includes(slot),
+         "la disposition de " + slot + " est traitee a part (" + forme + ")");
+    }
+    ok(/sw = 10; sh = 16/.test(boutique),
+       "le dos d'une cape est decoupe, pas la planche entiere");
+
+    /* Etiree, une cape ne ressemble plus a une cape. */
+    ok(/Math\.min\(\(float\) bw \/ sw, \(float\) bh \/ sh\)/.test(boutique),
+       "la piece garde ses proportions");
+
+    /* La teinte courante multiplie la texture : une teinte laissee par un
+       dessin precedent assombrirait la vignette sans explication. */
+    ok(/color\(1f, 1f, 1f, 1f\)/.test(boutique),
+       "la teinte est remise a blanc avant de dessiner");
+
+    /* Et quand il n'y a pas de joueur — ecran-titre — l'apercu montrait
+       un cadre vide sans un mot. C'est pourtant la qu'on prepare son
+       equipement. */
+    ok(/dessinerCapeAPlat\(ctx\);/.test(boutique),
+       "hors partie, la cape equipee s'affiche a plat au lieu de rien");
+    ok(!/if \(client == null \|\| client\.player == null\) return;/.test(boutique),
+       "l'apercu ne disparait plus en silence faute de joueur");
+  }
+
   console.log("\n=== Le catalogue ne promet pas l'inverse de ce qu'il livre ===");
   {
     /* « nametag » etait decrit « Etiquettes des joueurs ». Le mod de ce nom
