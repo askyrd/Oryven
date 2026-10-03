@@ -192,25 +192,48 @@ console.log("\n=== Le raccourci n'empile pas les ecrans ===");
   ok(/catch \(Throwable/.test(touche),
      "une Error ne remonte pas dans la boucle de battement du jeu");
 
-  /* Aucun mixin nouveau : le raccourci se branche sur le battement qui
-     existe deja. Un mixin qui rate sa cible empeche Minecraft de demarrer,
-     ce qui serait hors de proportion pour une commodite d'acces. */
+  /* Le raccourci se branche sur le battement qui existe deja : il n'a
+     demande aucun mixin, et c'est ce qu'on verifie. */
   const mixin = fs.readFileSync(path.join(SRC, "mixin/ClientTickMixin.java"), "utf8");
   ok(/RaccourciReglages\.onTick\(\);/.test(mixin),
      "il est appele depuis le battement existant");
+
   /* Formule d'origine : « le dossier mixin contient exactement 7 fichiers ».
      Elle disait la bonne chose pour une mauvaise raison — elle se declenchait
      aussi sur un mixin ajoute pour tout autre sujet (les ailes modelees l'ont
      fait passer a 8), alors qu'elle ne cherche qu'a verifier que CE raccourci
-     n'en a pas demande un. On mesure donc ce qui est reellement en cause :
-     aucun mixin autre que celui du battement ne connait le raccourci. */
+     n'en a pas demande un.
+
+     Deuxieme correction, pour la meme famille de raison : elle lisait le
+     fichier AVEC ses commentaires. MenuPauseMixin — le bouton « EverGreen
+     Mods » du menu Echap, ajoute depuis — cite RaccourciReglages dans son
+     en-tete pour expliquer pourquoi l'objection d'alors ne tient plus. Il
+     n'APPELLE rien du raccourci ; il en parle. Le test l'a compte comme une
+     violation. Un test qui lit la prose finit toujours par juger la prose.
+
+     Et l'objection elle-meme a change de statut : « un mixin qui rate sa
+     cible empeche Minecraft de demarrer » n'est vrai que sous le
+     `defaultRequire: 1` de la configuration. Les mixins poses depuis
+     declarent `require = 0`, ce qui donne exactement ce que l'objection
+     reclamait — une fonction absente plutot qu'un jeu qui ne se lance pas.
+     On verifie donc ce point-la aussi, plutot que d'interdire la voie. */
   const mixins = fs.readdirSync(path.join(SRC, "mixin"));
   const auRaccourci = mixins.filter((f) =>
     f !== "ClientTickMixin.java"
-    && /RaccourciReglages/.test(fs.readFileSync(path.join(SRC, "mixin", f), "utf8")));
+    && /RaccourciReglages\s*\./.test(
+         codeSeul(fs.readFileSync(path.join(SRC, "mixin", f), "utf8"))));
   ok(auRaccourci.length === 0,
-     "aucun mixin n'a ete ajoute pour cela"
+     "aucun mixin n'appelle le raccourci"
      + (auRaccourci.length ? " : " + auRaccourci.join(", ") : ""));
+
+  const menuPause = path.join(SRC, "mixin/MenuPauseMixin.java");
+  if (fs.existsSync(menuPause)) {
+    const src = codeSeul(fs.readFileSync(menuPause, "utf8"));
+    ok((src.match(/require\s*=\s*0/g) || []).length === 2,
+       "le bouton du menu Echap se desactive plutot que d'empecher le jeu de demarrer");
+    ok((src.match(/catch \(Throwable/g) || []).length >= 2,
+       "et une Error n'emporte pas le menu de pause — il faut pouvoir se deconnecter");
+  }
 }
 
 console.log("\n=== L'ecran remplace bien le message qui renvoyait au launcher ===");

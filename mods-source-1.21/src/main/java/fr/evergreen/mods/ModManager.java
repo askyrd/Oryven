@@ -114,11 +114,11 @@ public final class ModManager {
        aurait rapetisse aussi le chat, le tableau des scores et la barre
        d objets — tout ce que le joueur n a pas demande a changer.
 
-       Quatre-vingts par defaut : visiblement plus petit que vanilla des
+       Soixante-dix par defaut : visiblement plus petit que vanilla des
        le premier lancement, sans rien avoir a regler. */
     public static final int ECHELLE_MIN = 50;
     public static final int ECHELLE_MAX = 150;
-    private static int echelleHud = 80;
+    private static int echelleHud = 70;
 
     private static final Map<String, Integer> couleursHud = new HashMap<>();
 

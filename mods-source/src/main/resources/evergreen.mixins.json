@@ -17,7 +17,8 @@
     "ClientBrandMixin",
     "EtiquetteMixin",
     "TableauScoresMixin",
-    "EtiquetteSoiMixin"
+    "EtiquetteSoiMixin",
+    "MenuPauseMixin"
   ],
   "injectors": {
     "defaultRequire": 1
