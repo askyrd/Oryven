@@ -192,11 +192,34 @@ console.log("\n=== Les mods arrivent groupes et expliques ===");
   ok(/recherche\.length\(\) > 0 \|\| ModManager\.sections\(\)\.isEmpty\(\)/.test(ec189),
      "1.8.9 : et retombe sur la liste plate en recherche ou sans sections");
 
-  /* La 1.8.9 garde une LISTE quand la 1.21 passe en grille, et c'est un
-     choix : elle dessine dans un repere agrandi ou trois colonnes de cartes
-     laisseraient des noms coupes a mi-mot. */
-  ok(!/COLONNES/.test(ec189),
-     "1.8.9 : la liste reste une liste, sans colonnes");
+  /* Cette assertion disait l'inverse, et pour une raison fausse.
+   *
+   * Elle exigeait que la 1.8.9 reste une LISTE, au motif qu'« elle dessine
+   * dans un repere agrandi ou trois colonnes laisseraient des noms coupes a
+   * mi-mot ». Le facteur se lit dans Echelle : FACTEUR = 0.6f, applique par
+   * GlStateManager.scale. Il REDUIT le dessin, donc AGRANDIT le repere
+   * virtuel — this.width vaut largeurReelle / 0.6, soit une fois et demie
+   * plus. Sur une fenetre dont l'interface fait 960, la grille dispose de
+   * 1600 : trois colonnes y sont plus au large qu'en 1.21, pas moins.
+   *
+   * On verifie donc ce qui compte reellement — que la colonne reste assez
+   * large pour un nom — plutot que d'interdire la grille. */
+  ok(/COLONNES/.test(ec189),
+     "1.8.9 : l'ecran des mods est une grille de cartes, comme la 1.21");
+
+  const colonnes = /COLONNES\s*=\s*(\d+)/.exec(ec189);
+  ok(colonnes !== null, "1.8.9 : le nombre de colonnes est lisible");
+  if (colonnes) {
+    /* Plancher d'Echelle : en dessous de 420 de large virtuelle, le facteur
+       retombe a 1 et l'ecran dessine dans le repere du jeu. C'est le cas le
+       plus etroit possible, donc celui qui doit tenir. */
+    const PAD = 24, GAP = 8;
+    const largeurCarte = (420 - PAD * 2 - GAP * (Number(colonnes[1]) - 1))
+                       / Number(colonnes[1]);
+    ok(largeurCarte >= 100,
+       "1.8.9 : au pire cas (plancher d'Echelle, 420) une carte fait encore "
+       + Math.round(largeurCarte) + " px");
+  }
 
   /* La liste etait refiltree a chaque image. */
   ok(/private List<String> visibles = null;/.test(ecran)
