@@ -1,5 +1,7 @@
 package fr.evergreen.mods;
 
+import fr.evergreen.mods.screen.Echelle;
+
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 
@@ -47,16 +49,96 @@ public final class HudRenderer {
         return mods.size();
     }
 
+    /**
+     * Dessine le HUD EverGreen, a SON echelle.
+     *
+     * ------------------------------------------------------------------------
+     * Pourquoi une echelle a nous
+     * ------------------------------------------------------------------------
+     *
+     * Le HUD suivait celle de Minecraft sans rien y ajouter. Sur un grand
+     * ecran, ou l'echelle d'interface est volontiers a 3 ou 4, les compteurs
+     * devenaient enormes : ils se chevauchaient, couvraient le chat, et il
+     * n'y avait rien a faire — baisser l'echelle du JEU aurait rapetisse du
+     * meme coup le chat, le tableau des scores et la barre d'objets,
+     * c'est-a-dire tout ce qu'on ne voulait pas toucher.
+     *
+     * On entre donc dans un repere a nous le temps de dessiner, et on en
+     * ressort. Ce qui suit — le chat, les barres de vie, tout le HUD du jeu —
+     * reste exactement a la taille que le joueur a choisie.
+     *
+     * L'editeur de disposition applique le MEME facteur : sans cela les blocs
+     * seraient a un endroit dans l'editeur et a un autre en partie, ce que cet
+     * ecran existe precisement pour eviter.
+     */
     public static void renderHud(DrawContext context, RenderTickCounter tickCounter) {
+        final float facteur = ModManager.facteurEchelle();
+        couler(Echelle.virtuel(context.getScaledWindowWidth(), facteur),
+               Echelle.virtuel(context.getScaledWindowHeight(), facteur));
+        fr.evergreen.mods.screen.Echelle.entrer(facteur);
+        try {
+            for (int i = 0; i < mods.size(); i++) {
+                HudMod mod = mods.get(i);
+                if (!mod.isEnabled()) continue;
+                try {
+                    mod.render(context, tickCounter);
+                } catch (Exception e) {
+                    fail(mod, "rendu", e);
+                    i--;
+                }
+            }
+        } finally {
+            /* finally : une exception qui echapperait au filet ci-dessus
+               laisserait sinon la matrice empilee, et tout le HUD du jeu
+               dessine apres nous serait reduit. */
+            fr.evergreen.mods.screen.Echelle.sortir(facteur);
+        }
+    }
+
+    /** Marge du bord, et bande du bas laissee au chat et a la barre. */
+    private static final int MARGE = 6;
+    private static final int BANDE_BASSE = 70;
+
+    /**
+     * Place les mods que le joueur n a jamais deplaces, a chaque image.
+     *
+     * Les positions par defaut etaient ecrites a la main, tous les quinze
+     * pixels, comme si chaque mod tenait sur une ligne. Faux de plusieurs :
+     * un effet de potion par ligne, une piece d armure par ligne, un joueur
+     * proche par ligne. Dix effets actifs couvraient cent cinquante pixels,
+     * passaient par-dessus les quatre mods ranges dessous, puis par-dessus
+     * le chat.
+     *
+     * Un rangement FIXE n aurait pas suffi : ces hauteurs changent en cours
+     * de partie — un effet qui s eteint, une piece qui casse. On recalcule
+     * donc le flot a chaque image, ce qui coute une addition par mod.
+     *
+     * Ceux que le joueur a places gardent leur place : un rangement qui
+     * deplacerait un bloc choisi a la main serait le contraire d un service.
+     */
+    private static void couler(int largeurVue, int hauteurVue) {
+        int colonneX = MARGE;
+        int curseurY = MARGE;
+        int largeurColonne = 0;
+        final int bas = hauteurVue - BANDE_BASSE;
+
         for (int i = 0; i < mods.size(); i++) {
             HudMod mod = mods.get(i);
             if (!mod.isEnabled()) continue;
-            try {
-                mod.render(context, tickCounter);
-            } catch (Exception e) {
-                fail(mod, "rendu", e);
-                i--;
+            if (!mod.dessine() || !mod.rangeable()) continue;
+            if (ModManager.positionRetenue(mod.getModId())) continue;
+
+            int h = Math.max(10, mod.hauteur());
+            if (curseurY + h > bas && curseurY > MARGE) {
+                colonneX += largeurColonne + MARGE;
+                curseurY = MARGE;
+                largeurColonne = 0;
             }
+            if (colonneX > largeurVue - 40) break;   // plus de place
+
+            mod.setPosition(colonneX, curseurY);
+            curseurY += h + MARGE;
+            largeurColonne = Math.max(largeurColonne, Math.max(40, mod.largeur()));
         }
     }
 

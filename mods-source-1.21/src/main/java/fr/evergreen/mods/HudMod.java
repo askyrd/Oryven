@@ -134,7 +134,20 @@ public abstract class HudMod {
      * Rend {x, y, largeur, hauteur} dans le repere du HUD.
      */
     public int[] boiteEcran(int largeurEcran, int hauteurEcran) {
-        return new int[] { getX() - 2, getY() - 2, largeur() + 4, hauteur() + 4 };
+        /* En coordonnees d ECRAN, echelle du HUD comprise.
+         *
+         * Le HUD se dessine depuis peu a une echelle qui lui est propre.
+         * Si la boite restait exprimee dans le repere du mod, l editeur
+         * dessinerait ses blocs a un endroit et le jeu le mod a un autre —
+         * exactement ce que cet editeur existe pour eviter. On rend donc
+         * ce que l oeil voit, et l editeur n a rien a savoir de l echelle. */
+        final float f = ModManager.facteurEchelle();
+        return new int[] {
+            Math.round((getX() - 2) * f),
+            Math.round((getY() - 2) * f),
+            Math.round((largeur() + 4) * f),
+            Math.round((hauteur() + 4) * f)
+        };
     }
 
     /**
@@ -146,7 +159,11 @@ public abstract class HudMod {
      * Dans les deux cas l editeur n a pas a le savoir.
      */
     public void deplacerBoite(int dx, int dy) {
-        setPosition(getX() + dx, getY() + dy);
+        /* Le deplacement arrive en pixels d ECRAN ; la position se compte
+           dans le repere du mod. Sans cette division, tirer un bloc de
+           cent pixels l aurait deplace de cent vingt-cinq a l echelle 80. */
+        final float f = ModManager.facteurEchelle();
+        setPosition(getX() + Math.round(dx / f), getY() + Math.round(dy / f));
     }
 
     /**

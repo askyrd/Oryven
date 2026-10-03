@@ -223,7 +223,7 @@ public class EverGreenHudScreen extends Screen {
                       ? Draw.EMBER : Draw.HAZE);
 
         Draw.text(ctx, "G : grille " + (grille ? "active" : "eteinte")
-                       + "   ·   A : ranger   ·   R : tout remettre   ·   Echap",
+                       + "  ·  A : ranger  ·  - / + : echelle  ·  R : remettre  ·  Echap",
                   PAD + 10, y + 31, Draw.MUTE);
 
         dessinerPalette(ctx, mouseX, mouseY, y);
@@ -407,6 +407,20 @@ public class EverGreenHudScreen extends Screen {
         }
         if (code == 65) {                 // A
             ranger();
+            return true;
+        }
+        /* L echelle du HUD EverGreen, independante de celle du jeu : on
+           rapetisse les compteurs sans toucher au chat ni au tableau des
+           scores. 45 et 61 sont le moins et le plus du pave principal,
+           333 et 334 ceux du pave numerique. */
+        if (code == 45 || code == 333) {
+            ModManager.setEchelle(ModManager.echelle() - 5);
+            montrer("Echelle du HUD : " + ModManager.echelle() + " %");
+            return true;
+        }
+        if (code == 61 || code == 334) {
+            ModManager.setEchelle(ModManager.echelle() + 5);
+            montrer("Echelle du HUD : " + ModManager.echelle() + " %");
             return true;
         }
         if (code == 82) {                 // R

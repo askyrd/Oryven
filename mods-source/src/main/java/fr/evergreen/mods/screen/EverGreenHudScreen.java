@@ -211,7 +211,7 @@ public class EverGreenHudScreen extends Screen {
                   message ? Draw.EMBER : Draw.HAZE);
 
         Draw.text(ctx, "G : grille " + (grille ? "active" : "eteinte")
-                       + "   ·   A : ranger   ·   R : tout remettre   ·   Echap",
+                       + "  ·  A : ranger  ·  - / + : echelle  ·  R : remettre  ·  Echap",
                   PAD + 10, y + 31, Draw.MUTE);
     }
 
@@ -390,6 +390,19 @@ public class EverGreenHudScreen extends Screen {
         }
         if (touche == 30) {                 // A
             ranger();
+            return;
+        }
+        /* L echelle du HUD EverGreen, independante de celle du jeu. Codes
+           LWJGL2 : 12 et 13 sont le moins et le plus du pave principal, 74
+           et 78 ceux du pave numerique. */
+        if (touche == 12 || touche == 74) {
+            ModManager.setEchelle(ModManager.echelle() - 5);
+            montrer("Echelle du HUD : " + ModManager.echelle() + " %");
+            return;
+        }
+        if (touche == 13 || touche == 78) {
+            ModManager.setEchelle(ModManager.echelle() + 5);
+            montrer("Echelle du HUD : " + ModManager.echelle() + " %");
             return;
         }
         if (touche == 19) {                 // R

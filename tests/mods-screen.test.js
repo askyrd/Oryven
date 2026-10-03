@@ -76,8 +76,23 @@ console.log("\n=== Un mod eteint existe quand meme en memoire ===");
   /* Ce qui rend ce choix sans cout : le renderer filtre deja a chaque
      image. Si quelqu'un retirait CE filtre-la, tous les mods eteints se
      mettraient a dessiner. */
-  ok((rendu.match(/if \(!mod\.isEnabled\(\)\) continue;/g) || []).length === 2,
-     "HudRenderer filtre bien a l'etat courant, au rendu ET au tick");
+  /* On vise les DEUX methodes, pas le total du fichier.
+   *
+   * Cette assertion comptait « exactement deux » occurrences dans tout
+   * HudRenderer. Elle a rougi le jour ou une troisieme passe — celle qui fait
+   * couler les mods jamais deplaces — a filtre elle aussi sur l'etat courant,
+   * ce qui est precisement ce qu'on veut. Compter les occurrences repondait a
+   * la question « combien » ; la question posee est « ou ». */
+  const methodeHudRenderer = (nom) => {
+    const i = rendu.indexOf("public static void " + nom + "(");
+    if (i < 0) return "";
+    const j = rendu.indexOf("\n    }", i);
+    return j < 0 ? rendu.slice(i) : rendu.slice(i, j);
+  };
+  for (const nom of ["renderHud", "tickHud"]) {
+    ok(/if \(!mod\.isEnabled\(\)\) continue;/.test(methodeHudRenderer(nom)),
+       nom + " filtre bien a l'etat courant");
+  }
 }
 
 console.log("\n=== Les noms viennent du launcher, pas d'une seconde liste ===");

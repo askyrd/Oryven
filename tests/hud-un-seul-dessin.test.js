@@ -286,6 +286,64 @@ const ARBRES = [
     }
   }
 
+  console.log("\n=== L'echelle du HUD est a nous, et elle se retient ===");
+  {
+    /* Le HUD suivait l'echelle d'interface de Minecraft sans rien y ajouter.
+       Sur un grand ecran, ou elle vaut volontiers 3 ou 4, les compteurs
+       devenaient enormes, se chevauchaient et couvraient le chat. Baisser
+       l'echelle du JEU aurait rapetisse aussi le chat, le tableau des scores
+       et la barre d'objets — tout ce qu'on ne voulait pas toucher.
+
+       La chaine va du mod au fichier de configuration. Chacun de ses maillons
+       est verifie ici : un seul qui manque, et le reglage est accepte puis
+       perdu au redemarrage — le defaut qui revient le plus souvent dans ce
+       depot. */
+    for (const arbre of ARBRES) {
+      const base = path.join(ROOT, arbre.dir, "src/main/java/fr/evergreen/mods");
+
+      const mm = sansCommentaires(fs.readFileSync(path.join(base, "ModManager.java"), "utf8"));
+      ok(/static float facteurEchelle\(\)/.test(mm),
+         arbre.nom + " : ModManager expose un facteur");
+      ok(/ECHELLE_MIN/.test(mm) && /ECHELLE_MAX/.test(mm),
+         arbre.nom + " : borne par un plancher et un plafond");
+      ok(/modsHudEchelle/.test(mm),
+         arbre.nom + " : relue depuis la configuration au demarrage");
+      ok(/\\"e\\":/.test(mm) || /"e\\":/.test(mm) || /\\"e\\\\":/.test(mm)
+         || mm.includes('",\\"e\\":"') || /echelle == null \? "" :/.test(mm),
+         arbre.nom + " : et transmise au launcher pour etre retenue");
+
+      const hr = sansCommentaires(fs.readFileSync(path.join(base, "HudRenderer.java"), "utf8"));
+      ok(/facteurEchelle\(\)/.test(hr),
+         arbre.nom + " : le rendu du HUD l'applique");
+      ok(/finally/.test(hr),
+         arbre.nom + " : et la restaure dans un finally — sinon tout le HUD du jeu retrecit");
+
+      /* Ce qui rend le defaut visible sans rien regler : les mods que le
+         joueur n'a jamais deplaces coulent en colonne selon leur hauteur. */
+      ok(/private static void couler\(/.test(hr),
+         arbre.nom + " : les mods non places coulent en colonne");
+      ok(/positionRetenue\(/.test(hr),
+         arbre.nom + " : et ceux qu'il a places gardent leur place");
+    }
+
+    /* Le launcher, dernier maillon. */
+    const mainJs = fs.readFileSync(path.join(ROOT, "main.js"), "utf8");
+    ok(/ECHELLE_MIN/.test(mainJs) && /ECHELLE_MAX/.test(mainJs),
+       "main.js borne l'echelle de son cote aussi");
+    ok(/cfg\.modsHudEchelle = e;/.test(mainJs),
+       "et l'ecrit dans la configuration");
+    ok(/appliquerPositionHud\(id, x, y, couleur, echelle\)/.test(mainJs),
+       "la fonction la recoit");
+    ok(/onHudPosition: \(id, x, y, c, e\)/.test(mainJs),
+       "et le pont depuis l'API la relaie — un argument oublie ici suffirait");
+
+    const api = fs.readFileSync(path.join(ROOT, "api/server.js"), "utf8");
+    ok(/echelle invalide/.test(api),
+       "l'API refuse une echelle hors bornes");
+    ok(/onHudPosition\(id, body\.x, body\.y, body\.c, body\.e\)/.test(api),
+       "et la passe au launcher");
+  }
+
   console.log("\n=== Le catalogue ne promet pas l'inverse de ce qu'il livre ===");
   {
     /* « nametag » etait decrit « Etiquettes des joueurs ». Le mod de ce nom

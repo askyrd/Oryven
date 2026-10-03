@@ -185,7 +185,7 @@ const localApi = new LocalApi(console, {
   /* Reglages du HUD : le joueur deplace un mod ou en change la couleur EN
      JEU, le launcher retient. Le geste n'a de sens que la-bas — on place un
      compteur, et on choisit sa teinte, en regardant l'ecran de jeu. */
-  onHudPosition: (id, x, y, c) => appliquerPositionHud(id, x, y, c),
+  onHudPosition: (id, x, y, c, e) => appliquerPositionHud(id, x, y, c, e),
   onServeur: (adresse) => appliquerAjoutServeur(adresse),
 
   /* Shaders : le jeu consulte et choisit, le launcher ecrit. Le mod de
@@ -460,7 +460,20 @@ const HUD_MAX = 8192;
 /** Blanc pur exclu : une couleur est bornee a ce qu'un canal RGB peut dire. */
 const COULEUR_MAX = 0xFFFFFF;
 
-function appliquerPositionHud(id, x, y, couleur) {
+/* L echelle du HUD EverGreen, en POURCENTS, independante de celle du jeu.
+ *
+ * Le HUD du mod suivait l echelle d interface de Minecraft sans rien y
+ * ajouter : sur un grand ecran en echelle 3 ou 4, les compteurs devenaient
+ * enormes, se chevauchaient et mangeaient le chat. Baisser l echelle du jeu
+ * aurait rapetisse AUSSI le chat, le tableau des scores et la barre d objets
+ * — c est-a-dire tout ce que le joueur n a pas demande a changer.
+ *
+ * Cinquante pour cent est le plancher lisible, cent cinquante le plafond
+ * au-dela duquel on retombe sur le probleme qu on vient de corriger. */
+const ECHELLE_MIN = 50;
+const ECHELLE_MAX = 150;
+
+function appliquerPositionHud(id, x, y, couleur, echelle) {
   if (typeof id !== "string" || !id || id.length >= 64 || !/^[a-z0-9_]+$/.test(id)) {
     return { ok: false, error: "identifiant invalide" };
   }
@@ -480,6 +493,18 @@ function appliquerPositionHud(id, x, y, couleur) {
     c = couleur;
   }
 
+  /* L echelle est HUD-WIDE, pas propre a un mod : on l accepte sur la meme
+     route parce que c est le meme geste — regler sa disposition — mais on la
+     range a part dans la configuration, et un mod inconnu n empeche pas de
+     la poser. */
+  let e = null;
+  if (echelle !== undefined && echelle !== null) {
+    if (!Number.isInteger(echelle) || echelle < ECHELLE_MIN || echelle > ECHELLE_MAX) {
+      return { ok: false, error: "echelle invalide" };
+    }
+    e = echelle;
+  }
+
   const mods = (cfg.mods && typeof cfg.mods === "object" && !Array.isArray(cfg.mods))
     ? cfg.mods : {};
   if (!Object.prototype.hasOwnProperty.call(mods, id)) {
@@ -493,8 +518,13 @@ function appliquerPositionHud(id, x, y, couleur) {
   const couleurAvant = avant && Number.isInteger(avant.c) ? avant.c : null;
   const couleurApres = c === null ? couleurAvant : c;
 
-  if (avant && avant.x === x && avant.y === y && couleurAvant === couleurApres) {
-    return { ok: true };   // rien a ecrire
+  /* Rien a ecrire — mais l'echelle compte dans ce calcul. Sans elle, un
+     joueur qui change SEULEMENT l'echelle, sans deplacer le bloc, voyait son
+     reglage accepte puis perdu au redemarrage : la position n'avait pas
+     bouge, donc rien n'etait ecrit. */
+  if (avant && avant.x === x && avant.y === y && couleurAvant === couleurApres
+      && (e === null || cfg.modsHudEchelle === e)) {
+    return { ok: true };
   }
 
   /* On ne pose la clef `c` que si une couleur a ete choisie un jour : une
@@ -502,6 +532,7 @@ function appliquerPositionHud(id, x, y, couleur) {
      jeu la lirait comme telle. */
   hud[id] = couleurApres === null ? { x, y } : { x, y, c: couleurApres };
   cfg.modsHud = hud;
+  if (e !== null) cfg.modsHudEchelle = e;
   writeCfg(cfg);
   return { ok: true };
 }

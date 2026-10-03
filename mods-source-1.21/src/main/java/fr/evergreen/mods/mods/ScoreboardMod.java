@@ -134,6 +134,19 @@ public class ScoreboardMod extends HudMod {
     }
 
     /**
+     * Son ecart vit dans le repere de VANILLA, pas dans le notre.
+     *
+     * Les autres mods sont dessines par HudRenderer, a l echelle du HUD
+     * EverGreen ; leur position se convertit donc. Celui-ci est dessine
+     * par le jeu, qui ignore notre echelle : diviser son ecart le ferait
+     * deriver des qu on touche a l echelle.
+     */
+    @Override
+    public void deplacerBoite(int dx, int dy) {
+        setPosition(getX() + dx, getY() + dy);
+    }
+
+    /**
      * Vanilla colle son tableau au bord DROIT, a mi-hauteur. La poignee
      * doit donc le suivre, pas rester a la position stockee — laquelle
      * n est qu un ecart.

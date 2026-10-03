@@ -96,6 +96,20 @@ public final class ModManager {
     /* Et la couleur choisie, quand il y en a une. Carte distincte : une
        case vide dans un tableau d entiers ne sait pas dire « aucune »,
        la ou l absence de clef le dit. */
+
+    /* L echelle du HUD EverGreen, en POURCENTS, independante de celle du
+       jeu. Le HUD suivait l echelle d interface de Minecraft sans rien y
+       ajouter : sur un grand ecran en echelle 3 ou 4, les compteurs
+       devenaient enormes et mangeaient le chat. Baisser l echelle du JEU
+       aurait rapetisse aussi le chat, le tableau des scores et la barre
+       d objets — tout ce que le joueur n a pas demande a changer.
+
+       Quatre-vingts par defaut : visiblement plus petit que vanilla des
+       le premier lancement, sans rien avoir a regler. */
+    public static final int ECHELLE_MIN = 50;
+    public static final int ECHELLE_MAX = 150;
+    private static int echelleHud = 80;
+
     private static final Map<String, Integer> couleursHud =
         new java.util.HashMap<String, Integer>();
 
@@ -312,6 +326,15 @@ public final class ModManager {
                peut avoir ete edite a la main entre deux lancements, et une
                coordonnee absurde placerait un compteur hors de l ecran sans
                moyen de le rattraper autrement qu en editant le fichier. */
+            if (root.has("modsHudEchelle")) {
+                try {
+                    int e = root.get("modsHudEchelle").getAsInt();
+                    if (e >= ECHELLE_MIN && e <= ECHELLE_MAX) echelleHud = e;
+                } catch (RuntimeException ignore) {
+                    /* Valeur abimee : on garde le defaut. */
+                }
+            }
+
             positionsHud.clear();
             if (root.has("modsHud") && root.get("modsHud").isJsonObject()) {
                 JsonObject h = root.getAsJsonObject("modsHud");
@@ -579,6 +602,52 @@ public final class ModManager {
      * La POSITION voyage avec : la route ecrit l entree entiere, et
      * omettre la position l effacerait a chaque choix de couleur.
      */
+
+
+    /**
+     * Le joueur a-t-il deja pose ce mod lui-meme ?
+     *
+     * Ceux qu il n a jamais touches coulent en colonne a chaque image,
+     * selon leur hauteur reelle. Ceux qu il a places restent ou il les a
+     * mis : un rangement automatique qui deplacerait un bloc choisi a la
+     * main serait le contraire d un service.
+     */
+    public static boolean positionRetenue(String modId) {
+        return positionsHud.containsKey(modId);
+    }
+    /** L echelle du HUD, en pourcents. */
+    public static int echelle() {
+        return echelleHud;
+    }
+
+    /** L echelle du HUD, prete a multiplier une coordonnee. */
+    public static float facteurEchelle() {
+        return echelleHud / 100.0f;
+    }
+
+    /**
+     * Change l echelle du HUD, et tente de la retenir.
+     *
+     * Persistee par la meme route que les positions : c est le meme geste,
+     * regler sa disposition. Le launcher la range a part, parce qu elle
+     * vaut pour tout le HUD et non pour un mod.
+     */
+    public static boolean setEchelle(int pourcents) {
+        if (pourcents < ECHELLE_MIN) pourcents = ECHELLE_MIN;
+        if (pourcents > ECHELLE_MAX) pourcents = ECHELLE_MAX;
+        echelleHud = pourcents;
+
+        /* Il faut un mod CONNU du launcher pour emprunter la route : on
+           prend le premier enregistre, et on lui renvoie sa propre
+           position inchangee. */
+        for (String id : connus) {
+            HudMod m = HudRenderer.parId(id);
+            if (m == null) continue;
+            return persisterHud(id, m.getX(), m.getY(), couleursHud.get(id), Integer.valueOf(pourcents));
+        }
+        return false;
+    }
+
     public static boolean setCouleur(String modId, int couleur) {
         HudMod mod = HudRenderer.parId(modId);
         if (mod == null) return false;
@@ -624,6 +693,11 @@ public final class ModManager {
     }
 
     private static boolean persisterHud(String modId, int px, int py, Integer couleur) {
+        return persisterHud(modId, px, py, couleur, null);
+    }
+
+    private static boolean persisterHud(String modId, int px, int py,
+                                        Integer couleur, Integer echelle) {
         if (localApi.isEmpty() || localToken.isEmpty()) return false;
 
         java.net.HttpURLConnection conn = null;
@@ -642,6 +716,7 @@ public final class ModManager {
             String corps = "{\"id\":\"" + modId + "\",\"x\":" + px
                          + ",\"y\":" + py
                          + (couleur == null ? "" : ",\"c\":" + couleur.intValue())
+                         + (echelle == null ? "" : ",\"e\":" + echelle.intValue())
                          + "}";
             conn.getOutputStream().write(corps.getBytes(StandardCharsets.UTF_8));
             conn.getOutputStream().flush();

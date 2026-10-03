@@ -737,7 +737,16 @@ function createApi(options = {}) {
         return json(res, 400, { error: "couleur invalide" });
       }
 
-      const r = await onHudPosition(id, body.x, body.y, body.c);
+      /* L echelle du HUD EverGreen, en pourcents, elle aussi facultative :
+         un deplacement ne la change pas. Memes bornes que main.js, et
+         RE-VERIFIEES la-bas — une garde qui depend de son appelant n en est
+         pas une. */
+      if (body.e !== undefined && body.e !== null
+          && (!Number.isInteger(body.e) || body.e < 50 || body.e > 150)) {
+        return json(res, 400, { error: "echelle invalide" });
+      }
+
+      const r = await onHudPosition(id, body.x, body.y, body.c, body.e);
       if (!r || r.ok !== true) {
         return json(res, 400, { error: (r && r.error) || "refuse" });
       }
