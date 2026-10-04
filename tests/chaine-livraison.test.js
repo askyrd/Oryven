@@ -73,6 +73,53 @@ const gradle = fs.readFileSync(path.join(ROOT, "mods-source/build.gradle"), "utf
     }
   }
 
+  console.log("\n=== La CI ne supprime que le jar qu'elle remplace ===");
+  {
+    /* Il y avait « rm -f assets/mods/evergreen-mods-*.jar » avant la copie.
+     * Le motif a ete ecrit quand un seul arbre existait. Depuis, le depot en
+     * porte DEUX — un par version — et la tache ne reconstruit que celui de
+     * la 1.8.9 : l'etoile effacait donc aussi le jar 1.21, que rien ne
+     * remettait.
+     *
+     * Trois poussees de suite ont echoue la-dessus, sur un ENOENT illisible
+     * leve par tests/dossier-profil.test.js — qui installe precisement ce
+     * jar-la. Et comme la tache de l'exe tombait, la release ne partait pas.
+     *
+     * On lit les jars REELS du depot : un troisieme arbre ajoute demain sera
+     * verifie sans que ce test soit touche. */
+    const bloc = /Installer le jar fraichement construit[\s\S]*?(?=\n      - name:|\n      - uses:)/
+      .exec(wf);
+    ok(bloc !== null, "l'etape d'installation est lisible");
+
+    if (bloc) {
+      /* Les lignes de COMMENTAIRE sont retirees d'abord.
+       *
+       * Sans cela, le commentaire qui explique ci-dessus pourquoi l'etoile a
+       * ete retiree — et qui la cite — comptait comme une commande reelle :
+       * le test rougissait sur sa propre explication. Quatrieme fois que ce
+       * depot se fait prendre a juger la prose plutot que le code. */
+      const etape = bloc[0].replace(/^\s*#[^\n]*$/gm, "");
+
+      /* Les suppressions que l'etape ordonne, motifs compris. */
+      const effacements = [...etape.matchAll(/rm -f ([^\n]+)/g)].map((m) => m[1].trim());
+      ok(effacements.length > 0, "elle retire bien l'ancien jar : " + effacements.join(" | "));
+
+      const jars = fs.readdirSync(path.join(ROOT, "assets", "mods"))
+        .filter((f) => /^evergreen-mods.*\.jar$/i.test(f));
+      ok(jars.length >= 2, "jars EverGreen dans le depot : " + jars.join(", "));
+
+      /* Un motif a etoile qui couvre plus d'un jar les emporterait tous. */
+      const aEtoile = effacements.filter((e) => e.includes("*"));
+      ok(aEtoile.length === 0,
+         aEtoile.length
+           ? "suppression par motif, qui emporterait les autres jars : " + aEtoile.join(", ")
+           : "aucune suppression par motif — seul le fichier remplace est retire");
+
+      ok(/recu=\$\(basename/.test(etape),
+         "le nom retire est celui du jar RECU, pas une liste ecrite a cote");
+    }
+  }
+
   console.log("\n=== L'ordre des taches reste celui qui compte ===");
   {
     /* Le jar est construit AVANT l'empaquetage et copie dans assets/mods/ :

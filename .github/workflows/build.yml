@@ -223,7 +223,6 @@ jobs:
           path: /tmp/jar
       - name: Installer le jar fraichement construit
         run: |
-          rm -f assets/mods/evergreen-mods-*.jar
           # Ceinture ET bretelles. Le motif d'envoi exclut deja le jar de
           # sources, mais si un jour l'arbre en produit un troisieme, mieux
           # vaut une erreur ici qu'un launcher qui installe au hasard du tri.
@@ -233,6 +232,27 @@ jobs:
             ls -la /tmp/jar/
             exit 1
           fi
+
+          # On ne retire QUE le fichier qu'on remplace, nomme d'apres ce qui
+          # arrive.
+          #
+          # Il y avait ici « rm -f assets/mods/evergreen-mods-*.jar ». Le
+          # motif a ete ecrit quand un seul arbre existait ; depuis, le depot
+          # en porte deux — evergreen-mods-1.0.0.jar pour la 1.8.9 et
+          # evergreen-mods-mc1.21.11-1.0.0.jar pour la 1.21. L'etoile les
+          # attrapait tous les deux, et la tache ne reconstruit que le
+          # premier : le jar 1.21 etait donc SUPPRIME de l'espace de travail
+          # et jamais remis.
+          #
+          # Rien ne le signalait avant tests/dossier-profil.test.js, qui
+          # installe ce jar-la dans un dossier temporaire : installMods
+          # sortait sur « jar introuvable », le dossier mods/ n'etait jamais
+          # cree, et l'ecriture suivante tombait sur un ENOENT illisible.
+          # Trois poussees de suite ont echoue la-dessus sans que la cause
+          # apparaisse — et comme la tache de l'exe tombait, la release ne
+          # partait pas.
+          recu=$(basename "$(ls -1 /tmp/jar/evergreen-mods-*.jar)")
+          rm -f "assets/mods/$recu"
           cp /tmp/jar/evergreen-mods-*.jar assets/mods/
           ls -la assets/mods/
 
