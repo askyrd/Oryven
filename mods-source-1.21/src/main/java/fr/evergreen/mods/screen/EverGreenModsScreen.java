@@ -432,15 +432,23 @@ public class EverGreenModsScreen extends Screen {
                 gx += gw + 6;
             }
 
-            /* La DISPOSITION se regle en regardant l'ecran de jeu, pas une
-               liste : le bouton ouvre l'editeur, ou chaque mod se prend a la
-               souris et se pose ou on veut. */
-            final int dw = 92;
+            /* « DISPOSITION » seul ne disait pas de quoi.
+
+               Le joueur a reclame deux fois « le bouton Edit HUD layout
+               comme sur Lunar » alors qu'il l'avait sous les yeux. Un
+               libelle qu'on ne relie pas a ce qu'il ouvre vaut un bouton
+               absent — il porte donc maintenant le titre exact de l'ecran
+               auquel il mene.
+
+               Et la largeur suit le texte au lieu d'etre figee a 92 : le
+               libelle a grandi, un bouton trop etroit l'aurait tronque au
+               milieu d'un mot. */
+            final int dw = Draw.width("DISPOSITION DU HUD") + 16;
             boolean sd = Draw.hover(mouseX, mouseY, gx, by, dw, 16);
             Draw.roundRect(ctx, gx, by, dw, 16, 2,
                 sd ? Draw.alpha(Draw.MOSS, 235) : Draw.alpha(Draw.NEEDLE, 190));
             Draw.outline(ctx, gx, by, dw, 16, sd ? Draw.LICHEN : Draw.alpha(Draw.RULE, 120));
-            Draw.centered(ctx, "DISPOSITION", gx + dw / 2, by + 4, sd ? Draw.FROST : Draw.HAZE);
+            Draw.centered(ctx, "DISPOSITION DU HUD", gx + dw / 2, by + 4, sd ? Draw.FROST : Draw.HAZE);
             hotspots.add(new Hotspot(gx, by, dw, 16,
                 () -> this.client.setScreen(new EverGreenHudScreen(this))));
         }
