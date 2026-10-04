@@ -347,6 +347,33 @@ jobs:
              "livraison/EverGreen-Client-${version}-win32-x64.zip"
           ls -lh livraison/
 
+      # L'empreinte, calculee ICI et nulle part ailleurs.
+      #
+      # Le binaire n'est pas signe, faute de certificat : Windows affichera
+      # « editeur inconnu » et le joueur n'a aucun moyen de verifier que le
+      # fichier telecharge est bien celui qui est sorti de cette chaine.
+      # Une empreinte lui en donne un.
+      #
+      # Ce qu'elle prouve et ce qu'elle ne prouve PAS : elle etablit que le
+      # fichier n'a pas ete altere entre cette machine et la sienne. Elle ne
+      # dit rien de son ORIGINE — qui publie une archive publie aussi son
+      # empreinte. Seule une signature authentifie l'auteur, et c'est
+      # pourquoi celle-ci ne remplace pas le certificat, elle le precede.
+      #
+      # Calculee apres le renommage, pour que le nom dans le fichier .sha256
+      # soit celui que le joueur telecharge — un fichier d'empreinte qui
+      # nomme autre chose se verifie mal.
+      - name: Calculer l'empreinte
+        id: empreinte
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          archive="EverGreen-Client-${version}-win32-x64.zip"
+          cd livraison
+          sha256sum "$archive" > "$archive.sha256"
+          cat "$archive.sha256"
+          echo "somme=$(cut -d' ' -f1 "$archive.sha256")" >> "$GITHUB_OUTPUT"
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+
       - name: Publier
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
@@ -365,10 +392,51 @@ jobs:
             exit 1
           fi
 
+          # Les notes du depot, suivies de l'empreinte de CETTE archive.
+          #
+          # Dans le corps de la release et non seulement dans un fichier a
+          # cote : une empreinte qu'il faut telecharger pour la lire ne sera
+          # lue par personne. La commande de verification est donnee en
+          # entier, parce que « verifie le SHA-256 » n'est une instruction
+          # que pour qui sait deja le faire.
+          notes="$RUNNER_TEMP/notes.md"
+          cat .github/release-notes.md > "$notes"
+          {
+            echo ""
+            echo "## Verifier le fichier"
+            echo ""
+            echo "Le binaire n'est pas signe : Windows affichera « editeur inconnu »."
+            echo "Cette empreinte permet de verifier que l'archive telechargee est"
+            echo "bien celle qui est sortie de la chaine de construction."
+            echo ""
+            echo '```'
+            echo "${{ steps.empreinte.outputs.somme }}"
+            echo '```'
+            echo ""
+            echo "Dans PowerShell, depuis le dossier du telechargement :"
+            echo ""
+            echo '```powershell'
+            echo "Get-FileHash '${{ steps.empreinte.outputs.archive }}' -Algorithm SHA256"
+            echo '```'
+            echo ""
+            echo "Les deux valeurs doivent etre identiques. Si elles different, le"
+            echo "fichier a ete altere ou le telechargement s'est interrompu — ne"
+            echo "l'execute pas, retelecharge-le."
+            echo ""
+            echo "> Une empreinte ne prouve que l'integrite du TRANSFERT. Elle ne dit"
+            echo "> rien de l'origine du fichier : qui publie une archive publie aussi"
+            echo "> son empreinte. Seule une signature authentifie l'auteur."
+          } >> "$notes"
+
+          # Les deux fichiers nommes un par un, jamais par un motif : une
+          # etoile ici emporterait tout ce qui traine dans le dossier, et
+          # c'est exactement le defaut qui a fait echouer trois poussees a
+          # l'etape d'installation du jar.
           gh release create "$GITHUB_REF_NAME" \
             --repo "$DEPOT_PUBLIC" \
             --title "EverGreen Client ${GITHUB_REF_NAME#v}" \
-            --notes-file .github/release-notes.md \
-            livraison/*.zip
+            --notes-file "$notes" \
+            "livraison/${{ steps.empreinte.outputs.archive }}" \
+            "livraison/${{ steps.empreinte.outputs.archive }}.sha256"
 
           echo "::notice::Publiee : https://github.com/$DEPOT_PUBLIC/releases/latest"

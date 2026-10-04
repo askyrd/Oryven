@@ -171,6 +171,45 @@ const gradle = fs.readFileSync(path.join(ROOT, "mods-source/build.gradle"), "utf
        "le job ne garde aucun droit d'ecriture dont il ne se sert plus");
   }
 
+  console.log("\n=== L'archive part avec son empreinte ===");
+  {
+    /* Le binaire n'est pas signe, faute de certificat : Windows affiche
+     * « editeur inconnu », et le joueur n'a aucun moyen de verifier que le
+     * fichier telecharge est celui qui est sorti de la chaine. Une empreinte
+     * lui en donne un — c'est tout ce qu'une empreinte peut faire, et ce
+     * test existe pour qu'elle ne disparaisse pas en silence le jour ou
+     * quelqu'un retouche l'etape de publication. */
+    const bloc = wf.slice(wf.indexOf("  release:"));
+
+    ok(/sha256sum/.test(bloc), "l'empreinte est calculee dans la CI");
+
+    /* Calculee APRES le renommage : un fichier .sha256 qui nomme
+       « EverGreen-Client-win32-x64.zip » ne verifie pas l'archive que le
+       joueur telecharge, qui porte le numero de version. */
+    ok(bloc.indexOf("mv livraison/") < bloc.indexOf("sha256sum"),
+       "et apres le renommage, pour qu'elle nomme le bon fichier");
+
+    /* Dans le CORPS de la release : une empreinte qu'il faut telecharger
+       pour la lire ne sera lue par personne. */
+    ok(/steps\.empreinte\.outputs\.somme/.test(bloc),
+       "elle est inscrite dans les notes de la release");
+    ok(/Get-FileHash/.test(bloc),
+       "avec la commande entiere — « verifie le SHA-256 » n'aide que ceux qui savent deja");
+
+    /* Et le fichier .sha256 joint, pour qui verifie par script. */
+    ok(/\.sha256"/.test(bloc), "le fichier d'empreinte est joint a la release");
+
+    /* Ce qu'une empreinte NE prouve pas doit etre dit la ou on la lit :
+       qui publie une archive publie aussi son empreinte. */
+    ok(/integrite du TRANSFERT/.test(bloc),
+       "et les notes disent ce qu'elle ne prouve pas");
+
+    /* Meme lecon qu'a l'etape d'installation du jar : un motif emporterait
+       tout ce qui traine dans le dossier. */
+    ok(!/gh release create[\s\S]{0,400}livraison\/\*/.test(bloc),
+       "les fichiers publies sont nommes un par un, jamais par un motif");
+  }
+
   console.log("\n=== Le quota est libere avant qu'on cherche a y ecrire ===");
   {
     /* `retention-days` ne vaut que pour l'avenir. Les artefacts deposes
