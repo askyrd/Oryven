@@ -97,4 +97,76 @@ public final class CosmeticTexture {
         }
         return id;
     }
+
+    /* ------------------------------------------------------------------ */
+    /* Les textures du CATALOGUE, pas seulement celle qu'on porte          */
+    /* ------------------------------------------------------------------ */
+
+    /* Le nombre de textures distinctes est borne par le catalogue — cent
+       trente-cinq fichiers — quel que soit le nombre de pieces regardees.
+       Ce cache ne peut donc pas croitre sans fin.
+
+       On memorise meme l'ECHEC (null) : sans cela, un fichier absent
+       relancerait une tentative d'ouverture a chaque image. */
+    private static final java.util.Map<String, Identifier> CATALOGUE =
+        new java.util.HashMap<>();
+
+    /**
+     * La texture d'une piece du catalogue, ou null.
+     *
+     * Cette classe ne savait charger que « active.png » — la piece PORTEE,
+     * une par emplacement. L'ecran des cosmetiques ne pouvait donc afficher
+     * que des noms, la ou l'arbre 1.8.9 montre les vignettes. Le launcher
+     * pose pourtant les cent trente-cinq textures du catalogue sous
+     * textures/, et le catalogue dit laquelle appartient a quelle piece.
+     *
+     * Le chemin vient du launcher, mais on le traite comme une donnee :
+     * exactement deux segments, pas de remontee, pas de chemin absolu. Le
+     * meme controle existe cote 1.8.9, et pour la meme raison — un « .. »
+     * ferait lire un fichier hors du dossier des cosmetiques.
+     */
+    public static synchronized Identifier duCatalogue(String tex) {
+        if (tex == null || tex.isEmpty()) return null;
+        if (CATALOGUE.containsKey(tex)) return CATALOGUE.get(tex);
+
+        Identifier resultat = null;
+        try {
+            if (cheminSur(tex)) {
+                Path base = CosmeticState.baseDir();
+                if (base != null) {
+                    Path fichier = base.resolve("textures").resolve(tex);
+                    if (Files.isReadable(fichier)) {
+                        MinecraftClient client = MinecraftClient.getInstance();
+                        if (client != null && client.getTextureManager() != null) {
+                            try (InputStream in = Files.newInputStream(fichier)) {
+                                NativeImage image = NativeImage.read(in);
+                                if (image != null) {
+                                    final String nom = "biblio/"
+                                        + tex.replace('/', '_').replace(".png", "");
+                                    Identifier nouvel = Identifier.of("evergreen", nom);
+                                    client.getTextureManager().registerTexture(nouvel,
+                                        new NativeImageBackedTexture(
+                                            () -> "evergreen:" + nom, image));
+                                    resultat = nouvel;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            /* Une texture illisible ne doit pas emporter l'ecran : la carte
+               se dessine sans vignette, comme avant. */
+        }
+        CATALOGUE.put(tex, resultat);
+        return resultat;
+    }
+
+    /** Exactement deux segments — dossier/fichier.png — et rien d'autre. */
+    private static boolean cheminSur(String tex) {
+        if (tex.contains("..") || tex.startsWith("/") || tex.contains("\\")) return false;
+        String[] bouts = tex.split("/");
+        return bouts.length == 2 && !bouts[0].isEmpty()
+            && bouts[1].endsWith(".png") && bouts[1].length() > 4;
+    }
 }

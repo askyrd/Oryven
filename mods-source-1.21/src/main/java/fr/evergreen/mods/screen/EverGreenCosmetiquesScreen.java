@@ -243,8 +243,17 @@ public class EverGreenCosmetiquesScreen extends Screen {
                     Draw.alpha(Draw.NEEDLE, equipe ? 230 : 160));
                 Draw.rect(ctx, x, y, 2, ROW_H, equipe ? Draw.LICHEN : Draw.RULE);
 
+                /* La vignette d'abord : elle decide de la place qui reste au
+                   nom. Une ligne qui ne porte que des mots obligeait a
+                   equiper une piece pour savoir a quoi elle ressemble —
+                   quatre-vingt-quatre capes, autant d'allers-retours. */
+                final int vh = ROW_H - 6;
+                final int vx = x + 8;
+                final boolean vignette = dessinerVignette(ctx, p, vx, y + 3, vh);
+
+                final int tx = vignette ? vx + vh + 8 : x + 10;
                 String nom = p.nom() != null && !p.nom().isEmpty() ? p.nom() : p.id();
-                Draw.text(ctx, Draw.truncate(nom, w - 90), x + 10, y + 9,
+                Draw.text(ctx, Draw.truncate(nom, w - (tx - x) - 80), tx, y + 9,
                           equipe ? Draw.FROST : Draw.HAZE);
 
                 if (equipe) {
@@ -263,6 +272,67 @@ public class EverGreenCosmetiquesScreen extends Screen {
                        + (offset + 1) + "-" + Math.min(lignes.size(), offset + visibles)
                        + " / " + lignes.size();
             Draw.text(ctx, pos, x, height - 44, Draw.MUTE);
+        }
+    }
+
+    /**
+     * La piece, en petit, lue dans sa texture. Vrai si elle a ete dessinee.
+     *
+     * Trois familles portent une texture, et pas la meme disposition — releve
+     * sur les cent trente-cinq fichiers que le launcher pose :
+     *
+     *   cape  64x32  le DOS occupe dix pixels sur seize, a un du coin
+     *   back  64x32  les ailes, planche entiere
+     *   hat   64x64  le chapeau, planche entiere
+     *
+     * On decoupe donc le dos d'une cape, et on montre la planche des deux
+     * autres. Decouper au hasard d'une disposition qu'on ne connait pas
+     * donnerait un carre de couleur sans forme — pire qu'un cadre vide,
+     * parce qu'on croirait voir la piece.
+     *
+     * Les neuf autres emplacements — particules, emotes, auras — n'ont pas de
+     * texture du tout. La ligne reprend alors toute sa largeur pour le texte,
+     * plutot que de reserver une place a rien.
+     *
+     * Portage de ce que l'arbre 1.8.9 fait depuis le 03/10. La difference est
+     * dans l'API : `drawTexturedQuad` prend des coordonnees NORMALISEES, donc
+     * la mise a l'echelle se fait en divisant les pixels par la taille de la
+     * planche, sans toucher a la matrice.
+     */
+    private boolean dessinerVignette(DrawContext ctx, CoffreEverGreen.Piece p,
+                                     int bx, int by, int cote) {
+        if (p == null || !p.aTexture()) return false;
+        try {
+            net.minecraft.util.Identifier tex =
+                fr.evergreen.mods.CosmeticTexture.duCatalogue(p.tex());
+            if (tex == null) return false;
+
+            final float su, sv, sw, sh, tw, th;
+            if ("cape".equals(p.slot())) {
+                su = 1f; sv = 1f; sw = 10f; sh = 16f; tw = 64f; th = 32f;
+            } else if ("hat".equals(p.slot())) {
+                su = 0f; sv = 0f; sw = 64f; sh = 64f; tw = 64f; th = 64f;
+            } else {
+                su = 0f; sv = 0f; sw = 64f; sh = 32f; tw = 64f; th = 32f;
+            }
+
+            /* Le plus petit des deux rapports : la piece tient entiere et
+               garde ses proportions. Etiree, une cape ne ressemble plus a une
+               cape. */
+            float k = Math.min(cote / sw, cote / sh);
+            int lw = Math.max(1, Math.round(sw * k));
+            int lh = Math.max(1, Math.round(sh * k));
+            int dx = bx + (cote - lw) / 2;
+            int dy = by + (cote - lh) / 2;
+
+            ctx.drawTexturedQuad(tex, dx, dy, dx + lw, dy + lh,
+                                 su / tw, sv / th, (su + sw) / tw, (sv + sh) / th);
+            return true;
+
+        } catch (Throwable t) {
+            /* Une texture illisible ne doit pas emporter l'ecran : la ligne
+               se dessine sans vignette, comme avant. */
+            return false;
         }
     }
 

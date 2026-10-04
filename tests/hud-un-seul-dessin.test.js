@@ -412,6 +412,35 @@ const ARBRES = [
        "hors partie, la cape equipee s'affiche a plat au lieu de rien");
     ok(!/if \(client == null \|\| client\.player == null\) return;/.test(boutique),
        "l'apercu ne disparait plus en silence faute de joueur");
+
+    /* La 1.21 a mis deux jours a rattraper, parce que son catalogue cessait
+       de lire `tex` a l'analyse et que son chargeur ne connaissait
+       qu'« active.png » — la piece PORTEE. Les deux arbres doivent montrer
+       les memes pieces, sans quoi le joueur change de version et perd une
+       fonction sans comprendre pourquoi. */
+    const coffre = sansCommentaires(fs.readFileSync(path.join(
+      ROOT, "mods-source-1.21/src/main/java/fr/evergreen/mods/CoffreEverGreen.java"), "utf8"));
+    ok(/record Piece\([^)]*String tex\)/.test(coffre),
+       "1.21 : le catalogue retient le chemin de texture");
+    ok(/texte\(o, "tex"\)/.test(coffre),
+       "et le relit reellement a l'analyse");
+
+    const ct = sansCommentaires(fs.readFileSync(path.join(
+      ROOT, "mods-source-1.21/src/main/java/fr/evergreen/mods/CosmeticTexture.java"), "utf8"));
+    ok(/static synchronized Identifier duCatalogue\(/.test(ct),
+       "1.21 : une texture quelconque du catalogue se charge");
+    ok(/cheminSur\(/.test(ct) && /contains\("\.\."\)/.test(ct),
+       "et le chemin est traite comme une donnee — pas de remontee de dossier");
+
+    const cosmo = sansCommentaires(fs.readFileSync(path.join(
+      ROOT, "mods-source-1.21/src/main/java/fr/evergreen/mods/screen/EverGreenCosmetiquesScreen.java"),
+      "utf8"));
+    ok(/private boolean dessinerVignette\(/.test(cosmo),
+       "1.21 : l'ecran des cosmetiques dessine la piece");
+    ok(/sw = 10f; sh = 16f/.test(cosmo),
+       "le dos d'une cape y est decoupe aussi, pas la planche entiere");
+    ok(/Math\.min\(cote \/ sw, cote \/ sh\)/.test(cosmo),
+       "et elle garde ses proportions");
   }
 
   console.log("\n=== Le catalogue ne promet pas l'inverse de ce qu'il livre ===");

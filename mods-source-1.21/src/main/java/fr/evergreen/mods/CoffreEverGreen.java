@@ -49,7 +49,16 @@ import java.util.Set;
 public final class CoffreEverGreen {
 
     /** Une piece du catalogue, telle que le launcher la decrit. */
-    public record Piece(String id, String slot, String style, String nom) {
+    /* `tex` a ete ajoute le 04/10. Le catalogue le porte depuis toujours —
+       cent trente-cinq fichiers poses par le launcher sous textures/ — mais
+       cet arbre cessait de le lire a l'analyse, et l'ecran des cosmetiques ne
+       pouvait donc montrer que des noms. L'arbre 1.8.9, lui, le gardait. */
+    public record Piece(String id, String slot, String style, String nom, String tex) {
+
+        /** Vrai si cette piece a une texture a montrer. */
+        public boolean aTexture() {
+            return tex != null && !tex.isEmpty();
+        }
     }
 
     private static final Map<String, Piece> index = new HashMap<>();
@@ -92,7 +101,8 @@ public final class CoffreEverGreen {
                     try {
                         JsonObject o = pieces.getAsJsonObject(id);
                         index.put(id, new Piece(id,
-                            texte(o, "slot"), texte(o, "style"), texte(o, "n")));
+                            texte(o, "slot"), texte(o, "style"), texte(o, "n"),
+                            texte(o, "tex")));
                     } catch (RuntimeException ignore) {
                         // Une entree abimee n'empeche pas les autres.
                     }
