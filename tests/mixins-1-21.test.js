@@ -171,8 +171,17 @@ console.log("\n=== Chaque methode ciblee existe sur SA classe ===");
     if (txt === null) continue;
 
     for (const m of c.methodes) {
-      const present = new RegExp("[ (]" + m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*\\(")
-        .test(txt);
+      /* Un CONSTRUCTEUR ne s'ecrit pas « <init> » dans la sortie de javap :
+         il y porte le nom PLEINEMENT QUALIFIE de sa classe, et il est donc
+         precede d'un point et non d'une espace. Chercher le nom litteral
+         declarait introuvable toute cible <init> — alors que le remappage,
+         lui, la resout parfaitement. Le test aurait refuse un mixin
+         correct, ce qui est le pire defaut possible pour un garde : on finit
+         par le contourner, et il cesse de proteger quoi que ce soit. */
+      const motif = m === "<init>"
+        ? c.classe.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*\\("
+        : "[ (]" + m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*\\(";
+      const present = new RegExp(motif).test(txt);
       ok(present, c.f.replace(".java", "") + " : " + c.classe.split(".").pop()
                    + "." + m + (present ? "" : " — INTROUVABLE, le jeu planterait au demarrage"));
     }

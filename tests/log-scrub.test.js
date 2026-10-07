@@ -134,6 +134,70 @@ console.log("\n=== Le tampon de lignes ne fuit pas et ne perd rien ===");
   ok(s3.length === 2 && s3[1] === "suite", "et le tampon est reparti de zero");
 }
 
+/* ---------------------------------------------------------------------- */
+
+console.log("");
+console.log("=== Le jeu n'ecrit plus le jeton dans son propre journal ===");
+{
+  /* Le masquage ci-dessus couvre ce que le LAUNCHER affiche. Il ne couvrait
+   * pas le fichier que le jeu ecrit lui-meme.
+   *
+   * A la onzieme ligne de chaque latest.log, en clair :
+   *
+   *     (Session ID is token:eyJ...:<uuid du compte>)
+   *
+   * C'est le jeton d'acces Minecraft. Qui le detient se connecte aux serveurs
+   * sous l'identite du joueur jusqu'a son expiration. Et un latest.log se
+   * partage — c'est la premiere chose qu'on demande quand un jeu plante, et
+   * la premiere qu'on colle dans un salon d'aide.
+   *
+   * Ce n'est ni le launcher ni le mod qui l'ecrit : c'est le constructeur de
+   * MinecraftClient, inchange de la 1.8.9 a la 1.21. Un mixin remplace la
+   * VALEUR a l'endroit precis ou elle part dans la chaine. */
+  const fs2 = require("fs");
+  const { codeSeul } = require("./helpers/code-seul");
+
+  const arbres = [
+    { nom: "1.8.9", dir: "mods-source", session: "client/util/Session" },
+    { nom: "1.21", dir: "mods-source-1.21", session: "client/session/Session" },
+  ];
+
+  for (const a of arbres) {
+    const f = path.join(ROOT, a.dir,
+                        "src/main/java/fr/evergreen/mods/mixin/JetonJournalMixin.java");
+
+    if (!fs2.existsSync(f)) { ok(false, a.nom + " : le mixin manque"); continue; }
+    const brut = fs2.readFileSync(f, "utf8");
+    const src = codeSeul(brut);
+
+    /* Un Redirect sur getSessionId, PAS une annulation du journal : une
+       ligne absente se remarque et quelqu'un la chercherait. Une ligne
+       presente mais masquee dit ce qui s'est passe. */
+    ok(/@Redirect/.test(src), a.nom + " : la valeur est remplacee, pas la ligne");
+    ok(brut.includes(a.session + ";getSessionId()Ljava/lang/String;"),
+       a.nom + " : la cible est getSessionId de CETTE version");
+    ok(brut.includes('method = "<init>"'),
+       a.nom + " : dans le constructeur, le seul endroit qui l'appelle");
+
+    /* require = 0, comme tous les mixins du paquet : si la cible bouge, le
+       jeton redevient visible et rien d'autre ne change. Refuser de demarrer
+       laisserait le joueur sans client du tout. */
+    ok(/require = 0/.test(src), a.nom + " : son echec ne bloque pas le jeu");
+
+    /* Ce qui le remplace ne doit contenir aucun secret — et surtout pas
+       aller rechercher le jeton par un autre chemin. */
+    ok(brut.includes("masque par EverGreen") && !/getAccessToken/.test(src),
+       a.nom + " : ce qui le remplace ne contient aucun secret");
+
+    /* Et il est DECLARE : un mixin ecrit mais absent de la liste ne
+       s'applique jamais, sans que rien ne le signale. */
+    const json = JSON.parse(fs2.readFileSync(
+      path.join(ROOT, a.dir, "src/main/resources/evergreen.mixins.json"), "utf8"));
+    ok((json.client || []).includes("JetonJournalMixin"),
+       a.nom + " : il figure dans la liste des mixins");
+  }
+}
+
 console.log("\n--- Erreurs ---");
 console.log(fails === 0 ? "  aucune" : "  " + fails);
 if (fails > 0) process.exit(1);

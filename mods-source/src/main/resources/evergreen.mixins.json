@@ -21,7 +21,8 @@
     "MenuPauseMixin",
     "ScreenshotMixin",
     "ChatCommandeMixin",
-    "CanalEmoteMixin"
+    "CanalEmoteMixin",
+    "JetonJournalMixin"
   ],
   "injectors": {
     "defaultRequire": 1

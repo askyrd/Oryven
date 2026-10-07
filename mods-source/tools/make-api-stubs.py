@@ -768,6 +768,60 @@ public class ClientPlayNetworkHandler {
     public PlayerListEntry getPlayerListEntry(String profileName) { return null; }
     public void sendChatMessage(String message) {}
     public void sendChatCommand(String command) {}
+    public void sendPacket(net.minecraft.network.Packet packet) {}
+}"""),
+
+# Le paquet « charge utile », par lequel passent les emotes. Il existe dans
+# les deux sens depuis toujours : c'est le mecanisme que tous les clients
+# emploient pour parler a un plugin.
+("net.minecraft.network", "Packet", "public interface Packet {}"),
+
+("net.minecraft.network.packet.c2s.play", "CustomPayloadC2SPacket", """
+public class CustomPayloadC2SPacket implements net.minecraft.network.Packet {
+    public CustomPayloadC2SPacket() {}
+    public CustomPayloadC2SPacket(String channel, net.minecraft.util.PacketByteBuf payload) {}
+    public String getChannel() { return ""; }
+    public net.minecraft.util.PacketByteBuf getPayload() { return null; }
+}"""),
+
+("net.minecraft.network.packet.s2c.play", "CustomPayloadS2CPacket", """
+public class CustomPayloadS2CPacket implements net.minecraft.network.Packet {
+    public CustomPayloadS2CPacket() {}
+    public CustomPayloadS2CPacket(String channel, net.minecraft.util.PacketByteBuf payload) {}
+    public String getChannel() { return ""; }
+    public net.minecraft.util.PacketByteBuf getPayload() { return null; }
+}"""),
+
+# En 1.8.9 le tampon vit sous net.minecraft.util, pas net.minecraft.network :
+# la declaration ci-dessus, heritee de la 1.21, ne vaut pas pour cet arbre.
+("net.minecraft.util", "PacketByteBuf", """
+public class PacketByteBuf {
+    public PacketByteBuf(io.netty.buffer.ByteBuf wrapped) {}
+    public PacketByteBuf writeByte(int v) { return this; }
+    public PacketByteBuf writeLong(long v) { return this; }
+    public byte readByte() { return 0; }
+    public long readLong() { return 0L; }
+    public int readableBytes() { return 0; }
+    public java.util.UUID readUuid() { return null; }
+    public PacketByteBuf writeString(String s) { return this; }
+    public String readString(int max) { return ""; }
+}"""),
+
+# Netty, que le jeu embarque. Seules les deux formes employees ici.
+("io.netty.buffer", "ByteBuf", "public class ByteBuf {}"),
+("io.netty.buffer", "Unpooled", """
+public class Unpooled {
+    public static io.netty.buffer.ByteBuf buffer() { return null; }
+}"""),
+
+# La session du joueur. `getSessionId` est ce que le jeu ecrit dans son
+# journal, et que JetonJournalMixin remplace.
+("net.minecraft.client.util", "Session", """
+public class Session {
+    public String getSessionId() { return ""; }
+    public String getUuid() { return ""; }
+    public String getUsername() { return ""; }
+    public String getAccessToken() { return ""; }
 }"""),
 
 ("net.minecraft.network", "ClientConnection", """
@@ -1191,6 +1245,7 @@ public class MinecraftClient {
     public net.minecraft.entity.Entity targetedEntity;
     public static MinecraftClient getInstance() { return null; }
     public int getCurrentFps() { return 0; }
+    public boolean isInSingleplayer() { return false; }
     public net.minecraft.client.network.ClientPlayNetworkHandler getNetworkHandler() { return null; }
     public net.minecraft.client.network.ServerInfo getCurrentServerEntry() { return null; }
     public net.minecraft.client.texture.TextureManager getTextureManager() { return null; }
