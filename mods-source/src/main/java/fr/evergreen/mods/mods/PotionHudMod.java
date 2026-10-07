@@ -2,6 +2,7 @@ package fr.evergreen.mods.mods;
 
 import net.minecraft.client.MinecraftClient;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 
@@ -18,11 +19,22 @@ public class PotionHudMod extends HudMod {
 		if (client.player == null) return;
 
 		int effectCount = client.player.getStatusEffectInstances().size();
+		/* « Effets 0 » occupe une ligne de HUD pour dire qu'il n'y a
+		   rien a dire. C'est le defaut le plus courant de ce genre de
+		   compteur, et il se corrige en une ligne. */
+		if (effectCount == 0 && opt("masquer_vide", true)) return;
 		drawPair(context, "Effets", String.valueOf(effectCount));
 	}
 
 	@Override
 	public void tick() {}
+
+	@Override
+	public java.util.List<Reglage> reglages() {
+		return Reglage.liste(
+			Reglage.bascule("masquer_vide", "Masquer quand aucun effet",
+				"« Effets 0 » occupe une ligne pour dire qu'il n'y a rien", true));
+	}
 
 	@Override
 	public String getModId() {

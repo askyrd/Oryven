@@ -3,6 +3,7 @@ package fr.evergreen.mods.mods;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.item.ItemStack;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 
@@ -27,11 +28,22 @@ public class InventoryHudMod extends HudMod {
 
 		/* « 27 / 36 » plutot que « 27 items » : l'information utile est ce
 		   qu'il RESTE, et un nombre seul oblige a se rappeler le total. */
-		drawPair(context, "Inventory", occupied + " / 36");
+		/* Ce qui RESTE se lit plus vite que ce qui est pris quand on
+		   ramasse : c'est le chiffre qui tombe a zero qui compte. */
+		drawPair(context, "Inventaire", opt("libre", false)
+			? ((36 - occupied) + " libres")
+			: (occupied + " / 36"));
 	}
 
 	@Override
 	public void tick() {}
+
+	@Override
+	public java.util.List<Reglage> reglages() {
+		return Reglage.liste(
+			Reglage.bascule("libre", "Compter les places LIBRES",
+				"Ce qui reste, plutot que ce qui est pris", false));
+	}
 
 	@Override
 	public String getModId() {

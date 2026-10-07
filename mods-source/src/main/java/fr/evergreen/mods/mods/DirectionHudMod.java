@@ -2,6 +2,7 @@ package fr.evergreen.mods.mods;
 
 import net.minecraft.client.MinecraftClient;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 
@@ -35,11 +36,24 @@ public class DirectionHudMod extends HudMod {
 		   La lettre est la valeur, les degres la precision : c'est la
 		   lettre qu'on lit en marchant, le nombre qu'on lit en alignant
 		   un chemin. */
-		drawPair(context, "Face", direction + "  " + String.format("%.0f", yaw) + "\u00B0");
+		/* La rose suffit pour s'orienter ; l'angle exact sert a aligner
+		   une construction ou a decrire un cap a quelqu'un. Les deux ne
+		   servent pas au meme moment, et ensemble ils font une ligne deux
+		   fois plus large. */
+		drawPair(context, "Face", opt("degres", true)
+			? (direction + "  " + String.format("%.0f", yaw) + "\u00B0")
+			: direction);
 	}
 
 	@Override
 	public void tick() {}
+
+	@Override
+	public java.util.List<Reglage> reglages() {
+		return Reglage.liste(
+			Reglage.bascule("degres", "Afficher l'angle",
+				"Le cap exact en degres, a cote de la rose", true));
+	}
 
 	@Override
 	public String getModId() {

@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
@@ -104,7 +105,7 @@ public class BossBarMod extends HudMod {
         /* Une barre, enfin : ce mod s'appelle « bossbar », et il affichait
            une ligne de texte. La barre est large — c'est le seul affichage
            du HUD qui suit un combat en cours, et on la regarde de loin. */
-        StyleHud.barre(context, this.x, this.y, 90, "Boss", part,
+        StyleHud.barre(context, this.x, this.y, opt("largeur", 90), "Boss", part,
                        Math.round(bossHealth) + " / " + Math.round(bossMax),
                        StyleHud.selonSeuil(pct, 50, 25));
     }
@@ -145,7 +146,10 @@ public class BossBarMod extends HudMod {
 
             LivingEntity living = (LivingEntity) e;
             float max = living.getMaxHealth();
-            if (max < BOSS_MIN_HEALTH) continue;
+            /* Le seuil separe un boss d'un golem de fer. Il depend
+               entierement du serveur : certains donnent cinq cents points
+               de vie a des monstres ordinaires. */
+            if (max < opt("seuil", (int) BOSS_MIN_HEALTH)) continue;
 
             // Un boss deja mort ne doit pas rester affiche a 0 % pendant
             // toute son animation de disparition.
@@ -173,6 +177,15 @@ public class BossBarMod extends HudMod {
         }
     }
 
+
+    @Override
+    public java.util.List<Reglage> reglages() {
+        return Reglage.liste(
+            Reglage.curseur("largeur", "Largeur de la barre",
+                "En pixels de HUD, avant l'echelle", 40, 200, 10, 90),
+            Reglage.curseur("seuil", "Vie minimale d'un boss",
+                "En dessous, la creature n'est pas suivie", 50, 400, 25, 150));
+    }
 
     @Override
     public String getModId() {

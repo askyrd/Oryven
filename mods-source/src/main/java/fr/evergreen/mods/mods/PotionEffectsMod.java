@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
@@ -32,11 +33,22 @@ public class PotionEffectsMod extends HudMod {
     @Override
     public void render(DrawContext context, RenderTickCounter tickCounter) {
         final List<StatusEffectInstance> effects = prets;
-        this.lignesDessinees = effects.size();
+        /* Le nombre d'effets listes.
+        
+           La liste en dessinait AUTANT qu'il y en avait : avec dix
+           effets elle couvrait cent cinquante pixels et passait
+           par-dessus les mods ranges dessous, puis par-dessus le
+           chat. Le rangement automatique connait sa hauteur reelle
+           depuis, mais la borne reste le seul moyen de dire « je
+           n'en veux que trois ». */
+        final int maxLignes = opt("lignes", 12);
+        this.lignesDessinees = Math.min(effects.size(), maxLignes);
         if (effects.isEmpty()) return;
 
         int line = this.y;
+        int poses = 0;
         for (StatusEffectInstance e : effects) {
+            if (poses++ >= maxLignes) break;
             /* getTranslationKey() rend « potion.moveSpeed », pas « Vitesse ».
                C'etait affiche tel quel : une cle interne, sous les yeux du
                joueur. On la nettoie faute de table de traduction accessible
@@ -137,6 +149,13 @@ public class PotionEffectsMod extends HudMod {
         /* Remplacement d'un bloc, jamais vidage puis remplissage : render()
            ne peut donc pas tomber sur une liste a moitie construite. */
         prets = effects;
+    }
+
+    @Override
+    public java.util.List<Reglage> reglages() {
+        return Reglage.liste(
+            Reglage.curseur("lignes", "Effets listes",
+                "Avec dix effets, la liste couvre la moitie du HUD", 1, 12, 1, 12));
     }
 
     @Override

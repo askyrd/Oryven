@@ -6,6 +6,8 @@ import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.client.render.RenderTickCounter;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.StyleHud;
+import fr.evergreen.mods.Reglage;
 
 /**
  * Affiche la latence vers le serveur.
@@ -28,7 +30,6 @@ public class PingDisplayMod extends HudMod {
 	@Override
 	public void render(DrawContext context, RenderTickCounter tickCounter) {
 		MinecraftClient client = MinecraftClient.getInstance();
-
 		ClientPlayNetworkHandler handler = client.getNetworkHandler();
 		if (handler == null || client.player == null) return;
 
@@ -38,11 +39,24 @@ public class PingDisplayMod extends HudMod {
 		int ping = entry.getLatency();
 		if (ping <= 0) return;
 
-		drawString(context, "Ping: " + ping + "ms");
+		/* Teinte INVERSE : ici, petit est bon. Les seuils viennent de StyleHud,
+		   comme dans l'arbre 1.8.9 — cet arbre n'en avait aucun, et une latence
+		   de huit cents millisecondes s'affichait de la meme couleur que vingt. */
+		if (opt("teinte_seuil", true)) {
+			this.color = StyleHud.selonSeuilInverse(ping, 60, 150);
+		}
+		drawPair(context, "Ping", ping + " ms");
 	}
 
 	@Override
 	public void tick() {}
+
+	@Override
+	public java.util.List<Reglage> reglages() {
+		return Reglage.liste(
+			Reglage.bascule("teinte_seuil", "Teinte selon le seuil",
+				"Vert sous 60 ms, rouge au-dela de 150", true));
+	}
 
 	@Override
 	public String getModId() {

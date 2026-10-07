@@ -3,6 +3,7 @@ package fr.evergreen.mods.mods;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 
 public class PlaytimeMod extends HudMod {
 	private long startTime = System.currentTimeMillis();
@@ -20,12 +21,27 @@ public class PlaytimeMod extends HudMod {
 		long minutes = (elapsed / 60000) % 60;
 		long hours = elapsed / 3600000;
 
-		String text = String.format("Playtime: %dh %dm %ds", hours, minutes, seconds);
-		drawString(context, text);
+		/* « 0h 3m 12s » des la premiere minute : le zero occupait de la place
+		   pour dire qu'il n'y avait rien a dire. Au-dela d'une heure, ce sont
+		   les secondes qui ne servent plus — et qui font bouger la ligne a
+		   chaque battement, ce qui attire l'oeil pour rien. */
+		String duree = hours > 0
+			? (opt("secondes", false)
+				? String.format("%dh %02dm %02ds", hours, minutes, seconds)
+				: String.format("%dh %02dm", hours, minutes))
+			: String.format("%dm %02ds", minutes, seconds);
+		drawPair(context, "Session", duree);
 	}
 
 	@Override
 	public void tick() {}
+
+	@Override
+	public java.util.List<Reglage> reglages() {
+		return Reglage.liste(
+			Reglage.bascule("secondes", "Secondes au-dela d'une heure",
+				"Sinon, « 2h 14m » s'arrete a la minute", false));
+	}
 
 	@Override
 	public String getModId() {

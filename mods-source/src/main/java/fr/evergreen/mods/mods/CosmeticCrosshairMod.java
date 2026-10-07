@@ -2,6 +2,7 @@ package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.CosmeticState;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 import net.minecraft.client.MinecraftClient;
@@ -44,7 +45,11 @@ import net.minecraft.client.MinecraftClient;
 public class CosmeticCrosshairMod extends HudMod {
 
     /** Distance entre le centre et l'ornement, en pixels d'interface. */
-    private static final int RADIUS = 9;
+    private static final int RAYON_DEFAUT = 9;
+
+    private int rayon() {
+        return opt("rayon", RAYON_DEFAUT);
+    }
 
     private enum Ornament { BRACKETS, CARDINALS, RING, CORNERS, DIAMOND, STAR, PIPS, CHEVRONS }
 
@@ -107,7 +112,7 @@ public class CosmeticCrosshairMod extends HudMod {
     private void drawBrackets(int cx, int cy, int colour) {
         final int h = 5, t = 1;
         for (int side = -1; side <= 1; side += 2) {
-            int x = cx + side * RADIUS;
+            int x = cx + side * rayon();
             DrawContext.fill(x, cy - h, x + t, cy + h, colour);                 // barre verticale
             DrawContext.fill(x - side * 2, cy - h, x + t, cy - h + t, colour);  // patte haute
             DrawContext.fill(x - side * 2, cy + h - t, x + t, cy + h, colour);  // patte basse
@@ -117,10 +122,10 @@ public class CosmeticCrosshairMod extends HudMod {
     /** Quatre traits aux points cardinaux. */
     private void drawCardinals(int cx, int cy, int colour) {
         final int len = 4, t = 1;
-        DrawContext.fill(cx - t, cy - RADIUS - len, cx + t, cy - RADIUS, colour);
-        DrawContext.fill(cx - t, cy + RADIUS, cx + t, cy + RADIUS + len, colour);
-        DrawContext.fill(cx - RADIUS - len, cy - t, cx - RADIUS, cy + t, colour);
-        DrawContext.fill(cx + RADIUS, cy - t, cx + RADIUS + len, cy + t, colour);
+        DrawContext.fill(cx - t, cy - rayon() - len, cx + t, cy - rayon(), colour);
+        DrawContext.fill(cx - t, cy + rayon(), cx + t, cy + rayon() + len, colour);
+        DrawContext.fill(cx - rayon() - len, cy - t, cx - rayon(), cy + t, colour);
+        DrawContext.fill(cx + rayon(), cy - t, cx + rayon() + len, cy + t, colour);
     }
 
     /**
@@ -134,8 +139,8 @@ public class CosmeticCrosshairMod extends HudMod {
         final int segments = 16;
         for (int i = 0; i < segments; i++) {
             double a = (Math.PI * 2 * i) / segments;
-            int x = cx + (int) Math.round(Math.cos(a) * RADIUS);
-            int y = cy + (int) Math.round(Math.sin(a) * RADIUS);
+            int x = cx + (int) Math.round(Math.cos(a) * rayon());
+            int y = cy + (int) Math.round(Math.sin(a) * rayon());
             DrawContext.fill(x, y, x + 1, y + 1, colour);
         }
     }
@@ -145,8 +150,8 @@ public class CosmeticCrosshairMod extends HudMod {
         final int len = 4, t = 1;
         for (int sx = -1; sx <= 1; sx += 2) {
             for (int sy = -1; sy <= 1; sy += 2) {
-                int x = cx + sx * RADIUS;
-                int y = cy + sy * RADIUS;
+                int x = cx + sx * rayon();
+                int y = cy + sy * rayon();
                 // Branche horizontale, puis verticale, tracees vers le centre.
                 DrawContext.fill(Math.min(x, x - sx * len), y, Math.max(x, x - sx * len), y + t, colour);
                 DrawContext.fill(x, Math.min(y, y - sy * len), x + t, Math.max(y, y - sy * len), colour);
@@ -162,7 +167,7 @@ public class CosmeticCrosshairMod extends HudMod {
      * pixel par pixel, comme l'anneau plus haut.
      */
     private void drawDiamond(int cx, int cy, int colour) {
-        final int r = RADIUS - 1;
+        final int r = rayon() - 1;
         for (int k = 0; k <= r; k++) {
             int a = r - k;
             // Les quatre aretes du losange, par symetrie.
@@ -177,10 +182,10 @@ public class CosmeticCrosshairMod extends HudMod {
     private void drawStar(int cx, int cy, int colour) {
         final int t = 1;
         // Branches cardinales, jusqu'au rayon.
-        DrawContext.fill(cx - t, cy - RADIUS, cx + t, cy + RADIUS, colour);
-        DrawContext.fill(cx - RADIUS, cy - t, cx + RADIUS, cy + t, colour);
+        DrawContext.fill(cx - t, cy - rayon(), cx + t, cy + rayon(), colour);
+        DrawContext.fill(cx - rayon(), cy - t, cx + rayon(), cy + t, colour);
         // Points diagonaux, a mi-distance, pour l'eclat.
-        final int d = RADIUS / 2;
+        final int d = rayon() / 2;
         for (int sx = -1; sx <= 1; sx += 2) {
             for (int sy = -1; sy <= 1; sy += 2) {
                 DrawContext.fill(cx + sx * d, cy + sy * d, cx + sx * d + t, cy + sy * d + t, colour);
@@ -191,17 +196,17 @@ public class CosmeticCrosshairMod extends HudMod {
     /** Quatre points aux cardinaux : discret, comme des petales poses. */
     private void drawPips(int cx, int cy, int colour) {
         final int s = 2;
-        DrawContext.fill(cx - s / 2, cy - RADIUS, cx - s / 2 + s, cy - RADIUS + s, colour);
-        DrawContext.fill(cx - s / 2, cy + RADIUS - s, cx - s / 2 + s, cy + RADIUS, colour);
-        DrawContext.fill(cx - RADIUS, cy - s / 2, cx - RADIUS + s, cy - s / 2 + s, colour);
-        DrawContext.fill(cx + RADIUS - s, cy - s / 2, cx + RADIUS, cy - s / 2 + s, colour);
+        DrawContext.fill(cx - s / 2, cy - rayon(), cx - s / 2 + s, cy - rayon() + s, colour);
+        DrawContext.fill(cx - s / 2, cy + rayon() - s, cx - s / 2 + s, cy + rayon(), colour);
+        DrawContext.fill(cx - rayon(), cy - s / 2, cx - rayon() + s, cy - s / 2 + s, colour);
+        DrawContext.fill(cx + rayon() - s, cy - s / 2, cx + rayon(), cy - s / 2 + s, colour);
     }
 
     /** Chevrons haut et bas, pointes vers le centre : allure technique. */
     private void drawChevrons(int cx, int cy, int colour) {
         final int len = 4, t = 1;
         for (int sy = -1; sy <= 1; sy += 2) {
-            int y = cy + sy * RADIUS;
+            int y = cy + sy * rayon();
             for (int k = 0; k < len; k++) {
                 // Deux branches qui descendent vers le centre en s'ecartant.
                 DrawContext.fill(cx - k, y + sy * k, cx - k + t, y + sy * k + t, colour);
@@ -212,6 +217,13 @@ public class CosmeticCrosshairMod extends HudMod {
 
     @Override
     public void tick() {
+    }
+
+    @Override
+    public java.util.List<Reglage> reglages() {
+        return Reglage.liste(
+            Reglage.curseur("rayon", "Rayon de l'ornement",
+                "En pixels autour du viseur du jeu", 4, 20, 1, RAYON_DEFAUT));
     }
 
     @Override

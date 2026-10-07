@@ -4,8 +4,17 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 
 public class DamageTintMod extends HudMod {
+
+	/* La part de l'ecran que la vignette mord depuis chaque bord, et le
+	   nombre de bandes qui composent son degrade. Memes valeurs que
+	   l'arbre 1.8.9 : la teinte doit etre la meme d'une version a
+	   l'autre, sinon ce n'est pas le meme client. */
+	private static final float PROFONDEUR = 0.14f;
+	private static final int BANDES = 16;
+
 	private long lastDamageTime = 0;
 
 	public DamageTintMod() {
@@ -19,8 +28,43 @@ public class DamageTintMod extends HudMod {
 		MinecraftClient client = MinecraftClient.getInstance();
 		if (client.player == null) return;
 
-		if (System.currentTimeMillis() - lastDamageTime < 500) {
-			context.fill(0, 0, context.getScaledWindowWidth(), context.getScaledWindowHeight(), 0x66FF0000);
+		/* Une VIGNETTE, pas un voile.
+		 *
+		 * Cet arbre remplissait l'ecran ENTIER d'un rouge a quarante pour
+		 * cent pendant une demi-seconde. Pris trois fois de suite, on ne
+		 * voit plus rien de ce qui se passe — c'est-a-dire exactement au
+		 * moment ou il faudrait voir. L'arbre 1.8.9 assombrit les BORDS et
+		 * laisse le centre libre : on sait qu'on a pris, et on continue de
+		 * regarder.
+		 *
+		 * Seize bandes degradees depuis chaque bord : le degrade evite la
+		 * marche franche qu'un seul rectangle laisserait. */
+		long ecoule = System.currentTimeMillis() - lastDamageTime;
+		final long duree = opt("duree", 500);
+		if (ecoule >= duree) return;
+
+		float reste = 1f - (float) ecoule / duree;
+		float force = reste * reste;          // extinction douce
+
+		final int w = context.getScaledWindowWidth();
+		final int h = context.getScaledWindowHeight();
+		final float part = opt("force", 100) / 100f;
+
+		for (int i = 0; i < BANDES; i++) {
+			float t = (float) i / BANDES;
+			int alpha = (int) (255 * 0.45f * part * force * (1 - t) * (1 - t));
+			if (alpha <= 0) continue;
+			int teinte = (alpha << 24) | (color & 0xFFFFFF);
+
+			int bw = Math.max(1, (int) (w * PROFONDEUR / BANDES));
+			int bh = Math.max(1, (int) (h * PROFONDEUR / BANDES));
+			int dx = i * bw;
+			int dy = i * bh;
+
+			context.fill(dx, 0, dx + bw, h, teinte);              // gauche
+			context.fill(w - dx - bw, 0, w - dx, h, teinte);      // droite
+			context.fill(0, dy, w, dy + bh, teinte);              // haut
+			context.fill(0, h - dy - bh, w, h - dy, teinte);      // bas
 		}
 	}
 
@@ -30,6 +74,15 @@ public class DamageTintMod extends HudMod {
 		if (client.player != null && client.player.getHealth() < client.player.getMaxHealth()) {
 			lastDamageTime = System.currentTimeMillis();
 		}
+	}
+
+	@Override
+	public java.util.List<Reglage> reglages() {
+		return Reglage.liste(
+			Reglage.curseur("duree", "Duree du flash",
+				"En millisecondes. Court, il se remarque sans gener", 150, 1200, 50, 500),
+			Reglage.curseur("force", "Intensite",
+				"En pourcents de l'opacite maximale", 10, 100, 10, 100));
 	}
 
 	@Override

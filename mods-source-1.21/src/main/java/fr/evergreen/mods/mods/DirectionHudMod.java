@@ -5,6 +5,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.util.math.Direction;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 
 public class DirectionHudMod extends HudMod {
 	public DirectionHudMod() {
@@ -21,18 +22,32 @@ public class DirectionHudMod extends HudMod {
 		float yaw = client.player.getYaw() % 360;
 		if (yaw < 0) yaw += 360;
 
-		String direction;
-		if (yaw < 45 || yaw > 315) direction = "N";
-		else if (yaw < 135) direction = "E";
-		else if (yaw < 225) direction = "S";
-		else direction = "W";
+		/* HUIT points, pas quatre.
+		 *
+		 * Cet arbre n'en avait que quatre : entre deux, « N » couvrait de 315 a
+		 * 45 degres, soit un quart de tour pour une seule lettre. On ne pouvait
+		 * pas s'aligner sur une diagonale, qui est pourtant la moitie des cas.
+		 * Et l'ouest s'appelait « W » dans une interface francaise. */
+		String[] roses = { "N", "NE", "E", "SE", "S", "SO", "O", "NO" };
+		String direction = roses[(int) Math.floor(((yaw + 22.5) % 360) / 45)];
 
-		String text = String.format("Direction: %s (%.0f°)", direction, yaw);
-		drawString(context, text);
+		/* La rose suffit pour s'orienter ; l'angle exact sert a aligner une
+		   construction ou a decrire un cap a quelqu'un. Les deux ne servent pas
+		   au meme moment, et ensemble ils font une ligne deux fois plus large. */
+		drawPair(context, "Face", opt("degres", true)
+			? (direction + "  " + String.format("%.0f", yaw) + "\u00B0")
+			: direction);
 	}
 
 	@Override
 	public void tick() {}
+
+	@Override
+	public java.util.List<Reglage> reglages() {
+		return Reglage.liste(
+			Reglage.bascule("degres", "Afficher l'angle",
+				"Le cap exact en degres, a cote de la rose", true));
+	}
 
 	@Override
 	public String getModId() {

@@ -2,6 +2,7 @@ package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.EverGreenModsEntrypoint;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 import net.minecraft.client.MinecraftClient;
@@ -129,7 +130,12 @@ public class AutoTextMod extends HudMod {
             notify("Macro vide");
             return;
         }
-        if (now - lastSend < COOLDOWN_MS) {
+        /* Le delai minimal entre deux macros.
+        
+           Chaque serveur a sa propre limite anti-spam, et neuf cents
+           millisecondes la depassent sur certains : le message part,
+           le serveur le mange, et rien ne dit pourquoi. */
+        if (now - lastSend < opt("delai", (int) COOLDOWN_MS)) {
             notify("Trop rapide");
             return;
         }
@@ -174,6 +180,14 @@ public class AutoTextMod extends HudMod {
             return;
         }
         drawPair(context, "Macro", feedback);
+    }
+
+    @Override
+    public java.util.List<Reglage> reglages() {
+        return Reglage.liste(
+            Reglage.curseur("delai", "Delai entre deux envois",
+                "En millisecondes. Trop court, le serveur coupe pour spam",
+                300, 5000, 100, 900));
     }
 
     @Override

@@ -2,6 +2,7 @@ package fr.evergreen.mods.mods;
 
 import net.minecraft.client.MinecraftClient;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 
@@ -28,7 +29,10 @@ public class DamageTintMod extends HudMod {
 		if (client.player == null) return;
 
 		long ecoule = System.currentTimeMillis() - lastDamageTime;
-		if (ecoule >= DUREE_MS) return;
+		/* La duree decidait a la place du joueur : un demi-seconde
+		   convient en survie, et masque la moitie d'un echange en PvP. */
+		final long duree = opt("duree", (int) DUREE_MS);
+		if (ecoule >= duree) return;
 
 		/* Deux defauts corriges ici, et le second etait le pire.
 		 *
@@ -45,7 +49,7 @@ public class DamageTintMod extends HudMod {
 		 * La forme est celle de MotionBlurMod, deja en service dans ce
 		 * paquet — meme construction en bandes, meme attenuation. Autant
 		 * reprendre ce qui marche que reinventer un degrade. */
-		float reste = 1f - (float) ecoule / DUREE_MS;
+		float reste = 1f - (float) ecoule / duree;
 		float force = reste * reste;
 
 		final int w = context.getScaledWindowWidth();
@@ -53,7 +57,8 @@ public class DamageTintMod extends HudMod {
 
 		for (int i = 0; i < BANDES; i++) {
 			float t = (float) i / BANDES;
-			int alpha = (int) (255 * 0.45f * force * (1 - t) * (1 - t));
+			int alpha = (int) (255 * 0.45f * (opt("force", 100) / 100f)
+					      * force * (1 - t) * (1 - t));
 			if (alpha <= 0) continue;
 			int teinte = (alpha << 24) | (color & 0xFFFFFF);
 
@@ -81,6 +86,15 @@ public class DamageTintMod extends HudMod {
 			lastDamageTime = System.currentTimeMillis();
 		}
 		lastHealth = health;
+	}
+
+	@Override
+	public java.util.List<Reglage> reglages() {
+		return Reglage.liste(
+			Reglage.curseur("duree", "Duree du flash",
+				"En millisecondes. Court, il se remarque sans gener", 150, 1200, 50, 500),
+			Reglage.curseur("force", "Intensite",
+				"En pourcents de l'opacite maximale", 10, 100, 10, 100));
 	}
 
 	@Override

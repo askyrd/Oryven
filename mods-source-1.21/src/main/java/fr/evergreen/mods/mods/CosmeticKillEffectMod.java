@@ -2,6 +2,7 @@ package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.CosmeticState;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
@@ -79,7 +80,7 @@ public class CosmeticKillEffectMod extends HudMod {
             if (seen >= MAX_TRACKED) break;
             if (!(e instanceof LivingEntity living)) continue;
             if (e == client.player) continue;
-            if (client.player.distanceTo(e) > RANGE) continue;
+            if (client.player.distanceTo(e) > opt("portee", (int) RANGE)) continue;
 
             seen++;
             final int id = e.getId();
@@ -100,7 +101,10 @@ public class CosmeticKillEffectMod extends HudMod {
     }
 
     private void burst(MinecraftClient client, Entity e, ParticleEffect effect) {
-        for (int i = 0; i < BURST; i++) {
+        /* Douze particules se voient sur un serveur calme et
+           disparaissent dans une melee, ou l'inverse selon la
+           machine : c'est au joueur de trancher. */
+        for (int i = 0; i < opt("gerbe", BURST); i++) {
             // Vitesses tirees autour de zero : la gerbe s'ouvre dans toutes
             // les directions plutot que de monter en colonne.
             double vx = (Math.random() - 0.5) * 0.25;
@@ -138,6 +142,15 @@ public class CosmeticKillEffectMod extends HudMod {
     @Override
     public boolean dessine() {
         return false;
+    }
+
+    @Override
+    public java.util.List<Reglage> reglages() {
+        return Reglage.liste(
+            Reglage.curseur("portee", "Portee",
+                "En blocs. Une mort plus loin ne declenche rien", 8, 48, 4, 24),
+            Reglage.curseur("gerbe", "Nombre de particules",
+                "La densite de la gerbe a chaque elimination", 4, 32, 2, 12));
     }
 
     @Override

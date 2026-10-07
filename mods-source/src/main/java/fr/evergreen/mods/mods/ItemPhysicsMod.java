@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
@@ -44,7 +45,10 @@ public class ItemPhysicsMod extends HudMod {
 
         drawPair(context, "Au sol", total + " (" + types + " types)");
 
-        if (soonestTicks != Integer.MAX_VALUE) {
+        /* Le compte a rebours ajoute une deuxieme ligne. Elle sert
+           quand on vide un coffre dans l'urgence, et pas le reste du
+           temps — ou elle occupe une ligne de HUD pour rien. */
+        if (opt("disparition", true) && soonestTicks != Integer.MAX_VALUE) {
             int seconds = soonestTicks / 20;
             int tint = seconds < 30 ? 0xE27C72 : 0x8FA099;
             /* Interligne commun : le 13 code en dur ne correspondait a
@@ -113,6 +117,14 @@ public class ItemPhysicsMod extends HudMod {
         totalPret = total;
         typesPrets = counts.size();
         soonestPret = soonestTicks;
+    }
+
+    @Override
+    public java.util.List<Reglage> reglages() {
+        return Reglage.liste(
+            Reglage.bascule("disparition", "Compte a rebours de disparition",
+                "Le temps avant que le premier objet au sol disparaisse", true));
+
     }
 
     @Override

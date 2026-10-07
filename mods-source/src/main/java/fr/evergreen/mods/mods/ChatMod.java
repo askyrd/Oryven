@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 import net.minecraft.text.LiteralText;
@@ -22,6 +23,7 @@ import java.time.format.DateTimeFormatter;
 public class ChatMod extends HudMod {
 
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("HH:mm");
+    private static final DateTimeFormatter STAMP_12 = DateTimeFormatter.ofPattern("h:mm a");
 
     public ChatMod() {
         this.x = 10;
@@ -34,9 +36,19 @@ public class ChatMod extends HudMod {
      *
      * Appele par le mixin pose sur ChatHud.
      */
+    /* STATIQUE, appelee par le mixin : elle n'a pas d'instance sous
+       la main, et passe donc par ModManager pour lire ses propres
+       reglages. C'est le seul endroit du depot ou un reglage est lu
+       hors d'un HudMod, et c'est la forme du mixin qui l'impose. */
     public static Text decorate(Text original) {
         if (original == null) return null;
-        return new LiteralText("[" + LocalTime.now().format(STAMP) + "] " + original.asFormattedString());
+        if (!"1".equals(fr.evergreen.mods.ModManager.option("chat", "horodatage", "1"))) {
+            return original;
+        }
+        java.time.format.DateTimeFormatter f =
+            "12".equals(fr.evergreen.mods.ModManager.option("chat", "format", "24"))
+                ? STAMP_12 : STAMP;
+        return new LiteralText("[" + LocalTime.now().format(f) + "] " + original.asFormattedString());
     }
 
     @Override
@@ -51,6 +63,17 @@ public class ChatMod extends HudMod {
 
     @Override
     public void tick() {
+    }
+
+    @Override
+    public java.util.List<Reglage> reglages() {
+        return Reglage.liste(
+            Reglage.bascule("horodatage", "Horodater les messages",
+                "« [14:32] » devant chaque ligne du chat", true),
+            Reglage.choix("format", "Format de l'heure",
+                "Sur 24 heures ou sur 12",
+                new String[] { "24", "12" },
+                new String[] { "24 h", "12 h" }, "24"));
     }
 
     @Override

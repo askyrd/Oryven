@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
@@ -61,7 +62,10 @@ public class NametagMod extends HudMod {
         if (client == null || client.player == null) return;
 
         int line = this.y;
-        int shown = Math.min(near.size(), MAX_ROWS);
+        /* Le nombre de lignes decidait a la place du joueur : huit sur
+           une place de spawn, c'est huit lignes de HUD pour une
+           information qu'on ne regarde pas. En combat, c'est trop peu. */
+        int shown = Math.min(near.size(), opt("lignes", MAX_ROWS));
         this.lignesDessinees = shown + (near.size() > shown ? 1 : 0);
 
         for (int i = 0; i < shown; i++) {
@@ -78,8 +82,15 @@ public class NametagMod extends HudMod {
                valeur vive : sur une liste de joueurs proches, ce sont les
                NOMBRES qu'on parcourt — le nom sert a savoir de qui il
                s'agit une fois la cible reperee. */
+            /* La sante vient du serveur quand il la publie ; beaucoup
+               ne le font pas, et la colonne affiche alors vingt coeurs
+               pour tout le monde. La masquer vaut mieux qu'un chiffre
+               qu'on croira vrai. */
+            String valeur = opt("vie", true)
+                ? (dist + " m  " + hp + "\u2665")
+                : (dist + " m");
             StyleHud.paire(context, this.x, line, p.getGameProfile().getName(),
-                           dist + " m  " + hp + "\u2665", tint | 0xFF000000);
+                           valeur, tint | 0xFF000000);
             line += StyleHud.hauteurLigne() + 1;
         }
 
@@ -118,7 +129,7 @@ public class NametagMod extends HudMod {
             AbstractClientPlayerEntity p = (AbstractClientPlayerEntity) raw;
             if (p == client.player) continue;
             if (p.isSpectator()) continue;
-            if (client.player.distanceTo(p) > RANGE) continue;
+            if (client.player.distanceTo(p) > opt("portee", (int) RANGE)) continue;
             near.add(p);
         }
 
@@ -129,6 +140,17 @@ public class NametagMod extends HudMod {
         });
 
         prets = near;
+    }
+
+    @Override
+    public java.util.List<Reglage> reglages() {
+        return Reglage.liste(
+            Reglage.curseur("portee", "Portee",
+                "En blocs. Au-dela, un joueur n'est plus liste", 16, 128, 8, 64),
+            Reglage.curseur("lignes", "Joueurs listes",
+                "Les suivants sont comptes sur une ligne « + N autres »", 2, 16, 1, 8),
+            Reglage.bascule("vie", "Montrer la sante",
+                "Le coeur a cote de la distance", true));
     }
 
     @Override

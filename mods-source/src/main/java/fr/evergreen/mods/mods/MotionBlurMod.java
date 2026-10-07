@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 import net.minecraft.client.MinecraftClient;
@@ -51,7 +52,10 @@ public class MotionBlurMod extends HudMod {
         lastYaw = yaw;
         lastPitch = pitch;
 
-        float target = MathHelper.clamp(speed / FULL_TILT, 0f, 1f);
+        /* Le seuil et l'intensite etaient fixes. Le meme flou qui donne
+           du poids a un demi-tour rend un combat illisible : les deux
+           usages n'ont pas le meme reglage. */
+        float target = MathHelper.clamp(speed / opt("seuil", (int) FULL_TILT), 0f, 1f);
         intensity += (target - intensity) * (target > intensity ? 0.55f : 0.12f);
     }
 
@@ -70,7 +74,8 @@ public class MotionBlurMod extends HudMod {
 
         for (int i = 0; i < bands; i++) {
             float t = (float) i / bands;
-            int alpha = (int) (255 * MAX_ALPHA * intensity * (1 - t) * (1 - t));
+            int alpha = (int) (255 * MAX_ALPHA * (opt("force", 100) / 100f)
+                          * intensity * (1 - t) * (1 - t));
             if (alpha <= 0) continue;
             int colour = (alpha << 24);
 
@@ -82,6 +87,15 @@ public class MotionBlurMod extends HudMod {
             context.fill(0, i * bh, w, (i + 1) * bh, colour);
             context.fill(0, h - (i + 1) * bh, w, h - i * bh, colour);
         }
+    }
+
+    @Override
+    public java.util.List<Reglage> reglages() {
+        return Reglage.liste(
+            Reglage.curseur("force", "Intensite",
+                "En pourcents. Au-dela de la moitie, le flou se remarque", 10, 100, 10, 100),
+            Reglage.curseur("seuil", "Vitesse de declenchement",
+                "En degres par battement. Plus bas, le flou vient plus tot", 4, 40, 2, 14));
     }
 
     @Override

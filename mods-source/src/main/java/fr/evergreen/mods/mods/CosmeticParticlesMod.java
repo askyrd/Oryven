@@ -2,6 +2,7 @@ package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.CosmeticState;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 import net.minecraft.client.MinecraftClient;
@@ -154,7 +155,12 @@ public class CosmeticParticlesMod extends HudMod {
     private void effetsDe(MinecraftClient client, PlayerEntity p) {
         // Aura : anneau lent autour du joueur.
         String aura = styleDe(client, p, "aura");
-        if (aura != null && tick % AURA_EVERY == 0) {
+        /* Le debit decide du cout : une aura emise a chaque image
+           fait chuter le nombre d'images en quelques secondes. Le
+           reglage ne change donc pas qu'un gout — c'est le seul
+           levier sur ce que les cosmetiques coutent. */
+        final int d = Math.max(1, Math.round(AURA_EVERY * 100f / opt("debit", 100)));
+        if (aura != null && tick % d == 0) {
             emitRing(client, p, particleFor(aura));
         }
 
@@ -365,6 +371,17 @@ public class CosmeticParticlesMod extends HudMod {
     @Override
     public boolean dessine() {
         return false;
+    }
+
+    @Override
+    public java.util.List<Reglage> reglages() {
+        return Reglage.liste(
+            Reglage.curseur("debit", "Densite des particules",
+                "En pourcents. Plus bas, moins d'effets a l'image", 25, 200, 25, 100),
+            Reglage.bascule("autres", "Voir ceux des autres joueurs",
+                "Les tiens restent visibles dans tous les cas", true),
+            Reglage.curseur("portee", "Portee",
+                "En blocs. Au-dela, une particule ne se distingue plus", 8, 48, 4, 24));
     }
 
     @Override

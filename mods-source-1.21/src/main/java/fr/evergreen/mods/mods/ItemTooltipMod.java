@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.ModManager;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
@@ -51,7 +52,7 @@ public class ItemTooltipMod extends HudMod {
         if (!ModManager.isModEnabled("tooltip")) return;
         if (stack == null || stack.isEmpty()) return;
 
-        if (stack.isDamageable()) {
+        if (vu("durabilite") && stack.isDamageable()) {
             int max = stack.getMaxDamage();
             int left = max - stack.getDamage();
             int pct = max > 0 ? (left * 100) / max : 0;
@@ -69,13 +70,35 @@ public class ItemTooltipMod extends HudMod {
             lines.add(line);
         }
 
-        if (stack.getCount() > 1) {
+        if (vu("quantite") && stack.getCount() > 1) {
             lines.add(Text.literal("Quantite : " + stack.getCount())
                           .formatted(Formatting.GRAY));
         }
 
-        lines.add(Text.literal(Registries.ITEM.getId(stack.getItem()).toString())
+        if (vu("identifiant")) {
+            lines.add(Text.literal(Registries.ITEM.getId(stack.getItem()).toString())
                       .formatted(Formatting.DARK_GRAY));
+        }
+    }
+
+    /** Un reglage de CE mod, lisible depuis une methode statique.
+     *
+     *  `appendLines` est enregistree au demarrage, avant qu'une instance
+     *  n'existe forcement : elle passe donc par ModManager, comme
+     *  ChatMod.decorate. C'est la forme de l'evenement qui l'impose. */
+    private static boolean vu(String cle) {
+        return "1".equals(fr.evergreen.mods.ModManager.option("tooltip", cle, "1"));
+    }
+
+    @Override
+    public java.util.List<Reglage> reglages() {
+        return Reglage.liste(
+            Reglage.bascule("durabilite", "Durabilite",
+                "Points restants et pourcentage, teintes selon l'usure", true),
+            Reglage.bascule("quantite", "Quantite",
+                "Le nombre d'objets de la pile, deja lisible sur l'icone", true),
+            Reglage.bascule("identifiant", "Identifiant technique",
+                "Utile pour ecrire une commande, bruit le reste du temps", true));
     }
 
     /* Le mod n'a pas de presence a l'ecran : tout se joue dans l'infobulle. */

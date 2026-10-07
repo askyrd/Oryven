@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
@@ -46,12 +47,22 @@ public class TabEditorMod extends HudMod {
                                       this.color) > 0
             ? this.y + StyleHud.hauteurLigne() + 1
             : this.y;
+        /* La ligne de latence double la hauteur du bloc pour une
+           information qu'on ne consulte pas en permanence. */
+        if (!opt("latence", true)) return;
         StyleHud.paire(context, this.x, suivante, "Latence",
                        avg + " ms (max " + worst + ")", 0xFF8FA099);
     }
 
     @Override
     public void tick() {
+    }
+
+    @Override
+    public java.util.List<Reglage> reglages() {
+        return Reglage.liste(
+            Reglage.bascule("latence", "Montrer la latence",
+                "Moyenne et pire valeur de la partie", true));
     }
 
     @Override

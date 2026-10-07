@@ -2,6 +2,7 @@ package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.EverGreenModsEntrypoint;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 import net.minecraft.item.Item;
@@ -88,7 +89,10 @@ public class ItemTooltipMod extends HudMod {
             return;
         }
 
-        if (stack.isDamageable()) {
+        /* STATIQUE, appelee par le mixin : pas d'instance sous la main,
+           donc lecture par ModManager — meme forme que ChatMod.decorate.
+           C'est la forme du mixin qui l'impose, pas un choix. */
+        if (vu("durabilite") && stack.isDamageable()) {
             int max = stack.getMaxDamage();
             int left = max - stack.getDamage();
             int pct = max > 0 ? (left * 100) / max : 0;
@@ -99,13 +103,29 @@ public class ItemTooltipMod extends HudMod {
             lines.add(teinte + "Durabilite : " + left + " / " + max + " (" + pct + "%)");
         }
 
-        if (stack.count > 1) {
+        if (vu("quantite") && stack.count > 1) {
             lines.add("\u00a77Quantite : " + stack.count);
         }
 
         /* Gris fonce : l'identifiant sert quand on ecrit une commande, il
            n'a pas a disputer la vedette au nom de l'objet. */
-        lines.add("\u00a78" + stack.getTranslationKey());
+        if (vu("identifiant")) lines.add("\u00a78" + stack.getTranslationKey());
+    }
+
+    /** Un reglage de CE mod, lisible depuis une methode statique. */
+    private static boolean vu(String cle) {
+        return "1".equals(fr.evergreen.mods.ModManager.option("tooltip", cle, "1"));
+    }
+
+    @Override
+    public java.util.List<Reglage> reglages() {
+        return Reglage.liste(
+            Reglage.bascule("durabilite", "Durabilite",
+                "Points restants et pourcentage, teintes selon l'usure", true),
+            Reglage.bascule("quantite", "Quantite",
+                "Le nombre d'objets de la pile, deja lisible sur l'icone", true),
+            Reglage.bascule("identifiant", "Identifiant technique",
+                "Utile pour ecrire une commande, bruit le reste du temps", true));
     }
 
     /* Le mod n'a pas de presence a l'ecran : tout se joue dans l'infobulle. */

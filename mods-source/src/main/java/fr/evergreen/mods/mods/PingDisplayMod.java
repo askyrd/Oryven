@@ -4,6 +4,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.network.PlayerListEntry;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
@@ -30,12 +31,21 @@ public class PingDisplayMod extends HudMod {
 
 		/* Seuil inverse : ici, bas veut dire bon. Reutiliser selonSeuil()
 		   aurait colore une latence de 300 ms en vert. */
-		this.color = StyleHud.selonSeuilInverse(ping, 60, 150);
+		if (opt("teinte_seuil", true)) {
+			this.color = StyleHud.selonSeuilInverse(ping, 60, 150);
+		}
 		drawPair(context, "Ping", ping + " ms");
 	}
 
 	@Override
 	public void tick() {}
+
+	@Override
+	public java.util.List<Reglage> reglages() {
+		return Reglage.liste(
+			Reglage.bascule("teinte_seuil", "Teinte selon le seuil",
+				"Vert sous 60 ms, rouge au-dela de 150", true));
+	}
 
 	@Override
 	public String getModId() {

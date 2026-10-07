@@ -3,6 +3,7 @@ package fr.evergreen.mods.mods;
 import fr.evergreen.mods.CosmeticState;
 import fr.evergreen.mods.EverGreenKeys;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -63,6 +64,10 @@ import org.lwjgl.glfw.GLFW;
 public class CosmeticEmoteMod extends HudMod {
 
     /** Duree d'une emote, en battements. Vingt par seconde. */
+    /* Les deux par defaut. Reglables : une emote de deux secondes
+       se remarque sur une place de spawn et passe inapercue en
+       plein combat, et le repos est ce qui empeche d'en faire un
+       clignotement. */
     private static final int DUREE = 40;
 
     /** Repos impose apres la fin, pour qu'un martelement ne fasse pas un mur. */
@@ -119,7 +124,7 @@ public class CosmeticEmoteMod extends HudMod {
         }
 
         if (declenchee(client) && restant == 0 && repos == 0) {
-            restant = DUREE;
+            restant = opt("duree", DUREE);
             age = 0;
         }
 
@@ -128,7 +133,7 @@ public class CosmeticEmoteMod extends HudMod {
 
         restant--;
         age++;
-        if (restant == 0) repos = REPOS;
+        if (restant == 0) repos = opt("repos", REPOS);
 
         if (age % CADENCE != 0) return;
         emettreSpirale(client, client.player,
@@ -167,8 +172,11 @@ public class CosmeticEmoteMod extends HudMod {
      * momentane.
      */
     private void emettreSpirale(MinecraftClient client, ClientPlayerEntity p, ParticleEffect effet) {
-        final double avancement = (double) age / DUREE;      // 0 -> 1
-        final double hauteur = avancement * (DUREE * MONTEE);
+        /* Sur la duree REGLEE, pas sur la constante : sinon la spirale
+           finit sa montee avant l'emote, ou ne l'atteint jamais. */
+        final int duree = opt("duree", DUREE);
+        final double avancement = (double) age / duree;      // 0 -> 1
+        final double hauteur = avancement * (duree * MONTEE);
         final double rayon = RAYON * (1.0 - avancement * 0.6);
         final double phase = age * 0.42;
 
@@ -191,6 +199,15 @@ public class CosmeticEmoteMod extends HudMod {
     @Override
     public boolean dessine() {
         return false;
+    }
+
+    @Override
+    public java.util.List<Reglage> reglages() {
+        return Reglage.liste(
+            Reglage.curseur("duree", "Duree de l'emote",
+                "En battements. Vingt font une seconde", 10, 120, 10, 40),
+            Reglage.curseur("repos", "Delai avant la suivante",
+                "En battements, depuis la fin de la precedente", 0, 200, 10, 20));
     }
 
     @Override

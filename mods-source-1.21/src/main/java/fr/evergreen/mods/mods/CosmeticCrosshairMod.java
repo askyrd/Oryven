@@ -2,6 +2,7 @@ package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.CosmeticState;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
@@ -38,7 +39,17 @@ import net.minecraft.client.render.RenderTickCounter;
 public class CosmeticCrosshairMod extends HudMod {
 
     /** Distance entre le centre et l'ornement, en pixels d'interface. */
-    private static final int RADIUS = 9;
+    /* Le rayon par defaut, et le rayon REEL.
+    
+       L'ornement entoure le viseur du jeu sans le remplacer : trop
+       serre, les deux se confondent ; trop large, on ne le voit plus
+       en visant. Le bon reglage depend de la resolution, donc de la
+       machine — pas du code. */
+    private static final int RAYON_DEFAUT = 9;
+
+    private int rayon() {
+        return opt("rayon", RAYON_DEFAUT);
+    }
 
     @Override
     public void render(DrawContext context, RenderTickCounter tickCounter) {
@@ -90,7 +101,7 @@ public class CosmeticCrosshairMod extends HudMod {
     private void drawBrackets(DrawContext ctx, int cx, int cy, int colour) {
         final int h = 5, t = 1;
         for (int side = -1; side <= 1; side += 2) {
-            int x = cx + side * RADIUS;
+            int x = cx + side * rayon();
             ctx.fill(x, cy - h, x + t, cy + h, colour);                 // barre verticale
             ctx.fill(x - side * 2, cy - h, x + t, cy - h + t, colour);  // patte haute
             ctx.fill(x - side * 2, cy + h - t, x + t, cy + h, colour);  // patte basse
@@ -100,10 +111,10 @@ public class CosmeticCrosshairMod extends HudMod {
     /** Quatre traits aux points cardinaux. */
     private void drawCardinals(DrawContext ctx, int cx, int cy, int colour) {
         final int len = 4, t = 1;
-        ctx.fill(cx - t, cy - RADIUS - len, cx + t, cy - RADIUS, colour);
-        ctx.fill(cx - t, cy + RADIUS, cx + t, cy + RADIUS + len, colour);
-        ctx.fill(cx - RADIUS - len, cy - t, cx - RADIUS, cy + t, colour);
-        ctx.fill(cx + RADIUS, cy - t, cx + RADIUS + len, cy + t, colour);
+        ctx.fill(cx - t, cy - rayon() - len, cx + t, cy - rayon(), colour);
+        ctx.fill(cx - t, cy + rayon(), cx + t, cy + rayon() + len, colour);
+        ctx.fill(cx - rayon() - len, cy - t, cx - rayon(), cy + t, colour);
+        ctx.fill(cx + rayon(), cy - t, cx + rayon() + len, cy + t, colour);
     }
 
     /**
@@ -117,8 +128,8 @@ public class CosmeticCrosshairMod extends HudMod {
         final int segments = 16;
         for (int i = 0; i < segments; i++) {
             double a = (Math.PI * 2 * i) / segments;
-            int x = cx + (int) Math.round(Math.cos(a) * RADIUS);
-            int y = cy + (int) Math.round(Math.sin(a) * RADIUS);
+            int x = cx + (int) Math.round(Math.cos(a) * rayon());
+            int y = cy + (int) Math.round(Math.sin(a) * rayon());
             ctx.fill(x, y, x + 1, y + 1, colour);
         }
     }
@@ -128,8 +139,8 @@ public class CosmeticCrosshairMod extends HudMod {
         final int len = 4, t = 1;
         for (int sx = -1; sx <= 1; sx += 2) {
             for (int sy = -1; sy <= 1; sy += 2) {
-                int x = cx + sx * RADIUS;
-                int y = cy + sy * RADIUS;
+                int x = cx + sx * rayon();
+                int y = cy + sy * rayon();
                 // Branche horizontale, puis verticale, tracees vers le centre.
                 ctx.fill(Math.min(x, x - sx * len), y, Math.max(x, x - sx * len), y + t, colour);
                 ctx.fill(x, Math.min(y, y - sy * len), x + t, Math.max(y, y - sy * len), colour);
@@ -139,6 +150,13 @@ public class CosmeticCrosshairMod extends HudMod {
 
     @Override
     public void tick() {
+    }
+
+    @Override
+    public java.util.List<Reglage> reglages() {
+        return Reglage.liste(
+            Reglage.curseur("rayon", "Rayon de l'ornement",
+                "En pixels autour du viseur du jeu", 4, 20, 1, RAYON_DEFAUT));
     }
 
     @Override

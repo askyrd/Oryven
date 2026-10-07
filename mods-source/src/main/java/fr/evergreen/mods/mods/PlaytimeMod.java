@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 
@@ -22,14 +23,26 @@ public class PlaytimeMod extends HudMod {
 
 		/* Les heures ne s'affichent que si elles existent : « 0h 3m 12s »
 		   fait lire trois nombres pour en retenir un. */
+		/* Au-dela d'une heure, les secondes ne servent plus a rien et
+		   font bouger la ligne a chaque battement — ce qui attire l'oeil
+		   pour une information qui n'a pas change. */
 		String duree = hours > 0
-			? String.format("%dh %02dm", hours, minutes)
+			? (opt("secondes", false)
+				? String.format("%dh %02dm %02ds", hours, minutes, seconds)
+				: String.format("%dh %02dm", hours, minutes))
 			: String.format("%dm %02ds", minutes, seconds);
 		drawPair(context, "Session", duree);
 	}
 
 	@Override
 	public void tick() {}
+
+	@Override
+	public java.util.List<Reglage> reglages() {
+		return Reglage.liste(
+			Reglage.bascule("secondes", "Secondes au-dela d'une heure",
+				"Sinon, « 2h 14m » s'arrete a la minute", false));
+	}
 
 	@Override
 	public String getModId() {

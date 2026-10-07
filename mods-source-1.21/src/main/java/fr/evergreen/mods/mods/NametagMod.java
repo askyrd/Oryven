@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
@@ -46,7 +47,7 @@ public class NametagMod extends HudMod {
         for (AbstractClientPlayerEntity p : client.world.getPlayers()) {
             if (p == client.player) continue;
             if (p.isSpectator()) continue;
-            if (client.player.distanceTo(p) > RANGE) continue;
+            if (client.player.distanceTo(p) > opt("portee", (int) RANGE)) continue;
             near.add(p);
         }
 
@@ -55,7 +56,10 @@ public class NametagMod extends HudMod {
         near.sort(Comparator.comparingDouble(client.player::distanceTo));
 
         int line = this.y;
-        int shown = Math.min(near.size(), MAX_ROWS);
+        /* Le nombre de lignes decidait a la place du joueur : huit sur
+           une place de spawn, c'est huit lignes de HUD pour une
+           information qu'on ne regarde pas. En combat, c'est trop peu. */
+        int shown = Math.min(near.size(), opt("lignes", MAX_ROWS));
         this.lignesDessinees = shown + (near.size() > shown ? 1 : 0);
 
         for (int i = 0; i < shown; i++) {
@@ -82,6 +86,15 @@ public class NametagMod extends HudMod {
 
     @Override
     public void tick() {
+    }
+
+    @Override
+    public java.util.List<Reglage> reglages() {
+        return Reglage.liste(
+            Reglage.curseur("portee", "Portee",
+                "En blocs. Au-dela, un joueur n'est plus liste", 16, 128, 8, 64),
+            Reglage.curseur("lignes", "Joueurs listes",
+                "Les suivants sont comptes sur une ligne « + N autres »", 2, 16, 1, 8));
     }
 
     @Override

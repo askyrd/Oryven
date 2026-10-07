@@ -3,6 +3,7 @@ package fr.evergreen.mods.mods;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.util.math.BlockPos;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 
@@ -23,12 +24,23 @@ public class CoordinatesHudMod extends HudMod {
 		   virgules se lisent comme une liste, alors qu'on cherche une
 		   position. Et le libelle passe en gris — c'est aux coordonnees
 		   qu'on jette un oeil, pas au mot « Block ». */
-		drawPair(context, "Block",
-		         pos.getX() + " " + pos.getY() + " " + pos.getZ());
+		/* Les lettres sont facultatives : dans « 128 -63 512 » l'ordre
+		   suffit, c'est celui que tout le monde emploie. Mais qui DICTE
+		   des coordonnees a voix haute les veut. */
+		drawPair(context, "Block", opt("axes", false)
+			? ("X " + pos.getX() + "  Y " + pos.getY() + "  Z " + pos.getZ())
+			: (pos.getX() + " " + pos.getY() + " " + pos.getZ()));
 	}
 
 	@Override
 	public void tick() {}
+
+	@Override
+	public java.util.List<Reglage> reglages() {
+		return Reglage.liste(
+			Reglage.bascule("axes", "Nommer les axes",
+				"« X 128  Y -63  Z 512 » au lieu de « 128 -63 512 »", false));
+	}
 
 	@Override
 	public String getModId() {

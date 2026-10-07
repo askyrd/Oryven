@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
@@ -36,7 +37,12 @@ public class PotionEffectsMod extends HudMod {
 
         List<StatusEffectInstance> effects =
             new ArrayList<>(client.player.getStatusEffects());
-        this.lignesDessinees = effects.size();
+        /* Avec dix effets, la liste couvrait cent cinquante pixels et
+           passait par-dessus les mods ranges dessous, puis par-dessus
+           le chat. La borne est le seul moyen de dire « je n'en veux
+           que trois ». */
+        final int maxLignes = opt("lignes", 12);
+        this.lignesDessinees = Math.min(effects.size(), maxLignes);
         if (effects.isEmpty()) return;
 
         // Le plus proche de l'expiration en premier : c'est celui qui appelle
@@ -44,7 +50,9 @@ public class PotionEffectsMod extends HudMod {
         effects.sort(Comparator.comparingInt(StatusEffectInstance::getDuration));
 
         int line = this.y;
+        int poses = 0;
         for (StatusEffectInstance e : effects) {
+            if (poses++ >= maxLignes) break;
             String name = e.getEffectType().value().getName().getString();
 
             int amp = e.getAmplifier();
@@ -79,6 +87,13 @@ public class PotionEffectsMod extends HudMod {
 
     @Override
     public void tick() {
+    }
+
+    @Override
+    public java.util.List<Reglage> reglages() {
+        return Reglage.liste(
+            Reglage.curseur("lignes", "Effets listes",
+                "Avec dix effets, la liste couvre la moitie du HUD", 1, 12, 1, 12));
     }
 
     @Override

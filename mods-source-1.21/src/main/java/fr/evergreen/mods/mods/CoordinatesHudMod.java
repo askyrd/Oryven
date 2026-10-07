@@ -4,6 +4,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 
 public class CoordinatesHudMod extends HudMod {
 	public CoordinatesHudMod() {
@@ -21,12 +22,24 @@ public class CoordinatesHudMod extends HudMod {
 		int by = client.player.getBlockY();
 		int bz = client.player.getBlockZ();
 
-		String text = String.format("Block: %d, %d, %d", bx, by, bz);
-		drawString(context, text);
+		/* Les lettres sont facultatives : dans « 128 -63 512 » l'ordre suffit,
+		   c'est celui que tout le monde emploie, et les X: Y: Z: doublaient la
+		   largeur pour ne rien ajouter. Mais qui DICTE des coordonnees a voix
+		   haute les veut. */
+		drawPair(context, "Block", opt("axes", false)
+			? ("X " + bx + "  Y " + by + "  Z " + bz)
+			: (bx + " " + by + " " + bz));
 	}
 
 	@Override
 	public void tick() {}
+
+	@Override
+	public java.util.List<Reglage> reglages() {
+		return Reglage.liste(
+			Reglage.bascule("axes", "Nommer les axes",
+				"« X 128  Y -63  Z 512 » au lieu de « 128 -63 512 »", false));
+	}
 
 	@Override
 	public String getModId() {
