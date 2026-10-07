@@ -678,7 +678,12 @@ public class EverGreenBoutiqueScreen extends Screen {
         final int largeurTexte = (vignettePosee ? CARTE_W - vw - 20 : CARTE_W - 16);
         Draw.text(ctx, Draw.truncate(p.nom, largeurTexte), tx, y + 7,
                   p.possedee ? Draw.FROST : Draw.HAZE);
-        Draw.text(ctx, Draw.truncate(p.rarete, largeurTexte), tx, y + 20, Draw.MUTE);
+        /* La rarete ET ou la piece se voit : « rare · dans ton dos ».
+           Le nom seul ne dit pas ce qu'on achete, et c'est la question qu'on
+           se pose devant une grille de trois cents pieces. */
+        String ou = fr.evergreen.mods.CosmeticLibrary.ouCaSeVoitPour(p.id);
+        String ligne = ou.length() == 0 ? p.rarete : (p.rarete + " · " + ou);
+        Draw.text(ctx, Draw.truncate(ligne, largeurTexte), tx, y + 20, Draw.MUTE);
 
         String prix = p.possedee ? "possedee" : (p.prix + " EC");
         Draw.text(ctx, prix, tx, y + 32, p.possedee ? Draw.LICHEN_D : Draw.EMBER);

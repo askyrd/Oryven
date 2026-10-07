@@ -65,7 +65,23 @@ public class EverGreenModsScreen extends Screen {
 
     /* Trois colonnes : deux gaspillent la largeur, quatre reduisent les
        cartes au point qu'un nom de mod n'y tient plus. */
-    private static final int COLONNES = 3;
+    /* Le nombre de colonnes se DEDUIT de la largeur, il n est plus fige.
+     *
+     * Trois etait le bon compte sur la fenetre du jour ou la grille a ete
+     * ecrite. Depuis, les ecrans EverGreen visent une largeur de composition
+     * constante (voir Echelle) : trois cartes y laissent des cartes de plus
+     * de trois cents pixels pour un nom et deux lignes de description, et
+     * la moitie d un ecran large reste vide.
+     *
+     * On vise donc une LARGEUR DE CARTE et on en tire le compte. Deux au
+     * minimum : une colonne unique redonnerait la liste qu on a remplacee. */
+    private static final int CARTE_L_VISEE = 230;
+
+    private int colonnes() {
+        int dispo = width - PAD * 2 + GAP;
+        return Math.max(2, Math.min(5, dispo / (CARTE_L_VISEE + GAP)));
+    }
+
     private static final int CARTE_H = 62;
     private static final int GAP = 8;
 
@@ -517,8 +533,9 @@ public class EverGreenModsScreen extends Screen {
             return;
         }
 
-        final int larg = (width - PAD * 2 - GAP * (COLONNES - 1)) / COLONNES;
-        final int rangees = (ids.size() + COLONNES - 1) / COLONNES;
+        final int cols = colonnes();
+        final int larg = (width - PAD * 2 - GAP * (cols - 1)) / cols;
+        final int rangees = (ids.size() + cols - 1) / cols;
         final int visiblesR = rangeesVisibles();
 
         /* Bornage a chaque rendu, pas seulement au defilement : la fenetre
@@ -529,8 +546,8 @@ public class EverGreenModsScreen extends Screen {
         if (offset < 0) offset = 0;
 
         for (int r = offset; r < rangees && r < offset + visiblesR; r++) {
-            for (int c = 0; c < COLONNES; c++) {
-                int i = r * COLONNES + c;
+            for (int c = 0; c < cols; c++) {
+                int i = r * cols + c;
                 if (i >= ids.size()) break;
 
                 int x = PAD + c * (larg + GAP);

@@ -204,21 +204,34 @@ console.log("\n=== Les mods arrivent groupes et expliques ===");
    *
    * On verifie donc ce qui compte reellement — que la colonne reste assez
    * large pour un nom — plutot que d'interdire la grille. */
-  ok(/COLONNES/.test(ec189),
+  ok(/private int colonnes\(\)/.test(ec189),
      "1.8.9 : l'ecran des mods est une grille de cartes, comme la 1.21");
 
-  const colonnes = /COLONNES\s*=\s*(\d+)/.exec(ec189);
-  ok(colonnes !== null, "1.8.9 : le nombre de colonnes est lisible");
-  if (colonnes) {
-    /* Plancher d'Echelle : en dessous de 420 de large virtuelle, le facteur
-       retombe a 1 et l'ecran dessine dans le repere du jeu. C'est le cas le
-       plus etroit possible, donc celui qui doit tenir. */
+  /* Le nombre de colonnes etait FIGE a trois.
+   *
+   * C'etait le bon compte sur la fenetre du jour ou la grille a ete ecrite.
+   * Depuis, les ecrans visent une largeur de composition constante (voir
+   * Echelle) : trois cartes y font plus de trois cents pixels pour un nom et
+   * deux lignes, et la moitie d'un ecran large reste vide.
+   *
+   * On ne verifie donc plus le NOMBRE — il depend de la fenetre — mais ce
+   * qu'il produit : une carte assez large pour un nom au cas le plus etroit,
+   * et jamais une colonne unique, qui redonnerait la liste qu'on a
+   * remplacee. */
+  const visee = /CARTE_L_VISEE = (\d+)/.exec(ec189);
+  ok(visee !== null, "1.8.9 : la largeur de carte visee est lisible");
+  if (visee) {
     const PAD = 24, GAP = 8;
-    const largeurCarte = (420 - PAD * 2 - GAP * (Number(colonnes[1]) - 1))
-                       / Number(colonnes[1]);
-    ok(largeurCarte >= 100,
-       "1.8.9 : au pire cas (plancher d'Echelle, 420) une carte fait encore "
-       + Math.round(largeurCarte) + " px");
+    const LARGEUR = Number(visee[1]);
+
+    for (const fenetre of [420, 800, 1100, 1600, 2400]) {
+      const dispo = fenetre - PAD * 2 + GAP;
+      const cols = Math.max(2, Math.min(5, Math.floor(dispo / (LARGEUR + GAP))));
+      const carte = (fenetre - PAD * 2 - GAP * (cols - 1)) / cols;
+      ok(cols >= 2 && carte >= 100,
+         "1.8.9 : a " + fenetre + " de large, " + cols + " colonnes de "
+         + Math.round(carte) + " px");
+    }
   }
 
   /* La liste etait refiltree a chaque image. */
@@ -243,8 +256,8 @@ console.log("\n=== Les mods arrivent groupes et expliques ===");
 
   /* Une grille, pas une liste : trois colonnes font tenir quinze mods la ou
      la liste en montrait sept. */
-  ok(/COLONNES = 3/.test(ecran) && /private void drawCarte\(/.test(ecran),
-     "les mods s'affichent en cartes sur trois colonnes");
+  ok(/private int colonnes\(\)/.test(ecran) && /private void drawCarte\(/.test(ecran),
+     "les mods s'affichent en cartes, dont le nombre suit la largeur");
   ok(/"ACTIVE" : "DESACTIVE"/.test(ecran),
      "chaque carte porte une barre d'etat sur toute sa largeur");
 }

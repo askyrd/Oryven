@@ -145,6 +145,52 @@ public final class CosmeticLibrary {
     }
 
     /** La piece portant cet identifiant, ou null. */
+    /**
+     * Ou se voit une piece, en trois mots.
+     *
+     * ------------------------------------------------------------------------
+     * Ce qu'une carte de boutique ne disait pas
+     * ------------------------------------------------------------------------
+     *
+     * Elle portait un nom, une rarete et un prix. « Empreintes Foudre, rare,
+     * 440 EC » ne dit ni ce que ca fait ni ou ca se voit — et c'est
+     * precisement la question qu'on se pose avant d'acheter. Le joueur a pose
+     * exactement celle-la : « les cosmetiques, rien n'est fait ? », alors que
+     * les treize emplacements sont rendus depuis longtemps. Ce qui manquait
+     * n'etait pas le rendu, c'etait de le DIRE.
+     *
+     * Les phrases decrivent ce que le code fait reellement, emplacement par
+     * emplacement — pas ce que le nom suggere. Un emplacement inconnu rend
+     * une chaine vide plutot qu'une phrase inventee : la carte reprend alors
+     * sa mise en page d'avant, ce qui vaut mieux qu'une promesse fausse.
+     */
+    public static String ouCaSeVoit(String slot) {
+        if (slot == null) return "";
+        if (slot.equals("cape")) return "dans ton dos";
+        if (slot.equals("back")) return "ailes, dans ton dos";
+        if (slot.equals("hat")) return "sur ta tete";
+        if (slot.equals("head")) return "aureole au-dessus de toi";
+        if (slot.equals("nametag")) return "couleur de ton pseudo";
+        if (slot.equals("aura")) return "particules autour de toi";
+        if (slot.equals("trail")) return "derriere toi en marchant";
+        if (slot.equals("footstep")) return "a tes pieds";
+        if (slot.equals("pet")) return "en orbite autour de toi";
+        if (slot.equals("emote")) return "declenchee a la touche";
+        if (slot.equals("kill")) return "a chaque elimination";
+        if (slot.equals("crosshair")) return "autour de ton viseur";
+        if (slot.equals("animation")) return "spirale le long de toi";
+        /* Les fonds de launcher ne se voient jamais en jeu, et le dire ici
+           evite qu'on les cherche. */
+        if (slot.equals("background")) return "dans le launcher seulement";
+        return "";
+    }
+
+    /** Ou se voit la piece d'identifiant donne. Vide si on ne sait pas. */
+    public static String ouCaSeVoitPour(String id) {
+        Piece p = piece(id);
+        return p == null ? "" : ouCaSeVoit(p.slot);
+    }
+
     public static Piece piece(String id) {
         if (id == null) return null;
         charger();

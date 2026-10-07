@@ -116,14 +116,33 @@ public final class SkinEverGreen {
         try {
             String brut = new String(Files.readAllBytes(f), StandardCharsets.UTF_8);
             JsonObject o = JsonParser.parseString(brut).getAsJsonObject();
-            if (o.has("nom")) nom = o.get("nom").getAsString();
-            if (o.has("uuid")) uuid = o.get("uuid").getAsString();
+            if (o.has("nom")) nom = borner(o.get("nom").getAsString(), 32);
+            if (o.has("uuid")) uuid = borner(o.get("uuid").getAsString(), 40);
             if (o.has("variante")) slim = "slim".equals(o.get("variante").getAsString());
         } catch (Exception e) {
             /* Un profil illisible ne vaut pas un ecran en moins : on retombe
                sur le pseudo que ModManager connait deja. */
             EverGreenModsEntrypoint.LOGGER.warn("Profil de skin illisible — ignore.");
         }
+    }
+
+
+    /**
+     * Borne une chaine lue sur le disque.
+     *
+     * Ce fichier est ecrit par le launcher, mais il vit dans le dossier de
+     * jeu : n'importe quel programme local peut l'y remplacer. Un pseudo de
+     * dix mille caracteres ne compromettrait rien, mais il traverserait tout
+     * l'ecran et par-dessus le reste — un defaut d'affichage qu'on
+     * chercherait longtemps.
+     *
+     * Les ecrans tronquent deja ce qu'ils dessinent ; borner ICI fait que
+     * ce soit vrai de TOUS les appelants, y compris ceux qu'on ecrira
+     * ensuite.
+     */
+    private static String borner(String s, int max) {
+        if (s == null) return "";
+        return s.length() <= max ? s : s.substring(0, max);
     }
 
     /** Le pseudo depose par le launcher, ou une chaine vide. */

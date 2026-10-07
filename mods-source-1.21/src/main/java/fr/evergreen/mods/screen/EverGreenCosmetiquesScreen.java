@@ -299,7 +299,14 @@ public class EverGreenCosmetiquesScreen extends Screen {
             if ("titre".equals(ligne[0])) {
                 String genre = LIBELLES.getOrDefault(slot, slot);
                 int n = coffre.get(slot).size();
-                Draw.text(ctx, genre.toUpperCase() + "  ·  " + n, x, y + 8, Draw.LICHEN);
+                /* Le genre, le compte, et OU ca se voit.
+                   « CAPES · 18 » ne dit pas ce qu'on porte ; une carte de
+                   boutique non plus, et c'est precisement la question qu'on
+                   se pose devant trois cents pieces. */
+                String ou = CoffreEverGreen.ouCaSeVoit(slot);
+                Draw.text(ctx, genre.toUpperCase() + "  ·  " + n
+                               + (ou.isEmpty() ? "" : "  ·  " + ou),
+                          x, y + 8, Draw.LICHEN);
 
                 /* Dit UNE FOIS par emplacement, pas sur chaque ligne : ce qui
                    n'est pas rendu ne l'est pas piece par piece, c'est la
