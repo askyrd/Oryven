@@ -119,6 +119,7 @@ function observerNotifs(partiel) {
 }
 const OptionsJeu = require("./core/OptionsJeu");
 const { CosmeticInstaller } = require("./core/CosmeticInstaller");
+const { SkinInstaller } = require("./core/SkinInstaller");
 const { LocalApi } = require("./core/LocalApi");
 const { createFriendsClient } = require("./core/FriendsManager");
 const { createWalletClient } = require("./core/WalletManager");
@@ -185,7 +186,8 @@ const localApi = new LocalApi(console, {
   /* Reglages du HUD : le joueur deplace un mod ou en change la couleur EN
      JEU, le launcher retient. Le geste n'a de sens que la-bas — on place un
      compteur, et on choisit sa teinte, en regardant l'ecran de jeu. */
-  onHudPosition: (id, x, y, c, e) => appliquerPositionHud(id, x, y, c, e),
+  onHudPosition: (id, x, y, c, e, m) => appliquerPositionHud(id, x, y, c, e, m),
+  onModOption: (id, k, v) => appliquerOptionMod(id, k, v),
   onServeur: (adresse) => appliquerAjoutServeur(adresse),
 
   /* Shaders : le jeu consulte et choisit, le launcher ecrit. Le mod de
@@ -473,7 +475,13 @@ const COULEUR_MAX = 0xFFFFFF;
 const ECHELLE_MIN = 50;
 const ECHELLE_MAX = 150;
 
-function appliquerPositionHud(id, x, y, couleur, echelle) {
+/* Et celle des ecrans EverGreen, qui n'est pas la meme chose : elle decide
+   de la taille du texte dans les menus du client, pas de celle des compteurs
+   poses sur le jeu. Memes bornes que cote jeu (voir Echelle.MIN / MAX). */
+const MENUS_MIN = 60;
+const MENUS_MAX = 150;
+
+function appliquerPositionHud(id, x, y, couleur, echelle, echelleMenus) {
   if (typeof id !== "string" || !id || id.length >= 64 || !/^[a-z0-9_]+$/.test(id)) {
     return { ok: false, error: "identifiant invalide" };
   }
@@ -505,6 +513,19 @@ function appliquerPositionHud(id, x, y, couleur, echelle) {
     e = echelle;
   }
 
+  /* L'echelle des MENUS EverGreen. Elle voyage par la meme route — c'est le
+     meme geste, regler les tailles — mais elle se range a part : le HUD se
+     superpose au jeu, les menus le remplacent, et une seule valeur pour les
+     deux obligerait a choisir entre un HUD discret et des menus lisibles. */
+  let m = null;
+  if (echelleMenus !== undefined && echelleMenus !== null) {
+    if (!Number.isInteger(echelleMenus)
+        || echelleMenus < MENUS_MIN || echelleMenus > MENUS_MAX) {
+      return { ok: false, error: "echelle de menus invalide" };
+    }
+    m = echelleMenus;
+  }
+
   const mods = (cfg.mods && typeof cfg.mods === "object" && !Array.isArray(cfg.mods))
     ? cfg.mods : {};
   if (!Object.prototype.hasOwnProperty.call(mods, id)) {
@@ -523,7 +544,8 @@ function appliquerPositionHud(id, x, y, couleur, echelle) {
      reglage accepte puis perdu au redemarrage : la position n'avait pas
      bouge, donc rien n'etait ecrit. */
   if (avant && avant.x === x && avant.y === y && couleurAvant === couleurApres
-      && (e === null || cfg.modsHudEchelle === e)) {
+      && (e === null || cfg.modsHudEchelle === e)
+      && (m === null || cfg.modsMenusEchelle === m)) {
     return { ok: true };
   }
 
@@ -533,6 +555,103 @@ function appliquerPositionHud(id, x, y, couleur, echelle) {
   hud[id] = couleurApres === null ? { x, y } : { x, y, c: couleurApres };
   cfg.modsHud = hud;
   if (e !== null) cfg.modsHudEchelle = e;
+  if (m !== null) cfg.modsMenusEchelle = m;
+  writeCfg(cfg);
+  return { ok: true };
+}
+
+/* Bornes des reglages internes des mods.
+ *
+ * ------------------------------------------------------------------------
+ * Pourquoi le launcher ne valide pas le SENS
+ * ------------------------------------------------------------------------
+ *
+ * Un reglage est declare par le mod, pas ici : c'est lui qui sait que
+ * « cote » vaut gauche, droite ou les deux, et que « facteur » tient entre
+ * deux et dix. Reproduire ces regles dans le launcher donnerait deux tables
+ * a tenir a jour, dont une qui derive au premier mod ajoute — le genre de
+ * duplication qui ne se remarque que le jour ou elle ment.
+ *
+ * Le launcher retient donc des paires de chaines, et le jeu refuse a la
+ * lecture ce qu'aucun mod ne reconnait (voir ModManager.option). Mais il
+ * borne la FORME, parce que ce fichier est relu a chaque demarrage : sans
+ * plafond, `modsOptions` grossirait sans fin a coups de cles inventees,
+ * et config.json finirait par couter plus cher a lire que tout le reste.
+ */
+/**
+ * Vrai si la chaine ne porte aucun caractere de controle.
+ *
+ * Teste caractere par caractere plutot que par une expression reguliere a
+ * echappements : une sequence d'echappement dans un litteral traverse plusieurs couches
+ * d'outillage avant d'arriver dans le fichier, et il suffit qu'une seule le
+ * resolve pour qu'un octet nul reel se retrouve dans le source — ce qui
+ * s'est produit en ecrivant cette fonction la premiere fois. Une comparaison
+ * de codes n'a rien a perdre en chemin.
+ *
+ * Ces valeurs finissent dans config.json, relu a chaque demarrage : un
+ * caractere de controle n'y a aucun sens comme reglage, et beaucoup de sens
+ * comme moyen de brouiller un fichier qu'on relit.
+ */
+function sansCaractereDeControle(s) {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x20 || c === 0x7f) return false;
+  }
+  return true;
+}
+
+const OPTIONS_MAX_MODS = 128;
+const OPTIONS_MAX_PAR_MOD = 24;
+const OPTIONS_VALEUR_MAX = 64;
+
+/**
+ * Retient un reglage interne d'un mod, a la demande du jeu.
+ *
+ * Meme garde que les positions : l'identifiant doit etre un mod que le
+ * launcher CONNAIT. Sans elle, n'importe quel nom passerait et config.json
+ * accumulerait des entrees que plus rien ne lit jamais.
+ */
+function appliquerOptionMod(id, cle, valeur) {
+  if (typeof id !== "string" || !id || id.length >= 64 || !/^[a-z0-9_]+$/.test(id)) {
+    return { ok: false, error: "identifiant invalide" };
+  }
+  if (typeof cle !== "string" || !cle || cle.length > 32 || !/^[a-z0-9_]+$/.test(cle)) {
+    return { ok: false, error: "cle invalide" };
+  }
+  if (typeof valeur !== "string" || valeur.length > OPTIONS_VALEUR_MAX
+      || !sansCaractereDeControle(valeur)) {
+    return { ok: false, error: "valeur invalide" };
+  }
+
+  const mods = (cfg.mods && typeof cfg.mods === "object" && !Array.isArray(cfg.mods))
+    ? cfg.mods : {};
+  if (!Object.prototype.hasOwnProperty.call(mods, id)) {
+    return { ok: false, error: "mod inconnu du launcher" };
+  }
+
+  const toutes = (cfg.modsOptions && typeof cfg.modsOptions === "object"
+                  && !Array.isArray(cfg.modsOptions)) ? cfg.modsOptions : {};
+
+  const existant = (toutes[id] && typeof toutes[id] === "object"
+                    && !Array.isArray(toutes[id])) ? toutes[id] : {};
+
+  /* Les plafonds ne s'appliquent qu'a la CREATION : changer un reglage deja
+     pose doit rester possible meme a la limite, sinon le dernier mod regle
+     deviendrait le seul a ne plus pouvoir l'etre. */
+  if (!Object.prototype.hasOwnProperty.call(toutes, id)
+      && Object.keys(toutes).length >= OPTIONS_MAX_MODS) {
+    return { ok: false, error: "trop de mods regles" };
+  }
+  if (!Object.prototype.hasOwnProperty.call(existant, cle)
+      && Object.keys(existant).length >= OPTIONS_MAX_PAR_MOD) {
+    return { ok: false, error: "trop de reglages pour ce mod" };
+  }
+
+  if (existant[cle] === valeur) return { ok: true };
+
+  existant[cle] = valeur;
+  toutes[id] = existant;
+  cfg.modsOptions = toutes;
   writeCfg(cfg);
   return { ok: true };
 }
@@ -2145,6 +2264,10 @@ ipcMain.handle("auth-login", async (_e, opts) => {
       uuid: r.profile.uuid,
       avatarUrl: r.profile.avatarUrl,
       skinUrl: r.profile.skinUrl,
+      /* La largeur des bras, dite par Mojang. Deduite de l'UUID — ce que
+         fait le jeu faute de mieux — elle est fausse une fois sur deux, et
+         l'apercu hors partie dessine alors un bras de trop. */
+      variante: r.profile.variante,
       mode: "msa",
     };
     writeCfg(cfg);
@@ -2269,7 +2392,8 @@ ipcMain.handle("auth-restore", async () => {
     const r = await auth.refresh(clientIdActif(), rt);
     cfg.account = {
       name: r.profile.name, uuid: r.profile.uuid,
-      avatarUrl: r.profile.avatarUrl, skinUrl: r.profile.skinUrl, mode: "msa",
+      avatarUrl: r.profile.avatarUrl, skinUrl: r.profile.skinUrl,
+      variante: r.profile.variante, mode: "msa",
     };
     writeCfg(cfg);
     if (r.refreshToken) saveSecret(r.refreshToken);
@@ -2690,6 +2814,23 @@ async function lancerPartie(versionId) {
     cosmeticResult = cosmeticInst(gameDir).write(soldeDepart);
   } catch (e) {
     console.error("Cosmetiques non transmis au jeu.", e);
+  }
+
+  /* Le skin, a cote des cosmetiques et pour la meme raison.
+   *
+   * Le jeu ne telecharge le skin du joueur qu'a l'entree en partie : depuis
+   * l'ecran-titre il n'a rien a montrer, et les ecrans EverGreen affichaient
+   * donc un cadre vide a quelqu'un qui venait de se connecter. Le launcher,
+   * lui, tient le skin du profil Mojang depuis l'authentification.
+   *
+   * `await`, contrairement aux cosmetiques : c'est un telechargement, et le
+   * jeu lit ce fichier des son premier ecran. Dix secondes au pire, une fois
+   * par changement de skin — ensuite c'est le cache qui repond. Un echec
+   * n'interrompt rien : la silhouette par defaut reste. */
+  try {
+    await new SkinInstaller(gameDir, auth.verifierSkinPng, console).write(cfg.account);
+  } catch (e) {
+    console.warn("Skin non depose : " + (e && e.message));
   }
 
   /* Lancer le PROFIL Fabric, pas la version nue.

@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
@@ -55,9 +56,25 @@ public class KeystrokesMod extends HudMod {
 
 	public static KeystrokesMod instance;
 
-	/** Cote d'une touche carree, et ecart entre deux. */
-	private static final int T = 16;
+	/** Cote d'une touche carree par defaut, et ecart entre deux. */
+	private static final int T_DEFAUT = 16;
 	private static final int E = 1;
+
+	/* Le cote reel, relu a chaque rendu.
+	   Il etait constant : seize pixels, quelle que soit la resolution et
+	   quelle que soit la place deja prise. Sur un ecran charge, la grille
+	   des touches est le bloc le plus encombrant du HUD, et c'est le
+	   premier qu'on voudrait reduire. */
+	private int cote() {
+		return opt("taille", T_DEFAUT);
+	}
+
+	/* Les deux clics, montres ou non.
+	   Ils occupent une rangee entiere. Qui suit ses touches de deplacement
+	   sans s'interesser a sa souris gagne un tiers de la hauteur. */
+	private boolean avecSouris() {
+		return opt("souris", true);
+	}
 
 	/** Duree de l'extinction apres relachement. */
 	private static final long FONDU_MS = 130;
@@ -95,13 +112,16 @@ public class KeystrokesMod extends HudMod {
 			tenue[i] = etat[i];
 		}
 
+		final int T = cote();
+		final boolean souris = avecSouris();
 		final int largeur = T * 3 + E * 2;
+		final int rangees = souris ? 3 : 2;
 
 		/* Un seul fond pour l'ensemble, pas un par touche : six fonds
 		   superposes donneraient six teintes differentes la ou ils se
 		   chevauchent. */
 		if (StyleHud.fond) {
-			int hauteur = T * 3 + E * 2 + StyleHud.espaceV * 2;
+			int hauteur = T * rangees + E * (rangees - 1) + StyleHud.espaceV * 2;
 			Draw.roundRect(context, x - StyleHud.espaceH, y - StyleHud.espaceV,
 			               largeur + StyleHud.espaceH * 2, hauteur,
 			               StyleHud.rayon, StyleHud.couleurFond);
@@ -118,6 +138,7 @@ public class KeystrokesMod extends HudMod {
 
 		// Rangee 3 : les deux clics. LMB plus large — c'est celui qu'on
 		// regarde, et la largeur suit l'usage.
+		if (!souris) return;
 		int y3 = y2 + T + E;
 		int lLmb = T * 2 + E;
 		toucheLarge(context, x, y3, lLmb, T, "LMB", 4, maintenant);
@@ -165,6 +186,29 @@ public class KeystrokesMod extends HudMod {
 
 	@Override
 	public void tick() {}
+
+	/* La boite declaree suit les reglages, sinon l'editeur de disposition
+	   dessinerait un cadre de la taille d'avant autour d'une grille qui a
+	   change — et le rangement automatique empilerait dessus. */
+	@Override
+	public int hauteur() {
+		int r = avecSouris() ? 3 : 2;
+		return cote() * r + E * (r - 1);
+	}
+
+	@Override
+	public int largeur() {
+		return cote() * 3 + E * 2;
+	}
+
+	@Override
+	public java.util.List<Reglage> reglages() {
+		return Reglage.liste(
+			Reglage.curseur("taille", "Cote d'une touche",
+				"En pixels de HUD, avant l'echelle", 8, 28, 2, T_DEFAUT),
+			Reglage.bascule("souris", "Montrer les clics",
+				"La rangee LMB / RMB sous les touches de deplacement", true));
+	}
 
 	@Override
 	public String getModId() {

@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.Lissage;
 import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
@@ -49,16 +50,39 @@ public class FpsCounterMod extends HudMod {
 			lisse.mesurer(fps);
 		}
 
-		int affiche = lisse.entier();
+		/* Lisse ou brut.
+		 *
+		 * Le lissage existe parce qu'un nombre qui change soixante fois par
+		 * seconde se lit comme un scintillement. Mais qui CHASSE une chute
+		 * d'images veut voir la chute, pas sa moyenne — et c'est precisement
+		 * le moment ou l'on regarde ce compteur. */
+		int affiche = opt("lisser", true) ? lisse.entier() : fps;
 
 		/* Seuils communs a tous les affichages « haut = bon » : le meme etat a
 		   la meme teinte partout, sinon il faut apprendre chaque mod. */
-		this.color = StyleHud.selonSeuil(affiche, 60, 30);
-		drawPair(context, "FPS", String.valueOf(affiche));
+		if (opt("teinte_seuil", true)) {
+			this.color = StyleHud.selonSeuil(affiche, 60, 30);
+		}
+		if (opt("libelle", true)) {
+			drawPair(context, "FPS", String.valueOf(affiche));
+		} else {
+			drawString(context, String.valueOf(affiche));
+		}
 	}
 
 	@Override
 	public void tick() {}
+
+	@Override
+	public java.util.List<Reglage> reglages() {
+		return Reglage.liste(
+			Reglage.bascule("lisser", "Lisser la mesure",
+				"Sans lissage, le nombre saute a chaque image", true),
+			Reglage.bascule("teinte_seuil", "Teinte selon le seuil",
+				"Vert au-dessus de 60, rouge sous 30", true),
+			Reglage.bascule("libelle", "Afficher « FPS »",
+				"Sans le mot, il ne reste que le nombre", true));
+	}
 
 	@Override
 	public String getModId() {

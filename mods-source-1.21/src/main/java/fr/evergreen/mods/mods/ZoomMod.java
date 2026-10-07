@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -71,6 +72,14 @@ public class ZoomMod extends HudMod {
     @Override
     public void tick() {
         double target = isZooming() ? factor : 1.0;
+        /* Sans adoucissement, le champ de vision saute d'un coup : c'est
+           plus reactif, et beaucoup moins confortable sur une longue
+           session. Les deux ont leurs partisans, d'ou le reglage plutot
+           qu'un choix impose. */
+        if (!opt("doux", true)) {
+            smoothed = target;
+            return;
+        }
         smoothed += (target - smoothed) * 0.35;
         if (Math.abs(target - smoothed) < 0.01) smoothed = target;
     }
@@ -81,6 +90,13 @@ public class ZoomMod extends HudMod {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.options.hudHidden) return;
         drawString(context, String.format("Zoom %.1fx", factor));
+    }
+
+    @Override
+    public java.util.List<Reglage> reglages() {
+        return Reglage.liste(
+            Reglage.bascule("doux", "Transition douce",
+                "Sans elle, le champ de vision saute d'un coup", true));
     }
 
     @Override

@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 import java.text.SimpleDateFormat;
@@ -12,7 +13,14 @@ public class ClockMod extends HudMod {
 	// sur un bytecode cible Java 8 (present depuis 8, donc en fait sans
 	// risque — mais SimpleDateFormat est ce que ce code aurait employe a
 	// l'epoque de la 1.8.9, et reste plus court a l'usage).
-	private static final SimpleDateFormat formatter = new SimpleDateFormat("HH:mm:ss");
+	/* Quatre formats, construits une fois : SimpleDateFormat n'est pas sur
+	   en acces concurrent, mais le rendu est monofil et c'est le seul
+	   appelant. En reconstruire un par image couterait une allocation
+	   soixante fois par seconde pour afficher l'heure. */
+	private static final SimpleDateFormat H24_S = new SimpleDateFormat("HH:mm:ss");
+	private static final SimpleDateFormat H24   = new SimpleDateFormat("HH:mm");
+	private static final SimpleDateFormat H12_S = new SimpleDateFormat("h:mm:ss a");
+	private static final SimpleDateFormat H12   = new SimpleDateFormat("h:mm a");
 
 	public ClockMod() {
 		this.x = 10;
@@ -25,12 +33,23 @@ public class ClockMod extends HudMod {
 		/* Pas de libelle : une heure se reconnait a sa forme, « Heure 21:04 »
 		   n'apprend rien de plus. Le fond commun suffit a la detacher du
 		   decor, ce qui etait le seul probleme. */
-		String time = formatter.format(new Date());
-		drawString(context, time);
+		final boolean h24 = "24".equals(opt("format", "24"));
+		final boolean secondes = opt("secondes", true);
+		SimpleDateFormat f = h24 ? (secondes ? H24_S : H24) : (secondes ? H12_S : H12);
+		drawString(context, f.format(new Date()));
 	}
 
 	@Override
 	public void tick() {}
+
+	@Override
+	public java.util.List<Reglage> reglages() {
+		return Reglage.liste(
+			Reglage.choix("format", "Format", "Horloge sur 24 heures ou sur 12",
+				new String[] { "24", "12" }, new String[] { "24 h", "12 h" }, "24"),
+			Reglage.bascule("secondes", "Secondes",
+				"Les afficher rend l'heure mouvante, ce qui attire l'oeil", true));
+	}
 
 	@Override
 	public String getModId() {

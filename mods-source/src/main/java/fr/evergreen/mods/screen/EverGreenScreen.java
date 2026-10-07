@@ -561,34 +561,15 @@ public class EverGreenScreen extends Screen {
         if (pseudo != null) {
             pseudo = Draw.truncate(pseudo, 130);
 
-            /* La largeur se deduit du CONTENU, et le contenu se place a
-               partir d'elle.
-             *
-             * Elle valait `width(pseudo) + 20` pendant que le contenu
-             * commencait a PAD+8 et le texte a PAD+22 : il restait donc huit
-             * pixels a gauche et MOINS DEUX a droite. Le pseudo debordait du
-             * bord, ce qui se lit comme un decalage vers la gauche. Le carre
-             * et le texte n'etaient pas davantage sur la meme ligne — 28
-             * contre 29.
-             *
-             * On pose les marges une fois, et tout le reste en decoule : la
-             * boite ne peut plus etre trop etroite pour ce qu'elle contient. */
-            final int MARGE = 10;       // de chaque cote
-            final int PASTILLE = 8;     // le carre
-            final int ESPACE = 6;       // entre le carre et le pseudo
+            /* Le visage, le pseudo, la marque — et la largeur deduite du
+               contenu, une fois, dans Draw.
 
-            int contenuW = PASTILLE + ESPACE + Draw.width(pseudo);
-            int pw = contenuW + MARGE * 2;
-
-            /* Une seule ligne de base pour les deux, calculee depuis la
-               hauteur de la boite : les deux elements font huit pixels. */
-            int ligne = 20 + (COIN_H - PASTILLE) / 2;
-            int cx = PAD + MARGE;
-
-            Draw.roundRect(ctx, PAD, 20, pw, COIN_H, 3, Draw.alpha(Draw.NEEDLE, 220));
-            Draw.outline(ctx, PAD, 20, pw, COIN_H, Draw.RULE);
-            Draw.rect(ctx, cx, ligne, PASTILLE, PASTILLE, Draw.LICHEN);   // tete stylisee
-            Draw.text(ctx, pseudo, cx + PASTILLE + ESPACE, ligne, Draw.FROST);
+               Cet ecran posait le carre sur la ligne 28 et le texte sur la
+               29, avec une largeur calculee a part des marges reellement
+               employees : il restait huit pixels a gauche et moins deux a
+               droite, et le pseudo debordait. Le multijoueur avait sa
+               propre version du meme calcul, avec ses propres ecarts. */
+            Draw.pastilleCompte(ctx, PAD, 20, COIN_H, pseudo, true);
         }
 
         /* « EverCoins » en toutes lettres : « EC » n'a de sens que pour qui

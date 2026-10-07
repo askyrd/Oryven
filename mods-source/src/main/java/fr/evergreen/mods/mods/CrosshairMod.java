@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import net.minecraft.client.MinecraftClient;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
@@ -31,8 +32,8 @@ import fr.evergreen.mods.compat.RenderTickCounter;
 public class CrosshairMod extends HudMod {
 
 	/** Ecart au centre, longueur et epaisseur de chaque trait. */
-	private static final int ECART = 4;
-	private static final int LONGUEUR = 4;
+	private static final int ECART_DEFAUT = 4;
+	private static final int LONGUEUR_DEFAUT = 4;
 	private static final int EPAISSEUR = 1;
 
 	/** Teinte quand une cible est visee. */
@@ -67,7 +68,21 @@ public class CrosshairMod extends HudMod {
 		/* Un ecart plus large quand une cible est visee : le changement de
 		   couleur seul est invisible pour qui distingue mal le rouge, et la
 		   forme se lit par la peripherie. Deux signaux, une seule cause. */
+		/* L'ecart et la longueur se reglent : un viseur dense gene la visee
+		   de pres, un viseur large se perd sur un decor charge. Ils
+		   s'ecartent d'un pixel de plus quand une creature est visee —
+		   c'est le retour qui dit qu'on touchera. */
+		final int ECART = opt("ecart", ECART_DEFAUT);
+		final int LONGUEUR = opt("longueur", LONGUEUR_DEFAUT);
 		final int e = vise ? ECART + 1 : ECART;
+
+		if (opt("point", false)) {
+			/* Un point central, pour qui prefere un repere unique a quatre
+			   branches. Il remplace les branches, il ne s'y ajoute pas. */
+			DrawContext.fill(cx - EPAISSEUR, cy - EPAISSEUR,
+								 cx + EPAISSEUR, cy + EPAISSEUR, teinte);
+			return;
+		}
 
 		// Horizontaux.
 		DrawContext.fill(cx - e - LONGUEUR, cy - EPAISSEUR, cx - e, cy + EPAISSEUR, teinte);
@@ -79,6 +94,17 @@ public class CrosshairMod extends HudMod {
 
 	@Override
 	public void tick() {}
+
+	@Override
+	public java.util.List<Reglage> reglages() {
+		return Reglage.liste(
+			Reglage.curseur("ecart", "Ecart au centre",
+				"Plus il est grand, plus le centre reste degage", 1, 10, 1, ECART_DEFAUT),
+			Reglage.curseur("longueur", "Longueur des branches",
+				"", 1, 10, 1, LONGUEUR_DEFAUT),
+			Reglage.bascule("point", "Un point au lieu des branches",
+				"Le repere le plus discret possible", false));
+	}
 
 	@Override
 	public String getModId() {

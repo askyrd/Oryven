@@ -35,5 +35,10 @@ public class MouseMixin {
 		final int button = input.button();
 		if (CpsCounterMod.instance != null) CpsCounterMod.instance.recordClick(button, action);
 		if (ComboCounterMod.instance != null) ComboCounterMod.instance.recordClick(button);
+		/* Keystrokes a besoin de l'etat TENU, pas seulement des
+		   enfoncements : LWJGL 3 n'expose pas l'etat d'un bouton comme
+		   LWJGL 2 le faisait, et sans ce relais la rangee des clics
+		   resterait eteinte en permanence. */
+		if (KeystrokesMod.instance != null) KeystrokesMod.instance.boutonSouris(button, action);
 	}
 }

@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 import org.lwjgl.input.Mouse;
@@ -32,7 +33,16 @@ public class CpsCounterMod extends HudMod {
 
 	@Override
 	public void render(DrawContext context, RenderTickCounter tickCounter) {
-		boolean down = Mouse.isButtonDown(0);
+		/* Quel bouton on compte.
+		 *
+		 * Le mod comptait le gauche, et seulement lui. C'est le bon defaut —
+		 * c'est avec lui qu'on frappe — mais pas le seul usage : qui mesure sa
+		 * cadence de clic droit, pour poser des blocs ou bloquer a l'epee,
+		 * n'avait aucun moyen de la voir. */
+		final String quel = opt("bouton", "g");
+		boolean down = ("d".equals(quel) ? Mouse.isButtonDown(1)
+		              : "gd".equals(quel) ? (Mouse.isButtonDown(0) || Mouse.isButtonDown(1))
+		              : Mouse.isButtonDown(0));
 		if (down && !wasDown) recordClick();
 		wasDown = down;
 
@@ -58,6 +68,14 @@ public class CpsCounterMod extends HudMod {
 
 	@Override
 	public void tick() {}
+
+	@Override
+	public java.util.List<Reglage> reglages() {
+		return Reglage.liste(
+			Reglage.choix("bouton", "Bouton compte", "Celui dont on mesure la cadence",
+				new String[] { "g", "d", "gd" },
+				new String[] { "Gauche", "Droit", "Les deux" }, "g"));
+	}
 
 	@Override
 	public String getModId() {

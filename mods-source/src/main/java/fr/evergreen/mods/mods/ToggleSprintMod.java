@@ -2,6 +2,7 @@ package fr.evergreen.mods.mods;
 
 import net.minecraft.client.MinecraftClient;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
@@ -21,7 +22,12 @@ public class ToggleSprintMod extends HudMod {
 		   « Sprint: OFF » gaspillait la moitie de sa largeur a repeter en
 		   texte ce que la couleur porte deja — et affichait quelque chose
 		   meme quand il n'y avait rien a signaler. */
-		StyleHud.pastille(context, this.x, this.y, "Sprint", sprintToggled);
+		/* Une pastille eteinte en permanence occupe une ligne pour dire
+		   « rien ». Qui n'emploie la bascule qu'au long cours prefere
+		   qu'elle disparaisse quand elle ne sert pas. */
+		final boolean actif = sprintToggled;
+		if (!actif && opt("masquer_inactif", false)) return;
+		StyleHud.pastille(context, this.x, this.y, "Sprint", actif);
 	}
 
 	@Override
@@ -30,6 +36,13 @@ public class ToggleSprintMod extends HudMod {
 		if (client.player != null && sprintToggled && !client.player.isSprinting()) {
 			client.player.setSprinting(true);
 		}
+	}
+
+	@Override
+	public java.util.List<Reglage> reglages() {
+		return Reglage.liste(
+			Reglage.bascule("masquer_inactif", "Masquer quand inactif",
+				"La pastille ne s'affiche que lorsque la bascule est mise", false));
 	}
 
 	@Override

@@ -85,6 +85,20 @@ public final class ModManager {
     /* Les noms lisibles, tels que le launcher les connait. Le mod n'a pas
        a tenir sa propre table : elle divergerait du catalogue au premier
        mod renomme, et c'est l'ecran en jeu qui afficherait l'ancien nom. */
+    /* Les reglages propres a chaque mod : identifiant du mod -> cle -> valeur.
+
+       Stockes en CHAINES et non dans leur type naturel. Un reglage est
+       declare par le mod (voir Reglage), et c est lui qui dit s il s agit
+       d un oui/non, d un entier borne ou d un choix : garder la valeur brute
+       ici evite que ce fichier ait a connaitre la forme de chacun des
+       quarante-cinq mods, et surtout evite qu une valeur soit convertie deux
+       fois selon deux regles differentes — une a la lecture du fichier, une
+       a la reception d une requete.
+
+       La conversion se fait a UN seul endroit, Reglage.normaliser, et les
+       trois chemins qui ecrivent ici y passent. */
+    private static final Map<String, Map<String, String>> optionsMods = new HashMap<>();
+
     private static final Map<String, String> nomsMods = new HashMap<>();
 
     /* Description et regroupement, pour l ecran en jeu.
@@ -245,6 +259,41 @@ public final class ModManager {
                 }
             }
 
+            /* Les reglages par mod.
+
+               Lus SANS etre valides ici : la declaration qui dit ce qui est
+               acceptable appartient au mod, et les mods ne sont pas encore
+               construits a ce stade (registerAll vient apres). La validation
+               a donc lieu a la LECTURE de chaque valeur, dans option() — le
+               seul moment ou le mod existe et peut etre interroge.
+
+               Conserver une valeur invalide sans la servir est volontaire :
+               un config.json ecrit par une version plus recente du launcher
+               porte peut-etre des reglages que cet arbre ne connait pas
+               encore, et les effacer a la relecture les ferait disparaitre du
+               fichier au premier lancement de l ancienne version. */
+            optionsMods.clear();
+            if (root.has("modsOptions") && root.get("modsOptions").isJsonObject()) {
+                JsonObject opts = root.getAsJsonObject("modsOptions");
+                for (String cle : opts.keySet()) {
+                    try {
+                        JsonObject o = opts.getAsJsonObject(cle);
+                        Map<String, String> m = new HashMap<>();
+                        for (String k : o.keySet()) {
+                            /* Borne de longueur, ici et nulle part ailleurs :
+                               ce fichier peut avoir ete edite a la main, et
+                               une valeur d un mega-octet n a aucune raison
+                               d entrer en memoire pour etre refusee ensuite. */
+                            String v = o.get(k).getAsString();
+                            if (v != null && v.length() <= 64) m.put(k, v);
+                        }
+                        if (!m.isEmpty()) optionsMods.put(cle, m);
+                    } catch (RuntimeException ignored) {
+                        /* Une entree abimee n emporte pas les autres. */
+                    }
+                }
+            }
+
             /* Les descriptions et les sections. Absentes d un config.json
                ecrit par un launcher plus ancien : l ecran retombe alors sur
                une liste plate, ce qu il a toujours affiche. */
@@ -277,6 +326,21 @@ public final class ModManager {
                peut avoir ete edite a la main entre deux lancements, et une
                coordonnee absurde placerait un compteur hors de l ecran sans
                moyen de le rattraper autrement qu en editant le fichier. */
+            /* L echelle des MENUS EverGreen, distincte de celle du HUD.
+               Les deux se reglent au meme endroit et voyagent par la meme
+               route, mais elles ne mesurent pas la meme chose : l une
+               dimensionne ce qui se superpose au jeu, l autre ce qui le
+               remplace. Les confondre obligerait a choisir entre un HUD
+               discret et des menus lisibles. */
+            if (root.has("modsMenusEchelle")) {
+                try {
+                    fr.evergreen.mods.screen.Echelle.setPourcents(
+                        root.get("modsMenusEchelle").getAsInt());
+                } catch (RuntimeException ignore) {
+                    /* Valeur abimee : l echelle par defaut fera l affaire. */
+                }
+            }
+
             if (root.has("modsHudEchelle")) {
                 try {
                     int e = root.get("modsHudEchelle").getAsInt();
@@ -645,12 +709,138 @@ public final class ModManager {
         return persisterHud(modId, x, y, couleursHud.get(modId));
     }
 
+    /* ------------------------------------------------------------------ */
+    /* Reglages par mod                                                    */
+    /* ------------------------------------------------------------------ */
+
+    /** La declaration d un reglage donne, ou null si le mod ne l offre pas. */
+    public static Reglage declaration(String modId, String cle) {
+        HudMod mod = HudRenderer.parId(modId);
+        if (mod == null || cle == null) return null;
+        for (Reglage r : mod.reglages()) {
+            if (cle.equals(r.cle)) return r;
+        }
+        return null;
+    }
+
+    /**
+     * La valeur d un reglage, validee contre la declaration du mod.
+     *
+     * C est le SEUL chemin de lecture, et c est lui qui tranche. Une valeur
+     * hors bornes — fichier edite a la main, launcher d une autre version,
+     * reglage retire depuis — rend le defaut plutot que de se propager
+     * jusqu au rendu, ou personne ne saurait plus d ou elle vient.
+     */
+    public static String option(String modId, String cle, String defaut) {
+        Map<String, String> m = optionsMods.get(modId);
+        String brut = m == null ? null : m.get(cle);
+        if (brut == null) return defaut;
+
+        Reglage r = declaration(modId, cle);
+        /* Pas de declaration : on ne sait pas juger, donc on ne sert pas.
+           Servir une valeur qu aucun code ne reconnait reviendrait a laisser
+           un fichier decider du comportement sans qu une seule ligne du
+           programme ne l ait prevu. */
+        if (r == null) return defaut;
+
+        String v = r.normaliser(brut);
+        return v == null ? defaut : v;
+    }
+
+    /**
+     * Change un reglage, et tente de le retenir.
+     *
+     * Meme contrat que la bascule et le deplacement : applique IMMEDIATEMENT
+     * — le joueur voit l effet — et persiste par le launcher. Rend false si
+     * la valeur est refusee OU si elle n a pu etre ecrite.
+     */
+    public static boolean setOption(String modId, String cle, String valeur) {
+        Reglage r = declaration(modId, cle);
+        if (r == null) return false;
+
+        String v = r.normaliser(valeur);
+        if (v == null) return false;
+
+        optionsMods.computeIfAbsent(modId, k -> new HashMap<>()).put(cle, v);
+        return persisterOption(modId, cle, v);
+    }
+
+    private static boolean persisterOption(String modId, String cle, String valeur) {
+        String api = localApi();
+        String jeton = localToken();
+        if (api.isEmpty() || jeton.isEmpty()) return false;
+
+        try {
+            /* Les trois sont echappes, pas seulement la valeur. L identifiant
+               et la cle viennent du code — ils tiennent dans [a-z0-9_] par
+               construction — mais une garde qui depend de la provenance de
+               son argument n en est pas une : il suffit d un appelant de plus
+               pour qu elle cesse d etre vraie, sans que rien ne le signale. */
+            String corps = "{\"id\":\"" + echapper(modId) + "\",\"k\":\"" + echapper(cle)
+                         + "\",\"v\":\"" + echapper(valeur) + "\"}";
+            java.net.http.HttpRequest req =
+                java.net.http.HttpRequest.newBuilder(
+                        java.net.URI.create(api + "/v1/settings/mod-option"))
+                    .timeout(java.time.Duration.ofSeconds(3))
+                    .header("content-type", "application/json")
+                    .header("X-EverGreen-Local", jeton)
+                    .POST(java.net.http.HttpRequest.BodyPublishers.ofString(corps))
+                    .build();
+
+            java.net.http.HttpResponse<String> res = java.net.http.HttpClient.newBuilder()
+                .connectTimeout(java.time.Duration.ofSeconds(3))
+                .build()
+                .send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
+            return res.statusCode() == 200;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Echappe ce qui irait casser le JSON construit a la main.
+     *
+     * Les valeurs sont bornees a l autre bout — l API refuse les caracteres
+     * de controle et plafonne la longueur — mais le corps est assemble par
+     * concatenation ici, et une valeur portant un guillemet produirait un
+     * JSON invalide que le launcher rejetterait sans dire pourquoi.
+     */
+    private static String echapper(String s) {
+        return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+    /**
+     * Change l echelle des MENUS, et tente de la retenir.
+     *
+     * Meme route que l echelle du HUD : c est le meme geste, et une deuxieme
+     * route pour un entier serait une deuxieme garde a tenir a jour. Le
+     * launcher les range a part, parce qu elles ne mesurent pas la meme
+     * chose.
+     */
+    public static boolean setEchelleMenus(int pourcents) {
+        fr.evergreen.mods.screen.Echelle.setPourcents(pourcents);
+        final int pose = fr.evergreen.mods.screen.Echelle.pourcents();
+
+        for (String id : connus) {
+            HudMod m = HudRenderer.parId(id);
+            if (m == null) continue;
+            return persisterHud(id, m.getX(), m.getY(), couleursHud.get(id),
+                                null, Integer.valueOf(pose));
+        }
+        return false;
+    }
+
     private static boolean persisterHud(String modId, int x, int y, Integer couleur) {
-        return persisterHud(modId, x, y, couleur, null);
+        return persisterHud(modId, x, y, couleur, null, null);
     }
 
     private static boolean persisterHud(String modId, int x, int y,
                                         Integer couleur, Integer echelle) {
+        return persisterHud(modId, x, y, couleur, echelle, null);
+    }
+
+    private static boolean persisterHud(String modId, int x, int y, Integer couleur,
+                                        Integer echelle, Integer echelleMenus) {
         String api = localApi();
         String jeton = localToken();
         if (api.isEmpty() || jeton.isEmpty()) return false;
@@ -659,7 +849,8 @@ public final class ModManager {
             String corps = "{\"id\":\"" + modId + "\",\"x\":" + x
                          + ",\"y\":" + y
                          + (couleur == null ? "" : ",\"c\":" + couleur)
-                         + (echelle == null ? "" : ",\"e\":" + echelle) + "}";
+                         + (echelle == null ? "" : ",\"e\":" + echelle)
+                         + (echelleMenus == null ? "" : ",\"m\":" + echelleMenus) + "}";
             java.net.http.HttpRequest req =
                 java.net.http.HttpRequest.newBuilder(
                         java.net.URI.create(api + "/v1/settings/hud"))

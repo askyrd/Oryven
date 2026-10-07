@@ -90,11 +90,18 @@ console.log("\n=== Les seuils sont communs, et le sens est respecte ===");
   ok(/libre/.test(ram) && /selonSeuil\(libre/.test(ram),
      "la RAM se colore sur la part libre, pas sur l'utilisee");
 
-  /* Le niveau de lumiere : 8 est le seuil d'apparition des monstres.
-     C'est l'information que ce mod existe pour donner. */
+  /* Le niveau de lumiere : 8 est le seuil d'apparition des monstres en
+     1.8, et c'est l'information que ce mod existe pour donner. Il est
+     desormais reglable — les versions recentes ont descendu le seuil a 1 —
+     mais le DEFAUT doit rester celui de la version visee, sinon le mod
+     annonce un danger la ou il n'y en a pas. */
+  /* Le DEFAUT se lit dans la source brute : codeSeul() vide les chaines,
+     et le nom du reglage en est une. */
+  ok(/opt\("seuil", 8\)/.test(read("mods/LightLevelMod.java")),
+     "le niveau de lumiere bascule a 8 par defaut, seuil d'apparition en 1.8");
   const light = codeSeul(read("mods/LightLevelMod.java"));
-  ok(/selonSeuil\(light, 8,/.test(light),
-     "le niveau de lumiere bascule a 8, seuil d'apparition des monstres");
+  ok(/selonSeuil\(light, seuil,/.test(light),
+     "et c'est bien ce seuil qui decide de la teinte");
 }
 
 console.log("\n=== Le lissage lisse ce qu'il faut, et pas le reste ===");

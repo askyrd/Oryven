@@ -1,6 +1,9 @@
 package fr.evergreen.mods.screen;
 
+import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.HudRenderer;
 import fr.evergreen.mods.ModManager;
+import fr.evergreen.mods.Reglage;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.text.Text;
@@ -76,6 +79,25 @@ public class EverGreenModsScreen extends Screen {
     /** Premiere RANGEE affichee. */
     private int offset = 0;
 
+    /* Le mod dont on regle le detail, ou null si l'on est sur la grille.
+
+       Un IDENTIFIANT et non l'objet : la grille se reconstruit a chaque
+       rendu, et retenir une instance ferait survivre a l'ecran un mod retire
+       du catalogue. */
+    private String ouvert = null;
+
+    /* La glissiere qu'on tire, s'il y en a une. Sans cet etat, chaque pixel
+       de deplacement enverrait une requete au launcher. */
+    private String curseurSaisi = null;
+    private int curseurX = 0;
+    private int curseurW = 0;
+
+    /* La derniere abscisse de souris, dans le repere AGRANDI. Le clic sur une
+       glissiere arrive par un Runnable, qui ne recoit pas les coordonnees :
+       les zones cliquables ne portent qu'une action. La retenir au rendu est
+       le chemin le plus court, et le rendu precede toujours le clic. */
+    private int derniereSourisX = 0;
+
     /* Ce qui est affiche, calcule une fois par changement de filtre.
 
        La liste etait refiltree a chaque image : quarante-cinq comparaisons
@@ -142,11 +164,248 @@ public class EverGreenModsScreen extends Screen {
 
     private void dessiner(DrawContext ctx, int mouseX, int mouseY) {
         hotspots.clear();
+        derniereSourisX = mouseX;
 
         Draw.vGradient(ctx, 0, 0, width, height, Draw.BARK, Draw.NEEDLE);
+
+        if (ouvert != null) {
+            drawDetail(ctx, mouseX, mouseY);
+            drawPied(ctx, mouseX, mouseY);
+            return;
+        }
+
         drawEntete(ctx, mouseX, mouseY);
         drawGrille(ctx, mouseX, mouseY);
         drawPied(ctx, mouseX, mouseY);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Le detail d un mod                                                  */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * Ce qu'un mod fait, et ce qu'on peut y changer.
+     *
+     * L'ecran savait allumer et eteindre, et rien d'autre : le compteur de
+     * clics comptait le bouton gauche, l'horloge affichait les secondes, le
+     * zoom multipliait par quatre, et changer l'un des trois demandait de
+     * recompiler le jar.
+     *
+     * Les reglages ne sont pas enumeres ici. C'est le MOD qui les declare
+     * (voir Reglage), et cet ecran dessine ce qu'on lui donne : un mod qui
+     * gagne un reglage le voit apparaitre sans qu'une ligne d'ici ne change.
+     */
+    private void drawDetail(DrawContext ctx, int mouseX, int mouseY) {
+        final String id = ouvert;
+        final HudMod mod = HudRenderer.parId(id);
+
+        final int rw = Draw.width("< MODS") + 16;
+        boolean sr = Draw.hover(mouseX, mouseY, PAD, PAD - 2, rw, 16);
+        Draw.roundRect(ctx, PAD, PAD - 2, rw, 16, 2,
+            sr ? Draw.alpha(Draw.MOSS, 235) : Draw.alpha(Draw.NEEDLE, 190));
+        Draw.outline(ctx, PAD, PAD - 2, rw, 16, sr ? Draw.LICHEN : Draw.alpha(Draw.RULE, 120));
+        Draw.centered(ctx, "< MODS", PAD + rw / 2, PAD + 2, sr ? Draw.FROST : Draw.HAZE);
+        hotspots.add(new Hotspot(PAD, PAD - 2, rw, 16, () -> ouvert = null));
+
+        Draw.text(ctx, ModManager.nomMod(id), PAD + rw + 12, PAD + 2, Draw.FROST);
+
+        String desc = ModManager.descMod(id);
+        if (!desc.isEmpty()) {
+            Draw.text(ctx, Draw.truncate(desc, width - PAD * 2), PAD, PAD + 20, Draw.MUTE);
+        }
+        Draw.rect(ctx, PAD, PAD + 34, width - PAD * 2, 1, Draw.RULE);
+
+        int y = PAD + 44;
+        final int larg = width - PAD * 2;
+
+        y = ligneBascule(ctx, PAD, y, larg, mouseX, mouseY,
+                         "Mod actif",
+                         ModManager.reglable(id)
+                             ? "Eteint, il ne dessine rien et ne coute rien"
+                             : (ModManager.indisponible(id)
+                                 ? "Sans effet — il reste visible pour que la question se pose"
+                                 : "Toujours actif : c'est l'identite du client"),
+                         ModManager.isModEnabled(id),
+                         ModManager.reglable(id),
+                         () -> basculer(id));
+
+        List<Reglage> rs = mod == null ? List.of() : mod.reglages();
+
+        if (rs.isEmpty()) {
+            Draw.text(ctx, "Aucun autre reglage pour ce mod.", PAD, y + 8, Draw.MUTE);
+            Draw.text(ctx, "Sa place et sa teinte se changent dans la disposition du HUD.",
+                      PAD, y + 20, Draw.alpha(Draw.MUTE, 160));
+            return;
+        }
+
+        for (final Reglage r : rs) {
+            /* La liste ne deborde pas sur le pied : un reglage dessine sous
+               les boutons serait cliquable sans etre visible. */
+            if (y + hauteurLigne(r.aide) > height - 46) {
+                Draw.text(ctx, "Fenetre trop basse pour le reste.", PAD, y + 4, Draw.MUTE);
+                break;
+            }
+            final String courante = ModManager.option(id, r.cle, r.defaut);
+
+            if (r.type == Reglage.BASCULE) {
+                y = ligneBascule(ctx, PAD, y, larg, mouseX, mouseY,
+                                 r.libelle, r.aide, "1".equals(courante), true,
+                                 () -> poserOption(id, r,
+                                     "1".equals(ModManager.option(id, r.cle, r.defaut))
+                                         ? "0" : "1"));
+            } else if (r.type == Reglage.CHOIX) {
+                y = ligneChoix(ctx, PAD, y, larg, mouseX, mouseY, id, r, courante);
+            } else {
+                y = ligneCurseur(ctx, PAD, y, larg, mouseX, mouseY, id, r, courante);
+            }
+        }
+    }
+
+    /** Hauteur d'une ligne de reglage, son aide comprise. */
+    private static int hauteurLigne(String aide) {
+        return aide != null && !aide.isEmpty() ? 30 : 22;
+    }
+
+    /** Le cadre commun : le libelle a gauche, son aide dessous. */
+    private int cadreLigne(DrawContext ctx, int x, int y, int w, int mouseX, int mouseY,
+                           String libelle, String aide, boolean cliquable) {
+        final int h = hauteurLigne(aide);
+        boolean survol = cliquable && Draw.hover(mouseX, mouseY, x, y, w, h);
+
+        Draw.roundRect(ctx, x, y, w, h, 2,
+            Draw.alpha(survol ? Draw.MOSS : Draw.NEEDLE, survol ? 225 : 150));
+        Draw.text(ctx, libelle, x + 10, y + 6, Draw.FROST);
+        if (aide != null && !aide.isEmpty()) {
+            /* L'aide s'arrete avant la commande : sans cette reserve, une
+               phrase longue passerait sous l'interrupteur et les deux se
+               liraient en meme temps. */
+            Draw.text(ctx, Draw.truncate(aide, w - 140), x + 10, y + 18, Draw.MUTE);
+        }
+        return h;
+    }
+
+    private int ligneBascule(DrawContext ctx, int x, int y, int w, int mouseX, int mouseY,
+                             String libelle, String aide, boolean actif, boolean cliquable,
+                             Runnable action) {
+        final int h = cadreLigne(ctx, x, y, w, mouseX, mouseY, libelle, aide, cliquable);
+
+        /* Un interrupteur dessine, pas un mot. « OUI » et « NON » se LISENT ;
+           un interrupteur se voit — et c'est ce qu'on cherche en parcourant
+           une liste de reglages du regard. */
+        final int iw = 26, ih = 12;
+        final int ix = x + w - 10 - iw;
+        final int iy = y + (h - ih) / 2;
+
+        Draw.roundRect(ctx, ix, iy, iw, ih, 5,
+            actif ? Draw.alpha(Draw.LICHEN, 200)
+                  : Draw.alpha(cliquable ? Draw.BARK : Draw.RULE, 190));
+        Draw.outline(ctx, ix, iy, iw, ih, actif ? Draw.LICHEN : Draw.alpha(Draw.RULE, 150));
+        Draw.roundRect(ctx, actif ? ix + iw - ih + 1 : ix + 1, iy + 1, ih - 2, ih - 2, 4,
+            actif ? 0xFF0E1512 : (cliquable ? Draw.HAZE : Draw.alpha(Draw.HAZE, 90)));
+
+        if (cliquable) hotspots.add(new Hotspot(x, y, w, h, action));
+        return y + h + 4;
+    }
+
+    private int ligneChoix(DrawContext ctx, int x, int y, int w, int mouseX, int mouseY,
+                           final String id, final Reglage r, final String courante) {
+        final int h = cadreLigne(ctx, x, y, w, mouseX, mouseY, r.libelle, r.aide, true);
+
+        final String etiq = r.etiquetteDe(courante);
+        final int pw = Math.max(54, Draw.width(etiq) + 18);
+        final int px = x + w - 10 - pw;
+        final int py = y + (h - 14) / 2;
+        boolean sv = Draw.hover(mouseX, mouseY, x, y, w, h);
+
+        Draw.roundRect(ctx, px, py, pw, 14, 2, Draw.alpha(Draw.BARK, 200));
+        Draw.outline(ctx, px, py, pw, 14, sv ? Draw.LICHEN : Draw.alpha(Draw.RULE, 140));
+        Draw.centered(ctx, etiq, px + pw / 2, py + 3, Draw.FROST);
+
+        /* Un clic avance d'un cran, et la liste boucle. Pas de menu
+           deroulant : ces listes font deux a quatre valeurs, et un menu
+           demanderait de gerer son ouverture, sa fermeture et le clic
+           au-dehors — trois etats de plus pour choisir entre deux mots. */
+        hotspots.add(new Hotspot(x, y, w, h, () -> poserOption(id, r, r.suivante(courante))));
+        return y + h + 4;
+    }
+
+    private int ligneCurseur(DrawContext ctx, int x, int y, int w, int mouseX, int mouseY,
+                             final String id, final Reglage r, String courante) {
+        final int h = cadreLigne(ctx, x, y, w, mouseX, mouseY, r.libelle, r.aide, false);
+
+        int valeur;
+        try {
+            valeur = Integer.parseInt(courante);
+        } catch (NumberFormatException e) {
+            valeur = r.min;
+        }
+
+        final String texte = String.valueOf(valeur);
+        final int tw = 28;
+        final int gw = 86;
+        final int gx = x + w - 10 - tw - 8 - gw;
+        final int gy = y + (h - 4) / 2;
+
+        Draw.text(ctx, texte, x + w - 10 - tw + (tw - Draw.width(texte)) / 2,
+                  y + (h - 8) / 2, Draw.EMBER);
+
+        Draw.roundRect(ctx, gx, gy, gw, 4, 2, Draw.alpha(Draw.BARK, 220));
+        final float part = r.max == r.min ? 0f : (valeur - r.min) / (float) (r.max - r.min);
+        Draw.roundRect(ctx, gx, gy, Math.round(gw * part), 4, 2, Draw.alpha(Draw.LICHEN, 190));
+
+        final int px = gx + Math.round((gw - 8) * part);
+        boolean sv = Draw.hover(mouseX, mouseY, gx - 6, y, gw + 12, h);
+        Draw.roundRect(ctx, px, gy - 3, 8, 10, 2, sv ? Draw.FROST : Draw.HAZE);
+
+        /* Toute la bande est cliquable, pas seulement la poignee : viser huit
+           pixels a la souris, en pleine partie, serait une exigence inutile.
+           Le clic pose la valeur, le glissement la suit (voir mouseDragged). */
+        final int fgx = gx, fgw = gw;
+        hotspots.add(new Hotspot(gx - 6, y, gw + 12, h, () -> {
+            curseurSaisi = r.cle;
+            curseurX = fgx;
+            curseurW = fgw;
+            poserCurseur(id, r, derniereSourisX);
+        }));
+        return y + h + 4;
+    }
+
+    /** Traduit une abscisse de souris en valeur, et la pose. */
+    private void poserCurseur(String id, Reglage r, int sourisX) {
+        if (curseurW <= 0) return;
+        float part = (sourisX - curseurX) / (float) curseurW;
+        if (part < 0f) part = 0f;
+        if (part > 1f) part = 1f;
+        int brute = r.min + Math.round(part * (r.max - r.min));
+
+        /* On n'ecrit QUE si la valeur change reellement. Sans ce test, un
+           glissement de cent pixels enverrait cent requetes au launcher pour
+           une dizaine de crans distincts. */
+        String v = r.normaliser(String.valueOf(brute));
+        if (v == null || v.equals(ModManager.option(id, r.cle, r.defaut))) return;
+        poserOption(id, r, v);
+    }
+
+    /**
+     * Pose une valeur, et dit honnetement si elle a pu etre retenue.
+     *
+     * Meme contrat que la bascule : le reglage prend effet IMMEDIATEMENT — le
+     * joueur le voit — et la persistance passe par le launcher. Quand il ne
+     * repond pas, le reglage vaut pour cette partie et on le dit, plutot que
+     * de l'annuler sous les yeux de quelqu'un qui vient de le voir prendre
+     * effet.
+     */
+    private void poserOption(String id, Reglage r, String valeur) {
+        boolean retenu = ModManager.setOption(id, r.cle, valeur);
+        String lu = ModManager.option(id, r.cle, r.defaut);
+        showNotice(r.libelle + " : " + r.etiquetteDe(lu)
+                   + (retenu ? "" : " — pour cette partie seulement (launcher injoignable)."));
+    }
+
+    /** Ouvre le detail d'un mod. */
+    private void ouvrir(String id) {
+        ouvert = id;
+        curseurSaisi = null;
     }
 
     private void drawEntete(DrawContext ctx, int mouseX, int mouseY) {
@@ -333,6 +592,10 @@ public class EverGreenModsScreen extends Screen {
             Draw.roundRect(ctx, bx, by, bw, bh, 2, Draw.alpha(Draw.RULE, 70));
             Draw.centered(ctx, ModManager.indisponible(id) ? "SANS EFFET" : "TOUJOURS",
                           bx + bw / 2, by + 3, Draw.MUTE);
+            /* Inerte a basculer, pas a consulter : c'est precisement sur ces
+               mods-la qu'on vient chercher POURQUOI, et la reponse est dans
+               le detail. */
+            hotspots.add(new Hotspot(x, y, w, CARTE_H - bh - 6, () -> ouvrir(id)));
             return;
         }
 
@@ -342,10 +605,14 @@ public class EverGreenModsScreen extends Screen {
         Draw.centered(ctx, actif ? "ACTIVE" : "DESACTIVE", bx + bw / 2, by + 3,
                       actif ? Draw.FROST : Draw.MUTE);
 
-        /* Toute la carte est cliquable, pas seulement la barre : viser une
-           bande de quinze pixels a la souris pendant une partie est une
-           exigence inutile. */
-        hotspots.add(new Hotspot(x, y, w, CARTE_H, () -> basculer(id)));
+        /* Deux gestes, deux resultats, et une frontiere visible : la BARRE
+           du bas bascule, le reste de la carte ouvre le detail.
+
+           La carte entiere basculait. C'etait suffisant tant qu'il n'y avait
+           rien d'autre a faire d'un mod ; maintenant qu'il porte ses propres
+           reglages, il faut pouvoir y entrer. */
+        hotspots.add(new Hotspot(x, y, w, CARTE_H - bh - 6, () -> ouvrir(id)));
+        hotspots.add(new Hotspot(bx, by, bw, bh, () -> basculer(id)));
     }
 
     /**
@@ -500,8 +767,45 @@ public class EverGreenModsScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double h, double v) {
+        /* Rien a faire defiler dans le detail : ses reglages tiennent a
+           l'ecran, et un offset change la en douce deplacerait la grille
+           qu'on retrouverait en revenant. */
+        if (ouvert != null) return true;
         offset -= (int) Math.signum(v);
         return true;
+    }
+
+    /**
+     * Le glissement d'une glissiere de reglage.
+     *
+     * `Click` porte le bouton et la position en 1.21.11 ; le deplacement
+     * arrive en plus, en coordonnees du repere REEL. Sans la division par le
+     * facteur, la valeur posee serait celle d'un point qu'on ne vise pas.
+     */
+    @Override
+    public boolean mouseDragged(net.minecraft.client.gui.Click click,
+                                double deltaX, double deltaY) {
+        if (curseurSaisi == null || ouvert == null) {
+            return super.mouseDragged(click, deltaX, deltaY);
+        }
+        final float f = Echelle.facteur(this.width);
+        final int mouseX = (int) (click.x() / f);
+
+        HudMod mod = HudRenderer.parId(ouvert);
+        if (mod == null) return true;
+        for (Reglage r : mod.reglages()) {
+            if (curseurSaisi.equals(r.cle)) {
+                poserCurseur(ouvert, r, mouseX);
+                return true;
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public boolean mouseReleased(net.minecraft.client.gui.Click click) {
+        curseurSaisi = null;
+        return super.mouseReleased(click);
     }
 
     /* Les evenements clavier sont eux aussi passes a des enregistrements en
@@ -513,6 +817,14 @@ public class EverGreenModsScreen extends Screen {
     public boolean keyPressed(net.minecraft.client.input.KeyInput entree) {
         final int key = entree.getKeycode();
         if (key == 256) {                       // Echap
+            /* Du plus profond au plus large : le detail, puis les filtres,
+               puis l'ecran. Quitter directement depuis le detail ferait
+               perdre la grille et son filtre d'un seul geste. */
+            if (ouvert != null) {
+                ouvert = null;
+                curseurSaisi = null;
+                return true;
+            }
             /* Echap rend d'abord les filtres, et ne quitte qu'ensuite.
                Sortir alors qu'un filtre masque quarante mods obligerait a
                rouvrir l'ecran pour comprendre pourquoi la grille paraissait

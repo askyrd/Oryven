@@ -276,8 +276,14 @@ async function fetchProfile(mcToken) {
     : raw;
 
   let skinUrl = null;
+  /* La variante decide la largeur des bras — quatre pixels ou trois. Le jeu
+     la deduit de l'UUID quand il n'a rien d'autre, ce qui est faux une fois
+     sur deux ; Mojang, lui, la dit. Sans elle, l'apercu hors partie dessine
+     un bras de la mauvaise largeur et decale tout le cote droit. */
+  let variante = "classic";
   if (Array.isArray(res.body.skins)) {
     const active = res.body.skins.find((s) => s.state === "ACTIVE") || res.body.skins[0];
+    if (active && active.variant) variante = String(active.variant).toLowerCase();
     /* Mojang rend ces adresses en http. La politique de securite de
        l'interface n'autorise que https pour ce domaine, si bien que l'image
        ne chargeait pas, que TextureLoader rejetait, et que l'apercu 3D
@@ -295,6 +301,7 @@ async function fetchProfile(mcToken) {
     skins: res.body.skins || [],
     capes: res.body.capes || [],
     skinUrl,
+    variante,
     avatarUrl: "https://crafatar.com/avatars/" + dashed + "?size=96&overlay",
   };
 }

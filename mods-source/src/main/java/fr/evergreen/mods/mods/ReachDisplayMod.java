@@ -3,6 +3,7 @@ package fr.evergreen.mods.mods;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 
@@ -17,7 +18,10 @@ public class ReachDisplayMod extends HudMod {
 
 	@Override
 	public void render(DrawContext context, RenderTickCounter tickCounter) {
-		drawPair(context, "Reach", String.format("%.1f", lastReach));
+		/* Le dixieme de bloc suffit a comparer deux portees ; le centieme
+		   sert a qui verifie une limite de serveur au plus pres. */
+		drawPair(context, "Reach",
+			String.format("%." + opt("decimales", 1) + "f", lastReach));
 	}
 
 	@Override
@@ -34,6 +38,13 @@ public class ReachDisplayMod extends HudMod {
 
 		double dx = eyeX - target.x, dy = eyeY - target.y, dz = eyeZ - target.z;
 		lastReach = Math.sqrt(dx * dx + dy * dy + dz * dz);
+	}
+
+	@Override
+	public java.util.List<Reglage> reglages() {
+		return Reglage.liste(
+			Reglage.curseur("decimales", "Decimales",
+				"Au centieme pour verifier une limite au plus pres", 0, 2, 1, 1));
 	}
 
 	@Override

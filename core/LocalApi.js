@@ -42,6 +42,8 @@ class LocalApi {
    * @param {object} logger
    * @param {object} opts
    * @param {string}   opts.token     jeton partage exige par les routes d'ecriture
+   * @param {Function} opts.onModOption (id, cle, valeur) => {ok} — retient un
+   *                    reglage interne d'un mod (ce qu'il fait, pas s'il tourne)
    * @param {Function} opts.onReglage (id, actif) => {ok} — applique un reglage
    * @param {Function} opts.onServeur (adresse) => {ok} — ajoute un serveur
    * @param {Function} opts.onShaders () => etat — packs de shaders
@@ -63,6 +65,7 @@ class LocalApi {
     this.token = typeof opts.token === "string" ? opts.token : "";
     this.onReglage = typeof opts.onReglage === "function" ? opts.onReglage : null;
     this.onHudPosition = typeof opts.onHudPosition === "function" ? opts.onHudPosition : null;
+    this.onModOption = typeof opts.onModOption === "function" ? opts.onModOption : null;
     this.onServeur = typeof opts.onServeur === "function" ? opts.onServeur : null;
     this.onShaders = typeof opts.onShaders === "function" ? opts.onShaders : null;
     this.onShaderChoix = typeof opts.onShaderChoix === "function" ? opts.onShaderChoix : null;
@@ -110,6 +113,7 @@ class LocalApi {
         token: this.token,
         onReglage: this.onReglage,
         onHudPosition: this.onHudPosition,
+        onModOption: this.onModOption,
         onServeur: this.onServeur,
         onShaders: this.onShaders,
         onShaderChoix: this.onShaderChoix,

@@ -42,23 +42,78 @@ import com.mojang.blaze3d.platform.GlStateManager;
  */
 public final class Echelle {
 
-    /** En dessous, on ne reduit plus : le texte deviendrait illisible. */
-    private static final int LARGEUR_PLANCHER = 420;
+    /**
+     * La largeur, dans le repere agrandi, que l'on vise.
+     *
+     * ------------------------------------------------------------------------
+     * Pourquoi une CIBLE et non un facteur fixe
+     * ------------------------------------------------------------------------
+     *
+     * Le facteur valait 0,6, quel que soit le reglage « Interface » du joueur.
+     * Or c'est precisement ce reglage qui decide de la taille du texte : a
+     * l'echelle 4 — le defaut automatique sur un ecran 1080p — un facteur de
+     * 0,6 laisse une police equivalente a l'echelle 2,4, et les menus
+     * paraissent enormes. A l'echelle 1 le meme facteur donne 0,6, et le meme
+     * ecran devient illisible.
+     *
+     * Autrement dit : une reduction constante conserve la variation qu'elle
+     * etait censee corriger. Deux joueurs voyaient deux interfaces
+     * differentes, et aucun des deux celle qui avait ete dessinee.
+     *
+     * On vise donc une LARGEUR de composition, et le facteur s'en deduit.
+     * A 1100 pixels virtuels, la mise en page est la meme pour tout le monde,
+     * quel que soit le reglage du jeu — c'est la seule facon de dessiner un
+     * ecran une fois.
+     */
+    private static final int CIBLE = 1100;
 
-    /** Reduction appliquee quand la place le permet. */
-    private static final float FACTEUR = 0.6f;
+    /**
+     * On ne reduit pas au-dela : sous ce facteur, la police du jeu — qui
+     * n'existe qu'en une taille — perd ses details et devient une bouillie
+     * de pixels. Une fenetre minuscule affiche donc des menus a l'etroit
+     * plutot que des menus illisibles.
+     */
+    private static final float PLANCHER = 0.34f;
+
+    /** L'echelle choisie par le joueur, en pourcents du facteur calcule. */
+    private static int pourcents = 100;
+
+    public static final int MIN = 60;
+    public static final int MAX = 150;
 
     private Echelle() {
     }
 
+    /** L'echelle des menus voulue par le joueur, en pourcents. */
+    public static int pourcents() {
+        return pourcents;
+    }
+
+    /** Borne et retient l'echelle des menus. */
+    public static void setPourcents(int v) {
+        if (v < MIN) v = MIN;
+        if (v > MAX) v = MAX;
+        pourcents = v;
+    }
+
     /**
      * Facteur a appliquer pour une fenetre de cette largeur d'interface.
-     * Vaut 1 quand reduire ferait plus de mal que de bien.
+     *
+     * Vaut 1 quand reduire ferait plus de mal que de bien — c'est-a-dire
+     * quand le jeu dessine deja petit, a l'echelle d'interface 1.
      */
     public static float facteur(int largeurInterface) {
         if (largeurInterface <= 0) return 1f;
-        if (largeurInterface / FACTEUR < LARGEUR_PLANCHER) return 1f;
-        return FACTEUR;
+
+        /* Un joueur qui remonte l'echelle veut de plus GROS caracteres, donc
+           un repere plus serre : le pourcentage divise la cible, il ne la
+           multiplie pas. */
+        final float cible = CIBLE * 100f / Math.max(1, pourcents);
+        float f = largeurInterface / cible;
+
+        if (f < PLANCHER) f = PLANCHER;
+        if (f > 1f) f = 1f;
+        return f;
     }
 
     /** Entre dans le repere agrandi. A refermer par sortir(). */

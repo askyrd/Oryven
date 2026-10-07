@@ -103,6 +103,15 @@ public class EverGreenHudScreen extends Screen {
     private String notice = null;
     private long noticeUntil = 0;
 
+    /* Les reperes d'alignement du bloc en cours de deplacement : des
+       abscisses et des ordonnees ou il s'est accroche. Vides le reste du
+       temps — une grille permanente de reperes serait un quadrillage. */
+    private final List<Integer> reperesX = new ArrayList<>();
+    private final List<Integer> reperesY = new ArrayList<>();
+
+    /** Distance, en pixels, sous laquelle un bord s'accroche a un autre. */
+    private static final int AIMANT = 4;
+
     public EverGreenHudScreen(Screen parent) {
         super(Text.literal("Disposition du HUD"));
         this.parent = parent;
@@ -172,14 +181,31 @@ public class EverGreenHudScreen extends Screen {
         hotspots.clear();
         dessinerGrille(ctx);
 
+        /* Hors partie, la plupart des mods n'ont rien a mesurer.
+         *
+         * C'est le defaut que l'editeur montrait : ouvert depuis l'ecran-titre,
+         * il affichait une trentaine de rectangles vides. Seuls le compteur
+         * d'images, l'horloge et la memoire dessinaient quelque chose — les
+         * autres attendent un joueur, un monde, une armure, des effets. On ne
+         * savait donc pas ce qu'on deplacait.
+         *
+         * On pose alors le NOM du bloc au-dessus de lui, dans l'ecart qui l'en
+         * separe. Au-dessus et non dedans : les trois mods qui dessinent
+         * vraiment y ecriraient par-dessus leur propre affichage. */
+        final boolean horsPartie = this.client == null || this.client.world == null;
+        int combien = 0;
+
         for (HudMod m : placables()) {
+            combien++;
             int[] b = boite(m);
             boolean survol = m == saisi
                 || (saisi == null && Draw.hover(mouseX, mouseY, b[0], b[1], b[2], b[3]));
+            boolean vise = m == choisi;
 
             Draw.roundRect(ctx, b[0], b[1], b[2], b[3], 2,
-                Draw.alpha(survol ? Draw.MOSS : Draw.NEEDLE, survol ? 200 : 120));
-            Draw.outline(ctx, b[0], b[1], b[2], b[3], survol ? Draw.LICHEN : Draw.RULE);
+                Draw.alpha(survol ? Draw.MOSS : Draw.NEEDLE, survol ? 200 : 110));
+            Draw.outline(ctx, b[0], b[1], b[2], b[3],
+                vise ? Draw.EMBER : (survol ? Draw.LICHEN : Draw.alpha(Draw.RULE, 170)));
 
             /* Le mod dessine LUI-MEME, par le meme chemin qu'en partie. */
             try {
@@ -190,9 +216,39 @@ public class EverGreenHudScreen extends Screen {
                    place, plutot que de perdre l'editeur entier. */
                 Draw.text(ctx, ModManager.nomMod(m.getModId()), b[0] + 4, b[1] + 3, Draw.HAZE);
             }
+
+            if (horsPartie || survol) etiquette(ctx, m, b, survol || vise);
         }
 
-        dessinerAide(ctx, mouseX, mouseY);
+        dessinerReperes(ctx);
+        dessinerBandeau(ctx, mouseX, mouseY, horsPartie, combien);
+        dessinerPalette(ctx, mouseX, mouseY);
+    }
+
+    /**
+     * Le nom d'un bloc, pose au-dessus de lui.
+     *
+     * Au-DESSUS, et replie dessous quand il n'y a pas la place en haut de
+     * l'ecran : une etiquette dessinee hors cadre ne se voit pas, et c'est
+     * precisement le bloc du coin superieur gauche — le plus courant — qui
+     * en aurait fait les frais.
+     */
+    private void etiquette(DrawContext ctx, HudMod m, int[] b, boolean vif) {
+        String nom = ModManager.nomMod(m.getModId());
+        int w = Draw.width(nom) + 8;
+        int x = Math.max(0, Math.min(b[0], width - w));
+        int y = b[1] - 11;
+        if (y < 0) y = b[1] + b[3] + 1;
+
+        Draw.roundRect(ctx, x, y, w, 10, 1,
+            Draw.alpha(vif ? Draw.LICHEN : Draw.BARK, vif ? 215 : 190));
+        Draw.text(ctx, nom, x + 4, y + 1, vif ? 0xFF0E1512 : Draw.HAZE);
+    }
+
+    /** Les reperes d'accrochage du bloc en cours de deplacement. */
+    private void dessinerReperes(DrawContext ctx) {
+        for (Integer x : reperesX) Draw.rect(ctx, x, 0, 1, height, Draw.alpha(Draw.EMBER, 150));
+        for (Integer y : reperesY) Draw.rect(ctx, 0, y, width, 1, Draw.alpha(Draw.EMBER, 150));
     }
 
     private void dessinerGrille(DrawContext ctx) {
@@ -208,25 +264,106 @@ public class EverGreenHudScreen extends Screen {
         }
     }
 
-    private void dessinerAide(DrawContext ctx, int mouseX, int mouseY) {
-        final int h = 44;
-        final int y = height - h - PAD;
+    /**
+     * Le bandeau du bas : ce qu'on peut faire, et de quoi le faire.
+     *
+     * Il remplace un panneau de quarante-quatre pixels de haut qui enumerait
+     * cinq raccourcis clavier en toutes lettres. Il fallait les lire, puis
+     * les retenir, dans un ecran qu'on ouvre une souris a la main precisement
+     * pour deplacer des choses a la souris. Les raccourcis fonctionnent
+     * toujours, et sont rappeles DANS les boutons plutot qu'en legende : on
+     * les apprend en s'en servant.
+     *
+     * Et il tient sur vingt-six pixels : il n'y a aucune raison qu'un
+     * panneau d'aide occupe un dixieme de l'ecran de jeu qu'on essaie
+     * justement de composer.
+     */
+    private void dessinerBandeau(DrawContext ctx, int mouseX, int mouseY,
+                                 boolean horsPartie, int combien) {
+        final int h = 26;
+        final int y = height - h - 6;
 
-        Draw.panel(ctx, PAD, y, 300, h, Draw.NEEDLE, Draw.RULE);
-        Draw.text(ctx, "DISPOSITION DU HUD", PAD + 10, y + 8, Draw.FROST);
+        Draw.roundRect(ctx, 6, y, width - 12, h, 3, Draw.alpha(Draw.BARK, 225));
+        Draw.outline(ctx, 6, y, width - 12, h, Draw.alpha(Draw.RULE, 150));
 
-        String ligne = notice != null && System.currentTimeMillis() < noticeUntil
-            ? notice
-            : "Glisse un bloc pour le deplacer  ·  " + placables().size() + " affiches";
-        Draw.text(ctx, Draw.truncate(ligne, 280), PAD + 10, y + 20,
-                  notice != null && System.currentTimeMillis() < noticeUntil
-                      ? Draw.EMBER : Draw.HAZE);
+        int bx = 14;
+        bx = bouton(ctx, bx, y + 5, mouseX, mouseY, grille ? "Grille ON" : "Grille OFF",
+            grille, () -> grille = !grille);
+        bx = bouton(ctx, bx, y + 5, mouseX, mouseY, "Ranger", false, this::ranger);
+        bx = bouton(ctx, bx, y + 5, mouseX, mouseY, "Remettre", false, this::remettre);
 
-        Draw.text(ctx, "G : grille " + (grille ? "active" : "eteinte")
-                       + "  ·  A : ranger  ·  - / + : echelle  ·  R : remettre  ·  Echap",
-                  PAD + 10, y + 31, Draw.MUTE);
+        /* Deux echelles, et elles sont NOMMEES. Le bandeau n'en portait
+           qu'une, sans dire laquelle : « - / + : echelle ». Elle ne
+           concernait que le HUD, et la taille des menus EverGreen n'etait
+           reglable nulle part. */
+        bx += 8;
+        bx = groupeEchelle(ctx, bx, y, mouseX, mouseY, "HUD", ModManager.echelle(),
+            () -> echelle(-5), () -> echelle(5));
+        bx = groupeEchelle(ctx, bx, y, mouseX, mouseY, "Menus", Echelle.pourcents(),
+            () -> echelleMenus(-5), () -> echelleMenus(5));
 
-        dessinerPalette(ctx, mouseX, mouseY, y);
+        final int fw = Draw.width("Termine") + 18;
+        bouton(ctx, width - 14 - fw, y + 5, mouseX, mouseY, "Termine", true,
+            () -> client.setScreen(parent));
+
+        boolean message = notice != null && System.currentTimeMillis() < noticeUntil;
+        String ligne = message ? notice
+            : horsPartie
+                ? combien + " blocs  ·  hors partie, ils portent leur nom"
+                : combien + " blocs  ·  glisse-les, clique pour la teinte";
+        int dispo = width - 14 - fw - bx - 12;
+        if (dispo > 40) {
+            Draw.text(ctx, Draw.truncate(ligne, dispo), bx + 6, y + 9,
+                      message ? Draw.EMBER : Draw.MUTE);
+        }
+    }
+
+    /** Un bouton du bandeau. Rend l'abscisse du suivant. */
+    private int bouton(DrawContext ctx, int x, int y, int mouseX, int mouseY,
+                       String texte, boolean allume, Runnable action) {
+        final int w = Math.max(22, Draw.width(texte) + 14);
+        final int h = 16;
+        boolean survol = action != null && Draw.hover(mouseX, mouseY, x, y, w, h);
+
+        Draw.roundRect(ctx, x, y, w, h, 2,
+            allume ? Draw.alpha(Draw.LICHEN, 70)
+                   : Draw.alpha(survol ? Draw.MOSS : Draw.NEEDLE, survol ? 235 : 180));
+        Draw.outline(ctx, x, y, w, h,
+            allume ? Draw.LICHEN : (survol ? Draw.LICHEN_D : Draw.alpha(Draw.RULE, 130)));
+        Draw.centered(ctx, texte, x + w / 2, y + 4,
+            action == null ? Draw.MUTE : (survol || allume ? Draw.FROST : Draw.HAZE));
+
+        if (action != null) hotspots.add(new Hotspot(x, y, w, h, action));
+        return x + w + 4;
+    }
+
+    /** Un libelle, moins, la valeur, plus. Rend l'abscisse du suivant. */
+    private int groupeEchelle(DrawContext ctx, int x, int y, int mouseX, int mouseY,
+                              String titre, int valeur, Runnable moins, Runnable plus) {
+        Draw.text(ctx, titre, x, y + 9, Draw.MUTE);
+        int bx = x + Draw.width(titre) + 5;
+        bx = bouton(ctx, bx, y + 5, mouseX, mouseY, "\u2212", false, moins);
+        bx = bouton(ctx, bx, y + 5, mouseX, mouseY, valeur + " %", false, null);
+        bx = bouton(ctx, bx, y + 5, mouseX, mouseY, "+", false, plus);
+        return bx + 6;
+    }
+
+    private void echelle(int pas) {
+        ModManager.setEchelle(ModManager.echelle() + pas);
+        montrer("Echelle du HUD : " + ModManager.echelle() + " %");
+    }
+
+    /**
+     * L'echelle des ecrans EverGreen.
+     *
+     * Elle ne touche pas au HUD, et pas davantage a CET ecran : l'editeur
+     * dessine dans le repere du jeu, delibere. Le changement se voit en
+     * revenant au menu des mods. Le bandeau porte la valeur pour que le
+     * reglage soit au moins ATTEIGNABLE : il ne l'etait nulle part.
+     */
+    private void echelleMenus(int pas) {
+        ModManager.setEchelleMenus(Echelle.pourcents() + pas);
+        montrer("Echelle des menus : " + Echelle.pourcents() + " %");
     }
 
     /**
@@ -235,16 +372,24 @@ public class EverGreenHudScreen extends Screen {
      * Elle n apparait qu apres un clic sur un bloc : l afficher en
      * permanence demanderait de deviner a quoi elle s applique.
      */
-    private void dessinerPalette(DrawContext ctx, int mouseX, int mouseY, int yAide) {
+    private void dessinerPalette(DrawContext ctx, int mouseX, int mouseY) {
         if (choisi == null) return;
 
-        final int larg = PALETTE.length * 16 + 16;
-        final int x = PAD + 312;
-        final int y = yAide;
+        /* Posee JUSTE AU-DESSUS du bandeau, et centree.
+         *
+         * Elle vivait a `PAD + 312`, c'est-a-dire a droite d'un panneau d'aide
+         * large de trois cents pixels qui n'existe plus. Sur une fenetre
+         * etroite elle sortait de l'ecran, et la seule facon de choisir une
+         * couleur etait d'agrandir la fenetre. */
+        final int larg = Math.min(width - 12, PALETTE.length * 16 + 16);
+        final int haut = 32;
+        final int x = (width - larg) / 2;
+        final int y = height - 26 - 6 - haut - 4;
 
-        Draw.panel(ctx, x, y, larg, 44, Draw.NEEDLE, Draw.RULE);
+        Draw.roundRect(ctx, x, y, larg, haut, 3, Draw.alpha(Draw.BARK, 230));
+        Draw.outline(ctx, x, y, larg, haut, Draw.alpha(Draw.RULE, 150));
         Draw.text(ctx, Draw.truncate(ModManager.nomMod(choisi.getModId()), larg - 20),
-                  x + 10, y + 8, Draw.FROST);
+                  x + 10, y + 3, Draw.FROST);
 
         /* Un mod dont la couleur ne lui appartient pas n'a pas de palette.
            Le cadre et son nom restent — sans eux, le clic sur le bloc
@@ -258,14 +403,14 @@ public class EverGreenHudScreen extends Screen {
            ecrite en dur mentirait des le deuxieme. */
         if (!choisi.teintable()) {
             Draw.text(ctx, Draw.truncate(choisi.raisonSansTeinte(), larg - 20),
-                      x + 10, y + 24, Draw.MUTE);
+                      x + 10, y + 17, Draw.MUTE);
             return;
         }
 
         for (int i = 0; i < PALETTE.length; i++) {
             final int couleur = PALETTE[i];
             int cx = x + 10 + i * 16;
-            int cy = y + 22;
+            int cy = y + 16;
             boolean survol = Draw.hover(mouseX, mouseY, cx, cy, 12, 12);
             boolean courante = (choisi.getColor() & 0xFFFFFF) == couleur;
 
@@ -301,12 +446,18 @@ public class EverGreenHudScreen extends Screen {
         final int mx = (int) click.x();
         final int my = (int) click.y();
 
-        /* La palette d abord : elle est dessinee PAR-DESSUS les blocs, et
-           un clic sur une pastille posee au-dessus d un bloc doit choisir
-           la couleur, pas attraper le bloc. */
+        /* Le bandeau et la palette d'abord : ils sont dessines PAR-DESSUS
+           les blocs, et un clic sur un bouton pose au-dessus d'un bloc doit
+           agir, pas attraper ce qui est dessous. */
         for (Hotspot h : hotspots) {
             if (mx >= h.x() && mx <= h.x() + h.w() && my >= h.y() && my <= h.y() + h.h()) {
-                h.action().run();
+                try {
+                    h.action().run();
+                } catch (Throwable t) {
+                    /* Un bouton fautif ne doit ni fermer l'editeur ni figer
+                       le jeu : on le dit, et la disposition reste. */
+                    montrer("Action indisponible.");
+                }
                 return true;
             }
         }
@@ -364,6 +515,19 @@ public class EverGreenHudScreen extends Screen {
         x = Math.max(0, Math.min(x, width - 20));
         y = Math.max(0, Math.min(y, height - 12));
 
+        /* L'aimant, APRES la grille et le bornage.
+         *
+         * La grille accroche tous les cinq pixels, ce qui aligne grossierement
+         * mais jamais exactement : deux blocs poses a gauche finissaient a 0 et
+         * a 5, et l'oeil voit la marche. L'aimant, lui, aligne sur ce qui
+         * existe — les bords de l'ecran, son milieu, et les bords des autres
+         * blocs — c'est-a-dire sur ce avec quoi on cherche a s'aligner.
+         *
+         * Il s'applique en DERNIER pour avoir le dernier mot : accroche avant
+         * le bornage, un bloc aimante au bord droit en serait ressorti. */
+        x = aimanter(x, avant[2], true);
+        y = aimanter(y, avant[3], false);
+
         /* Un deplacement d un pixel est un tremblement, pas un geste :
            sans ce seuil, un clic un peu long compterait comme un
            glissement et la palette ne s ouvrirait jamais. */
@@ -374,8 +538,51 @@ public class EverGreenHudScreen extends Screen {
         return true;
     }
 
+    /**
+     * Accroche une coordonnee a ce qui l'entoure, et retient le repere.
+     *
+     * Deux familles de cibles, dans cet ordre — la premiere trouvee gagne :
+     * les bords et le milieu de l'ecran, qui ne bougent jamais ; puis les
+     * bords des AUTRES blocs, qui sont ce avec quoi on aligne.
+     *
+     * On compare le bord gauche au bord gauche ET au bord droit : poser un
+     * bloc contre le flanc d'un autre est aussi courant que les aligner.
+     */
+    private int aimanter(int v, int taille, boolean horizontal) {
+        final int ecran = horizontal ? width : height;
+        final List<Integer> reperes = horizontal ? reperesX : reperesY;
+        reperes.clear();
+
+        int[] cibles = { 0, ecran / 2 - taille / 2, ecran - taille };
+        for (int i = 0; i < cibles.length; i++) {
+            if (Math.abs(v - cibles[i]) <= AIMANT) {
+                reperes.add(i == 0 ? 0 : (i == 1 ? ecran / 2 : ecran - 1));
+                return cibles[i];
+            }
+        }
+
+        for (HudMod autre : placables()) {
+            if (autre == saisi) continue;
+            int[] b = boite(autre);
+            int debut = horizontal ? b[0] : b[1];
+            int fin = debut + (horizontal ? b[2] : b[3]);
+
+            if (Math.abs(v - debut) <= AIMANT) { reperes.add(debut); return debut; }
+            if (Math.abs(v - fin) <= AIMANT) { reperes.add(fin); return fin; }
+            if (Math.abs(v + taille - fin) <= AIMANT) { reperes.add(fin); return fin - taille; }
+        }
+        return v;
+    }
+
     @Override
     public boolean mouseReleased(net.minecraft.client.gui.Click click) {
+        /* Les reperes ne survivent pas au relachement : ils disent ou le bloc
+           s'accroche PENDANT qu'on le tire, et laisses a l'ecran ils
+           deviendraient un quadrillage dont on ne saurait plus d'ou il
+           vient. */
+        reperesX.clear();
+        reperesY.clear();
+
         if (saisi == null) return super.mouseReleased(click);
 
         /* ECRIT au relachement, pas a chaque pixel : un seul glissement
@@ -414,13 +621,11 @@ public class EverGreenHudScreen extends Screen {
            scores. 45 et 61 sont le moins et le plus du pave principal,
            333 et 334 ceux du pave numerique. */
         if (code == 45 || code == 333) {
-            ModManager.setEchelle(ModManager.echelle() - 5);
-            montrer("Echelle du HUD : " + ModManager.echelle() + " %");
+            echelle(-5);
             return true;
         }
         if (code == 61 || code == 334) {
-            ModManager.setEchelle(ModManager.echelle() + 5);
-            montrer("Echelle du HUD : " + ModManager.echelle() + " %");
+            echelle(5);
             return true;
         }
         if (code == 82) {                 // R

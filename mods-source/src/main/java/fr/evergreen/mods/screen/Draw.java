@@ -240,4 +240,118 @@ public final class Draw {
     public static boolean hover(double mx, double my, int x, int y, int w, int h) {
         return mx >= x && mx < x + w && my >= y && my < y + h;
     }
+
+    /* ------------------------------------------------------------------ */
+    /* Identite                                                            */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * La marque EverGreen : un conifere, trace au rectangle.
+     *
+     * Pas une texture. Le launcher porte son icone en PNG, mais la deposer
+     * dans le dossier de jeu pour la relire ici ferait dependre un ornement
+     * de huit pixels d'une copie de fichier qui peut manquer — et quand elle
+     * manque, il ne reste rien. Six rectangles ne peuvent pas manquer.
+     *
+     * Le motif est decrit en lignes pleines plutot qu'en bitmap : a cette
+     * taille, une matrice de bits serait illisible dans le source et
+     * impossible a ajuster.
+     */
+    public static void marque(DrawContext ctx, int x, int y, int taille, int couleur) {
+        if (taille < 6) return;
+        final int u = Math.max(1, taille / 8);      // le pixel de la marque
+
+        /* { ligne, depart, largeur } en pixels de marque, sur une grille
+           de huit : trois etages de branches, puis le tronc. */
+        final int[][] motif = {
+            { 0, 3, 2 },
+            { 1, 2, 4 },
+            { 2, 1, 6 },
+            { 3, 2, 4 },
+            { 4, 1, 6 },
+            { 5, 0, 8 },
+            { 6, 3, 2 },
+            { 7, 3, 2 },
+        };
+        for (int i = 0; i < motif.length; i++) {
+            rect(ctx, x + motif[i][1] * u, y + motif[i][0] * u,
+                 motif[i][2] * u, u,
+                 /* Le tronc est plus sombre que le feuillage : sans cette
+                    nuance, la marque se lit comme un triangle pose sur une
+                    barre, pas comme un arbre. */
+                 motif[i][0] >= 6 ? LICHEN_D : couleur);
+        }
+    }
+
+    /**
+     * La pastille de compte : le visage du joueur, son pseudo, la marque.
+     *
+     * ------------------------------------------------------------------------
+     * Ce qu'elle remplace
+     * ------------------------------------------------------------------------
+     *
+     * Un carre vert de huit pixels, pose a gauche du pseudo, et rien d'autre.
+     * Il etait cense evoquer une tete ; il evoquait un carre vert. Deux
+     * ecrans le dessinaient chacun de leur cote, avec deux alignements
+     * differents.
+     *
+     * Le visage vient du skin que le launcher depose (voir SkinEverGreen).
+     * Quand il manque — compte hors ligne, reseau coupe au dernier
+     * lancement — on retombe sur le carre, qui est ce qu'il y avait avant :
+     * un repli, pas une panne.
+     *
+     * @return la largeur occupee par la pastille
+     */
+    public static int pastilleCompte(DrawContext ctx, int x, int y, int h,
+                                     String pseudo, boolean avecMarque) {
+        if (pseudo == null) pseudo = "";
+
+        int w = largeurPastilleCompte(pseudo, avecMarque);
+
+        roundRect(ctx, x, y, w, h, 3, alpha(NEEDLE, 225));
+        outline(ctx, x, y, w, h, RULE);
+
+        int cx = x + PASTILLE_MARGE;
+        final int FACE = PASTILLE_FACE;
+        final int ESPACE = PASTILLE_ESPACE;
+        int faceY = y + (h - FACE) / 2;
+        if (!fr.evergreen.mods.SkinEverGreen.tete(cx, faceY, FACE)) {
+            /* Pas de skin depose : le carre d'avant, et un contour pour
+               qu'il se lise comme un emplacement vide plutot que comme une
+               decoration voulue. */
+            rect(ctx, cx + 4, faceY + 4, 8, 8, LICHEN);
+            outline(ctx, cx, faceY, FACE, FACE, alpha(RULE, 160));
+        }
+
+        /* Le texte se centre sur la HAUTEUR de la boite, pas sur le visage :
+           les deux ecrans qui dessinaient cette pastille alignaient le carre
+           sur 28 et le texte sur 29, ce qui se voit. */
+        int ligne = y + (h - 8) / 2;
+        text(ctx, pseudo, cx + FACE + ESPACE, ligne, FROST);
+
+        if (avecMarque) {
+            marque(ctx, x + w - PASTILLE_MARGE - 8, y + (h - 8) / 2, 8, LICHEN);
+        }
+        return w;
+    }
+
+    private static final int PASTILLE_MARGE  = 8;
+    private static final int PASTILLE_FACE   = 16;   // deux fois huit : le visage reste net
+    private static final int PASTILLE_ESPACE = 7;
+
+    /**
+     * La largeur qu'occupera la pastille, sans la dessiner.
+     *
+     * Necessaire aux ecrans qui la posent contre le bord DROIT : ils doivent
+     * connaitre sa largeur avant de choisir son coin gauche. Le calcul vit
+     * ici, et pas chez eux — c'etait precisement la cause du debordement du
+     * pseudo : deux ecrans, deux formules, et aucune des deux n'employait
+     * les marges reellement dessinees.
+     */
+    public static int largeurPastilleCompte(String pseudo, boolean avecMarque) {
+        if (pseudo == null) pseudo = "";
+        int contenu = PASTILLE_FACE + PASTILLE_ESPACE + width(pseudo)
+                    + (avecMarque ? PASTILLE_ESPACE + 8 : 0);
+        return contenu + PASTILLE_MARGE * 2;
+    }
 }

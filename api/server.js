@@ -163,6 +163,24 @@ class PresenceStore {
  * L'erreur remontee porte un marqueur pour que l'appelant reponde
  * correctement.
  */
+/**
+ * Vrai si la chaine ne porte aucun caractere de controle.
+ *
+ * Compare des CODES plutot que d'employer une classe de caracteres a
+ * echappements. Une sequence d'echappement dans un litteral traverse plusieurs couches
+ * d'outillage avant d'atteindre le fichier, et il suffit qu'une seule le
+ * resolve pour qu'un octet nul reel se retrouve dans le source — ce qui
+ * s'est produit en ecrivant cette garde la premiere fois, dans ce fichier
+ * et dans main.js. Une comparaison de codes n'a rien a perdre en chemin.
+ */
+function sansCaractereDeControle(s) {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x20 || c === 0x7f) return false;
+  }
+  return true;
+}
+
 function readBody(req, limit = MAX_BODY) {
   return new Promise((resolve, reject) => {
     let size = 0;
@@ -267,6 +285,8 @@ function createApi(options = {}) {
   const onReglage = typeof options.onReglage === "function" ? options.onReglage : null;
   const onHudPosition = typeof options.onHudPosition === "function"
     ? options.onHudPosition : null;
+  const onModOption = typeof options.onModOption === "function"
+    ? options.onModOption : null;
   const onServeur = typeof options.onServeur === "function" ? options.onServeur : null;
   const onShaders = typeof options.onShaders === "function" ? options.onShaders : null;
   const onShaderChoix = typeof options.onShaderChoix === "function" ? options.onShaderChoix : null;
@@ -746,11 +766,81 @@ function createApi(options = {}) {
         return json(res, 400, { error: "echelle invalide" });
       }
 
-      const r = await onHudPosition(id, body.x, body.y, body.c, body.e);
+      /* L echelle des MENUS EverGreen, distincte de celle du HUD. Memes
+         bornes que cote jeu (voir Echelle.MIN / MAX), et RE-VERIFIEES dans
+         main.js — une garde qui depend de son appelant n en est pas une. */
+      if (body.m !== undefined && body.m !== null
+          && (!Number.isInteger(body.m) || body.m < 60 || body.m > 150)) {
+        return json(res, 400, { error: "echelle de menus invalide" });
+      }
+
+      const r = await onHudPosition(id, body.x, body.y, body.c, body.e, body.m);
       if (!r || r.ok !== true) {
         return json(res, 400, { error: (r && r.error) || "refuse" });
       }
       return json(res, 200, { ok: true, id, x: body.x, y: body.y });
+    }
+
+    /* --- Reglage d'un mod : ce qu'il fait, pas s'il est allume --- */
+    /*
+     * Separee de /v1/settings/mod, et non fondue dedans.
+     *
+     * Les deux portent sur un mod, mais pas sur la meme chose : l'une dit
+     * s'il tourne, l'autre comment. Les reunir obligerait a accepter un
+     * corps ou chaque champ est facultatif, et donc a deviner l'intention —
+     * « enabled absent » voudrait dire tantot « ne touche pas », tantot
+     * « eteins ». C'est exactement la forme d'ambiguite qui finit par
+     * eteindre un mod que personne n'a demande a eteindre.
+     *
+     * Le jeu est seul juge de ce qu'une cle signifie : c'est le MOD qui
+     * declare ses reglages (voir Reglage.java), et le launcher ne fait que
+     * retenir. On valide donc la FORME — longueurs, caracteres — sans
+     * pretendre valider le SENS, qu'on ne connait pas ici. Une cle inventee
+     * sera retenue et jamais servie : option() la refuse faute de
+     * declaration cote jeu.
+     */
+    if (req.method === "POST" && url.pathname === "/v1/settings/mod-option") {
+      if (!jetonValide(req.headers["x-evergreen-local"])) {
+        store.stats.rejected++;
+        return json(res, 401, { error: "jeton local invalide" });
+      }
+      if (!onModOption) {
+        return json(res, 501, { error: "aucun launcher a l'ecoute" });
+      }
+
+      let body;
+      try {
+        body = JSON.parse(await readBody(req, 4096));
+      } catch (e) {
+        if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
+        return json(res, 400, { error: "corps illisible" });
+      }
+
+      const id = typeof body.id === "string" ? body.id.trim() : "";
+      if (!id || id.length >= 64 || !/^[a-z0-9_]+$/.test(id)) {
+        return json(res, 400, { error: "identifiant invalide" });
+      }
+
+      const cle = typeof body.k === "string" ? body.k.trim() : "";
+      if (!cle || cle.length > 32 || !/^[a-z0-9_]+$/.test(cle)) {
+        return json(res, 400, { error: "cle invalide" });
+      }
+
+      /* La valeur reste une chaine, et le restera : c'est le jeu qui sait
+         si « 1 » est un oui ou un nombre. Mais elle finit dans un JSON que
+         le launcher relit a chaque demarrage, d'ou les bornes — longueur, et
+         pas un seul caractere de controle, qui n'aurait aucun sens dans un
+         reglage et tout son sens dans un fichier qu'on relit. */
+      const valeur = typeof body.v === "string" ? body.v : "";
+      if (valeur.length > 64 || !sansCaractereDeControle(valeur)) {
+        return json(res, 400, { error: "valeur invalide" });
+      }
+
+      const r = await onModOption(id, cle, valeur);
+      if (!r || r.ok !== true) {
+        return json(res, 400, { error: (r && r.error) || "refuse" });
+      }
+      return json(res, 200, { ok: true, id, k: cle, v: valeur });
     }
 
     /* --- Boutique : catalogue, achat, equipement --- */

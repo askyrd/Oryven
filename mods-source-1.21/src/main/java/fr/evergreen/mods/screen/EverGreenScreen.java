@@ -265,9 +265,19 @@ public class EverGreenScreen extends Screen {
 
         String pieces = CosmeticState.coins() + " EVER COINS";
 
-        int droite = width - PAD;
-        Draw.text(ctx, nom, droite - Draw.width(nom), 20, Draw.FROST);
-        Draw.text(ctx, pieces, droite - Draw.width(pieces), 33, Draw.EMBER);
+        /* Le VISAGE du joueur, pas son nom seul.
+         *
+         * Le pseudo etait pose nu dans le coin, sans rien qui dise de qui il
+         * s'agit : deux comptes se ressemblent a la lecture, un skin non. La
+         * pastille porte le visage lu dans le skin que le launcher depose,
+         * puis le pseudo, puis la marque du client — c'est ce qui etait
+         * demande, et c'est le meme dessin que dans l'ecran multijoueur,
+         * parce qu'il vit maintenant dans Draw. */
+        final int droite = width - PAD;
+        final int H = 24;
+        int pw = Draw.largeurPastilleCompte(nom, true);
+        Draw.pastilleCompte(ctx, droite - pw, 14, H, nom, true);
+        Draw.text(ctx, pieces, droite - Draw.width(pieces), 14 + H + 5, Draw.EMBER);
     }
 
     /* ------------------------------------------------------------------ */

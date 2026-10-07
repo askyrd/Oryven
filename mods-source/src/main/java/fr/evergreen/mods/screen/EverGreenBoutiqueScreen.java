@@ -329,15 +329,16 @@ public class EverGreenBoutiqueScreen extends Screen {
 
         /* Pas de joueur — on vient de l'ecran-titre.
          *
-         * L'apercu se contentait de disparaitre. Sans monde, pas d'entite a
-         * rendre : `return` et plus rien a droite, sans un mot. C'est
-         * exactement la ou l'on PREPARE son equipement, au calme, avant de
-         * se connecter — le seul moment ou l'on regarde vraiment ses capes.
+         * Sans monde, pas d'entite a rendre. C'est pourtant exactement la
+         * qu'on PREPARE son equipement, au calme, avant de se connecter —
+         * le seul moment ou l'on regarde vraiment ses capes.
          *
-         * On montre donc la cape a plat, lue dans sa texture. Moins beau
-         * qu'un modele tournant, et infiniment mieux qu'un cadre vide. */
+         * On compose donc le joueur a plat, depuis le skin que le launcher
+         * depose a cote des capes. Moins beau qu'un modele tournant, et
+         * infiniment mieux qu'un cadre vide ou qu'un « connecte-toi »
+         * adresse a quelqu'un qui vient de se connecter. */
         if (client.player == null) {
-            dessinerCapeAPlat(ctx);
+            dessinerApercuAPlat(ctx);
             return;
         }
 
@@ -452,7 +453,35 @@ public class EverGreenBoutiqueScreen extends Screen {
         }
     }
 
-    private void dessinerCapeAPlat(DrawContext ctx) {
+    /**
+     * L'apercu quand il n'y a pas de monde — donc depuis l'ecran-titre.
+     *
+     * ------------------------------------------------------------------------
+     * Ce que l'ecran disait, et pourquoi c'etait faux
+     * ------------------------------------------------------------------------
+     *
+     * Il ecrivait « Connecte-toi pour te voir ». Un joueur authentifie avec
+     * son compte Microsoft, qui venait de choisir ses cosmetiques dans le
+     * launcher, lisait donc qu'il n'etait pas connecte. Ce n'etait pas la
+     * connexion qui manquait : c'etait le MONDE. Le jeu ne construit l'entite
+     * du joueur qu'a l'entree en partie, et sans entite il n'y a rien a
+     * rendre.
+     *
+     * Le message envoyait chercher la panne la ou elle n'etait pas — la pire
+     * forme d'erreur d'interface, parce qu'elle fait perdre du temps a
+     * quelqu'un qui n'a rien fait de mal.
+     *
+     * ------------------------------------------------------------------------
+     * Ce qu'il montre maintenant
+     * ------------------------------------------------------------------------
+     *
+     * Le joueur, a plat, compose depuis le skin que le launcher depose a cote
+     * des capes (voir SkinEverGreen). La cape equipee est dessinee DERRIERE
+     * lui, comme elle tombe en jeu. Ce n'est pas un modele tournant, et ca ne
+     * pretend pas l'etre — mais c'est bien son skin, sa cape, et c'est ce
+     * qu'on vient regarder.
+     */
+    private void dessinerApercuAPlat(DrawContext ctx) {
         int x = width - PAD - APERCU_W;
         int y = listeY();
         int h = height - y - 52;
@@ -460,6 +489,8 @@ public class EverGreenBoutiqueScreen extends Screen {
 
         Draw.roundRect(ctx, x, y, APERCU_W, h, 2, Draw.alpha(Draw.NEEDLE, 170));
         Draw.outline(ctx, x, y, APERCU_W, h, Draw.RULE);
+
+        final int cx = x + APERCU_W / 2;
 
         net.minecraft.util.Identifier cape = null;
         try {
@@ -469,33 +500,60 @@ public class EverGreenBoutiqueScreen extends Screen {
         } catch (Throwable ignore) {
         }
 
-        if (cape == null) {
-            Draw.centered(ctx, "aucune cape equipee", x + APERCU_W / 2, y + h / 2 - 4, Draw.MUTE);
-            Draw.centered(ctx, "Connecte-toi pour te voir", x + APERCU_W / 2, y + h - 12, Draw.MUTE);
-            return;
-        }
+        /* La place reservee au dessin : le reste du cadre porte les legendes,
+           et empieter dessus donnerait un pied de page illisible. */
+        final int hautDessin = h - 30;
 
-        /* Dix sur seize : on prend le plus petit des deux rapports pour que
-           la cape tienne entiere, sans etre etiree. */
-        final int marge = 12;
-        int k = Math.max(1, Math.min((APERCU_W - marge * 2) / 10, (h - marge * 3) / 16));
-        int lx = x + (APERCU_W - 10 * k) / 2;
-        int ly = y + marge;
-
+        boolean quelqueChose = false;
         try {
-            com.mojang.blaze3d.platform.GlStateManager.color(1f, 1f, 1f, 1f);
-            client.getTextureManager().bindTexture(cape);
-            com.mojang.blaze3d.platform.GlStateManager.pushMatrix();
-            com.mojang.blaze3d.platform.GlStateManager.translate((float) lx, (float) ly, 0f);
-            com.mojang.blaze3d.platform.GlStateManager.scale((float) k, (float) k, 1f);
-            net.minecraft.client.gui.DrawableHelper.drawTexture(0, 0, 1f, 1f, 10, 16, 64f, 32f);
-            com.mojang.blaze3d.platform.GlStateManager.popMatrix();
+            /* Facteur ENTIER : un skin se lit au pixel, et un agrandissement
+               fractionnaire melange les voisins. Borne a six pour qu'un
+               grand ecran ne donne pas une silhouette qui deborde du cadre. */
+            int k = Math.min(6, Math.min((APERCU_W - 16) / 16, (hautDessin - 10) / 32));
+            if (k < 1) k = 1;
+
+            final int sh = fr.evergreen.mods.SkinEverGreen.hauteurSilhouette(k);
+            final int sy = y + Math.max(4, (hautDessin - sh) / 2);
+
+            /* La cape D'ABORD : elle tombe dans le dos, donc derriere. Dix
+               pixels sur seize, a un du coin — la disposition d'une cape
+               Minecraft, relevee sur les fichiers poses par le launcher. */
+            if (cape != null) {
+                com.mojang.blaze3d.platform.GlStateManager.color(1f, 1f, 1f, 1f);
+                com.mojang.blaze3d.platform.GlStateManager.enableBlend();
+                client.getTextureManager().bindTexture(cape);
+                com.mojang.blaze3d.platform.GlStateManager.pushMatrix();
+                com.mojang.blaze3d.platform.GlStateManager.translate(
+                    (float) (cx - 5 * k), (float) (sy + 7 * k), 0f);
+                com.mojang.blaze3d.platform.GlStateManager.scale((float) k, (float) k, 1f);
+                net.minecraft.client.gui.DrawableHelper.drawTexture(
+                    0, 0, 1f, 1f, 10, 16, 64f, 32f);
+                com.mojang.blaze3d.platform.GlStateManager.popMatrix();
+                quelqueChose = true;
+            }
+
+            int larg = fr.evergreen.mods.SkinEverGreen.silhouette(cx - 8 * k, sy, k);
+            if (larg > 0) quelqueChose = true;
+
         } catch (Throwable t) {
-            Draw.centered(ctx, "apercu indisponible", x + APERCU_W / 2, y + h / 2 - 4, Draw.MUTE);
+            Draw.centered(ctx, "apercu indisponible", cx, y + h / 2 - 4, Draw.MUTE);
             return;
         }
 
-        Draw.centered(ctx, "Connecte-toi pour te voir", x + APERCU_W / 2, y + h - 12, Draw.MUTE);
+        /* Le pied du cadre dit ce qu'on regarde, et ce qui manque le cas
+           echeant — jamais « connecte-toi » a quelqu'un qui l'est. */
+        if (!quelqueChose) {
+            Draw.centered(ctx, "rien a montrer", cx, y + h / 2 - 8, Draw.MUTE);
+            Draw.centered(ctx, "ni skin ni cape", cx, y + h / 2 + 2, Draw.MUTE);
+        }
+
+        String nom = "";
+        try { nom = fr.evergreen.mods.SkinEverGreen.pseudo(); } catch (Throwable ignore) { }
+        if (nom == null || nom.length() == 0) nom = fr.evergreen.mods.ModManager.pseudo();
+        if (nom != null && nom.length() > 0) {
+            Draw.centered(ctx, Draw.truncate(nom, APERCU_W - 12), cx, y + h - 24, Draw.FROST);
+        }
+        Draw.centered(ctx, "hors partie", cx, y + h - 12, Draw.MUTE);
     }
 
     private int listeY() {

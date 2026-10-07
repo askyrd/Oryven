@@ -356,16 +356,42 @@ const ARBRES = [
        "main.js borne l'echelle de son cote aussi");
     ok(/cfg\.modsHudEchelle = e;/.test(mainJs),
        "et l'ecrit dans la configuration");
-    ok(/appliquerPositionHud\(id, x, y, couleur, echelle\)/.test(mainJs),
+    ok(/appliquerPositionHud\(id, x, y, couleur, echelle, echelleMenus\)/.test(mainJs),
        "la fonction la recoit");
-    ok(/onHudPosition: \(id, x, y, c, e\)/.test(mainJs),
+    ok(/onHudPosition: \(id, x, y, c, e, m\)/.test(mainJs),
        "et le pont depuis l'API la relaie — un argument oublie ici suffirait");
 
     const api = fs.readFileSync(path.join(ROOT, "api/server.js"), "utf8");
     ok(/echelle invalide/.test(api),
        "l'API refuse une echelle hors bornes");
-    ok(/onHudPosition\(id, body\.x, body\.y, body\.c, body\.e\)/.test(api),
+    ok(/onHudPosition\(id, body\.x, body\.y, body\.c, body\.e, body\.m\)/.test(api),
        "et la passe au launcher");
+
+    /* L'echelle des MENUS suit le meme chemin, et doit etre verifiee aux
+       memes trois maillons : c'est precisement une chaine de ce genre —
+       cablee d'un seul cote — qui avait fait perdre l'echelle du HUD.
+       Un argument ajoute ici et oublie ailleurs serait silencieux. */
+    ok(/cfg\.modsMenusEchelle = m;/.test(mainJs),
+       "l'echelle des menus est ecrite dans la configuration");
+    ok(/MENUS_MIN/.test(mainJs) && /MENUS_MAX/.test(mainJs),
+       "et bornee cote launcher");
+    ok(/echelle de menus invalide/.test(api),
+       "l'API la borne de son cote aussi");
+
+    for (const arbre of ARBRES) {
+      const em = sansCommentaires(fs.readFileSync(
+        path.join(ROOT, arbre.dir, "src/main/java/fr/evergreen/mods/screen/Echelle.java"), "utf8"));
+      ok(/static void setPourcents\(/.test(em) && /static int pourcents\(/.test(em),
+         arbre.nom + " : les menus portent leur propre echelle");
+      /* Et elle est RELUE depuis la configuration : une echelle qu'on ne
+         peut changer que pour la partie en cours n'est pas un reglage. */
+      const mm = sansCommentaires(fs.readFileSync(
+        path.join(ROOT, arbre.dir, "src/main/java/fr/evergreen/mods/ModManager.java"), "utf8"));
+      ok(/modsMenusEchelle/.test(mm),
+         arbre.nom + " : relue au demarrage");
+      ok(/setEchelleMenus\(/.test(mm),
+         arbre.nom + " : et transmise au launcher pour etre retenue");
+    }
   }
 
   console.log("\n=== Les cosmetiques se voient, ils ne se lisent pas ===");
@@ -408,10 +434,21 @@ const ARBRES = [
     /* Et quand il n'y a pas de joueur — ecran-titre — l'apercu montrait
        un cadre vide sans un mot. C'est pourtant la qu'on prepare son
        equipement. */
-    ok(/dessinerCapeAPlat\(ctx\);/.test(boutique),
-       "hors partie, la cape equipee s'affiche a plat au lieu de rien");
+    ok(/dessinerApercuAPlat\(ctx\);/.test(boutique),
+       "hors partie, l'apercu se compose a plat au lieu de ne rien montrer");
     ok(!/if \(client == null \|\| client\.player == null\) return;/.test(boutique),
        "l'apercu ne disparait plus en silence faute de joueur");
+
+    /* Et il montre le JOUEUR, pas seulement sa cape : c'est son skin qu'on
+       vient regarder, la cape n'en est qu'une piece. */
+    ok(/SkinEverGreen\.silhouette\(/.test(boutique),
+       "la silhouette du joueur est dessinee depuis son skin");
+
+    /* Le message etait faux, et c'est le defaut le plus couteux de tous :
+       il envoyait se reconnecter quelqu'un qui venait de le faire. Ce qui
+       manquait n'etait pas la connexion, c'etait le monde. */
+    ok(!/Connecte-toi pour te voir/.test(boutique),
+       "il ne dit plus « connecte-toi » a un joueur deja connecte");
 
     /* La 1.21 a mis deux jours a rattraper, parce que son catalogue cessait
        de lire `tex` a l'analyse et que son chargeur ne connaissait

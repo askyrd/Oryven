@@ -203,6 +203,55 @@ public abstract class HudMod {
         return true;
     }
 
+    /* ------------------------------------------------------------------ */
+    /* Reglages                                                            */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * Ce que ce mod laisse regler, au-dela de l'allumer et de l'eteindre.
+     *
+     * Vide par defaut : un mod qui n'a rien a regler n'a rien a declarer, et
+     * son panneau se contente alors de son interrupteur.
+     *
+     * La liste est reconstruite a chaque appel plutot que memorisee. Elle ne
+     * decrit QUE la forme des reglages — leurs valeurs vivent dans
+     * ModManager — et la rebatir coute trois objets dans un ecran de menu.
+     * La memoriser obligerait en revanche a ne jamais y mettre de libelle
+     * qui depende de l'etat, ce qu'on ne peut pas garantir sur quarante-cinq
+     * mods.
+     */
+    public java.util.List<Reglage> reglages() {
+        return java.util.Collections.emptyList();
+    }
+
+    /**
+     * La valeur d'un reglage de CE mod, en booleen.
+     *
+     * Passe par ModManager, qui la valide contre la declaration ci-dessus :
+     * une valeur hors bornes dans config.json rend le defaut plutot que de
+     * se propager jusqu'au rendu.
+     */
+    protected boolean opt(String cle, boolean defaut) {
+        return "1".equals(ModManager.option(getModId(), cle, defaut ? "1" : "0"));
+    }
+
+    /** La valeur d'un reglage de CE mod, en entier. */
+    protected int opt(String cle, int defaut) {
+        try {
+            return Integer.parseInt(ModManager.option(getModId(), cle, String.valueOf(defaut)));
+        } catch (NumberFormatException e) {
+            /* Inatteignable en principe : ModManager normalise. Le defaut
+               plutot qu'une exception, parce que ceci est appele depuis le
+               rendu — une exception y couterait l'image entiere. */
+            return defaut;
+        }
+    }
+
+    /** La valeur d'un reglage de CE mod, telle quelle. */
+    protected String opt(String cle, String defaut) {
+        return ModManager.option(getModId(), cle, defaut);
+    }
+
     protected void drawText(DrawContext context, String text, int x, int y, int color) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.textRenderer == null) return;
@@ -211,7 +260,47 @@ public abstract class HudMod {
         context.drawText(client.textRenderer, text, x, y, color, true);
     }
 
+    /**
+     * Une ligne de HUD, a la position et dans la couleur du mod.
+     *
+     * Passe desormais par StyleHud : fond, remplissage, crochets eventuels.
+     * C'est ici, et nulle part ailleurs, que l'apparence de TOUS les
+     * affichages se decide — les mods appellent cette methode sans rien
+     * savoir du fond, et changer le style ne demande donc pas de rouvrir
+     * quarante fichiers.
+     *
+     * Avant, cette methode dessinait du texte nu. Sur une scene claire il
+     * disparaissait, et vingt mods actifs donnaient vingt lignes flottantes
+     * sans rapport visuel entre elles.
+     */
     protected void drawString(DrawContext context, String text) {
-        drawText(context, text, this.x, this.y, this.color);
+        StyleHud.ligne(context, this.x, this.y, text, this.color);
+    }
+
+    /**
+     * Libelle sourd puis valeur vive : « FPS 143 ».
+     *
+     * A preferer a drawString quand l'affichage porte un nom ET un nombre.
+     * Dans « FPS 143 » c'est le nombre qu'on lit ; les afficher de la meme
+     * facon oblige l'oeil a trier a chaque coup d'oeil.
+     */
+    protected void drawPair(DrawContext context, String label, String value) {
+        StyleHud.paire(context, this.x, this.y, label, value, this.color);
+    }
+
+    /**
+     * Plusieurs lignes empilees, sous un seul appel.
+     *
+     * L'interligne vient de StyleHud, donc il reste le meme partout : trois
+     * mods empilaient auparavant leurs lignes avec trois ecarts differents.
+     */
+    protected void drawLines(DrawContext context, String[] lines) {
+        int y = this.y;
+        for (String l : lines) {
+            if (l == null || l.length() == 0) continue;
+            StyleHud.ligne(context, this.x, y, l, this.color);
+            y += StyleHud.hauteurLigne() + 1;
+        }
     }
 }
+

@@ -4,6 +4,8 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.StyleHud;
+import fr.evergreen.mods.Reglage;
 
 public class ToggleSprintMod extends HudMod {
 	private boolean sprintToggled = false;
@@ -16,8 +18,12 @@ public class ToggleSprintMod extends HudMod {
 
 	@Override
 	public void render(DrawContext context, RenderTickCounter tickCounter) {
-		String status = sprintToggled ? "Sprint: ON" : "Sprint: OFF";
-		drawString(context, status);
+		/* Une pastille, comme dans l'arbre 1.8.9 : un etat se LIT
+		   mieux en couleur qu'en mot, et « ON » / « OFF » obligeait
+		   a lire pour savoir. */
+		final boolean actif = sprintToggled;
+		if (!actif && opt("masquer_inactif", false)) return;
+		StyleHud.pastille(context, this.x, this.y, "Sprint", actif);
 	}
 
 	@Override
@@ -26,6 +32,13 @@ public class ToggleSprintMod extends HudMod {
 		if (client.player != null && sprintToggled && !client.player.isSprinting()) {
 			client.player.setSprinting(true);
 		}
+	}
+
+	@Override
+	public java.util.List<Reglage> reglages() {
+		return Reglage.liste(
+			Reglage.bascule("masquer_inactif", "Masquer quand inactif",
+				"La pastille ne s'affiche que lorsque la bascule est mise", false));
 	}
 
 	@Override

@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
@@ -32,7 +33,12 @@ public class ArmorStatusMod extends HudMod {
 
         int line = this.y;
 
-        for (int i = 0; i < 5; i++) {
+        /* La main n'est pas une piece d'armure, et tout le monde ne veut pas
+           la voir ici : l'objet tenu est deja sous les yeux, dans la barre. */
+        final int dernier = opt("main", true) ? 5 : 4;
+        final boolean pourcent = opt("pourcent", true);
+
+        for (int i = 0; i < dernier; i++) {
             ItemStack stack = (i < 4) ? player.inventory.armor[i] : player.inventory.getMainHandStack();
             if (stack == null) continue;
 
@@ -52,7 +58,8 @@ public class ArmorStatusMod extends HudMod {
                    siens (50/25 avec ses propres teintes), donc la meme
                    usure n'avait pas la meme couleur ici et ailleurs. */
                 StyleHud.barre(context, this.x, line, 34, LABELS[i], part,
-                               pct + "%", StyleHud.selonSeuil(pct, 50, 25));
+                               pourcent ? (pct + "%") : String.valueOf(left),
+                               StyleHud.selonSeuil(pct, 50, 25));
             } else {
                 /* Une piece incassable n'a pas de barre a montrer : lui en
                    dessiner une vide ou pleine mentirait dans les deux sens. */
@@ -71,6 +78,15 @@ public class ArmorStatusMod extends HudMod {
 
     @Override
     public void tick() {
+    }
+
+    @Override
+    public java.util.List<Reglage> reglages() {
+        return Reglage.liste(
+            Reglage.bascule("main", "Inclure l'objet en main",
+                "Il est deja visible dans la barre d'objets", true),
+            Reglage.bascule("pourcent", "Durabilite en pourcents",
+                "Sinon, les points restants", true));
     }
 
     @Override

@@ -3,6 +3,7 @@ package fr.evergreen.mods.screen;
 import fr.evergreen.mods.CoffreEverGreen;
 import fr.evergreen.mods.CosmeticState;
 import fr.evergreen.mods.LauncherEverGreen;
+import fr.evergreen.mods.ModManager;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.ingame.InventoryScreen;
@@ -139,11 +140,16 @@ public class EverGreenCosmetiquesScreen extends Screen {
         Draw.text(ctx, "APERCU", x + 10, y + 8, Draw.LICHEN);
 
         if (client == null || client.player == null) {
-            /* Depuis le menu principal il n'y a pas de joueur a dessiner.
-               Le dire vaut mieux qu'un cadre vide qu'on prendrait pour un
-               defaut d'affichage. */
-            Draw.centered(ctx, "Disponible en partie",
-                          x + largeur / 2, y + hauteur / 2 - 4, Draw.MUTE);
+            /* Depuis le menu principal il n'y a pas de joueur a dessiner —
+               le jeu ne construit l'entite qu'a l'entree en partie.
+             *
+             * L'ecran se contentait de l'annoncer : « Disponible en partie ».
+             * C'etait exact, et inutile — c'est precisement hors partie qu'on
+             * PREPARE son equipement, au calme. On compose donc le joueur a
+             * plat, depuis le skin que le launcher depose a cote des capes,
+             * avec la cape equipee derriere lui. Moins beau qu'un modele
+             * tournant, et infiniment mieux qu'un cadre vide. */
+            apercuAPlat(ctx, x, y, largeur, hauteur);
             return;
         }
 
@@ -168,6 +174,75 @@ public class EverGreenCosmetiquesScreen extends Screen {
             Draw.centered(ctx, "Apercu indisponible",
                           x + largeur / 2, y + hauteur / 2 - 4, Draw.MUTE);
         }
+    }
+
+    /**
+     * L'apercu hors partie : le joueur a plat, sa cape derriere lui.
+     *
+     * Les memes pixels que le modele en trois dimensions — c'est la meme
+     * planche de skin — mais poses a plat, ce qui ne demande ni entite ni
+     * monde. On y reconnait son personnage, ce qui est tout ce qu'on vient
+     * verifier avant de se connecter.
+     */
+    private void apercuAPlat(DrawContext ctx, int x, int y, int largeur, int hauteur) {
+        final int cx = x + largeur / 2;
+        final int hautDessin = hauteur - 32;
+
+        net.minecraft.util.Identifier cape = null;
+        try {
+            if (fr.evergreen.mods.CosmeticState.has("cape")) {
+                cape = fr.evergreen.mods.CapeTexture.get();
+            }
+        } catch (Throwable ignore) {
+            /* Pas de cape : la silhouette seule fera l'affaire. */
+        }
+
+        boolean quelqueChose = false;
+        try {
+            /* Facteur ENTIER : un skin se lit au pixel, et un agrandissement
+               fractionnaire melange les voisins. Borne a six pour qu'un grand
+               ecran ne donne pas une silhouette qui deborde du cadre. */
+            int k = Math.min(6, Math.min((largeur - 20) / 16, (hautDessin - 24) / 32));
+            if (k < 1) k = 1;
+
+            final int sh = fr.evergreen.mods.SkinEverGreen.hauteurSilhouette(k);
+            final int sy = y + 20 + Math.max(0, (hautDessin - 20 - sh) / 2);
+
+            /* La cape D'ABORD : elle tombe dans le dos, donc derriere. Dix
+               pixels sur seize, a un du coin — la disposition d'une cape
+               Minecraft, relevee sur les fichiers poses par le launcher. */
+            if (cape != null) {
+                ctx.drawTexturedQuad(cape,
+                    cx - 5 * k, sy + 7 * k, cx + 5 * k, sy + 23 * k,
+                    1f / 64f, 1f / 32f, 11f / 64f, 17f / 32f);
+                quelqueChose = true;
+            }
+
+            if (fr.evergreen.mods.SkinEverGreen.silhouette(ctx, cx - 8 * k, sy, k) > 0) {
+                quelqueChose = true;
+            }
+        } catch (Throwable t) {
+            Draw.centered(ctx, "Apercu indisponible", cx, y + hauteur / 2 - 4, Draw.MUTE);
+            return;
+        }
+
+        if (!quelqueChose) {
+            Draw.centered(ctx, "Rien a montrer", cx, y + hauteur / 2 - 8, Draw.MUTE);
+            Draw.centered(ctx, "ni skin ni cape", cx, y + hauteur / 2 + 2, Draw.MUTE);
+        }
+
+        String nom = "";
+        try {
+            nom = fr.evergreen.mods.SkinEverGreen.pseudo();
+        } catch (Throwable ignore) {
+            /* Le pseudo du launcher fera l'affaire. */
+        }
+        if (nom == null || nom.isEmpty()) nom = ModManager.pseudo();
+        if (nom != null && !nom.isEmpty()) {
+            Draw.centered(ctx, Draw.truncate(nom, largeur - 16),
+                          cx, y + hauteur - 22, Draw.FROST);
+        }
+        Draw.centered(ctx, "hors partie", cx, y + hauteur - 11, Draw.MUTE);
     }
 
     /**

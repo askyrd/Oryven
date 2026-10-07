@@ -322,12 +322,14 @@ public class EverGreenMultiplayerScreen extends Screen {
            celui sous lequel le joueur se connectera vraiment. */
         String pseudo = pseudoCourant();
         if (pseudo != null) {
-            int pw = Draw.width(pseudo) + 18;
-            int px = width - PAD - pw;
-            Draw.roundRect(ctx, px, 20, pw, 26, 3, Draw.alpha(Draw.NEEDLE, 220));
-            Draw.outline(ctx, px, 20, pw, 26, Draw.RULE);
-            Draw.rect(ctx, px + 8, 28, 8, 8, Draw.LICHEN);     // tete stylisee
-            Draw.text(ctx, pseudo, px + 22, 29, Draw.FROST);
+            /* Le visage du joueur et la marque, pas un carre vert : la
+               pastille est identique a celle du menu EverGreen, et les deux
+               ecrans la tiennent desormais du meme endroit. Mesuree a vide
+               pour la poser contre le bord droit — elle se dessine depuis
+               son coin gauche. */
+            final int H = 26;
+            int pw = Draw.largeurPastilleCompte(pseudo, true);
+            Draw.pastilleCompte(ctx, width - PAD - pw, 20, H, pseudo, true);
         }
     }
 

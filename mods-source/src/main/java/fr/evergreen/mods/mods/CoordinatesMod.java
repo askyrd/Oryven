@@ -2,6 +2,7 @@ package fr.evergreen.mods.mods;
 
 import net.minecraft.client.MinecraftClient;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 
@@ -32,11 +33,29 @@ public class CoordinatesMod extends HudMod {
 		   Les trois axes sans leurs lettres : dans « 128 -63 512 » l'ordre
 		   suffit, c'est celui que tout le monde emploie. Les X: Y: Z:
 		   doublaient la largeur pour ne rien ajouter. */
-		drawPair(context, "Pos", String.format("%.0f %.0f %.0f", x, y, z));
+		final int d = opt("decimales", 0);
+		final String n = "%." + d + "f";
+		/* Les lettres restent facultatives : dans « 128 -63 512 » l'ordre
+		   suffit, c'est celui que tout le monde emploie, et les X: Y: Z:
+		   doublaient la largeur pour ne rien ajouter. Mais qui DICTE des
+		   coordonnees a voix haute les veut. */
+		final String fmt = opt("axes", false)
+			? "X " + n + "  Y " + n + "  Z " + n
+			: n + " " + n + " " + n;
+		drawPair(context, "Pos", String.format(fmt, x, y, z));
 	}
 
 	@Override
 	public void tick() {}
+
+	@Override
+	public java.util.List<Reglage> reglages() {
+		return Reglage.liste(
+			Reglage.curseur("decimales", "Decimales",
+				"Zero suffit pour revenir a un endroit", 0, 2, 1, 0),
+			Reglage.bascule("axes", "Nommer les axes",
+				"« X 128  Y -63  Z 512 » au lieu de « 128 -63 512 »", false));
+	}
 
 	@Override
 	public String getModId() {

@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
@@ -56,6 +57,14 @@ public class ZoomMod extends HudMod {
     @Override
     public void tick() {
         double target = isZooming() ? factor : 1.0;
+        /* Sans adoucissement, le champ de vision saute d'un coup : c'est
+           plus reactif, et beaucoup moins confortable sur une longue
+           session. Les deux ont leurs partisans, d'ou le reglage plutot
+           qu'un choix impose. */
+        if (!opt("doux", true)) {
+            smoothed = target;
+            return;
+        }
         smoothed += (target - smoothed) * 0.35;
         if (Math.abs(target - smoothed) < 0.01) smoothed = target;
     }
@@ -70,6 +79,13 @@ public class ZoomMod extends HudMod {
            passe par la paire : le mot « Zoom » n'a pas a etre aussi vif que
            la valeur qu'on surveille en tournant la molette. */
         drawPair(context, "Zoom", String.format("%.1fx", factor));
+    }
+
+    @Override
+    public java.util.List<Reglage> reglages() {
+        return Reglage.liste(
+            Reglage.bascule("doux", "Transition douce",
+                "Sans elle, le champ de vision saute d'un coup", true));
     }
 
     @Override
