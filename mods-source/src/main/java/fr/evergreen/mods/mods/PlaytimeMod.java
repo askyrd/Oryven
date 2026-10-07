@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
@@ -11,7 +12,7 @@ public class PlaytimeMod extends HudMod {
 	public PlaytimeMod() {
 		this.x = 10;
 		this.y = 70;
-		this.color = 0xFFFF00;
+		this.color = Draw.HAZE & 0xFFFFFF;   // une duree n'est ni bonne ni mauvaise
 	}
 
 	@Override

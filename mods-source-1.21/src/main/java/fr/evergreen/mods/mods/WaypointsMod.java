@@ -5,6 +5,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.util.math.Vec3d;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.Reglage;
 import java.util.*;
@@ -15,7 +16,7 @@ public class WaypointsMod extends HudMod {
 	public WaypointsMod() {
 		this.x = 200;
 		this.y = 10;
-		this.color = 0xFFAA00;
+		this.color = Draw.LICHEN & 0xFFFFFF;   // ecrase par le seuil des la premiere image
 	}
 
 	@Override

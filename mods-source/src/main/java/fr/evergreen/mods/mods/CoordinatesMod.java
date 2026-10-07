@@ -2,6 +2,7 @@ package fr.evergreen.mods.mods;
 
 import net.minecraft.client.MinecraftClient;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
@@ -10,7 +11,7 @@ public class CoordinatesMod extends HudMod {
 	public CoordinatesMod() {
 		this.x = 10;
 		this.y = 40;
-		this.color = 0x00FF00;
+		this.color = Draw.LICHEN & 0xFFFFFF;   // une position est une information neutre
 	}
 
 	@Override

@@ -1,6 +1,8 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.CosmeticState;
+import fr.evergreen.mods.EmoteReseau;
+import fr.evergreen.mods.EverGreenPresence;
 import fr.evergreen.mods.EverGreenKeys;
 import fr.evergreen.mods.HudMod;
 import fr.evergreen.mods.Reglage;
@@ -81,6 +83,16 @@ public class CosmeticEmoteMod extends HudMod {
     private static final double MONTEE = 0.06;
 
     private KeyBinding touche;
+    /* L'age de l'emote de chaque joueur AUTOUR, en battements.
+     *
+     * Un dictionnaire et non un champ : plusieurs joueurs peuvent emoter en
+     * meme temps, et leurs spirales n'en sont pas au meme point. La cle est
+     * l'identifiant, parce que c'est la seule chose que le serveur relaie —
+     * l'entite peut sortir du champ pendant l'emote, et on la retrouve a
+     * chaque battement. */
+    private final java.util.Map<java.util.UUID, Integer> autres =
+        new java.util.HashMap<>();
+
     private int restant = 0;
     private int repos = 0;
     private int age = 0;
@@ -115,6 +127,13 @@ public class CosmeticEmoteMod extends HudMod {
         /* Aucune emote equipee : on n'ecoute meme pas la touche, et on purge
            ce qui aurait ete mis en file — sans quoi deshabiller son emote
            puis la reprendre en declencherait une aussitot. */
+        /* Les emotes des AUTRES d'abord, et sans condition.
+         *
+         * Avant la garde ci-dessous : un joueur qui n'a pas achete d'emote
+         * doit quand meme voir celles des autres. La garde dit « je n'ai rien
+         * a declencher », pas « je ne regarde pas ». */
+        rejouerAutres(client);
+
         CosmeticState.Piece emote = CosmeticState.get("emote");
         if (emote == null) {
             purger();
@@ -126,6 +145,10 @@ public class CosmeticEmoteMod extends HudMod {
         if (declenchee(client) && restant == 0 && repos == 0) {
             restant = opt("duree", DUREE);
             age = 0;
+            /* On previent le serveur, qui previendra les joueurs proches — s'il
+               relaie le canal. Sinon le paquet se perd et l'emote reste visible
+               par soi seul, ce qu'elle a toujours ete. */
+            EmoteReseau.envoyer();
         }
 
         if (repos > 0) repos--;
@@ -138,6 +161,64 @@ public class CosmeticEmoteMod extends HudMod {
         if (age % CADENCE != 0) return;
         emettreSpirale(client, client.player,
             CosmeticParticlesMod.particleFor(emote.style()));
+    }
+
+    /**
+     * Avance les emotes des joueurs autour, et les dessine.
+     *
+     * Le STYLE vient du relais, jamais du paquet : le serveur relaie un
+     * identifiant et rien d'autre, et c'est le relais qui a verifie que ce
+     * joueur possede bien cette piece. Laisser l'emetteur declarer son style
+     * laisserait n'importe quel client modifie porter ce qu'il n'a pas
+     * achete.
+     *
+     * Un joueur qu'on ne retrouve pas — sorti du champ, deconnecte — perd son
+     * emote : il n'y a plus d'endroit ou la dessiner.
+     */
+    private void rejouerAutres(MinecraftClient client) {
+        /* On vide la file AVANT d'avancer : une emote recue a ce battement
+           doit commencer maintenant, pas au suivant. */
+        java.util.UUID recu;
+        while ((recu = EmoteReseau.prochaine()) != null) {
+            /* La sienne ne repasse pas par le reseau : elle est deja jouee
+               localement, et la rejouer doublerait la spirale. */
+            if (client.player != null
+                && recu.equals(client.player.getGameProfile().id())) continue;
+            autres.put(recu, 0);
+        }
+
+        if (autres.isEmpty()) return;
+
+        final int duree = opt("duree", DUREE);
+        var it = autres.entrySet().iterator();
+
+        while (it.hasNext()) {
+            var e = it.next();
+            int ageAutre = e.getValue() + 1;
+            if (ageAutre > duree) { it.remove(); continue; }
+            e.setValue(ageAutre);
+
+            if (ageAutre % CADENCE != 0) continue;
+
+            net.minecraft.entity.player.PlayerEntity p = parId(client, e.getKey());
+            if (p == null) { it.remove(); continue; }
+
+            String style = EverGreenPresence.wornBy(e.getKey(), "emote");
+            if (style == null) { it.remove(); continue; }
+
+            spirale(client, p.getX(), p.getY(), p.getZ(), ageAutre, duree,
+                CosmeticParticlesMod.particleFor(style));
+        }
+    }
+
+    /** Le joueur d'identifiant donne, parmi ceux que le monde porte. */
+    private static net.minecraft.entity.player.PlayerEntity parId(
+            MinecraftClient client, java.util.UUID id) {
+        if (client.world == null) return null;
+        for (var p : client.world.getPlayers()) {
+            if (p != null && id.equals(p.getGameProfile().id())) return p;
+        }
+        return null;
     }
 
     /**
@@ -174,7 +255,21 @@ public class CosmeticEmoteMod extends HudMod {
     private void emettreSpirale(MinecraftClient client, ClientPlayerEntity p, ParticleEffect effet) {
         /* Sur la duree REGLEE, pas sur la constante : sinon la spirale
            finit sa montee avant l'emote, ou ne l'atteint jamais. */
-        final int duree = opt("duree", DUREE);
+        spirale(client, p.getX(), p.getY(), p.getZ(), age, opt("duree", DUREE), effet);
+    }
+
+    /**
+     * La spirale, a un endroit quelconque.
+     *
+     * Separee du joueur local pour que la SIENNE et celle des autres soient
+     * litteralement le meme dessin. Deux methodes auraient derive a la
+     * premiere retouche, et on aurait vu deux emotes differentes selon qui
+     * la declenche.
+     */
+    private static void spirale(MinecraftClient client, double px, double py, double pz,
+                    int age, int duree, ParticleEffect effet) {
+        if (client.world == null || effet == null || duree <= 0) return;
+
         final double avancement = (double) age / duree;      // 0 -> 1
         final double hauteur = avancement * (duree * MONTEE);
         final double rayon = RAYON * (1.0 - avancement * 0.6);
@@ -183,9 +278,9 @@ public class CosmeticEmoteMod extends HudMod {
         for (int i = 0; i < POINTS; i++) {
             double angle = phase + (Math.PI * 2 * i / POINTS);
             client.world.addParticleClient(effet,
-                p.getX() + Math.cos(angle) * rayon,
-                p.getY() + 0.15 + hauteur,
-                p.getZ() + Math.sin(angle) * rayon,
+                px + Math.cos(angle) * rayon,
+                py + 0.15 + hauteur,
+                pz + Math.sin(angle) * rayon,
                 0, 0.02, 0);
         }
     }

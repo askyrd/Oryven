@@ -3,6 +3,7 @@ package fr.evergreen.mods.mods;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.Reglage;
 import java.util.*;
 
@@ -15,7 +16,7 @@ public class CpsCounterMod extends HudMod {
 		instance = this;
 		this.x = 10;
 		this.y = 115;
-		this.color = 0xFFAA00;
+		this.color = Draw.AMBRE & 0xFFFFFF;   // une cadence se surveille
 	}
 
 	@Override

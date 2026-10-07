@@ -4,6 +4,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.network.PlayerListEntry;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
@@ -13,7 +14,7 @@ public class PingDisplayMod extends HudMod {
 	public PingDisplayMod() {
 		this.x = 10;
 		this.y = 25;
-		this.color = 0x00FFFF;
+		this.color = Draw.CIEL & 0xFFFFFF;   // une mesure neutre
 	}
 
 	@Override

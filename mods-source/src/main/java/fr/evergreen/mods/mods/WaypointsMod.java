@@ -2,6 +2,7 @@ package fr.evergreen.mods.mods;
 
 import net.minecraft.client.MinecraftClient;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
@@ -16,7 +17,7 @@ public class WaypointsMod extends HudMod {
 	public WaypointsMod() {
 		this.x = 200;
 		this.y = 10;
-		this.color = 0xFFAA00;
+		this.color = Draw.LICHEN & 0xFFFFFF;   // ecrase par le seuil des la premiere image
 	}
 
 	@Override

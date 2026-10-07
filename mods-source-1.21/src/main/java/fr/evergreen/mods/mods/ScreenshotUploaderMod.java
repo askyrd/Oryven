@@ -3,6 +3,7 @@ package fr.evergreen.mods.mods;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.EverGreenModsEntrypoint;
 
 public class ScreenshotUploaderMod extends HudMod {
@@ -11,7 +12,7 @@ public class ScreenshotUploaderMod extends HudMod {
 	public ScreenshotUploaderMod() {
 		this.x = 10;
 		this.y = 385;
-		this.color = 0xFF6600;
+		this.color = Draw.EMBER & 0xFFFFFF;   // une action ponctuelle
 	}
 
 	@Override

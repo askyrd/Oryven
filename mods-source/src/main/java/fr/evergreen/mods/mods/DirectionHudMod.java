@@ -2,6 +2,7 @@ package fr.evergreen.mods.mods;
 
 import net.minecraft.client.MinecraftClient;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
@@ -10,7 +11,7 @@ public class DirectionHudMod extends HudMod {
 	public DirectionHudMod() {
 		this.x = 400;
 		this.y = 70;
-		this.color = 0xFF0000;
+		this.color = Draw.LICHEN & 0xFFFFFF;   // un cap n'a rien d'alarmant
 	}
 
 	@Override

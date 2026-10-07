@@ -47,6 +47,8 @@ public interface Player {
     void sendPluginMessage(org.bukkit.plugin.Plugin source, String channel, byte[] message);
     boolean isOnline();
     void kickPlayer(String message);
+    org.bukkit.Location getLocation();
+    org.bukkit.World getWorld();
 }"""),
 
 ("org.bukkit.plugin", "Plugin", """
@@ -70,6 +72,28 @@ public abstract class JavaPlugin implements org.bukkit.plugin.Plugin {
 public interface Messenger {
     void registerOutgoingPluginChannel(org.bukkit.plugin.Plugin p, String channel);
     void unregisterOutgoingPluginChannel(org.bukkit.plugin.Plugin p);
+    void registerIncomingPluginChannel(org.bukkit.plugin.Plugin p, String channel,
+                                       org.bukkit.plugin.messaging.PluginMessageListener l);
+    void unregisterIncomingPluginChannel(org.bukkit.plugin.Plugin p);
+}"""),
+
+("org.bukkit.plugin.messaging", "PluginMessageListener", """
+public interface PluginMessageListener {
+    void onPluginMessageReceived(String channel, org.bukkit.entity.Player player,
+                                 byte[] message);
+}"""),
+
+# Le monde et la position : l'emote ne se diffuse qu'aux joueurs PROCHES,
+# et « proche » ne veut rien dire entre deux mondes.
+("org.bukkit", "World", """
+public interface World {
+    String getName();
+}"""),
+
+("org.bukkit", "Location", """
+public class Location {
+    public org.bukkit.World getWorld() { return null; }
+    public double distanceSquared(org.bukkit.Location other) { return 0; }
 }"""),
 
 ("org.bukkit.configuration.file", "FileConfiguration", """

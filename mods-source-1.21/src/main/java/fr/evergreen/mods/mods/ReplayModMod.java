@@ -3,6 +3,7 @@ package fr.evergreen.mods.mods;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.screen.Draw;
 
 public class ReplayModMod extends HudMod {
 	private boolean recording = false;
@@ -11,7 +12,7 @@ public class ReplayModMod extends HudMod {
 	public ReplayModMod() {
 		this.x = 10;
 		this.y = 400;
-		this.color = 0xFF0000;
+		this.color = Draw.MUTE & 0xFFFFFF;   // marque sans effet : rien a signaler en rouge
 	}
 
 	@Override

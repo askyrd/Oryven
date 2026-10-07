@@ -2,6 +2,7 @@ package fr.evergreen.mods.mods;
 
 import net.minecraft.client.MinecraftClient;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
@@ -11,7 +12,7 @@ public class LightLevelMod extends HudMod {
 	public LightLevelMod() {
 		this.x = 10;
 		this.y = 205;
-		this.color = 0xFFDD00;
+		this.color = Draw.AMBRE & 0xFFFFFF;   // ecrase par le seuil des la premiere image
 	}
 
 	@Override

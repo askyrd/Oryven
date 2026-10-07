@@ -44,8 +44,35 @@ public final class Draw {
     public static final int LICHEN_D= 0xFF7A9670;
     public static final int EMBER   = 0xFFE89A5E;
     public static final int FROST   = 0xFFE9F0EB;
-    public static final int HAZE    = 0xFFA8B7B0;
+    public static final int HAZE    = 0xFFC6D3CD;
     public static final int MUTE    = 0xFF9CAEA7;
+
+    /* ------------------------------------------------------------------ */
+    /* Teintes de SENS                                                     */
+    /* ------------------------------------------------------------------ */
+
+    /*
+     * Les trois au-dessus disent une hierarchie — vif, sourd, discret. Celles
+     * qui suivent disent un ETAT, et elles vivent ici parce qu'elles etaient
+     * ailleurs : StyleHud portait ses propres vert, ambre et rouge, ecrits en
+     * dur dans selonSeuil(). Les deux surfaces du client employaient donc
+     * deux verts differents sans que rien ne le dise.
+     *
+     * Elles sont desaturees pour la meme raison que le reste de la palette :
+     * un rouge pur sur un fond vert sombre vibre, et l'oeil le lit comme une
+     * alerte permanente meme quand il ne signale qu'une durabilite a moitie.
+     */
+
+    /** Tout va bien : au-dessus du seuil, plein, sain. */
+    public static final int VERT    = 0xFF7ED67E;
+    /** A surveiller : entre les deux seuils. */
+    public static final int AMBRE   = 0xFFE8B45E;
+    /** A traiter : sous le seuil bas. */
+    public static final int ROUGE   = 0xFFE86B6B;
+    /** Une mesure neutre — distance, latence, position. */
+    public static final int CIEL    = 0xFF7EC8D6;
+    /** Un effet, une magie, une potion. */
+    public static final int VIOLET  = 0xFFB48CD4;
 
     private Draw() {
     }

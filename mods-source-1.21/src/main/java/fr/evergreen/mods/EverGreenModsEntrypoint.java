@@ -120,6 +120,9 @@ public class EverGreenModsEntrypoint implements ClientModInitializer {
             // Le canal d'abord : un serveur equipe du plugin alimentera le
             // client sans qu'il ait a interroger l'API.
             EverGreenNetworking.register();
+            /* Le canal des emotes, declare au meme endroit et avec le
+               meme contrat : un echec le prive de partage, rien de plus. */
+            EmoteReseau.enregistrer();
             EverGreenPresence.start(ModManager.apiEndpoint());
         }
 

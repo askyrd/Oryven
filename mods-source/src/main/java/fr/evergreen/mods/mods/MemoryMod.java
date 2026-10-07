@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
@@ -10,7 +11,7 @@ public class MemoryMod extends HudMod {
 	public MemoryMod() {
 		this.x = 10;
 		this.y = 85;
-		this.color = 0xFF6666;
+		this.color = Draw.HAZE & 0xFFFFFF;   // ecrase par le seuil des la premiere image
 	}
 
 	@Override

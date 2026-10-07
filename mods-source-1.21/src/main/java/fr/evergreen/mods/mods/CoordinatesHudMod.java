@@ -4,13 +4,14 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.Reglage;
 
 public class CoordinatesHudMod extends HudMod {
 	public CoordinatesHudMod() {
 		this.x = 10;
 		this.y = 415;
-		this.color = 0x00FF00;
+		this.color = Draw.LICHEN & 0xFFFFFF;   // une position est une information neutre
 	}
 
 	@Override

@@ -4,6 +4,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.Reglage;
 
@@ -13,7 +14,7 @@ public class ToggleSneakMod extends HudMod {
 	public ToggleSneakMod() {
 		this.x = 10;
 		this.y = 235;
-		this.color = 0x00AA00;
+		this.color = Draw.LICHEN & 0xFFFFFF;   // la pastille porte sa propre couleur d'etat
 	}
 
 	@Override

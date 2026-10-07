@@ -4,13 +4,14 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.Reglage;
 
 public class ItemCounterMod extends HudMod {
 	public ItemCounterMod() {
 		this.x = 10;
 		this.y = 190;
-		this.color = 0x00FFFF;
+		this.color = Draw.HAZE & 0xFFFFFF;   // un simple decompte
 	}
 
 	@Override

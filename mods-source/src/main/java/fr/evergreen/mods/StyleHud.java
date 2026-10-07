@@ -282,15 +282,18 @@ public final class StyleHud {
      * qui oblige a apprendre chaque affichage separement.
      */
     public static int selonSeuil(double valeur, double bon, double moyen) {
-        if (valeur >= bon)   return 0xFF7ED67E;
-        if (valeur >= moyen) return 0xFFE8B45E;
-        return 0xFFE86B6B;
+        /* Les trois teintes viennent de Draw, et non d'ici.
+           Ecrites en dur a cet endroit, le HUD et les ecrans
+           EverGreen employaient deux verts differents. */
+        if (valeur >= bon)   return Draw.VERT;
+        if (valeur >= moyen) return Draw.AMBRE;
+        return Draw.ROUGE;
     }
 
     /** Meme chose quand « bas » veut dire « bon » (latence, par exemple). */
     public static int selonSeuilInverse(double valeur, double bon, double moyen) {
-        if (valeur <= bon)   return 0xFF7ED67E;
-        if (valeur <= moyen) return 0xFFE8B45E;
-        return 0xFFE86B6B;
+        if (valeur <= bon)   return Draw.VERT;
+        if (valeur <= moyen) return Draw.AMBRE;
+        return Draw.ROUGE;
     }
 }

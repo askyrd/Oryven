@@ -60,6 +60,42 @@ public class EverGreenPlugin extends JavaPlugin implements Listener {
     /** Canal de diffusion vers les clients EverGreen. */
     public static final String CHANNEL = "evergreen:presence";
 
+    /**
+     * Le canal des emotes.
+     *
+     * Le meme nom que dans les deux arbres du mod (voir EmoteReseau). Les
+     * trois doivent rester d'accord : un seul qui derive, et l'emote cesse
+     * d'etre partagee sans qu'aucune erreur n'apparaisse nulle part — le
+     * paquet part, personne ne le reprend, et chacun continue de voir la
+     * sienne.
+     */
+    public static final String CANAL_EMOTE = "evergreen:emote";
+
+    /**
+     * Portee de diffusion, en blocs.
+     *
+     * Une emote est une particule : au-dela de trente-deux blocs le client
+     * ne la rendrait pas de toute facon, et diffuser a tout le serveur
+     * ferait un paquet par joueur connecte a chaque appui sur une touche.
+     * Sur deux cents joueurs, c'est deux cents paquets pour une spirale
+     * que cent quatre-vingt-dix-neuf ne verront pas.
+     */
+    private static final double PORTEE = 48.0;
+
+    /**
+     * Delai minimal entre deux emotes d'un meme joueur, en millisecondes.
+     *
+     * Le client s'impose deja un repos, mais le client est ce qu'on ne
+     * controle pas : un client modifie peut marteler le canal, et chaque
+     * message coute un paquet a TOUS les joueurs proches. La limite est
+     * donc ici, du cote qui paie.
+     */
+    private static final long REPOS_MS = 1500;
+
+    /** Dernier envoi accepte par joueur. */
+    private final java.util.Map<UUID, Long> derniereEmote =
+        new ConcurrentHashMap<UUID, Long>();
+
     /** Periode de synchronisation, en battements de serveur (20 = 1 seconde). */
     private static final long SYNC_TICKS = 20L * 15;
 
@@ -102,6 +138,13 @@ public class EverGreenPlugin extends JavaPlugin implements Listener {
             .build();
 
         getServer().getMessenger().registerOutgoingPluginChannel(this, CHANNEL);
+
+        /* Les emotes : on ECOUTE et on REDIFFUSE, donc les deux sens.
+           Le serveur ne genere rien lui-meme — il ne fait que porter a
+           quelques metres ce qu'un joueur vient de declencher. */
+        getServer().getMessenger().registerOutgoingPluginChannel(this, CANAL_EMOTE);
+        getServer().getMessenger().registerIncomingPluginChannel(
+            this, CANAL_EMOTE, new RelaisEmote());
 
         /* Controle de licence a l'entree.
          *
@@ -282,6 +325,8 @@ public class EverGreenPlugin extends JavaPlugin implements Listener {
     public void onDisable() {
         getServer().getScheduler().cancelTasks(this);
         getServer().getMessenger().unregisterOutgoingPluginChannel(this);
+        getServer().getMessenger().unregisterIncomingPluginChannel(this);
+        derniereEmote.clear();
         badged.clear();
         getLogger().info("EverGreen arrete.");
     }
@@ -370,6 +415,114 @@ public class EverGreenPlugin extends JavaPlugin implements Listener {
         if (online == null) return;
         for (Player p : online) {
             if (p != null && p.isOnline()) sendTo(p, badged);
+        }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Emotes                                                              */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * Porte l'emote d'un joueur a ceux qui sont assez pres pour la voir.
+     *
+     * ------------------------------------------------------------------------
+     * Ce que le serveur ajoute, et ce qu'il refuse d'ajouter
+     * ------------------------------------------------------------------------
+     *
+     * Le client envoie UN octet : « j'ai emote ». Le serveur y joint
+     * l'identifiant de l'emetteur — qu'il tient de la connexion, pas du
+     * message — et rien d'autre.
+     *
+     * Il n'ajoute surtout pas le STYLE. Les clients qui recoivent savent
+     * deja ce que ce joueur porte : ils le tiennent du relais, qui l'a
+     * verifie contre le catalogue et contre ce que le joueur possede.
+     * Laisser le style voyager dans le message reviendrait a laisser
+     * n'importe quel client modifie afficher une piece qu'il n'a pas
+     * achetee — et le serveur n'aurait aucun moyen d'en juger.
+     *
+     * L'identifiant vient de `player.getUniqueId()`, c'est-a-dire de la
+     * session, jamais du corps du message. Un client qui pretendrait etre
+     * quelqu'un d'autre verrait sa propre emote diffusee sous son nom.
+     */
+    private final class RelaisEmote
+            implements org.bukkit.plugin.messaging.PluginMessageListener {
+
+        public void onPluginMessageReceived(String channel, Player emetteur,
+                        byte[] message) {
+            try {
+                if (!CANAL_EMOTE.equals(channel) || emetteur == null) return;
+                /* Un octet, pas davantage. Un message plus long ne vient pas de
+                   notre client, et on ne devine pas ce qu'il contient. */
+                if (message == null || message.length != 1) return;
+
+                final byte version = message[0];
+                if (version != 1) return;
+
+                final UUID qui = emetteur.getUniqueId();
+                if (qui == null) return;
+
+                /* Le repos est impose ICI, du cote qui paie la diffusion. Le
+                   client s'en impose un aussi, mais le client est precisement
+                   ce qu'on ne controle pas. */
+                final long maintenant = System.currentTimeMillis();
+                Long precedente = derniereEmote.get(qui);
+                if (precedente != null
+                    && maintenant - precedente.longValue() < REPOS_MS) return;
+                derniereEmote.put(qui, Long.valueOf(maintenant));
+
+                diffuserEmote(emetteur, qui, version);
+
+            } catch (Exception e) {
+                /* Un message mal forme vient du RESEAU : il ne doit jamais
+                   remonter jusqu'a la boucle du serveur. */
+            }
+        }
+    }
+
+    /**
+     * Compose le message et l'envoie aux voisins.
+     *
+     * Dix-sept octets : la version, puis l'identifiant en deux longs. Pas
+     * de texte — un UUID en chaine fait trente-six octets pour la meme
+     * information, et ce message part a chaque voisin a chaque emote.
+     *
+     * L'emetteur est EXCLU : il voit deja la sienne, jouee localement au
+     * moment de l'appui. La lui renvoyer la doublerait.
+     */
+    private void diffuserEmote(Player emetteur, UUID qui, byte version) {
+        final byte[] corps = new byte[17];
+        corps[0] = version;
+        ecrireLong(corps, 1, qui.getMostSignificantBits());
+        ecrireLong(corps, 9, qui.getLeastSignificantBits());
+
+        final org.bukkit.Location ou = emetteur.getLocation();
+        final double portee2 = PORTEE * PORTEE;
+
+        for (Player autre : getServer().getOnlinePlayers()) {
+            if (autre == null || !autre.isOnline()) continue;
+            if (qui.equals(autre.getUniqueId())) continue;
+
+            try {
+                /* « Proche » n'a aucun sens entre deux mondes : deux joueurs
+                   aux memes coordonnees dans le Nether et dans l'Overworld
+                   sont a distance nulle, et infiniment loin. */
+                org.bukkit.Location la = autre.getLocation();
+                if (ou == null || la == null) continue;
+                if (ou.getWorld() != la.getWorld()) continue;
+                if (ou.distanceSquared(la) > portee2) continue;
+
+                autre.sendPluginMessage(EverGreenPlugin.this, CANAL_EMOTE, corps);
+            } catch (Exception e) {
+                /* Un joueur qui se deconnecte pendant la diffusion fait
+                   echouer l'envoi. Sans consequence pour les autres. */
+            }
+        }
+    }
+
+    /** Ecrit un long en gros-boutiste, comme le protocole Minecraft. */
+    private static void ecrireLong(byte[] dans, int a, long v) {
+        for (int i = 0; i < 8; i++) {
+            dans[a + i] = (byte) (v >>> (56 - i * 8));
         }
     }
 

@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
@@ -18,7 +19,7 @@ public class ComboCounterMod extends HudMod {
 		instance = this;
 		this.x = 10;
 		this.y = 100;
-		this.color = 0xFF0000;
+		this.color = Draw.EMBER & 0xFFFFFF;   // un enchainement est une action, pas une alerte
 	}
 
 	@Override

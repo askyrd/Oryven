@@ -3,6 +3,7 @@ package fr.evergreen.mods.mods;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.Reglage;
 
@@ -10,7 +11,7 @@ public class MemoryMod extends HudMod {
 	public MemoryMod() {
 		this.x = 10;
 		this.y = 85;
-		this.color = 0xFF6666;
+		this.color = Draw.HAZE & 0xFFFFFF;   // ecrase par le seuil des la premiere image
 	}
 
 	@Override

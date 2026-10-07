@@ -2,6 +2,7 @@ package fr.evergreen.mods.mods;
 
 import net.minecraft.client.MinecraftClient;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
@@ -13,7 +14,7 @@ public class ToggleSprintMod extends HudMod {
 	public ToggleSprintMod() {
 		this.x = 10;
 		this.y = 220;
-		this.color = 0x00FF00;
+		this.color = Draw.LICHEN & 0xFFFFFF;   // la pastille porte sa propre couleur d'etat
 	}
 
 	@Override

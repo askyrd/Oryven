@@ -5,13 +5,14 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.util.math.Direction;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.Reglage;
 
 public class DirectionHudMod extends HudMod {
 	public DirectionHudMod() {
 		this.x = 400;
 		this.y = 70;
-		this.color = 0xFF0000;
+		this.color = Draw.LICHEN & 0xFFFFFF;   // un cap n'a rien d'alarmant
 	}
 
 	@Override

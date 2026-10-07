@@ -3,6 +3,7 @@ package fr.evergreen.mods.mods;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.item.ItemStack;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
@@ -11,7 +12,7 @@ public class ItemCounterMod extends HudMod {
 	public ItemCounterMod() {
 		this.x = 10;
 		this.y = 190;
-		this.color = 0x00FFFF;
+		this.color = Draw.HAZE & 0xFFFFFF;   // un simple decompte
 	}
 
 	@Override

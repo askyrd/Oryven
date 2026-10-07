@@ -4,13 +4,14 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.Reglage;
 
 public class InventoryHudMod extends HudMod {
 	public InventoryHudMod() {
 		this.x = 10;
 		this.y = 310;
-		this.color = 0xFFFF00;
+		this.color = Draw.HAZE & 0xFFFFFF;   // un simple decompte
 	}
 
 	@Override

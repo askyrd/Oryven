@@ -20,7 +20,8 @@
     "EtiquetteSoiMixin",
     "MenuPauseMixin",
     "ScreenshotMixin",
-    "ChatCommandeMixin"
+    "ChatCommandeMixin",
+    "CanalEmoteMixin"
   ],
   "injectors": {
     "defaultRequire": 1

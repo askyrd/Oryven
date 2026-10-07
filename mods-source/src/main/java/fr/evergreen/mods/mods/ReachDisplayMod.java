@@ -3,6 +3,7 @@ package fr.evergreen.mods.mods;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
@@ -13,7 +14,7 @@ public class ReachDisplayMod extends HudMod {
 	public ReachDisplayMod() {
 		this.x = 10;
 		this.y = 130;
-		this.color = 0x00FFFF;
+		this.color = Draw.CIEL & 0xFFFFFF;   // une mesure neutre
 	}
 
 	@Override

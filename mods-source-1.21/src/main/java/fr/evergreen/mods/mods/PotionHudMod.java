@@ -4,13 +4,14 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.Reglage;
 
 public class PotionHudMod extends HudMod {
 	public PotionHudMod() {
 		this.x = 10;
 		this.y = 325;
-		this.color = 0xFF00FF;
+		this.color = Draw.VIOLET & 0xFFFFFF;   // la teinte des effets, comme PotionEffectsMod
 	}
 
 	@Override

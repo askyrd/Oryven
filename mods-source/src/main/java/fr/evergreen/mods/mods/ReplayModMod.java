@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 
@@ -11,7 +12,7 @@ public class ReplayModMod extends HudMod {
 	public ReplayModMod() {
 		this.x = 10;
 		this.y = 400;
-		this.color = 0xFF0000;
+		this.color = Draw.MUTE & 0xFFFFFF;   // marque sans effet : rien a signaler en rouge
 	}
 
 	@Override

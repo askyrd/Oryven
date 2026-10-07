@@ -14,9 +14,20 @@
   --rule:    #3A4B44;
 
   /* Texte */
-  --frost:   #E9F0EB;
-  --haze:    #A8B7B0;
-  --mute:    #9CAEA7;   /* texte discret — 4.8:1 sur la photo, 7.1:1 sur panneau */
+  /* Trois niveaux de lecture, et ils se distinguent reellement.
+   *
+   * --haze valait #A8B7B0 et --mute #9CAEA7 : douze unites par canal, soit
+   * 8,1:1 contre 7,2:1 sur panneau. Deux noms pour un seul gris, qui ne
+   * pouvaient donc pas porter deux niveaux — une hierarchie qu'on croit
+   * ecrire et que l'oeil ne voit pas.
+   *
+   * C'est --haze qui monte, pas --mute qui descend : le minimum de --mute
+   * est mesure sur le fond photo, le plus clair des deux, et l'abaisser le
+   * ferait passer sous 4,5:1. On ne peut qu'AJOUTER du contraste a une
+   * valeur dont le plancher est deja justifie. */
+  --frost:   #E9F0EB;   /* titres et valeurs vives */
+  --haze:    #C6D3CD;   /* texte courant — 10,9:1 sur panneau */
+  --mute:    #9CAEA7;   /* texte discret — 4,8:1 sur la photo, 7,2:1 sur panneau */
   --dim:     #5F6E68;   /* filets et bordures UNIQUEMENT, jamais du texte */
 
   /* Accents — le lichen identifie, la braise agit */
