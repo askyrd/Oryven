@@ -32,9 +32,30 @@
 
   /* Accents — le lichen identifie, la braise agit */
   --lichen:  #B4D4A8;
+  /* Cette valeur est aussi celle de Draw.LICHEN_D dans les deux arbres de
+     mods. Elle ne l'etait pas : le Java portait #7A9670, et les deux surfaces
+     du client affichaient donc deux verts pour le meme role sans que rien ne
+     le dise. C'est tests/palette-commune.test.js qui les tient desormais. */
   --lichen-d:#7EA372;
   --ember:   #E89A5E;
   --ember-d: #C06A2E;
+  /* L'alarme du LAUNCHER, et non celle du HUD.
+   *
+   * Draw.ROUGE, en jeu, vaut #F2A2A2 — plus clair. Ce n'est pas une
+   * divergence oubliee, et c'est ecrit ici parce que ca ne l'etait pas :
+   *
+   *   ROUGE appartient a un TRIO de seuils, avec VERT et AMBRE, et doit se
+   *   voir autant qu'eux sur le HUD. Un rouge sature y etait le plus discret
+   *   des trois — l'alarme la moins visible — d'ou son eclaircissement.
+   *
+   *   --alarm, lui, ne fait partie d'aucun trio : il porte du texte d'erreur
+   *   sur un panneau sombre et maitrise, a 5,77:1. L'eclaircir au niveau du
+   *   HUD le ferait tirer au rose pour un gain de lisibilite dont il n'a pas
+   *   besoin.
+   *
+   * Deux roles, deux contraintes, deux valeurs — assumees. Ce qui serait un
+   * defaut, c'est deux valeurs pour UN role, et c'est le cas que le test
+   * palette-commune surveille. */
   --alarm:   #E27C72;
 
   /* Typographie */

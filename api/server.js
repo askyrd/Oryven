@@ -484,7 +484,24 @@ function createApi(options = {}) {
       return json(res, 200, { ok: true, removed: store.depart(uuid) });
     }
 
-    /* --- Interrogation, faite par le plugin Paper ou par le client --- */
+    /* --- Interrogation : qui est present sur un serveur ---
+     *
+     * Cette ligne annoncait « faite par le plugin Paper ou par le client ».
+     * C'est faux, et verifie : le plugin n'appelle que /v1/check et
+     * /v1/access, et aucun code — ni JavaScript ni Java — ne joint cette
+     * route. Seuls les tests l'exercent, comme surface de
+     * `PresenceStore.onServer`.
+     *
+     * Elle n'est pas pour autant a retirer. Un serveur Paper tournant sur la
+     * MEME machine que le launcher peut la joindre — le filtre d'en-tete Host
+     * ci-dessus n'admet que la boucle, donc un serveur distant ne pourrait
+     * pas, quelle que soit la valeur de HOST. C'est le cas d'un serveur local
+     * de test, et c'est a cela qu'elle sert.
+     *
+     * Mais le commentaire ne doit pas laisser croire qu'un appelant existe :
+     * on finirait par la croire couverte par l'usage alors qu'elle ne l'est
+     * que par les tests, et elle rend des donnees personnelles — voir le bloc
+     * sur la reliaison DNS, plus haut, qui parle precisement d'elle. */
     if (req.method === "GET" && url.pathname === "/v1/server") {
       const addr = url.searchParams.get("address") || "";
       if (!addr) return json(res, 400, { error: "parametre address manquant" });

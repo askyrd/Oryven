@@ -614,12 +614,36 @@ public class LicenceGuard implements Listener {
         return null;
     }
 
-    /** Oublie un verdict — a appeler quand une licence vient de changer. */
+    /* Oublier un verdict : deux crochets, et aucun appelant aujourd'hui.
+     *
+     * « A appeler quand une licence vient de changer », disait le commentaire
+     * de la premiere. Personne ne l'appelle, et il faut dire pourquoi, sans
+     * quoi on les lit comme un branchement oublie.
+     *
+     * Rien ne peut l'appeler : le plugin n'a aucun moyen d'apprendre qu'une
+     * licence a change — le relais ne le previent pas, et plugin.yml ne
+     * declare aucune commande a laquelle accrocher un « oublie-le ».
+     *
+     * Et surtout, rien n'en a BESOIN pour que ce soit correct : un verdict
+     * porte sa date de peremption (voir Verdict.expire et le controle en tete
+     * de autorise()). Une licence accordee ou revoquee est donc prise en
+     * compte au plus tard apres `cacheSeconds`. Ces deux methodes ne
+     * gagneraient que le delai, pas l'exactitude.
+     *
+     * Elles restent parce qu'une commande d'administration — « rends la main
+     * a ce joueur tout de suite » — est la suite naturelle, et qu'elle
+     * n'aurait alors qu'une ligne a appeler. Si cette suite n'arrive pas,
+     * elles sont a retirer : un crochet qui attend trop longtemps finit par
+     * ne plus correspondre a ce qu'il accrochait.
+     */
+
+    /** Oublie le verdict d'un joueur. Voir le bloc ci-dessus : sans appelant. */
     public void oublier(UUID uuid) {
         cache.remove(uuid);
         premiereePanne.remove(uuid);
     }
 
+    /** Oublie tous les verdicts. Voir le bloc ci-dessus : sans appelant. */
     public void viderCache() {
         cache.clear();
         premiereePanne.clear();

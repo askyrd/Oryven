@@ -31,13 +31,24 @@ import net.minecraft.client.gui.DrawContext;
 public final class Draw {
 
     /* Palette EverGreen, en ARGB. Identique a celle du launcher : les deux
-       surfaces doivent se lire comme un seul produit. */
+       surfaces doivent se lire comme un seul produit.
+
+       Elle ne l'etait pas tout a fait. LICHEN_D valait 0xFF7A9670 ici et
+       #7EA372 dans renderer/style.css : meme nom, meme role, deux verts. Rien
+       ne le signalait, les deux fichiers n'etant lus par rien de commun — et
+       c'est desormais tests/palette-commune.test.js qui les tient.
+
+       C'est la valeur du launcher qui gagne, et pas par anciennete : cette
+       teinte sert de TEXTE en jeu (l'etat « en ligne » dans l'ecran Amis), et
+       la mesure tranche — 5,04:1 sur panneau pour 0xFF7A9670 contre 5,78:1
+       pour #7EA372. On ne choisit pas la moins lisible des deux quand les
+       deux disent la meme chose. */
     public static final int BARK    = 0xFF101614;
     public static final int NEEDLE  = 0xFF18211E;
     public static final int MOSS    = 0xFF232F2A;
     public static final int RULE    = 0xFF3A4B44;
     public static final int LICHEN  = 0xFFB4D4A8;
-    public static final int LICHEN_D= 0xFF7A9670;
+    public static final int LICHEN_D= 0xFF7EA372;
     public static final int EMBER   = 0xFFE89A5E;
     public static final int FROST   = 0xFFE9F0EB;
     public static final int HAZE    = 0xFFC6D3CD;
@@ -59,12 +70,37 @@ public final class Draw {
      * alerte permanente meme quand il ne signale qu'une durabilite a moitie.
      */
 
+    /*
+     * Les trois seuils sont ACCORDES en luminance, et ils ne l'etaient pas.
+     *
+     * Mesure sur la surface du HUD (needle #18211E) :
+     *
+     *     VERT   #7ED67E   9,26:1
+     *     AMBRE  #E8B45E   8,72:1
+     *     ROUGE  #E86B6B   5,29:1   <-- le moins visible des trois
+     *
+     * VERT et AMBRE se tenaient a sept pour cent l'un de l'autre, et ROUGE
+     * etait quatre-vingt-huit pour cent plus sombre que VERT. Autrement dit
+     * l'etat qu'il faut remarquer le plus etait celui qui se voyait le moins,
+     * ce qui est l'inverse de ce qu'on demande a une alarme. Le hasard n'y est
+     * pour rien : un rouge sature est intrinsequement sombre — le canal rouge
+     * ne compte que pour un cinquieme de la luminance — et personne n'avait
+     * mesure.
+     *
+     * ROUGE est donc eclairci jusqu'a #F2A2A2, soit 8,21:1, et 6,9 % de
+     * luminance sous AMBRE — exactement l'ecart qui separe deja VERT d'AMBRE.
+     * Il reste un rouge ; il cesse d'etre le plus discret.
+     *
+     * On ne monte PAS plus haut : a #F5ACAC on egalise les chiffres et l'oeil
+     * lit un rose. Un etat se reconnait d'abord a sa teinte.
+     */
+
     /** Tout va bien : au-dessus du seuil, plein, sain. */
     public static final int VERT    = 0xFF7ED67E;
     /** A surveiller : entre les deux seuils. */
     public static final int AMBRE   = 0xFFE8B45E;
     /** A traiter : sous le seuil bas. */
-    public static final int ROUGE   = 0xFFE86B6B;
+    public static final int ROUGE   = 0xFFF2A2A2;
     /** Une mesure neutre — distance, latence, position. */
     public static final int CIEL    = 0xFF7EC8D6;
     /** Un effet, une magie, une potion. */
