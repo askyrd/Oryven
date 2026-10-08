@@ -141,5 +141,66 @@ console.log("\n=== Le lancement l'appelle vraiment ===");
      + "cause qu'on ne devine pas");
 }
 
+console.log("\n=== Un doublon de fullscreen ne survit pas ===");
+{
+  /* La boucle s'arretait au PREMIER `fullscreen:` trouve. Si le fichier en
+   * portait deux — un options.txt tronque puis recomplete, une edition a la
+   * main — la seconde restait telle quelle.
+   *
+   * Et Minecraft lit ce fichier ligne a ligne dans une table : c'est la
+   * DERNIERE occurrence qui gagne. On remplacait donc celle qui ne compte
+   * pas, et le reglage paraissait sans effet — exactement le reproche que
+   * l'en-tete de ce module adresse a la version qui n'ecrivait nulle part. */
+  const d = dossier([
+    "lang:fr_fr",
+    "fullscreen:false",
+    "renderDistance:12",
+    "fullscreen:false",
+    "soundCategory_master:1.0",
+  ].join("\n") + "\n");
+
+  const r = O.poserPleinEcran(d, true);
+  ok(r.ok && r.change === true, "le doublon compte comme un changement");
+
+  const apres = fs.readFileSync(path.join(d, "options.txt"), "utf8");
+  const lignes = apres.split(/\r?\n/).filter((l) => /^fullscreen\s*:/.test(l));
+
+  ok(lignes.length === 1,
+     "une seule ligne fullscreen subsiste : " + JSON.stringify(lignes));
+  ok(lignes[0] === "fullscreen:true",
+     "et c'est celle qu'on a demandee, donc celle que le jeu lira");
+
+  /* Le reste du fichier n'a pas bouge : c'est la promesse de l'en-tete. */
+  for (const l of ["lang:fr_fr", "renderDistance:12", "soundCategory_master:1.0"]) {
+    ok(apres.includes(l), "« " + l + " » est conserve");
+  }
+
+  fs.rmSync(d, { recursive: true, force: true });
+}
+
+console.log("\n=== L'ecriture est atomique ===");
+{
+  /* options.txt porte les touches, le volume, la distance d'affichage, la
+   * langue. Le module prend grand soin de ne REMPLACER qu'une ligne pour ne
+   * pas en perdre une seule — et il ecrivait directement, donc une coupure
+   * pendant l'ecriture laissait un fichier tronque : tous les reglages
+   * perdus d'un coup. Six autres modules de core/ passent par un fichier
+   * temporaire ; celui qui touche le fichier le plus dense ne le faisait
+   * pas. */
+  const src = fs.readFileSync(
+    path.join(__dirname, "..", "core", "OptionsJeu.js"), "utf8");
+
+  ok(/renameSync/.test(src), "le fichier est pose par renommage");
+  ok(!/fs\.writeFileSync\(fichier/.test(src),
+     "et jamais ecrit directement a sa place definitive");
+
+  /* Et il ne laisse pas son temporaire derriere lui. */
+  const d = dossier("lang:fr_fr\n");
+  O.poserPleinEcran(d, true);
+  ok(!fs.existsSync(path.join(d, "options.txt.tmp")),
+     "aucun fichier temporaire ne subsiste");
+  fs.rmSync(d, { recursive: true, force: true });
+}
+
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
 process.exitCode = fails ? 1 : 0;

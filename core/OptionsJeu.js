@@ -38,6 +38,35 @@ const path = require("path");
 const TAILLE_MAX = 1024 * 1024;
 
 /**
+ * Ecrit par fichier temporaire puis renommage.
+ *
+ * ------------------------------------------------------------------------
+ * Pourquoi cela manquait, et pourquoi c'est ici que ca compte le plus
+ * ------------------------------------------------------------------------
+ *
+ * Six modules de core/ posent deja leurs fichiers ainsi — les cosmetiques,
+ * le chargeur Fabric, les notifications, la sauvegarde, les shaders, le
+ * skin. Celui-ci ecrivait directement, et c'est pourtant lui qui touche le
+ * fichier le plus dense : l'en-tete de ce module le dit en propres termes,
+ * options.txt porte « les touches, le volume, la distance d'affichage, la
+ * langue — des centaines de reglages que le joueur a mis du temps a poser ».
+ *
+ * Le module prend grand soin de ne REMPLACER qu'une ligne pour ne pas en
+ * perdre une seule. Mais une coupure pendant l'ecriture — plus de place,
+ * extinction brutale, antivirus qui intervient — laissait un fichier
+ * tronque, c'est-a-dire tous les reglages perdus d'un coup. Le soin apporte
+ * au contenu etait annule par la facon de l'ecrire.
+ *
+ * Le renommage, lui, est atomique : le jeu voit soit l'ancien fichier
+ * entier, soit le nouveau, jamais un fichier a moitie ecrit.
+ */
+function ecrireAtomique(fichier, contenu) {
+  const tmp = fichier + ".tmp";
+  fs.writeFileSync(tmp, contenu, "utf8");
+  fs.renameSync(tmp, fichier);
+}
+
+/**
  * Pose `fullscreen:true|false` dans options.txt.
  *
  * @param {string} gameDir  dossier .minecraft
@@ -72,7 +101,7 @@ function poserPleinEcran(gameDir, actif) {
        jeu ecrira le reste. */
     try {
       fs.mkdirSync(gameDir, { recursive: true });
-      fs.writeFileSync(fichier, ligne + "\n", "utf8");
+      ecrireAtomique(fichier, ligne + "\n");
       return { ok: true, change: true, cree: true };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
@@ -83,7 +112,7 @@ function poserPleinEcran(gameDir, actif) {
      LF se voit dans n'importe quel outil de comparaison, et donne
      l'impression qu'on a touche a tout. */
   const finDeLigne = contenu.includes("\r\n") ? "\r\n" : "\n";
-  const lignes = contenu.split(/\r?\n/);
+  let lignes = contenu.split(/\r?\n/);
 
   /* Un fichier qui se termine par un saut de ligne — le cas normal — donne
      un dernier element vide au decoupage. Le garder ajouterait une ligne
@@ -91,17 +120,38 @@ function poserPleinEcran(gameDir, actif) {
      retire ici, et le saut final est remis a l'ecriture. */
   if (lignes.length && lignes[lignes.length - 1] === "") lignes.pop();
 
+  /* TOUTES les occurrences, pas seulement la premiere.
+   *
+   * La boucle s'arretait au premier `fullscreen:` trouve. Si le fichier en
+   * portait deux — un options.txt tronque puis recomplete, une edition a la
+   * main — la seconde restait telle quelle. Et Minecraft lit ce fichier
+   * ligne a ligne dans une table : c'est la DERNIERE occurrence qui gagne.
+   * On remplacait donc celle qui ne compte pas, et le reglage paraissait
+   * sans effet.
+   *
+   * On pose la valeur sur la premiere et on retire les suivantes : le
+   * resultat est juste quel que soit l'ordre de lecture du jeu, et le
+   * fichier cesse de porter une contradiction. */
   let trouve = false;
   let change = false;
-  for (let i = 0; i < lignes.length; i++) {
-    if (!/^fullscreen\s*:/.test(lignes[i])) continue;
-    trouve = true;
-    if (lignes[i] !== ligne) {
-      lignes[i] = ligne;
-      change = true;
+  const gardees = [];
+
+  for (const l of lignes) {
+    if (!/^fullscreen\s*:/.test(l)) {
+      gardees.push(l);
+      continue;
     }
-    break;
+    if (trouve) {
+      /* Doublon : on ne le recopie pas. */
+      change = true;
+      continue;
+    }
+    trouve = true;
+    if (l !== ligne) change = true;
+    gardees.push(ligne);
   }
+
+  lignes = gardees;
 
   if (!trouve) {
     lignes.push(ligne);
@@ -111,7 +161,7 @@ function poserPleinEcran(gameDir, actif) {
   if (!change) return { ok: true, change: false };
 
   try {
-    fs.writeFileSync(fichier, lignes.join(finDeLigne) + finDeLigne, "utf8");
+    ecrireAtomique(fichier, lignes.join(finDeLigne) + finDeLigne);
     return { ok: true, change: true };
   } catch (e) {
     return { ok: false, error: String(e && e.message || e) };

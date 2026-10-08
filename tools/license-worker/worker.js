@@ -1985,7 +1985,19 @@ async function handleSession(request, env) {
    * ecrivait des la demande de defi.
    *
    * La marque expire avec le defi : la retenir plus longtemps n'apporterait
-   * rien qu'un encombrement, un defi perime etant deja refuse plus haut. */
+   * rien qu'un encombrement, un defi perime etant deja refuse plus haut.
+   *
+   * CE QUE CE CONTROLE NE FAIT PAS, et qu'il ne faut pas lui preter : il
+   * n'est pas atomique. KV n'offre aucune comparaison-et-echange, donc deux
+   * requetes simultanees portant la MEME preuve peuvent toutes deux passer le
+   * `get` avant que l'une n'ecrive. On ne peut pas faire mieux avec ce
+   * stockage, et ce n'est pas grave ici : se servir d'une preuve exige la cle
+   * privee du compte. Gagner la course ne donne donc qu'un second jeton de
+   * session pour une identite qu'on possedait deja — aucun droit de plus.
+   *
+   * Le vrai rempart contre le rejeu d'une preuve interceptee reste donc TLS,
+   * et la duree tres courte du defi. C'est ecrit parce qu'un lecteur pourrait
+   * supposer l'atomicite et s'appuyer dessus pour autre chose. */
   const cle = "defi-utilise:" + vuDefi.nonce;
   if (await env.PRESENCE.get(cle)) {
     return json({ ok: false, error: "defi_deja_utilise" }, 401);
