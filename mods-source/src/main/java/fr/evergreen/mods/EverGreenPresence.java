@@ -194,14 +194,6 @@ public final class EverGreenPresence {
         return AdresseLocale.estRelaisAcceptable(base);
     }
 
-    public static void stop() {
-        if (pool == null) return;
-        pool.shutdownNow();
-        pool = null;
-        badged.clear();
-        portes.clear();
-    }
-
     /** Le badge doit-il s'afficher pour ce joueur ? */
     public static boolean isBadged(UUID uuid) {
         return uuid != null && badged.contains(uuid);

@@ -34,6 +34,15 @@ public class CosmeticCapeMod extends HudMod {
         return false;
     }
 
+
+    @Override
+    public java.util.List<fr.evergreen.mods.Reglage> reglages() {
+        return fr.evergreen.mods.Reglage.liste(
+            fr.evergreen.mods.Reglage.bascule("autres",
+                "Voir la cape des autres",
+                "La tienne reste visible dans tous les cas", true));
+    }
+
     @Override
     public String getModId() {
         return "cosmeticcape";

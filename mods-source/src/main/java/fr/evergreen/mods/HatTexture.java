@@ -29,7 +29,4 @@ public final class HatTexture {
         TEXTURE.invalidate();
     }
 
-    public static boolean isActive() {
-        return TEXTURE.isActive();
-    }
 }

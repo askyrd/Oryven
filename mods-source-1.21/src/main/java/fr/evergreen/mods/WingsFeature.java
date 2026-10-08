@@ -6,9 +6,7 @@ import net.minecraft.client.model.ModelPart;
 import net.minecraft.client.model.ModelPartBuilder;
 import net.minecraft.client.model.ModelTransform;
 import net.minecraft.client.model.TexturedModelData;
-import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.RenderLayers;
-import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.entity.feature.FeatureRenderer;
 import net.minecraft.client.render.entity.feature.FeatureRendererContext;
 import net.minecraft.client.render.entity.model.PlayerEntityModel;
@@ -63,6 +61,17 @@ public class WingsFeature
     /** La texture posee par le launcher, chargee une fois. */
     private static final CosmeticTexture TEXTURE =
         new CosmeticTexture("wings", "textures/wings.png");
+
+    /**
+     * Oublie la texture des ailes.
+     *
+     * « Chargee une fois » disait le commentaire ci-dessus, et c'etait exact
+     * au point d'etre un defaut : une fois pour toute la partie, champ prive,
+     * aucun moyen de la relire. Voir {@link Cosmetiques}, seul appelant.
+     */
+    public static void invalidate() {
+        TEXTURE.invalidate();
+    }
 
     public WingsFeature(FeatureRendererContext<PlayerEntityRenderState, PlayerEntityModel> ctx) {
         super(ctx);

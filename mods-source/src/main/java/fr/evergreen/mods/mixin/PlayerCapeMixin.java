@@ -83,6 +83,11 @@ public abstract class PlayerCapeMixin {
                 AbstractClientPlayerEntity autre = (AbstractClientPlayerEntity) (Object) this;
                 if (autre.getGameProfile() == null) return;
 
+                /* Le reglage du mod decide si l'on voit celle des AUTRES.
+                   La sienne reste visible dans tous les cas : l'eteindre
+                   entierement, c'est eteindre le mod. */
+                if (!ModManager.option("cosmeticcape", "autres", "1").equals("1")) return;
+
                 String id = EverGreenPresence.wornBy(autre.getGameProfile().getId(), "cape");
                 if (id == null) return;   // pas des notres, ou rien d'equipe
                 cape = CosmeticLibrary.texture(id);

@@ -76,6 +76,7 @@ contextBridge.exposeInMainWorld("eg", {
   shopBuy:       (id)    => ipcRenderer.invoke("shop-buy", id),
   cosmeticEquip: (id)    => ipcRenderer.invoke("cosmetic-equip", id),
   cosmeticUnequip:(k)    => ipcRenderer.invoke("cosmetic-unequip", k),
+  cosmeticUnequipAll:()  => ipcRenderer.invoke("cosmetic-unequip-all"),
   cosmeticEquipped:()    => ipcRenderer.invoke("cosmetic-equipped"),
   promoRedeem:   (code)  => ipcRenderer.invoke("promo-redeem", code),
 

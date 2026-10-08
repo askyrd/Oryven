@@ -323,6 +323,14 @@
           <div class="head-tools">
             <span class="tally" id="shopTally">&mdash;</span>
             <!--
+              « Tout retirer » n'apparait que si quelque chose est porte, et
+              seulement a partir de DEUX pieces : pour une seule, la carte de
+              la piece porte deja son propre bouton de retrait, et ce bouton-ci
+              n'ajouterait qu'un encombrement. C'est la lecon du bouton retire
+              ci-dessous — ne pas occuper l'en-tete pour un geste rare.
+            -->
+            <button class="btn ghost tight" id="shopUnequipAll" hidden>Tout retirer</button>
+            <!--
               Le bouton « Reclamer un code » a ete retire de cette barre a la
               demande du proprietaire : il encombrait l'en-tete pour un geste
               qu'on fait deux fois par an.

@@ -9,7 +9,6 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.util.Window;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 /**
@@ -23,17 +22,26 @@ import java.util.List;
  * demandes m'attendent. C'est ce qu'on veut savoir en pleine partie —
  * « est-ce que quelqu'un est connecte ? ».
  *
- * Elle n'AGIT pas : ni ajout, ni acceptation, ni suppression. Ces trois-la
- * restent dans le launcher, et c'est un choix, pas un oubli.
+ * Elle AGIT aussi : ajouter, accepter, refuser, retirer.
  *
- * Agir demanderait de faire transiter par l'API locale les identifiants
- * d'amitie ET le pouvoir de les modifier. Or ce que le jeton local protege
- * reellement, c'est ce qui ne peut pas lire un fichier du disque (voir le
- * bloc « Jeton de l'API locale » dans main.js) — il ne protege pas d'un
- * programme local. Elargir cette surface pour eviter un aller-retour vers
- * le launcher, sur une action qu'on fait trois fois par mois, serait un
- * mauvais echange. Consulter, en revanche, ne coute rien a personne : la
- * reponse ne porte qu'un pseudo et un UUID.
+ * Ce commentaire disait longtemps l'inverse — « ni ajout, ni acceptation, ni
+ * suppression, et c'est un choix, pas un oubli ». L'argument etait qu'agir
+ * elargirait la surface de l'API locale pour un geste rare. Il a cesse de
+ * tenir en pratique : l'ajout a ete branche ici, l'arbre 1.21 a les quatre
+ * actions, et les trois routes existent cote launcher de toute facon. Un
+ * commentaire qui decrit un choix abandonne est pire qu'un commentaire
+ * absent : on s'y fie pour conclure qu'une absence est voulue.
+ *
+ * Ce qui RESTE vrai de l'argument, et qui vaut d'etre garde : le jeton local
+ * ne protege pas d'un programme tournant sur la meme machine (voir le bloc
+ * « Jeton de l'API locale » dans main.js). Ces routes ne doivent donc jamais
+ * porter autre chose qu'un pseudo — ni jeton Minecraft, ni identifiant
+ * d'amitie — et c'est le launcher, qui detient la session, qui tranche.
+ *
+ * L'etat du branchement, lui, se verifie : les trois appels etaient ecrits et
+ * la liste des demandes etait deja transmise PAR PSEUDO, expressement « pour
+ * repondre d'ici ». Seule l'interface manquait. Une chaine cablee d'un seul
+ * cote ne se signale jamais toute seule.
  *
  * ------------------------------------------------------------------------
  * Deux sources, a dessein
@@ -167,6 +175,10 @@ public class EverGreenAmisScreen extends Screen {
 
         drawEntete(ctx);
         drawAjout(ctx, mouseX, mouseY);
+        /* Les demandes AVANT la liste : elles attendent une reponse, la liste
+           ne demande rien. `listeY()` tient compte de la place qu'elles
+           prennent, donc l'ordre de dessin suffit a les enchainer. */
+        drawDemandes(ctx, mouseX, mouseY);
         drawCorps(ctx, mouseX, mouseY);
         drawPied(ctx, mouseX, mouseY);
 
@@ -201,7 +213,29 @@ public class EverGreenAmisScreen extends Screen {
     }
 
     private int listeY() {
-        return PAD + 34 + CHAMP_H + 8;
+        return PAD + 34 + CHAMP_H + 8 + hauteurDemandes();
+    }
+
+    /* Combien de demandes on montre au plus.
+     *
+     * Les demandes passent AVANT la liste parce qu'elles attendent une
+     * reponse, alors que la liste ne demande rien. Mais elles ne doivent pas
+     * manger l'ecran : au-dela de trois, le compte en entete dit le reste et
+     * le launcher les montre toutes. */
+    private static final int DEMANDES_MAX = 3;
+
+    private int demandesVues() {
+        AmisEverGreen.Resultat r = resultat;
+        if (r == null || r.erreur != null || r.demandes == null) return 0;
+        return Math.min(DEMANDES_MAX, r.demandes.size());
+    }
+
+    private int hauteurDemandes() {
+        final int n = demandesVues();
+        if (n == 0) return 0;
+        /* 12 pour l'intitule, puis une ligne par demande, puis une
+           respiration avant la liste des amis. */
+        return 12 + n * (ROW_H + ROW_GAP) + 6;
     }
 
     /**
@@ -295,6 +329,119 @@ public class EverGreenAmisScreen extends Screen {
         return Math.max(1, dispo / (ROW_H + ROW_GAP));
     }
 
+    /**
+     * Les demandes recues, avec de quoi y repondre.
+     *
+     * Elles n'etaient qu'un NOMBRE en entete — « 2 demandes en attente » —
+     * ce qui informe sans permettre d'agir : accepter obligeait a quitter la
+     * partie pour ouvrir le launcher. Les pseudos arrivaient pourtant deja,
+     * et le commentaire de `Resultat.demandes` dit mot pour mot pourquoi.
+     */
+    private void drawDemandes(DrawContext ctx, int mouseX, int mouseY) {
+        final int n = demandesVues();
+        if (n == 0) return;
+
+        final AmisEverGreen.Resultat r = resultat;
+        final int x = PAD;
+        final int w = width - PAD * 2;
+        int y = PAD + 34 + CHAMP_H + 8;
+
+        Draw.text(ctx, n == 1 ? "Demande recue" : "Demandes recues",
+                  x, y, Draw.LICHEN_D);
+        y += 12;
+
+        for (int i = 0; i < n; i++) {
+            final String pseudo = r.demandes.get(i);
+
+            /* Teinte d'ambre, et non celle des amis : une demande est une
+               chose a traiter, pas un etat a consulter. */
+            Draw.roundRect(ctx, x, y, w, ROW_H, 2, Draw.alpha(Draw.MOSS, 190));
+            Draw.rect(ctx, x, y, 2, ROW_H, Draw.EMBER);
+
+            final int bw = 60;
+            final int bh = 14;
+            final int by = y + (ROW_H - bh) / 2;
+            final int bxRefus = x + w - 6 - bw;
+            final int bxAccept = bxRefus - 4 - bw;
+
+            Draw.text(ctx, Draw.truncate(pseudo, w - bw * 2 - 40), x + 10,
+                      y + (ROW_H - 8) / 2, Draw.FROST);
+
+            bouton(ctx, mouseX, mouseY, bxAccept, by, bw, bh, "Accepter",
+                   Draw.LICHEN, new Runnable() {
+                       public void run() { repondre(pseudo, "accept",
+                           "Demande de " + pseudo + " acceptee."); }
+                   });
+            bouton(ctx, mouseX, mouseY, bxRefus, by, bw, bh, "Refuser",
+                   Draw.ROUGE, new Runnable() {
+                       public void run() { repondre(pseudo, "decline",
+                           "Demande de " + pseudo + " refusee."); }
+                   });
+
+            y += ROW_H + ROW_GAP;
+        }
+    }
+
+    /**
+     * Un petit bouton de ligne, dessine et rendu cliquable d'un coup.
+     *
+     * Les deux allaient de pair a quatre endroits, et c'est exactement la
+     * forme ou l'on finit par dessiner un bouton sans poser sa zone — un
+     * bouton qui se voit et ne repond pas, sans rien qui le signale.
+     */
+    private void bouton(DrawContext ctx, int mouseX, int mouseY,
+                        int x, int y, int w, int h,
+                        String libelle, int teinte, Runnable quand) {
+        final boolean survol = Draw.hover(mouseX, mouseY, x, y, w, h);
+        Draw.roundRect(ctx, x, y, w, h, 2,
+            survol ? Draw.alpha(Draw.MOSS, 240) : Draw.alpha(Draw.NEEDLE, 210));
+        Draw.outline(ctx, x, y, w, h, survol ? teinte : Draw.RULE);
+        Draw.centered(ctx, libelle, x + w / 2, y + (h - 8) / 2,
+                      survol ? Draw.FROST : Draw.HAZE);
+
+        /* Pendant un aller-retour au launcher, on ne pose aucune zone : un
+           second clic produirait un refus incomprehensible. */
+        if (!action) hotspots.add(new Hotspot(x, y, w, h, quand, libelle));
+    }
+
+    private void repondre(final String pseudo, final String action2,
+                          final String succes) {
+        lancer(succes, new Appel() {
+            public String run() { return AmisEverGreen.repondre(pseudo, action2); }
+        });
+    }
+
+    /* Le pseudo dont le retrait est ARME, et jusqu'a quand.
+     *
+     * Retirer un ami demande une seconde confirmation : c'est le seul geste
+     * de cet ecran qu'un clic de travers rend penible a defaire — il faut
+     * redemander, et attendre que l'autre accepte. Une modale serait
+     * disproportionnee en pleine partie ; un second clic suffit. */
+    private String retraitArme = null;
+    private long retraitArmeJusqu = 0;
+
+    private boolean retraitArme(String pseudo) {
+        if (retraitArme == null) return false;
+        if (System.currentTimeMillis() > retraitArmeJusqu) {
+            retraitArme = null;
+            return false;
+        }
+        return retraitArme.equals(pseudo);
+    }
+
+    private void basculerRetrait(final String pseudo) {
+        if (retraitArme(pseudo)) {
+            retraitArme = null;
+            lancer(pseudo + " retire de tes amis.", new Appel() {
+                public String run() { return AmisEverGreen.retirer(pseudo); }
+            });
+            return;
+        }
+        retraitArme = pseudo;
+        retraitArmeJusqu = System.currentTimeMillis() + 4000;
+        montrerNotice("Clique encore pour retirer " + pseudo + ".");
+    }
+
     private void drawCorps(DrawContext ctx, int mouseX, int mouseY) {
         AmisEverGreen.Resultat r = resultat;
 
@@ -350,11 +497,29 @@ public class EverGreenAmisScreen extends Screen {
         Draw.roundRect(ctx, x + 8, y + ROW_H / 2 - 2, 4, 4, 1,
                        a.enLigne ? Draw.LICHEN : Draw.alpha(Draw.RULE, 160));
 
-        Draw.text(ctx, Draw.truncate(a.pseudo, w - 90), x + 18, y + (ROW_H - 8) / 2,
+        final boolean arme = retraitArme(a.pseudo);
+
+        Draw.text(ctx, Draw.truncate(a.pseudo, w - 130), x + 18, y + (ROW_H - 8) / 2,
                   a.enLigne ? Draw.FROST : Draw.HAZE);
 
+        /* Le bouton de retrait, puis l'etat a sa gauche.
+         *
+         * Arme, il porte « Confirmer » : le libelle dit ce que fera le clic
+         * suivant, pas ce qu'on vient de faire. */
+        final int bw = arme ? 62 : 46;
+        final int bh = 14;
+        final int bx = x + w - 6 - bw;
+        final int by = y + (ROW_H - bh) / 2;
+
+        final String pseudo = a.pseudo;
+        bouton(ctx, mouseX, mouseY, bx, by, bw, bh,
+               arme ? "Confirmer" : "Retirer",
+               Draw.ROUGE, new Runnable() {
+                   public void run() { basculerRetrait(pseudo); }
+               });
+
         String etat = a.enLigne ? "en ligne" : "hors ligne";
-        Draw.text(ctx, etat, x + w - 8 - Draw.width(etat), y + (ROW_H - 8) / 2,
+        Draw.text(ctx, etat, bx - 8 - Draw.width(etat), y + (ROW_H - 8) / 2,
                   a.enLigne ? Draw.LICHEN_D : Draw.MUTE);
     }
 

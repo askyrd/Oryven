@@ -86,11 +86,6 @@ public final class CosmeticState {
         return baseDir();
     }
 
-    public static Path capeTexturePath() {
-        Path base = baseDir();
-        return base == null ? null : base.resolve("capes").resolve("active.png");
-    }
-
     /* ------------------------------------------------------------------ */
 
     public static void load() {
@@ -225,9 +220,4 @@ public final class CosmeticState {
         return coins;
     }
 
-    /** Nombre de pieces equipees dont le rendu en jeu n'existe pas. */
-    public static int notRendered() {
-        if (!loaded) load();
-        return notRenderedCount;
-    }
 }

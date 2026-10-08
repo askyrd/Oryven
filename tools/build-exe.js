@@ -331,6 +331,24 @@ async function signer(exe) {
     if (fs.existsSync(exe)) await durcir(exe);
   }
 })().catch((e) => {
+  /* La cause la plus fréquente, et la plus mal dite.
+   *
+   * Si le launcher empaquete tourne, Windows verrouille son .exe et ses
+   * bibliotheques : l'empaquetage ne peut pas effacer `dist/` et echoue sur
+   * « EBUSY: resource busy or locked, rmdir ». Rien dans ce message ne dit
+   * qu'il suffit de fermer la fenetre — on cherche un probleme de droits, un
+   * antivirus, un disque plein. Le cas s'est produit ici meme.
+   *
+   * On ne se contente pas de nommer le fichier : on dit quoi faire. */
+  const code = e && (e.code || "");
+  if (code === "EBUSY" || code === "EPERM" || code === "EACCES") {
+    console.error("\nEchec de l'empaquetage : « dist » est verrouille.");
+    console.error("  Le launcher empaquete est probablement encore ouvert.");
+    console.error("  Ferme « EverGreen Client » puis relance `npm run dist`.");
+    console.error("\n  (" + code + " sur " + (e.path || "dist") + ")");
+    process.exit(1);
+  }
+
   console.error("\nEchec de l'empaquetage : " + e.message);
   process.exit(1);
 });

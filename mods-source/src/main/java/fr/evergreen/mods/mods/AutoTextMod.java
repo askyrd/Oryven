@@ -9,7 +9,6 @@ import net.minecraft.client.MinecraftClient;
 import org.lwjgl.input.Keyboard;
 
 import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Macros texte : une touche envoie un message tout pret dans le chat.
@@ -21,8 +20,17 @@ import java.util.List;
  *
  * Deux precautions gouvernent tout le fichier :
  *
- * 1. Les serveurs expulsent pour spam. Un delai minimal separe deux envois,
- *    et une macro identique ne peut pas partir deux fois de suite trop vite.
+ * 1. Les serveurs expulsent pour spam. Un delai minimal, reglable, separe
+ *    deux envois — quels qu'ils soient.
+ *
+ *    Ces lignes annoncaient en plus qu'« une macro identique ne peut pas
+ *    partir deux fois de suite trop vite », c'est-a-dire un second delai,
+ *    propre a chaque macro. Il n'a jamais existe : le champ qui devait le
+ *    porter etait ecrit a chaque envoi et relu nulle part. On a retire le
+ *    champ plutot que d'inventer la regle, parce que le delai commun suffit
+ *    deja a empecher le meme message de partir deux fois — et parce qu'un
+ *    commentaire qui promet un garde absent est pire que pas de commentaire :
+ *    on s'y fie pour conclure qu'on est protege.
  *
  * 2. Le message part par le meme canal que le chat normal. Il ne contourne
  *    donc aucune verification du serveur et ne constitue pas une triche :
@@ -57,17 +65,31 @@ public class AutoTextMod extends HudMod {
         Keyboard.KEY_NUMPAD5, Keyboard.KEY_NUMPAD6, Keyboard.KEY_NUMPAD7, Keyboard.KEY_NUMPAD8,
     };
 
-    /** Une macro : un texte, et de quoi eviter les doublons de declenchement. */
-    private static final class Macro {
-        String text;
-        boolean wasPressed = false;
+    /* Les textes de depart.
+     *
+     * Ce sont des DEFAUTS, desormais, et non la liste elle-meme : le texte de
+     * chaque macro est un reglage, lu a chaque declenchement. Il etait ecrit
+     * en dur ici, dans un tableau qu'une methode `setMacro()` savait modifier
+     * — et que personne n'appelait. Changer « je prends a gauche » demandait
+     * donc de recompiler le mod, ce qui est exactement le defaut que le
+     * systeme de reglages existe pour corriger. */
+    private static final String[] DEFAUTS = {
+        "gg",
+        "bien joue",
+        "je prends a gauche",
+        "je prends a droite",
+        "attention derriere",
+        "j'ai besoin d'aide",
+        "/spawn",
+        "",
+    };
 
-        Macro(String text) {
-            this.text = text;
-        }
-    }
+    /* L'etat d'appui de chaque touche, pour ne declencher qu'au front
+       montant. C'est le SEUL etat qui reste ici : le texte, lui, vient des
+       reglages, et le garder aussi en memoire ferait deux sources dont une
+       perimee des la premiere modification. */
+    private final boolean[] enfoncee = new boolean[KEYS.length];
 
-    private final List<Macro> macros = new ArrayList<Macro>();
     private long lastSend = 0;
     private String feedback = null;
     private long feedbackUntil = 0;
@@ -76,24 +98,11 @@ public class AutoTextMod extends HudMod {
         this.x = 10;
         this.y = 430;
         this.color = 0xB4D4A8;
-
-        String[] defaults = {
-            "gg",
-            "bien joue",
-            "je prends a gauche",
-            "je prends a droite",
-            "attention derriere",
-            "j'ai besoin d'aide",
-            "/spawn",
-            "",
-        };
-        for (String d : defaults) macros.add(new Macro(d));
     }
 
-    /** Remplace le texte d'une macro. Utilise par la configuration. */
-    public void setMacro(int slot, String text) {
-        if (slot < 0 || slot >= macros.size()) return;
-        macros.get(slot).text = text == null ? "" : text;
+    /** Le texte de la macro d'un emplacement, tel qu'il est regle. */
+    private String texteDe(int i) {
+        return opt("macro_" + (i + 1), DEFAUTS[i]);
     }
 
     /* ------------------------------------------------------------------ */
@@ -109,24 +118,27 @@ public class AutoTextMod extends HudMod {
         // assignee a une macro s'insere dans le message en cours de saisie.
         if (client.currentScreen != null) return;
 
-        for (int i = 0; i < macros.size(); i++) {
-            Macro m = macros.get(i);
+        for (int i = 0; i < KEYS.length; i++) {
             boolean down = Keyboard.isKeyDown(KEYS[i]);
 
             // On declenche sur le front montant. Tester isKeyDown() seul
             // enverrait un message par tick tant que la touche est enfoncee,
             // soit vingt messages par seconde et une expulsion immediate.
-            if (down && !m.wasPressed) {
-                fire(m);
+            if (down && !enfoncee[i]) {
+                fire(i);
             }
-            m.wasPressed = down;
+            enfoncee[i] = down;
         }
     }
 
-    private void fire(Macro m) {
+    private void fire(int emplacement) {
         long now = System.currentTimeMillis();
 
-        if (m.text == null || m.text.trim().isEmpty()) {
+        final String brut = texteDe(emplacement);
+        if (brut == null || brut.trim().isEmpty()) {
+            /* Un emplacement laisse vide n'est pas une erreur : c'est le
+               moyen d'eteindre une touche. On le DIT quand meme, parce qu'une
+               touche qui ne fait rien se lit comme une panne. */
             notify("Macro vide");
             return;
         }
@@ -140,7 +152,7 @@ public class AutoTextMod extends HudMod {
             return;
         }
 
-        String text = m.text.trim();
+        String text = brut.trim();
         if (text.length() > MAX_CHAT_LENGTH) {
             text = text.substring(0, MAX_CHAT_LENGTH);
         }
@@ -184,10 +196,30 @@ public class AutoTextMod extends HudMod {
 
     @Override
     public java.util.List<Reglage> reglages() {
-        return Reglage.liste(
-            Reglage.curseur("delai", "Delai entre deux envois",
-                "En millisecondes. Trop court, le serveur coupe pour spam",
-                300, 5000, 100, 900));
+        final java.util.List<Reglage> out = new ArrayList<Reglage>();
+
+        out.add(Reglage.curseur("delai", "Delai entre deux envois",
+            "En millisecondes. Trop court, le serveur coupe pour spam",
+            300, 5000, 100, 900));
+
+        /* Un reglage par macro, et chacun NOMME SA TOUCHE.
+         *
+         * Les huit touches sont fixes et non rebindables — faute d'un module
+         * de liaison de touches pour LegacyFabric, voir l'en-tete. Rien ne
+         * les annoncait : le joueur devait les deviner, ou lire le code. Une
+         * fonction qu'on ne peut pas decouvrir n'existe qu'a moitie.
+         *
+         * Soixante-quatre caracteres au plus : c'est la borne de l'API locale
+         * (Reglage.TEXTE_MAX), et un message de chat en accepte bien
+         * davantage. Accepter plus ici donnerait une saisie retenue a l'ecran
+         * puis refusee a l'enregistrement. */
+        for (int i = 0; i < DEFAUTS.length; i++) {
+            out.add(Reglage.texte("macro_" + (i + 1),
+                "Macro " + (i + 1),
+                "Touche " + (i + 1) + " du pave numerique",
+                DEFAUTS[i], Reglage.TEXTE_MAX));
+        }
+        return out;
     }
 
     @Override

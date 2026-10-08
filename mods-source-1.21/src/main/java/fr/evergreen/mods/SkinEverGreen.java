@@ -151,12 +151,6 @@ public final class SkinEverGreen {
         return nom;
     }
 
-    /** L'identifiant du compte, ou une chaine vide. */
-    public static String identifiant() {
-        lireProfil();
-        return uuid;
-    }
-
     /** Vrai si les bras font trois pixels de large au lieu de quatre. */
     public static boolean estFin() {
         lireProfil();
@@ -215,32 +209,6 @@ public final class SkinEverGreen {
             texture = null;
         }
         return texture;
-    }
-
-    /** Vrai si un skin est effectivement disponible. */
-    public static boolean present() {
-        return get() != null;
-    }
-
-    /**
-     * Oublie le skin charge.
-     *
-     * A appeler si le launcher le remplace en cours de partie. Sans cela, la
-     * memorisation ci-dessus empecherait tout changement de prendre effet
-     * avant le redemarrage du jeu.
-     */
-    public static synchronized void invalider() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (texture != null && client != null && client.getTextureManager() != null) {
-            try {
-                client.getTextureManager().destroyTexture(texture);
-            } catch (Throwable ignore) {
-                /* La destruction est un nettoyage, pas une obligation. */
-            }
-        }
-        texture = null;
-        tente = false;
-        profilLu = false;
     }
 
     /* ------------------------------------------------------------------ */

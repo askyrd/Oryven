@@ -139,6 +139,15 @@ public final class HudRenderer {
     }
 
     public static void tickHud() {
+        /* Les cosmetiques AVANT les mods.
+         *
+         * C'est le seul battement du mod sur le fil du client, donc la seule
+         * place d'ou l'on puisse detruire une texture sans risquer de le
+         * faire pendant que le rendu la parcourt. L'appel sort au bout de
+         * deux comparaisons quatre-vingt-dix-neuf fois sur cent — voir
+         * Cosmetiques.verifier(). */
+        Cosmetiques.verifier();
+
         for (int i = 0; i < mods.size(); i++) {
             HudMod mod = mods.get(i);
             if (!mod.isEnabled()) continue;

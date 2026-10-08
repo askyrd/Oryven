@@ -540,10 +540,30 @@ console.log("\n=== Mods toujours actifs : les deux listes s'accordent ===");
        "tous presents au catalogue" + (orphans.length ? " — " + orphans.join(", ") : ""));
   }
 
-  // Le Java doit court-circuiter la configuration, pas seulement declarer
-  // la liste.
-  ok(/if \(ALWAYS_ON\.contains\(modId\)\) return true;/.test(mm),
-     "isModEnabled renvoie vrai sans consulter la configuration");
+  /* Le Java doit court-circuiter la configuration, pas seulement declarer
+     la liste.
+     *
+     * On verifie la PROPRIETE, et non plus une orthographe. Cette assertion
+     * citait `ALWAYS_ON.contains(modId)` mot pour mot, et a rougi le jour ou
+     * les deux emplois en ligne de cet ensemble sont passes par la question
+     * nommee `isAlwaysOn()` — une seule autorite au lieu de deux formulations
+     * de la meme regle. Le comportement n'avait pas bouge d'un pouce.
+     *
+     * Ce qui compte est l'ORDRE : le court-circuit doit venir avant que la
+     * configuration ne soit consultee, sinon un `false` herite d'une version
+     * precedente eteindrait un module d'identite. */
+  const corpsIME = mm.slice(
+    mm.indexOf("static boolean isModEnabled"),
+    mm.indexOf("static boolean isAlwaysOn"));
+
+  const posCourt = corpsIME.search(
+    /(isAlwaysOn\(modId\)|ALWAYS_ON\.contains\(modId\))\)\s*return true;/);
+  const posConfig = corpsIME.indexOf("enabled.get(modId)");
+
+  ok(posCourt >= 0,
+     "isModEnabled court-circuite pour les mods toujours actifs");
+  ok(posCourt >= 0 && posConfig > posCourt,
+     "et il le fait AVANT de consulter la configuration");
 
   // L'interface ne doit meme pas construire de carte pour un mod
   // obligatoire — pas juste la desactiver au clic, qui laisserait un

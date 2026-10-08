@@ -5,8 +5,6 @@ import com.google.gson.JsonParser;
 import fr.evergreen.mods.mods.*;
 
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -46,9 +44,20 @@ public final class ModManager {
        Un mod qu'on peut allumer et qui ne fait rien est pire qu'un mod
        absent : le joueur l'active, ne voit rien, et cherche ce qu'il a mal
        regle. */
+    /* La RAISON voyage avec la liste.
+     *
+     * L'arbre 1.21 porte ces deux commentaires depuis toujours ; ici la liste
+     * etait nue. Un identifiant seul ne dit pas si le mod est inerte parce
+     * qu'il reste a ecrire, parce que l'API manque sur cette version, ou
+     * parce qu'on a renonce — et c'est la premiere question qu'on se pose en
+     * relisant. Sans la reponse, on finit par retirer de la liste un mod qui
+     * ne marche pas, ou par y laisser un mod qui marche. */
     private static final java.util.Set<String> INDISPONIBLES =
         java.util.Collections.unmodifiableSet(new java.util.HashSet<String>(
-            java.util.Arrays.asList("hitcolor", "replay")));
+            java.util.Arrays.asList(
+                "hitcolor",    // render() et tick() vides
+                "replay"       // chronometre sans enregistrement
+            )));
 
     private static final Map<String, Boolean> enabled = new HashMap<String, Boolean>();
     private static boolean loaded = false;
@@ -535,7 +544,7 @@ public final class ModManager {
            meme si config.json le porte a true d'une version anterieure. */
         if (INDISPONIBLES.contains(modId)) return false;
 
-        if (ALWAYS_ON.contains(modId)) return true;
+        if (isAlwaysOn(modId)) return true;
 
         if (!loaded) {
             EverGreenModsEntrypoint.LOGGER.warn(
@@ -603,7 +612,7 @@ public final class ModManager {
     /** Vrai si le joueur peut regler ce mod en jeu. */
     public static boolean reglable(String modId) {
         return connus.contains(modId)
-            && !ALWAYS_ON.contains(modId)
+            && !isAlwaysOn(modId)
             && !INDISPONIBLES.contains(modId);
     }
 

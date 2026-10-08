@@ -6,7 +6,6 @@ import net.minecraft.client.model.ModelPart;
 import net.minecraft.client.model.ModelPartBuilder;
 import net.minecraft.client.model.ModelTransform;
 import net.minecraft.client.model.TexturedModelData;
-import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.RenderLayers;
 import net.minecraft.client.render.entity.feature.FeatureRenderer;
 import net.minecraft.client.render.entity.feature.FeatureRendererContext;
@@ -56,6 +55,18 @@ public class HatFeature
 
     private static final CosmeticTexture TEXTURE =
         new CosmeticTexture("hats", "textures/hat.png");
+
+    /**
+     * Oublie la texture du chapeau.
+     *
+     * Elle est memorisee au premier acces et le champ est PRIVE : sans ce
+     * passage, changer de chapeau depuis le launcher pendant la partie
+     * n'avait aucun effet, et rien hors de cette classe ne pouvait y
+     * remedier. Voir {@link Cosmetiques}, qui est le seul appelant.
+     */
+    public static void invalidate() {
+        TEXTURE.invalidate();
+    }
 
     public HatFeature(FeatureRendererContext<PlayerEntityRenderState, PlayerEntityModel> ctx) {
         super(ctx);

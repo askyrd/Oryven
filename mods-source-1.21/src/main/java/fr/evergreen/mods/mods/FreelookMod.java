@@ -1,6 +1,8 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.Reglage;
+import fr.evergreen.mods.StyleHud;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -29,6 +31,10 @@ public class FreelookMod extends HudMod {
     private boolean active = false;
     private Perspective saved = null;
 
+    /* L'etat precedent de la touche, pour le mode BASCULE : sans lui, tenir
+       la touche basculerait a chaque battement. */
+    private boolean enfoncee = false;
+
     public FreelookMod() {
         instance = this;
         this.x = 10;
@@ -52,14 +58,36 @@ public class FreelookMod extends HudMod {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.options == null) return;
 
-        boolean down = key.isPressed();
+        final boolean down = key.isPressed();
+        final Perspective vue = "devant".equals(opt("vue", "derriere"))
+                              ? Perspective.THIRD_PERSON_FRONT
+                              : Perspective.THIRD_PERSON_BACK;
+
+        if (!opt("maintenir", true)) {
+            /* Bascule : un APPUI change d'etat, et le relachement ne fait
+               rien. On declenche sur le front montant. */
+            if (down && !enfoncee) {
+                if (!active) {
+                    saved = client.options.getPerspective();
+                    client.options.setPerspective(vue);
+                    active = true;
+                } else {
+                    if (saved != null) client.options.setPerspective(saved);
+                    saved = null;
+                    active = false;
+                }
+            }
+            enfoncee = down;
+            return;
+        }
+        enfoncee = down;
 
         if (down && !active) {
             // Memoriser la perspective avant de la changer : le joueur peut
             // deja etre en vue exterieure, et le relachement doit le ramener
             // a son reglage, pas a la premiere personne d'office.
             saved = client.options.getPerspective();
-            client.options.setPerspective(Perspective.THIRD_PERSON_BACK);
+            client.options.setPerspective(vue);
             active = true;
         } else if (!down && active) {
             if (saved != null) client.options.setPerspective(saved);
@@ -71,7 +99,29 @@ public class FreelookMod extends HudMod {
     @Override
     public void render(DrawContext context, RenderTickCounter tickCounter) {
         if (!active) return;
-        drawString(context, "Regard libre");
+        if (!opt("pastille", true)) return;
+
+        /* La pastille du style commun, et non un `drawString` nu.
+         *
+         * Cet arbre ecrivait « Regard libre » en texte simple la ou l'arbre
+         * 1.8.9 pose une pastille d'etat : le meme mod ne se presentait donc
+         * pas de la meme facon d'une version a l'autre, ce qui oblige a
+         * reapprendre le HUD en changeant de version. */
+        StyleHud.pastille(context, this.x, this.y, "Regard libre", true);
+    }
+
+    @Override
+    public java.util.List<Reglage> reglages() {
+        return Reglage.liste(
+            Reglage.bascule("maintenir", "Touche maintenue",
+                "Sinon elle bascule : un appui entre, un autre sort", true),
+            Reglage.choix("vue", "Vue",
+                "Derriere l'epaule, ou face au personnage",
+                new String[] { "derriere", "devant" },
+                new String[] { "Derriere", "Devant" },
+                "derriere"),
+            Reglage.bascule("pastille", "Afficher la pastille",
+                "La vue change deja : la pastille le confirme", true));
     }
 
     @Override

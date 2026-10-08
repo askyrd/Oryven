@@ -143,6 +143,21 @@ public final class HudRenderer {
     }
 
     public static void tickHud() {
+        /* Les cosmetiques AVANT les mods.
+         *
+         * C'est le seul battement du mod sur le fil du client, donc la seule
+         * place d'ou l'on puisse detruire une texture sans risquer de le
+         * faire pendant que le rendu la parcourt.
+         *
+         * Sur CET arbre, ce battement vient de la queue de InGameHud.render
+         * — faute d'evenement de battement pour LegacyFabric — donc soixante
+         * fois par seconde et non vingt (voir HudRenderMixin). D'ou
+         * l'espacement dans Cosmetiques.verifier() : sans lui, on
+         * interrogerait le disque soixante fois par seconde pour un fichier
+         * qui change une fois par partie. Avec lui, l'appel sort au bout de
+         * deux comparaisons. */
+        Cosmetiques.verifier();
+
         for (int i = 0; i < mods.size(); i++) {
             HudMod mod = mods.get(i);
             if (!mod.isEnabled()) continue;

@@ -48,8 +48,6 @@ public class CpsCounterMod extends HudMod {
 		return clickTimes.size();
 	}
 
-	public void updateCps() {}
-
 	@Override
 	public void tick() {}
 

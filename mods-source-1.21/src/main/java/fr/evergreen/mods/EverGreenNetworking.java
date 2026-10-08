@@ -149,9 +149,4 @@ public final class EverGreenNetworking {
         return lastBroadcast > 0 && System.currentTimeMillis() - lastBroadcast < 180000;
     }
 
-    /** Pour l'affichage de diagnostic. */
-    public static long lastBroadcastAgeSec() {
-        if (lastBroadcast == 0) return -1;
-        return (System.currentTimeMillis() - lastBroadcast) / 1000;
-    }
 }

@@ -24,8 +24,17 @@ import java.util.List;
  *
  * Deux precautions gouvernent tout le fichier :
  *
- * 1. Les serveurs expulsent pour spam. Un delai minimal separe deux envois,
- *    et une macro identique ne peut pas partir deux fois de suite trop vite.
+ * 1. Les serveurs expulsent pour spam. Un delai minimal, reglable, separe
+ *    deux envois — quels qu'ils soient.
+ *
+ *    Ces lignes annoncaient en plus qu'« une macro identique ne peut pas
+ *    partir deux fois de suite trop vite », c'est-a-dire un second delai,
+ *    propre a chaque macro. Il n'a jamais existe : le champ qui devait le
+ *    porter etait ecrit a chaque envoi et relu nulle part. On a retire le
+ *    champ plutot que d'inventer la regle, parce que le delai commun suffit
+ *    deja a empecher le meme message de partir deux fois — et parce qu'un
+ *    commentaire qui promet un garde absent est pire que pas de commentaire :
+ *    on s'y fie pour conclure qu'on est protege.
  *
  * 2. Le message part par le meme canal que le chat normal. Il ne contourne
  *    donc aucune verification du serveur et ne constitue pas une triche :
@@ -63,15 +72,37 @@ public class AutoTextMod extends HudMod {
     /**
      * Une macro : une touche, un texte, et de quoi eviter les doublons.
      */
+    /* Les textes de depart.
+     *
+     * Ce sont des DEFAUTS, et non la liste elle-meme : le texte de chaque
+     * macro est un reglage, lu a chaque declenchement. Il etait ecrit en dur,
+     * dans un champ qu'une methode `setMacro()` savait modifier — et que
+     * personne n'appelait. Changer « je prends a gauche » demandait donc de
+     * recompiler le mod, ce qui est exactement le defaut que le systeme de
+     * reglages existe pour corriger. */
+    private static final String[] DEFAUTS = {
+        "gg",
+        "bien joue",
+        "je prends a gauche",
+        "je prends a droite",
+        "attention derriere",
+        "j'ai besoin d'aide",
+        "/spawn",
+        "",
+    };
+
+    /* Une macro ne porte plus son texte : seulement sa touche, son etat
+       d'appui, et son RANG, qui dit quel reglage lire. Garder le texte ici en
+       plus ferait deux sources dont une perimee des la premiere
+       modification. */
     public static class Macro {
         public final KeyBinding key;
-        public String text;
+        public final int rang;
         public boolean wasPressed = false;
-        public long lastFired = 0;
 
-        Macro(KeyBinding key, String text) {
+        Macro(KeyBinding key, int rang) {
             this.key = key;
-            this.text = text;
+            this.rang = rang;
         }
     }
 
@@ -88,17 +119,6 @@ public class AutoTextMod extends HudMod {
         // Assigner d'office Numpad 1-8 entrerait en conflit avec les
         // raccourcis que le joueur a deja. C'est a lui de choisir, dans
         // Options > Commandes > EverGreen.
-        String[] defaults = {
-            "gg",
-            "bien joue",
-            "je prends a gauche",
-            "je prends a droite",
-            "attention derriere",
-            "j'ai besoin d'aide",
-            "/spawn",
-            "",
-        };
-
         for (int i = 0; i < SLOTS; i++) {
             KeyBinding kb = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.evergreen.autotext." + (i + 1),
@@ -106,18 +126,13 @@ public class AutoTextMod extends HudMod {
                 GLFW.GLFW_KEY_UNKNOWN,
                 fr.evergreen.mods.EverGreenKeys.CATEGORIE
             ));
-            macros.add(new Macro(kb, defaults[i]));
+            macros.add(new Macro(kb, i));
         }
     }
 
-    /** Remplace le texte d'une macro. Utilise par la configuration. */
-    public void setMacro(int slot, String text) {
-        if (slot < 0 || slot >= macros.size()) return;
-        macros.get(slot).text = text == null ? "" : text;
-    }
-
-    public List<Macro> getMacros() {
-        return macros;
+    /** Le texte de la macro d'un rang, tel qu'il est regle. */
+    private String texteDe(int rang) {
+        return opt("macro_" + (rang + 1), DEFAUTS[rang]);
     }
 
     /* ------------------------------------------------------------------ */
@@ -149,7 +164,11 @@ public class AutoTextMod extends HudMod {
     private void fire(Macro m) {
         long now = System.currentTimeMillis();
 
-        if (m.text == null || m.text.isBlank()) {
+        final String brut = texteDe(m.rang);
+        if (brut == null || brut.isBlank()) {
+            /* Un emplacement laisse vide n'est pas une erreur : c'est le
+               moyen d'eteindre une touche. On le DIT quand meme, parce qu'une
+               touche qui ne fait rien se lit comme une panne. */
             notify("Macro vide");
             return;
         }
@@ -161,7 +180,7 @@ public class AutoTextMod extends HudMod {
             return;
         }
 
-        String text = m.text.strip();
+        String text = brut.strip();
         if (text.length() > MAX_CHAT_LENGTH) {
             text = text.substring(0, MAX_CHAT_LENGTH);
         }
@@ -177,7 +196,6 @@ public class AutoTextMod extends HudMod {
                 client.player.networkHandler.sendChatMessage(text);
             }
             lastSend = now;
-            m.lastFired = now;
             notify("Envoye");
         } catch (Exception e) {
             EverGreenModsEntrypoint.LOGGER.warn("Macro non envoyee", e);
@@ -206,10 +224,31 @@ public class AutoTextMod extends HudMod {
 
     @Override
     public java.util.List<Reglage> reglages() {
-        return Reglage.liste(
-            Reglage.curseur("delai", "Delai entre deux envois",
-                "En millisecondes. Trop court, le serveur coupe pour spam",
-                300, 5000, 100, 900));
+        final java.util.List<Reglage> out = new ArrayList<>();
+
+        out.add(Reglage.curseur("delai", "Delai entre deux envois",
+            "En millisecondes. Trop court, le serveur coupe pour spam",
+            300, 5000, 100, 900));
+
+        /* Un reglage par macro.
+         *
+         * L'aide renvoie aux Commandes, et non a une touche nommee : sur
+         * cette version les huit raccourcis sont de vrais KeyBinding, sans
+         * touche assignee d'office — pour ne pas entrer en conflit avec ceux
+         * que le joueur a deja. Dire « touche 3 du pave numerique » serait
+         * donc faux ici, alors que c'est exact sur l'arbre 1.8.9, ou elles
+         * sont fixes faute de module de liaison.
+         *
+         * Soixante-quatre caracteres au plus : c'est la borne de l'API locale
+         * (Reglage.TEXTE_MAX). Accepter plus ici donnerait une saisie retenue
+         * a l'ecran puis refusee a l'enregistrement. */
+        for (int i = 0; i < SLOTS; i++) {
+            out.add(Reglage.texte("macro_" + (i + 1),
+                "Macro " + (i + 1),
+                "Touche a assigner dans Options > Commandes > EverGreen",
+                DEFAUTS[i], Reglage.TEXTE_MAX));
+        }
+        return out;
     }
 
     @Override

@@ -152,6 +152,24 @@ public class EverGreenModsScreen extends Screen {
        par mouseReleased ; sans cet etat, chaque pixel de deplacement
        enverrait une requete au launcher. */
     private String curseurSaisi = null;
+
+    /* Saisie d'un reglage TEXTE.
+     *
+     * Un BROUILLON, et non la valeur elle-meme : chaque frappe retenue
+     * enverrait une requete a l'API locale du launcher, soit une par
+     * caractere. On compose ici, et on envoie une fois.
+     *
+     * Le reglage et le mod sont retenus avec, pour que la validation n'ait
+     * pas a les rechercher — les retrouver par la cle supposerait que la
+     * liste n'a pas change entre-temps. */
+    private String texteSaisi = null;
+    private String texteBrouillon = "";
+    private Reglage texteReglage = null;
+    private String texteMod = null;
+
+    /* Le cadre du champ en cours, retenu au dessin : un clic au-dehors vaut
+       validation, et il faut savoir ou est « dehors ». */
+    private int texteX, texteY, texteW, texteH;
     private int curseurX = 0;
     private int curseurW = 0;
 
@@ -666,6 +684,8 @@ public class EverGreenModsScreen extends Screen {
                                  });
             } else if (r.type == Reglage.CHOIX) {
                 y = ligneChoix(ctx, PAD, y, larg, mouseX, mouseY, id, r, courante);
+            } else if (r.type == Reglage.TEXTE) {
+                y = ligneTexte(ctx, PAD, y, larg, mouseX, mouseY, id, r, courante);
             } else {
                 y = ligneCurseur(ctx, PAD, y, larg, mouseX, mouseY, id, r, courante);
             }
@@ -741,6 +761,99 @@ public class EverGreenModsScreen extends Screen {
             public void run() { poserOption(id, r, r.suivante(courante)); }
         }, r.libelle));
         return y + h + 4;
+    }
+
+    /**
+     * Une ligne de texte modifiable.
+     *
+     * C'est le seul reglage de cet ecran qui demande un CLAVIER, donc le seul
+     * qui ait un etat « en cours de saisie ». Tout le reste se regle d'un
+     * clic et n'a rien a retenir.
+     *
+     * Pendant la saisie, l'aide est remplacee par ce que font les deux
+     * touches utiles. Une phrase d'aide qu'on a deja lue vaut moins, a cet
+     * instant, que de savoir comment sortir du champ.
+     */
+    private int ligneTexte(DrawContext ctx, int x, int y, int w, int mouseX, int mouseY,
+                           final String id, final Reglage r, final String courante) {
+        final String clef = id + "/" + r.cle;
+        final boolean saisi = clef.equals(texteSaisi);
+
+        final int h = cadreLigne(ctx, x, y, w, mouseX, mouseY, r.libelle,
+            saisi ? "Entree pour valider  ·  Echap pour annuler" : r.aide, true);
+
+        final String valeur = saisi ? texteBrouillon : courante;
+
+        final int cw = 160;
+        final int cx = x + w - 10 - cw;
+        final int cy = y + (h - 14) / 2;
+        final boolean survol = Draw.hover(mouseX, mouseY, x, y, w, h);
+
+        if (saisi) {
+            texteX = cx; texteY = cy; texteW = cw; texteH = 14;
+        }
+
+        Draw.roundRect(ctx, cx, cy, cw, 14, 2, Draw.alpha(Draw.BARK, 210));
+        Draw.outline(ctx, cx, cy, cw, 14,
+            saisi ? Draw.LICHEN : (survol ? Draw.LICHEN_D : Draw.alpha(Draw.RULE, 140)));
+
+        final boolean vide = valeur.length() == 0;
+
+        /* « (vide) » plutot qu'un cadre blanc : un emplacement libre est une
+           valeur legitime, et un cadre vide se lit comme un defaut
+           d'affichage. */
+        String vu = vide ? "(vide)" : valeur;
+
+        /* Le curseur clignote. Immobile, il se confond avec un caractere de
+           la valeur — et l'on ne sait plus si le champ ecoute. */
+        if (saisi && (System.currentTimeMillis() / 500) % 2 == 0) vu = vu + "_";
+
+        Draw.text(ctx, Draw.truncate(vu, cw - 8), cx + 4, cy + 3,
+                  vide && !saisi ? Draw.MUTE : Draw.FROST);
+
+        hotspots.add(new Hotspot(x, y, w, h, new Runnable() {
+            public void run() { ouvrirSaisie(id, r); }
+        }, r.libelle));
+        return y + h + 4;
+    }
+
+    private void ouvrirSaisie(String id, Reglage r) {
+        /* Deja ouvert sur CE champ : rien a faire.
+         *
+         * Sans ce retour, un clic dans le champ en cours validait puis
+         * reouvrait — donc une requete a l'API locale du launcher a chaque
+         * clic, pour une valeur inchangee. */
+        final String clef = id + "/" + r.cle;
+        if (clef.equals(texteSaisi)) return;
+
+        /* Un AUTRE champ deja ouvert est VALIDE, pas abandonne : on vient de
+           cliquer ailleurs, pas sur « annuler ». */
+        if (texteSaisi != null) validerSaisie();
+
+        texteSaisi = clef;
+        texteMod = id;
+        texteReglage = r;
+        texteBrouillon = ModManager.option(id, r.cle, r.defaut);
+    }
+
+    private void validerSaisie() {
+        final String id = texteMod;
+        final Reglage r = texteReglage;
+        final String v = texteBrouillon;
+        annulerSaisie();
+
+        /* `poserOption` passe par `normaliser` : la ligne est nettoyee et
+           bornee la, pas ici. Un second nettoyage a cet endroit serait une
+           deuxieme regle a tenir a jour, et c'est precisement ce que
+           `normaliser` existe pour eviter. */
+        if (id != null && r != null) poserOption(id, r, v);
+    }
+
+    private void annulerSaisie() {
+        texteSaisi = null;
+        texteBrouillon = "";
+        texteReglage = null;
+        texteMod = null;
     }
 
     private int ligneCurseur(DrawContext ctx, int x, int y, int w, int mouseX, int mouseY,
@@ -970,6 +1083,17 @@ public class EverGreenModsScreen extends Screen {
             return;
         }
 
+        /* Un clic HORS du champ en cours vaut validation.
+         *
+         * C'est la convention de tous les champs de texte, et l'inverse —
+         * perdre la saisie — serait le pire des deux : on ne retrouve pas une
+         * ligne qu'on vient d'ecrire. Valide AVANT la distribution, pour que
+         * le clic qui suit agisse sur une valeur deja enregistree. */
+        if (texteSaisi != null
+            && !Draw.hover(mouseX, mouseY, texteX, texteY, texteW, texteH)) {
+            validerSaisie();
+        }
+
         // Ordre inverse : ce qui est dessine par-dessus recoit le clic
         // d'abord.
         for (int i = hotspots.size() - 1; i >= 0; i--) {
@@ -1065,6 +1189,38 @@ public class EverGreenModsScreen extends Screen {
      */
     @Override
     protected void keyPressed(char caractere, int touche) {
+        /* La saisie d'abord, et elle consomme TOUT.
+         *
+         * Sans ce bloc en premier, Echap fermerait le detail au lieu
+         * d'annuler la saisie, et chaque lettre tapee irait alimenter la
+         * recherche de la grille — un filtre invisible qu'on retrouverait
+         * en revenant. */
+        if (texteSaisi != null) {
+            if (touche == 1) {                   // Echap : on renonce
+                annulerSaisie();
+                return;
+            }
+            if (touche == 28 || touche == 156) { // Entree, et celle du pave
+                validerSaisie();
+                return;
+            }
+            if (touche == 14) {                  // Retour arriere
+                if (texteBrouillon.length() > 0) {
+                    texteBrouillon = texteBrouillon.substring(
+                        0, texteBrouillon.length() - 1);
+                }
+                return;
+            }
+            /* La borne vient du reglage, pas d'une constante d'ici : c'est
+               lui qui sait ce que l'API locale acceptera d'enregistrer. */
+            if (caractere >= ' ' && caractere != 127
+                && texteReglage != null
+                && texteBrouillon.length() < texteReglage.maxLongueur) {
+                texteBrouillon += caractere;
+            }
+            return;
+        }
+
         if (touche == 1) {                       // Echap
             /* Du plus profond au plus large : le detail, puis la recherche,
                puis l'ecran. Quitter directement depuis le detail ferait

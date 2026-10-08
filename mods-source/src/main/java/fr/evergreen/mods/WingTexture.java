@@ -29,7 +29,4 @@ public final class WingTexture {
         TEXTURE.invalidate();
     }
 
-    public static boolean isActive() {
-        return TEXTURE.isActive();
-    }
 }

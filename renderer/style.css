@@ -373,6 +373,20 @@ h1 {
 }
 .btn.solid:hover { background: var(--frost); border-color: var(--frost); }
 
+/* Un bouton ARME, qui attend un second clic.
+ *
+ * « Tout retirer » vide treize emplacements d'un geste, et les remettre en
+ * demanderait treize. Il s'arme donc au premier clic. Changer son seul
+ * libelle ne suffisait pas : on vient de cliquer la, le regard est ailleurs,
+ * et le second clic part avant d'avoir lu. La teinte d'alarme, elle, se voit
+ * en peripherie. */
+.btn.armed {
+  border-color: var(--alarm);
+  color: #ffd9d6;
+  background: rgba(226, 124, 114, .14);
+}
+.btn.armed:hover { background: var(--alarm); color: #fff; }
+
 /* ------------------------------- Accueil -------------------------------- */
 
 .hero {

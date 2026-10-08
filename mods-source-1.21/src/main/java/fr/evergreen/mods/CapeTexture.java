@@ -109,7 +109,4 @@ public final class CapeTexture {
         attempted = false;
     }
 
-    public static boolean isActive() {
-        return get() != null;
-    }
 }

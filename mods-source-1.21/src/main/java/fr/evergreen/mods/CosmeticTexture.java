@@ -98,6 +98,32 @@ public final class CosmeticTexture {
         return id;
     }
 
+    /**
+     * Oublie la texture memorisee : le prochain `get()` relira le fichier.
+     *
+     * Sans cela, la memorisation ci-dessus empechait tout changement de
+     * prendre effet avant le redemarrage du jeu — et c'est bien ce qui
+     * arrivait, parce que rien n'existait pour l'appeler : le champ `tente`
+     * restait vrai pour toute la partie.
+     *
+     * On DETRUIT la texture au lieu de simplement lacher son identifiant.
+     * Le gestionnaire la garde sinon en memoire video, et chaque changement
+     * de cape en laisserait une de plus derriere lui.
+     */
+    public void invalidate() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (id != null && client != null && client.getTextureManager() != null) {
+            try {
+                client.getTextureManager().destroyTexture(id);
+            } catch (Exception ignored) {
+                // La destruction est un nettoyage, pas une obligation : si
+                // elle echoue, on relira par-dessus.
+            }
+        }
+        id = null;
+        tente = false;
+    }
+
     /* ------------------------------------------------------------------ */
     /* Les textures du CATALOGUE, pas seulement celle qu'on porte          */
     /* ------------------------------------------------------------------ */

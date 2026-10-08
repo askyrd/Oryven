@@ -155,6 +155,33 @@ public class EverGreenScreen extends Screen {
     private void drawBackdrop(DrawContext ctx) {
         Draw.vGradient(ctx, 0, 0, width, height, Draw.BARK, Draw.NEEDLE);
 
+        /* La vignette, que cet arbre n'avait pas.
+         *
+         * L'arbre 1.8.9 la pose depuis longtemps, et deux tests l'y exigent
+         * avec la raison : « un simple vGradient laisserait un aplat sans
+         * profondeur ». Ici il n'y avait que l'aplat — `Draw.hGradient`
+         * existait dans cet arbre sans un seul appel, ce qui est la trace
+         * habituelle d'un portage arrete a mi-chemin.
+         *
+         * On borde la zone de CONTENU, pas la fenetre : le rail a gauche et
+         * la marge a droite sont peints par-dessus, et assombrir sous eux ne
+         * se verrait pas. Le noir est pose en transparence croissante, pas en
+         * aplat, sinon les bords deviennent des barres franches.
+         */
+        final int gauche = RAIL_W;
+        final int droite = width - SIDE_W;
+        final int marge = Math.max(32, (droite - gauche) / 6);
+
+        /* Sur une fenetre etroite, deux marges peuvent se recouvrir et le
+           centre serait alors assombri deux fois — exactement l'aplat qu'on
+           evite. On s'abstient plutot que d'assombrir de travers. */
+        if (droite - gauche > marge * 2) {
+            final int sombre = Draw.alpha(0xFF000000, 90);
+            final int rien = Draw.alpha(0xFF000000, 0);
+            Draw.hGradient(ctx, gauche, 0, marge, height, sombre, rien);
+            Draw.hGradient(ctx, droite - marge, 0, marge, height, rien, sombre);
+        }
+
         // Halo tres discret derriere le centre, pour asseoir le logo.
         int cx = (RAIL_W + width - SIDE_W) / 2;
         Draw.glow(ctx, cx - 120, 40, 240, 120, Draw.LICHEN, 4);

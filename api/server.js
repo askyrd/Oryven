@@ -50,6 +50,24 @@ const SWEEP_MS = 30000;
 const MAX_SESSIONS = 50000;
 const MAX_BODY = 4096;
 
+/* Longueur maximale de la valeur d'un reglage de mod.
+ *
+ * Le meme nombre vit a DEUX autres endroits : OPTIONS_VALEUR_MAX dans
+ * main.js, qui garde l'ecriture de config.json, et Reglage.TEXTE_MAX dans
+ * les deux arbres de mods, qui borne la saisie en jeu. Il etait ici un
+ * litteral nu, ce qui faisait trois regles dont une sans nom.
+ *
+ * Les trois doivent valoir la MEME chose : une saisie plus longue que cette
+ * borne serait retenue a l'ecran du jeu puis refusee ici, et le joueur
+ * verrait sa ligne disparaitre au redemarrage sans un mot. Le test
+ * reglage-texte les compare.
+ *
+ * On ne l'importe pas de main.js : ce module tourne aussi seul
+ * (`npm run api`), et une dependance vers le processus principal le lui
+ * interdirait. C'est donc une valeur recopiee, et c'est le test qui tient
+ * les trois ensemble. */
+const VALEUR_MAX = 64;
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
 
@@ -832,7 +850,7 @@ function createApi(options = {}) {
          pas un seul caractere de controle, qui n'aurait aucun sens dans un
          reglage et tout son sens dans un fichier qu'on relit. */
       const valeur = typeof body.v === "string" ? body.v : "";
-      if (valeur.length > 64 || !sansCaractereDeControle(valeur)) {
+      if (valeur.length > VALEUR_MAX || !sansCaractereDeControle(valeur)) {
         return json(res, 400, { error: "valeur invalide" });
       }
 

@@ -31,7 +31,4 @@ public final class CapeTexture {
         TEXTURE.invalidate();
     }
 
-    public static boolean isActive() {
-        return TEXTURE.isActive();
-    }
 }

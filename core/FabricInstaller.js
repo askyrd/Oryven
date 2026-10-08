@@ -261,10 +261,19 @@ class FabricInstaller {
     }
   }
 
-  /** Les versions pour lesquelles un jar de mods existe. */
-  static versionsAvecMods() {
-    return Object.keys(MODS_PAR_VERSION);
-  }
+  /* `versionsAvecMods()` a ete retiree ici.
+   *
+   * Elle rendait les clefs de MODS_PAR_VERSION — la table des JARS — et
+   * personne ne l'appelait. L'interface repond deja a cette question, mais
+   * depuis l'autre table, celle de core/ModsParVersion.js qui dit quels
+   * MODS chaque version porte, et elle rend `null` plutot que `false` quand
+   * le pont a echoue.
+   *
+   * Deux reponses a la meme question, tirees de deux tables, dont une sans
+   * appelant : le jour ou quelqu'un aurait pris celle-ci, l'ecran de version
+   * et le tableau d'etat auraient pu se contredire. Le defaut precedent a
+   * cet endroit etait deja de ce genre — un champ « mods » ecrit a la main
+   * qui annoncait « indisponibles » sur une version ou ils tournaient. */
 
   static supportsFabric(mcVersion) {
     if (typeof mcVersion !== "string") return false;

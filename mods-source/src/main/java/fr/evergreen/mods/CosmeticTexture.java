@@ -117,7 +117,4 @@ public final class CosmeticTexture {
         tente = false;
     }
 
-    public boolean isActive() {
-        return get() != null;
-    }
 }

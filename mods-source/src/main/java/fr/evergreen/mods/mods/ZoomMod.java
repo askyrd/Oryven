@@ -2,7 +2,6 @@ package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
 import fr.evergreen.mods.Reglage;
-import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 import net.minecraft.client.MinecraftClient;

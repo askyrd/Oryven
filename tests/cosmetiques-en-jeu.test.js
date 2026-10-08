@@ -379,8 +379,29 @@ console.log("\n=== Cote Java : la lecture correspond a l'ecriture ===");
   }
 
   ok(java.includes("equipped.json"), "le Java lit le bon nom de fichier");
-  ok(java.includes("capes") && java.includes("active.png"),
-     "le Java lit le bon chemin de texture");
+
+  /* Le CHEMIN de texture n'est plus dans CosmeticState.
+   *
+   * Il y figurait par un `capeTexturePath()` que personne n'appelait : le
+   * chargement passe par CosmeticTexture depuis longtemps, et cette methode
+   * etait le dernier vestige d'un etat anterieur. La retirer a fait rougir
+   * cette assertion — qui lisait donc, depuis, une connaissance que le code
+   * reel n'employait plus.
+   *
+   * On interroge maintenant les deux proprietaires veritables : le DOSSIER
+   * est nomme par chaque cosmetique (capes, wings, hats) et le NOM DE
+   * FICHIER est commun a tous, dans la classe qui charge. */
+  const capeTex = fs.readFileSync(
+    ROOT + "/mods-source/src/main/java/fr/evergreen/mods/CapeTexture.java",
+    "utf8");
+  const cosmTex = fs.readFileSync(
+    ROOT + "/mods-source/src/main/java/fr/evergreen/mods/CosmeticTexture.java",
+    "utf8");
+
+  ok(capeTex.includes('"capes"'),
+     "le dossier de la cape est nomme la ou la cape est declaree");
+  ok(cosmTex.includes("active.png"),
+     "et le nom de fichier la ou le chargement a lieu");
   ok(java.includes("runDirectory"),
      "le chemin vient du dossier d'execution, pas d'une supposition sur le systeme");
 }

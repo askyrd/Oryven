@@ -42,8 +42,24 @@ public class ComboCounterMod extends HudMod {
 		}
 	}
 
+	/**
+	 * La remise a zero, qui ne se faisait jamais.
+	 *
+	 * `MouseMixin` appelait bien `recordClick`, mais rien n'appelait
+	 * `updateCombo` : le compteur montait et ne redescendait pas. Le reglage
+	 * « Delai de remise a zero » existait donc sans effet aucun — un reglage
+	 * qui ment, ce qui est pire qu'un reglage absent. L'arbre 1.8.9, lui,
+	 * l'appelait depuis son render().
+	 *
+	 * Ici c'est `tick()` et non `render()` : c'est une mise a jour d'ETAT, et
+	 * l'etat ne se change pas dans le dessin — regle que hud-style verifie.
+	 * Vingt battements par seconde suffisent amplement pour un delai qui se
+	 * compte en centaines de millisecondes.
+	 */
 	@Override
-	public void tick() {}
+	public void tick() {
+		updateCombo();
+	}
 
 	@Override
 	public java.util.List<Reglage> reglages() {

@@ -263,9 +263,10 @@ const localApi = new LocalApi(console, {
     return { ok: true };
   },
 
-  onAchat: (id) => acheterPiece(id),
+  onAchat: async (id) =>
+    apresChangementCosmetique(await acheterPiece(id), "achat en jeu"),
   onEquiper: (id) => (cosmetics.owns(id)
-    ? cosmetics.equip(id)
+    ? apresChangementCosmetique(cosmetics.equip(id), "equipement en jeu")
     : { ok: false, error: "non_possede", message: "Tu ne possedes pas cette piece." }),
 
   /* Le jeu ne peut pas interroger le relais lui-meme : la liste d'amis
@@ -843,6 +844,96 @@ function cosmeticInst(gameDir) {
   return new CosmeticInstaller(
     gameDir || gameDirPour(null),
     path.join(__dirname, "assets", "cosmetics"), cosmetics, console, currency);
+}
+
+/* -------------------------------------------------------------------------
+   Les cosmetiques, PENDANT la partie
+   ------------------------------------------------------------------------- */
+
+/**
+ * Le dossier de jeu de la partie en cours, ou null s'il n'y en a pas.
+ *
+ * ------------------------------------------------------------------------
+ * Le defaut que ceci repare
+ * ------------------------------------------------------------------------
+ *
+ * `equipped.json`, les trois `active.png` et `catalogue.json` etaient ecrits
+ * UNE fois, juste avant le lancement. Apres cela le launcher tenait sa
+ * sauvegarde a jour et laissait ces fichiers tels quels : le jeu lisait des
+ * fichiers que plus personne ne mettait a jour.
+ *
+ * Consequence observable : on equipe une cape — en jeu par la boutique, ou
+ * dans le launcher en basculant pendant la partie — l'ecran confirme, la
+ * sauvegarde est juste, et le personnage porte toujours l'ancienne jusqu'au
+ * prochain lancement. La confirmation etait exacte et le resultat invisible,
+ * ce qui est la forme de defaut la plus couteuse.
+ *
+ * Le commentaire du lancement documente deja ce meme defaut dans sa version
+ * SPATIALE — « les passer au dossier global ecrivait la cape dans un endroit
+ * que le jeu ne regardait jamais ». Il revenait ici dans sa version
+ * TEMPORELLE : le bon dossier, mais une seule fois.
+ */
+let dossierCosmetiquesEnJeu = null;
+
+/**
+ * Reecrit ce que le jeu lit, pour qu'un changement prenne effet tout de
+ * suite.
+ *
+ * Ne fait rien hors partie : le lancement ecrira ces fichiers de toute
+ * facon, et les ecrire d'avance dans un dossier qu'on s'apprete peut-etre a
+ * changer n'apporterait rien.
+ *
+ * L'ecriture est atomique du cote de l'installateur (fichier temporaire puis
+ * renommage), donc sans risque pour un jeu qui lirait au meme instant — le
+ * mod y verra soit l'ancien contenu, soit le nouveau, jamais un fichier a
+ * moitie ecrit. Il regarde la date du fichier une fois par seconde et relit
+ * de lui-meme : rien a lui signaler.
+ */
+async function rafraichirCosmetiquesEnJeu(quoi) {
+  if (!dossierCosmetiquesEnJeu) return;
+
+  /* Le MEME solde que celui qu'ecrit le lancement.
+   *
+   * `write()` sans solde retombe sur le portefeuille local, et reecrire le
+   * fichier aurait alors remplace le solde du relais par le local : un achat
+   * en jeu aurait fait BAISSER le nombre affiche vers une valeur figee. */
+  let solde = null;
+  try {
+    solde = (await portefeuille()).balance;
+  } catch (e) {
+    /* Relais muet : l'installateur retombe sur le solde local, exactement
+       comme au lancement dans le meme cas. */
+  }
+
+  try {
+    cosmeticInst(dossierCosmetiquesEnJeu).write(solde);
+    console.log("Cosmetiques reecrits pour la partie en cours (" + quoi + ").");
+  } catch (e) {
+    /* Un echec d'ecriture ne doit pas faire echouer l'action : la piece EST
+       equipee du point de vue du launcher, et le prochain lancement la
+       posera. Seul l'effet immediat est perdu. */
+    console.warn("Cosmetiques non reecrits (" + quoi + ") : " + (e && e.message));
+  }
+}
+
+/**
+ * A envelopper autour de TOUTE action qui change l'equipement.
+ *
+ * Quatre chemins le changent — la boutique du launcher, l'equipement et le
+ * retrait dans l'interface, et la boutique en jeu — et c'est quatre
+ * occasions d'oublier. Les envelopper tous donne une forme reconnaissable,
+ * qu'un test peut reclamer a chaque nouveau chemin.
+ */
+function apresChangementCosmetique(resultat, quoi) {
+  if (resultat && resultat.ok === true) {
+    /* SANS attendre. La reponse au joueur ne doit pas dependre d'un
+       aller-retour vers le relais : il a clique sur « equiper », pas sur
+       « consulter mon solde ». Le mod regarde la date du fichier une fois
+       par seconde et le verra de lui-meme. */
+    rafraichirCosmetiquesEnJeu(quoi).catch((e) =>
+      console.warn("Cosmetiques non reecrits (" + quoi + ") : " + (e && e.message)));
+  }
+  return resultat;
 }
 
 /* Le solde change aussi tout seul, au fil du temps de jeu. L'interface doit
@@ -2041,18 +2132,30 @@ ipcMain.handle("shop-buy", async (_e, id) => {
     notifs.ajouter("achat", "Achat confirme", nom, "good");
     if (Number.isFinite(r.coins)) observerNotifs({ coins: r.coins });
   }
-  return r;
+  /* Un achat peut equiper la piece dans la foulee : il compte donc parmi
+     les chemins qui changent l'equipement. */
+  return apresChangementCosmetique(r, "achat");
 });
 
 ipcMain.handle("cosmetic-equip", (_e, id) => {
   if (typeof id !== "string" || id.length > 80) return { ok: false, error: "requete invalide" };
-  return cosmetics.equip(id);
+  return apresChangementCosmetique(cosmetics.equip(id), "equipement");
 });
 
 ipcMain.handle("cosmetic-unequip", (_e, key) => {
   if (typeof key !== "string" || key.length > 80) return { ok: false, error: "requete invalide" };
-  return cosmetics.unequip(key);
+  return apresChangementCosmetique(cosmetics.unequip(key), "retrait");
 });
+
+/* Retirer tout d'un geste.
+ *
+ * `ShopManager.unequipAll()` existait, complete et correcte, sans un seul
+ * appelant — ni interface, ni canal. Treize emplacements se vidaient donc un
+ * par un, treize clics, alors que le code pour le faire d'un coup etait la.
+ * C'est la meme forme de defaut que partout ailleurs dans cette passe : une
+ * chaine cablee d'un seul cote. */
+ipcMain.handle("cosmetic-unequip-all", () =>
+  apresChangementCosmetique(cosmetics.unequipAll(), "retrait total"));
 
 ipcMain.handle("cosmetic-equipped", () => cosmetics.equippedAll());
 
@@ -2812,6 +2915,12 @@ async function lancerPartie(versionId) {
        global ecrivait la cape dans un endroit que le jeu ne regardait
        jamais — equipee dans le launcher, absente en jeu, sans un mot. */
     cosmeticResult = cosmeticInst(gameDir).write(soldeDepart);
+
+    /* On RETIENT ce dossier : c'est celui que le jeu lira pendant toute la
+       partie, et donc celui qu'il faut reecrire si l'equipement change. Le
+       reglage global ne ferait pas l'affaire — il peut viser un autre
+       dossier que celui de cette version. */
+    dossierCosmetiquesEnJeu = gameDir;
   } catch (e) {
     console.error("Cosmetiques non transmis au jeu.", e);
   }
@@ -2950,6 +3059,12 @@ async function lancerPartie(versionId) {
     (l) => win && win.webContents.send("game-log", String(l).slice(0, 4000)),
     (code) => {
       child = null;
+
+      /* Plus de partie : plus rien a reecrire. Garder le dossier ferait
+         ecrire dans le dossier de jeu a chaque clic de la boutique du
+         launcher, hors partie — inutile, et trompeur pour qui lirait les
+         dates de ces fichiers pour savoir quand on a joue. */
+      dossierCosmetiquesEnJeu = null;
       // Le temps de jeu ne se compte que pendant que Minecraft tourne :
       // laisser le launcher ouvert la nuit ne doit rien rapporter.
       playtime.stop();
@@ -2999,6 +3114,9 @@ async function lancerPartie(versionId) {
              cosmetics: cosmeticResult, jarRepare };
   } catch (err) {
     child = null;
+    /* Le lancement a echoue APRES l'ecriture des cosmetiques : le dossier a
+       ete retenu pour une partie qui n'existera pas. */
+    dossierCosmetiquesEnJeu = null;
     return { ok: false, error: err.message };
   }
 }
@@ -3789,7 +3907,28 @@ ipcMain.handle("server-ping", (_e, address) => {
     const sock = new net.Socket();
     let buf = Buffer.alloc(0);
     const t0 = Date.now();
-    const to = setTimeout(() => { sock.destroy(); resolve({ ok: false, error: "Delai depasse" }); }, 5000);
+
+    /* « Delai depasse » n'etait pas toujours vrai.
+     *
+     * Le `catch` du gestionnaire de donnees ci-dessous est volontaire : le
+     * JSON d'un serveur arrive en plusieurs morceaux, et echouer a l'analyser
+     * signifie le plus souvent « pas encore tout recu, attends la suite ».
+     *
+     * Mais si la reponse est complete et illisible — un serveur qui repond
+     * autre chose que le protocole, un portail captif, un pare-feu qui
+     * renvoie une page — on attendait les cinq secondes entieres puis on
+     * annoncait un delai depasse. Le serveur avait repondu, et tout de
+     * suite. Le joueur cherchait alors du cote de sa connexion un probleme
+     * qui n'y etait pas.
+     *
+     * On distingue donc les deux : rien recu, c'est un delai ; quelque chose
+     * recu qu'on n'a pas su lire, c'est une reponse illisible. */
+    const to = setTimeout(() => {
+      sock.destroy();
+      resolve(buf.length > 0
+        ? { ok: false, error: "Reponse illisible" }
+        : { ok: false, error: "Delai depasse" });
+    }, 5000);
 
     sock.connect(port, host, () => {
       sock.write(pk(0, Buffer.concat([varInt(760), pstr(host), Buffer.from([(port >> 8) & 0xff, port & 0xff]), varInt(1)])));

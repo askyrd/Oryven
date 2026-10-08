@@ -6,7 +6,6 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.hud.ClientBossBar;
 import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.entity.boss.BossBar;
 
 import java.util.Map;
 import java.util.UUID;

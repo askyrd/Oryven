@@ -153,12 +153,4 @@ public final class AdresseServeur {
         return Character.toUpperCase(h.charAt(0)) + h.substring(1);
     }
 
-    /**
-     * Initiale a poser sur une pastille de rail. Toujours un seul caractere,
-     * jamais vide : une pastille sans lettre se lit comme un serveur casse.
-     */
-    public static String initiale(String addr) {
-        String mot = motCle(addr);
-        return mot.length() > 0 ? mot.substring(0, 1).toUpperCase(java.util.Locale.ROOT) : "?";
-    }
 }

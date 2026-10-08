@@ -3399,6 +3399,98 @@ async function initShopUneFois() {
 
   const sel = $("lockerSkin");
   if (sel) sel.addEventListener("change", () => changerSkinApercu(sel.value));
+
+  const tout = $("shopUnequipAll");
+  if (tout) tout.addEventListener("click", () => cliquerToutRetirer(tout));
+}
+
+/* -------------------------------------------------------------------------
+   Tout retirer
+   -------------------------------------------------------------------------
+
+   `ShopManager.unequipAll()` existait, complete et correcte, sans un seul
+   appelant : ni canal, ni bouton. Treize emplacements se vidaient donc un
+   par un alors que le code pour le faire d'un coup etait deja ecrit.
+
+   Un clic de travers couterait cher — treize clics pour revenir — mais une
+   modale pour un geste reversible serait disproportionnee. Le bouton s'ARME
+   au premier clic et agit au second, et se desarme seul au bout de trois
+   secondes. */
+
+let toutRetirerArme = false;
+let toutRetirerMinuteur = null;
+
+/* Le nombre de pieces portees, retenu pour que le libelle le rappelle apres
+   un desarmement sans avoir a redemander au launcher.
+   Declare AVANT la fonction qui le lit : l'ordre inverse marchait, parce que
+   rien n'appelle ces fonctions pendant l'evaluation du module, mais c'est
+   une condition qu'un appel ajoute plus haut suffirait a briser. */
+let toutRetirerCompte = 0;
+
+function desarmerToutRetirer() {
+  toutRetirerArme = false;
+  clearTimeout(toutRetirerMinuteur);
+  toutRetirerMinuteur = null;
+
+  const b = $("shopUnequipAll");
+  if (!b) return;
+  b.classList.remove("armed");
+  b.textContent = toutRetirerCompte > 0
+    ? "Tout retirer (" + toutRetirerCompte + ")"
+    : "Tout retirer";
+}
+
+async function majBoutonToutRetirer() {
+  const b = $("shopUnequipAll");
+  if (!b) return;
+
+  try {
+    const portes = await eg.cosmeticEquipped();
+    toutRetirerCompte = portes && typeof portes === "object"
+      ? Object.keys(portes).length : 0;
+  } catch {
+    /* Launcher muet : on cache le bouton plutot que d'annoncer un nombre
+       faux. Un bouton absent se comprend ; « Tout retirer (0) » non. */
+    toutRetirerCompte = 0;
+  }
+
+  /* A partir de DEUX pieces seulement.
+   *
+   * Pour une seule, sa carte porte deja son propre bouton de retrait, et
+   * celui-ci n'ajouterait qu'un encombrement dans l'en-tete — c'est
+   * exactement ce que le proprietaire reprochait au bouton « Reclamer un
+   * code » qui occupait cette barre. */
+  const montrer = toutRetirerCompte >= 2;
+  if (!montrer) desarmerToutRetirer();
+  b.hidden = !montrer;
+  if (montrer && !toutRetirerArme) desarmerToutRetirer();
+}
+
+async function cliquerToutRetirer(bouton) {
+  if (!toutRetirerArme) {
+    toutRetirerArme = true;
+    bouton.textContent = "Confirmer ?";
+    bouton.classList.add("armed");
+    toutRetirerMinuteur = setTimeout(desarmerToutRetirer, 3000);
+    return;
+  }
+
+  desarmerToutRetirer();
+  try {
+    const r = await eg.cosmeticUnequipAll();
+    if (r && r.ok) {
+      notify(r.count > 1 ? r.count + " pieces retirees" : "Piece retiree");
+      await renderShop();
+      /* Le theme suit le cosmetique de fond : le retirer sans repeindre
+         laisserait l'interface aux couleurs d'une piece qu'on ne porte
+         plus. */
+      await applyTheme();
+    } else {
+      notify("Retrait impossible", (r && r.error) || "Refuse.", "bad");
+    }
+  } catch {
+    notify("Retrait impossible", "Erreur interne.", "bad");
+  }
 }
 
 /* Pseudos de reference proposes dans l'apercu.
@@ -3592,6 +3684,11 @@ async function renderShop() {
   boutiquePieces = items;
   boutiquePosees = 0;
   resumeBoutique(items);
+
+  /* Le bouton « Tout retirer » depend de ce qui est PORTE, pas de ce que les
+     filtres laissent voir : on le met a jour AVANT tout retour anticipe,
+     sinon un filtre qui ne ramene rien le figerait sur l'etat precedent. */
+  majBoutonToutRetirer();
 
   if (!items.length) {
     grid.appendChild(el("p", "empty", "Aucune piece ne correspond a ces filtres."));

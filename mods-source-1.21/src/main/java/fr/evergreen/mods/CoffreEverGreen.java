@@ -236,8 +236,4 @@ public final class CoffreEverGreen {
         return rendus.isEmpty() || rendus.contains(slot);
     }
 
-    public static Set<String> emplacementsRendus() {
-        assurer();
-        return Collections.unmodifiableSet(rendus);
-    }
 }

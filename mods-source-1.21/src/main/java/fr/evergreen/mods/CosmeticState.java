@@ -197,8 +197,4 @@ public final class CosmeticState {
         return new java.util.LinkedHashMap<>(equipped);
     }
 
-    public static int notRendered() {
-        if (!loaded) load();
-        return notRenderedCount;
-    }
 }

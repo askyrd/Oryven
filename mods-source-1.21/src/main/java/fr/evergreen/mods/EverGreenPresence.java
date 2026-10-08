@@ -114,13 +114,6 @@ public final class EverGreenPresence {
         EverGreenModsEntrypoint.LOGGER.info("Presence EverGreen active sur {}", endpoint);
     }
 
-    public static void stop() {
-        if (pool == null) return;
-        pool.shutdownNow();
-        pool = null;
-        badged.clear();
-    }
-
     /**
      * Recoit une liste diffusee par le plugin du serveur.
      *

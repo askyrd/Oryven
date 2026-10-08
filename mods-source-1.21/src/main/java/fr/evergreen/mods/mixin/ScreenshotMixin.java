@@ -2,6 +2,7 @@ package fr.evergreen.mods.mixin;
 
 import fr.evergreen.mods.CaptureEverGreen;
 import fr.evergreen.mods.ModManager;
+import fr.evergreen.mods.mods.ScreenshotUploaderMod;
 import net.minecraft.client.util.ScreenshotRecorder;
 import net.minecraft.text.Text;
 import org.spongepowered.asm.mixin.Mixin;
@@ -51,6 +52,16 @@ public class ScreenshotMixin {
                     Path fichier = CaptureEverGreen.fichierDe(message);
                     if (fichier != null) {
                         aEnvoyer = CaptureEverGreen.enrichir(message, fichier);
+
+                        /* Et on le DIT au mod, qui l'affiche brievement a
+                           l'ecran. Ce fil manquait : ScreenshotUploaderMod
+                           portait de quoi confirmer une capture sans que
+                           rien ne l'en informe jamais. Pose APRES
+                           l'enrichissement, pour ne confirmer que ce qui a
+                           vraiment abouti. */
+                        if (ScreenshotUploaderMod.instance != null) {
+                            ScreenshotUploaderMod.instance.signalerCapture();
+                        }
                     }
                 }
             } catch (Throwable ignore) {

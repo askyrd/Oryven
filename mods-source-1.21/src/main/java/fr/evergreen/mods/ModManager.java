@@ -432,7 +432,7 @@ public final class ModManager {
      */
     public static boolean reglable(String modId) {
         return connus.contains(modId)
-            && !ALWAYS_ON.contains(modId)
+            && !isAlwaysOn(modId)
             && !INDISPONIBLES.contains(modId);
     }
 
@@ -528,7 +528,7 @@ public final class ModManager {
         // Les modules d'identite ne consultent pas la configuration : ils
         // sont actifs meme si le fichier est absent, illisible, ou porte
         // une valeur a false heritee d'une version precedente.
-        if (ALWAYS_ON.contains(modId)) return true;
+        if (isAlwaysOn(modId)) return true;
 
         if (!loaded) {
             EverGreenModsEntrypoint.LOGGER.warn(

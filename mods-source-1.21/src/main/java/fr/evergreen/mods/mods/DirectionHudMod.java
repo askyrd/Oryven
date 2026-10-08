@@ -3,7 +3,6 @@ package fr.evergreen.mods.mods;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.util.math.Direction;
 import fr.evergreen.mods.HudMod;
 import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.Reglage;

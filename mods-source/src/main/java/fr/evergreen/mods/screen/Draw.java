@@ -124,13 +124,6 @@ public final class Draw {
         rect(ctx, x + w - 1, y, 1, h, colour);
     }
 
-    /** Panneau : fond adouci et contour discret, le motif de base de l'ecran. */
-    public static void panel(DrawContext ctx, int x, int y, int w, int h,
-                             int fill, int border) {
-        roundRect(ctx, x, y, w, h, 3, fill);
-        outline(ctx, x, y, w, h, border);
-    }
-
     /* ------------------------------------------------------------------ */
     /* Degrades                                                            */
     /* ------------------------------------------------------------------ */
