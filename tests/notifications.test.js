@@ -259,5 +259,60 @@ console.log("\n=== Un fichier illisible ne bloque pas le demarrage ===");
      "avec un premier passage muet, comme une installation neuve");
 }
 
+console.log("\n=== Le filet anti-doublon est borne dans le TEMPS ===");
+{
+  /* Le filet existe pour une rafale : une condition d'observation qui se
+   * trompe et reannonce la meme chose a chaque relance. C'est arrive — cinq
+   * annonces de credit identiques en relancant cinq fois.
+   *
+   * Il balayait le journal ENTIER, donc il supprimait aussi les vrais
+   * retours d'evenement. Les plus facheux :
+   *
+   *   - banni, debanni, banni a nouveau : le second bannissement muet ;
+   *   - quelqu'un demande en ami, on refuse, il redemande : la note etant
+   *     « <pseudo> veut t'ajouter. », la seconde demande n'apparaissait
+   *     jamais.
+   *
+   * Ce sont les annonces qui comptent le plus. Un bannissement qu'on ne voit
+   * pas vaut moins qu'un doublon qu'on voit. */
+  const d = dossier();
+  const n = neuf(d);
+
+  const a = n.ajouter("bannissement", "Compte banni", "Contacte un admin.", "bad");
+  const b = n.ajouter("bannissement", "Compte banni", "Contacte un admin.", "bad");
+
+  ok(a.id === b.id, "deux annonces identiques coup sur coup n'en font qu'une");
+  ok(n.etat().liste.length === 1, "le journal n'en porte qu'une");
+
+  /* On VIEILLIT l'entree plutot que d'attendre dix minutes : le test doit
+     rester instantane, et c'est la date qui decide, pas l'attente. */
+  n.liste[0].date = new Date(Date.now() - 11 * 60 * 1000).toISOString();
+
+  const c = n.ajouter("bannissement", "Compte banni", "Contacte un admin.", "bad");
+  ok(c.id !== a.id, "la meme annonce onze minutes plus tard est un evenement neuf");
+  ok(n.etat().liste.length === 2, "et elle figure au journal");
+
+  /* Le cas de la demande renvoyee, qui est le plus facile a produire. */
+  const d2 = dossier();
+  const m = neuf(d2);
+  m.ajouter("ami", "Demande d'ami", "Mehdi veut t'ajouter.");
+  m.liste[0].date = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+  m.ajouter("ami", "Demande d'ami", "Mehdi veut t'ajouter.");
+  ok(m.etat().liste.length === 2,
+     "une demande d'ami renvoyee apres un refus est annoncee");
+
+  /* Une date illisible ne doit pas faire passer l'entree pour eternellement
+     recente : dans le doute on annonce, ce qui est le defaut le moins
+     couteux. */
+  const d3 = dossier();
+  const o = neuf(d3);
+  o.ajouter("systeme", "Message", "Un detail.");
+  o.liste[0].date = "pas une date";
+  o.ajouter("systeme", "Message", "Un detail.");
+  ok(o.etat().liste.length === 2, "une date illisible fait annoncer, pas taire");
+
+  for (const r of [d, d2, d3]) fs.rmSync(r, { recursive: true, force: true });
+}
+
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
 process.exitCode = fails ? 1 : 0;

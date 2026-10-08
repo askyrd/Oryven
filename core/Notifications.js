@@ -48,6 +48,45 @@ const path = require("path");
 /** Au-dela, les plus anciennes tombent. Un journal sans fin ne se lit pas. */
 const MAX = 60;
 
+/* Fenetre du filet anti-doublon, en millisecondes.
+ *
+ * Le filet existe pour un cas precis : une condition d'observation qui se
+ * trompe et reannonce la MEME chose a chaque relance. C'est arrive — cinq
+ * annonces de credit identiques en relancant cinq fois — et ces cinq-la
+ * tombaient en quelques minutes.
+ *
+ * Il balayait le journal ENTIER, sans limite de temps, et supprimait donc
+ * aussi les vrais retours :
+ *
+ *   - banni, puis debanni, puis banni a nouveau : le second bannissement
+ *     n'etait pas annonce ;
+ *   - deux credits du meme montant : le second non plus, le titre portant
+ *     la somme ;
+ *   - une licence retiree puis re-accordee ;
+ *   - et le plus facile a produire : quelqu'un demande en ami, on refuse, il
+ *     redemande. La note est « <pseudo> veut t'ajouter. », donc identique, et
+ *     la seconde demande n'apparaissait jamais.
+ *
+ * Ce sont precisement les annonces qui comptent le plus. Un bannissement
+ * qu'on ne voit pas vaut moins qu'un doublon qu'on voit.
+ *
+ * Dix minutes separent les deux cas sans avoir a les distinguer : une rafale
+ * de relances tient dedans, un vrai retour d'evenement non. Et la cause
+ * premiere de la rafale — comparer deux soldes de SOURCES differentes — est
+ * corrigee par ailleurs ; ce filet n'est plus que la ceinture. */
+const FENETRE_DOUBLON_MS = 10 * 60 * 1000;
+
+/* Au-dessous, c'est du temps de jeu : cinq pieces par heure, donc jamais
+   plus de quelques dizaines entre deux observations. Au-dessus, quelqu'un
+   a credite le compte a la main.
+
+   Declaree ICI et non en fin de fichier, ou elle se trouvait : `observer()`
+   la lit, et une constante declaree apres son lecteur ne tient que parce que
+   personne n'appelle cette methode pendant l'evaluation du module. C'est une
+   condition qu'un appel ajoute plus haut suffirait a briser, et le meme piege
+   a ete ferme dans renderer/app.js. */
+const SEUIL_CREDIT = 200;
+
 /** Un fichier de journal plus gros que cela n'est plus un journal. */
 const TAILLE_MAX = 512 * 1024;
 
@@ -126,13 +165,24 @@ class Notifications {
      * choses que le joueur LIT. Deux annonces qui se lisent pareil sont la
      * meme annonce, quelle que soit la raison qui les a produites.
      *
-     * Le journal entier est balaye, pas seulement la derniere entree : les
-     * evenements s'intercalent, et un doublon separe par une demande d'ami
-     * reste un doublon. */
+     * On balaye les entrees RECENTES, pas le journal entier : les evenements
+     * s'intercalent, donc on ne peut pas se limiter a la derniere — mais
+     * au-dela de la fenetre, une annonce identique est un vrai retour
+     * d'evenement, pas un doublon. Voir FENETRE_DOUBLON_MS. */
     const titrePropre = String(titre || "").slice(0, 120);
     const notePropre = String(note || "").slice(0, 300);
-    const dejaLa = this.liste.find((x) =>
-      x.type === type && x.titre === titrePropre && x.note === notePropre);
+
+    const limite = Date.now() - FENETRE_DOUBLON_MS;
+    const dejaLa = this.liste.find((x) => {
+      if (x.type !== type || x.titre !== titrePropre || x.note !== notePropre) {
+        return false;
+      }
+      /* Une date illisible — journal edite a la main, horloge changee — ne
+         doit pas faire passer l'entree pour eternellement recente : dans le
+         doute on annonce, ce qui est le defaut le moins couteux. */
+      const quand = Date.parse(x.date);
+      return Number.isFinite(quand) && quand >= limite;
+    });
     if (dejaLa) return dejaLa;
 
     const n = {
@@ -278,10 +328,5 @@ class Notifications {
     return n;
   }
 }
-
-/* Au-dessous, c'est du temps de jeu : cinq pieces par heure, donc jamais
-   plus de quelques dizaines entre deux observations. Au-dessus, quelqu'un
-   a credite le compte a la main. */
-const SEUIL_CREDIT = 200;
 
 module.exports = { Notifications, MAX, TYPES, SEUIL_CREDIT };
