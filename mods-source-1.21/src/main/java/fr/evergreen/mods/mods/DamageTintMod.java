@@ -43,6 +43,19 @@ public class DamageTintMod extends HudMod {
 		final long duree = opt("duree", 500);
 		if (ecoule >= duree) return;
 
+		/* La teinte vient de « Hit Color » s'il est actif.
+		 *
+		 * UNE seule autorite : ce mod-ci peint le voile, l'autre choisit sa
+		 * couleur. Sans ce passage, « Couleur des degats » figurait au
+		 * catalogue sans rien commander — et la couleur du voile n'etait
+		 * reglable que par l'editeur de disposition, ou personne ne la
+		 * cherche.
+		 *
+		 * Lu APRES le retour anticipe : hors voile, il n'y a rien a teinter,
+		 * et render() tourne soixante fois par seconde. */
+		final int choisie = HitColorMod.teinte();
+		final int base = choisie >= 0 ? choisie : color;
+
 		float reste = 1f - (float) ecoule / duree;
 		float force = reste * reste;          // extinction douce
 
@@ -54,7 +67,7 @@ public class DamageTintMod extends HudMod {
 			float t = (float) i / BANDES;
 			int alpha = (int) (255 * 0.45f * part * force * (1 - t) * (1 - t));
 			if (alpha <= 0) continue;
-			int teinte = (alpha << 24) | (color & 0xFFFFFF);
+			int teinte = (alpha << 24) | (base & 0xFFFFFF);
 
 			int bw = Math.max(1, (int) (w * PROFONDEUR / BANDES));
 			int bh = Math.max(1, (int) (h * PROFONDEUR / BANDES));

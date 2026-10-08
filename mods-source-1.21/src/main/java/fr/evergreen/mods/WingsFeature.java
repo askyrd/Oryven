@@ -211,6 +211,18 @@ public class WingsFeature
 
         if (lui == null) return null;
         String id = EverGreenPresence.wornBy(lui, "back");
-        return id == null ? null : TEXTURE.get();
+
+        /* La texture de SA piece, pas de la notre.
+         *
+         * Cette ligne rendait `TEXTURE.get()` — « wings/active.png », c'est-a-dire
+         * la piece du joueur LOCAL. Tout autre joueur equipe portait donc la
+         * notre : pas « rien », mais FAUX, ce qui est pire. Deux joueurs aux
+         * pieces differentes paraissaient habilles pareil, et l'on ne pouvait
+         * pas s'en apercevoir en jouant seul.
+         *
+         * `dePiece` passe par le catalogue : un identifiant inconnu ne donne
+         * rien, et rien n'est jamais construit a partir de ce qui arrive du
+         * reseau. */
+        return CosmeticTexture.dePiece(id);
     }
 }

@@ -52,6 +52,19 @@ public class EtiquetteSoiMod extends HudMod {
     public void tick() {
     }
 
+    /* PAS de reglages, et c'est un constat, pas un oubli.
+     *
+     * Ce mod est une bascule et rien de plus : son mixin montre l'etiquette
+     * du joueur a lui-meme en vue exterieure, sous des conditions qui ne se
+     * negocient pas — pas en premiere personne (on ne se voit pas), pas quand
+     * le HUD est masque, pas quand on est monte, pas quand on est invisible.
+     * Chacune de ces quatre-la repond a « sinon l'affichage serait faux », et
+     * en faire des reglages offrirait de rendre le jeu incorrect.
+     *
+     * Un interrupteur sans autre reglage n'est pas une lacune. En inventer un
+     * — une opacite, une distance — donnerait un reglage fantome, ce que ce
+     * depot passe son temps a retirer. */
+
     @Override
     public String getModId() {
         return "selfnametag";

@@ -71,7 +71,6 @@ public final class ModManager {
      * « pourquoi Replay ne fait rien » doit trouver la reponse ici.
      */
     private static final java.util.Set<String> INDISPONIBLES = java.util.Set.of(
-        "hitcolor",    // render() et tick() vides
         "replay"       // chronometre sans enregistrement
     );
 

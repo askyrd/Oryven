@@ -177,10 +177,23 @@ console.log("\n=== Mods annonces indisponibles : la liste dit la verite ===");
      la 1.8.9 n'ayant aucun delai d'attaque a montrer. Melanger les deux
      raisons faisait griser en 1.21 un mod qui y fonctionne. Voir
      core/ModsParVersion.js : `absents` d'un cote, `SANS_EFFET` de l'autre. */
-  const MPV = require(ROOT + "/core/ModsParVersion");
-  const attendus = ["hitcolor", "replay"];
+  /* « hitcolor » a quitte cette liste a son tour, le 08/10 : il etait vide
+     de bout en bout alors que son entree au catalogue promet « Couleur des
+     degats ». Il decide desormais de la teinte du voile, que DamageTintMod
+     peint et lit.
 
-  ok(JSON.stringify(MPV.SANS_EFFET.slice().sort()) === JSON.stringify(attendus),
+     Ces deux assertions ne FIGENT plus la liste.
+     *
+     * Elles comparaient le coeur et le Java a un litteral ecrit ici, si bien
+     * qu'un mod qui graduait faisait rougir le test par sa seule existence —
+     * et la correction consistait a recopier la nouvelle liste, ce qui ne
+     * verifie rien. Ce qui compte est que les DEUX COTES s'accordent : un mod
+     * grise dans le launcher mais activable en jeu laisserait croire que le
+     * jeu sait faire ce que le launcher refuse, et l'inverse eteindrait une
+     * fonction complete sans un mot — c'est arrive a « screenshot ». */
+  const MPV = require(ROOT + "/core/ModsParVersion");
+
+  ok(Array.isArray(MPV.SANS_EFFET) && MPV.SANS_EFFET.length > 0,
      "le coeur declare les mods inertes : " + MPV.SANS_EFFET.join(", "));
   ok(MPV.pourVersion("1.8.9").absents.includes("hitdelay")
      && !MPV.SANS_EFFET.includes("hitdelay"),
@@ -195,8 +208,10 @@ console.log("\n=== Mods annonces indisponibles : la liste dit la verite ===");
   ok(indispoM !== null, "liste INDISPONIBLES trouvee cote mod");
   if (indispoM) {
     const ids = [...indispoM[1].matchAll(/"([a-z]+)"/g)].map((x) => x[1]).sort();
-    ok(JSON.stringify(ids) === JSON.stringify(["hitcolor", "replay"]),
-       "et le jeu refuse les memes (hitdelay n'y est pas enregistre) : " + ids.join(", "));
+    const coeur = MPV.SANS_EFFET.slice().sort();
+    ok(JSON.stringify(ids) === JSON.stringify(coeur),
+       "et le jeu refuse exactement les memes : [" + ids.join(", ")
+         + "] === [" + coeur.join(", ") + "]");
   }
 
   /* Un mod sans effet ne doit jamais se declarer actif, meme si un

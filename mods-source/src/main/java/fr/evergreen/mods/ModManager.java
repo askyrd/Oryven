@@ -55,7 +55,6 @@ public final class ModManager {
     private static final java.util.Set<String> INDISPONIBLES =
         java.util.Collections.unmodifiableSet(new java.util.HashSet<String>(
             java.util.Arrays.asList(
-                "hitcolor",    // render() et tick() vides
                 "replay"       // chronometre sans enregistrement
             )));
 

@@ -35,19 +35,19 @@ public class CosmeticCapeMod extends HudMod {
     }
 
 
-    /* PAS de reglage « voir la cape des autres » sur cette version.
+    /* Le reglage existe maintenant des DEUX cotes.
      *
-     * Il ne commanderait rien : `PlayerCapeMixin` n'applique ici la cape
-     * qu'a SOI-MEME, faute d'une recherche par joueur — son commentaire
-     * l'explique, appliquer la sienne a tout le monde les habillerait tous
-     * de la meme. L'arbre 1.8.9, lui, fait cette recherche par le canal de
-     * presence, et c'est la que le reglage existe.
-     *
-     * Declarer ici une bascule sans effet serait un reglage qui mentit, ce
-     * qui est pire qu'un reglage absent : on le change, rien ne bouge, et
-     * l'on cherche la cause ailleurs. La vraie correction est de porter la
-     * recherche par joueur dans ce mixin — c'est une fonctionnalite a
-     * ajouter, pas un oubli a rattraper en une ligne. */
+     * Il avait ete ecarte ici parce qu'il n'aurait rien commande : le mixin
+     * n'appliquait la cape qu'a soi-meme, faute d'une recherche par joueur.
+     * Cette recherche est desormais la — `CosmeticTexture.dePiece`, par le
+     * catalogue — et la bascule agit. */
+    @Override
+    public java.util.List<fr.evergreen.mods.Reglage> reglages() {
+        return fr.evergreen.mods.Reglage.liste(
+            fr.evergreen.mods.Reglage.bascule("autres",
+                "Voir la cape des autres",
+                "La tienne reste visible dans tous les cas", true));
+    }
 
     @Override
     public String getModId() {

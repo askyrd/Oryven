@@ -285,16 +285,26 @@ console.log("\n=== La boussole ne saute plus de quatre-vingt-dix degres ===");
 
 console.log("\n=== Les mods morts ne sont pas repeints ===");
 {
-  /* hitcolor et replay ne font rien : render() et tick() vides pour l'un,
-     un chronometre sans enregistrement pour l'autre. Les habiller donnerait
-     l'apparence d'une fonction a quelque chose qui n'en est pas une — et ils
-     sont deja marques INDISPONIBLE dans le launcher. */
+  /* replay ne fait rien : un chronometre sans enregistrement. L'habiller
+     donnerait l'apparence d'une fonction a quelque chose qui n'en est pas
+     une — et il est deja marque INDISPONIBLE dans le launcher. */
   /* La liste vivait dans renderer/app.js ; elle est passee dans le coeur,
      ou elle sert aussi bien au launcher qu'au calcul par version. */
   const SANS_EFFET = require(ROOT + "/core/ModsParVersion").SANS_EFFET;
-  for (const id of ["hitcolor", "replay"]) {
+  for (const id of ["replay"]) {
     ok(SANS_EFFET.includes(id), id + " reste declare sans effet");
   }
+
+  /* « hitcolor » en est SORTI, et cette assertion-ci le tient.
+   *
+   * Il y figurait parce qu'il etait vide de bout en bout, alors que son
+   * entree au catalogue promet « Couleur des degats ». Il decide desormais
+   * de la teinte du voile, que DamageTintMod peint et lit. Le laisser dans
+   * la liste l'aurait garde eteint quoi qu'il arrive : `isModEnabled` rend
+   * FAUX pour tout ce qu'elle contient — c'est exactement ce qui avait
+   * eteint « screenshot » pendant des semaines, fonction complete comprise. */
+  ok(!SANS_EFFET.includes("hitcolor"),
+     "hitcolor n'est plus declare sans effet : il decide de la teinte");
 
   /* « screenshot » en est sorti le 03/10, et il n'aurait jamais du y etre en
      1.21 : ScreenshotMixin y etait declare et actif, CaptureEverGreen portait

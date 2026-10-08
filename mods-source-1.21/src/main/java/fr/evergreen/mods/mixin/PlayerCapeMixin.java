@@ -1,6 +1,8 @@
 package fr.evergreen.mods.mixin;
 
 import fr.evergreen.mods.CapeTexture;
+import fr.evergreen.mods.CosmeticTexture;
+import fr.evergreen.mods.EverGreenPresence;
 import fr.evergreen.mods.CosmeticState;
 import fr.evergreen.mods.ModManager;
 import net.minecraft.client.MinecraftClient;
@@ -67,17 +69,49 @@ public abstract class PlayerCapeMixin {
     private void evergreen$applyCape(CallbackInfoReturnable<SkinTextures> cir) {
         try {
             if (!ModManager.isModEnabled("cosmeticcape")) return;
-            if (!CosmeticState.has("cape")) return;
 
             MinecraftClient client = MinecraftClient.getInstance();
             if (client == null || client.player == null) return;
 
-            // Soi-meme uniquement. Sans ce test, tous les joueurs visibles
-            // porteraient la meme cape, ce qui serait a la fois faux et
-            // deroutant.
-            if ((Object) this != client.player) return;
+            final Identifier cape;
 
-            Identifier cape = CapeTexture.get();
+            if ((Object) this == client.player) {
+                /* La NOTRE : lue sur le disque, sans reseau. Sa propre cape ne
+                   doit pas attendre un aller-retour pour apparaitre. */
+                if (!CosmeticState.has("cape")) return;
+                cape = CapeTexture.get();
+
+            } else {
+                /* Celle des AUTRES, qui n'etait pas rendue du tout.
+                 *
+                 * Le commentaire qui occupait ces lignes disait : « Soi-meme
+                 * uniquement. Sans ce test, tous les joueurs visibles
+                 * porteraient la meme cape, ce qui serait a la fois faux et
+                 * deroutant. » Le constat etait exact — avec `CapeTexture.get()`
+                 * pour tout le monde, chacun aurait porte la NOTRE. Mais la
+                 * conclusion a tenu trop longtemps : il manquait seulement la
+                 * traduction d'un identifiant en texture, que l'arbre 1.8.9
+                 * fait depuis toujours.
+                 *
+                 * Le reglage decide. La sienne reste visible dans tous les
+                 * cas : l'eteindre entierement, c'est eteindre le mod. */
+                if (!ModManager.option("cosmeticcape", "autres", "1").equals("1")) return;
+
+                final AbstractClientPlayerEntity autre =
+                    (AbstractClientPlayerEntity) (Object) this;
+
+                /* L'UUID vient de l'ENTITE, et non d'un instantane de rendu :
+                   ce mixin vise `AbstractClientPlayerEntity`, qui le porte
+                   directement. Le detour par PorteurUuid, que chapeau et ailes
+                   empruntent, ne sert qu'a ceux qui n'ont que l'etat. */
+                final String id = EverGreenPresence.wornBy(autre.getUuid(), "cape");
+                if (id == null) return;   // pas des notres, ou rien d'equipe
+
+                /* Le catalogue tranche : un identifiant inconnu ne donne rien,
+                   et aucun chemin n'est construit a partir du reseau. */
+                cape = CosmeticTexture.dePiece(id);
+            }
+
             if (cape == null) return;
 
             SkinTextures original = cir.getReturnValue();

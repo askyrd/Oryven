@@ -44,12 +44,23 @@ const CATALOGUE = require("./mod-catalog.json");
 /**
  * Mods dont le code ne fait rien, sur les DEUX versions.
  *
- * Ce n est pas une affaire de version mais d implementation : render() et
- * tick() vides pour hitcolor, un chronometre sans enregistrement pour
- * replay. Ils restent visibles — quelqu'un qui cherche « pourquoi Replay ne fait rien »
- * doit trouver la reponse, pas une absence — mais non activables.
+ * Ce n est pas une affaire de version mais d implementation : un
+ * chronometre sans enregistrement pour replay. Il reste visible — quelqu'un
+ * qui cherche « pourquoi Replay ne fait rien » doit trouver la reponse, pas
+ * une absence — mais non activable.
  *
  * Doit rester d'accord avec INDISPONIBLES dans les deux ModManager.java.
+ * Un test le verifie, et il a servi : retirer hitcolor du Java sans le
+ * retirer d'ici l'aurait laisse eteint malgre tout, parce que
+ * `isModEnabled` rend FAUX pour tout ce que cette liste contient.
+ *
+ * « hitcolor » en est sorti. Il etait vide de bout en bout et son entree au
+ * catalogue promettait pourtant « Couleur des degats » — une promesse que
+ * personne ne tenait, alors que la couleur du voile existait, cachee dans la
+ * teinte de HUD de DamageTintMod. Il DECIDE desormais de cette teinte, et
+ * DamageTintMod la lit : une seule autorite, et un mod qui fait ce que son
+ * nom dit. Il ne dessine toujours rien, et c'est voulu — deux dessins pour
+ * un meme evenement seraient un defaut, pas une fonction.
  *
  * « screenshot » en est sorti le 03/10. Il n'y avait jamais ete a sa
  * place en 1.21 : ScreenshotMixin y est declare et actif depuis
@@ -63,7 +74,7 @@ const CATALOGUE = require("./mod-catalog.json");
  * ClientCommandRegistrationCallback. Les actions y passent desormais par
  * une ligne de chat interceptee avant l'envoi.
  */
-const SANS_EFFET = ["hitcolor", "replay"];
+const SANS_EFFET = ["replay"];
 
 /**
  * Les versions qui portent nos mods, dans l'ordre d'affichage.

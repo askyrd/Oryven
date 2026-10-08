@@ -151,6 +151,43 @@ public final class CosmeticTexture {
      * meme controle existe cote 1.8.9, et pour la meme raison — un « .. »
      * ferait lire un fichier hors du dossier des cosmetiques.
      */
+    /**
+     * La texture de la piece dont on donne l'IDENTIFIANT, ou null.
+     *
+     * ------------------------------------------------------------------
+     * Ce que son absence coutait
+     * ------------------------------------------------------------------
+     *
+     * Le canal de presence ne transmet que des identifiants — jamais un
+     * chemin, jamais un style : un client modifie ne doit pas pouvoir faire
+     * afficher une piece qu'il ne possede pas. Il faut donc traduire
+     * l'identifiant en texture, et c'est le catalogue qui tranche.
+     *
+     * Cette traduction manquait dans cet arbre. `HatFeature` et
+     * `WingsFeature` faisaient a la place :
+     *
+     *     String id = EverGreenPresence.wornBy(lui, "hat");
+     *     return id == null ? null : TEXTURE.get();
+     *
+     * `TEXTURE.get()` est la texture de SA PROPRE piece — « hats/active.png ».
+     * Tout autre joueur portant un chapeau portait donc le NOTRE. Le mixin de
+     * cape, lui, refusait carrement de rendre celle des autres, et son
+     * commentaire disait pourquoi : « sans ce test, tous les joueurs visibles
+     * porteraient la meme cape, ce qui serait a la fois faux et deroutant ».
+     * Le constat etait juste ; il manquait seulement cette methode-ci pour
+     * s'en passer.
+     *
+     * Un identifiant absent du catalogue ne donne RIEN. Jamais un chemin
+     * construit a partir de ce qui arrive du reseau — c'est la meme regle que
+     * dans `duCatalogue` ci-dessous, et pour la meme raison.
+     */
+    public static Identifier dePiece(String id) {
+        if (id == null || id.isEmpty()) return null;
+        final CoffreEverGreen.Piece p = CoffreEverGreen.piece(id);
+        if (p == null) return null;
+        return duCatalogue(p.tex());
+    }
+
     public static synchronized Identifier duCatalogue(String tex) {
         if (tex == null || tex.isEmpty()) return null;
         if (CATALOGUE.containsKey(tex)) return CATALOGUE.get(tex);
