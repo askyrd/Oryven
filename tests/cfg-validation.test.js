@@ -184,6 +184,14 @@ console.log("\n=== Le jeton de presence ne fuit pas vers l'interface ===");
      quelqu'un remplace cette enumeration par une copie en bloc. */
   const bloc = mainSrc.slice(mainSrc.indexOf("function publicCfg()"),
                              mainSrc.indexOf("ipcMain.handle(\"cfg-get\""));
+  /* Les deux ancres existent, et dans cet ordre.
+   *
+   * Une ancre renommee donne une tranche vide, et les deux assertions
+   * d'ABSENCE qui suivent y passeraient en declarant un garde en place sur
+   * un texte qu'elles ne lisent plus. Une assertion de presence echouerait
+   * bruyamment ; une absence, non. */
+  ok(bloc.length > 0, "le corps de publicCfg() est bien delimite");
+
   ok(!bloc.includes("presenceToken"),
      "publicCfg() ne renvoie pas le jeton de presence");
   ok(!/\.\.\.cfg|Object\.assign\(\{\}, cfg\)/.test(bloc),
@@ -191,6 +199,8 @@ console.log("\n=== Le jeton de presence ne fuit pas vers l'interface ===");
 
   const cles = mainSrc.slice(mainSrc.indexOf("const ALLOWED_KEYS"),
                              mainSrc.indexOf("function publicCfg()"));
+  ok(cles.length > 0, "la liste ALLOWED_KEYS est bien delimitee");
+
   ok(!cles.includes("presenceToken"),
      "et cfg-set ne laisse pas l'interface le poser elle-meme");
 

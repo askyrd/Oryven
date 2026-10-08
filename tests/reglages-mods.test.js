@@ -114,6 +114,17 @@ for (const arbre of ARBRES) {
     }
     const corps = src.slice(debut, fin);
 
+    /* Le corps a bien ete delimite, et il faut le dire AVANT de s'en servir.
+     *
+     * Sans ce controle, un `reglages()` dont l'accolade fermante n'est pas
+     * trouvee donne une tranche vide, et l'assertion d'ABSENCE qui suit y
+     * passe : elle declarerait le mod sain sans rien avoir lu. Une assertion
+     * de presence echouerait bruyamment ; une absence, non — c'est toute la
+     * difference, et c'est ce qui rend ces tranches dangereuses. */
+    ok(corps.length > 0,
+       arbre.nom + " / " + f.replace(".java", "")
+         + " : le corps de reglages() est delimite");
+
     ok(!/\bopt\(/.test(corps),
        arbre.nom + " / " + f.replace(".java", "")
        + " : sa declaration ne lit aucun reglage");

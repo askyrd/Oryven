@@ -144,6 +144,12 @@ const affichees = (w) =>
     const app = fs.readFileSync(path.join(ROOT, "renderer/app.js"), "utf8");
     const bloc = app.slice(app.indexOf("function poserTexte"),
                            app.indexOf("function peindreJournal"));
+
+    /* Les deux ancres existent, et dans cet ordre : une tranche vide ferait
+       passer l'assertion d'absence ci-dessous, qui declarerait le
+       surlignage sans injection HTML en ne lisant plus rien. */
+    ok(bloc.length > 0, "la zone de surlignage est bien delimitee");
+
     ok(!/innerHTML/.test(bloc),
        "le surlignage n'injecte pas de HTML — le journal vient du dehors");
 

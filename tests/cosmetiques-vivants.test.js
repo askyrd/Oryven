@@ -125,6 +125,16 @@ for (const a of ARBRES) {
   const hud = codeSeul(lire(a.dir + "/src/main/java/fr/evergreen/mods/HudRenderer.java"));
   const tick = hud.slice(hud.indexOf("tickHud"));
   const rendu = hud.slice(hud.indexOf("renderHud"), hud.indexOf("tickHud"));
+
+  /* La tranche n'est pas vide, et il faut le dire AVANT de s'en servir.
+   *
+   * `renderHud` precede `tickHud` dans ce fichier aujourd'hui. Le jour ou
+   * l'ordre s'inverse — ou l'un des deux est renomme — la tranche devient
+   * vide, et l'assertion d'ABSENCE ci-dessous passe sans rien lire : elle
+   * declarerait le rendu propre en ne regardant plus rien. Une assertion de
+   * presence echouerait bruyamment ; une absence, non. */
+  ok(rendu.length > 0, a.nom + " : la zone de rendu est bien delimitee");
+
   ok(/Cosmetiques\.verifier\(\)/.test(tick),
      a.nom + " : appele depuis tickHud");
   ok(!/Cosmetiques\.verifier\(\)/.test(rendu),

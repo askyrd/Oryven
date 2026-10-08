@@ -86,6 +86,15 @@ console.log("\n=== Elle ne relache que le mode hors-ligne ===");
      + occurrences);
 
   const avantVerif = src.slice(0, src.indexOf("const lic = await auth.checkLicense"));
+
+  /* L'ancre existe. Si elle etait renommee, `indexOf` rendrait -1 et la
+     tranche serait VIDE : l'assertion d'absence qui suit passerait en
+     declarant qu'aucun court-circuit ne precede la verification de licence,
+     sans avoir lu une ligne. C'est le garde le plus important de ce fichier,
+     et c'est celui qui se taisait le plus facilement. */
+  ok(avantVerif.length > 0,
+     "la zone qui precede la verification de licence est delimitee");
+
   ok(!/devHorsLigne[\s\S]{0,200}checkLicense/.test(avantVerif),
      "elle ne court-circuite pas la verification de licence Microsoft");
 }
@@ -140,6 +149,8 @@ console.log("\n=== Rien de tout cela n'atteint le disque ===");
 
   const cles = src.slice(src.indexOf("const ALLOWED_KEYS"),
                          src.indexOf("function publicCfg()"));
+  ok(cles.length > 0, "la liste ALLOWED_KEYS est bien delimitee");
+
   ok(!/adminVerifie|devHorsLigne|offlineOk/.test(cles),
      "l'interface ne peut poser aucun de ces drapeaux par cfg-set");
 }
