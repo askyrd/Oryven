@@ -230,6 +230,132 @@ class ShaderManager {
   /* Configuration d'Iris                                                */
   /* ------------------------------------------------------------------ */
 
+  /* ------------------------------------------------------------------ */
+  /* Le format .properties, pour de vrai                                 */
+  /* ------------------------------------------------------------------ */
+
+  /*
+   * Trois regles du format etaient ignorees, et la troisieme ne perdait pas
+   * une ligne : elle CORROMPAIT le fichier.
+   *
+   * Lecture d'un iris.properties edite a la main :
+   *
+   *     # un commentaire du joueur
+   *     shaderPack=BSL
+   *     enableShaders=true
+   *     qualite:haute
+   *     longue=debut\
+   *       suite
+   *     apres=garde-moi
+   *
+   * Ce que l'ancienne lecture en tirait :
+   *
+   *     shaderPack=BSL, enableShaders=true, longue="debut\", apres=garde-moi
+   *
+   *   1. `qualite` DISPARAIT. Le format accepte « : » et l'espace comme
+   *      separateurs, pas seulement « = », et la ligne etait simplement
+   *      sautee — donc absente a la reecriture. La methode promet pourtant
+   *      « en preservant toutes les cles ».
+   *
+   *   2. La CONTINUATION est perdue. Une ligne terminee par une barre
+   *      oblique inverse se poursuit sur la suivante ; « suite » n'arrivait
+   *      jamais, et la valeur gardait une barre orpheline.
+   *
+   *   3. Et c'est la que ca devient grave. Le fichier reecrit donnait :
+   *
+   *          longue=debut\
+   *          shaderPack=BSL
+   *
+   *      La barre finale fait de `shaderPack=BSL` la CONTINUATION de
+   *      `longue`. Iris ne voit alors plus aucun `shaderPack` : le pack du
+   *      joueur se reinitialise, sans message. Le module dont le metier est
+   *      d'ecrire cette cle produisait un fichier ou elle n'existe pas.
+   *
+   * On lit donc le format tel qu'il est, et on reecrit en echappant. La
+   * symetrie compte autant que chaque moitie : desechapper a la lecture sans
+   * echapper a l'ecriture rendrait la corruption CERTAINE au lieu de
+   * possible.
+   */
+
+  /**
+   * Les lignes LOGIQUES : les continuations sont recollees.
+   *
+   * Une barre oblique inverse en fin de ligne ne continue que si elle n'est
+   * pas elle-meme echappee — « a\\ » finit par une barre litterale et ne
+   * continue rien. On compte donc les barres finales.
+   */
+  static _lignesLogiques(raw) {
+    const out = [];
+    let courante = null;
+
+    for (const brute of String(raw).split(/\r?\n/)) {
+      const ligne = courante === null ? brute : brute.replace(/^[ \t\f]+/, "");
+
+      /* L'espace de tete d'une continuation appartient a la mise en page,
+         pas a la valeur : le format l'ignore. */
+      let barres = 0;
+      for (let i = ligne.length - 1; i >= 0 && ligne[i] === "\\"; i--) barres++;
+
+      if (barres % 2 === 1) {
+        courante = (courante === null ? "" : courante) + ligne.slice(0, -1);
+        continue;
+      }
+      out.push((courante === null ? "" : courante) + ligne);
+      courante = null;
+    }
+
+    /* Une barre en fin de FICHIER ne continue rien : on garde ce qu'on a. */
+    if (courante !== null) out.push(courante);
+    return out;
+  }
+
+  /** Les sequences d'echappement du format, ramenees a leur caractere. */
+  static _desechapper(s) {
+    return String(s).replace(/\\(u[0-9A-Fa-f]{4}|.)/g, (_, suite) => {
+      if (suite[0] === "u") return String.fromCharCode(parseInt(suite.slice(1), 16));
+      if (suite === "n") return "\n";
+      if (suite === "r") return "\r";
+      if (suite === "t") return "\t";
+      if (suite === "f") return "\f";
+      /* Tout le reste — barre, egal, deux-points, espace, diese — se note
+         echappe et se lit tel quel. */
+      return suite;
+    });
+  }
+
+  /**
+   * L'inverse, pour l'ecriture.
+   *
+   * Une CLE echappe aussi ses separateurs et tous ses espaces : sans cela
+   * « ma cle » se relirait comme la cle « ma » et la valeur « cle ». Une
+   * VALEUR n'echappe que son espace de TETE, qui serait sinon ignore.
+   */
+  static _echapper(s, estCle) {
+    let out = "";
+    const texte = String(s);
+
+    for (let i = 0; i < texte.length; i++) {
+      const c = texte[i];
+      if (c === "\\") { out += "\\\\"; continue; }
+      if (c === "\n") { out += "\\n"; continue; }
+      if (c === "\r") { out += "\\r"; continue; }
+      if (c === "\t") { out += "\\t"; continue; }
+      if (c === "\f") { out += "\\f"; continue; }
+
+      if (estCle) {
+        if (c === "=" || c === ":" || c === " ") { out += "\\" + c; continue; }
+        /* Un diese ou un point d'exclamation en TETE de cle ferait une
+           ligne de commentaire. */
+        if (i === 0 && (c === "#" || c === "!")) { out += "\\" + c; continue; }
+      } else if (i === 0 && c === " ") {
+        out += "\\ ";
+        continue;
+      }
+      out += c;
+    }
+    return out;
+  }
+
   /** Lit iris.properties en preservant toutes les cles. */
   readConfig() {
     const props = {};
@@ -240,17 +366,52 @@ class ShaderManager {
       return props;   // fichier absent : Iris le creera au premier lancement
     }
 
-    for (const line of raw.split(/\r?\n/)) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith("!")) continue;
-      const eq = trimmed.indexOf("=");
-      if (eq < 0) continue;
-      const key = trimmed.slice(0, eq).trim();
-      // Une ligne commencant par "=" produirait une cle vide, qui serait
-      // ensuite reecrite telle quelle et rendrait le fichier invalide pour
-      // Iris.
-      if (!key) continue;
-      props[key] = trimmed.slice(eq + 1).trim();
+    for (const logique of ShaderManager._lignesLogiques(raw)) {
+      const ligne = logique.replace(/^[ \t\f]+/, "");
+      if (!ligne || ligne.startsWith("#") || ligne.startsWith("!")) continue;
+
+      /* Le premier separateur NON echappe : « = », « : », ou une espace.
+         Les trois sont licites, et seul le premier compte. */
+      let coupe = -1;
+      for (let i = 0; i < ligne.length; i++) {
+        if (ligne[i] === "\\") { i++; continue; }
+        if (ligne[i] === "=" || ligne[i] === ":"
+            || ligne[i] === " " || ligne[i] === "\t" || ligne[i] === "\f") {
+          coupe = i;
+          break;
+        }
+      }
+
+      /* DEUX ecarts assumes a la regle du format, pour CE fichier.
+       *
+       * 1. Une ligne sans separateur est IGNOREE. Le format en ferait une
+       *    cle de valeur vide ; la reecrire ajouterait au fichier une cle
+       *    que le joueur n'y a pas mise, et une ligne sans separateur ne
+       *    peut de toute facon pas porter un reglage voulu.
+       *
+       * 2. Les espaces de BORD d'une valeur sont retires. Le format les
+       *    conserve a droite ; ici un « shaderPack=BSL » suivi d'une espace
+       *    ne correspondrait a aucun dossier de shaderpacks/, et le pack
+       *    paraitrait introuvable sans que rien ne le dise.
+       *
+       * Les deux etaient le comportement d'origine, et tests/shader.test.js
+       * les tient. On ne les change pas en passant : ce qui etait faux,
+       * c'etait le separateur unique et les continuations, pas ces choix-la. */
+      if (coupe < 0) continue;
+
+      const cleBrute = ligne.slice(0, coupe);
+      let reste = ligne.slice(coupe + 1);
+
+      /* Apres une espace separatrice, un « = » ou un « : » decoratif
+         appartient encore au separateur : « cle = valeur ». */
+      reste = reste.replace(/^[ \t\f]*[=:]?[ \t\f]*/, "");
+
+      const cle = ShaderManager._desechapper(cleBrute);
+      // Une ligne commencant par un separateur produirait une cle vide, qui
+      // serait ensuite reecrite telle quelle et rendrait le fichier invalide
+      // pour Iris.
+      if (!cle) continue;
+      props[cle] = ShaderManager._desechapper(reste).replace(/[ 	]+$/, "");
     }
     return props;
   }
@@ -265,8 +426,12 @@ class ShaderManager {
   writeConfig(patch) {
     const props = Object.assign(this.readConfig(), patch);
 
+    /* Echappe des DEUX cotes : une valeur qui finirait par une barre
+       oblique inverse ferait de la ligne suivante sa continuation, et la cle
+       suivante disparaitrait du fichier. C'est precisement ce qui arrivait. */
     const body = Object.entries(props)
-      .map(([k, v]) => k + "=" + v)
+      .map(([k, v]) => ShaderManager._echapper(k, true)
+                     + "=" + ShaderManager._echapper(v, false))
       .sort()
       .join("\n");
 

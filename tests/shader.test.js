@@ -209,15 +209,71 @@ function freshGameDir() {
     const dir = freshGameDir();
     fs.mkdirSync(path.join(dir, "config"), { recursive: true });
     fs.writeFileSync(path.join(dir, "config", "iris.properties"),
-      "ligne sans egal\n= valeur sans cle\n#commentaire\n\n  cle  =  valeur  \n");
+      "ligne sans egal\n= valeur sans cle\n#commentaire\n\n  cle  =  valeur  \n"
+      + "qualite:haute\nlongue=debut\\\n  suite\napres=garde-moi\n");
 
     const sm = new ShaderManager(dir, quiet);
     const props = sm.readConfig();
 
     ok(props.cle === "valeur", "espaces autour de la cle et de la valeur retires");
-    ok(!("ligne sans egal" in props), "ligne sans separateur ignoree");
     ok(!("" in props), "aucune cle vide : " + JSON.stringify(props));
-    ok(Object.keys(props).length === 1, "une seule cle valide retenue");
+
+    /* « ligne sans egal » n'etait PAS une ligne sans separateur.
+     *
+     * Ce bloc affirmait qu'elle etait ignoree, et comptait une seule cle
+     * retenue. C'etait un malentendu sur le format : en .properties,
+     * l'ESPACE est un separateur au meme titre que « = » et « : ». Java — et
+     * donc Iris — lit cette ligne comme la cle « ligne » valant « sans
+     * egal ». La jeter perdrait un reglage que le moteur de rendu honore.
+     *
+     * Le test encodait donc l'ancienne limitation de readConfig, qui ne
+     * connaissait que « = », et il la protegeait. */
+    ok(props.ligne === "sans egal",
+       "l'espace est un separateur, comme Iris le lit : "
+         + JSON.stringify(props.ligne));
+
+    /* Les deux-points aussi. Cette cle disparaissait purement et
+       simplement — y compris a la reecriture, alors que writeConfig promet
+       de preserver ce qu'il ne gere pas. */
+    ok(props.qualite === "haute", "les deux-points separent aussi");
+
+    /* Une ligne terminee par une barre oblique inverse se CONTINUE sur la
+       suivante, dont l'espace de tete appartient a la mise en page. */
+    ok(props.longue === "debutsuite",
+       "une valeur sur deux lignes est recollee : " + JSON.stringify(props.longue));
+
+    /* Et le plus grave : la cle qui SUIVAIT une continuation mal lue. La
+       valeur gardait une barre orpheline, qui faisait de la ligne suivante
+       sa continuation a la reecriture — « shaderPack » disparaissait du
+       fichier, et le pack du joueur se reinitialisait sans message. */
+    ok(props.apres === "garde-moi", "et la cle suivante survit");
+
+    /* L'ALLER-RETOUR, qui est la propriete qui compte.
+     *
+     * writeConfig promet de preserver les cles qu'il ne gere pas. On le
+     * verifie de la seule facon qui vaille : on ecrit, on relit, et on
+     * compare. Une lecture juste suivie d'une ecriture fautive produit la
+     * meme corruption qu'avant — c'est la symetrie qu'il faut tenir, pas
+     * chacune des deux moities. */
+    sm.writeConfig({ enableShaders: "false" });
+    const relus = sm.readConfig();
+
+    for (const [cle, attendu] of Object.entries(props)) {
+      ok(relus[cle] === attendu,
+         "aller-retour de « " + cle + " » : " + JSON.stringify(relus[cle]));
+    }
+    ok(relus.enableShaders === "false", "et la cle ecrite vaut ce qu'on a mis");
+
+    /* Aucune barre oblique inverse orpheline en fin de ligne : c'est elle
+       qui transformait la cle suivante en continuation, et faisait
+       disparaitre shaderPack du fichier. */
+    const brut = fs.readFileSync(path.join(dir, "config", "iris.properties"), "utf8");
+    const pendantes = brut.split(/\r?\n/)
+      .filter((l) => /(^|[^\\])(\\\\)*\\$/.test(l));
+    ok(pendantes.length === 0,
+       pendantes.length === 0
+         ? "aucune ligne ne se termine par une continuation"
+         : "continuation pendante : " + JSON.stringify(pendantes));
 
     fs.rmSync(dir, { recursive: true, force: true });
   }
