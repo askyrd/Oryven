@@ -114,6 +114,20 @@ public final class ModManager {
 
        Soixante-dix par defaut : visiblement plus petit que vanilla des
        le premier lancement, sans rien avoir a regler. */
+    /* Borne des coordonnees d'un bloc de HUD.
+     *
+     * Huit mille cent quatre-vingt-douze : au-dela, la position ne decrit
+     * plus un ecran mais une erreur — une valeur arrivee d'un config.json
+     * corrompu, ou d'un editeur qui a perdu son repere. On borne plutot que
+     * de refuser, pour qu'un bloc egare revienne a l'ecran au lieu de
+     * disparaitre.
+     *
+     * Le MEME nombre borne la route /v1/settings/hud cote launcher, sous le
+     * nom HUD_MAX dans main.js. Il etait ici un litteral nu, repete trois
+     * fois : trois endroits a changer ensemble, et rien pour le dire. Le test
+     * bornes-communes tient les deux cotes. */
+    public static final int HUD_MAX = 8192;
+
     public static final int ECHELLE_MIN = 50;
     public static final int ECHELLE_MAX = 150;
     private static int echelleHud = 70;
@@ -382,7 +396,7 @@ public final class ModManager {
                         JsonObject o = e.getValue().getAsJsonObject();
                         int px = o.get("x").getAsInt();
                         int py = o.get("y").getAsInt();
-                        if (px < 0 || py < 0 || px > 8192 || py > 8192) continue;
+                        if (px < 0 || py < 0 || px > HUD_MAX || py > HUD_MAX) continue;
                         positionsHud.put(e.getKey(), new int[] { px, py });
 
                         if (o.has("c")) {
@@ -778,8 +792,8 @@ public final class ModManager {
         if (mod == null) return false;
         if (px < 0) px = 0;
         if (py < 0) py = 0;
-        if (px > 8192) px = 8192;
-        if (py > 8192) py = 8192;
+        if (px > HUD_MAX) px = HUD_MAX;
+        if (py > HUD_MAX) py = HUD_MAX;
 
         mod.setPosition(px, py);
         positionsHud.put(modId, new int[] { px, py });
