@@ -37,6 +37,18 @@ const path = require("path");
 /** Au-dela, on s'arrete : une liste que personne ne peut parcourir ne sert pas. */
 const MAX_ENTREES = 400;
 
+/* Combien d'entrees un parcours de taille s'autorise a visiter.
+ *
+ * Un dossier de monde porte des milliers de fichiers de region : sans borne,
+ * l'ouverture du panneau resterait figee plusieurs secondes. Au-dela, la
+ * mesure s'arrete et se declare INCOMPLETE — c'est tout l'objet du drapeau
+ * rendu par tailleDossier.
+ *
+ * Nomme et exporte pour que le test puisse franchir la borne sans la
+ * recopier : un test qui porte son propre 4000 cesse de prouver quoi que ce
+ * soit le jour ou le budget change ici. */
+const BUDGET_PARCOURS = 4000;
+
 /** Extensions d'image que la galerie sait montrer. */
 const IMAGES = new Set([".png", ".jpg", ".jpeg", ".webp"]);
 
@@ -64,23 +76,65 @@ function statOuNull(p) {
   try { return fs.statSync(p); } catch { return null; }
 }
 
-/** Taille d'un dossier, bornee en profondeur et en nombre de fichiers. */
+/**
+ * Taille d'un dossier, bornee en nombre d'entrees.
+ *
+ * ------------------------------------------------------------------------
+ * Elle rend aussi si elle a pu tout compter
+ * ------------------------------------------------------------------------
+ *
+ * Le budget existe pour une bonne raison : un dossier de monde peut porter
+ * des dizaines de milliers de regions, et l'inventaire doit rester
+ * instantane. Mais il ne rendait qu'un NOMBRE, et ce nombre etait alors un
+ * sous-comptage presente comme une mesure. Un monde de plusieurs gigaoctets
+ * s'affichait a quelques dizaines de megaoctets, sans rien pour le dire — et
+ * l'on en conclut que la partie est presque vide.
+ *
+ * Ce depot tranche partout ailleurs dans l'autre sens : `modsSurVersion`
+ * rend `null` plutot qu'un `false` qui mentirait, l'ecran des mondes signale
+ * « sans level.dat » au lieu de cacher la ligne, et la boutique dit « 64 pas
+ * encore actives ». Un chiffre incertain doit se presenter comme incertain.
+ *
+ * Les liens ne sont pas suivis, et ce n'est pas un oubli : `isDirectory()`
+ * rend faux pour un lien symbolique comme pour une jonction Windows. Une
+ * boucle de liens ne peut donc pas se former — et le budget l'arreterait de
+ * toute facon.
+ */
 function tailleDossier(dir, restant) {
   let total = 0;
-  let budget = restant === undefined ? 4000 : restant;
+  let budget = restant === undefined ? BUDGET_PARCOURS : restant;
+  let complet = true;
   const pile = [dir];
 
-  while (pile.length && budget > 0) {
+  while (pile.length) {
+    if (budget <= 0) { complet = false; break; }
     const courant = pile.pop();
     for (const e of entrees(courant)) {
-      if (budget-- <= 0) break;
+      if (budget-- <= 0) { complet = false; break; }
       const p = path.join(courant, e.name);
       if (e.isDirectory()) { pile.push(p); continue; }
       const st = statOuNull(p);
       if (st) total += st.size;
     }
   }
-  return total;
+
+  /* Un dossier reste a explorer alors qu'on s'arrete : la mesure est
+     partielle, meme si le budget n'est pas tout a fait epuise. */
+  if (pile.length) complet = false;
+
+  return { octets: total, complet };
+}
+
+/**
+ * Combien d'entrees une liste a laissees de cote.
+ *
+ * Les listes sont plafonnees a MAX_ENTREES, et le disaient a personne : un
+ * joueur avec quatre cent cinquante mondes en voyait quatre cents, sans
+ * indice. Le nombre cache permet a l'interface de le dire.
+ */
+function restantes(dir) {
+  const n = entrees(dir).length;
+  return n > MAX_ENTREES ? n - MAX_ENTREES : 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -97,11 +151,18 @@ function resourcePacks(gameDir) {
 
     const p = path.join(dir, e.name);
     const st = statOuNull(p);
+
+    /* Mesuree UNE fois : la mesure coute des acces disque, et l'inventaire
+       doit rester instantane. Un fichier a une taille exacte ; un dossier
+       peut avoir ete trop grand pour etre compte en entier. */
+    const mesure = st && e.isDirectory() ? tailleDossier(p) : null;
+
     out.push({
       nom: e.name.replace(/\.zip$/i, ""),
       fichier: e.name,
       dossier: e.isDirectory(),
-      taille: st ? (e.isDirectory() ? tailleDossier(p) : st.size) : 0,
+      taille: mesure ? mesure.octets : (st ? st.size : 0),
+      tailleExacte: mesure ? mesure.complet : true,
       modifie: st ? st.mtime.toISOString() : null,
     });
   }
@@ -117,11 +178,18 @@ function shaderPacks(gameDir) {
     if (!e.isDirectory() && !estZip) continue;
     const p = path.join(dir, e.name);
     const st = statOuNull(p);
+
+    /* Mesuree UNE fois : la mesure coute des acces disque, et l'inventaire
+       doit rester instantane. Un fichier a une taille exacte ; un dossier
+       peut avoir ete trop grand pour etre compte en entier. */
+    const mesure = st && e.isDirectory() ? tailleDossier(p) : null;
+
     out.push({
       nom: e.name.replace(/\.zip$/i, ""),
       fichier: e.name,
       dossier: e.isDirectory(),
-      taille: st ? (e.isDirectory() ? tailleDossier(p) : st.size) : 0,
+      taille: mesure ? mesure.octets : (st ? st.size : 0),
+      tailleExacte: mesure ? mesure.complet : true,
       modifie: st ? st.mtime.toISOString() : null,
     });
   }
@@ -144,10 +212,15 @@ function mondes(gameDir) {
     if (!e.isDirectory()) continue;
     const p = path.join(dir, e.name);
     const level = statOuNull(path.join(p, "level.dat"));
+    const mesure = tailleDossier(p);
 
     out.push({
       nom: e.name,
-      taille: tailleDossier(p),
+      taille: mesure.octets,
+      /* Un monde depasse souvent le budget de parcours : le dire evite de
+         lire quelques dizaines de megaoctets la ou il y en a plusieurs
+         gigaoctets, et d'en conclure que la partie est presque vide. */
+      tailleExacte: mesure.complet,
       joue: level ? level.mtime.toISOString() : null,
       /* Un dossier de saves sans level.dat n'est pas un monde : c'est un
          reste, ou un dossier que quelqu'un a pose la. Le dire evite de
@@ -237,6 +310,22 @@ function inventaire(gameDir) {
       mondes: m,
       datapacks: dataPacks(gameDir),
       captures: captures(gameDir),
+
+      /* Ce que les listes ont laisse de cote.
+       *
+       * Chacune est plafonnee a MAX_ENTREES, et ne le disait a personne : un
+       * joueur avec quatre cent cinquante mondes en voyait quatre cents,
+       * sans un indice. Une liste tronquee qui se presente comme complete
+       * fait chercher ailleurs un monde qui est bien la.
+       *
+       * Les nombres sont rendus meme a zero : l'interface n'a pas a
+       * distinguer « rien de cache » de « on ne sait pas ». */
+      tronque: {
+        resourcepacks: restantes(path.join(gameDir, "resourcepacks")),
+        shaderpacks: restantes(path.join(gameDir, "shaderpacks")),
+        mondes: restantes(path.join(gameDir, "saves")),
+        captures: restantes(path.join(gameDir, "screenshots")),
+      },
     };
   } catch (e) {
     return { ok: false, error: String((e && e.message) || e) };
@@ -245,6 +334,7 @@ function inventaire(gameDir) {
 
 module.exports = {
   inventaire,
+  restantes,
   resourcePacks,
   shaderPacks,
   mondes,
@@ -252,4 +342,5 @@ module.exports = {
   captures,
   lisible,
   MAX_ENTREES,
+  BUDGET_PARCOURS,
 };

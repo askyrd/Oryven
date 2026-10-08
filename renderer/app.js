@@ -1463,8 +1463,43 @@ function vsLigne(nom, detail, sourNote) {
   return l;
 }
 
-function vsTaille(octets) {
+/**
+ * Une taille, et le fait qu'elle soit APPROCHEE.
+ *
+ * Le coeur borne son parcours a quelques milliers d'entrees pour que
+ * l'inventaire reste instantane. Un monde plus gros est donc sous-compte, et
+ * le chiffre s'affichait tel quel : quelques dizaines de megaoctets la ou il
+ * y en a plusieurs gigaoctets, et l'on en conclut que la partie est presque
+ * vide.
+ *
+ * Le signe « au moins » coute un caractere et rend le chiffre honnete.
+ */
+/**
+ * Dit ce que la liste a laisse de cote, ou rien.
+ *
+ * Le coeur plafonne chaque liste a quatre cents entrees — « une liste que
+ * personne ne peut parcourir ne sert pas », et c'est juste. Mais elle ne le
+ * disait a personne : un joueur avec quatre cent cinquante mondes en voyait
+ * quatre cents, sans un indice, et cherchait ailleurs une partie qui etait
+ * bien la.
+ */
+function vsResteNonListe(boite, inv, clef) {
+  const n = inv && inv.tronque ? inv.tronque[clef] : 0;
+  if (!Number.isFinite(n) || n <= 0) return;
+
+  const l = el("div", "vs-item");
+  l.appendChild(el("div", "vs-groupe",
+    n === 1 ? "1 autre non liste" : n + " autres non listes"));
+  boite.appendChild(l);
+}
+
+function vsTaille(octets, exacte) {
   if (!Number.isFinite(octets) || octets <= 0) return "";
+  const prefixe = exacte === false ? "≥ " : "";
+  return prefixe + vsTailleBrute(octets);
+}
+
+function vsTailleBrute(octets) {
   if (octets < 1024) return octets + " o";
   if (octets < 1024 * 1024) return Math.round(octets / 1024) + " Ko";
   if (octets < 1024 * 1024 * 1024) return (octets / (1024 * 1024)).toFixed(1) + " Mo";
@@ -1502,13 +1537,15 @@ async function peindreDossiers() {
     ? "Ce dossier de jeu n'a pas encore servi."
     : null;
 
-  for (const [boite, liste] of [[boites.vsPacks, inv.resourcepacks],
-                                [boites.vsShaderpacks, inv.shaderpacks]]) {
+  for (const [boite, liste, clef] of [
+        [boites.vsPacks, inv.resourcepacks, "resourcepacks"],
+        [boites.vsShaderpacks, inv.shaderpacks, "shaderpacks"]]) {
     if (!liste.length) { boite.appendChild(vsVide(rienEncore || "Aucun pack ici.")); continue; }
     for (const p of liste) {
-      boite.appendChild(vsLigne(p.nom, vsTaille(p.taille),
+      boite.appendChild(vsLigne(p.nom, vsTaille(p.taille, p.tailleExacte),
         p.dossier ? "dossier" : "archive"));
     }
+    vsResteNonListe(boite, inv, clef);
   }
 
   if (!inv.mondes.length) {
@@ -1520,10 +1557,11 @@ async function peindreDossiers() {
       const note = m.valide
         ? (m.joue ? "joue le " + vsDate(m.joue) : "")
         : "sans level.dat — le jeu ne le proposera pas";
-      const l = vsLigne(m.nom, vsTaille(m.taille), note);
+      const l = vsLigne(m.nom, vsTaille(m.taille, m.tailleExacte), note);
       if (!m.valide) l.classList.add("bad");
       boites.vsMondes.appendChild(l);
     }
+    vsResteNonListe(boites.vsMondes, inv, "mondes");
   }
 
   if (!inv.datapacks.length) {
@@ -1554,6 +1592,25 @@ async function peindreDossiers() {
       fig.appendChild(img);
       fig.appendChild(el("figcaption", "", vsDate(c.prise)));
       boites.vsGalerie.appendChild(fig);
+    }
+
+    /* La galerie est tronquee DEUX fois : a quatre cents par le coeur, puis a
+     * soixante ici — soixante vignettes suffisent a se reperer, et en poser
+     * quatre cents ferait un mur. Ni l'une ni l'autre ne le disait, si bien
+     * qu'un joueur avec mille captures en voyait soixante et pouvait croire
+     * les autres perdues.
+     *
+     * On additionne les deux coupes : ce qui compte pour lui est le nombre
+     * total qui n'est pas la, pas la facon dont il a ete retire. */
+    const ici = Math.max(0, inv.captures.length - 60);
+    const auCoeur = (inv.tronque && Number.isFinite(inv.tronque.captures))
+      ? inv.tronque.captures : 0;
+    const caches = ici + auCoeur;
+
+    if (caches > 0) {
+      boites.vsGalerie.appendChild(el("div", "vs-groupe",
+        caches === 1 ? "1 autre capture non affichee"
+                     : caches + " autres captures non affichees"));
     }
   }
 }

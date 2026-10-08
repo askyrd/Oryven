@@ -197,5 +197,95 @@ console.log("\n=== Le module ne modifie rien ===");
      "et le module n'appelle aucune fonction d'ecriture");
 }
 
+console.log("\n=== Une liste tronquee le DIT ===");
+{
+  /* Le plafond existe pour une bonne raison, et il ne le disait a personne :
+     un joueur avec quatre cent cinq mondes en voyait quatre cents, sans un
+     indice. Il cherchait alors ailleurs un monde qui est bien la. */
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "eg-trop-"));
+  for (let i = 0; i < D.MAX_ENTREES + 5; i++) monde(d, "m" + i);
+
+  const inv = D.inventaire(d);
+  ok(inv.mondes.length === D.MAX_ENTREES,
+     "la liste reste bornee a " + D.MAX_ENTREES + " (" + inv.mondes.length + ")");
+  ok(inv.tronque && inv.tronque.mondes === 5,
+     "et les cinq laisses de cote sont comptes : "
+     + (inv.tronque && inv.tronque.mondes));
+
+  ok(D.restantes(path.join(d, "saves")) === 5, "restantes() rend la difference");
+  ok(D.restantes(path.join(d, "shaderpacks")) === 0,
+     "et zero pour un dossier absent, pas undefined");
+
+  fs.rmSync(d, { recursive: true, force: true });
+}
+
+console.log("\n=== Les quatre nombres sont rendus meme a zero ===");
+{
+  /* Rendre `undefined` quand rien n'est cache obligerait l'interface a
+     distinguer « rien de cache » de « on ne sait pas » — et c'est exactement
+     la confusion qu'on vient de retirer. */
+  const inv = D.inventaire(jeuComplet());
+  ok(inv.tronque !== undefined, "le bloc est toujours la");
+
+  /* Lu a travers un objet de secours : si le bloc disparaissait, `inv.tronque[k]`
+     LEVERAIT, et un test qui plante n'execute pas les assertions suivantes —
+     une garde muette de plus, exactement ce qu'on corrige ici. */
+  const t = inv.tronque || {};
+  for (const k of ["resourcepacks", "shaderpacks", "mondes", "captures"]) {
+    ok(t[k] === 0, "tronque." + k + " vaut 0, pas undefined");
+  }
+}
+
+console.log("\n=== Une mesure bornee ne se presente pas comme exacte ===");
+{
+  /* Le parcours s'arrete au budget pour que le panneau reste instantane. Un
+     vrai monde le depasse — il porte des milliers de fichiers de region — et
+     le sous-total etait affiche tel quel : quelques dizaines de megaoctets la
+     ou il y en a plusieurs gigaoctets, et l'on en conclut que la partie est
+     presque vide. */
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "eg-gros-"));
+
+  const petit = monde(d, "Petit");
+  fs.writeFileSync(path.join(petit, "icon.png"), "i".repeat(100));
+
+  const region = path.join(monde(d, "Gros"), "region");
+  fs.mkdirSync(region, { recursive: true });
+  for (let i = 0; i <= D.BUDGET_PARCOURS; i++) {
+    fs.writeFileSync(path.join(region, "r." + i + ".mca"), "x");
+  }
+
+  const m = D.mondes(d);
+  const p = m.find((x) => x.nom === "Petit");
+  const g = m.find((x) => x.nom === "Gros");
+
+  ok(p.tailleExacte === true, "un monde compte en entier se dit exact");
+  ok(g.tailleExacte === false, "celui qui depasse le budget se dit approche");
+  ok(g.taille > 0, "la mesure partielle est tout de meme rendue : " + g.taille);
+  ok(g.taille <= D.BUDGET_PARCOURS + 200,
+     "et elle vaut ce qui a pu etre compte, pas une invention");
+
+  fs.rmSync(d, { recursive: true, force: true });
+}
+
+console.log("\n=== L'incertitude va jusqu'a l'ecran ===");
+{
+  /* Le defaut de ce depot : une chaine branchee d'un seul cote. Le coeur peut
+     rendre le drapeau et le compte, s'ils ne sont lus nulle part le joueur
+     voit toujours le meme chiffre muet. */
+  const src = fs.readFileSync(path.join(ROOT, "renderer/app.js"), "utf8");
+
+  ok(/vsTaille\(p\.taille,\s*p\.tailleExacte\)/.test(src),
+     "les packs passent leur drapeau a l'affichage");
+  ok(/vsTaille\(m\.taille,\s*m\.tailleExacte\)/.test(src),
+     "les mondes aussi");
+  ok(/exacte === false \? "≥ "/.test(src),
+     "et une taille approchee s'affiche precedee de « au moins »");
+
+  const appels = (src.match(/^\s+vsResteNonListe\(/gm) || []).length;
+  ok(appels >= 2, "vsResteNonListe est appele pour les listes (" + appels + ")");
+  ok(/inv\.tronque\[clef\]|inv\.tronque\.captures/.test(src),
+     "et il lit bien le bloc rendu par le coeur");
+}
+
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
 process.exitCode = fails ? 1 : 0;
