@@ -3980,3 +3980,96 @@ seul** ». Ce n'est plus vrai depuis cette passe.
 ## État des tests
 
 `npm run test:base` : **1876 assertions, 0 échec** (1804 avant).
+
+---
+
+# Vingt-et-unième passe — le registre avait cessé de suivre
+
+*8 octobre 2026*
+
+Demande : « revoit tout ton code encore et encore. améliore le. » Les passes
+qui suivent ce document n'y figuraient plus.
+
+## Le constat qui a motivé cette entrée
+
+Ce fichier s'arrêtait à la vingtième passe, le 13 septembre. **Soixante-dix-huit
+commits** ont atterri depuis. Plus personne ne pouvait dire ce qui avait été
+passé au crible.
+
+Ce n'est pas une négligence de forme : le dépôt se SERT de ce registre. L'en-tête
+de `tests/modules-audites.test.js` raisonne dessus noir sur blanc — *« Neuf
+d'entre eux — environ 1 900 lignes — n'avaient aucune mention dans AUDIT.md
+après onze audits »*. Un registre périmé rend cette question insoluble : la
+passe suivante refait le travail, ou saute une zone en croyant l'avoir vue.
+
+Et aucun test ne s'en plaignait, parce qu'aucun ne le lisait.
+
+## Ce qu'on ne fait pas, et pourquoi
+
+On ne reconstitue pas les soixante-dix-huit entrées manquantes.
+
+Les messages de commit de ce dépôt sont déjà des comptes rendus complets — ils
+nomment le défaut, la mesure, l'épreuve et ce qui a été refusé. Les recopier ici
+donnerait **deux sources pour une vérité**, c'est-à-dire exactement le défaut
+que ces passes passent leur temps à retirer. Deux récits du même correctif
+divergent au premier amendement, et l'on ne sait plus lequel fait foi.
+
+Ce document reprend donc le rôle qu'il tenait réellement : le registre de ce qui
+a été COUVERT, et l'index de là où le raisonnement se lit. Le détail est dans
+`git log`.
+
+## Ce que les sept passes du 7 et 8 octobre ont couvert
+
+Les cinq premières répondaient à des demandes précises ; les deux dernières à
+« revois tout ». Par zone, et dans l'ordre où le balayage les a prises :
+
+| Zone | Résultat |
+|---|---|
+| Jeton de session dans `latest.log` | fermé — le jeu l'écrivait lui-même |
+| Livraison empaquetée (`dist/`) | **quatre jours de travail n'arrivaient pas dans la partie** |
+| Code mort JS, canaux IPC | 2 éléments morts sur 142 fichiers ; 65 canaux câblés des deux côtés |
+| Méthodes publiques Java sans appelant | 43 → 6, chacune des six documentée |
+| Imports inutiles | 13 retirés, aucun restant |
+| Divergences entre les deux arbres | lissage des FPS, remise à zéro du combo, vignette, limite des repères, filtrage de la grille, `HitDelayMod` |
+| Lecteur de code des tests (`codeSeul`) | **cachait les deux tiers de `main.js`** |
+| Identifiants DOM, classes et jetons CSS | modale sans style ; 5 jetons inexistants, 31 emplois |
+| Palette en deux langages | `LICHEN_D` divergeait ; le trio des seuils était désaccordé de 1,75× |
+| Relais Cloudflare | **sain** — aucune fonction morte, onze routes rendues compte |
+| Plugin Paper | **sain** — deux accesseurs sans appelant, documentés comme tels |
+| Assertions creuses, tranches muettes | huit gardes se taisaient au lieu de tomber |
+| Bornes de part et d'autre de la frontière | une borne écrite six fois, dont cinq sans nom |
+
+Les deux lignes marquées **sain** comptent autant que les autres : une absence de
+défaut, vérifiée, évite à la passe suivante de refaire le même balayage.
+
+## Ce qui reste non balayé
+
+- la logique interne des vingt-six modules de `core/`, au-delà du code mort ;
+- celle de `renderer/`, au-delà du câblage vers le document et la feuille de
+  style ;
+- les neuf scripts de `tools/`.
+
+## Le garde
+
+`tests/journal-des-passes.test.js` compare la dernière date du registre à celle
+du dernier commit — deux dates du DÉPÔT, jamais celle du jour, pour qu'un dépôt
+au repos ne dérive pas tout seul. Au-delà de vingt-et-un jours de silence, il
+rougit en disant quoi ajouter.
+
+Il vérifie aussi que la numérotation des passes reste continue, sans doublon, et
+que la dernière entrée du fichier porte le plus grand numéro : c'est la seule
+chose qu'on puisse se tromper en ajoutant une entrée, et ce document est plein de
+renvois d'une passe à l'autre.
+
+Sa première version réclamait six passes titrées là où le document en titre
+quatre — il mélange « audits » et « passes » — et rougissait donc sur un fichier
+parfaitement sain. Un garde mal calibré se fait désarmer ; celui-ci ne compte
+plus, il vérifie la continuité.
+
+## État des tests
+
+`npm run test:base` : **3625 assertions, 0 échec** (1876 à la vingtième passe).
+
+Le nombre a presque doublé, et la moitié de cette hausse n'est pas du code neuf :
+ce sont des gardes posés sur des chaînes qui existaient déjà et que rien ne
+tenait.
