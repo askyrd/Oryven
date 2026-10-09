@@ -598,6 +598,19 @@ async function profilMinecraft(mcToken) {
   };
 }
 
+/* Au-dela, ce n'est plus un skin.
+ *
+ * Un skin depasse rarement quelques kilo-octets. Au-dela, c'est une image de
+ * 64 pixels qui embarque autre chose — metadonnees, ou pire.
+ *
+ * Exportee parce que `core/SkinInstaller.js` arrete la RECEPTION au meme
+ * endroit, pour ne pas lire cinq megaoctets avant de les jeter. Elle y etait
+ * recopiee, sous un commentaire qui affirmait « meme borne que la
+ * verification de PNG » : l'affirmation etait vraie et rien ne la tenait. Si
+ * les deux divergeaient, un skin legitime serait refuse pendant son
+ * telechargement avec un motif qui ne parle pas de format. */
+const TAILLE_SKIN_MAX = 512 * 1024;
+
 /**
  * Verifie qu'un fichier est un skin Minecraft acceptable.
  *
@@ -638,9 +651,7 @@ function verifierSkinPng(donnees) {
     };
   }
 
-  /* Un skin depasse rarement quelques kilo-octets. Au-dela, c'est une image
-     de 64 pixels qui embarque autre chose — metadonnees, ou pire. */
-  if (donnees.length > 512 * 1024) {
+  if (donnees.length > TAILLE_SKIN_MAX) {
     return { ok: false, motif: "fichier anormalement volumineux ("
                              + Math.round(donnees.length / 1024) + " Ko)" };
   }
@@ -729,7 +740,8 @@ function motifMojang(res) {
 
 module.exports = {
   login, refresh, checkLicense, obtenirSessionRelais,
-  profilMinecraft, verifierSkinPng, televerserSkin, reinitialiserSkin, choisirCape,
+  profilMinecraft, verifierSkinPng, TAILLE_SKIN_MAX,
+  televerserSkin, reinitialiserSkin, choisirCape,
   httpsTexture,
   postJson, getJson, bearer,
 };

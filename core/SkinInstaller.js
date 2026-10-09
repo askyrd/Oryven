@@ -55,8 +55,17 @@ const https = require("https");
 /** Le seul hote dont on accepte de telecharger une image. */
 const HOTE_AUTORISE = "textures.minecraft.net";
 
-/** Au-dela, ce n'est plus un skin. Meme borne que la verification de PNG. */
-const TAILLE_MAX = 512 * 1024;
+/* Au-dela, ce n'est plus un skin.
+ *
+ * La borne vient de la VERIFICATION, pas d'ici : `auth.verifierSkinPng`
+ * refuse ce qui la depasse, et la reception s'arrete au meme endroit pour ne
+ * pas lire cinq megaoctets avant de les jeter. Le commentaire d'origine
+ * disait deja « meme borne que la verification de PNG » — il le disait d'un
+ * litteral recopie, et deux copies d'une meme verite finissent par differer :
+ * en-dessous, un skin legitime serait refuse pendant son telechargement avec
+ * un motif qui ne parle pas de format ; au-dessus, la reception lirait pour
+ * rien. */
+const { TAILLE_SKIN_MAX: TAILLE_MAX } = require("../auth");
 
 /**
  * Telecharge un petit fichier, en refusant tout ce qui n'est pas attendu.
@@ -68,15 +77,35 @@ const TAILLE_MAX = 512 * 1024;
  */
 function telecharger(urlStr, timeoutMs = 10000) {
   return new Promise((resolve, reject) => {
+    /* Une seule sortie, pour que l'echeance globale soit toujours annulee :
+       un minuteur oublie tiendrait la boucle d'evenements eveillee. */
+    let echeance = null;
+    const fini = () => { clearTimeout(echeance); echeance = null; };
+    const reussi = (v) => { fini(); resolve(v); };
+    const echoue = (e) => { fini(); reject(e); };
+
     let u;
     try {
       u = new URL(urlStr);
     } catch {
-      return reject(new Error("adresse illisible"));
+      return echoue(new Error("adresse illisible"));
     }
-    if (u.protocol !== "https:") return reject(new Error("adresse non https"));
+    if (u.protocol !== "https:") return echoue(new Error("adresse non https"));
     if (u.hostname !== HOTE_AUTORISE) {
-      return reject(new Error("hote refuse : " + u.hostname));
+      return echoue(new Error("hote refuse : " + u.hostname));
+    }
+
+    /* Port et identifiants sont REFUSES, pas ignores.
+     *
+     * `https.get` recoit l'hote et le chemin, jamais l'URL : un « :8443 »
+     * glisse dans config.json disparaissait sans un mot et la requete partait
+     * quand meme sur 443. Faire autre chose que ce qui est ecrit, en
+     * silence, est precisement ce que la liste d'hotes cherche a eviter. */
+    if (u.port && u.port !== "443") {
+      return echoue(new Error("port refuse : " + u.port));
+    }
+    if (u.username || u.password) {
+      return echoue(new Error("identifiants refuses dans l'adresse"));
     }
 
     const req = https.get(
@@ -84,7 +113,7 @@ function telecharger(urlStr, timeoutMs = 10000) {
       (res) => {
         if (res.statusCode !== 200) {
           res.resume();
-          return reject(new Error("HTTP " + res.statusCode));
+          return echoue(new Error("HTTP " + res.statusCode));
         }
         const morceaux = [];
         let total = 0;
@@ -94,16 +123,29 @@ function telecharger(urlStr, timeoutMs = 10000) {
              remplirait la memoire avant qu'on ait de quoi le refuser. */
           if (total > TAILLE_MAX) {
             req.destroy();
-            return reject(new Error("fichier trop volumineux"));
+            return echoue(new Error("fichier trop volumineux"));
           }
           morceaux.push(c);
         });
-        res.on("end", () => resolve(Buffer.concat(morceaux)));
-        res.on("error", reject);
+        res.on("end", () => reussi(Buffer.concat(morceaux)));
+        res.on("error", echoue);
       }
     );
-    req.on("error", reject);
+    req.on("error", echoue);
+
+    /* Deux minuteurs, parce qu'ils ne mesurent pas la meme chose.
+     *
+     * `setTimeout` sur la requete surveille l'INACTIVITE, et se rearme a
+     * chaque octet recu : un hote qui livre un octet toutes les neuf secondes
+     * ne le declenche jamais. Or ce telechargement est ATTENDU par le
+     * lancement — le site d'appel promet « dix secondes au pire » — et le jeu
+     * ne demarrerait alors plus du tout. C'est la pire panne possible ici :
+     * perdre un apercu est benin, ne pas pouvoir jouer ne l'est pas.
+     *
+     * L'echeance globale rend cette promesse vraie. */
     req.setTimeout(timeoutMs, () => req.destroy(new Error("delai depasse")));
+    echeance = setTimeout(
+      () => req.destroy(new Error("delai global depasse")), timeoutMs);
   });
 }
 
@@ -166,22 +208,53 @@ class SkinInstaller {
      * C'est lui qui porte le pseudo, et le pseudo sert aux ecrans meme quand
      * l'image manque : un compte hors-ligne n'a pas de skin a telecharger,
      * et doit quand meme voir son nom. */
-    const ancien = this._profilPose();
-    this._ecrireProfil({ nom, uuid, variante, source: url, horodatage: Date.now() });
+    const fiche = { nom, uuid, variante };
+
+    /* Ce que le disque porte VRAIMENT.
+     *
+     * Le champ `source` sert de cache au lancement suivant, et il etait ecrit
+     * avec l'adresse demandee AVANT le telechargement. Un reseau coupe au
+     * moment precis d'un changement de skin laissait donc un profil qui
+     * annoncait la nouvelle image et un fichier qui portait l'ancienne : au
+     * lancement suivant le cache repondait « deja pose », le telechargement
+     * n'etait plus jamais retente, et le joueur gardait son ancien skin dans
+     * tous les ecrans EverGreen — jusqu'au changement de skin SUIVANT. Une
+     * intention enregistree comme un fait.
+     *
+     * Il n'est donc ecrit qu'apres une pose reussie, et chaque chemin d'echec
+     * reinscrit celui de l'image restee en place. */
+    const ancienne = this._sourcePosee();
 
     if (!url) {
       /* Hors-ligne, ou profil sans skin : on retire l'image precedente.
          La laisser ferait porter a un joueur le skin du compte d'avant —
          le genre de detail dont on cherche longtemps l'explication. */
       this._oublierSkin();
+      this._ecrireProfil({ ...fiche, source: "" });
       return { ok: true, pose: false };
     }
 
     /* Deja pose, et la source n'a pas change : rien a telecharger. Un skin
        ne change qu'a la demande du joueur, et le launcher relance la pose
        quand c'est le cas. */
-    if (ancien.source === url && fs.existsSync(this.fichierSkin)) {
+    if (ancienne === url) {
+      this._ecrireProfil({ ...fiche, source: url });
       return { ok: true, pose: true, cache: true };
+    }
+
+    /* Sans verification, on ne pose rien.
+     *
+     * Le controle etait facultatif : `this.verifier ? ... : { ok: true }`.
+     * L'en-tete de ce fichier promet pourtant que le PNG est juge AVANT
+     * d'etre ecrit, et le launcher injecte bien la fonction. Mais un defaut
+     * de cablage — le genre que ce depot a deja rencontre cinq fois — aurait
+     * fait ecrire n'importe quels octets sous le nom `active.png`, sans un
+     * mot, en gardant l'air de fonctionner. Un controle qu'on peut oublier
+     * d'installer n'est pas un controle. */
+    if (typeof this.verifier !== "function") {
+      this._ecrireProfil({ ...fiche, source: ancienne });
+      this.log.warn("Skin non pose : aucune verification de PNG fournie.");
+      return { ok: false, error: "verification indisponible" };
     }
 
     let donnees;
@@ -189,15 +262,18 @@ class SkinInstaller {
       donnees = await telecharger(url);
     } catch (e) {
       /* On GARDE l'image precedente : un reseau coupe ne doit pas effacer
-         un apercu qui fonctionnait hier. */
+         un apercu qui fonctionnait hier. Et on garde SA source avec elle,
+         pour que le prochain lancement reessaie. */
       this.log.warn("Skin non telecharge (" + (e && e.message) + ") — "
                     + "l'apercu garde l'image precedente.");
+      this._ecrireProfil({ ...fiche, source: ancienne });
       return { ok: false, error: e && e.message };
     }
 
-    const controle = this.verifier ? this.verifier(donnees) : { ok: true };
+    const controle = this.verifier(donnees);
     if (!controle.ok) {
       this.log.warn("Skin refuse : " + controle.motif);
+      this._ecrireProfil({ ...fiche, source: ancienne });
       return { ok: false, error: controle.motif };
     }
 
@@ -209,18 +285,37 @@ class SkinInstaller {
       fs.writeFileSync(temporaire, donnees);
       fs.renameSync(temporaire, this.fichierSkin);
     } catch (e) {
+      this._ecrireProfil({ ...fiche, source: ancienne });
       return { ok: false, error: "ecriture impossible : " + (e && e.message) };
     }
+
+    /* L'image est en place : c'est MAINTENANT que la source devient vraie. */
+    this._ecrireProfil({ ...fiche, source: url });
 
     this.log.log("Skin depose pour l'apercu hors partie ("
                  + controle.largeur + "x" + controle.hauteur + ", " + variante + ").");
     return { ok: true, pose: true, cache: false };
   }
 
+  /**
+   * L'adresse de l'image REELLEMENT posee, ou "" s'il n'y en a pas.
+   *
+   * Les deux conditions sont lues ensemble : un profil qui nomme une source
+   * sans fichier a cote, ou un fichier sans profil, ne valent pas un cache.
+   */
+  _sourcePosee() {
+    if (!fs.existsSync(this.fichierSkin)) return "";
+    const source = this._profilPose().source;
+    return typeof source === "string" ? source : "";
+  }
+
   _ecrireProfil(objet) {
     try {
+      /* L'horodatage est pose ICI : six chemins ecrivent ce fichier, et
+         celui qui l'oublierait rendrait un profil different des autres. */
+      const complet = { ...objet, horodatage: Date.now() };
       const temporaire = this.fichierProfil + ".tmp";
-      fs.writeFileSync(temporaire, JSON.stringify(objet, null, 2), "utf8");
+      fs.writeFileSync(temporaire, JSON.stringify(complet, null, 2), "utf8");
       fs.renameSync(temporaire, this.fichierProfil);
     } catch (e) {
       this.log.warn("Profil de skin non ecrit : " + (e && e.message));
