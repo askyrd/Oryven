@@ -33,6 +33,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { sansCommentaires } = require("./helpers/code-seul");
 const ROOT = path.resolve(__dirname, "..");
 
 const P = require(ROOT + "/core/ProfilsMods");
@@ -164,6 +165,162 @@ console.log("\n=== Supprimer oublie l'etiquette, pas les reglages ===");
 
   ok(!P.supprimer(cfg, "PvP").ok, "supprimer deux fois : refuse");
   ok(!P.appliquer(cfg, "Fantome").ok, "appliquer un inconnu : refuse");
+}
+
+console.log("\n=== Trois noms que l'objet JavaScript avalait ===");
+{
+  /* Le nom d'un profil est ce que le joueur TAPE, et trois de ces noms ne
+     sont pas des clefs sur un objet ordinaire.
+
+     `profils["__proto__"] = {...}` ne range rien : il remplace le prototype.
+     `JSON.stringify` n'ecrivant que les proprietes propres, le profil
+     s'enregistrait avec un `{ ok: true }`, un fichier reecrit, un message de
+     reussite — et rien sur le disque. C'est le defaut dont ce depot porte la
+     signature : une reussite annoncee pour un travail non fait. */
+  const cfg = cfgDepart();
+  cfg.mods = { fps: true, zoom: false };
+  cfg.modsHud = { fps: { x: 7, y: 9 } };
+
+  const r = P.enregistrer(cfg, "__proto__");
+  ok(r.ok === true, "le nom est accepte");
+
+  /* La seule verification qui compte : ce que le disque retiendra. */
+  const ecrit = JSON.stringify(cfg.modsProfils);
+  ok(/__proto__/.test(ecrit), "et il est VRAIMENT range : " + ecrit);
+
+  const relu = JSON.parse(JSON.stringify(cfg));
+  const l = P.liste(relu);
+  ok(l.profils.length === 1 && l.profils[0].nom === "__proto__",
+     "il survit a l'aller-retour par le fichier");
+  ok(l.actif === "__proto__", "et reste marque actif");
+
+  const a = P.appliquer(relu, "__proto__");
+  ok(a.ok === true && a.mods.fps === true && a.hud.fps.x === 7,
+     "il s'applique comme les autres");
+
+  /* Et rien n'a fuit sur le prototype commun : c'est tout l'objet du
+     changement, et une regression ici contaminerait tout le processus. */
+  ok(({}).fps === undefined && ({}).mods === undefined,
+     "aucune propriete n'a atteint Object.prototype");
+}
+
+console.log("\n=== Un nom herite n'est pas un profil existant ===");
+{
+  /* `appliquer` posait sa question autrement que ses deux voisines : `if (!p)`
+     apres une lecture indexee, la ou `enregistrer` et `supprimer` demandent
+     `hasOwnProperty`. Sur un objet ordinaire, `profils["constructor"]` rend
+     une fonction : le profil inexistant passait pour present, et la ligne
+     suivante LEVAIT sur son `hud` absent. Une exception dans un gestionnaire
+     IPC, la ou le module a une reponse prevue. */
+  const cfg = { modsProfils: { PvP: { mods: {}, hud: {} } } };
+
+  for (const nom of ["constructor", "__proto__", "toString", "valueOf",
+                     "hasOwnProperty", "isPrototypeOf"]) {
+    let r;
+    let leve = null;
+    try { r = P.appliquer(cfg, nom); } catch (e) { leve = e; }
+
+    ok(leve === null, "appliquer(" + nom + ") ne leve pas"
+       + (leve ? " — " + leve.message : ""));
+    ok(r && r.ok === false && r.error === "profil inconnu",
+       "  et repond « profil inconnu » : " + JSON.stringify(r));
+
+    let rs;
+    try { rs = P.supprimer(cfg, nom); } catch (e) { rs = { leve: e.message }; }
+    ok(rs && rs.ok === false, "  supprimer(" + nom + ") refuse de meme");
+  }
+
+  ok(P.liste(cfg).profils.length === 1, "et le vrai profil est intact");
+
+  /* Ce que les assertions ci-dessus ne prouvent PAS, et il faut le dire :
+     elles passent aussi avec l'ancien `if (!p)`, parce que la carte rendue par
+     `lire` n'a plus de prototype — plus rien a heriter, donc plus rien a
+     confondre. C'est ce changement-la qui porte le comportement.
+
+     Reste que les trois fonctions doivent poser la MEME question : un lecteur
+     ne devrait pas avoir a remonter jusqu'a `Object.create(null)` pour savoir
+     si `appliquer` est sur ses pieds, et un jour ou `lire` changerait de forme,
+     l'asymetrie ferait revenir l'exception. C'est cette symetrie qu'on garde
+     ici, et elle se lit sur le texte. */
+  const code = sansCommentaires(
+    fs.readFileSync(path.join(__dirname, "..", "core", "ProfilsMods.js"), "utf8"));
+  const questions = (code.match(/porte\(profils, v\.nom\)/g) || []).length;
+  ok(questions === 3,
+     "enregistrer, appliquer et supprimer demandent tous les trois "
+     + "l'appartenance reelle (" + questions + ")");
+  ok(!/const p = profils\[v\.nom\];\s*if \(!p\)/.test(code),
+     "et aucune ne conclut l'existence d'une lecture indexee");
+}
+
+console.log("\n=== Une entree nommee __proto__ dans les reglages eux-memes ===");
+{
+  /* La meme cause, un etage plus bas. `Object.assign({}, src)` ecrit par
+     affectation, donc declenche le setter `__proto__` : une bascule ou une
+     position portant ce nom — ce que `JSON.parse` sait produire des qu'on a
+     edite config.json a la main — disparaissait de la photo sans un mot.
+
+     Un identifiant de mod ne s'appelle pas ainsi dans notre catalogue. Mais
+     une copie qui perd une entree selon son nom est une copie qui ment, et
+     c'est le genre de perte qu'on ne rattache jamais a sa cause. */
+  const cfg = JSON.parse('{"mods":{"fps":true,"__proto__":true},'
+                       + '"modsHud":{"__proto__":{"x":4,"y":5}}}');
+
+  ok(Object.prototype.hasOwnProperty.call(cfg.mods, "__proto__"),
+     "le depart porte bien l'entree, comme apres un JSON.parse");
+
+  ok(P.enregistrer(cfg, "PvP").ok === true, "l'enregistrement reussit");
+  const ecrit = JSON.stringify(cfg.modsProfils.PvP);
+  ok((ecrit.match(/__proto__/g) || []).length === 2,
+     "la bascule ET la position sont dans la photo : " + ecrit);
+
+  const relu = JSON.parse(JSON.stringify(cfg));
+  relu.mods = {};
+  relu.modsHud = {};
+  const a = P.appliquer(relu, "PvP");
+  ok(Object.prototype.hasOwnProperty.call(a.mods, "__proto__"),
+     "et elles reviennent a l'application");
+  ok(a.hud["__proto__"] && a.hud["__proto__"].x === 4,
+     "la position avec ses coordonnees : " + JSON.stringify(a.hud));
+
+  ok(({}).x === undefined && ({}).fps === undefined,
+     "sans rien poser sur Object.prototype");
+}
+
+console.log("\n=== Un profil invisible ne contourne pas la borne ===");
+{
+  /* Consequence de la meme cause : `Object.keys` ne voyait pas le profil
+     range sous `__proto__`. La limite comptait donc un profil de moins, et le
+     joueur pouvait la depasser d'un cran — un cran sur douze, mais la barre
+     deborde quand meme. */
+  const cfg = cfgDepart();
+  ok(P.enregistrer(cfg, "__proto__").ok === true, "le premier passe");
+  for (let i = 1; i < P.MAX_PROFILS; i++) {
+    ok(P.enregistrer(cfg, "Profil " + i).ok === true, "profil " + i + " accepte");
+  }
+  const trop = P.enregistrer(cfg, "Un de trop");
+  ok(trop.ok === false && /trop de profils/.test(trop.error),
+     "et le treizieme est refuse : " + (trop.error || "accepte !"));
+}
+
+console.log("\n=== La longueur se compte en caracteres ===");
+{
+  /* `.length` compte des unites de code : une lettre hors du plan de base en
+     vaut deux, alors que l'expression reguliere, en mode `u`, compte des
+     caracteres. Les deux bornes se contredisaient, et c'est la plus sourde
+     qui parlait au joueur — « nom trop long » pour treize lettres, sous une
+     limite affichee a vingt-quatre. */
+  const astrale = "\u{1D400}";                      // A mathematique gras
+  ok([...astrale].length === 1 && astrale.length === 2,
+     "la lettre d'essai vaut bien un caractere pour deux unites de code");
+
+  ok(P.validerNom(astrale.repeat(13)).ok === true,
+     "treize de ces lettres sont acceptees");
+  ok(P.validerNom(astrale.repeat(24)).ok === true,
+     "vingt-quatre aussi — la borne annoncee est la borne appliquee");
+  ok(P.validerNom(astrale.repeat(25)).ok === false,
+     "vingt-cinq non");
+  ok(P.validerNom("a".repeat(25)).ok === false,
+     "et rien n'a change pour les lettres latines");
 }
 
 console.log("\n=== Une configuration abimee ne fait rien tomber ===");

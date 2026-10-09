@@ -33,6 +33,26 @@
  * applique un profil le modifierait en silence : le joueur croirait ajuster
  * sa partie, et decouvrirait son profil change au retour. Un profil est une
  * photo, pas une fenetre.
+ *
+ * ------------------------------------------------------------------------
+ * Pourquoi aucune de ces cartes n'a de prototype
+ * ------------------------------------------------------------------------
+ *
+ * Les clefs viennent du joueur : le NOM d'un profil est ce qu'il tape. Or sur
+ * un objet ordinaire, trois de ces noms ne sont pas des clefs.
+ *
+ * `profils["__proto__"] = { ... }` ne range rien : il remplace le prototype de
+ * l'objet. `JSON.stringify` n'ecrit que les proprietes propres, donc un profil
+ * nomme ainsi s'enregistrait avec un `{ ok: true }`, un fichier reecrit, un
+ * message de reussite a l'ecran — et rien sur le disque. Et en lecture, tout
+ * nom herite d'`Object.prototype` (`constructor`, `toString`, `valueOf`...)
+ * rendait un objet non nul : le test `if (!p)` le prenait pour un profil
+ * existant, et la ligne suivante levait sur `p.hud` absent.
+ *
+ * `Object.create(null)` rend ces noms a leur condition de clefs. Ils
+ * traversent JSON sans dommage — `JSON.parse` en fait des proprietes propres —
+ * et ce module n'utilise plus `Object.assign` sur ces cartes, parce
+ * qu'`Object.assign` passe par les setters et ramenerait le probleme.
  */
 
 /** Au-dela, la barre de profils deborde et le choix cesse d'etre un choix. */
@@ -42,6 +62,25 @@ const MAX_PROFILS = 12;
 const NOM = /^[\p{L}\p{N} _'-]{1,24}$/u;
 
 /**
+ * Copie plate d'une carte, sans prototype.
+ *
+ * `Object.assign({}, src)` ecrit par affectation, donc declenche le setter
+ * `__proto__` : une entree portant ce nom — ce que `JSON.parse` sait tres bien
+ * produire — disparaissait de la copie. Ici une clef reste une clef.
+ */
+function copiePlate(src) {
+  const out = Object.create(null);
+  if (!src || typeof src !== "object") return out;
+  for (const k of Object.keys(src)) out[k] = src[k];
+  return out;
+}
+
+/** Vrai si la carte porte VRAIMENT cette clef, heritage exclu. */
+function porte(carte, clef) {
+  return Object.prototype.hasOwnProperty.call(carte, clef);
+}
+
+/**
  * Valide un nom, ou dit pourquoi il ne va pas.
  *
  * @returns {{ok: true, nom: string}|{ok: false, error: string}}
@@ -49,7 +88,17 @@ const NOM = /^[\p{L}\p{N} _'-]{1,24}$/u;
 function validerNom(brut) {
   const nom = typeof brut === "string" ? brut.trim() : "";
   if (!nom) return { ok: false, error: "nom vide" };
-  if (nom.length > 24) return { ok: false, error: "nom trop long" };
+
+  /* Compte en CARACTERES, pas en unites de code.
+   *
+   * `.length` comptait double les lettres hors du plan de base, alors que
+   * l'expression reguliere, en mode `u`, compte des caracteres. Les deux
+   * bornes se contredisaient donc : un nom de treize lettres mathematiques
+   * etait refuse comme « trop long » sous une limite affichee a vingt-quatre.
+   * Deux ecritures d'une meme borne, et c'est toujours la plus sourde qui
+   * parle au joueur. */
+  if ([...nom].length > 24) return { ok: false, error: "nom trop long" };
+
   if (!NOM.test(nom)) return { ok: false, error: "nom invalide" };
   return { ok: true, nom };
 }
@@ -57,15 +106,23 @@ function validerNom(brut) {
 /** Les profils tels qu'ils sont stockes, nettoyes de ce qui n'a rien a y faire. */
 function lire(cfg) {
   const brut = cfg && cfg.modsProfils;
-  if (!brut || typeof brut !== "object" || Array.isArray(brut)) return {};
+  /* Sans prototype ici AUSSI, et c'est le chemin le plus frequente : c'est
+     celui du PREMIER enregistrement, quand `modsProfils` n'existe pas encore.
+     Un `{}` rendu ici ramenait le defaut en entier — le profil nomme
+     `__proto__` se perdait a la premiere sauvegarde, puis jamais plus. */
+  if (!brut || typeof brut !== "object" || Array.isArray(brut)) {
+    return Object.create(null);
+  }
 
-  const out = {};
+  const out = Object.create(null);
   for (const [nom, p] of Object.entries(brut)) {
     if (!validerNom(nom).ok) continue;
     if (!p || typeof p !== "object") continue;
     out[nom] = {
-      mods: (p.mods && typeof p.mods === "object" && !Array.isArray(p.mods)) ? p.mods : {},
-      hud: (p.hud && typeof p.hud === "object" && !Array.isArray(p.hud)) ? p.hud : {},
+      mods: (p.mods && typeof p.mods === "object" && !Array.isArray(p.mods))
+        ? copiePlate(p.mods) : Object.create(null),
+      hud: (p.hud && typeof p.hud === "object" && !Array.isArray(p.hud))
+        ? copiePlate(p.hud) : Object.create(null),
     };
   }
   return out;
@@ -77,7 +134,7 @@ function liste(cfg) {
   const actif = typeof (cfg && cfg.modsProfilActif) === "string" ? cfg.modsProfilActif : null;
 
   return {
-    actif: Object.prototype.hasOwnProperty.call(profils, actif) ? actif : null,
+    actif: actif !== null && porte(profils, actif) ? actif : null,
     profils: Object.entries(profils).map(([nom, p]) => ({
       nom,
       /* Le compte de mods ACTIFS, pas le nombre de clefs : une carte peut
@@ -101,7 +158,7 @@ function enregistrer(cfg, nomBrut) {
   if (!v.ok) return v;
 
   const profils = lire(cfg);
-  if (!Object.prototype.hasOwnProperty.call(profils, v.nom)
+  if (!porte(profils, v.nom)
       && Object.keys(profils).length >= MAX_PROFILS) {
     return { ok: false, error: "trop de profils (" + MAX_PROFILS + " au plus)" };
   }
@@ -109,15 +166,15 @@ function enregistrer(cfg, nomBrut) {
   /* COPIE PROFONDE des entrees de disposition : elles sont des objets, et
      les partager ferait qu'un deplacement ulterieur modifierait le profil
      enregistre. */
-  const hud = {};
+  const hud = Object.create(null);
   const source = (cfg.modsHud && typeof cfg.modsHud === "object") ? cfg.modsHud : {};
   for (const [id, p] of Object.entries(source)) {
     if (!p || typeof p !== "object") continue;
-    hud[id] = Object.assign({}, p);
+    hud[id] = copiePlate(p);
   }
 
   profils[v.nom] = {
-    mods: Object.assign({}, (cfg.mods && typeof cfg.mods === "object") ? cfg.mods : {}),
+    mods: copiePlate((cfg.mods && typeof cfg.mods === "object") ? cfg.mods : {}),
     hud,
   };
 
@@ -139,16 +196,23 @@ function appliquer(cfg, nomBrut) {
   if (!v.ok) return v;
 
   const profils = lire(cfg);
-  const p = profils[v.nom];
-  if (!p) return { ok: false, error: "profil inconnu" };
 
-  const hud = {};
+  /* La MEME question que ses deux voisines, posee de la meme facon.
+   *
+   * Elle s'en distinguait : `if (!p)` apres une lecture indexee. Sur un objet
+   * ordinaire, `profils["constructor"]` rend une fonction — un profil
+   * inexistant passait donc pour present, et la ligne d'apres levait sur son
+   * `hud` absent. Une exception la ou le module a une reponse prevue. */
+  if (!porte(profils, v.nom)) return { ok: false, error: "profil inconnu" };
+  const p = profils[v.nom];
+
+  const hud = Object.create(null);
   for (const [id, pos] of Object.entries(p.hud)) {
     if (!pos || typeof pos !== "object") continue;
-    hud[id] = Object.assign({}, pos);
+    hud[id] = copiePlate(pos);
   }
 
-  cfg.mods = Object.assign({}, p.mods);
+  cfg.mods = copiePlate(p.mods);
   cfg.modsHud = hud;
   cfg.modsProfilActif = v.nom;
   return { ok: true, nom: v.nom, mods: cfg.mods, hud: cfg.modsHud };
@@ -160,7 +224,7 @@ function supprimer(cfg, nomBrut) {
   if (!v.ok) return v;
 
   const profils = lire(cfg);
-  if (!Object.prototype.hasOwnProperty.call(profils, v.nom)) {
+  if (!porte(profils, v.nom)) {
     return { ok: false, error: "profil inconnu" };
   }
 
