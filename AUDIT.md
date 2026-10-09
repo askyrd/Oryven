@@ -4174,6 +4174,66 @@ De même, `BUDGET_PARCOURS` est nommé et exporté par `DossiersJeu` : un test q
 porte son propre `4000` cesse de prouver quoi que ce soit le jour où le budget
 change.
 
+## Le second balayage : une promesse qui ne répond jamais
+
+Une promesse qui ne se résout ni ne se rejette ne produit ni erreur, ni
+message, ni trace. L'interface attend, et le joueur n'a rien à signaler d'autre
+que « ça ne marche pas ».
+
+Le dépôt connaissait ce défaut et le disait noir sur blanc — le commentaire de
+`versions-list`, dans `main.js`, le décrit mot pour mot et pose le minuteur qui
+l'évite. Les dix-huit `new Promise` du code livré ont donc été passés un par
+un, et **trois** n'avaient pas de filet.
+
+| Site | Ce qui restait en suspens |
+|---|---|
+| `server-ping` (main.js) | le minuteur était désarmé **avant** la mise en forme : une `description` d'une forme inattendue, et la carte du serveur tournait sans fin |
+| `getJson` (launcher.js) | **aucun minuteur**, et il est attendu par le lancement : un portail captif qui prend la connexion sans répondre laissait le launcher sur « Lancement… » pour toujours |
+| `readBody` (api/server.js) | ni `end` ni `error` n'arrivent quand un client se tait après ses en-têtes ; la promesse survivait à la requête |
+
+Le premier a été trouvé en remontant la liste des `catch` vides : 42 portent une
+explication écrite, 6 n'en portaient pas, et cinq de ces six sont justes. Les
+deux autres ont été trouvés par le garde lui-même — mon balayage manuel les
+avait manqués, et celui d'`auth.js` que je croyais nu portait en réalité son
+minuteur.
+
+### Le garde est transversal, et c'est le point
+
+Les trois défauts sont corrigés, et chacun pourrait avoir son assertion. Mais
+c'est le **quatrième site**, celui que personne n'a encore écrit, qui compte :
+une promesse se crée en une ligne, et rien ne rappelle au moment de l'écrire
+qu'il lui faut une sortie garantie.
+
+`tests/promesses-tenues.test.js` énumère donc tous les `new Promise` du code
+livré et exige de chacun soit un minuteur, soit **une raison nommée** de s'en
+passer. Les six dispenses — une liaison TCP locale, un flux de fichier,
+`execFile` et son `timeout`, les deux modales qui attendent un humain, la
+requête entrante qui reçoit toujours `close` — portent chacune son explication,
+et le garde vérifie qu'elles visent encore du code : une dispense qui ne vise
+plus rien dispenserait en silence un site disparu pendant que le vrai, déplacé,
+repasserait inaperçu.
+
+La dispense des modales ne se contente pas d'affirmer : un bloc vérifie que les
+quatre sorties — Valider, Annuler, le voile, Échap — passent toutes par
+`askFermer`, et que rien d'autre ne pose le résolveur.
+
+Éprouvé en ajoutant une promesse neuve et nue dans `core/WalletManager.js` : le
+garde la nomme, avec son fichier et sa fonction.
+
+### Deux fautes dans le garde, trouvées par lui-même
+
+Sa première version cherchait la première accolade après `new Promise(` — ce qui
+marche pour `(resolve) => { … }` et pas du tout pour `(r) => setTimeout(r, ms)`,
+qui n'en a aucune : elle attrapait l'accolade de la fonction suivante et rendait
+vingt-six lignes étrangères. Le garde a donc signalé `sleep`, qui est pourtant un
+minuteur à lui tout seul, et c'est ainsi que l'erreur s'est vue. Le comptage se
+fait maintenant sur les parenthèses.
+
+Et son bilan s'imprimait dans le `then` du dernier bloc asynchrone, alors que
+deux blocs en portent : l'ordre des micro-tâches le voulait bien, mais un échec
+arrivé après le bilan n'aurait été compté nulle part. Un test dont l'échec peut
+passer inaperçu est exactement ce que ce fichier traque ailleurs.
+
 ## Ce qui reste non balayé
 
 - la logique interne des vingt-et-un autres modules de `core/` ;
@@ -4191,7 +4251,7 @@ change.
 
 ## État des tests
 
-`npm run test:base` : **3775 assertions, 0 échec** (3625 à la vingt-et-unième
+`npm run test:base` : **3838 assertions, 0 échec** (3625 à la vingt-et-unième
 passe).
 
 La hausse tient presque entièrement à des gardes posés sur des chemins d'échec

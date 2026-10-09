@@ -96,16 +96,84 @@ function assertHost(urlStr) {
   return u;
 }
 
+/** Au-dela, ce n'est plus un manifeste. Mojang en sert environ 200 Kio. */
+const JSON_MAX = 4 * 1024 * 1024;
+
+/** Delai d'inactivite, et echeance globale : voir getJson. */
+const JSON_DELAI_MS = 20000;
+
+/**
+ * Lit un JSON de manifeste, sans jamais rester en suspens.
+ *
+ * ------------------------------------------------------------------------
+ * Ce telechargement est ATTENDU par le lancement
+ * ------------------------------------------------------------------------
+ *
+ * `resolveVersionJson` l'attend pour trouver la version demandee. Et il
+ * n'avait AUCUN minuteur : `.on("error", reject)` couvre une connexion
+ * refusee, pas une connexion ACCEPTEE qui ne repond jamais. Un portail
+ * captif d'hotel ou de campus fait exactement cela — il prend la connexion
+ * et se tait. La promesse ne se resolvait alors jamais, et le launcher
+ * restait sur « Lancement... » sans fin et sans message.
+ *
+ * Deux minuteurs, parce qu'ils ne mesurent pas la meme chose :
+ * `req.setTimeout` surveille l'inactivite et se rearme a chaque octet recu,
+ * donc un hote qui goutte ne le declenche jamais ; l'echeance globale, elle,
+ * ne se rearme pas. C'est la meme paire que dans `core/SkinInstaller.js`, et
+ * pour la meme raison.
+ *
+ * Le corps est borne pendant la reception, comme `FabricInstaller` le fait
+ * pour le profil Fabric : sans borne, une reponse sans fin remplirait la
+ * memoire avant qu'on ait de quoi la refuser.
+ */
 function getJson(urlStr) {
-  assertHost(urlStr);
   return new Promise((resolve, reject) => {
-    https.get(urlStr, (res) => {
-      if (res.statusCode !== 200) { res.resume(); return reject(new Error("HTTP " + res.statusCode + " sur " + urlStr)); }
+    /* Une seule sortie, pour que l'echeance soit toujours annulee : un
+       minuteur oublie tiendrait la boucle d'evenements eveillee. */
+    let echeance = null;
+    const fini = () => { clearTimeout(echeance); echeance = null; };
+    const reussi = (v) => { fini(); resolve(v); };
+    const echoue = (e) => { fini(); reject(e); };
+
+    /* Le refus d'hote est une REJECTION, pas une exception synchrone.
+     *
+     * `assertHost` etait appele avant la promesse : la fonction annonce une
+     * promesse et pouvait lever a la place. Le seul appelant l'attend avec
+     * `await`, qui traite les deux de la meme facon — c'est pourquoi rien ne
+     * s'en plaignait. Maintenant qu'elle est exportee, un appelant en
+     * `.then().catch()` recevrait une exception que son `catch` ne verrait
+     * pas. Un contrat a une seule forme. */
+    try {
+      assertHost(urlStr);
+    } catch (e) {
+      return echoue(e);
+    }
+
+    const req = https.get(urlStr, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume();
+        return echoue(new Error("HTTP " + res.statusCode + " sur " + urlStr));
+      }
       let d = "";
       res.setEncoding("utf8");
-      res.on("data", (c) => (d += c));
-      res.on("end", () => { try { resolve(JSON.parse(d)); } catch (e) { reject(e); } });
-    }).on("error", reject);
+      res.on("data", (c) => {
+        d += c;
+        if (d.length > JSON_MAX) {
+          req.destroy();
+          echoue(new Error("Reponse demesuree sur " + urlStr));
+        }
+      });
+      res.on("end", () => {
+        try { reussi(JSON.parse(d)); } catch (e) { echoue(e); }
+      });
+    });
+
+    req.on("error", echoue);
+    req.setTimeout(JSON_DELAI_MS,
+      () => req.destroy(new Error("Delai depasse : " + urlStr)));
+    echeance = setTimeout(
+      () => req.destroy(new Error("Delai global depasse : " + urlStr)),
+      JSON_DELAI_MS);
   });
 }
 
@@ -1534,6 +1602,7 @@ async function launch(opts, onProgress, onLog, onExit) {
    normaux). Une regression y serait a nouveau invisible jusqu'au tout
    dernier instant. */
 module.exports = { launch, prepare, findJava, resolveJava, scanModsFolder, screenJvmArgs,
+                    getJson, JSON_MAX, JSON_DELAI_MS,
                     empreintesEmbarquees, oublierEmpreintesEmbarquees,
                     envAssaini, ENV_INJECTION,
                     masquerJetons, relaisParLignes,

@@ -224,6 +224,21 @@ function readBody(req, limit = MAX_BODY) {
 
     req.on("end", () => { if (!aborted) resolve(Buffer.concat(chunks).toString("utf8")); });
     req.on("error", (e) => { if (!aborted) reject(e); });
+
+    /* Une requete INTERROMPUE n'emet ni `end` ni toujours `error`.
+     *
+     * Un client qui envoie ses en-tetes puis se tait — un processus local
+     * tue au mauvais moment, un mod qui perd sa socket — laissait cette
+     * promesse en suspens pour de bon, et le gestionnaire qui l'attend avec
+     * elle. Node finit par detruire la socket au bout de son
+     * `requestTimeout`, mais la detruire n'emet pas forcement `error` : la
+     * promesse survivait a la requete.
+     *
+     * `close` arrive dans tous les cas, y compris apres un `end` normal —
+     * ou le `reject` ne fait alors rien, la promesse etant deja tenue. */
+    req.on("close", () => {
+      if (!aborted) reject(new Error("requete interrompue"));
+    });
   });
 }
 
@@ -1128,7 +1143,10 @@ function createApi(options = {}) {
   return { server, store, limiter };
 }
 
-module.exports = { createApi, PresenceStore, RateLimiter, TTL_MS };
+/* `readBody` est exportee pour une seule raison : eprouver qu'une requete
+   interrompue libere bien son gestionnaire. Le cas ne se fabrique pas depuis
+   l'exterieur — il faut emettre `close` sans `end`. */
+module.exports = { createApi, PresenceStore, RateLimiter, TTL_MS, readBody };
 
 /* Lancement direct : node api/server.js */
 if (require.main === module) {
