@@ -278,6 +278,55 @@ function freshGameDir() {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 
+  /* ================================================================== */
+  console.log("\n=== Une clef du fichier reste une clef ===");
+  {
+    /* L'en-tete que ce module ECRIT dans iris.properties promet que « les
+       cles non gerees par le launcher sont preservees ». Elle etait fausse
+       pour une clef precise.
+
+       `props["__proto__"] = "..."` sur un objet ordinaire ne range rien : le
+       setter herite d'Object.prototype refuse une chaine et l'ignore en
+       silence. La clef manquait donc a la carte, et `writeConfig` — qui
+       reecrit le fichier ENTIER depuis cette carte — supprimait la ligne.
+
+       Aucun pack de shaders ne nomme ainsi une option. Mais ce module a
+       justement ete corrige pour avoir pu produire un fichier sans
+       `shaderPack` : un ecrivain qui perd ce qu'il n'a pas compris est le
+       defaut dont on se garde ici, et il restait une porte. */
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eg-shader-proto-"));
+    const sm = new ShaderManager(dir, quiet);
+    fs.mkdirSync(path.dirname(sm.configPath), { recursive: true });
+    fs.writeFileSync(sm.configPath,
+      "shaderPack=BSL\n__proto__=garde-moi\nconstructor=aussi\n"
+      + "enableShaders=true\n");
+
+    const props = sm.readConfig();
+    ok(Object.keys(props).join(",")
+       === "shaderPack,__proto__,constructor,enableShaders",
+       "les quatre clefs sont lues, dans l'ordre du fichier : "
+       + Object.keys(props).join(","));
+    ok(props["__proto__"] === "garde-moi",
+       "et celle-la porte sa valeur, pas un prototype : "
+       + JSON.stringify(props["__proto__"]));
+
+    sm.writeConfig({ enableShaders: "false" });
+    const apres = fs.readFileSync(sm.configPath, "utf8");
+
+    ok(/^__proto__=garde-moi$/m.test(apres),
+       "la ligne survit a la reecriture : " + JSON.stringify(apres));
+    ok(/^constructor=aussi$/m.test(apres), "celle-ci aussi");
+    ok(/^shaderPack=BSL$/m.test(apres), "et le pack n'a pas bouge");
+    ok(/^enableShaders=false$/m.test(apres), "le patch demande est applique");
+
+    /* Rien ne doit avoir atteint le prototype commun : une regression ici
+       donnerait a tout objet du processus une propriete « garde-moi ». */
+    ok(({}).shaderPack === undefined && !("garde-moi" in {}),
+       "et Object.prototype est intact");
+
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
   console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
   process.exitCode = fails ? 1 : 0;
 })();

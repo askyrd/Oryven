@@ -4073,3 +4073,127 @@ plus, il vérifie la continuité.
 Le nombre a presque doublé, et la moitié de cette hausse n'est pas du code neuf :
 ce sont des gardes posés sur des chaînes qui existaient déjà et que rien ne
 tenait.
+
+---
+
+# Vingt-deuxième passe — une intention enregistrée comme un fait
+
+*9 octobre 2026*
+
+Demande : « revoit tout ton code encore et encore. améliore le. », puis
+« continue ». La vingt-et-unième passe nommait quatre modules de `core/` que
+chacun **un seul fichier de test** couvrait, et les désignait comme la veine à
+suivre. Elle est close.
+
+## Le défaut de cette passe
+
+Les cinq trouvailles sont une même phrase sous cinq formes : **le programme
+inscrit ce qu'il voulait obtenir, et le relit comme ce qu'il a obtenu.**
+
+C'est le cousin direct du défaut de signature de ce dépôt — une chaîne branchée
+d'un seul côté. Là, un maillon manquait ; ici, le maillon écrit avant de savoir
+si le suivant a tenu.
+
+| Zone | Trouvaille |
+|---|---|
+| `core/DossiersJeu.js` | deux troncatures silencieuses : une liste plafonnée à 400 et une mesure arrêtée à 4000 entrées, toutes deux présentées comme complètes |
+| `core/SkinInstaller.js` | **le profil annonçait le skin demandé avant de l'avoir** : un réseau coupé au moment d'un changement de skin figeait l'ancienne image pour toujours |
+| `core/SurveillanceMods.js` | **une lecture qui échoue valait une preuve** : un jar verrouillé le temps d'un antivirus arrêtait la partie du joueur |
+| `core/ProfilsMods.js` | **un profil nommé `__proto__` s'annonçait enregistré et ne l'était pas** ; trois noms hérités faisaient lever `appliquer` |
+| `core/ShaderManager.js` | la même cause, un étage plus bas : une clef `__proto__` du fichier de shaders disparaissait à la réécriture — sous un en-tête qui promet de préserver les clefs non gérées |
+
+### Ce qui distingue les deux moitiés
+
+Les deux premières lignes trompent **l'affichage** : un chiffre inexact, une
+liste amputée. Le joueur cherche ailleurs un monde qui est là, ou croit sa
+partie presque vide.
+
+Les trois suivantes trompent **le programme lui-même**, qui relit son propre
+enregistrement comme un fait établi. Celle de `SurveillanceMods` est la plus
+coûteuse, parce que ce module tue la session : il ne connaissait que deux
+réponses — identique, différent — là où il lui en faut trois. La troisième est
+« ne sait pas », et le module l'écrivait comme « a changé ».
+
+## Les trois noms que l'objet JavaScript avale
+
+Le nom d'un profil de mods est ce que le joueur tape. Or `profils["__proto__"]
+= { … }` ne range rien : il remplace le prototype. `JSON.stringify` n'écrivant
+que les propriétés propres, l'enregistrement rendait `{ ok: true }`, réécrivait
+`config.json`, affichait une réussite — et ne gardait rien.
+
+Trois conséquences de la même cause : `Object.keys` ne voyait pas ce profil,
+donc la borne des douze pouvait être dépassée d'un cran ; tout nom hérité
+d'`Object.prototype` (`constructor`, `toString`, `valueOf`…) rendait un objet
+non nul, et `appliquer` — seule des trois fonctions à conclure l'existence
+d'une lecture indexée, là où ses voisines demandent `hasOwnProperty` — levait
+sur un `hud` absent ; et `Object.assign({}, src)`, qui écrit par affectation,
+perdait une bascule portant ce nom.
+
+`Object.create(null)` rend ces noms à leur condition de clefs. Le balayage qui
+a suivi a montré que `main.js` était **sain** sur ce point : ses trois chemins
+d'écriture exigent déjà `hasOwnProperty` avant d'indexer. Le résidu demande un
+`config.json` édité à la main et coûte un réglage, pas une faille : il est
+nommé ici plutôt que corrigé au prix d'une retouche de `readCfg`.
+
+## Ce que les épreuves ont appris, et c'est le plus utile
+
+Quatorze injections de défaut. **Quatre n'ont d'abord rien fait rougir**, et
+chacune pour une raison différente :
+
+- *la source du skin écrite avant le téléchargement* — l'injection était
+  infidèle : mes propres chemins d'échec réécrivaient aussitôt la bonne
+  valeur. Le défaut d'origine remis tel quel rougit trois assertions ;
+- *la chaîne « illisible » rendue à la surveillance* — mes gardes donnaient le
+  sentinelle à la main à `comparer`. Les deux moitiés étaient justes et rien ne
+  vérifiait qu'elles se rejoignent : le défaut même que ce dépôt passe son
+  temps à trouver ailleurs, dans le test cette fois. La lecture est devenue
+  injectable, parce qu'un jar verrouillé ne se fabrique pas dans un test ;
+- *`Object.assign` rendu à la copie des profils* — aucune de mes cartes
+  d'essai ne portait de clef piégée ;
+- *le test de vérité rendu à `appliquer`* — il **passe**, et c'est juste : la
+  carte n'a plus de prototype, donc plus rien à confondre. Ce qui est gardé
+  n'est pas le comportement, déjà porté par `Object.create(null)`, mais la
+  symétrie des trois fonctions — pour qu'un lecteur n'ait pas à remonter
+  jusqu'au prototype, et qu'une évolution de `lire` ne fasse pas revenir
+  l'exception. Le dire vaut mieux que laisser croire à une couverture.
+
+Et une épreuve a trouvé un manque dans un correctif de cette passe : le garde
+des deux minuteurs du téléchargement de skin a vu que la réponse non-200
+rejetait sans annuler l'échéance globale.
+
+## Deux bornes de plus, sous un seul nom
+
+`TAILLE_MAX` valait `512 * 1024` dans `SkinInstaller`, sous un commentaire qui
+affirmait « même borne que la vérification de PNG ». C'était vrai et rien ne le
+tenait ; le test portait **sa propre copie** du littéral. La borne s'appelle
+`TAILLE_SKIN_MAX`, vit avec la vérification dans `auth.js`, et le test confronte
+désormais les deux côtés au lieu de recopier le nombre. Même geste que la
+vingt-et-unième passe sur les bornes de part et d'autre de la frontière Java.
+
+De même, `BUDGET_PARCOURS` est nommé et exporté par `DossiersJeu` : un test qui
+porte son propre `4000` cesse de prouver quoi que ce soit le jour où le budget
+change.
+
+## Ce qui reste non balayé
+
+- la logique interne des vingt-et-un autres modules de `core/` ;
+- `renderer/`, au-delà du câblage vers le document et la feuille de style ;
+- les neuf scripts de `tools/`.
+
+## Ce qui n'appartient pas au code
+
+- La **signature de l'exécutable** reste absente, par décision explicite du
+  propriétaire : il ne paie pas pour un certificat aujourd'hui. `npm run dist`
+  le dit à chaque empaquetage, et le contrôle d'intégrité d'`app.asar` reste
+  sans ancrage tant que c'est le cas.
+- La **vérification en partie** ne peut pas être faite d'ici : lancer *Jouer*
+  appartient au joueur.
+
+## État des tests
+
+`npm run test:base` : **3775 assertions, 0 échec** (3625 à la vingt-et-unième
+passe).
+
+La hausse tient presque entièrement à des gardes posés sur des chemins d'échec
+— réseau coupé, fichier verrouillé, dossier illisible, nom avalé par le langage.
+C'est là que ces cinq modules se taisaient.

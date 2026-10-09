@@ -358,7 +358,15 @@ class ShaderManager {
 
   /** Lit iris.properties en preservant toutes les cles. */
   readConfig() {
-    const props = {};
+    /* Sans prototype : les clefs viennent du FICHIER, pas de nous.
+     *
+     * `props["__proto__"] = "x"` sur un objet ordinaire ne range rien — le
+     * setter herite refuse une chaine et l'ignore. La clef disparaissait donc
+     * de la carte, et `writeConfig`, qui reecrit le fichier depuis cette
+     * carte, aurait efface la ligne. C'est mot pour mot le defaut que ce
+     * module vient de corriger ailleurs : un ecrivain qui perd ce qu'il n'a
+     * pas compris. */
+    const props = Object.create(null);
     let raw;
     try {
       raw = fs.readFileSync(this.configPath, "utf8");
