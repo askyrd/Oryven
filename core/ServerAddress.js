@@ -80,4 +80,51 @@ function parseServerAddress(address) {
   return { ok: true, host, port };
 }
 
-module.exports = { parseServerAddress };
+/** Au-dela, on arrete de descendre : un MOTD n'a pas seize etages. */
+const MOTD_PROFONDEUR_MAX = 16;
+
+/**
+ * Aplatit la `description` d'une reponse de serveur en une ligne de texte.
+ *
+ * ------------------------------------------------------------------------
+ * Pourquoi elle vit ici
+ * ------------------------------------------------------------------------
+ *
+ * Meme raison que l'analyse d'adresse au-dessus : c'est du traitement de
+ * texte pur, et il etait enferme dans `main.js`, donc intestable sans
+ * Electron. Or ce texte vient d'un serveur QUELCONQUE, a une adresse que le
+ * joueur a tapee. C'est, avec la reponse du relais, l'une des deux seules
+ * donnees etrangeres que le launcher met en forme — elle merite d'etre
+ * eprouvee.
+ *
+ * ------------------------------------------------------------------------
+ * Les deux reponses qui faisaient tourner la carte du serveur sans fin
+ * ------------------------------------------------------------------------
+ *
+ * `desc.text || ""` rendait l'objet tel quel quand `text` en etait un, et
+ * l'appelant enchaine sur `.replace(...)` : `{"description":{"text":{}}}`
+ * faisait lever TypeError. Et la descente n'etait pas bornee : un `extra`
+ * imbrique vingt mille fois epuisait la pile.
+ *
+ * Dans les deux cas l'exception partait dans le `catch` volontaire du
+ * gestionnaire de donnees, le minuteur venait d'etre desarme, et la promesse
+ * ne se resolvait JAMAIS. Le joueur voyait une carte qui tourne indefiniment,
+ * sans message et sans fin.
+ *
+ * La descente se fait donc en BOUCLE et non par `map` : `extra.map(flatMotd)`
+ * passe l'index comme deuxieme argument, c'est-a-dire comme profondeur — le
+ * piege se referme dans le correctif lui-meme.
+ */
+function flatMotd(desc, profondeur = 0) {
+  if (typeof desc === "string") return desc;
+  if (!desc || typeof desc !== "object") return "";
+
+  let out = typeof desc.text === "string" ? desc.text : "";
+
+  if (Array.isArray(desc.extra) && profondeur < MOTD_PROFONDEUR_MAX) {
+    for (const part of desc.extra) out += flatMotd(part, profondeur + 1);
+  }
+  return out;
+}
+
+module.exports = { parseServerAddress, flatMotd, MOTD_PROFONDEUR_MAX };

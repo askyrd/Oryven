@@ -124,7 +124,7 @@ const { LocalApi } = require("./core/LocalApi");
 const { createFriendsClient } = require("./core/FriendsManager");
 const { createWalletClient } = require("./core/WalletManager");
 const { createCosmeticClient } = require("./core/CosmeticRelay");
-const { parseServerAddress } = require("./core/ServerAddress");
+const { parseServerAddress, flatMotd } = require("./core/ServerAddress");
 const promoHashes = require("./core/promo-hashes.json");
 
 const saveMgr = new SaveManager(DATA_DIR, console);
@@ -3890,14 +3890,6 @@ function varInt(v) { const b = []; do { let t = v & 0x7f; v >>>= 7; if (v !== 0)
 function pk(id, d) { const body = Buffer.concat([varInt(id), d]); return Buffer.concat([varInt(body.length), body]); }
 function pstr(s) { const b = Buffer.from(s, "utf8"); return Buffer.concat([varInt(b.length), b]); }
 
-function flatMotd(desc) {
-  if (typeof desc === "string") return desc;
-  if (!desc || typeof desc !== "object") return "";
-  let out = desc.text || "";
-  if (Array.isArray(desc.extra)) out += desc.extra.map(flatMotd).join("");
-  return out;
-}
-
 ipcMain.handle("server-ping", (_e, address) => {
   return new Promise((resolve) => {
     const parsed = parseServerAddress(address);
@@ -3943,14 +3935,30 @@ ipcMain.handle("server-ping", (_e, address) => {
       try {
         const str = buf.slice(s).toString("utf8");
         const j = JSON.parse(str.slice(0, str.lastIndexOf("}") + 1));
-        clearTimeout(to); sock.destroy();
-        resolve({
+
+        /* La reponse est construite AVANT de desarmer le minuteur.
+         *
+         * `clearTimeout` venait d'abord : si la mise en forme levait — une
+         * `description` d'une forme inattendue, une imbrication qui epuise la
+         * pile — le `catch` volontaire ci-dessous avalait l'exception avec le
+         * filet deja retire, et la promesse ne se resolvait JAMAIS. La carte
+         * du serveur tournait sans fin et sans message.
+         *
+         * Dans cet ordre, une mise en forme qui echoue laisse le minuteur
+         * faire son travail : il repondra « Reponse illisible », puisque
+         * quelque chose a bien ete recu. C'est exactement ce que le
+         * commentaire ci-dessus annonce. */
+        const reponse = {
           ok: true,
           motd: flatMotd(j.description).replace(/\u00a7./g, "").split("\n")[0].slice(0, 120),
           online: j.players ? j.players.online : null,
           max: j.players ? j.players.max : null,
           ping: Date.now() - t0,
-        });
+        };
+
+        clearTimeout(to);
+        sock.destroy();
+        resolve(reponse);
       } catch {}
     });
     sock.on("error", () => { clearTimeout(to); resolve({ ok: false, error: "Injoignable" }); });
