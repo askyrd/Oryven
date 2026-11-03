@@ -4755,11 +4755,20 @@ haut, exactement sur l'arête sombre que les scripts de base peignent en bas de
 chaque face. Elle s'y confondait. Yeux et bouche adjacents valent mieux : à
 quatre pixels de haut, il n'y a pas la place de faire autrement.
 
-**Les yeux sur les arêtes latérales.** J'écartais les yeux au maximum — marge
-nulle sous six pixels de large. L'œil gauche recouvrait alors l'arête d'ombre
-et l'œil droit l'arête claire : la tête perdait son relief, et les deux yeux ne
-reposaient même pas sur le même fond. La marge est maintenant celle de
-Minecraft, un quart de la largeur, jamais moins d'un pixel.
+**Le placement des yeux, jugé trois fois sur planche-contact.** Un visage se
+juge à l'œil, pas au tableau de mesures. J'ai donc assemblé les quarante-huit
+faces agrandies en une planche et regardé :
+
+| placement | mesure | ce que montre la planche |
+|---|---|---|
+| marge nulle, yeux écartés au maximum | le meilleur contraste | l'œil au bord se confond avec le contour : une **encoche**, un coin arraché |
+| marge d'un pixel, avec bouche, sur une tête de 4 | correct | l'intérieur ne fait que 2×2 : yeux et bouche l'occupent en entier, un **carré uniforme** |
+| marge d'un pixel, **sans** bouche sous cinq de large | correct | deux yeux dans une tête qui garde son relief — retenu |
+
+Le chiffre disait oui à la première, l'image disait non. C'est l'image qui
+tranche. Sur une face de quatre de large il n'y a pas la place d'un museau, et
+le dire vaut mieux que de produire un bloc illisible : trente-deux compagnons
+ont deux yeux et pas de bouche, seize ont les deux.
 
 **L'œil invisible.** Le défaut le plus intéressant, et c'est le test qui l'a
 trouvé. La couleur était dérivée de la **dominante de la face** — qui ne dit
@@ -4792,22 +4801,36 @@ Et l'identité est tenue : trente couleurs d'œil distinctes pour seize styles,
 chacune dérivée de sa palette. Œil blanc sur le dragon magenta, œil noir sur
 l'océan clair, jamais un noir universel plaqué sur tout le monde.
 
-### La passe est idempotente, et c'est vérifié
+### Le piège de l'idempotence, et pourquoi elle ne suffisait pas
 
 Ma première écriture dérivait la couleur du pixel **qu'on recouvre** : juste au
 premier passage, faux au second, puisque le pixel local était alors déjà l'œil.
-Un outil d'assets qu'on ne peut pas relancer sans dégrader son propre travail
-est un outil qu'on finit par relancer.
+La référence est donc devenue la dominante de la face, calculée en excluant les
+positions du visage — elle ne bouge pas d'un passage à l'autre. Vérifié au
+niveau des octets.
 
-La référence est donc la dominante de la face, calculée en excluant les
-positions du visage — elle ne change pas d'un passage à l'autre. Vérifié au
-niveau des octets : les quarante-huit PNG sont identiques après une seconde
-passe.
+**Et cela ne suffisait pas.** La passe repartait de l'atlas livré, ce qui est
+idempotent tant que les positions ne changent pas. Le jour où j'ai déplacé les
+yeux — dès la première relecture de la planche — les anciens sont restés :
+`pets.sakura.sprout` s'est retrouvé avec **quatre yeux**, deux neufs sur les
+arêtes et deux résidus presque noirs au centre, que plus rien ne venait
+effacer.
 
-Et le test ferme la chaîne outil → assets : il **rejoue la passe** sur les
-atlas livrés et exige qu'elle ne change aucun pixel. Un atlas régénéré par son
-script Python — qui ne connaît pas les visages et les effacerait — fait donc
-rougir la suite, avec la commande à taper dans le message d'échec.
+Le contrôle ne le voyait pas, et il avait raison de son point de vue : rejouer
+la passe ne touchait pas aux résidus, puisqu'ils ne sont pas aux positions du
+visage. Une propriété vraie — l'idempotence — en cachait une fausse.
+
+Les quarante-huit atlas **sans visage** sont donc archivés sous
+`tools/pets-sources/<style>/<variante>/base_atlas.png`, à côté du script qui
+les a produits. La passe lit la base, peint, écrit dans `assets/` : le résultat
+ne dépend que du code, jamais de ce qui s'y trouvait avant, et déplacer un œil
+redevient sans conséquence.
+
+Le test compare donc l'atlas livré à **`passe(base)`**, et non plus à
+`passe(livré)`. Il vérifie en plus qu'aucune base n'est déjà peinte — sans
+quoi tout serait vrai pour une mauvaise raison. Un atlas régénéré par son
+script Python, qui ne connaît pas les visages, fait rougir la suite avec la
+commande à taper dans le message d'échec.
 `tools/pets-sources/LISEZ-MOI.txt` décrit les deux étages de la chaîne.
 
 ### Une limite levée laisse un test, pas un commentaire
@@ -4819,21 +4842,28 @@ garderait donc une affirmation devenue fausse, exactement ce que ce document
 reproche ailleurs au code. Il vérifie maintenant que le garde des visages
 existe et qu'il tourne dans la suite.
 
-### Les huit épreuves
+### Les dix épreuves
 
-Atlas régénéré sans visage, œil qui cesse de contraster, visage glissé sur
-l'arête d'ombre, yeux asymétriques, passe non idempotente, garde pixel retiré,
-chaîne de production effacée du LISEZ-MOI, un seul œil au lieu de deux : les
-huit rougissent.
+Atlas régénéré sans visage, résidu d'un ancien visage dans la face, œil qui
+cesse de contraster, visage glissé sur l'arête d'ombre, œil posé sur l'arête
+latérale, yeux asymétriques, passe non idempotente, garde pixel retiré, chaîne
+de production effacée du LISEZ-MOI, un seul œil au lieu de deux : les dix
+rougissent.
 
-Deux ne rougissaient pas au premier essai, et le diagnostic valait la peine :
-mes altérations étaient **inopérantes**, pas le test aveugle. Supprimer
-l'exclusion du visage du calcul de la dominante ne changeait aucune couleur sur
-ces quarante-huit cas, et calculer les voisins d'un seul œil donnait le même
-palier que les deux. Il a fallu écrire les vraies pannes — la couleur dérivée
-du pixel recouvert, et une couleur calculée par œil — pour éprouver quoi que ce
-soit. Une épreuve qui ne produit pas le défaut qu'elle annonce ne prouve rien,
-et il est tentant de compter son vert comme une réussite.
+Trois ne rougissaient pas au premier essai, et le diagnostic valait chaque
+fois la peine, parce que **mes altérations étaient inopérantes, pas le test
+aveugle** :
+
+- supprimer l'exclusion du visage du calcul de la dominante ne changeait
+  aucune couleur sur ces quarante-huit cas ;
+- calculer les voisins d'un seul œil donnait le même palier que les deux ;
+- faire repartir la passe du résultat précédent ne produit de résidu que si
+  les positions changent — sans quoi le résultat est identique.
+
+Il a fallu écrire les vraies pannes pour éprouver quoi que ce soit : la couleur
+dérivée du pixel recouvert, une couleur calculée par œil, et un pixel parasite
+posé à la main dans la face. Une épreuve qui ne produit pas le défaut qu'elle
+annonce ne prouve rien, et son vert est tentant à compter comme une réussite.
 
 ### Ce qui reste, et ce qui bloque
 
@@ -4844,4 +4874,4 @@ changé de ce côté, et rien ne changera avant cette installation.
 
 ## État des tests
 
-`npm run test:base` : **4077 assertions, 0 échec**.
+`npm run test:base` : **4079 assertions, 0 échec**.

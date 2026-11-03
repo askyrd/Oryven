@@ -55,31 +55,55 @@ console.log("\n=== Les quarante-huit atlas livres portent bien le visage ===");
 {
   ok(ids.length === 48, ids.length + " modeles sur le disque");
 
-  /* Le controle qui ferme la chaine outil -> assets : rejouer la passe sur
-     l'atlas LIVRE ne doit changer aucun pixel. S'il en change un, soit la
-     passe n'a pas ete appliquee, soit elle ne l'a pas ete avec ce code. */
-  let nonConformes = [], pixelsChanges = 0;
+  /* Le controle qui ferme la chaine : l'atlas LIVRE doit etre exactement
+     `passe(base)`, la base etant l'atlas sans visage archive sous
+     tools/pets-sources.
+   *
+   * Et non `passe(livre)`, qui etait la premiere version. Elle ne voyait pas
+   * le defaut qui a le plus compte : peindre par-dessus le resultat precedent
+   * laisse les anciens pixels quand les positions du visage changent. En
+   * deplaçant les yeux d'un cran, `pets.sakura.sprout` s'est retrouve avec
+   * quatre yeux — deux neufs, deux residus presque noirs au centre — et ce
+   * controle restait vert, parce que rejouer la passe ne touchait toujours
+   * pas aux residus. Compare a la base, il n'y a plus d'angle mort. */
+  let nonConformes = [], pixelsChanges = 0, basesManquantes = 0;
   for (const id of ids) {
-    const fichier = path.join(V.DOSSIER, id + "_atlas.png");
-    const avant = io.lire(fichier);
-    const copie = { ...avant, pixels: Buffer.from(avant.pixels) };
-    V.peindre(io.vue(copie), modele(id));
-    if (!copie.pixels.equals(avant.pixels)) {
+    const base = V.cheminBase(id);
+    if (!fs.existsSync(base)) { basesManquantes++; continue; }
+
+    const livre = io.lire(path.join(V.DOSSIER, id + "_atlas.png"));
+    const refait = io.lire(base);
+    V.peindre(io.vue(refait), modele(id));
+
+    if (!refait.pixels.equals(livre.pixels)) {
       let n = 0;
-      for (let i = 0; i < copie.pixels.length; i += 4) {
-        if (copie.pixels.readUInt32BE(i) !== avant.pixels.readUInt32BE(i)) n++;
+      for (let i = 0; i < refait.pixels.length; i += 4) {
+        if (refait.pixels.readUInt32BE(i) !== livre.pixels.readUInt32BE(i)) n++;
       }
       nonConformes.push(id + " (" + n + " px)");
       pixelsChanges += n;
     }
   }
+  ok(basesManquantes === 0,
+     basesManquantes ? basesManquantes + " atlas de base absents de tools/pets-sources"
+                     : "les 48 atlas de base sont archives a cote de leur script");
   ok(nonConformes.length === 0,
      nonConformes.length
-       ? "atlas qui ne sont pas le resultat de la passe — " + pixelsChanges
+       ? "atlas livres qui ne sont pas « base + passe » — " + pixelsChanges
          + " pixel(s) : " + nonConformes.slice(0, 4).join(", ")
          + (nonConformes.length > 4 ? " …" : "")
          + "\n         relancer : node tools/visages-compagnons.js"
-       : "les 48 atlas sont exactement le resultat de la passe, et elle est idempotente");
+       : "les 48 atlas livres sont exactement « base + passe de visages »");
+
+  /* Et la base porte bien ce qu'elle annonce : un atlas SANS visage. Si elle
+     etait identique au livre, la passe ne ferait rien et tout ce qui precede
+     serait vrai pour une mauvaise raison. */
+  const identiques = ids.filter((id) =>
+    io.lire(V.cheminBase(id)).pixels.equals(
+      io.lire(path.join(V.DOSSIER, id + "_atlas.png")).pixels));
+  ok(identiques.length === 0,
+     identiques.length ? identiques.length + " base(s) identique(s) au livre : la passe ne peint rien"
+                       : "et aucune base n'est deja peinte — la passe fait bien quelque chose");
 }
 
 /* ====================================================================== */
@@ -88,6 +112,7 @@ console.log("\n=== Le visage est sur la face avant de la tete, et nulle part ail
   /* Les positions sont recalculees ici depuis le JSON et la convention du
      depliage, sans demander a l'outil ou il a peint. */
   let horsFace = 0, horsPatron = 0, mauvaiseLigne = 0, examinees = 0;
+  let avecBouche = 0, sansBouche = 0;
 
   for (const id of ids) {
     const m = modele(id);
@@ -117,18 +142,33 @@ console.log("\n=== Le visage est sur la face avant de la tete, et nulle part ail
       if (x < face.x || y < face.y || x >= face.x + face.w || y >= face.y + face.h) horsFace++;
       if (!patron.has(x + "," + y)) horsPatron++;
     }
-    if (yeux.length === 2 && yeux[0][1] !== yeux[1][1]) mauvaiseLigne++;
+
+    if (yeux.length !== 2) { mauvaiseLigne++; continue; }
+    if (yeux[0][1] !== yeux[1][1]) mauvaiseLigne++;
+    /* Les yeux restent a l'INTERIEUR des aretes : un oeil pose sur le bord de
+       la face se lit comme une encoche, pas comme un oeil. Constate sur
+       planche-contact, et c'est la raison de la marge. */
+    if (yeux[0][0] === face.x || yeux[1][0] === face.x + face.w - 1) mauvaiseLigne++;
+
     /* La bouche sous les yeux, jamais sur la derniere ligne de la face :
-       c'est l'arete d'ombre, elle s'y confondrait. */
+       c'est l'arete d'ombre, elle s'y confondrait. Elle est absente sous cinq
+       pixels de large, faute de place — voir positionsVisage(). */
+    if (bouche.length) avecBouche++; else sansBouche++;
+    if (bouche.length && face.w < 5) mauvaiseLigne++;
+    if (!bouche.length && face.w >= 5) mauvaiseLigne++;
     for (const [, y] of bouche) {
       if (y <= yeux[0][1] || y > face.y + face.h - 2) mauvaiseLigne++;
     }
   }
 
-  ok(examinees === 48 * 4, examinees + " positions examinees (4 par compagnon)");
+  const attendu = avecBouche * 4 + sansBouche * 2;
+  ok(examinees === attendu,
+     examinees + " positions examinees — " + avecBouche + " visages avec bouche, "
+     + sansBouche + " sans (faces de moins de cinq de large)");
   ok(horsFace === 0, "toutes sur la face avant de la tete");
   ok(horsPatron === 0, "toutes dans le patron du modele");
-  ok(mauvaiseLigne === 0, "yeux alignes, bouche en dessous et hors de l'arete d'ombre");
+  ok(mauvaiseLigne === 0,
+     "yeux alignes et a l'interieur des aretes, bouche en dessous quand il y a la place");
 }
 
 /* ====================================================================== */
@@ -179,8 +219,11 @@ console.log("\n=== Le visage se voit, et garde la couleur de son style ===");
     };
 
     const ecartOeil = Math.min(...yeux.map(ecartMinimal));
-    const ecartBouche = Math.min(...bouche.map(ecartMinimal));
-    pires.push([id, Math.round(ecartOeil), Math.round(ecartBouche)]);
+    /* Infinity quand il n'y a pas de bouche : elle ne tire alors pas le
+       minimum vers le bas, et le compte de visages sans bouche est verifie
+       plus haut. */
+    const ecartBouche = bouche.length ? Math.min(...bouche.map(ecartMinimal)) : Infinity;
+    pires.push([id, Math.round(ecartOeil), ecartBouche]);
 
     if (couleur(yeux[0]).join() !== couleur(yeux[1]).join()) symetrieRompue++;
 
@@ -201,7 +244,7 @@ console.log("\n=== Le visage se voit, et garde la couleur de son style ===");
      + minOeil[0] + ")");
   const minBouche = [...pires].sort((a, b) => a[2] - b[2] || a[0].localeCompare(b[0]))[0];
   ok(minBouche[2] >= 20,
-     "la bouche la moins marquee garde " + minBouche[2] + " points d'ecart ("
+     "la bouche la moins marquee garde " + Math.round(minBouche[2]) + " points d'ecart ("
      + minBouche[0] + ")");
   ok(symetrieRompue === 0, "les deux yeux de chaque compagnon ont la meme couleur");
 

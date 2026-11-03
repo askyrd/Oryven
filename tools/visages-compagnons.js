@@ -60,6 +60,36 @@ const path = require("path");
 const io = require("./png-io");
 
 const DOSSIER = path.join(__dirname, "..", "assets", "cosmetics", "pets");
+const SOURCES = path.join(__dirname, "pets-sources");
+
+/**
+ * L'atlas SANS visage dont la passe repart, archive a cote de son script.
+ *
+ * ------------------------------------------------------------------------
+ * Pourquoi la passe ne repart pas de l'atlas livre
+ * ------------------------------------------------------------------------
+ *
+ * Elle l'a fait, et c'etait un piege. Peindre par-dessus le resultat
+ * precedent est idempotent tant que les POSITIONS ne bougent pas : la couleur
+ * de reference exclut les pixels du visage, donc elle ne derive pas.
+ *
+ * Mais le jour ou l'on deplace les yeux — ce qui est arrive des la premiere
+ * relecture de la planche-contact — les anciens restent. `pets.sakura.sprout`
+ * s'est retrouve avec quatre yeux : deux neufs sur les aretes, deux residus
+ * presque noirs au centre, que plus rien ne venait effacer. Et aucun controle
+ * ne le voyait : rejouer la passe ne changeait toujours rien, puisque les
+ * residus ne sont pas aux positions du visage.
+ *
+ * La base est donc archivee une fois pour toutes sous
+ * `tools/pets-sources/<style>/<variante>/base_atlas.png`, a cote du
+ * `paint_atlas.py` qui l'a produite. La passe lit la base, peint, ecrit dans
+ * `assets/` : le resultat ne depend que du code, jamais de ce qui s'y
+ * trouvait avant. Deplacer un oeil redevient sans consequence.
+ */
+function cheminBase(id) {
+  const [, style, variante] = id.split(".");
+  return path.join(SOURCES, style, variante, "base_atlas.png");
+}
 
 /* Les boites qui portent une pierre ou un plastron, selon la silhouette.
    Elles recoivent un rehaut au centre pour lire comme une matiere et non
@@ -88,7 +118,7 @@ function eclaircir([r, g, b], f) {
    Les yeux montent plus haut que la bouche : un oeil est un trait franc, une
    bouche qui le serait autant donnerait un second regard. */
 const PALIERS_OEIL = [0.74, 0.82, 0.88, 0.93, 0.96];
-const PALIERS_BOUCHE = [0.34, 0.44, 0.54, 0.64];
+const PALIERS_BOUCHE = [0.34, 0.44, 0.54, 0.64, 0.74];
 
 /**
  * La couleur d'un pixel de visage, choisie contre ce qui l'entoure.
@@ -193,36 +223,46 @@ function positionsVisage(face) {
   const { x, y, w, h } = face;
   if (w < 3 || h < 3) return { yeux: [], bouche: [] };
 
-  /* Les yeux au tiers superieur, avec la marge de Minecraft : un quart de la
-     largeur, jamais moins d'un pixel.
+  /* Les yeux au tiers superieur, a la marge de Minecraft : un quart de la
+     largeur, jamais moins d'un pixel — donc toujours a l'INTERIEUR des aretes.
    *
-   * Une premiere version prenait une marge NULLE sous six pixels de large,
-   * pour ecarter les yeux au maximum. L'apercu l'a condamnee : sur une tete
-   * de quatre, l'oeil gauche recouvrait l'arete d'ombre et l'oeil droit
-   * l'arete claire — la tete perdait son relief, et les deux yeux ne
-   * reposaient meme pas sur le meme fond. Deux pixels adjacents au centre se
-   * lisent mieux : c'est ce que font les petits mobs du jeu. */
+   * Deux autres placements ont ete essayes et juges sur une planche-contact
+   * des quarante-huit faces agrandies, parce qu'un visage se juge a l'oeil et
+   * pas au tableau de mesures :
+   *
+   *  - marge nulle, les yeux ecartes au maximum : ils recouvrent alors les
+   *    aretes laterales. Le contraste mesure est meilleur, et le rendu est
+   *    pire — l'oeil au bord se confond avec le contour de la tete et se lit
+   *    comme une encoche, comme un coin arrache. Le chiffre disait oui,
+   *    l'image disait non, et c'est l'image qui tranche ;
+   *  - marge d'un pixel AVEC la bouche, sur une tete de quatre : l'interieur
+   *    ne fait que deux par deux, les deux yeux et les deux pixels de bouche
+   *    l'occupent entierement et forment un carre uniforme. Un bandeau, pas
+   *    un visage.
+   *
+   * D'ou la regle ci-dessous : les yeux restent dedans, et la bouche cede la
+   * place quand il n'y en a pas pour elle. */
   const marge = Math.max(1, Math.floor(w / 4));
   const ligneYeux = y + Math.max(1, Math.round(h / 4));
   const yeux = [[x + marge, ligneYeux], [x + w - 1 - marge, ligneYeux]];
 
-  /* La bouche plus bas et centree, mais JAMAIS sur la derniere ligne.
+  /* La bouche plus bas et centree, mais JAMAIS sur la derniere ligne — les
+     scripts de base y peignent l'arete d'ombre, elle s'y confondrait.
    *
-   * Les scripts de base peignent une arete claire en haut et une arete sombre
-   * en bas de chaque face : une bouche posee sur la derniere ligne se
-   * confondait avec cette arete. Une premiere version descendait la bouche
-   * d'un cran quand elle touchait la ligne des yeux — sur une tete de quatre
-   * de haut elle atterrissait exactement sur l'ombre. Yeux et bouche
-   * adjacents valent mieux : a quatre pixels de haut il n'y a pas la place de
-   * faire autrement.
+   * Et pas de bouche du tout sous cinq pixels de large : l'interieur d'une
+   * face de quatre ne fait que deux par deux, et y mettre quatre pixels de
+   * visage donne un carre plein. Deux yeux seuls se lisent tres bien a cette
+   * taille — c'est ce que portent les petits mobs du jeu. Mieux vaut un
+   * visage qui tient en deux pixels qu'un museau qui mange la tete.
    *
-   * Deux pixels de large : un seul se lit comme une poussiere, trois mangent
-   * la largeur d'une tete de quatre. */
-  const largeurBouche = 2;
-  const bx = x + Math.floor((w - largeurBouche) / 2);
-  const by = y + h - 2;
+   * Deux pixels de large ailleurs : un seul se lit comme une poussiere. */
   const bouche = [];
-  for (let i = 0; i < largeurBouche; i++) bouche.push([bx + i, by]);
+  if (w >= 5) {
+    const largeurBouche = 2;
+    const bx = x + Math.floor((w - largeurBouche) / 2);
+    const by = y + h - 2;
+    for (let i = 0; i < largeurBouche; i++) bouche.push([bx + i, by]);
+  }
 
   return { yeux, bouche };
 }
@@ -401,7 +441,8 @@ function principal() {
   for (const id of ids) {
     const modele = JSON.parse(fs.readFileSync(path.join(DOSSIER, id + ".json"), "utf8"));
     const fichier = path.join(DOSSIER, id + "_atlas.png");
-    const image = io.vue(io.lire(fichier));
+    /* Toujours depuis la base, jamais depuis le resultat precedent. */
+    const image = io.vue(io.lire(cheminBase(id)));
 
     const tete = modele.boites.find((b) => b.nom === "tete");
     const faceTete = tete ? faceDevant(tete.uv[0], tete.uv[1], ...tete.taille) : null;
@@ -444,6 +485,6 @@ function principal() {
 if (require.main === module) principal();
 
 module.exports = {
-  DOSSIER, BOITES_GEMME, faceDevant, positionsVisage, positionsRehaut,
+  DOSSIER, SOURCES, cheminBase, BOITES_GEMME, faceDevant, positionsVisage, positionsRehaut,
   dominante, contraste, peindre, modeles, luminance,
 };
