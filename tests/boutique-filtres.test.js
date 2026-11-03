@@ -6,9 +6,8 @@
  * categorie, style, rarete et possession. Ce qu'elle ne savait pas :
  *
  *   - ne montrer que ce qui se VOIT en jeu. Chaque carte portait bien la
- *     mention « Visible en jeu », mais avec trois cent huit pieces dont
- *     quatre-vingts que rien ne dessine, la lire piece par piece ne sert a
- *     rien ;
+ *     mention « Visible en jeu », mais la lire piece par piece sur tout le
+ *     catalogue ne sert a rien ;
  *   - ne montrer que ce qu'on peut s'OFFRIR. Le solde etait deja calcule
  *     pour griser le bouton, et ne servait a rien de plus ;
  *   - dire combien de pieces le filtre a retenues, et ce qu'elles coutent.
@@ -21,7 +20,8 @@ const path = require("path");
 const ROOT = path.resolve(__dirname, "..");
 const { JSDOM } = require("jsdom");
 
-const { CosmeticManager, ShopManager } = require(path.join(ROOT, "core/ShopManager.js"));
+const { CosmeticManager, ShopManager, requeteSure } =
+  require(path.join(ROOT, "core/ShopManager.js"));
 const { RENDERABLE_SLOTS } = require(path.join(ROOT, "core/CosmeticInstaller.js"));
 
 let fails = 0;
@@ -108,7 +108,15 @@ function boutique(solde) {
       walletGet: async () => ({ balance: 300, playtime: { totalMs: 0 }, collection: {} }),
       shopMeta: async () => JSON.parse(JSON.stringify(meta)),
       shopIcons: async () => shop.icons(),
-      shopList: async (q) => shop.list(q),
+      /* Par `requeteSure`, comme le vrai pont — et non `shop.list(q)`.
+       *
+       * Ce double transmettait l'objet entier, alors que `main.js` recopiait
+       * six champs sur huit. Les filtres « rendu » et « budget » etaient donc
+       * verts ici et inertes chez le joueur : le test montait le vrai
+       * renderer et la vraie boutique, mais passait a cote du seul maillon
+       * casse. Le pont partage la liste des champs avec le coeur depuis ;
+       * `boutique-chaine-filtres.test.js` garde cet accord. */
+      shopList: async (q) => shop.list(requeteSure(q)),
     }, { get: (t, k) => k in t ? t[k]
         : (typeof k === "string" ? async () => ({ ok: true }) : undefined) });
 

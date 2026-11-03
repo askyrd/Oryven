@@ -4578,3 +4578,133 @@ les motifs réels et les applique à de vrais chemins.
 ## État des tests
 
 `npm run test:base` : **3987 assertions, 0 échec**.
+
+---
+
+# Vingt-cinquième passe — deux filtres câblés partout sauf au milieu
+
+*3 novembre 2026.*
+
+Au tour de `core/ShopManager.js`, le module qui porte le travail de boutique de
+la passe précédente. Ce que j'y cherchais : les chaînes branchées d'un seul
+côté, puisque c'est le défaut maison. J'en ai trouvé une, et elle était
+exemplaire.
+
+### Le défaut : cinq maillons, le troisième cassé
+
+La boutique a deux filtres ajoutés en septembre — « Visible en jeu » et « Dans
+mon budget ». Voici leur chaîne :
+
+| maillon | ce qu'on y lit | état |
+|---|---|---|
+| `renderer/index.html` | `<select id="shopRendu">` | le choix existait |
+| `renderer/app.js` | `shopQuery()` → `{ effet, affordable }` | ils étaient lus |
+| `main.js` → `shop-list` | six champs recopiés sur huit | **ils étaient jetés** |
+| `core/ShopManager.list()` | `if (q.effet)`, `if (q.affordable)` | ils étaient implémentés |
+| `tests/boutique-filtres.test.js` | `shop.list({ effet })` | ils étaient testés |
+
+Le pont recopiait la requête champ par champ et en avait oublié deux. Mesuré sur
+le vrai catalogue : choisir « Actif dans le launcher » rendait les 292 pièces au
+lieu de 16 ; « Dans mon budget », les 292 au lieu de 88 avec trois cents coins.
+Le joueur cliquait, rien ne bougeait, et rien ne s'affichait comme une erreur —
+puisqu'il ne s'était rien passé.
+
+### Pourquoi le test ne pouvait pas le voir
+
+`tests/boutique-filtres.test.js` monte le vrai `index.html`, le vrai `app.js`
+dans jsdom et la vraie boutique derrière. Son préambule dit « un double du
+catalogue mentirait sur les nombres ». Il a raison sur le catalogue. Mais il
+branchait :
+
+```js
+shopList: async (q) => shop.list(q),
+```
+
+Un double de pont **plus généreux que le vrai**. Il éprouvait l'interface, le
+balisage, le cœur et les nombres — tout sauf le seul maillon cassé. Un test
+complaisant est pire qu'un test absent : il occupe la place.
+
+### La correction : une seule liste, et le vrai pont dans le test
+
+La liste des champs vit désormais dans `requeteSure()`, exportée par
+`ShopManager`. `main.js` l'appelle, le double de pont des tests l'appelle. Il
+n'y a plus deux listes à garder d'accord — ce qui est la seule correction qui
+tienne, parce qu'« ajouter le champ manquant » aurait laissé le prochain ajout
+tomber exactement de la même façon.
+
+`tests/boutique-chaine-filtres.test.js` garde la chaîne. Il **n'écrit nulle part
+la liste des filtres** : il la déduit de trois endroits — ce que `shopQuery()`
+produit, ce que `requeteSure()` garde, ce que `list()` lit — et exige l'accord
+dans les deux sens. Un filtre ajouté à l'un des trois sans les autres le fait
+rougir, quel que soit son nom.
+
+Et il **appelle le vrai pont**, extrait de `main.js` par un nouveau
+`extraireHandlerIpc()` dans `tests/helpers/source-js.js`, plutôt que d'en lire
+l'orthographe. `chaines-ipc.test.js` vérifie depuis longtemps que chaque canal
+invoqué existe ; il ne pouvait pas voir qu'un canal existant *perd la moitié de
+ce qu'on lui confie*.
+
+### Quatre autres choses trouvées en chemin
+
+**Un filtre mort.** `list()` lisait aussi `q.rendered`, en booléen, que personne
+n'envoyait : `effet` l'avait remplacé sans qu'il soit retiré. Deux filtres pour
+une idée, dont un inerte.
+
+**« 296 / 292 » affiché au joueur.** `stats()` comptait le coffre pour `owned`
+et le catalogue pour `total` et `value`. Les deux bases divergent dès qu'une
+pièce quitte le catalogue sans quitter le coffre — ce que `oublierPiecesDisparues()`
+fait **exprès** quelques lignes plus haut, et à raison : le joueur a payé. Mais
+`stats()` n'avait pas été mis au courant. Quelqu'un qui possédait les seize
+capes unies lisait « 296 / 292 » dans l'en-tête et un avancement de 101 %. Tout
+compte sur la même base désormais, et `horsCatalogue` dit à part les pièces
+payées que le catalogue ne propose plus — les taire aurait effacé de l'écran une
+chose qui a coûté des coins.
+
+**L'ordre des raretés écrit deux fois.** Une table `{ common: 0, rare: 1, … }`
+en dur dans `list()`, doublant `RARITIES` — dans le fichier qui s'ouvre sur
+« deux listes qui doivent rester d'accord finissent toujours par diverger en
+silence ». Une rareté ajoutée et oubliée ici ne levait rien : `RANG[x]` valant
+`undefined`, la différence donnait NaN, le `|| a.price - b.price` l'avalait, et
+la pièce se faisait trier **au prix** contre les autres — un comparateur non
+transitif, donc un ordre qui dépend de l'algorithme de tri.
+
+**Une pièce qui disparaissait sans un mot.** Quand le serveur annonce une pièce
+que le catalogue embarqué ne connaît pas, `grant()` la refusait, la boucle de
+retrait ne la voyait pas non plus — elle n'est pas dans le coffre local — et
+aucune ligne n'en gardait trace. Elle est journalisée maintenant, une fois par
+liste et non à chaque relevé.
+
+### Des nombres qui avaient vieilli sans bruit
+
+« 308 pièces dont quatre-vingts que rien ne dessine » : juste le jour de son
+écriture, faux des deux côtés ensuite. Le retrait des seize capes unies a ramené
+le catalogue à **292**, et le rendu de soixante-quatre pièces a ramené les
+non-dessinées à **16** — les fonds de launcher, et eux seuls. Même chose pour
+« 224 cartes », qui datait des quatorze catégories. Corrigé dans sept fichiers.
+
+Le garde ne vérifie pas une orthographe : il exige que **tout nombre présenté
+comme un compte de pièces corresponde à un compte réellement mesurable** sur le
+catalogue. « 208 pièces » (la grille) et « 276 pièces » (celles que le jeu
+dessine) passent donc ; 224 et 308 ne correspondent à rien et rougissent. Sa
+limite est nommée dans le fichier : il ne lit que les chiffres, et deux « trois
+cent huit » s'étaient glissés en lettres.
+
+### Les dix épreuves, dont une qui m'a corrigé
+
+Chaque défaut a été remis en place pour vérifier que le test le voit. Dix sur
+dix rougissent — mais pas du premier coup.
+
+Mon contrôle sur les raretés était `!/const rank = \{/.test(shopSrc)`. L'épreuve
+l'a pris en défaut : remettre la table en dur **anonyme**, à l'intérieur du
+comparateur, passait. Il mesurait l'absence d'un nom, pas la présence d'une
+règle. Il ajoute maintenant une rareté à `RARITIES` pour de bon, recharge le
+module, trie, et restaure.
+
+Et la correction de ce contrôle a elle-même échoué une fois : mes trois pièces
+d'essai donnaient `mythique` à dix coins, si bien que le repli sur le prix la
+plaçait en tête — **à la bonne place, pour la mauvaise raison**. Les prix sont
+désormais choisis contre le résultat attendu.
+
+## État des tests
+
+`npm run test:base` : **4056 assertions, 0 échec**.

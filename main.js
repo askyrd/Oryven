@@ -75,7 +75,7 @@ const { SaveManager } = require("./core/SaveManager");
 const { SurveillanceMods } = require("./core/SurveillanceMods");
 const { CurrencyManager, PlaytimeManager } = require("./core/CurrencyManager");
 const { PromoCodeManager, LocalCodeSource } = require("./core/PromoCodeManager");
-const { CosmeticManager, ShopManager } = require("./core/ShopManager");
+const { CosmeticManager, ShopManager, requeteSure } = require("./core/ShopManager");
 const { ApiManager } = require("./core/ApiManager");
 const { ShaderManager } = require("./core/ShaderManager");
 const { FabricInstaller, comparerVersionsLoader } = require("./core/FabricInstaller");
@@ -2121,17 +2121,14 @@ ipcMain.handle("pet-model", (_e, id) => {
 ipcMain.handle("shop-list", async (_e, query) => {
   if (liveSession) await reconcileServerCosmetics(liveSession.uuid);
 
-  const q = (query && typeof query === "object") ? query : {};
-  /* Les entrees viennent du renderer : on ne recopie que les champs connus,
-     pour qu'un objet inattendu ne se propage pas dans la couche metier. */
-  return shop.list({
-    search:   typeof q.search === "string" ? q.search.slice(0, 80) : undefined,
-    category: typeof q.category === "string" ? q.category : undefined,
-    style:    typeof q.style === "string" ? q.style : undefined,
-    rarity:   typeof q.rarity === "string" ? q.rarity : undefined,
-    owned:    q.owned === true ? true : q.owned === false ? false : undefined,
-    sort:     typeof q.sort === "string" ? q.sort : undefined,
-  });
+  /* Les entrees viennent du renderer : on ne garde que les champs connus,
+     pour qu'un objet inattendu ne se propage pas dans la couche metier.
+     La liste de ces champs est tenue par `requeteSure` dans ShopManager,
+     et non recopiee ici : elle l'etait, il en manquait deux — `effet` et
+     `affordable` — et les deux filtres correspondants etaient inertes chez
+     le joueur alors que l'interface, le coeur et les tests les portaient.
+     Voir le commentaire de `requeteSure`. */
+  return shop.list(requeteSure(query));
 });
 
 /* L'aperçu « abordable » de shop-list reste calcule sur le solde local :
@@ -3355,6 +3352,9 @@ function oublierJetonPresence() {
  */
 const RECONCILIATION_COOLDOWN_MS = 60 * 1000;
 let reconciliation = { uuid: null, a: 0 };
+/* Derniere liste de pieces annoncees par le serveur et absentes du catalogue,
+   pour ne pas repeter le meme avertissement a chaque releve. */
+let dernieresInconnues = "";
 
 async function reconcileServerCosmetics(uuid, forcer) {
   const maintenant = Date.now();
@@ -3378,15 +3378,38 @@ async function reconcileServerCosmetics(uuid, forcer) {
   const duServeur = new Set(res.owned);
   const ajoutees = [];
   const retirees = [];
+  const inconnues = [];
 
   for (const id of duServeur) {
-    if (!cosmetics.owns(id) && cosmetics.grant(id).ok) ajoutees.push(id);
+    if (cosmetics.owns(id)) continue;
+    if (cosmetics.grant(id).ok) { ajoutees.push(id); continue; }
+    /* `grant()` n'a qu'une raison d'echouer ici : le catalogue embarque ne
+       connait pas cette piece. Le serveur dit que le joueur la possede, le
+       launcher ne sait pas quoi en faire — et ne le disait PAS. Cela arrive
+       quand une categorie quitte le catalogue (les seize capes unies) ou
+       quand le serveur en propose une que cette version du launcher n'a pas
+       encore. La boucle de retrait ci-dessous ne la verra pas non plus,
+       puisqu'elle n'est pas dans le coffre local : la piece disparaissait
+       entre deux listes sans qu'une ligne en garde trace. */
+    inconnues.push(id);
   }
 
   /* Le sens qui manquait. ownedIds() rend deja une copie : revoke() modifie
      le tableau d'origine pendant qu'on le parcourt. */
   for (const id of cosmetics.ownedIds()) {
     if (!duServeur.has(id) && cosmetics.revoke(id).ok) retirees.push(id);
+  }
+
+  /* Dit une fois par liste, pas a chaque releve : la reconciliation repasse
+     toutes les soixante secondes et le journal se remplirait du meme
+     paragraphe. */
+  const signature = inconnues.slice().sort().join(",");
+  if (inconnues.length && signature !== dernieresInconnues) {
+    dernieresInconnues = signature;
+    console.warn("Le serveur annonce " + inconnues.length
+      + " piece(s) que le catalogue embarque ne propose pas : "
+      + inconnues.join(", ")
+      + " — possedees cote compte, invisibles dans ce launcher.");
   }
 
   if (ajoutees.length || retirees.length) {
@@ -3402,7 +3425,7 @@ async function reconcileServerCosmetics(uuid, forcer) {
     }
   }
 
-  return { ok: true, ajoutees, retirees };
+  return { ok: true, ajoutees, retirees, inconnues };
 }
 
 /**

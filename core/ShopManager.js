@@ -5,7 +5,23 @@ const { buildCatalog, CATEGORIES, CATEGORIE_CAPES_ART, STYLES, RARITIES } = requ
    refere plutot que d'en tenir une troisieme copie : l'interface en avait
    deja une, et deux listes qui doivent rester d'accord finissent toujours
    par diverger en silence. */
-const { RENDERABLE_SLOTS, effetDe } = require("./CosmeticInstaller");
+const { effetDe, EFFETS } = require("./CosmeticInstaller");
+
+/* Ordre des raretes pour le tri, DEDUIT de RARITIES.
+ *
+ * L'ordre du tableau est celui de la rarete par construction : `rarityFor()`
+ * y cherche la premiere borne `max` qui contient le prix, ce qui n'a de sens
+ * que sur des bornes croissantes.
+ *
+ * Il etait ecrit une seconde fois ici, en dur — `{ common: 0, rare: 1, ... }`
+ * — dans le fichier qui s'ouvre justement sur « deux listes qui doivent
+ * rester d'accord finissent toujours par diverger en silence ». Une rarete
+ * ajoutee a RARITIES et oubliee ici ne levait rien : `RANG[x]` valant
+ * `undefined`, la difference donnait NaN, le `|| a.price - b.price` l'avalait,
+ * et la piece se faisait trier au PRIX contre les autres — un comparateur non
+ * transitif, donc un ordre qui depend de l'algorithme de tri. Silencieux de
+ * bout en bout. */
+const RANG = Object.fromEntries(RARITIES.map((r, i) => [r.id, i]));
 
 /**
  * CosmeticManager — possession et equipement.
@@ -188,19 +204,43 @@ class CosmeticManager {
     return { ok: true, count };
   }
 
+  /**
+   * Avancement de la collection.
+   *
+   * `owned` comptait le COFFRE — `st.owned.length` — pendant que `total` et
+   * `value` comptaient le CATALOGUE. Les deux bases divergent des qu'une
+   * piece quitte le catalogue sans quitter le coffre, ce que
+   * `oublierPiecesDisparues()` fait exprès un peu plus haut : le joueur a
+   * paye, on ne lui reprend rien.
+   *
+   * Quelqu'un qui possedait les seize capes unies lisait donc « 296 / 292 »
+   * dans l'en-tete de la boutique (renderer/app.js) et un avancement de
+   * 101 %. Mesure faite, pas supposee.
+   *
+   * On compte desormais tout sur la meme base — le catalogue — et les pieces
+   * du coffre qu'il ne propose plus sont dites a part. Les taire serait la
+   * seule autre option, et elle effacerait de l'ecran une chose que le
+   * joueur a payee.
+   */
   stats() {
     const st = this.save.get();
-    const owned = Array.isArray(st.owned) ? st.owned.length : 0;
-    const value = this.items
-      .filter((i) => this.owns(i.id))
-      .reduce((s, i) => s + i.price, 0);
+    const possedees = this.items.filter((i) => this.owns(i.id));
+    /* Compte sur les identifiants eux-memes, pas par difference de longueur :
+       une sauvegarde reparee a la main peut porter deux fois le meme id, et
+       une soustraction le compterait comme une piece disparue. */
+    const coffre = Array.isArray(st.owned) ? st.owned : [];
+    const fantomes = new Set(coffre.filter((id) => !this.byId.has(id)));
 
     return {
-      owned,
+      owned: possedees.length,
       total: this.items.length,
-      percent: this.items.length ? Math.round((owned / this.items.length) * 100) : 0,
-      value,
+      percent: this.items.length
+        ? Math.round((possedees.length / this.items.length) * 100) : 0,
+      value: possedees.reduce((s, i) => s + i.price, 0),
       equipped: Object.keys(st.equipped || {}).length,
+      /* Possedees mais absentes du catalogue courant. Zero en temps normal ;
+         non nul chez un joueur d'avant un retrait de categorie. */
+      horsCatalogue: fantomes.size,
     };
   }
 }
@@ -285,18 +325,18 @@ class ShopManager {
     if (q.owned === true) out = out.filter((i) => this.cosmetics.owns(i.id));
     if (q.owned === false) out = out.filter((i) => !this.cosmetics.owns(i.id));
 
-    /* « Visible en jeu ». Chaque carte le dit deja, mais avec trois cent huit
-       pieces dont quatre-vingts que rien ne dessine pendant la partie, le
-       lire piece par piece ne sert a rien : ce qu'on veut, c'est ne plus voir
-       que ce qui se voit. */
+    /* « Visible en jeu ». Chaque carte le dit deja, mais le lire piece par
+       piece sur tout le catalogue ne sert a rien : ce qu'on veut, c'est ne
+       plus voir que ce qui se voit.
+
+       Il y avait ici un second filtre, `q.rendered`, qui faisait la meme
+       chose en booleen. Personne ne l'appelait — `effet` l'avait remplace
+       sans qu'il soit retire. Deux filtres pour une idee, dont un mort. */
     if (q.effet) out = out.filter((i) => effetDe(i.slot) === q.effet);
-    if (q.rendered === true) out = out.filter((i) => RENDERABLE_SLOTS.has(i.slot));
-    if (q.rendered === false) out = out.filter((i) => !RENDERABLE_SLOTS.has(i.slot));
 
     /* « Dans mon budget ». Le solde etait deja calcule pour griser le bouton ;
-       il ne servait a rien de plus. Chercher ce qu'on peut s'offrir en lisant
-       trois cent huit prix est exactement le travail qu'une machine fait
-       mieux. */
+       il ne servait a rien de plus. Comparer les prix un par un est exactement
+       le travail qu'une machine fait mieux. */
     if (q.affordable === true) out = out.filter((i) => this.soldeAffiche >= i.price);
 
     if (q.search) {
@@ -310,12 +350,11 @@ class ShopManager {
         fold(i.styleName).includes(needle));
     }
 
-    const rank = { common: 0, rare: 1, epic: 2, legendary: 3 };
     switch (q.sort) {
       case "price":      out = [...out].sort((a, b) => a.price - b.price); break;
       case "price-desc": out = [...out].sort((a, b) => b.price - a.price); break;
       case "name":       out = [...out].sort((a, b) => a.name.localeCompare(b.name, "fr")); break;
-      case "rarity":     out = [...out].sort((a, b) => rank[b.rarity] - rank[a.rarity] || a.price - b.price); break;
+      case "rarity":     out = [...out].sort((a, b) => RANG[b.rarity] - RANG[a.rarity] || a.price - b.price); break;
       default: break;
     }
 
@@ -393,6 +432,62 @@ class ShopManager {
   }
 }
 
+/* Les tris que `list()` sait appliquer.
+ *
+ * Nommes ici pour que `requeteSure()` puisse refuser le reste et que le test
+ * puisse verifier que cette liste et le `switch` de `list()` disent la meme
+ * chose. Un tri inconnu ne faisait rien de visible — donc rien ne l'aurait
+ * signale. */
+const TRIS = ["price", "price-desc", "name", "rarity"];
+
+/**
+ * Filtre d'entree de la boutique : ce qui vient de l'interface, nettoye.
+ *
+ * ------------------------------------------------------------------------
+ * Pourquoi cette fonction existe
+ * ------------------------------------------------------------------------
+ *
+ * La recopie champ par champ vivait dans `main.js`, dans le gestionnaire
+ * `shop-list`. `list()` savait lire huit filtres, le renderer en envoyait
+ * huit, et le pont en recopiait SIX : `effet` et `affordable` tombaient dans
+ * le vide.
+ *
+ * Les deux filtres de la passe « ne montrer que ce qui se voit » et « ne
+ * montrer que ce qu'on peut s'offrir » etaient donc presents dans le
+ * balisage, lus par le renderer, implementes dans le coeur, couverts par un
+ * test — et inertes chez le joueur. Il choisissait « Actif dans le launcher »
+ * et obtenait les 292 pieces au lieu de 16 ; « Dans mon budget » et obtenait
+ * les 292 au lieu de 88. Sans message, puisqu'il ne s'etait rien passe.
+ *
+ * Le test ne pouvait pas le voir : il montait le vrai renderer et la vraie
+ * boutique, mais branchait `shopList: (q) => shop.list(q)` — un double de
+ * pont PLUS GENEREUX que le vrai. Il eprouvait tout sauf le maillon casse.
+ *
+ * La liste des champs est donc ecrite ici, une fois. `main.js` appelle cette
+ * fonction, les tests appellent cette fonction ; il n'y a plus deux listes a
+ * garder d'accord, et `tests/boutique-chaine-filtres.test.js` verifie que
+ * celle-ci couvre exactement ce que `list()` lit et ce que `shopQuery()`
+ * envoie.
+ *
+ * @param {*} q n'importe quoi, y compris null ou une valeur scalaire
+ */
+function requeteSure(q) {
+  const o = (q && typeof q === "object") ? q : {};
+  return {
+    search:   typeof o.search === "string" ? o.search.slice(0, 80) : undefined,
+    category: typeof o.category === "string" ? o.category : undefined,
+    style:    typeof o.style === "string" ? o.style : undefined,
+    rarity:   typeof o.rarity === "string" ? o.rarity : undefined,
+    owned:    o.owned === true ? true : o.owned === false ? false : undefined,
+    /* Valide contre la liste de `effetDe` : un effet inconnu viderait la
+       grille, ce qui se lit comme « tu ne possedes rien » plutot que comme
+       « ce filtre n'existe pas ». */
+    effet:    EFFETS.includes(o.effet) ? o.effet : undefined,
+    affordable: o.affordable === true ? true : undefined,
+    sort:     TRIS.includes(o.sort) ? o.sort : undefined,
+  };
+}
+
 /** Retire accents et casse, pour une recherche tolerante. */
 function fold(s) {
   return String(s)
@@ -401,4 +496,4 @@ function fold(s) {
     .toLowerCase();
 }
 
-module.exports = { CosmeticManager, ShopManager };
+module.exports = { CosmeticManager, ShopManager, requeteSure, TRIS };

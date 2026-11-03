@@ -130,6 +130,14 @@ function effetDe(slot) {
   return "inactif";
 }
 
+/* Les valeurs que `effetDe` peut rendre, nommees une fois.
+ *
+ * La boutique filtre dessus et doit donc savoir reconnaitre un effet valide
+ * d'une chaine arbitraire venue du renderer. Elle en tenait sa propre liste ;
+ * c'est la troisieme copie d'une meme enumeration dans ce depot, et les deux
+ * premieres avaient deja divergé. */
+const EFFETS = ["jeu", "launcher", "inactif"];
+
 class CosmeticInstaller {
   /**
    * @param {string} gameDir       dossier .minecraft
@@ -442,5 +450,5 @@ class CosmeticInstaller {
 
 module.exports = {
   CosmeticInstaller, RENDERABLE_SLOTS, LAUNCHER_SLOTS, TEXTURE_DEFAUT,
-  dossierSource, effetDe,
+  dossierSource, effetDe, EFFETS,
 };

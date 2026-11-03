@@ -43,7 +43,11 @@ const fs = require("fs");
  * @returns {Function}    la fonction, evaluee
  */
 function extraireFonction(src, nom, deps = {}) {
-  const re = new RegExp("function " + nom + "\\([^)]*\\)\\s*\\{");
+  /* `async` est capture : sans lui, le corps d'une fonction asynchrone
+     s'evaluait en fonction ordinaire et son premier `await` levait une
+     SyntaxError — un echec bruyant, mais qui fermait la porte aux fonctions
+     asynchrones de main.js. */
+  const re = new RegExp("(async\\s+)?function " + nom + "\\([^)]*\\)\\s*\\{");
   const m = src.match(re);
   if (!m) throw new Error("fonction introuvable : " + nom);
 
@@ -60,7 +64,8 @@ function extraireFonction(src, nom, deps = {}) {
 
   const noms = Object.keys(deps);
   const fabrique = new Function(
-    ...noms, "return function(" + params + ") {" + corps + "};");
+    ...noms,
+    "return " + (m[1] ? "async " : "") + "function(" + params + ") {" + corps + "};");
   return fabrique(...noms.map((k) => deps[k]));
 }
 
@@ -69,4 +74,55 @@ function extraireDuFichier(fichier, nom, deps = {}) {
   return extraireFonction(fs.readFileSync(fichier, "utf8"), nom, deps);
 }
 
-module.exports = { extraireFonction, extraireDuFichier };
+/**
+ * Extraire le gestionnaire d'un canal IPC de main.js, pour l'APPELER.
+ *
+ * ------------------------------------------------------------------------
+ * Pourquoi
+ * ------------------------------------------------------------------------
+ *
+ * `main.js` ne se charge pas hors d'Electron. Les tests du depot lisaient
+ * donc ses gestionnaires avec des expressions regulieres — ce qui mesure une
+ * orthographe, jamais un comportement. `chaines-ipc.test.js` verifie ainsi
+ * que chaque canal invoque existe ; il ne peut pas voir qu'un canal existant
+ * PERD la moitie de ce qu'on lui confie.
+ *
+ * C'est arrive : `shop-list` recopiait six champs de requete sur huit, et
+ * deux filtres de la boutique etaient inertes chez le joueur alors que
+ * l'interface, le coeur et le test les portaient.
+ *
+ * On decoupe donc le corps du gestionnaire et on l'evalue, en lui fournissant
+ * ses dependances. Le test appelle alors le vrai pont.
+ *
+ * Meme limite que `extraireFonction` : le decoupage compte les accolades sans
+ * comprendre le JavaScript. Elle est bruyante, pas silencieuse.
+ *
+ * @param {string} src   le contenu de main.js
+ * @param {string} canal le nom du canal, tel qu'il est ecrit
+ * @param {object} deps  les variables du module dont le corps a besoin
+ */
+function extraireHandlerIpc(src, canal, deps = {}) {
+  const re = new RegExp(
+    "ipcMain\\.handle\\(\\s*\"" + canal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    + "\"\\s*,\\s*(async\\s+)?\\(([^)]*)\\)\\s*=>\\s*\\{");
+  const m = src.match(re);
+  if (!m) throw new Error("handler introuvable ou d'une autre forme : " + canal);
+
+  let i = m.index + m[0].length, profondeur = 1;
+  const debut = i;
+  while (profondeur > 0) {
+    if (i >= src.length) throw new Error("accolade non fermee pour : " + canal);
+    if (src[i] === "{") profondeur++;
+    if (src[i] === "}") profondeur--;
+    i++;
+  }
+
+  const corps = src.slice(debut, i - 1);
+  const noms = Object.keys(deps);
+  const fabrique = new Function(
+    ...noms,
+    "return " + (m[1] ? "async " : "") + "function(" + m[2] + ") {" + corps + "};");
+  return fabrique(...noms.map((k) => deps[k]));
+}
+
+module.exports = { extraireFonction, extraireDuFichier, extraireHandlerIpc };
