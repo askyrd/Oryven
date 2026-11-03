@@ -120,20 +120,51 @@ console.log("\n=== Chaque chemin appele par un client a une route ===");
                       : appeles.size + " chemins appeles, tous servis par une route");
 }
 
-console.log("\n=== Les deux routes relais appelees en URL absolue existent ===");
+console.log("\n=== Les routes relais appelees depuis main.js existent ===");
 {
-  /* main.js parle a l'API locale ET au relais ; on ne peut pas prendre tout
-     `/v1/*` de main.js pour un appel relais. Mais deux appels y sont des URL
-     absolues vers le relais (workers.dev) : ceux-la sont sans ambiguite. */
+  /* main.js parle a l'API locale ET au relais : on ne peut pas prendre tout
+   * `/v1/*` de main.js pour un appel relais. Il faut donc un marqueur qui
+   * distingue les deux sans ambiguite.
+   *
+   * C'ETAIT `workers.dev/...`, l'origine ecrite en clair. Elle l'etait neuf
+   * fois dans six fichiers, et vit maintenant dans `core/Relais.js` seul : le
+   * marqueur est devenu `relais.url("/…")`, qui dit la meme chose en mieux —
+   * il nomme une intention au lieu de reconnaitre un hote.
+   *
+   * Cette assertion portait donc une ORTHOGRAPHE, pas la propriete. En
+   * disparaissant, l'orthographe l'a fait rougir sur un depot plus sain
+   * qu'avant : c'est le troisieme garde de ce genre repris cette semaine. */
   const main = lire("main.js");
-  const absolues = [...main.matchAll(/workers\.dev(\/[a-z0-9/_-]+)/gi)].map((m) => m[1]);
+  const chemins = [...main.matchAll(/relais\.url\(\s*["'`](\/[a-z0-9/_-]+)["'`]/gi)]
+    .map((m) => m[1]);
 
-  ok(absolues.length > 0, "au moins une URL absolue de relais trouvee dans main.js");
-  const orphelines = [...new Set(absolues)].filter((c) => !routeSet.has(c));
+  ok(chemins.length > 0,
+     chemins.length + " appel(s) relais nommes dans main.js : "
+     + [...new Set(chemins)].join(", "));
+
+  const orphelines = [...new Set(chemins)].filter((c) => !routeSet.has(c));
   ok(orphelines.length === 0,
-     orphelines.length ? "URL absolues de relais sans route : " + orphelines.join(", ")
-                       : "les " + new Set(absolues).size + " URL absolues de relais ont une route : "
-                         + [...new Set(absolues)].join(", "));
+     orphelines.length ? "chemins relais sans route : " + orphelines.join(", ")
+                       : "les " + new Set(chemins).size
+                         + " chemins ont une route au relais");
+
+  /* Et l'origine ne se recopie plus : c'est ce qui rend le marqueur fiable.
+     Une dixieme copie reintroduite rendrait ce bloc aveugle a ses appels. */
+  const ORIG = /evergreen-license-relay\.[a-z0-9.-]*workers\.dev/i;
+  const copies = [];
+  for (const f of ["main.js", "auth.js", "launcher.js", "preload.js",
+                   "core/WalletManager.js", "core/FriendsManager.js",
+                   "core/CosmeticRelay.js", "core/ShopManager.js",
+                   "tools/smoke-relay.js"]) {
+    let s;
+    try { s = lire(f); } catch { continue; }
+    if (ORIG.test(s)) copies.push(f);
+  }
+  ok(copies.length === 0,
+     copies.length === 0
+       ? "l'origine du relais n'est ecrite que dans core/Relais.js"
+       : "origine recopiee dans : " + copies.join(", "));
+  ok(ORIG.test(lire("core/Relais.js")), "et elle y est bien");
 }
 
 /* ------------------------------------------------------------------ */
@@ -241,5 +272,91 @@ console.log("\n=== Chaque route declare sa protection, et on l'a ecrite ici ==="
      "et l'ecretage precede la validation, pour qu'une rafale ne la declenche pas");
 }
 
-console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
-process.exitCode = fails ? 1 : 0;
+console.log("\n=== Un echec du relais ne se presente jamais en reussite ===");
+{
+  /* Les trois clients portaient la MEME fonction `call` de quatorze lignes,
+   * recopiee — et elle avait deja DIVERGE. Deux des trois repandaient le corps
+   * de la reponse APRES avoir pose `ok: false` :
+   *
+   *     { ok: false, error: ..., ...res.body }
+   *
+   * Un corps portant `ok: true` sous un statut d'echec remettait donc
+   * `ok: true` par-dessus, et le message d'erreur subissait le meme sort. Le
+   * code appelant lisait une reussite dans une reponse en echec — et il
+   * s'agit du portefeuille et de la boutique.
+   *
+   * Le repandage lui-meme etait voulu : le relais renvoie des champs utiles a
+   * cote de l'erreur, un solde, un delai d'attente, et les perdre appauvrit
+   * ce qu'on montre au joueur. C'est l'ORDRE qui etait faux. */
+  const { appel, ORIGINE, url } = require(ROOT + "/core/Relais");
+
+  const faux = (status, body) => async () => ({ status, body });
+
+  const cas = [
+    ["500 avec un corps qui se dit ok", 500, { ok: true, balance: 999 }],
+    ["404 avec ok:1", 404, { ok: 1, error: "introuvable" }],
+    ["200 sans ok du tout", 200, { balance: 7 }],
+    ["503 sans corps", 503, null],
+    ["200 avec ok:false", 200, { ok: false, error: "solde_insuffisant", coins: 3 }],
+  ];
+
+  const attentes = cas.map(async ([quoi, status, body]) => {
+    const r = await appel(faux(status, body))("/wallet/get", {});
+    ok(r.ok === false, quoi + " : ok vaut false (" + JSON.stringify(r.ok) + ")");
+    ok(typeof r.error === "string" && r.error.length > 0,
+       "  et une erreur est nommee : " + JSON.stringify(r.error));
+  });
+
+  /* Les champs utiles survivent : c'est ce que le repandage apportait. */
+  attentes.push(appel(faux(402, { ok: false, error: "solde_insuffisant", coins: 12 }))(
+    "/shop/buy", {}).then((r) => {
+      ok(r.coins === 12,
+         "le solde renvoye avec l'erreur est conserve : " + JSON.stringify(r.coins));
+      ok(r.error === "solde_insuffisant",
+         "et c'est bien l'erreur du relais, pas la generique : " + r.error);
+    }));
+
+  /* 401 est un cas a part, et l'interface en fait quelque chose de precis. */
+  attentes.push(appel(faux(401, { ok: false, error: "autre_chose" }))(
+    "/wallet/get", {}).then((r) => {
+      ok(r.error === "session_expiree",
+         "un 401 devient « session_expiree », quoi que dise le corps : " + r.error);
+    }));
+
+  /* Une reussite reste une reussite, sinon le remede serait pire. */
+  attentes.push(appel(faux(200, { ok: true, coins: 40 }))("/wallet/get", {})
+    .then((r) => {
+      ok(r.ok === true && r.coins === 40,
+         "une vraie reussite passe intacte : " + JSON.stringify(r));
+    }));
+
+  /* Et une panne de transport ne leve pas : les trois clients comptent sur
+     une reponse, jamais sur une exception. */
+  attentes.push(appel(async () => { throw new Error("socket morte"); })(
+    "/wallet/get", {}).then((r) => {
+      ok(r.ok === false && /socket morte/.test(r.error),
+         "une exception du transport devient une reponse : " + r.error);
+    }, () => ok(false, "l'appel a leve au lieu de rendre une reponse")));
+
+  console.log("\n=== Les trois clients partagent cette fonction ===");
+
+  /* Trois copies d'une meme verite finissent par differer — celles-ci
+     l'avaient deja fait. Le garde verifie qu'il n'en reste qu'une. */
+  for (const f of ["core/WalletManager.js", "core/CosmeticRelay.js",
+                   "core/FriendsManager.js"]) {
+    const src = lire(f);
+    ok(/require\("\.\/Relais"\)/.test(src), f + " prend sa fonction d'appel au relais");
+    ok(!/res\.status === 401/.test(src),
+       "  et n'en garde pas de copie");
+  }
+
+  ok(url("/v1/version") === ORIGINE + "/v1/version", "url() colle le chemin");
+  ok(url("v1/version") === ORIGINE + "/v1/version",
+     "et ne depend pas de la barre de tete");
+  ok(url("") === ORIGINE && url() === ORIGINE, "un chemin vide rend l'origine");
+
+  Promise.all(attentes).then(() => {
+    console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
+    process.exitCode = fails ? 1 : 0;
+  });
+}

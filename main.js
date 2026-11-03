@@ -125,6 +125,9 @@ const { createFriendsClient } = require("./core/FriendsManager");
 const { createWalletClient } = require("./core/WalletManager");
 const { createCosmeticClient } = require("./core/CosmeticRelay");
 const { parseServerAddress, flatMotd } = require("./core/ServerAddress");
+/* L'origine du relais vit dans UN seul fichier : elle etait ecrite neuf fois,
+   dont quatre ici. Voir core/Relais.js. */
+const relais = require("./core/Relais");
 const promoHashes = require("./core/promo-hashes.json");
 
 const saveMgr = new SaveManager(DATA_DIR, console);
@@ -371,7 +374,7 @@ function ouvrirDossierJeu(quoi) {
    a renseigner quoi que ce soit dans les options. Une adresse saisie
    manuellement garde la priorite ; l'API purement locale reste un dernier
    recours si le relais est injoignable. */
-const SHARED_PRESENCE_URL = "https://evergreen-license-relay.asevergreenstudio.workers.dev";
+const SHARED_PRESENCE_URL = relais.ORIGINE;
 
 
 /* Le troisieme argument est lu a CHAQUE requete, jamais capture ici : le
@@ -2204,8 +2207,7 @@ ipcMain.handle("promo-redeem", async (_e, code) => {
    Une panne rend `ok:false` et l'interface masque simplement le compteur.
    Afficher « 0 en ligne » serait une AFFIRMATION, et une panne n'en est
    pas une. */
-const EN_LIGNE_URL =
-  "https://evergreen-license-relay.asevergreenstudio.workers.dev/v1/en-ligne";
+const EN_LIGNE_URL = relais.url("/v1/en-ligne");
 
 ipcMain.handle("en-ligne", async () => {
   try {
@@ -2250,8 +2252,7 @@ ipcMain.handle("app-info", () => ({
  * pour qu'un correctif puisse atteindre quelqu'un.
  */
 
-const VERSION_URL =
-  "https://evergreen-license-relay.asevergreenstudio.workers.dev/v1/version";
+const VERSION_URL = relais.url("/v1/version");
 
 /** Compare deux versions « x.y.z ». Rend <0, 0 ou >0. */
 function comparerVersions(a, b) {
@@ -3279,8 +3280,7 @@ const cosmeticRelay = createCosmeticClient(relayPost);
  */
 let presenceToken = null;
 
-const PRESENCE_TOKEN_URL =
-  "https://evergreen-license-relay.asevergreenstudio.workers.dev/v1/presence-token";
+const PRESENCE_TOKEN_URL = relais.url("/v1/presence-token");
 
 async function obtenirJetonPresence() {
   if (!liveSession) return null;

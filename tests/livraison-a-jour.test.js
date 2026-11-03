@@ -85,6 +85,52 @@ const empreinte = (buf) =>
    verifies separement, a la taille. */
 const NOTRE_CODE = /^(main|preload|auth|launcher|runtime)\.js$|^(core|api|renderer)[\\/]/;
 
+/**
+ * Tout ce qui, sur le DISQUE, doit se retrouver dans l'archive.
+ *
+ * Ce garde ne comparait que dans un sens : il enumerait l'archive, puis
+ * verifiait que chaque entree correspondait au fichier du disque. Un module
+ * NEUF, present sur le disque et jamais empaquete, n'etait donc pas dans
+ * l'archive — donc pas enumere — donc pas compare. Invisible.
+ *
+ * Or c'est la panne la plus brutale possible : un module requis au demarrage
+ * et absent du paquet fait planter le launcher a l'ouverture, alors que les
+ * sources tournent parfaitement. Exactement le defaut que ce fichier existe
+ * pour attraper, et dans sa propre forme preferee — une chaine branchee d'un
+ * seul cote.
+ *
+ * Le dossier d'exclusion est celui de `tools/build-exe.js` : `core/`, `api/`,
+ * `renderer/` et les cinq fichiers de la racine sont livres en entier.
+ */
+function sourcesALivrer() {
+  const out = [];
+
+  const descendre = (rel) => {
+    let entrees;
+    try {
+      entrees = fs.readdirSync(path.join(ROOT, rel), { withFileTypes: true });
+    } catch {
+      return;                       // dossier absent : rien a livrer
+    }
+    for (const e of entrees) {
+      const enfant = rel + "/" + e.name;
+      if (e.isDirectory()) descendre(enfant);
+      else if (e.isFile()) out.push(enfant);
+    }
+  };
+
+  for (const d of ["core", "api", "renderer"]) descendre(d);
+
+  for (const f of ["main.js", "preload.js", "auth.js", "launcher.js",
+                   "runtime.js"]) {
+    try {
+      if (fs.statSync(path.join(ROOT, f)).isFile()) out.push(f);
+    } catch { /* runtime.js n'existe pas dans toutes les versions */ }
+  }
+
+  return out;
+}
+
 /** Les builds empaquetes presents, s'il y en a. */
 function buildsEmpaquetes() {
   const dist = path.join(ROOT, "dist");
@@ -203,6 +249,25 @@ if (builds.length === 0) {
          : divergents.length + " fichier(s) en retard — `npm run dist` : "
            + divergents.slice(0, 6).join(", ")
            + (divergents.length > 6 ? ", ..." : ""));
+
+    /* ---- L'AUTRE SENS : du disque vers l'archive ----
+     *
+     * Sans ce bloc, un fichier source jamais empaquete passait inapercu : il
+     * n'etait pas dans l'archive, donc pas enumere, donc pas compare. */
+    const dansArchive = new Set(
+      entrees.map((e) => e.replace(/^[\\/]/, "").replace(/\\/g, "/")));
+
+    const oublies = sourcesALivrer()
+      .filter((rel) => !dansArchive.has(rel));
+
+    ok(oublies.length === 0,
+       oublies.length === 0
+         ? "et aucun fichier source ne manque a l'archive ("
+           + sourcesALivrer().length + " verifies)"
+         : oublies.length + " fichier(s) source ABSENT(S) du paquet — le "
+           + "launcher empaquete planterait s'il en requiert un : "
+           + oublies.slice(0, 6).join(", ")
+           + (oublies.length > 6 ? ", ..." : ""));
   }
 }
 

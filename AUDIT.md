@@ -4234,9 +4234,85 @@ deux blocs en portent : l'ordre des micro-tâches le voulait bien, mais un éche
 arrivé après le bilan n'aurait été compté nulle part. Un test dont l'échec peut
 passer inaperçu est exactement ce que ce fichier traque ailleurs.
 
+## Le troisième balayage : le relais, écrit neuf fois
+
+### Une origine, neuf copies
+
+`https://evergreen-license-relay…workers.dev` était écrite **neuf fois dans six
+fichiers** : les trois clients de `core/` (portefeuille, cosmétiques, amis), la
+vérification de licence dans `auth.js`, quatre routes dans `main.js`, et le
+script de fumée.
+
+Le jour où le Worker passe derrière un nom de domaine — ce qui est déjà
+envisagé, puisqu'il sert les versions — huit de ces neuf copies devraient être
+retrouvées à la main. Celle qu'on oublierait ne produirait ni erreur ni
+message : la fonctionnalité concernée continuerait simplement à interroger
+l'ancien hôte, et paraîtrait « ne plus marcher » sans raison.
+
+Elle vit maintenant dans `core/Relais.js`, seule, et un garde refuse la
+dixième copie.
+
+### Et la même fonction, trois fois, déjà divergée
+
+Les trois clients portaient la même `call` de quatorze lignes, recopiée. Deux
+des trois répandaient le corps de la réponse **après** avoir posé le verdict :
+
+```js
+return { ok: false, error: …, ...res.body };   // l'ordre était faux
+```
+
+Un corps portant `ok: true` sous un statut d'échec remettait donc `ok: true`
+par-dessus, et le message d'erreur subissait le même sort. Le code appelant
+lisait une réussite dans une réponse en échec — et il s'agit du **portefeuille
+et de la boutique**.
+
+Le répandage lui-même était voulu : le relais renvoie des champs utiles à côté
+de l'erreur, un solde, un délai d'attente, et les perdre appauvrit ce qu'on
+montre au joueur. Seul l'ordre est inversé. La troisième copie, celle des amis,
+ne répandait rien : elle était correcte et perdait ces champs — trois copies
+d'une vérité, trois comportements.
+
+Au passage, `claimPlaytime` écartait bien `NaN` et les négatifs mais laissait
+passer `Infinity`, que `JSON.stringify` écrit `null` : la réclamation partait
+avec un champ illisible et échouait sans que le joueur sache pourquoi son temps
+de jeu n'a rien rapporté.
+
+### Le garde de livraison était branché d'un seul côté
+
+Celui-là mérite d'être écrit en entier, parce qu'il est de ma main et qu'il
+porte le défaut qu'il existe pour attraper.
+
+`tests/livraison-a-jour.test.js` a été écrit à la dix-neuvième passe après que
+**quatre jours de travail n'étaient jamais arrivés dans la partie**. Il
+énumérait l'archive `app.asar`, puis vérifiait que chaque entrée correspondait
+au fichier du disque.
+
+Un module **neuf**, présent sur le disque et jamais empaqueté, n'était donc pas
+dans l'archive — donc pas énuméré — donc pas comparé. Invisible. Or c'est la
+panne la plus brutale possible : un module requis au démarrage et absent du
+paquet fait planter le launcher à l'ouverture, alors que les sources tournent
+parfaitement.
+
+Le défaut s'est vu en créant `core/Relais.js` : le garde a signalé les cinq
+fichiers modifiés et **n'a rien dit du nouveau**. Il compare maintenant dans
+les deux sens, et éprouvé en déposant un module non livré, il le nomme.
+
+### Et un garde qui tenait une orthographe
+
+`chaines-relais` reconnaissait les appels relais de `main.js` au littéral
+`workers.dev/…`. L'origine disparue, l'assertion a rougi sur un dépôt plus sain
+qu'avant. Le marqueur est devenu `relais.url("/…")`, qui dit la même chose en
+mieux — il nomme une intention au lieu de reconnaître un hôte. C'est le
+troisième garde de ce genre repris cette semaine, et le motif est toujours le
+même : une assertion qui porte une **orthographe** au lieu d'une propriété.
+
 ## Ce qui reste non balayé
 
-- la logique interne des vingt-et-un autres modules de `core/` ;
+- la logique interne de douze des vingt-cinq modules de `core/`, et les voici
+  pour que la passe suivante n'ait pas a les recompter : `ApiManager`,
+  `CosmeticCatalog`, `CosmeticInstaller`, `CurrencyManager`, `FabricInstaller`,
+  `LocalApi` (dont seule la promesse a ete verifiee), `ModsParVersion`,
+  `Profils`, `PromoCodeManager`, `SaveManager`, `ShopManager`, `cape-pack` ;
 - `renderer/`, au-delà du câblage vers le document et la feuille de style ;
 - les neuf scripts de `tools/`.
 
@@ -4251,7 +4327,7 @@ passer inaperçu est exactement ce que ce fichier traque ailleurs.
 
 ## État des tests
 
-`npm run test:base` : **3838 assertions, 0 échec** (3625 à la vingt-et-unième
+`npm run test:base` : **3865 assertions, 0 échec** (3625 à la vingt-et-unième
 passe).
 
 La hausse tient presque entièrement à des gardes posés sur des chemins d'échec

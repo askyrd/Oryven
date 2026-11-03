@@ -28,23 +28,13 @@
  * peut que reduire le versement, jamais l'augmenter.
  */
 
-const DEFAULT_BASE_URL = "https://evergreen-license-relay.asevergreenstudio.workers.dev";
+const { ORIGINE, appel } = require("./Relais");
+
+/* Garde son nom d'origine : trois modules et leurs tests l'utilisent. */
+const DEFAULT_BASE_URL = ORIGINE;
 
 function createWalletClient(postJson, baseUrl = DEFAULT_BASE_URL) {
-  async function call(path, body) {
-    try {
-      const res = await postJson(baseUrl + path, body);
-      if (res.status === 401) {
-        return { ok: false, error: "session_expiree" };
-      }
-      if (res.status < 200 || res.status >= 300 || !res.body || res.body.ok !== true) {
-        return { ok: false, error: (res.body && res.body.error) || "service_indisponible", ...res.body };
-      }
-      return res.body;
-    } catch (e) {
-      return { ok: false, error: "service_indisponible : " + e.message };
-    }
-  }
+  const call = appel(postJson, baseUrl);
 
   return {
     get() {
@@ -56,7 +46,18 @@ function createWalletClient(postJson, baseUrl = DEFAULT_BASE_URL) {
      * @param {number} playedMs duree jouee depuis le dernier versement
      */
     claimPlaytime(playedMs) {
-      return call("/wallet/claim-playtime", { played_ms: Math.max(0, Math.floor(playedMs) || 0) });
+      /* Borne par les DEUX bouts.
+       *
+       * `Math.max(0, Math.floor(x) || 0)` ecartait bien NaN et les negatifs,
+       * mais laissait passer Infinity — que `JSON.stringify` ecrit `null`.
+       * Le relais plafonne par sa propre horloge, donc rien n'etait a gagner
+       * la ; simplement, la reclamation partait avec un champ illisible et
+       * echouait sans que le joueur sache pourquoi son temps de jeu n'a rien
+       * rapporte. */
+      const ms = Math.floor(playedMs);
+      return call("/wallet/claim-playtime", {
+        played_ms: Number.isFinite(ms) && ms > 0 ? ms : 0,
+      });
     },
 
     /** Le code part en clair vers le relais, qui seul sait le valider. */

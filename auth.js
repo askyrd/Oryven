@@ -380,7 +380,7 @@ async function refresh(clientId, refreshToken) {
  * fichier ni dans quoi que ce soit livre au joueur. Voir
  * tools/license-worker/worker.js pour le detail de ce que fait ce relais.
  */
-const LICENSE_RELAY_URL = "https://evergreen-license-relay.asevergreenstudio.workers.dev/check-license";
+const LICENSE_RELAY_URL = require("./core/Relais").url("/check-license");
 
 /**
  * Verifie la licence EverGreen d'un compte Microsoft.

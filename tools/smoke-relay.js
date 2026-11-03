@@ -18,7 +18,7 @@
  * les portes fermees sont bien fermees.
  */
 
-const BASE = (process.argv[2] || "https://evergreen-license-relay.asevergreenstudio.workers.dev")
+const BASE = (process.argv[2] || require("../core/Relais").ORIGINE)
   .replace(/\/+$/, "");
 
 let echecs = 0;

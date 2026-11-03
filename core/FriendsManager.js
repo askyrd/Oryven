@@ -13,7 +13,10 @@
  * lui-meme — donc ne se verifiait pas du tout.
  */
 
-const DEFAULT_BASE_URL = "https://evergreen-license-relay.asevergreenstudio.workers.dev";
+const { ORIGINE, appel } = require("./Relais");
+
+/* Garde son nom d'origine : trois modules et leurs tests l'utilisent. */
+const DEFAULT_BASE_URL = ORIGINE;
 
 /* Pseudos Minecraft : 3 a 16 caracteres alphanumeriques ou underscore. On
    filtre AVANT l'appel, ce qui evite d'envoyer n'importe quoi dans un chemin
@@ -62,20 +65,7 @@ async function resoudrePseudo(getJson, pseudo) {
  *                             sans dependance, et le test peut le remplacer.
  */
 function createFriendsClient(postJson, baseUrl = DEFAULT_BASE_URL, getJson = null) {
-  async function call(path, body) {
-    try {
-      const res = await postJson(baseUrl + path, body);
-      if (res.status === 401) {
-        return { ok: false, error: "session_expiree" };
-      }
-      if (res.status < 200 || res.status >= 300 || !res.body || res.body.ok !== true) {
-        return { ok: false, error: (res.body && res.body.error) || "service_indisponible" };
-      }
-      return res.body;
-    } catch (e) {
-      return { ok: false, error: "service_indisponible : " + e.message };
-    }
-  }
+  const call = appel(postJson, baseUrl);
 
   return {
     list() {
