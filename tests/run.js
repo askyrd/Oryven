@@ -12,6 +12,23 @@ const html = fs.readFileSync(path.join(DIR, "index.html"), "utf8");
 const errors = [];
 const logs = [];
 
+/**
+ * Une observation qui EXIGE son resultat.
+ *
+ * Ce banc n'echouait que sur une exception : tout le reste partait dans
+ * `logs`, imprime et jamais juge. Une ligne « teinte appliquee : false » a
+ * donc defile pendant des passes sans faire tomber personne — alors qu'elle
+ * signalait que le scenario achetait un viseur en croyant acheter un fond.
+ *
+ * Toutes les lignes ne sont pas des attentes : « packs de shaders : 3 » est
+ * une mesure, et la juger la rendrait fragile. Celles qui portent une attente
+ * binaire passent par ici.
+ */
+const exige = (condition, libelle) => {
+  logs.push(libelle + " : " + (condition ? "oui" : "NON"));
+  if (!condition) errors.push("attente non tenue — " + libelle);
+};
+
 const cfgStore = {
   clientId: "", authMode: "offline", ramMin: "2G", ramMax: "4G",
   gameDir: "C:\\fake", bgMode: "photo", winSize: "medium",
@@ -43,6 +60,14 @@ const shopBridge = (() => {
     dir, testCode, onCoins: null,
     wallet: () => ({ balance: cur.balance, playtime: { totalMs: 0 }, collection: cos.stats() }),
     meta: () => shp.meta(),
+    /* Le pont OUBLIAIT `icons`, et l'oubli ne se voyait pas : `initShop()`
+       levait sur `eg.shopIcons is not a function`, son `catch` avalait tout,
+       `shopMeta` restait nul — donc AUCUN filtre n'etait rempli. Le scenario
+       croyait choisir la categorie « Fonds » et achetait un viseur, puisque
+       `select.value = "backgrounds"` sur un select sans options rend "".
+       Un double plus permissif que la realite, et des lignes de journal qui
+       imprimaient `false` sans faire tomber personne. */
+    icons: () => shp.icons(),
     list: (q) => shp.list(q || {}),
     buy: (id) => shp.buy(id),
     equip: (id) => cos.equip(id),
@@ -92,6 +117,7 @@ const eg = {
     : { ok: false, error: "Injoignable" },
   walletGet: async () => shopBridge.wallet(),
   shopMeta: async () => shopBridge.meta(),
+  shopIcons: async () => shopBridge.icons(),
   shopList: async (q) => shopBridge.list(q),
   shopBuy: async (id) => shopBridge.buy(id),
   cosmeticEquip: async (id) => shopBridge.equip(id),
@@ -372,13 +398,20 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await wait(320);
   $("shopGrid").children[0].querySelector(".piece-act").click();   // equiper
   await wait(400);
-  logs.push("teinte appliquee       : " + $("bgTint").classList.contains("on"));
-  logs.push("degrade pose           : " + ($("bgTint").style.background.length > 20));
-  logs.push("rail theme             : " + w.document.querySelector(".rail").classList.contains("themed"));
+  /* Ces quatre-la sont des ATTENTES, pas des mesures : si la categorie
+     choisie n'est pas celle qu'on croit, ou si le theme ne s'applique pas,
+     le banc doit tomber. C'est leur mutisme qui a laisse passer un double de
+     test sans `shopIcons`. */
+  exige(/^Fond /.test(bg.querySelector(".piece-name").textContent),
+        "la grille filtree montre bien un fond");
+  exige($("bgTint").classList.contains("on"), "teinte appliquee");
+  exige($("bgTint").style.background.length > 20, "degrade pose");
+  exige(w.document.querySelector(".rail").classList.contains("themed"),
+        "rail theme");
 
   $("shopGrid").children[0].querySelector(".piece-act").click();   // retirer
   await wait(400);
-  logs.push("teinte retiree         : " + (!$("bgTint").classList.contains("on")));
+  exige(!$("bgTint").classList.contains("on"), "teinte retiree");
 
   // --- Etat du chargeur de mods sur l'ecran Mods ---
   const modNav = w.document.querySelector('[data-go="mods"]');

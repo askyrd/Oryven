@@ -84,8 +84,15 @@ function dossierSource(item) {
  * en jeu.
  *
  * Un seul, et il est desormais le SEUL emplacement du catalogue a ne pas se
- * dessiner en jeu : le fond de launcher, reellement applique (voir
- * renderer/app.js, appliquerFond).
+ * dessiner en jeu : le fond de launcher, reellement applique par
+ * `applyTheme()` dans renderer/app.js — qui pose un degrade sur `#bgTint`
+ * depuis les deux couleurs du style, et un lisere sur le rail.
+ *
+ * Ce renvoi nommait « appliquerFond », une fonction qui n'a jamais existe
+ * sous ce nom. Un audit a conclu de ce nom introuvable que la categorie
+ * entiere etait inerte, et l'a ecrit — alors que la chaine est complete et
+ * tenue par `tests/run.js`. Un renvoi perime coute plus cher qu'un renvoi
+ * absent : il se verifie, et il repond faux.
  *
  * Les categories que ce commentaire citait autrefois comme inertes —
  * chapeaux, emotes, etiquettes, animations — ont toutes recu leur rendu

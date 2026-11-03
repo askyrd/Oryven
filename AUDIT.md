@@ -4397,21 +4397,43 @@ assertions au lieu d'une : la valeur, et le fait qu'elle s'applique.
 |---|---|---|
 | Texture plate | 116 (capes illustrées, ailes, chapeaux) | **116 fournies, aucune manquante** |
 | Particules et dessin procédural | 160 (auréoles, particules, compagnons, émotes, éliminations, traînées, empreintes, animations, étiquettes, viseurs) | aucun |
-| **Rien** | **16 fonds de launcher** | à décider |
+| Dégradé dans le launcher | 16 fonds | aucun (images possibles plus tard) |
 
-Les **fonds de launcher** sont achetables, équipables, et ne font rien. Le mod
-Java le dit honnêtement — `ouCaSeVoit("background")` rend « dans le launcher
-seulement » — mais `core/CosmeticInstaller.js:88` affirme l'inverse : « le fond
-de launcher, réellement appliqué (voir `renderer/app.js`, `appliquerFond`) ».
-**Cette fonction n'existe nulle part.** Un commentaire qui cite du code
-inexistant est pire qu'un commentaire absent : il clôt la question.
+### Une erreur de cette passe, corrigée le jour même
+
+J'ai d'abord écrit ici que les **fonds de launcher** étaient « achetables,
+équipables, et ne font rien ». **C'était faux**, et il faut le dire plutôt que
+de l'effacer : la fausse piste aurait coûté à la passe suivante le temps de
+re-chercher, et au propriétaire seize images inutiles.
+
+`applyTheme()`, dans `renderer/app.js`, pose bien un dégradé sur `#bgTint`
+depuis les deux couleurs du style, plus un liseré sur le rail. Elle est appelée
+à quatre endroits — au démarrage, et après chaque équipement. `#bgTint` existe
+dans le document, le CSS l'anime, et `tests/run.js` vérifie déjà que le dégradé
+est posé puis retiré. **La chaîne est complète et gardée.**
+
+Ce qui m'a égaré : `core/CosmeticInstaller.js:88` renvoyait à une fonction
+nommée `appliquerFond`, qui n'a jamais existé sous ce nom. J'ai cherché ce nom,
+ne l'ai pas trouvé, et j'ai conclu de son absence celle de la fonctionnalité —
+**en prenant une orthographe pour une propriété**, le défaut même que les trois
+dernières passes ont corrigé dans des tests. Le renvoi est maintenant juste.
+
+Un renvoi périmé coûte plus cher qu'un renvoi absent : il se vérifie, et il
+répond faux.
+
+### Ce qui reste, vérifié cette fois
+
+| Famille | Rendu réel | Ce qui manque |
+|---|---|---|
+| Ailes | texture posée sur un `PlaneGeometry` | aucun volume |
+| Compagnons | **une seule particule en orbite** | la créature que le nom promet |
+| Viseurs | **4 formes** (`BRACKETS`, `CARDINALS`, `RING`, `CORNERS`) pour 16 articles | 12 articles ne diffèrent que par la couleur |
 
 Et seize **capes classiques** dorment dans `assets/cosmetics/capes/`, déclarées
 par un `assets/cosmetics/index.json` que **personne ne lit** et absentes du
 catalogue : seize textures dessinées, livrées au joueur, invisibles en boutique.
-
-Les deux demandent une décision du propriétaire, pas du code : ce sont ses
-dessins et son barème.
+Celle-là demande une décision du propriétaire, pas du code : ce sont ses
+dessins.
 
 ## État des tests
 
