@@ -1,0 +1,222 @@
+{
+  "id": "pets.shadow.chat",
+  "nom": "Compagnon Ombre — Chat",
+  "espece": "chat",
+  "echelle_pixel": 0.0625,
+  "atlas": {
+    "largeur": 64,
+    "hauteur": 64
+  },
+  "boites": [
+    {
+      "nom": "corps",
+      "origine": [
+        -2,
+        3,
+        -3
+      ],
+      "taille": [
+        5,
+        4,
+        8
+      ],
+      "uv": [
+        0,
+        0
+      ]
+    },
+    {
+      "nom": "ventre",
+      "origine": [
+        -2,
+        2,
+        -2
+      ],
+      "taille": [
+        5,
+        2,
+        6
+      ],
+      "uv": [
+        0,
+        13
+      ]
+    },
+    {
+      "nom": "tete",
+      "origine": [
+        -3,
+        6,
+        -6
+      ],
+      "taille": [
+        6,
+        5,
+        4
+      ],
+      "uv": [
+        27,
+        0
+      ]
+    },
+    {
+      "nom": "museau",
+      "origine": [
+        -2,
+        6,
+        -8
+      ],
+      "taille": [
+        4,
+        2,
+        2
+      ],
+      "uv": [
+        9,
+        22
+      ]
+    },
+    {
+      "nom": "oreille_g",
+      "origine": [
+        -3,
+        11,
+        -5
+      ],
+      "taille": [
+        2,
+        2,
+        1
+      ],
+      "uv": [
+        38,
+        22
+      ]
+    },
+    {
+      "nom": "oreille_d",
+      "origine": [
+        1,
+        11,
+        -5
+      ],
+      "taille": [
+        2,
+        2,
+        1
+      ],
+      "uv": [
+        31,
+        22
+      ]
+    },
+    {
+      "nom": "patte_av_g",
+      "origine": [
+        -2,
+        0,
+        -3
+      ],
+      "taille": [
+        2,
+        3,
+        2
+      ],
+      "uv": [
+        0,
+        22
+      ]
+    },
+    {
+      "nom": "patte_av_d",
+      "origine": [
+        1,
+        0,
+        -3
+      ],
+      "taille": [
+        2,
+        3,
+        2
+      ],
+      "uv": [
+        50,
+        13
+      ]
+    },
+    {
+      "nom": "patte_ar_g",
+      "origine": [
+        -2,
+        0,
+        2
+      ],
+      "taille": [
+        2,
+        3,
+        2
+      ],
+      "uv": [
+        41,
+        13
+      ]
+    },
+    {
+      "nom": "patte_ar_d",
+      "origine": [
+        1,
+        0,
+        2
+      ],
+      "taille": [
+        2,
+        3,
+        2
+      ],
+      "uv": [
+        32,
+        13
+      ]
+    },
+    {
+      "nom": "queue",
+      "origine": [
+        0,
+        6,
+        4
+      ],
+      "taille": [
+        2,
+        6,
+        2
+      ],
+      "uv": [
+        23,
+        13
+      ]
+    },
+    {
+      "nom": "bout_queue",
+      "origine": [
+        0,
+        12,
+        4
+      ],
+      "taille": [
+        2,
+        2,
+        2
+      ],
+      "uv": [
+        22,
+        22
+      ]
+    }
+  ],
+  "animation": {
+    "type": "orbite",
+    "rayon": 0.85,
+    "vitesse": 0.16,
+    "oscillation": 0.12
+  }
+}

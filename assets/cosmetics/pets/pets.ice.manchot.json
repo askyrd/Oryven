@@ -1,0 +1,171 @@
+{
+  "id": "pets.ice.manchot",
+  "nom": "Compagnon Glace — Manchot",
+  "espece": "manchot",
+  "echelle_pixel": 0.0625,
+  "atlas": {
+    "largeur": 64,
+    "hauteur": 64
+  },
+  "boites": [
+    {
+      "nom": "corps",
+      "origine": [
+        -3,
+        3,
+        -2
+      ],
+      "taille": [
+        6,
+        7,
+        5
+      ],
+      "uv": [
+        0,
+        0
+      ]
+    },
+    {
+      "nom": "ventre",
+      "origine": [
+        -2,
+        3,
+        -3
+      ],
+      "taille": [
+        4,
+        6,
+        1
+      ],
+      "uv": [
+        0,
+        13
+      ]
+    },
+    {
+      "nom": "tete",
+      "origine": [
+        -3,
+        10,
+        -3
+      ],
+      "taille": [
+        6,
+        5,
+        5
+      ],
+      "uv": [
+        23,
+        0
+      ]
+    },
+    {
+      "nom": "museau",
+      "origine": [
+        -1,
+        11,
+        -5
+      ],
+      "taille": [
+        2,
+        2,
+        2
+      ],
+      "uv": [
+        46,
+        13
+      ]
+    },
+    {
+      "nom": "aile_g",
+      "origine": [
+        -4,
+        4,
+        -1
+      ],
+      "taille": [
+        1,
+        5,
+        3
+      ],
+      "uv": [
+        55,
+        0
+      ]
+    },
+    {
+      "nom": "aile_d",
+      "origine": [
+        3,
+        4,
+        -1
+      ],
+      "taille": [
+        1,
+        5,
+        3
+      ],
+      "uv": [
+        46,
+        0
+      ]
+    },
+    {
+      "nom": "patte_av_g",
+      "origine": [
+        -2,
+        0,
+        -2
+      ],
+      "taille": [
+        2,
+        3,
+        3
+      ],
+      "uv": [
+        22,
+        13
+      ]
+    },
+    {
+      "nom": "patte_av_d",
+      "origine": [
+        1,
+        0,
+        -2
+      ],
+      "taille": [
+        2,
+        3,
+        3
+      ],
+      "uv": [
+        11,
+        13
+      ]
+    },
+    {
+      "nom": "queue",
+      "origine": [
+        -2,
+        3,
+        3
+      ],
+      "taille": [
+        4,
+        2,
+        2
+      ],
+      "uv": [
+        33,
+        13
+      ]
+    }
+  ],
+  "animation": {
+    "type": "orbite",
+    "rayon": 0.85,
+    "vitesse": 0.16,
+    "oscillation": 0.12
+  }
+}

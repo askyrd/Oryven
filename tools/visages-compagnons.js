@@ -267,6 +267,27 @@ function positionsVisage(face) {
   return { yeux, bouche };
 }
 
+/**
+ * Les positions du visage POUR UN MODELE donne.
+ *
+ * `positionsVisage` ne connait qu'un rectangle ; cette fonction-ci connait
+ * l'animal, et retire la bouche quand il a un MUSEAU.
+ *
+ * Le museau est une boite posee devant la tete : il masque le bas de sa face
+ * avant, exactement la ou la bouche se dessine. Elle serait peinte pour rien,
+ * a un endroit qu'on ne voit jamais. Le museau tient ce role a lui seul —
+ * c'est ainsi que les mobs du jeu sont faits.
+ *
+ * Cette regle vivait dans `peindre()`, et le test la recalculait de son cote.
+ * Deux ecritures d'une meme regle, dont l'une mesurait le contraste d'une
+ * bouche qui n'existait pas et trouvait zero. Elle n'est plus ecrite qu'ici.
+ */
+function positionsVisageDuModele(modele, face) {
+  const v = positionsVisage(face);
+  const aUnMuseau = modele.boites.some((b) => b.nom === "museau");
+  return { yeux: v.yeux, bouche: aUnMuseau ? [] : v.bouche };
+}
+
 /** Les positions du rehaut d'une gemme, au centre de sa face avant. */
 function positionsRehaut(face) {
   const { x, y, w, h } = face;
@@ -334,7 +355,7 @@ function peindre(image, modele) {
 
   if (tete) {
     const face = faceDevant(tete.uv[0], tete.uv[1], ...tete.taille);
-    const { yeux, bouche } = positionsVisage(face);
+    const { yeux, bouche } = positionsVisageDuModele(modele, face);
     const base = dominante(image, face, [...yeux, ...bouche]);
     if (base) {
       const visage = new Set([...yeux, ...bouche].map(([x, y]) => x + "," + y));
@@ -486,5 +507,5 @@ if (require.main === module) principal();
 
 module.exports = {
   DOSSIER, SOURCES, cheminBase, BOITES_GEMME, faceDevant, positionsVisage, positionsRehaut,
-  dominante, contraste, peindre, modeles, luminance,
+  dominante, contraste, peindre, modeles, luminance, positionsVisageDuModele,
 };

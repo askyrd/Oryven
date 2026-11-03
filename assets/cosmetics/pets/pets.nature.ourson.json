@@ -1,0 +1,188 @@
+{
+  "id": "pets.nature.ourson",
+  "nom": "Compagnon Nature — Ourson",
+  "espece": "ourson",
+  "echelle_pixel": 0.0625,
+  "atlas": {
+    "largeur": 64,
+    "hauteur": 64
+  },
+  "boites": [
+    {
+      "nom": "corps",
+      "origine": [
+        -4,
+        3,
+        -3
+      ],
+      "taille": [
+        8,
+        6,
+        8
+      ],
+      "uv": [
+        0,
+        0
+      ]
+    },
+    {
+      "nom": "ventre",
+      "origine": [
+        -3,
+        3,
+        -4
+      ],
+      "taille": [
+        6,
+        5,
+        1
+      ],
+      "uv": [
+        0,
+        15
+      ]
+    },
+    {
+      "nom": "tete",
+      "origine": [
+        -3,
+        9,
+        -7
+      ],
+      "taille": [
+        7,
+        6,
+        5
+      ],
+      "uv": [
+        33,
+        0
+      ]
+    },
+    {
+      "nom": "museau",
+      "origine": [
+        -2,
+        9,
+        -9
+      ],
+      "taille": [
+        4,
+        3,
+        2
+      ],
+      "uv": [
+        13,
+        22
+      ]
+    },
+    {
+      "nom": "oreille_g",
+      "origine": [
+        -4,
+        14,
+        -5
+      ],
+      "taille": [
+        2,
+        2,
+        2
+      ],
+      "uv": [
+        35,
+        22
+      ]
+    },
+    {
+      "nom": "oreille_d",
+      "origine": [
+        3,
+        14,
+        -5
+      ],
+      "taille": [
+        2,
+        2,
+        2
+      ],
+      "uv": [
+        26,
+        22
+      ]
+    },
+    {
+      "nom": "patte_av_g",
+      "origine": [
+        -4,
+        0,
+        -3
+      ],
+      "taille": [
+        3,
+        3,
+        3
+      ],
+      "uv": [
+        0,
+        22
+      ]
+    },
+    {
+      "nom": "patte_av_d",
+      "origine": [
+        1,
+        0,
+        -3
+      ],
+      "taille": [
+        3,
+        3,
+        3
+      ],
+      "uv": [
+        41,
+        15
+      ]
+    },
+    {
+      "nom": "patte_ar_g",
+      "origine": [
+        -4,
+        0,
+        2
+      ],
+      "taille": [
+        3,
+        3,
+        3
+      ],
+      "uv": [
+        28,
+        15
+      ]
+    },
+    {
+      "nom": "patte_ar_d",
+      "origine": [
+        1,
+        0,
+        2
+      ],
+      "taille": [
+        3,
+        3,
+        3
+      ],
+      "uv": [
+        15,
+        15
+      ]
+    }
+  ],
+  "animation": {
+    "type": "orbite",
+    "rayon": 0.85,
+    "vitesse": 0.16,
+    "oscillation": 0.12
+  }
+}

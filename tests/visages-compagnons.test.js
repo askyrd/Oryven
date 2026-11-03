@@ -136,7 +136,7 @@ console.log("\n=== Le visage est sur la face avant de la tete, et nulle part ail
       }
     }
 
-    const { yeux, bouche } = V.positionsVisage(face);
+    const { yeux, bouche } = V.positionsVisageDuModele(m, face);
     for (const [x, y] of [...yeux, ...bouche]) {
       examinees++;
       if (x < face.x || y < face.y || x >= face.x + face.w || y >= face.y + face.h) horsFace++;
@@ -154,8 +154,11 @@ console.log("\n=== Le visage est sur la face avant de la tete, et nulle part ail
        c'est l'arete d'ombre, elle s'y confondrait. Elle est absente sous cinq
        pixels de large, faute de place — voir positionsVisage(). */
     if (bouche.length) avecBouche++; else sansBouche++;
-    if (bouche.length && face.w < 5) mauvaiseLigne++;
-    if (!bouche.length && face.w >= 5) mauvaiseLigne++;
+    const aUnMuseau = m.boites.some((b) => b.nom === "museau");
+    /* Une bouche est attendue quand la face est assez large ET que l'animal
+       n'a pas de museau pour la masquer. */
+    if (bouche.length && (face.w < 5 || aUnMuseau)) mauvaiseLigne++;
+    if (!bouche.length && face.w >= 5 && !aUnMuseau) mauvaiseLigne++;
     for (const [, y] of bouche) {
       if (y <= yeux[0][1] || y > face.y + face.h - 2) mauvaiseLigne++;
     }
@@ -164,7 +167,7 @@ console.log("\n=== Le visage est sur la face avant de la tete, et nulle part ail
   const attendu = avecBouche * 4 + sansBouche * 2;
   ok(examinees === attendu,
      examinees + " positions examinees — " + avecBouche + " visages avec bouche, "
-     + sansBouche + " sans (faces de moins de cinq de large)");
+     + sansBouche + " sans (museau, ou face trop etroite)");
   ok(horsFace === 0, "toutes sur la face avant de la tete");
   ok(horsPatron === 0, "toutes dans le patron du modele");
   ok(mauvaiseLigne === 0,
@@ -197,7 +200,7 @@ console.log("\n=== Le visage se voit, et garde la couleur de son style ===");
     const [w, h, d] = tete.taille;
     const devant = MC.zonesDepliage(tete.uv[0], tete.uv[1], w, h, d).find((z) => z[0] === "devant");
     const face = { x: devant[1], y: devant[2], w: devant[3], h: devant[4] };
-    const { yeux, bouche } = V.positionsVisage(face);
+    const { yeux, bouche } = V.positionsVisageDuModele(m, face);
 
     /* Relu par le decodeur des tests, pas par celui de l'outil. */
     const png = lirePng(path.join(V.DOSSIER, id + "_atlas.png"));
@@ -334,7 +337,7 @@ console.log("\n=== La chaine de production est ecrite quelque part ===");
   const exclu = (p) => motifs.some((re) => re.test(p));
   ok(exclu("/tools/visages-compagnons.js") && exclu("/tools/png-io.js"),
      "les deux outils restent hors de la livraison");
-  ok(!exclu("/assets/cosmetics/pets/pets.emerald.guardian_atlas.png"),
+  ok(!exclu("/assets/cosmetics/pets/" + V.modeles()[0] + "_atlas.png"),
      "et les atlas repeints partent bien avec elle");
 }
 

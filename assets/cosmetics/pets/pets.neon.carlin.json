@@ -1,0 +1,205 @@
+{
+  "id": "pets.neon.carlin",
+  "nom": "Compagnon Néon — Carlin",
+  "espece": "carlin",
+  "echelle_pixel": 0.0625,
+  "atlas": {
+    "largeur": 64,
+    "hauteur": 64
+  },
+  "boites": [
+    {
+      "nom": "corps",
+      "origine": [
+        -4,
+        3,
+        -3
+      ],
+      "taille": [
+        8,
+        5,
+        7
+      ],
+      "uv": [
+        0,
+        0
+      ]
+    },
+    {
+      "nom": "ventre",
+      "origine": [
+        -3,
+        2,
+        -2
+      ],
+      "taille": [
+        6,
+        2,
+        5
+      ],
+      "uv": [
+        0,
+        13
+      ]
+    },
+    {
+      "nom": "tete",
+      "origine": [
+        -4,
+        7,
+        -7
+      ],
+      "taille": [
+        8,
+        6,
+        5
+      ],
+      "uv": [
+        31,
+        0
+      ]
+    },
+    {
+      "nom": "museau",
+      "origine": [
+        -2,
+        7,
+        -8
+      ],
+      "taille": [
+        4,
+        3,
+        1
+      ],
+      "uv": [
+        31,
+        21
+      ]
+    },
+    {
+      "nom": "oreille_g",
+      "origine": [
+        -5,
+        10,
+        -6
+      ],
+      "taille": [
+        1,
+        3,
+        3
+      ],
+      "uv": [
+        22,
+        21
+      ]
+    },
+    {
+      "nom": "oreille_d",
+      "origine": [
+        4,
+        10,
+        -6
+      ],
+      "taille": [
+        1,
+        3,
+        3
+      ],
+      "uv": [
+        13,
+        21
+      ]
+    },
+    {
+      "nom": "patte_av_g",
+      "origine": [
+        -4,
+        0,
+        -3
+      ],
+      "taille": [
+        3,
+        3,
+        3
+      ],
+      "uv": [
+        0,
+        21
+      ]
+    },
+    {
+      "nom": "patte_av_d",
+      "origine": [
+        1,
+        0,
+        -3
+      ],
+      "taille": [
+        3,
+        3,
+        3
+      ],
+      "uv": [
+        49,
+        13
+      ]
+    },
+    {
+      "nom": "patte_ar_g",
+      "origine": [
+        -4,
+        0,
+        1
+      ],
+      "taille": [
+        3,
+        3,
+        3
+      ],
+      "uv": [
+        36,
+        13
+      ]
+    },
+    {
+      "nom": "patte_ar_d",
+      "origine": [
+        1,
+        0,
+        1
+      ],
+      "taille": [
+        3,
+        3,
+        3
+      ],
+      "uv": [
+        23,
+        13
+      ]
+    },
+    {
+      "nom": "queue",
+      "origine": [
+        -1,
+        7,
+        4
+      ],
+      "taille": [
+        2,
+        2,
+        2
+      ],
+      "uv": [
+        42,
+        21
+      ]
+    }
+  ],
+  "animation": {
+    "type": "orbite",
+    "rayon": 0.85,
+    "vitesse": 0.16,
+    "oscillation": 0.12
+  }
+}

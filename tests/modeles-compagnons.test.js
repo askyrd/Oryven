@@ -52,6 +52,16 @@ const { extraireDuFichier } = require("./helpers/source-js");
 let fails = 0;
 const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
 
+/* Un modele TEMOIN, deduit du catalogue plutot qu'ecrit en dur.
+ *
+ * Ces tests nommaient « pets.emerald.guardian ». Le jour ou les silhouettes
+ * abstraites ont cede la place a quatorze animaux, cet identifiant a cesse
+ * d'exister et trois blocs sont tombes sur un fichier absent — alors que
+ * rien n'etait casse. Un test doit porter sur une propriete du catalogue,
+ * pas sur le nom du jour. */
+const MODELE_TEMOIN = MC.idModele("pets.emerald");
+const VARIANTE_TEMOIN = MODELE_TEMOIN.split(".")[2];
+
 /**
  * Le depliage, mot pour mot depuis PROMPT-RETOUR-1.md.
  *
@@ -222,16 +232,40 @@ console.log("\n=== Chaque compagnon du catalogue a son modele ===");
     orphelins.length ? "sans modele : " + orphelins.join(", ")
                      : "les seize articles resolvent vers un modele lisible");
 
-  /* Les trois silhouettes doivent toutes servir. Les attribuer toutes les
-     seize a la meme reviendrait a avoir livre une silhouette. */
-  ok(silhouettes.size === 3,
-    "les trois silhouettes sont utilisees : "
-    + [...silhouettes.entries()].map(([s, n]) => s + " x" + n).join(", "));
+  /* La VARIETE, et c'est tout l'objet de la refonte.
+   *
+   * Ce controle exigeait « les trois silhouettes sont utilisees » — un
+   * plancher a trois, qui etait aussi le plafond : il n'en existait que
+   * trois. Le proprietaire a juge le resultat contre les compagnons d'un
+   * gros serveur et tranche : des animaux reconnaissables, pas des formes
+   * recolorees. Quatorze especes ont remplace les trois silhouettes.
+   *
+   * On exige donc qu'au moins la moitie des styles montrent une espece
+   * differente. Attribuer un renard aux seize serait revenu au defaut
+   * d'avant sous un autre nom. */
+  ok(silhouettes.size >= 8,
+    silhouettes.size + " especes distinctes pour seize styles : "
+    + [...silhouettes.entries()].sort((a, b) => b[1] - a[1])
+        .map(([s, n]) => s + " x" + n).join(", "));
+  const plusFrequente = Math.max(...silhouettes.values());
+  ok(plusFrequente <= 4,
+    "et aucune n'ecrase les autres : la plus employee sert " + plusFrequente + " styles");
+
+  /* Chaque espece nommee dans la table existe vraiment comme modele. Une
+     faute de frappe y serait invisible : `lire()` ne trouverait pas le
+     fichier et rendrait un refus propre, que l'apercu traiterait comme
+     « pas de modele pour cet article ». */
+  const especesConnues = new Set(MC.SILHOUETTES);
+  const inventees = [...new Set(Object.values(MC.SILHOUETTE_PAR_STYLE))]
+    .filter((e) => !especesConnues.has(e));
+  ok(inventees.length === 0,
+    inventees.length ? "especes nommees et inconnues : " + inventees.join(", ")
+                     : "les " + especesConnues.size + " especes declarees sont toutes reelles");
 
   /* L'autre sens du canal : un modele sur le disque qui ne correspond a
      aucun style du catalogue est un fichier mort. On l'accepte pour les
-     silhouettes de reserve, pas pour un STYLE inconnu — celui-la serait une
-     faute de frappe qui ne se verrait jamais. */
+     especes de reserve — celles qu'aucun style ne met en avant — mais pas
+     pour un STYLE inconnu, qui serait une faute de frappe invisible. */
   const stylesCatalogue = new Set(articles.map((a) => a.id.split(".")[1]));
   const inconnus = modeles.filter((id) => !stylesCatalogue.has(id.split(".")[1]));
   ok(inconnus.length === 0,
@@ -295,7 +329,7 @@ console.log("\n=== lire() refuse proprement, sans faire tomber l'apercu ===");
   ok(MC.lire("wings.emerald").ok === false, "un article qui n'est pas un compagnon est refuse");
   ok(MC.lire("pets.inexistant").ok === false, "un style inconnu est refuse");
   ok(MC.lire("pets").ok === false, "un identifiant tronque est refuse");
-  ok(MC.lire("pets.emerald.guardian").ok === false,
+  ok(MC.lire(MODELE_TEMOIN).ok === false,
     "un id de MODELE n'est pas un id d'ARTICLE : refuse");
   ok(MC.lire(null).ok === false, "null est refuse");
   ok(MC.lire("pets../../../../etc/passwd").ok === false,
@@ -434,7 +468,7 @@ console.log("\n=== attacherCompagnon construit vraiment la creature ===");
     root: { add: (o) => ajoutes.push(o) },
   };
 
-  const m = JSON.parse(fs.readFileSync(MC.chemin("pets.emerald.guardian"), "utf8"));
+  const m = JSON.parse(fs.readFileSync(MC.chemin(MODELE_TEMOIN), "utf8"));
   const groupe = attacherCompagnon(perso, m, new THREE.Texture());
 
   ok(groupe.children.length === m.boites.length,
@@ -540,7 +574,7 @@ console.log("\n=== L'apercu et le jeu tournent de la meme facon ===");
   const pas = Number(/\* ([\d.]+);/.exec(corps)[1]);          // increment d'angle
   const nombres = [...corps.matchAll(/([\d]+\.[\d]+)/g)].map((x) => Number(x[1]));
 
-  const m = JSON.parse(fs.readFileSync(MC.chemin("pets.emerald.guardian"), "utf8"));
+  const m = JSON.parse(fs.readFileSync(MC.chemin(MODELE_TEMOIN), "utf8"));
   ok(pas === m.animation.vitesse,
     "le mod avance de " + pas + " par emission, le modele annonce " + m.animation.vitesse);
   ok(nombres.includes(m.animation.rayon),
@@ -581,11 +615,11 @@ console.log("\n=== Les modeles partent dans la livraison ===");
   ok(Array.isArray(IGNORE) && IGNORE.length > 0, IGNORE.length + " motifs d'exclusion lus");
 
   const exclu = (p) => IGNORE.some((re) => re.test(p));
-  ok(!exclu("/assets/cosmetics/pets/pets.emerald.guardian.json"),
+  ok(!exclu("/assets/cosmetics/pets/" + MODELE_TEMOIN + ".json"),
     "un modele de compagnon part dans la livraison");
-  ok(!exclu("/assets/cosmetics/pets/pets.emerald.guardian_atlas.png"),
+  ok(!exclu("/assets/cosmetics/pets/" + MODELE_TEMOIN + "_atlas.png"),
     "son atlas part aussi");
-  ok(exclu("/tools/pets-sources/emerald/guardian/paint_atlas.py"),
+  ok(exclu("/tools/pets-sources/emerald/" + VARIANTE_TEMOIN + "/base_atlas.png"),
     "les scripts de peinture restent au depot");
   ok(MC.DOSSIER.includes(path.join("assets", "cosmetics", "pets")),
     "les modeles vivent sous assets/, donc dans la livraison");

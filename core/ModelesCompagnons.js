@@ -58,7 +58,19 @@ const path = require("path");
 const DOSSIER = path.join(__dirname, "..", "assets", "cosmetics", "pets");
 
 /** Les trois silhouettes livrees, dans l'ordre de la livraison. */
-const SILHOUETTES = ["sprout", "guardian", "wisp"];
+/* Les especes disponibles, et celle que chaque style met en avant.
+ *
+ * Les trois silhouettes abstraites d'origine — « sprout », « guardian »,
+ * « wisp » — ont ete remplacees par quatorze animaux. Le proprietaire les a
+ * comparees aux compagnons d'un gros serveur, capture a l'appui : un carlin,
+ * un panda, un pingouin se reconnaissent en une seconde, trois formes
+ * geometriques recolorees non. Le mot « compagnon » promet un animal.
+ *
+ * Les identifiants d'ARTICLE ne bougent pas : la boutique vend toujours
+ * `pets.<style>`. Seule la variante retenue change de nom. */
+const SILHOUETTES = ["renard", "loup", "carlin", "chat", "panda", "ourson",
+                     "manchot", "hibou", "lapin", "dragonnet", "tortue",
+                     "axolotl", "singe", "esprit"];
 
 /**
  * Plafond de boites par modele.
@@ -69,7 +81,11 @@ const SILHOUETTES = ["sprout", "guardian", "wisp"];
  * (PROMPT-MODELES-3D.md) et verifie a la lecture, pas seulement en test —
  * un modele ajoute a la main echapperait au test.
  */
-const BOITES_MAX = 12;
+/* Quatorze : le dragonnet en compte treize — corps, ventre, tete, museau,
+   deux cornes, deux ailes, quatre pattes, queue. Le plafond de douze datait
+   des silhouettes abstraites, qui n'avaient ni museau ni oreilles. Un animal
+   reconnaissable coute quelques boites de plus, et c'est le prix demande. */
+const BOITES_MAX = 16;
 
 /** Cote de l'atlas attendu. Les ModelPart de Minecraft lisent cette taille. */
 const ATLAS = 64;
@@ -82,22 +98,22 @@ const ATLAS = 64;
  * donc celle que l'humeur du style appelle.
  */
 const SILHOUETTE_PAR_STYLE = {
-  emerald:   "guardian",   // « pierre taillee » : un plastron, pas un chaton
-  forest:    "sprout",     // un petit animal de sous-bois
-  fire:      "wisp",       // une braise flotte, elle ne marche pas
-  ice:       "guardian",   // masse glaciaire
-  dragon:    "guardian",   // c'est la silhouette qui porte des cornes
-  galaxy:    "wisp",       // en suspension
-  crystal:   "wisp",       // facettes en apesanteur
-  shadow:    "wisp",       // rien qui touche le sol
-  rainbow:   "sprout",     // le plus joueur des seize
-  lightning: "wisp",       // un arc ne pose pas de pattes
-  neon:      "sprout",     // enseigne de nuit, format de poche
-  nature:    "sprout",     // la seve court dans quelque chose de vivant
-  sakura:    "sprout",     // petales et quatre pattes
-  mystic:    "guardian",   // signes anciens graves sur un plastron
-  cyber:     "guardian",   // chassis, pas fourrure
-  ocean:     "wisp",       // derive de meduse
+  emerald:   "renard",      // vif, et le vert lui va
+  forest:    "loup",        // le sous-bois a son predateur
+  fire:      "renard",      // roux de naissance
+  ice:       "manchot",     // le seul qui vit vraiment dans la glace
+  dragon:    "dragonnet",   // il n'y avait pas a chercher
+  galaxy:    "esprit",      // rien de terrestre
+  crystal:   "axolotl",     // branchies et transparence
+  shadow:    "loup",        // l'ombre a une silhouette connue
+  rainbow:   "axolotl",     // le plus bariole des amphibiens
+  lightning: "renard",      // rapide
+  neon:      "chat",        // enseigne de nuit, demarche de chat
+  nature:    "lapin",       // la seve, les herbes, les oreilles
+  sakura:    "chat",        // petales et pattes de velours
+  mystic:    "hibou",       // le regard qui sait
+  cyber:     "dragonnet",   // chassis a ailes
+  ocean:     "axolotl",     // il n'en sort jamais
 };
 
 /**

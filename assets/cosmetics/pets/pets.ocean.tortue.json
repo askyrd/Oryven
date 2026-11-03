@@ -1,0 +1,188 @@
+{
+  "id": "pets.ocean.tortue",
+  "nom": "Compagnon Océan — Tortue",
+  "espece": "tortue",
+  "echelle_pixel": 0.0625,
+  "atlas": {
+    "largeur": 64,
+    "hauteur": 64
+  },
+  "boites": [
+    {
+      "nom": "corps",
+      "origine": [
+        -4,
+        1,
+        -4
+      ],
+      "taille": [
+        8,
+        3,
+        9
+      ],
+      "uv": [
+        0,
+        15
+      ]
+    },
+    {
+      "nom": "carapace",
+      "origine": [
+        -4,
+        3,
+        -4
+      ],
+      "taille": [
+        8,
+        5,
+        9
+      ],
+      "uv": [
+        0,
+        0
+      ]
+    },
+    {
+      "nom": "ecaille",
+      "origine": [
+        -3,
+        8,
+        -3
+      ],
+      "taille": [
+        6,
+        2,
+        7
+      ],
+      "uv": [
+        35,
+        15
+      ]
+    },
+    {
+      "nom": "tete",
+      "origine": [
+        -2,
+        4,
+        -8
+      ],
+      "taille": [
+        5,
+        4,
+        4
+      ],
+      "uv": [
+        0,
+        28
+      ]
+    },
+    {
+      "nom": "museau",
+      "origine": [
+        -1,
+        4,
+        -9
+      ],
+      "taille": [
+        3,
+        2,
+        1
+      ],
+      "uv": [
+        9,
+        37
+      ]
+    },
+    {
+      "nom": "patte_av_g",
+      "origine": [
+        -5,
+        0,
+        -3
+      ],
+      "taille": [
+        2,
+        2,
+        3
+      ],
+      "uv": [
+        52,
+        28
+      ]
+    },
+    {
+      "nom": "patte_av_d",
+      "origine": [
+        3,
+        0,
+        -3
+      ],
+      "taille": [
+        2,
+        2,
+        3
+      ],
+      "uv": [
+        41,
+        28
+      ]
+    },
+    {
+      "nom": "patte_ar_g",
+      "origine": [
+        -5,
+        0,
+        2
+      ],
+      "taille": [
+        2,
+        2,
+        3
+      ],
+      "uv": [
+        30,
+        28
+      ]
+    },
+    {
+      "nom": "patte_ar_d",
+      "origine": [
+        3,
+        0,
+        2
+      ],
+      "taille": [
+        2,
+        2,
+        3
+      ],
+      "uv": [
+        19,
+        28
+      ]
+    },
+    {
+      "nom": "queue",
+      "origine": [
+        -1,
+        3,
+        5
+      ],
+      "taille": [
+        2,
+        2,
+        2
+      ],
+      "uv": [
+        0,
+        37
+      ]
+    }
+  ],
+  "animation": {
+    "type": "orbite",
+    "rayon": 0.85,
+    "vitesse": 0.16,
+    "oscillation": 0.12
+  }
+}

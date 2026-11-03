@@ -1,0 +1,205 @@
+{
+  "id": "pets.forest.loup",
+  "nom": "Compagnon Forêt — Loup",
+  "espece": "loup",
+  "echelle_pixel": 0.0625,
+  "atlas": {
+    "largeur": 64,
+    "hauteur": 64
+  },
+  "boites": [
+    {
+      "nom": "corps",
+      "origine": [
+        -3,
+        4,
+        -3
+      ],
+      "taille": [
+        6,
+        5,
+        8
+      ],
+      "uv": [
+        0,
+        0
+      ]
+    },
+    {
+      "nom": "ventre",
+      "origine": [
+        -2,
+        3,
+        -2
+      ],
+      "taille": [
+        4,
+        2,
+        6
+      ],
+      "uv": [
+        0,
+        14
+      ]
+    },
+    {
+      "nom": "tete",
+      "origine": [
+        -3,
+        8,
+        -7
+      ],
+      "taille": [
+        6,
+        5,
+        5
+      ],
+      "uv": [
+        29,
+        0
+      ]
+    },
+    {
+      "nom": "museau",
+      "origine": [
+        -2,
+        8,
+        -9
+      ],
+      "taille": [
+        4,
+        3,
+        2
+      ],
+      "uv": [
+        0,
+        23
+      ]
+    },
+    {
+      "nom": "oreille_g",
+      "origine": [
+        -3,
+        13,
+        -6
+      ],
+      "taille": [
+        2,
+        2,
+        1
+      ],
+      "uv": [
+        20,
+        23
+      ]
+    },
+    {
+      "nom": "oreille_d",
+      "origine": [
+        1,
+        13,
+        -6
+      ],
+      "taille": [
+        2,
+        2,
+        1
+      ],
+      "uv": [
+        13,
+        23
+      ]
+    },
+    {
+      "nom": "patte_av_g",
+      "origine": [
+        -3,
+        0,
+        -3
+      ],
+      "taille": [
+        2,
+        4,
+        2
+      ],
+      "uv": [
+        48,
+        14
+      ]
+    },
+    {
+      "nom": "patte_av_d",
+      "origine": [
+        1,
+        0,
+        -3
+      ],
+      "taille": [
+        2,
+        4,
+        2
+      ],
+      "uv": [
+        39,
+        14
+      ]
+    },
+    {
+      "nom": "patte_ar_g",
+      "origine": [
+        -3,
+        0,
+        2
+      ],
+      "taille": [
+        2,
+        4,
+        2
+      ],
+      "uv": [
+        30,
+        14
+      ]
+    },
+    {
+      "nom": "patte_ar_d",
+      "origine": [
+        1,
+        0,
+        2
+      ],
+      "taille": [
+        2,
+        4,
+        2
+      ],
+      "uv": [
+        21,
+        14
+      ]
+    },
+    {
+      "nom": "queue",
+      "origine": [
+        -1,
+        6,
+        5
+      ],
+      "taille": [
+        3,
+        6,
+        3
+      ],
+      "uv": [
+        52,
+        0
+      ]
+    }
+  ],
+  "animation": {
+    "type": "orbite",
+    "rayon": 0.85,
+    "vitesse": 0.16,
+    "oscillation": 0.12
+  }
+}

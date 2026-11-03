@@ -1,0 +1,205 @@
+{
+  "id": "pets.sakura.lapin",
+  "nom": "Compagnon Sakura — Lapin",
+  "espece": "lapin",
+  "echelle_pixel": 0.0625,
+  "atlas": {
+    "largeur": 64,
+    "hauteur": 64
+  },
+  "boites": [
+    {
+      "nom": "corps",
+      "origine": [
+        -3,
+        2,
+        -2
+      ],
+      "taille": [
+        5,
+        4,
+        7
+      ],
+      "uv": [
+        0,
+        0
+      ]
+    },
+    {
+      "nom": "ventre",
+      "origine": [
+        -2,
+        1,
+        -1
+      ],
+      "taille": [
+        4,
+        2,
+        5
+      ],
+      "uv": [
+        46,
+        0
+      ]
+    },
+    {
+      "nom": "tete",
+      "origine": [
+        -3,
+        5,
+        -6
+      ],
+      "taille": [
+        5,
+        5,
+        5
+      ],
+      "uv": [
+        25,
+        0
+      ]
+    },
+    {
+      "nom": "museau",
+      "origine": [
+        -2,
+        5,
+        -7
+      ],
+      "taille": [
+        3,
+        2,
+        1
+      ],
+      "uv": [
+        0,
+        19
+      ]
+    },
+    {
+      "nom": "oreille_g",
+      "origine": [
+        -3,
+        10,
+        -4
+      ],
+      "taille": [
+        2,
+        5,
+        1
+      ],
+      "uv": [
+        29,
+        12
+      ]
+    },
+    {
+      "nom": "oreille_d",
+      "origine": [
+        1,
+        10,
+        -4
+      ],
+      "taille": [
+        2,
+        5,
+        1
+      ],
+      "uv": [
+        22,
+        12
+      ]
+    },
+    {
+      "nom": "patte_av_g",
+      "origine": [
+        -3,
+        0,
+        -2
+      ],
+      "taille": [
+        2,
+        2,
+        2
+      ],
+      "uv": [
+        45,
+        12
+      ]
+    },
+    {
+      "nom": "patte_av_d",
+      "origine": [
+        1,
+        0,
+        -2
+      ],
+      "taille": [
+        2,
+        2,
+        2
+      ],
+      "uv": [
+        36,
+        12
+      ]
+    },
+    {
+      "nom": "patte_ar_g",
+      "origine": [
+        -3,
+        0,
+        2
+      ],
+      "taille": [
+        2,
+        3,
+        3
+      ],
+      "uv": [
+        11,
+        12
+      ]
+    },
+    {
+      "nom": "patte_ar_d",
+      "origine": [
+        1,
+        0,
+        2
+      ],
+      "taille": [
+        2,
+        3,
+        3
+      ],
+      "uv": [
+        0,
+        12
+      ]
+    },
+    {
+      "nom": "queue",
+      "origine": [
+        -1,
+        4,
+        5
+      ],
+      "taille": [
+        2,
+        2,
+        2
+      ],
+      "uv": [
+        54,
+        12
+      ]
+    }
+  ],
+  "animation": {
+    "type": "orbite",
+    "rayon": 0.85,
+    "vitesse": 0.16,
+    "oscillation": 0.12
+  }
+}

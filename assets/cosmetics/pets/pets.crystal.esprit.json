@@ -1,0 +1,154 @@
+{
+  "id": "pets.crystal.esprit",
+  "nom": "Compagnon Cristal — Esprit",
+  "espece": "esprit",
+  "echelle_pixel": 0.0625,
+  "atlas": {
+    "largeur": 64,
+    "hauteur": 64
+  },
+  "boites": [
+    {
+      "nom": "corps",
+      "origine": [
+        -3,
+        2,
+        -2
+      ],
+      "taille": [
+        6,
+        6,
+        5
+      ],
+      "uv": [
+        0,
+        0
+      ]
+    },
+    {
+      "nom": "voile",
+      "origine": [
+        -4,
+        0,
+        -3
+      ],
+      "taille": [
+        8,
+        3,
+        7
+      ],
+      "uv": [
+        23,
+        0
+      ]
+    },
+    {
+      "nom": "tete",
+      "origine": [
+        -3,
+        8,
+        -4
+      ],
+      "taille": [
+        6,
+        5,
+        5
+      ],
+      "uv": [
+        0,
+        12
+      ]
+    },
+    {
+      "nom": "corne_g",
+      "origine": [
+        -3,
+        13,
+        -2
+      ],
+      "taille": [
+        1,
+        3,
+        1
+      ],
+      "uv": [
+        0,
+        23
+      ]
+    },
+    {
+      "nom": "corne_d",
+      "origine": [
+        2,
+        13,
+        -2
+      ],
+      "taille": [
+        1,
+        3,
+        1
+      ],
+      "uv": [
+        56,
+        12
+      ]
+    },
+    {
+      "nom": "bras_g",
+      "origine": [
+        -5,
+        4,
+        -1
+      ],
+      "taille": [
+        2,
+        4,
+        2
+      ],
+      "uv": [
+        32,
+        12
+      ]
+    },
+    {
+      "nom": "bras_d",
+      "origine": [
+        3,
+        4,
+        -1
+      ],
+      "taille": [
+        2,
+        4,
+        2
+      ],
+      "uv": [
+        23,
+        12
+      ]
+    },
+    {
+      "nom": "halo",
+      "origine": [
+        -2,
+        14,
+        -1
+      ],
+      "taille": [
+        4,
+        1,
+        3
+      ],
+      "uv": [
+        41,
+        12
+      ]
+    }
+  ],
+  "animation": {
+    "type": "orbite",
+    "rayon": 0.85,
+    "vitesse": 0.16,
+    "oscillation": 0.12
+  }
+}

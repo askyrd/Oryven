@@ -4974,3 +4974,83 @@ identifiants qui ne peuvent pas ressusciter.
 ## État des tests
 
 `npm run test:base` : **4013 assertions, 0 échec**.
+
+---
+
+# Vingt-huitième passe — les compagnons deviennent des animaux
+
+*3 novembre 2026.*
+
+Le propriétaire a mis côte à côte l'aperçu de sa boutique et les compagnons
+d'un gros serveur : un carlin, un shiba, un panda, un pingouin. Puis sa
+question : « c'est quoi ce compagnon ? ».
+
+Il avait raison. Les quarante-huit modèles livrés étaient **trois silhouettes
+abstraites** — un noyau, une tête, des rubans — déclinées en seize couleurs. Le
+mot « compagnon » promet un animal, pas un assemblage de cubes recoloré.
+
+### Quatorze espèces, décrites comme des anatomies
+
+`tools/animaux/especes.js` décrit des **anatomies**, pas des couleurs : renard,
+loup, carlin, chat, panda, ourson, manchot, hibou, lapin, dragonnet, tortue,
+axolotl, singe, et un seul esprit non figuratif pour les styles qui n'ont pas
+d'animal évident.
+
+Chaque boîte porte un **rôle** — corps, museau, patte, accent — et c'est le
+rôle qui prend sa couleur dans la palette du style. Un renard est un renard
+dans les seize styles sans être décrit seize fois.
+
+Le générateur calcule ce qui ne doit jamais être écrit à la main : le placement
+des faces dans l'atlas (un rangement en étagères, tri total pour que deux
+exécutions donnent le même fichier) et l'ombrage — arête claire en haut, sombre
+en bas. Les `uv` écrits à la main, c'était quarante-huit occasions de se tromper
+d'un pixel.
+
+### Ce qu'un tableau de mesures ne dit pas
+
+La leçon de la passe précédente a servi : un chiffre ne dit pas si un renard
+ressemble à un renard. `tools/apercu-compagnons.js` projette les modèles et
+peint leur atlas réel — une erreur de dépliage se verrait.
+
+La première planche était en vue de **face**, et c'était l'erreur : de face,
+tous les quadrupèdes se ressemblent. De profil, on voit le museau, les pattes,
+la queue. Trois défauts sont apparus aussitôt :
+
+| vu sur la planche | corrigé |
+|---|---|
+| les queues partaient à l'horizontale comme des perches | queue de chat **dressée**, queue de renard courte et relevée |
+| `shadow` disparaissait sur le fond sombre de la boutique | plancher de luminosité sur la couleur principale, **teinte conservée** |
+| l'axolotl était une galette | corps et tête relevés d'un pixel |
+
+### Une règle qui n'est écrite qu'une fois
+
+Les animaux à museau n'ont **pas** de bouche peinte : le museau est une boîte
+posée devant la tête, il masque exactement l'endroit où la bouche se dessine.
+Elle serait peinte pour rien.
+
+Cette règle a d'abord vécu dans `peindre()`, pendant que le test la
+recalculait de son côté — et mesurait le contraste d'une bouche qui n'existait
+pas, trouvant zéro. Elle vit maintenant dans `positionsVisageDuModele()`, que
+la peinture et le test appellent tous les deux.
+
+### Des tests qui nommaient le jour
+
+Trois blocs référençaient `pets.emerald.guardian` en dur. L'identifiant a cessé
+d'exister et ils sont tombés sur un fichier absent, alors que rien n'était
+cassé. Ils dérivent maintenant leur témoin du catalogue.
+
+Et le contrôle de variété exigeait « les trois silhouettes sont utilisées » —
+un plancher à trois qui était aussi le plafond. Il demande désormais **huit
+espèces distinctes au moins**, et qu'aucune n'en écrase d'autres : attribuer un
+renard aux seize styles serait le défaut d'avant sous un autre nom. Neuf
+espèces servent les seize styles, la plus employée en sert trois.
+
+### Ce qui reste
+
+Les quarante-huit animaux sont dans l'aperçu de la boutique. **En jeu, le mod
+en est toujours à sa particule** — et cette fois ce n'est plus un blocage, mais
+un chantier : l'arbre 1.8.9 compile.
+
+## État des tests
+
+`npm run test:base` : **4015 assertions, 0 échec**.
