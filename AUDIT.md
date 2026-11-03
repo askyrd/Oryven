@@ -5054,3 +5054,76 @@ un chantier : l'arbre 1.8.9 compile.
 ## État des tests
 
 `npm run test:base` : **4015 assertions, 0 échec**.
+
+---
+
+# Vingt-neuvième passe — le compagnon entre dans le jeu
+
+*3 novembre 2026.*
+
+La boutique montrait une créature, le jeu une particule. Deux images pour une
+même pièce selon l'écran où on la regarde — et c'est la boutique qui
+promettait. Cette asymétrie était écrite dans le registre depuis deux passes,
+avec un blocage pour l'expliquer. Le blocage n'existait pas : **l'arbre 1.8.9
+compile.**
+
+### Il manquait les deux bouts
+
+Le launcher n'envoyait **rien** : `dossierSource()` ne connaît pas
+l'emplacement `pet`, donc aucune texture ne partait, et les quarante-huit
+modèles vivaient dans la boutique et nulle part ailleurs. Et le mod n'avait
+rien pour en lire un.
+
+`_writeModelesCompagnons()` dépose désormais, pour chaque style, le JSON de la
+variante retenue et son atlas sous `evergreen/pets/<style>.json`. Le mod ne
+connaît donc ni les quarante-huit variantes ni la table qui en choisit une :
+une seconde table dans le Java finirait par diverger de celle du launcher, et
+personne ne saurait laquelle fait foi.
+
+### Le piège de repère, qui ne se voit pas
+
+Les deux côtés ne comptent pas dans le même sens :
+
+```
+le JSON pose l'origine au sol et monte    Y vers le haut
+Minecraft dessine vers le bas             Y vers le bas
+```
+
+Une boîte de `oy` à `oy + h` se construit donc en
+`addCuboid(ox, -(oy + h), oz, w, h, d)`. **Oublier ce signe ne fait pas
+disparaître la créature** : elle apparaît à l'envers, sous les pieds du
+joueur, ce qui se lit comme un défaut de position et non comme un défaut de
+repère — on chercherait des heures du côté de l'orbite.
+
+`tests/compagnon-en-jeu.test.js` vérifie donc que l'aperçu three.js et le mod
+placent la même boîte au même endroit, en nombres : la boîte « corps » occupe
+3–8 d'un côté, −8–−3 de l'autre. Les deux décrivent le même intervalle.
+
+### La particule reste, et devient une traînée
+
+`emitPet` n'a pas été retiré : il orbite exactement sur les mêmes valeurs —
+rayon 0,85, vitesse 0,16, oscillation 0,12 — et fait désormais une traînée à
+la créature.
+
+Mais seulement si les deux tournent **à la même hauteur**. Le renderer partait
+à 0,9 quand la particule est à 1,25 : on aurait vu une créature et, au-dessus
+d'elle, une lueur indépendante — deux compagnons pour une pièce. La hauteur est
+alignée, et un contrôle relit les deux fichiers pour que cet accord ne se perde
+pas.
+
+### Ce qui protège le jeu
+
+Ce code tourne à chaque image du rendu d'un joueur. Trois précautions, toutes
+vérifiées :
+
+- `catch (Throwable)` et non `Exception` — une API absente lève
+  `NoClassDefFoundError`, qui n'est pas une `Exception`, et une erreur qui
+  remonterait interromprait l'affichage du personnage entier ;
+- un modèle construit est gardé en cache : le reconstruire coûterait un
+  parsing JSON et un chargement de texture soixante fois par seconde ;
+- un style **sans** modèle est mémorisé comme absent, sinon on relirait le
+  disque à chaque image pour y retrouver le même vide.
+
+## État des tests
+
+`npm run test:base` : **4039 assertions, 0 échec**.

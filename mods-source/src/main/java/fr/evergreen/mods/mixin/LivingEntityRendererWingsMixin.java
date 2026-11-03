@@ -1,5 +1,6 @@
 package fr.evergreen.mods.mixin;
 
+import fr.evergreen.mods.CompagnonRenderer;
 import fr.evergreen.mods.HatRenderer;
 import fr.evergreen.mods.WingsRenderer;
 import net.minecraft.client.render.entity.LivingEntityRenderer;
@@ -56,5 +57,10 @@ public abstract class LivingEntityRendererWingsMixin {
            deja. Un second mixin sur la meme methode couterait une cible de
            plus a resoudre pour exactement rien. */
         HatRenderer.render(entity, headYaw, headPitch);
+
+        /* Le compagnon aussi : il orbite AUTOUR du joueur, donc il a besoin
+           du repere du joueur — c'est precisement ce que ce point d'accroche
+           fournit deja etabli. */
+        CompagnonRenderer.render(entity, animationProgress);
     }
 }

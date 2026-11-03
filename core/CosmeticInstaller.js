@@ -239,13 +239,15 @@ class CosmeticInstaller {
 
       const copied = this._copyTextures(out.slots);
       const biblio = this._writeLibrary();
+      const pets = this._writeModelesCompagnons();
 
       this.log.info(
         `Cosmetiques transmis au jeu : ${Object.keys(out.slots).length} rendu(s), `
         + `${out.notRendered.length} non rendu(s), ${copied} texture(s) copiee(s), `
         + `bibliotheque ${biblio.indexees} piece(s) indexee(s), `
         + `dont ${biblio.texturees} a texture `
-        + `(${biblio.copiees} ecrite(s) cette fois).`);
+        + `(${biblio.copiees} ecrite(s) cette fois), `
+        + `${pets.modeles} modele(s) de compagnon.`);
 
       return { ok: true, rendered: Object.keys(out.slots), notRendered: out.notRendered };
 
@@ -298,6 +300,77 @@ class CosmeticInstaller {
    * connait le catalogue — qui dit ou se trouve la texture correspondante.
    * Un identifiant inconnu du mod ne dessine rien, il n'ouvre aucun fichier.
    */
+  /**
+   * Les modeles voxel des compagnons, pour que le jeu les DESSINE.
+   *
+   * ------------------------------------------------------------------------
+   * Ce qui manquait
+   * ------------------------------------------------------------------------
+   *
+   * Le compagnon etait une particule en orbite, et le launcher n'envoyait
+   * rien d'autre que son style — `dossierSource()` ne connait pas
+   * l'emplacement `pet`, donc aucune texture ne partait. Les quarante-huit
+   * modeles vivaient dans la boutique et nulle part ailleurs.
+   *
+   * On depose donc, pour chaque style, le JSON du modele et son atlas sous
+   * `evergreen/pets/<style>.json` et `.png`. Le mod n'a ainsi besoin de
+   * connaitre ni les variantes ni la table qui les choisit : le launcher a
+   * deja tranche, et une seconde table dans le Java finirait par diverger de
+   * celle-ci.
+   *
+   * Les seize modeles pesent environ cent kilo-octets. On ne recopie que ce
+   * qui a change, par la meme comparaison de taille que la bibliotheque.
+   */
+  _writeModelesCompagnons() {
+    const dest = path.join(this.outDir, "pets");
+    let modeles = 0, copies = 0;
+
+    let MC = null;
+    try {
+      MC = require("./ModelesCompagnons");
+    } catch (e) {
+      /* Sans ce module, les compagnons restent des particules — c'est
+         exactement l'etat d'avant, et ce n'est pas une raison de ne pas
+         lancer la partie. */
+      this.log.warn("Modeles de compagnons indisponibles : " + (e && e.message));
+      return { modeles: 0, copies: 0 };
+    }
+
+    for (const item of (this.cosmetics.items || [])) {
+      if (item.slot !== "pet") continue;
+
+      const r = MC.lire(item.id);
+      if (!r || !r.ok) continue;
+
+      const idModele = MC.idModele(item.id);
+      const srcJson = MC.chemin(idModele);
+      const srcPng = MC.cheminAtlas(idModele);
+      if (!fs.existsSync(srcJson) || !fs.existsSync(srcPng)) continue;
+
+      try {
+        fs.mkdirSync(dest, { recursive: true });
+        for (const [src, nom] of [[srcJson, item.style + ".json"],
+                                  [srcPng, item.style + ".png"]]) {
+          const cible = path.join(dest, nom);
+          const a = fs.statSync(src);
+          let b = null;
+          try { b = fs.statSync(cible); } catch { /* absent : on copie */ }
+          if (b && b.size === a.size) continue;
+          fs.copyFileSync(src, cible);
+          copies++;
+        }
+        modeles++;
+      } catch (e) {
+        /* Un modele qui ne se copie pas en laisse quinze autres : on
+           continue, et le compagnon concerne retombe sur sa particule. */
+        this.log.warn("Modele de compagnon non transmis (" + item.id + ") : "
+                      + (e && e.message));
+      }
+    }
+
+    return { modeles, copies };
+  }
+
   _writeLibrary() {
     const destRacine = path.join(this.outDir, "textures");
     const index = {};
