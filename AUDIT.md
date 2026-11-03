@@ -4333,3 +4333,86 @@ passe).
 La hausse tient presque entièrement à des gardes posés sur des chemins d'échec
 — réseau coupé, fichier verrouillé, dossier illisible, nom avalé par le langage.
 C'est là que ces cinq modules se taisaient.
+
+---
+
+# Vingt-troisième passe — la validation protégeait tout sauf la progression
+
+*3 novembre 2026*
+
+Demande : « continue la ou tu t'en était arrêter », puis une question sur l'état
+de la boutique.
+
+> Le balayage du relais, fait le même jour, est consigné à la fin de la
+> vingt-deuxième passe : il y a été rangé avant que cette entrée existe.
+
+## `SaveManager` — un champ décoratif coûtait cent heures de jeu
+
+Le commentaire de `repair()` énonce la règle de ce module : **« la validation
+doit protéger la progression, pas la détruire »**. Elle avait été appliquée au
+temps de jeu et à l'équipement, et laissée de côté sur deux champs. Or un rejet
+n'est pas un avertissement : `_recover` met le fichier **entier** en quarantaine
+et repart à zéro — solde, temps de jeu, collection.
+
+| Champ | Ce qu'il coûtait |
+|---|---|
+| `createdAt` illisible | le profil entier, pour une date qui « sert à l'affichage et à d'éventuelles migrations » de l'aveu du commentaire qui l'accompagne |
+| `redeemedCodes` non tableau | le profil entier — alors que son **seul** consommateur, `PromoCodeManager`, le répare déjà de son côté en une ligne |
+
+Deux modules, deux avis sur le même champ, et c'est le plus destructeur qui
+parlait le premier. Les deux sont maintenant réparés avant validation, et le
+reste du contrôle est intact : un solde négatif reste un rejet.
+
+## `_recover` ne tenait pas la promesse de son propre en-tête
+
+Il promet qu'on conserve le fichier fautif, « et que l'utilisateur qui perd sa
+progression mérite au moins qu'il existe encore ». Le code essayait **un**
+renommage, avalait l'échec dans un `catch` vide documenté comme un plus, puis
+`save()` écrasait l'original.
+
+Sous Windows le renommage échoue dès qu'un antivirus ou un autre processus tient
+le fichier ouvert : le fichier à diagnostiquer disparaissait précisément quand
+quelque chose allait mal. Deux tentatives désormais — renommage, puis copie, qui
+n'a pas besoin de détacher le fichier de son nom — et si les deux échouent, le
+retour porte `conserve: false` au lieu de se taire.
+
+## Le taux de gain, et le bug que mon correctif a introduit
+
+`repair()` plafonne le compteur de gains avec un `* 5` nu : **troisième**
+écriture d'un taux nommé `COINS_PER_HOUR` ailleurs (`CurrencyManager`, et le
+Worker). Si le taux changeait, le plafond serait calculé avec l'ancien — le
+joueur recrédité pour du temps déjà payé, ou privé de tout gain futur.
+
+En le prenant à sa source, je n'ai d'abord importé que le taux, laissant
+`MS_PER_HOUR` indéfini : le calcul rendait `NaN`, la comparaison devenait
+fausse, et **le plafond ne s'appliquait plus du tout**, en silence. La
+vérification manuelle l'a vu ; aucun test ne l'aurait fait. D'où deux
+assertions au lieu d'une : la valeur, et le fait qu'elle s'applique.
+
+## État des lieux de la boutique
+
+292 articles : treize catégories de seize styles, plus 84 capes illustrées.
+
+| Rendu | Articles | Besoin en images |
+|---|---|---|
+| Texture plate | 116 (capes illustrées, ailes, chapeaux) | **116 fournies, aucune manquante** |
+| Particules et dessin procédural | 160 (auréoles, particules, compagnons, émotes, éliminations, traînées, empreintes, animations, étiquettes, viseurs) | aucun |
+| **Rien** | **16 fonds de launcher** | à décider |
+
+Les **fonds de launcher** sont achetables, équipables, et ne font rien. Le mod
+Java le dit honnêtement — `ouCaSeVoit("background")` rend « dans le launcher
+seulement » — mais `core/CosmeticInstaller.js:88` affirme l'inverse : « le fond
+de launcher, réellement appliqué (voir `renderer/app.js`, `appliquerFond`) ».
+**Cette fonction n'existe nulle part.** Un commentaire qui cite du code
+inexistant est pire qu'un commentaire absent : il clôt la question.
+
+Et seize **capes classiques** dorment dans `assets/cosmetics/capes/`, déclarées
+par un `assets/cosmetics/index.json` que **personne ne lit** et absentes du
+catalogue : seize textures dessinées, livrées au joueur, invisibles en boutique.
+
+Les deux demandent une décision du propriétaire, pas du code : ce sont ses
+dessins et son barème.
+
+## État des tests
+
+`npm run test:base` : **3884 assertions, 0 échec**.

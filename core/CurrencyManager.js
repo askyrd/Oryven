@@ -272,4 +272,9 @@ class PlaytimeManager {
   }
 }
 
-module.exports = { CurrencyManager, PlaytimeManager, COINS_PER_HOUR };
+/* MS_PER_HOUR est exporte avec le taux, et pas par gout de la symetrie :
+   `SaveManager.repair` plafonne le compteur de gains avec les DEUX, et ne
+   prendre que le taux lui laissait un `undefined` au denominateur. Le calcul
+   rendait NaN, la comparaison devenait fausse, et le plafond ne s'appliquait
+   plus — en silence. Deux nombres qui servent ensemble voyagent ensemble. */
+module.exports = { CurrencyManager, PlaytimeManager, COINS_PER_HOUR, MS_PER_HOUR };

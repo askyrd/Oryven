@@ -36,6 +36,21 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
+/* Le taux de gain vient de la MONNAIE, qui en est proprietaire.
+ *
+ * `repair()` plafonne le compteur de gains a ce que le temps de jeu doit, et
+ * le calculait avec un `* 5` nu — une troisieme ecriture d'un taux ecrit
+ * ailleurs sous un nom. Si le taux changeait, ce litteral resterait : le
+ * compteur serait ramene a une valeur calculee avec l'ANCIEN taux, et le
+ * joueur se verrait soit recredite pour du temps deja paye, soit prive de
+ * tout gain futur.
+ *
+ * C'est le defaut nomme a la vingt-et-unieme passe — une borne ecrite six
+ * fois, dont cinq sans nom. Ici on ne la recopie plus : on va la chercher.
+ * La dependance ne porte que sur deux nombres, jamais sur un comportement, et
+ * `CurrencyManager` ne requiert rien, donc aucun cycle. */
+const { COINS_PER_HOUR, MS_PER_HOUR } = require("./CurrencyManager");
+
 /* Valeur fixe du programme. Sa presence en clair est assumee : voir l'en-tete. */
 const PEPPER = "evergreen.save.v1.9f3a2c7e";
 
@@ -154,10 +169,57 @@ class SaveManager {
        s'il le fait, le joueur ne recevrait plus jamais rien. On le ramene. */
     if (typeof state.playtimeMs === "number" && Number.isFinite(state.playtimeMs)
         && typeof state.coinsAwarded === "number" && Number.isFinite(state.coinsAwarded)) {
-      const du = Math.floor((state.playtimeMs / 3600000) * 5);
+      const du = Math.floor((state.playtimeMs / MS_PER_HOUR) * COINS_PER_HOUR);
       if (state.coinsAwarded > du) {
         faites.push(`compteur de gains ramene de ${state.coinsAwarded} a ${du}`);
         state.coinsAwarded = du;
+      }
+    }
+
+    /* Une date de creation illisible ne vaut pas cent heures de jeu.
+     *
+     * `validate()` la refusait, et un refus met TOUT le profil en
+     * quarantaine : solde, temps de jeu, collection. Or ce champ, de l'aveu
+     * du commentaire qui l'accompagne, « sert a l'affichage et a d'eventuelles
+     * migrations » — il est decoratif. Le rejet coutait la progression
+     * entiere pour une chaine abimee.
+     *
+     * On la remplace par la date de derniere mise a jour quand elle est
+     * lisible, faute de quoi par maintenant : les deux sont fausses, mais
+     * fausses de quelques jours au lieu de detruire le fichier. */
+    if (state.createdAt !== undefined
+        && !Number.isFinite(Date.parse(state.createdAt))) {
+      const repli = Number.isFinite(Date.parse(state.updatedAt))
+        ? state.updatedAt : new Date().toISOString();
+      faites.push("date de creation illisible, remplacee par " + repli);
+      state.createdAt = repli;
+    }
+
+    /* Une liste de codes abimee non plus.
+     *
+     * Et le module qui s'en sert, `PromoCodeManager`, la repare DEJA de son
+     * cote : « if (!Array.isArray(st.redeemedCodes)) st.redeemedCodes = [] ».
+     * Le validateur detruisait donc un profil entier pour un champ que son
+     * seul consommateur sait remettre d'aplomb en une ligne. Deux modules,
+     * deux avis, et c'est le plus destructeur qui parlait le premier.
+     *
+     * La consequence assumee : un code promo deja utilise redevient
+     * utilisable. C'est une perte possible pour la boutique contre la
+     * progression du joueur — et le relais tient sa propre liste depuis que
+     * les codes passent par `/promo/redeem`. */
+    if (state.redeemedCodes !== undefined && !Array.isArray(state.redeemedCodes)) {
+      faites.push("liste de codes illisible, remise a vide");
+      state.redeemedCodes = [];
+    }
+
+    /* Les entrees non textuelles de cette liste, pour la meme raison : un
+       seul element abime ne doit pas couter le fichier. */
+    if (Array.isArray(state.redeemedCodes)) {
+      const propres = state.redeemedCodes.filter((x) => typeof x === "string");
+      if (propres.length !== state.redeemedCodes.length) {
+        faites.push((state.redeemedCodes.length - propres.length)
+                    + " empreinte(s) de code illisible(s) retiree(s)");
+        state.redeemedCodes = propres;
       }
     }
 
@@ -308,15 +370,46 @@ class SaveManager {
    */
   _recover(reason, err) {
     this.log.error("Profil rejete — " + reason, err || "");
-    try {
+
+    /* Mettre de cote l'original, et ne pas se contenter d'essayer UNE fois.
+     *
+     * L'en-tete de cette methode promet qu'on conserve le fichier fautif, et
+     * que « l'utilisateur qui perd sa progression merite au moins qu'il
+     * existe encore ». Le code ne tenait pas cette promesse : le renommage
+     * echoue sous Windows des qu'un antivirus ou un autre processus tient le
+     * fichier ouvert, le `catch` etait vide — documente comme un plus — et le
+     * `save()` juste apres ECRASAIT l'original. Le fichier a diagnostiquer
+     * disparaissait precisement quand quelque chose allait mal.
+     *
+     * Deux tentatives, donc : le renommage, puis la copie, qui n'a pas besoin
+     * de detacher le fichier de son nom. Et si les deux echouent, on ne
+     * remplace rien : on le DIT, et l'appelant le sait. */
+    let conserve = false;
+    if (fs.existsSync(this.file)) {
       const quarantine = this.file + "." + Date.now() + ".rejete";
-      if (fs.existsSync(this.file)) fs.renameSync(this.file, quarantine);
-      this.log.warn("Ancien profil conserve sous " + path.basename(quarantine));
-    } catch { /* le quarantiner est un plus, pas une obligation */ }
+      try {
+        fs.renameSync(this.file, quarantine);
+        conserve = true;
+      } catch {
+        try {
+          fs.copyFileSync(this.file, quarantine);
+          conserve = true;
+        } catch { /* les deux voies sont fermees : dit plus bas */ }
+      }
+      if (conserve) {
+        this.log.warn("Ancien profil conserve sous " + path.basename(quarantine));
+      } else {
+        this.log.error("Ancien profil NI deplace NI copie — il va etre "
+                       + "remplace, et le diagnostic sera impossible.");
+      }
+    } else {
+      /* Pas de fichier : rien a conserver, et rien a signaler. */
+      conserve = true;
+    }
 
     this.state = blankState();
     this.save();
-    return { ok: false, reason, fresh: true };
+    return { ok: false, reason, fresh: true, conserve };
   }
 
   save() {

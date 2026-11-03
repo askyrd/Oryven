@@ -103,6 +103,148 @@ function fresh() {
   }
 
   /* ================================================================== */
+  console.log("\n=== Un champ abime ne coute pas la progression ===");
+  {
+    /* Le commentaire de `repair()` enonce la regle : « la validation doit
+     * proteger la progression, pas la detruire ». Elle avait ete appliquee au
+     * temps de jeu et a l'equipement, et laissee de cote sur deux champs.
+     *
+     * Un rejet n'est pas un avertissement : `_recover` met le fichier ENTIER
+     * en quarantaine et repart a zero. Solde, temps de jeu, collection. */
+    const profil = (modif) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eg-abime-"));
+      const m = new SaveManager(dir, quiet);
+      m.load();
+      m.state.coins = 420;
+      m.state.playtimeMs = 7200000;
+      m.state.owned = ["cape_bleue", "chapeau_vert"];
+      modif(m.state);
+      m.save();
+      return new SaveManager(dir, quiet);
+    };
+
+    /* `createdAt` « sert a l'affichage et a d'eventuelles migrations », dit le
+       commentaire qui l'accompagne. Il est decoratif, et son rejet coutait
+       tout le reste. */
+    let m = profil((st) => { st.createdAt = "pas une date"; });
+    let r = m.load();
+    ok(r.ok === true, "une date de creation illisible ne rejette plus le profil");
+    ok(m.get().coins === 420 && m.get().owned.length === 2,
+       "le solde et la collection sont intacts : " + m.get().coins
+       + " / " + m.get().owned.length);
+    ok(Number.isFinite(Date.parse(m.get().createdAt)),
+       "et la date est devenue lisible : " + m.get().createdAt);
+
+    /* La liste de codes : son seul consommateur, `PromoCodeManager`, la
+       repare DEJA de son cote. Deux modules, deux avis, et c'est le plus
+       destructeur qui parlait le premier. */
+    m = profil((st) => { st.redeemedCodes = "oups"; });
+    r = m.load();
+    ok(r.ok === true, "une liste de codes illisible ne rejette plus le profil");
+    ok(m.get().coins === 420, "le solde est intact : " + m.get().coins);
+    ok(Array.isArray(m.get().redeemedCodes) && m.get().redeemedCodes.length === 0,
+       "et la liste est repartie vide");
+
+    /* Et une seule empreinte abimee ne fait pas perdre les autres. */
+    m = profil((st) => { st.redeemedCodes = ["aaa", 42, "bbb", null]; });
+    r = m.load();
+    ok(r.ok === true, "une empreinte non textuelle ne rejette pas le profil");
+    ok(m.get().redeemedCodes.join(",") === "aaa,bbb",
+       "les empreintes valides survivent : "
+       + JSON.stringify(m.get().redeemedCodes));
+
+    /* Ce qui reste signale apres reparation doit rester un vrai rejet : le
+       remede ne doit pas desarmer le controle. */
+    m = profil((st) => { st.coins = -5; });
+    r = m.load();
+    ok(r.ok === false && /incoherent/.test(r.reason || ""),
+       "un solde negatif reste un rejet : " + (r.reason || "accepte !"));
+  }
+
+  /* ================================================================== */
+  console.log("\n=== Le plafond des gains prend le taux a sa source ===");
+  {
+    /* `repair()` plafonne le compteur de gains a ce que le temps de jeu doit,
+     * et le calculait avec un `* 5` nu — troisieme ecriture d'un taux nomme
+     * ailleurs. Si le taux changeait, le plafond serait calcule avec l'ancien
+     * et le joueur se verrait soit recredite pour du temps deja paye, soit
+     * prive de tout gain futur.
+     *
+     * En le prenant a `CurrencyManager`, j'avais d'abord importe le seul
+     * taux, laissant `MS_PER_HOUR` indefini : le calcul rendait NaN, la
+     * comparaison devenait fausse, et le plafond ne s'appliquait PLUS DU
+     * TOUT — en silence. D'ou les deux assertions : la valeur, et le fait
+     * qu'elle s'applique. */
+    const { COINS_PER_HOUR, MS_PER_HOUR } =
+      require(ROOT + "/core/CurrencyManager");
+
+    ok(Number.isFinite(COINS_PER_HOUR) && Number.isFinite(MS_PER_HOUR),
+       "les deux constantes sont exportees et finies : "
+       + COINS_PER_HOUR + " / " + MS_PER_HOUR);
+
+    const st = { playtimeMs: 3 * MS_PER_HOUR, coinsAwarded: 9999 };
+    const faites = SaveManager.repair(st);
+    ok(st.coinsAwarded === 3 * COINS_PER_HOUR,
+       "trois heures plafonnent a " + (3 * COINS_PER_HOUR) + " : "
+       + st.coinsAwarded);
+    ok(faites.some((f) => /compteur de gains/.test(f)),
+       "et la reparation est annoncee : " + faites.join(" | "));
+
+    /* Un compteur en-dessous du du n'est pas touche : c'est le cas normal. */
+    const normal = { playtimeMs: 3 * MS_PER_HOUR, coinsAwarded: 2 };
+    SaveManager.repair(normal);
+    ok(normal.coinsAwarded === 2, "un compteur en retard est laisse tel quel");
+
+    /* Le taux n'est plus recopie dans SaveManager. */
+    const src = fs.readFileSync(path.join(ROOT, "core/SaveManager.js"), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ");
+    ok(!/3600000/.test(src) && !/\*\s*5\b/.test(src),
+       "aucun littera" + "l de taux ni d'heure dans le module");
+  }
+
+  /* ================================================================== */
+  console.log("\n=== L'original rejete n'est pas perdu sans l'avoir dit ===");
+  {
+    /* L'en-tete de `_recover` promet qu'on conserve le fichier fautif, « et
+     * que l'utilisateur qui perd sa progression merite au moins qu'il existe
+     * encore ». Le code essayait UN renommage, avalait l'echec dans un
+     * `catch` vide documente comme un plus, puis ecrasait l'original.
+     *
+     * Sous Windows le renommage echoue des qu'un antivirus ou un autre
+     * processus tient le fichier ouvert : le fichier a diagnostiquer
+     * disparaissait precisement quand quelque chose allait mal. */
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eg-quarantaine-"));
+    const m = new SaveManager(dir, quiet);
+    m.load();
+    m.state.coins = 77;
+    m.save();
+
+    const avant = fs.readFileSync(m.file, "utf8");
+    fs.writeFileSync(m.file, JSON.stringify({ data: "AAAA", sig: "faux" }));
+
+    /* On ferme la seule voie du renommage, comme le ferait un verrou. */
+    const vrai = fs.renameSync;
+    fs.renameSync = (de, vers) => {
+      if (String(vers).endsWith(".rejete")) throw new Error("EBUSY simule");
+      return vrai(de, vers);
+    };
+
+    let r;
+    try { r = new SaveManager(dir, quiet).load(); }
+    finally { fs.renameSync = vrai; }
+
+    ok(r.ok === false, "le profil faux est bien rejete");
+    ok(r.conserve === true,
+       "et conserve quand meme, la copie ayant pris le relais");
+
+    const copies = fs.readdirSync(dir).filter((f) => f.endsWith(".rejete"));
+    ok(copies.length === 1, "un fichier de quarantaine existe : " + copies.join(", "));
+    ok(fs.readFileSync(path.join(dir, copies[0]), "utf8").includes("\"sig\":\"faux\""),
+       "il porte bien le contenu fautif, celui qu'on voulait diagnostiquer");
+    ok(avant.length > 0, "le fichier d'origine avait bien ete ecrit avant l'essai");
+  }
+
+  /* ================================================================== */
   console.log("\n=== Monnaie ===");
   {
     const { dir, currency } = fresh();
