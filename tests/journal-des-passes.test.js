@@ -112,6 +112,8 @@ console.log("=== Les passes sont numerotees sans trou ===");
     "treizieme", "quatorzieme", "quinzieme", "seizieme", "dix-septieme",
     "dix-huitieme", "dix-neuvieme", "vingtieme", "vingt-et-unieme",
     "vingt-deuxieme", "vingt-troisieme", "vingt-quatrieme", "vingt-cinquieme",
+    "vingt-sixieme", "vingt-septieme", "vingt-huitieme", "vingt-neuvieme",
+    "trentieme",
   ];
 
   /* Sans accents ni casse : le document ecrit « Vingtième », « Dix-neuvième ». */

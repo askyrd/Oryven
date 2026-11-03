@@ -615,14 +615,25 @@ console.log("\n=== Ce qui n'est PAS fait, et doit rester visible ===");
   ok(/LE JEU, NON/.test(note),
     "ModelesCompagnons.js dit noir sur blanc que le jeu n'affiche pas encore ces modeles");
 
-  /* Les atlas portent un ombrage, pas des traits : le fournisseur peint un
-     aplat par face avec ses aretes claires et sombres, sans yeux ni museau.
-     C'est acceptable a la taille ou la creature sera vue, et ca doit etre
-     dit pour qu'on ne cherche pas un bogue de rendu en voyant une bestiole
-     sans visage. */
-  const audit = fs.readFileSync(ROOT + "/AUDIT.md", "utf8");
-  ok(/sans yeux ni museau/i.test(audit),
-    "AUDIT.md consigne que les atlas sont ombres, pas dessines");
+  /* Cette place-ci portait une limite de plus : « les atlas sont ombres, pas
+     dessines — sans yeux ni museau ». Elle etait vraie, et elle a cesse de
+     l'etre : `tools/visages-compagnons.js` peint desormais yeux, bouche et
+     rehaut de gemme sur les quarante-huit.
+   *
+   * Le controle d'alors cherchait la phrase « sans yeux ni museau » dans
+     AUDIT.md. Il serait encore VERT aujourd'hui — le journal garde ce
+     constat a sa date, et c'est normal : on ne reecrit pas un journal. Il
+     garderait donc une affirmation devenue fausse, exactement ce que ce
+     fichier reproche ailleurs au code.
+   *
+   * On verifie a la place que le garde des visages existe ET qu'il tourne
+     dans la suite : une limite levee doit laisser derriere elle un test, pas
+     un commentaire. */
+  const paquet = JSON.parse(fs.readFileSync(ROOT + "/package.json", "utf8"));
+  ok(fs.existsSync(ROOT + "/tests/visages-compagnons.test.js"),
+    "le garde des visages existe");
+  ok(/visages-compagnons\.test\.js/.test(paquet.scripts["test:base"]),
+    "et il tourne dans npm run test:base");
 }
 
 console.log(fails === 0

@@ -4708,3 +4708,140 @@ désormais choisis contre le résultat attendu.
 ## État des tests
 
 `npm run test:base` : **4056 assertions, 0 échec**.
+
+---
+
+# Vingt-sixième passe — les compagnons ouvrent les yeux
+
+*3 novembre 2026.*
+
+Première étape de la feuille de route : les visages. La passe précédente avait
+livré quarante-huit créatures sans yeux ni museau, et c'était écrit noir sur
+blanc dans le registre. C'est fait, et sans attendre personne.
+
+### Il n'y avait pas besoin d'un fournisseur extérieur
+
+Le retour préparé pour ChatGPT demandait une passe de détail sur les
+quarante-huit atlas. Elle n'exigeait en réalité rien d'autre que savoir écrire
+un PNG : `zlib` est dans la bibliothèque standard de Node, un PNG non filtré
+tient en trente lignes. `tools/png-io.js` lit et écrit, et refuse bruyamment
+tout ce qui n'est pas du 8 bits RGBA non entrelacé — un décodeur qui devine
+rend des pixels faux sans le dire, et c'est le pire défaut possible pour un
+outil qui réécrit le fichier qu'il vient de lire.
+
+`tests/helpers/png.js` reste à sa place, et reste **indépendant**. Vérifier le
+travail d'un outil avec le décodeur de cet outil ne prouve rien : une erreur de
+lecture commune aux deux passerait inaperçue. Les deux décodeurs ont été
+confrontés sur un même fichier avant toute écriture — 668 pixels opaques, zéro
+désaccord.
+
+### La contrainte, et pourquoi elle tient
+
+La passe ne change **que des couleurs**, à l'intérieur de pixels déjà peints.
+Aucune boîte, aucun `uv`, aucun pixel hors du patron. Le contrôle fort de la
+passe précédente — l'ensemble exact des pixels opaques doit égaler celui que le
+dépliage réclame — est donc resté vert sans une retouche, ce qui était tout
+l'intérêt de le formuler ainsi.
+
+L'outil ne s'en remet d'ailleurs pas au test : il refuse lui-même de peindre un
+pixel transparent. Mieux vaut un visage incomplet et signalé qu'un atlas
+invalide.
+
+### Trois erreurs que l'aperçu et le test m'ont fait corriger
+
+**La bouche sur l'arête d'ombre.** Ma règle « descendre la bouche d'un cran
+quand elle touche la ligne des yeux » la posait, sur une tête de quatre de
+haut, exactement sur l'arête sombre que les scripts de base peignent en bas de
+chaque face. Elle s'y confondait. Yeux et bouche adjacents valent mieux : à
+quatre pixels de haut, il n'y a pas la place de faire autrement.
+
+**Les yeux sur les arêtes latérales.** J'écartais les yeux au maximum — marge
+nulle sous six pixels de large. L'œil gauche recouvrait alors l'arête d'ombre
+et l'œil droit l'arête claire : la tête perdait son relief, et les deux yeux ne
+reposaient même pas sur le même fond. La marge est maintenant celle de
+Minecraft, un quart de la largeur, jamais moins d'un pixel.
+
+**L'œil invisible.** Le défaut le plus intéressant, et c'est le test qui l'a
+trouvé. La couleur était dérivée de la **dominante de la face** — qui ne dit
+rien de ce qui touche le pixel. Or les arêtes sont justement ce qui s'écarte le
+plus de la dominante, et l'œil, placé à un pixel du bord, en touche toujours
+une. Mesures avant correction :
+
+| compagnon | écart de luminance avec le voisin |
+|---|---|
+| `pets.dragon.guardian`, œil gauche | **0** — fondu dans l'arête d'ombre |
+| `pets.sakura.guardian`, bouche | **4** — autant dire rien |
+
+La couleur se choisit désormais **contre les voisins réels** : les deux
+directions sont essayées à tous les paliers, et celui qui maximise l'écart
+minimal gagne. J'avais d'abord verrouillé la direction, par peur qu'une
+optimisation libre ne donne un gris moyen — mathématiquement le plus éloigné de
+tout, et qui ne ressemble à rien. La peur était mal placée : les candidats ne
+sont pas une plage continue mais quelques paliers francs, dont aucun n'est un
+gris. Le verrou, lui, coûtait cher — sur une face de quatre par quatre les deux
+arêtes occupent six pixels chacune, la dominante se décidait à l'égalité, et
+`pets.ocean.sprout` recevait un œil presque blanc à vingt-trois points de son
+voisin quand un œil sombre en obtenait cinquante-trois.
+
+Après correction : **l'œil le moins contrasté garde 42 points**, la bouche la
+moins marquée 27. Les deux yeux de chaque créature ont la même couleur — elle
+est calculée contre les voisins des **deux**, parce qu'une bête avec deux yeux
+de couleurs différentes est un défaut plus visible que celui qu'on corrige.
+
+Et l'identité est tenue : trente couleurs d'œil distinctes pour seize styles,
+chacune dérivée de sa palette. Œil blanc sur le dragon magenta, œil noir sur
+l'océan clair, jamais un noir universel plaqué sur tout le monde.
+
+### La passe est idempotente, et c'est vérifié
+
+Ma première écriture dérivait la couleur du pixel **qu'on recouvre** : juste au
+premier passage, faux au second, puisque le pixel local était alors déjà l'œil.
+Un outil d'assets qu'on ne peut pas relancer sans dégrader son propre travail
+est un outil qu'on finit par relancer.
+
+La référence est donc la dominante de la face, calculée en excluant les
+positions du visage — elle ne change pas d'un passage à l'autre. Vérifié au
+niveau des octets : les quarante-huit PNG sont identiques après une seconde
+passe.
+
+Et le test ferme la chaîne outil → assets : il **rejoue la passe** sur les
+atlas livrés et exige qu'elle ne change aucun pixel. Un atlas régénéré par son
+script Python — qui ne connaît pas les visages et les effacerait — fait donc
+rougir la suite, avec la commande à taper dans le message d'échec.
+`tools/pets-sources/LISEZ-MOI.txt` décrit les deux étages de la chaîne.
+
+### Une limite levée laisse un test, pas un commentaire
+
+Le contrôle de la passe précédente cherchait la phrase « sans yeux ni museau »
+dans ce registre. Il serait **encore vert** aujourd'hui : le journal garde ce
+constat à sa date, et c'est normal — on ne réécrit pas un journal. Il
+garderait donc une affirmation devenue fausse, exactement ce que ce document
+reproche ailleurs au code. Il vérifie maintenant que le garde des visages
+existe et qu'il tourne dans la suite.
+
+### Les huit épreuves
+
+Atlas régénéré sans visage, œil qui cesse de contraster, visage glissé sur
+l'arête d'ombre, yeux asymétriques, passe non idempotente, garde pixel retiré,
+chaîne de production effacée du LISEZ-MOI, un seul œil au lieu de deux : les
+huit rougissent.
+
+Deux ne rougissaient pas au premier essai, et le diagnostic valait la peine :
+mes altérations étaient **inopérantes**, pas le test aveugle. Supprimer
+l'exclusion du visage du calcul de la dominante ne changeait aucune couleur sur
+ces quarante-huit cas, et calculer les voisins d'un seul œil donnait le même
+palier que les deux. Il a fallu écrire les vraies pannes — la couleur dérivée
+du pixel recouvert, et une couleur calculée par œil — pour éprouver quoi que ce
+soit. Une épreuve qui ne produit pas le défaut qu'elle annonce ne prouve rien,
+et il est tentant de compter son vert comme une réussite.
+
+### Ce qui reste, et ce qui bloque
+
+Les créatures ont un visage dans l'**aperçu de la boutique**. En jeu, elles en
+sont toujours à leur particule : le rendu des modèles voxel demande du Java, et
+`fabric-loom 1.18.2` exige un JVM 25 quand la machine a un JDK 21. Rien n'a
+changé de ce côté, et rien ne changera avant cette installation.
+
+## État des tests
+
+`npm run test:base` : **4077 assertions, 0 échec**.

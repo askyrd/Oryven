@@ -3,3 +3,30 @@ Chaque variante contient JSON + paint_atlas.py + PNG. export_voxel.py est géné
 UV : Box UV six faces, aucun chevauchement/débordement vérifié. Les scripts Pillow peignent le patron exact.
 Commande depuis le dossier de variante : blender --background --python ../../export_voxel.py -- pets.<style>.<variante>.json pets.<style>.<variante>.glb
 Animation d'orbite à appliquer dans le runtime Three.js/Fabric.
+
+---------------------------------------------------------------------------
+LA CHAÎNE DE PRODUCTION A DEUX ÉTAGES — À LIRE AVANT DE RELANCER UN SCRIPT
+---------------------------------------------------------------------------
+
+  1. tools/pets-sources/<style>/<variante>/paint_atlas.py
+       peint l'atlas de base : un aplat par face, une arête claire, une
+       arête sombre, un pixel de rehaut.
+
+  2. node tools/visages-compagnons.js
+       ajoute les yeux, la bouche et le rehaut de gemme. Ne change QUE des
+       couleurs, à l'intérieur de pixels déjà peints : aucune boîte ajoutée,
+       aucun uv touché, aucun pixel hors du patron.
+
+  3. assets/cosmetics/pets/*_atlas.png
+       ce que le launcher livre, et donc le résultat des deux étages.
+
+Les scripts Python de l'étage 1 ne connaissent pas les visages : relancer
+l'un d'eux EFFACE le visage de son atlas, et la créature redevient aveugle
+sans que rien ne le signale. Il faut alors relancer l'étage 2, qui est
+idempotent — on peut le rejouer autant de fois qu'on veut sans dégrader quoi
+que ce soit.
+
+tests/visages-compagnons.test.js garde cet accord : il rejoue la passe sur
+les atlas livrés et exige qu'elle ne change aucun pixel. Un atlas régénéré
+sans son visage fait donc rougir la suite de tests, avec la commande à taper
+dans le message d'échec.
