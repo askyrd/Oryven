@@ -22,34 +22,11 @@ const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (
 
 /* ------------------------------------------------------------------ */
 /* On extrait et evalue les fonctions pures du fichier reel, pour tester
-   exactement leur code plutot qu'une copie. */
-/**
- * Extrait une fonction du fichier source reel et l'evalue, en lui
- * fournissant les autres fonctions du meme fichier dont elle depend.
- *
- * On teste ainsi le code exact de character-viewer.js — pas une copie
- * susceptible de diverger — sans avoir besoin d'un bundler ES modules pour
- * un script Node classique.
- */
-function extractFunction(name, deps = {}) {
-  const re = new RegExp("function " + name + "\\([^)]*\\)\\s*\\{");
-  const m = src.match(re);
-  if (!m) throw new Error("fonction introuvable : " + name);
-
-  let i = m.index + m[0].length, depth = 1;
-  const start = i;
-  while (depth > 0) {
-    if (src[i] === "{") depth++;
-    if (src[i] === "}") depth--;
-    i++;
-  }
-  const body = src.slice(start, i - 1);
-  const params = m[0].slice(m[0].indexOf("(") + 1, m[0].indexOf(")"));
-
-  const depNames = Object.keys(deps);
-  const factory = new Function(...depNames, "return function(" + params + ") {" + body + "};");
-  return factory(...depNames.map((k) => deps[k]));
-}
+   exactement leur code plutot qu'une copie. Le decoupeur vit dans
+   tests/helpers/source-js.js depuis que modeles-compagnons en a eu besoin
+   lui aussi : deux copies auraient diverge. */
+const { extraireFonction } = require("./helpers/source-js");
+const extractFunction = (name, deps) => extraireFonction(src, name, deps);
 
 const uvBox = extractFunction("uvBox");
 const limbUV = extractFunction("limbUV", { uvBox });

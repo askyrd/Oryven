@@ -1,0 +1,5 @@
+EVERGREEN — 48 compagnons : 16 styles x 3 variantes (sprout, guardian, wisp).
+Chaque variante contient JSON + paint_atlas.py + PNG. export_voxel.py est générique à la racine.
+UV : Box UV six faces, aucun chevauchement/débordement vérifié. Les scripts Pillow peignent le patron exact.
+Commande depuis le dossier de variante : blender --background --python ../../export_voxel.py -- pets.<style>.<variante>.json pets.<style>.<variante>.glb
+Animation d'orbite à appliquer dans le runtime Three.js/Fabric.

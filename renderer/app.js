@@ -4222,7 +4222,7 @@ async function selectLockerPiece(it) {
 
   if (window.lockerShowCosmetic) {
     try {
-      await window.lockerShowCosmetic(ICONES.get(it.id) || "", it.slot);
+      await window.lockerShowCosmetic(ICONES.get(it.id) || "", it.slot, it.id);
     } catch { /* l'apercu 3D reste sur son etat precedent, sans consequence */ }
   }
 }

@@ -322,6 +322,33 @@ export class MinecraftCharacter {
       if (g) g.rotation.y = -AILE_OUVERTURE - battement;
       if (d) d.rotation.y = AILE_OUVERTURE + battement;
     }
+
+    /* Le compagnon tourne, et il regarde devant lui.
+     *
+     * L'orbite reprend les valeurs du mod (rayon, vitesse, oscillation),
+     * converties en unites de scene a la construction — voir
+     * attacherCompagnon.
+     *
+     * L'orientation n'est pas un detail : le modele a un devant (sa gemme,
+     * son coeur, ses antennes sont sur la face -Z) et il tourne autour du
+     * joueur. Laisse sans rotation, il fait tout le tour en marchant de
+     * cote. On fait donc pointer son -Z sur la tangente de l'orbite, ce qui
+     * donne theta = pi - angle.
+     *
+     * Le compagnon n'est PAS dans le groupe qui subit le balancement : il
+     * est accroche a `root` comme la cape, donc il suit la rotation que le
+     * joueur imprime a la souris. C'est le comportement voulu — on tourne
+     * autour de la scene, pas autour du personnage seul. */
+    if (this.compagnon) {
+      const o = this.compagnon.userData.orbite;
+      const angle = t * o.vitesse;
+      this.compagnon.position.set(
+        Math.cos(angle) * o.rayon,
+        o.hauteur + Math.sin(angle * 2.3) * o.oscillation,
+        Math.sin(angle) * o.rayon
+      );
+      this.compagnon.rotation.y = Math.PI - angle;
+    }
   }
 }
 
@@ -599,6 +626,127 @@ function attacherAiles(character, texture) {
 
   /* Le personnage retient ses ailes pour les animer — voir idle(). */
   character.ailes = groupe;
+
+  character.root.add(groupe);
+  return groupe;
+}
+
+/* =========================================================================
+   Compagnons — le seul cosmetique qui soit un vrai modele
+   ========================================================================= */
+
+/**
+ * Un compagnon n'est pas une icone, et c'est le premier du catalogue.
+ *
+ * ------------------------------------------------------------------------
+ * Pourquoi ce chemin existe a cote de attachFlatCosmetic
+ * ------------------------------------------------------------------------
+ *
+ * Tout le reste du catalogue est une icone SVG : la projeter sur un plan est
+ * le seul rendu honnete, et c'est ce que fait attachFlatCosmetic. Les
+ * compagnons, eux, ont desormais une geometrie reelle sur le disque — une
+ * liste de boites et un atlas 64x64 (voir core/ModelesCompagnons.js). Les
+ * aplatir sur un carre de sept pixels reviendrait a jeter la seule donnee
+ * 3D que le catalogue possede.
+ *
+ * ------------------------------------------------------------------------
+ * Le depliage est deja ecrit, et c'est tout l'interet
+ * ------------------------------------------------------------------------
+ *
+ * Les modeles suivent le « Box UV » de Minecraft : une boite (w, h, d) posee
+ * a (u, v) occupe 2(d+w) x (d+h), dessus et dessous sur la bande haute, les
+ * quatre cotes sur la bande basse. C'est exactement ce que `limbUV` applique
+ * depuis toujours aux parties du corps — le format des skins. On ne reecrit
+ * donc AUCUN code UV ici : la contrainte imposee au fournisseur des modeles
+ * avait precisement pour but que ces deux mondes se rejoignent, et c'est
+ * verifie par tests/modeles-compagnons.test.js.
+ */
+
+/**
+ * Echelle de l'orbite, en unites de monde par bloc du jeu.
+ *
+ * Le mod fait tourner le compagnon a 0,85 bloc du joueur, 1,25 bloc au-
+ * dessus de ses pieds (CosmeticParticlesMod.emitPet). Ici le personnage
+ * mesure 32 pixels de skin, soit 2 unites, pour 1,8 bloc de haut en jeu.
+ * Un bloc vaut donc 2 / 1,8 unite. Sans ce facteur, l'apercu montrerait une
+ * orbite a 0,85 unite — presque moitie trop serree — et le compagnon
+ * passerait dans le torse.
+ */
+const BLOC = 2 / 1.8;
+
+/**
+ * Ticks d'emission par seconde dans le mod.
+ *
+ * `vitesse` vaut 0,16 dans les modeles, et c'est un increment PAR EMISSION,
+ * pas par seconde : le mod emet un tick sur deux a vingt ticks par seconde
+ * (PET_EVERY = 2). L'apercu, lui, compte en secondes. Prendre 0,16 pour une
+ * vitesse angulaire par seconde donnait une creature qui mettait quarante
+ * secondes a faire un tour — immobile, a l'oeil.
+ */
+const EMISSIONS_PAR_SECONDE = 10;
+
+/** Reduction du modele dans l'apercu. */
+const COMPAGNON_ECHELLE = 0.55;
+
+/**
+ * Construit un compagnon voxel et l'accroche au personnage.
+ *
+ * @param {object} character  le personnage du viewer
+ * @param {object} modele     le JSON de core/ModelesCompagnons.js
+ * @param {THREE.Texture} texture  l'atlas, filtre au plus proche voisin
+ * @returns {THREE.Group} le groupe a retirer de la scene
+ */
+export function attacherCompagnon(character, modele, texture) {
+  const groupe = new THREE.Group();
+
+  const aw = modele.atlas.largeur;
+  const ah = modele.atlas.hauteur;
+
+  /* Un seul materiau pour tout le modele : les boites partagent l'atlas, et
+     en creer un par boite multiplierait les changements d'etat du GPU sans
+     rien changer a l'image.
+
+     `transparent` est FAUX et c'est voulu : l'atlas est entierement opaque
+     la ou le patron le reclame (verifie pixel par pixel en test), et activer
+     la transparence ferait trier ces dix paves par profondeur a chaque
+     image — avec les artefacts de tri que cela implique sur des faces qui se
+     touchent. */
+  const mat = new THREE.MeshLambertMaterial({ map: texture });
+
+  for (const b of modele.boites) {
+    const [w, h, d] = b.taille;
+    const [u, v] = b.uv;
+    const [ox, oy, oz] = b.origine;
+
+    const geo = new THREE.BoxGeometry(w * U, h * U, d * U);
+    applyBoxUV(geo, limbUV(aw, ah, u, v, w, h, d));
+
+    const mesh = new THREE.Mesh(geo, mat);
+    /* `origine` est le coin, BoxGeometry est centree : sans le demi-pave,
+       chaque partie se decale de sa propre moitie et la creature se
+       disloque — d'autant plus que les boites n'ont pas la meme taille. */
+    mesh.position.set((ox + w / 2) * U, (oy + h / 2) * U, (oz + d / 2) * U);
+    groupe.add(mesh);
+  }
+
+  groupe.scale.setScalar(COMPAGNON_ECHELLE);
+
+  /* Les parametres d'orbite voyagent avec le groupe : idle() ne doit pas
+     avoir a retrouver le modele, et deux compagnons successifs n'ont pas
+     forcement la meme orbite. */
+  const a = modele.animation || {};
+  groupe.userData.orbite = {
+    rayon: (Number.isFinite(a.rayon) ? a.rayon : 0.85) * BLOC,
+    vitesse: (Number.isFinite(a.vitesse) ? a.vitesse : 0.16) * EMISSIONS_PAR_SECONDE,
+    oscillation: (Number.isFinite(a.oscillation) ? a.oscillation : 0.12) * BLOC,
+    /* Hauteur de l'orbite, mesuree depuis les pieds comme en jeu. */
+    hauteur: character.legR.group.position.y - 6 * U + 1.25 * BLOC,
+  };
+
+  /* Le personnage retient son compagnon pour l'animer — voir idle(). Sans
+     cette reference, la creature reste figee a l'angle zero : posee a cote
+     du joueur, elle ressemble a une statuette et pas a un compagnon. */
+  character.compagnon = groupe;
 
   character.root.add(groupe);
   return groupe;

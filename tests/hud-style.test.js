@@ -374,7 +374,10 @@ console.log("\n=== Ce qui n'a pas ete touche, et pourquoi ===");
     "ItemTooltipMod": "des lignes dans l'infobulle vanilla",
     "TitleScreenMod": "remplace un ecran, ne dessine pas de HUD",
     "MotionBlurMod": "vignette deja construite, avec lissage asymetrique",
-    "CosmeticCrosshairMod": "quatre ornements deja dessines a la main",
+    /* Huit, pas quatre : ce libelle decrivait la 1.21 alors que ce
+       fichier lit mods-source. L'ecart entre les deux arbres est mesure
+       par tests/viseurs-deux-arbres.test.js. */
+    "CosmeticCrosshairMod": "huit ornements deja dessines a la main",
   };
   for (const [f, raison] of Object.entries(sansHud)) {
     const src = codeSeul(read("mods/" + f + ".java"));

@@ -8,7 +8,8 @@
  *
  *   main.js       ipcMain.handle("x")    ce qui existe
  *   preload.js    invoke("x")            ce qui est expose
- *   app.js        eg.y(...)              ce qui est appele
+ *   app.js +      eg.y(...)              ce qui est appele
+ *   locker-bridge
  *   index.html    id="z"                 ce qui est adresse
  *
  * Rien ne relie ces quatre fichiers. Une rupture est SILENCIEUSE a
@@ -103,11 +104,23 @@ console.log("\n=== Ce que le launcher POUSSE, l'interface l'entend ===");
 console.log("\n=== Chaque eg.X() appele est expose ===");
 {
   const exposes = jeu(/^\s{2}([A-Za-z_$][\w$]*)\s*:/gm, preload);
-  const appeles = jeu(/\beg\.([A-Za-z_$][\w$]*)/g, app);
+
+  /* Le renderer, c'est app.js ET locker-bridge.js.
+   *
+   * Ce controle ne lisait qu'app.js. Il a rougi le jour ou `petModel` est
+   * apparu : la fonction est appelee depuis le pont — c'est lui qui tient
+   * l'apercu 3D et qui a besoin du modele — et le test l'a declaree
+   * « exposee sans appelant ».
+   *
+   * Le diagnostic etait faux, mais le reflexe etait bon : une route exposee
+   * que personne n'appelle est de la surface offerte pour rien. Ce qu'il
+   * fallait corriger, c'est la definition du renderer, pas le code. Les deux
+   * fichiers tournent dans la meme fenetre et atteignent le meme `window.eg`. */
+  const appeles = jeu(/\beg\.([A-Za-z_$][\w$]*)/g, app + "\n" + bridge);
 
   const absents = manquants(appeles, exposes);
   ok(absents.length === 0,
-     absents.length ? "app.js appelle ce que le pont n'expose pas : " + absents.join(", ")
+     absents.length ? "le renderer appelle ce que le pont n'expose pas : " + absents.join(", ")
                     : appeles.size + " fonctions appelees, toutes exposees");
 
   const inutiles = manquants(exposes, appeles);

@@ -7,7 +7,7 @@
  * ce pont isole le seul morceau qui a besoin d'etre un module, et n'expose
  * qu'une poignee de fonctions simples sur window.
  */
-import { createViewer, attachFlatCosmetic } from "./character-viewer.js";
+import { createViewer, attachFlatCosmetic, attacherCompagnon } from "./character-viewer.js";
 
 let viewerState = null;
 
@@ -159,8 +159,11 @@ function libererObjet(objet) {
  *                               pour retirer l'accessoire actuellement pose
  * @param {string} slot          emplacement (cape, hat, ...), decide la
  *                                position approximative du plan
+ * @param {string} [id]          identifiant de l'article, pour les
+ *                                cosmetiques qui ont un vrai modele 3D
+ *                                plutot qu'une icone (les compagnons)
  */
-window.lockerShowCosmetic = async function lockerShowCosmetic(iconSvg, slot) {
+window.lockerShowCosmetic = async function lockerShowCosmetic(iconSvg, slot, id) {
   if (!viewerState) return;
   const { THREE, viewer } = viewerState;
 
@@ -175,6 +178,31 @@ window.lockerShowCosmetic = async function lockerShowCosmetic(iconSvg, slot) {
        le pivot et sa geometrie ne seraient jamais ramasses. */
     viewer.character.cape = null;
     viewer.character.ailes = null;
+    viewer.character.compagnon = null;
+  }
+
+  /* Retrait : l'appelant passe null. On vient de defaire ce qu'il y avait,
+     il n'y a rien a poser. */
+  if (iconSvg === null || iconSvg === undefined) return;
+
+  /* Les compagnons passent par leur modele voxel, pas par leur icone.
+   *
+   * Ce bloc est AVANT le test sur `iconSvg` : le modele ne depend pas de
+   * l'icone, et une seule requete d'icones manquee aurait sinon prive
+   * l'apercu des creatures en meme temps que des vignettes — exactement le
+   * genre de dependance invisible qui fait croire a une panne du rendu 3D.
+   *
+   * Tout echec retombe sur le plan plat : un apercu approximatif vaut mieux
+   * qu'un personnage nu sans explication. */
+  if (slot === "pet" && id && window.eg && typeof window.eg.petModel === "function") {
+    try {
+      const r = await window.eg.petModel(id);
+      if (r && r.ok && r.modele) {
+        const atlas = await loadTexture(THREE, r.atlas);
+        viewerState.cosmeticMesh = attacherCompagnon(viewer.character, r.modele, atlas);
+        return;
+      }
+    } catch { /* on continue vers le plan plat */ }
   }
 
   if (!iconSvg) return;

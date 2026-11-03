@@ -4435,6 +4435,146 @@ catalogue : seize textures dessinées, livrées au joueur, invisibles en boutiqu
 Celle-là demande une décision du propriétaire, pas du code : ce sont ses
 dessins.
 
+# Vingt-quatrième passe — les compagnons deviennent des créatures
+
+*3 novembre 2026.*
+
+Ligne du tableau précédent : « Compagnons — une seule particule en orbite — la
+créature que le nom promet ». Elle est à moitié tenue, et c'est la moitié qu'il
+faut nommer précisément.
+
+### La livraison, et ce que valait ma vérification
+
+Quarante-huit modèles voxel sont arrivés : seize styles × trois silhouettes
+(`sprout`, `guardian`, `wisp`), chacun une liste de dix boîtes et un atlas
+64×64. Ils vivent dans `assets/cosmetics/pets/`, leurs scripts de peinture dans
+`tools/pets-sources/` — qui ne part pas dans la livraison.
+
+À la passe précédente j'avais validé un atlas en **comptant** ses pixels
+opaques : 460 là où le dépliage en exigeait 460. C'était insuffisant, et je ne
+l'avais pas dit. Un compte juste par coïncidence passe. Le contrôle compare
+maintenant **l'ensemble** des pixels peints à l'ensemble réclamé par le patron :
+ni trou, ni débordement. Sur les 48 atlas, 4860 contrôles, zéro écart.
+
+Et le vérificateur a été **éprouvé** : sept altérations délibérées — un `uv`
+décalé d'un pixel, une boîte poussée hors de l'atlas, un `box_net` qui ne suit
+plus sa boîte, un pixel du patron laissé transparent, un pixel peint hors du
+patron, une silhouette recopiée, un manifeste qui ment — rougissent toutes les
+sept. Un contrôle qui ne rougit jamais ne prouve rien ; celui-là, si.
+
+### Le dépliage était déjà écrit, et c'était tout l'enjeu
+
+La contrainte imposée au fournisseur était la convention « Box UV » de
+Minecraft. Ce n'était pas une préférence : `limbUV`, dans
+`renderer/character-viewer.js`, l'applique **depuis toujours** aux parties du
+corps, parce que c'est le format des skins. `attacherCompagnon` n'écrit donc
+aucun code UV — il appelle `applyBoxUV(geo, limbUV(...))`, exactement comme une
+jambe.
+
+La même règle vit maintenant à quatre endroits : le viewer, `zonesDepliage`
+dans `core/ModelesCompagnons.js`, `uvrect` dans l'exporteur Blender, et un
+**témoin littéral** dans `tests/modeles-compagnons.test.js`, recopié de la
+spécification. Les trois premiers sont comparés au quatrième. La duplication est
+volontaire : vérifier le code avec lui-même ne prouve rien.
+
+### L'asymétrie qu'il faut garder sous les yeux
+
+**L'aperçu de la boutique affiche la créature. Le jeu, non.** Il en reste à
+`emitPet` et à sa particule. Porter les modèles côté mod demande une passe Java
+— un `ModelPart` par boîte, une texture enregistrée, un rendu accroché au
+joueur — **et une reconstruction du jar par Gradle**, sans quoi rien n'arrive
+chez le joueur : `tests/mods-jar-1-21.test.js` existe précisément parce que ce
+défaut s'est produit deux fois.
+
+Écrire du Java sans reconstruire le jar aurait été le défaut maison dans sa
+forme la plus pure : une chaîne branchée d'un seul côté. L'asymétrie est donc
+inscrite dans l'en-tête de `core/ModelesCompagnons.js` et gardée par un test
+qui tombera le jour où le mod rendra les modèles.
+
+### Une limite des textures, à dire plutôt qu'à découvrir
+
+Les atlas sont **ombrés, pas dessinés** : chaque face reçoit un aplat, une arête
+claire, une arête sombre et un pixel de rehaut. **Sans yeux ni museau.** À la
+taille où un compagnon est vu — sept pixels, en orbite — c'est lisible ; de près
+c'est une bestiole sans visage. Ce n'est pas un bogue de rendu, et quelqu'un le
+chercherait comme tel.
+
+### Le choix de la silhouette, et pourquoi il n'est pas dans le catalogue
+
+`CosmeticCatalog` croise 13 catégories × 16 styles ; il ne connaît pas la
+notion de silhouette. La table vit donc dans `core/ModelesCompagnons.js` :
+`guardian` pour les styles qui portent une armure (`emerald`, `ice`, `dragon`,
+`mystic`, `cyber`), `wisp` pour ceux qui ne touchent pas le sol (`fire`,
+`galaxy`, `crystal`, `shadow`, `lightning`, `ocean`), `sprout` pour les cinq
+autres. Les **32 silhouettes restantes** ne sont pas perdues : elles sont sur le
+disque, vérifiées par la suite, et deviennent des articles le jour où le
+propriétaire le décide.
+
+### Trouvé en passant : le même viseur, deux dessins selon la version
+
+En vérifiant une ligne du tableau précédent — « Viseurs : 4 formes pour 16
+articles » — j'ai regardé les **deux** arbres de mods au lieu d'un seul. Ils ne
+dessinent pas la même chose :
+
+| | Ornements | Styles nommés |
+|---|---|---|
+| `mods-source` (1.8.9) | **huit** | les seize, un par un |
+| `mods-source-1.21` | **quatre** | douze, cinq tombant dans le `default` |
+
+**Neuf styles sur seize** changent donc de forme selon la version du jeu.
+`sakura` donne des pétales en 1.8.9 et un anneau en 1.21 ; `emerald` un losange
+d'un côté, des crochets de l'autre. Même pièce, même nom, même prix.
+
+Et les deux fichiers se justifient mutuellement du contraire. La 1.21 écrit
+« inventer seize formes distinctes lisibles sur une vingtaine de pixels
+donnerait surtout seize taches » ; la 1.8.9, « huit formes pour seize styles,
+accordées à la nature du style ». La seconde a été écrite après, et rien n'est
+remonté vers la première.
+
+La 1.21 porte en plus un `case "ember"` qui ne peut jamais correspondre : la
+pièce s'appelle `crosshairs.fire`. Branche morte, et signe que la table a été
+écrite de mémoire plutôt que depuis le catalogue.
+
+**Ma propre ligne « 4 formes » était donc fausse** — exacte pour la 1.21, fausse
+pour la 1.8.9. J'avais lu un arbre et conclu pour les deux. Le libellé
+`"CosmeticCrosshairMod": "quatre ornements déjà dessinés à la main"` dans
+`tests/hud-style.test.js` disait la même chose, en décrivant le fichier 1.8.9
+qui en a huit. Corrigé.
+
+### Pourquoi je n'ai pas corrigé le Java
+
+Porter les quatre formes manquantes est une poignée de lignes. Mais le jar livré
+est construit par Gradle, et `tests/mods-jar-1-21.test.js` compare la source
+embarquée dans le jar à la source écrite sur le disque. Tentative faite, échec
+nommable :
+
+```
+Could not resolve net.fabricmc:fabric-loom:1.18.2
+Dependency requires at least JVM runtime version 25. This build uses a Java 21 JVM.
+```
+
+Le registre notait déjà un blocage de ce genre en septembre (loom 1.7.4, réseau
+absent) ; celui-ci est différent et plus net : **il manque un JVM 25**. Le JDK 21
+présent compile les mods contre les stubs — `npm run test:java` passe — mais il
+ne peut pas faire tourner Loom.
+
+Écrire du Java sans reconstruire le jar aurait donné une correction qui n'arrive
+jamais chez le joueur, un test rouge, et l'illusion du travail fait. Donc :
+mesuré, nommé, gardé. `tests/viseurs-deux-arbres.test.js` chiffre l'écart style
+par style et refuse qu'il grandisse ou qu'on l'oublie — le jour où la 1.21
+reçoit les quatre formes, il réclamera lui-même qu'on vide sa table.
+
+C'est la même raison qui laisse les compagnons hors du jeu. Un JDK 25 débloque
+les deux d'un coup.
+
+### Et un défaut que j'ai introduit dans mon propre test
+
+Mon premier contrôle « les modèles partent dans la livraison » cherchait la
+chaîne `assets` dans le texte de la liste `IGNORE` de `build-exe.js`. Il la
+trouvait **dans un commentaire**, et rougissait sur une livraison correcte.
+Encore une orthographe prise pour une propriété. Le contrôle extrait maintenant
+les motifs réels et les applique à de vrais chemins.
+
 ## État des tests
 
-`npm run test:base` : **3884 assertions, 0 échec**.
+`npm run test:base` : **3987 assertions, 0 échec**.

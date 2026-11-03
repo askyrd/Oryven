@@ -1,0 +1,290 @@
+[
+  {
+    "id": "pets.emerald.sprout",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 460
+  },
+  {
+    "id": "pets.emerald.guardian",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 668
+  },
+  {
+    "id": "pets.emerald.wisp",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 452
+  },
+  {
+    "id": "pets.forest.sprout",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 460
+  },
+  {
+    "id": "pets.forest.guardian",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 668
+  },
+  {
+    "id": "pets.forest.wisp",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 452
+  },
+  {
+    "id": "pets.fire.sprout",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 460
+  },
+  {
+    "id": "pets.fire.guardian",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 668
+  },
+  {
+    "id": "pets.fire.wisp",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 452
+  },
+  {
+    "id": "pets.ice.sprout",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 460
+  },
+  {
+    "id": "pets.ice.guardian",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 668
+  },
+  {
+    "id": "pets.ice.wisp",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 452
+  },
+  {
+    "id": "pets.dragon.sprout",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 460
+  },
+  {
+    "id": "pets.dragon.guardian",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 668
+  },
+  {
+    "id": "pets.dragon.wisp",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 452
+  },
+  {
+    "id": "pets.galaxy.sprout",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 460
+  },
+  {
+    "id": "pets.galaxy.guardian",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 668
+  },
+  {
+    "id": "pets.galaxy.wisp",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 452
+  },
+  {
+    "id": "pets.crystal.sprout",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 460
+  },
+  {
+    "id": "pets.crystal.guardian",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 668
+  },
+  {
+    "id": "pets.crystal.wisp",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 452
+  },
+  {
+    "id": "pets.shadow.sprout",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 460
+  },
+  {
+    "id": "pets.shadow.guardian",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 668
+  },
+  {
+    "id": "pets.shadow.wisp",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 452
+  },
+  {
+    "id": "pets.rainbow.sprout",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 460
+  },
+  {
+    "id": "pets.rainbow.guardian",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 668
+  },
+  {
+    "id": "pets.rainbow.wisp",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 452
+  },
+  {
+    "id": "pets.lightning.sprout",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 460
+  },
+  {
+    "id": "pets.lightning.guardian",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 668
+  },
+  {
+    "id": "pets.lightning.wisp",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 452
+  },
+  {
+    "id": "pets.neon.sprout",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 460
+  },
+  {
+    "id": "pets.neon.guardian",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 668
+  },
+  {
+    "id": "pets.neon.wisp",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 452
+  },
+  {
+    "id": "pets.nature.sprout",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 460
+  },
+  {
+    "id": "pets.nature.guardian",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 668
+  },
+  {
+    "id": "pets.nature.wisp",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 452
+  },
+  {
+    "id": "pets.sakura.sprout",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 460
+  },
+  {
+    "id": "pets.sakura.guardian",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 668
+  },
+  {
+    "id": "pets.sakura.wisp",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 452
+  },
+  {
+    "id": "pets.mystic.sprout",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 460
+  },
+  {
+    "id": "pets.mystic.guardian",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 668
+  },
+  {
+    "id": "pets.mystic.wisp",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 452
+  },
+  {
+    "id": "pets.cyber.sprout",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 460
+  },
+  {
+    "id": "pets.cyber.guardian",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 668
+  },
+  {
+    "id": "pets.cyber.wisp",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 452
+  },
+  {
+    "id": "pets.ocean.sprout",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 460
+  },
+  {
+    "id": "pets.ocean.guardian",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 668
+  },
+  {
+    "id": "pets.ocean.wisp",
+    "atlas": 64,
+    "boxes": 10,
+    "opaque_pixels": 452
+  }
+]

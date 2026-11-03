@@ -1,5 +1,14 @@
 # Prompt à donner à ChatGPT
 
+> **Ce fichier est l'énoncé tel qu'il a été envoyé.** Deux choses y sont
+> fausses, corrigées depuis dans `PROMPT-RETOUR-1.md` et `PROMPT-RETOUR-2.md` —
+> on ne les réécrit pas ici, parce que les réponses reçues répondent à ce
+> texte-là :
+>
+> - la convention `uv` était trop vague (précisée dans le retour 1) ;
+> - « 4 formes de viseur, propose-m'en 12 » : il y en a **huit** dans l'arbre
+>   1.8.9, donc il en manque **huit** (corrigé dans le retour 2).
+
 > Copie tout ce qui suit la ligne, d'un bloc, dans ChatGPT.
 > Les contraintes de format ne sont pas décoratives : un modèle qui ne les
 > respecte pas ne peut pas être chargé, ni par le launcher ni par le mod.

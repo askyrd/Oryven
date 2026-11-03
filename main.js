@@ -119,6 +119,7 @@ function observerNotifs(partiel) {
 }
 const OptionsJeu = require("./core/OptionsJeu");
 const { CosmeticInstaller } = require("./core/CosmeticInstaller");
+const modelesCompagnons = require("./core/ModelesCompagnons");
 const { SkinInstaller } = require("./core/SkinInstaller");
 const { LocalApi } = require("./core/LocalApi");
 const { createFriendsClient } = require("./core/FriendsManager");
@@ -2098,6 +2099,24 @@ ipcMain.handle("shop-meta", () => shop.meta());
  * dans la recherche. Depuis les capes illustrees, dont l'icone porte le
  * dessin complet, elles pesaient 97 % du transfert. */
 ipcMain.handle("shop-icons", () => shop.icons());
+
+/* Le modele voxel d'un compagnon, pour l'apercu 3D.
+ *
+ * Il ne part pas avec `shop-icons` : les quarante-huit modeles pesent plus
+ * que tout le reste du catalogue, et l'apercu n'en affiche qu'un a la fois —
+ * celui de l'article que le joueur vient de selectionner. On le lit donc a
+ * la demande.
+ *
+ * L'identifiant vient du renderer : `lire` ne le concatene jamais dans un
+ * chemin sans l'avoir decompose en « pets.<style> » et retrouve le style
+ * dans sa table. Un « pets.../../.. » ne designe aucun style connu et
+ * ressort en refus, pas en lecture hors du dossier. */
+ipcMain.handle("pet-model", (_e, id) => {
+  if (typeof id !== "string" || id.length > 64) {
+    return { ok: false, error: "identifiant invalide" };
+  }
+  return modelesCompagnons.lire(id);
+});
 
 ipcMain.handle("shop-list", async (_e, query) => {
   if (liveSession) await reconcileServerCosmetics(liveSession.uuid);

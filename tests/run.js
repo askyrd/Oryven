@@ -413,6 +413,43 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await wait(400);
   exige(!$("bgTint").classList.contains("on"), "teinte retiree");
 
+  /* --- Ce que l'interface transmet a l'apercu 3D ---
+   *
+   * Les compagnons sont le premier cosmetique a avoir un vrai modele, et
+   * l'apercu ne le trouve que si `selectLockerPiece` lui passe
+   * l'IDENTIFIANT de l'article en plus de son emplacement. L'icone, elle,
+   * ne suffit plus.
+   *
+   * Ce banc n'a pas de WebGL : on ne peut pas construire la creature ici.
+   * Mais on peut verifier la couture, et c'est la qu'une rupture serait
+   * muette — `lockerShowCosmetic` est appelee dans un `try/catch` qui avale
+   * tout, exactement comme le faisait `initShop` avant qu'on ne regarde.
+   *
+   * On pose donc un double a la place du module 3D, et on lit ce qu'il
+   * recoit. Sans le troisieme argument, le launcher afficherait une icone
+   * plate sur un article qui a un modele, sans que rien ne le signale. */
+  const vus = [];
+  w.lockerShowCosmetic = async (icone, slot, id) => { vus.push({ icone, slot, id }); };
+
+  $("shopCat").value = "pets"; $("shopCat").dispatchEvent(new w.Event("change"));
+  await wait(320);
+  const compagnon = $("shopGrid").children[0];
+  exige(!!compagnon, "la grille filtree sur les compagnons n'est pas vide");
+  if (compagnon) {
+    exige(/^Compagnon /.test(compagnon.querySelector(".piece-name").textContent),
+          "la grille montre bien un compagnon");
+    compagnon.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    await wait(200);
+    const dernier = vus[vus.length - 1];
+    exige(!!dernier, "l'apercu a bien ete sollicite");
+    if (dernier) {
+      exige(dernier.slot === "pet", "l'emplacement transmis est « pet » : " + dernier.slot);
+      exige(/^pets\.[a-z]+$/.test(String(dernier.id)),
+            "l'identifiant de l'article est transmis : " + dernier.id);
+    }
+  }
+  delete w.lockerShowCosmetic;
+
   // --- Etat du chargeur de mods sur l'ecran Mods ---
   const modNav = w.document.querySelector('[data-go="mods"]');
   modNav.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
