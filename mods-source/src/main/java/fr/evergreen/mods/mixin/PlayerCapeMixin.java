@@ -60,10 +60,31 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(AbstractClientPlayerEntity.class)
 public abstract class PlayerCapeMixin {
 
-    /* Nom reel en 1.8.9 : getCapeId(), pas getCapeTexture() — confirme par
-       javap sur le jar mappe, et par le refmap qui ne resolvait aucune cible
-       tant que l'ancien nom etait vise (tests/mods-jar.test.js le verifie). */
-    @Inject(method = "getCapeId", at = @At("RETURN"), cancellable = true, require = 0)
+    /* getSkinId(), et non getCapeId() : les deux noms sont INVERSES dans le
+     * mapping yarn de LegacyFabric 1.8.9.
+     *
+     * C'est le piege qui a rendu la cape invisible pendant tout le portage.
+     * Le nom « getCapeId » etait la cible evidente, le refmap la resolvait
+     * sans se plaindre, et le mixin s'appliquait — sur la mauvaise methode.
+     *
+     * Ce que dit le bytecode du jar mappe (javap sur minecraft-merged-1.8.9,
+     * yarn build.604) :
+     *
+     *   getCapeId()  -> PlayerListEntry.getSkinTexture()     le SKIN
+     *   getSkinId()  -> PlayerListEntry.getElytraTexture()   la CAPE
+     *
+     * « getElytraTexture » n'a rien d'une elytre : elles n'existent pas en
+     * 1.8.9, et c'est le champ de la cape que ce nom recouvre. La preuve
+     * tient en une ligne de CapeFeatureRenderer.render(), qui appelle
+     * getSkinId() deux fois — une fois pour tester la nullite, une fois pour
+     * lier la texture — et n'appelle jamais getCapeId().
+     *
+     * tests/mixin-cible-cape.test.js relit ce bytecode et refuse que la
+     * cible du mixin s'ecarte de celle du renderer. Sans ce garde, le nom le
+     * plus naturel reste le mauvais, et personne ne le verra : une cible
+     * manquee avec require = 0 ne dit rien, et une cible ATTEINTE sur la
+     * mauvaise methode ne dit rien non plus. */
+    @Inject(method = "getSkinId", at = @At("RETURN"), cancellable = true, require = 0)
     private void evergreen$applyCape(CallbackInfoReturnable<Identifier> cir) {
         try {
             if (!ModManager.isModEnabled("cosmeticcape")) return;

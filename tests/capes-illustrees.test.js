@@ -23,7 +23,7 @@ const { buildCatalog, CATEGORIE_CAPES_ART } = require(ROOT + "/core/CosmeticCata
 const { SaveManager } = require(ROOT + "/core/SaveManager");
 const { CosmeticManager, ShopManager } = require(ROOT + "/core/ShopManager");
 const { CurrencyManager } = require(ROOT + "/core/CurrencyManager");
-const { CosmeticInstaller } = require(ROOT + "/core/CosmeticInstaller");
+const { CosmeticInstaller, dossierSource } = require(ROOT + "/core/CosmeticInstaller");
 
 const ASSETS = ROOT + "/assets/cosmetics";
 const TEX = ASSETS + "/capes-art";
@@ -147,13 +147,36 @@ console.log("\n=== Aucune collision avec la grille ===");
      dossiers de textures distincts, sans quoi l'une ecrasait le fichier de
      l'autre.
 
-     La grille de capes a quitte le catalogue. Le piege est donc ferme par
-     construction, et ce test verifie desormais qu'il le reste : si une
-     categorie revenait servir l'emplacement `cape`, la question des
-     dossiers se reposerait aussitot. */
-  const surLeSlotCape = new Set(tous.filter((i) => i.slot === "cape").map((i) => i.category));
-  ok(surLeSlotCape.size === 1 && surLeSlotCape.has(CATEGORIE_CAPES_ART.id),
-     "une seule categorie sert l'emplacement cape : " + [...surLeSlotCape].join(", "));
+     Ce controle exigeait alors une SEULE categorie sur l'emplacement `cape`,
+     en annoncant lui-meme ce qui arriverait si une autre revenait : « la
+     question des dossiers se reposerait aussitot ». Elle est revenue — les
+     capes classiques — et la question est donc posee. On y repond ici, sur
+     la propriete reelle : deux categories peuvent partager l'emplacement a
+     condition que leurs dossiers de textures soient distincts, sinon
+     `capes/emerald.png` et `capes-art/emerald.png` deviendraient un seul
+     fichier que l'une ecraserait pour l'autre. */
+  const parDossier = new Map();
+  for (const i of tous.filter((i) => i.slot === "cape")) {
+    const d = dossierSource(i);
+    if (!parDossier.has(d)) parDossier.set(d, new Set());
+    parDossier.get(d).add(i.category);
+  }
+  const partages = [...parDossier.entries()].filter(([, c]) => c.size > 1);
+  ok(partages.length === 0,
+     partages.length
+       ? "deux categories ecrivent dans le meme dossier : "
+         + partages.map(([d, c]) => d + " <- " + [...c].join(", ")).join(" | ")
+       : parDossier.size + " categorie(s) sur l'emplacement cape, chacune dans son dossier : "
+         + [...parDossier.keys()].join(", "));
+
+  /* Et le fichier de chaque piece existe reellement a l'emplacement calcule :
+     sans quoi la separation des dossiers serait juste sur le papier. */
+  const absentes = tous.filter((i) => i.slot === "cape")
+    .filter((i) => !fs.existsSync(path.join(ASSETS, dossierSource(i), i.style + ".png")));
+  ok(absentes.length === 0,
+     absentes.length ? absentes.length + " texture(s) absente(s), dont " + absentes[0].id
+                     : "et les " + tous.filter((i) => i.slot === "cape").length
+                       + " textures de cape sont toutes sur le disque");
   ok(CATEGORIE_CAPES_ART.textureDir !== "capes",
      "et elle garde son propre dossier : " + CATEGORIE_CAPES_ART.textureDir);
 }
@@ -182,21 +205,41 @@ console.log("\n=== Achat, equipement, et texture transmise au jeu ===");
   ok(fs.readFileSync(dest).equals(fs.readFileSync(path.join(TEX, "creeper.png"))),
      "c'est bien la texture de capes-art/, pas une homonyme de la grille");
 
-  /* Le risque de collision a disparu avec la grille.
+  /* LE controle de collision, remis en service.
    *
-   * Ce bloc verifiait que changer pour une cape de la GRILLE reprenait bien
-   * le fichier de `capes/` et non son homonyme de `capes-art/` : les deux
-   * dossiers contenaient des noms identiques (emerald, fire, ice…).
+   * Il verifiait a l'origine que passer a une cape de la GRILLE reprenait le
+   * fichier de `capes/` et non son homonyme de `capes-art/` — les deux
+   * dossiers portent des noms identiques : emerald, fire, ice, ocean…
    *
-   * Les seize capes unies ont quitte le catalogue : plus rien ne peuple
-   * `capes/`, et l'emplacement `cape` n'est plus servi que par les capes
-   * illustrees. On verifie donc directement ce qui remplace l'ancienne
-   * garantie — il n'y a plus deux sources a departager. */
-  const capesDuCatalogue = cosmetics.items.filter((i) => i.slot === "cape");
-  ok(capesDuCatalogue.length > 0
-     && capesDuCatalogue.every((i) => i.category === CATEGORIE_CAPES_ART.id),
-     "une seule source pour l'emplacement cape : "
-     + [...new Set(capesDuCatalogue.map((i) => i.category))].join(", "));
+   * Quand les seize capes unies ont quitte le catalogue, il a ete remplace
+   * par un controle plus faible : « il n'y a plus deux sources a
+   * departager ». C'etait vrai, et ca ne l'est plus — les capes classiques
+   * sont revenues. On remet donc l'original, qui mesure la collision au lieu
+   * de constater son absence. `capes.emerald` et `capesart.emerald` existent
+   * tous les deux ; leurs fichiers ne doivent jamais se confondre. */
+  const DOUBLON = "emerald";
+  ok(fs.existsSync(path.join(ASSETS, "capes", DOUBLON + ".png"))
+     && fs.existsSync(path.join(TEX, DOUBLON + ".png")),
+     "le piege existe bien : " + DOUBLON + ".png est dans les DEUX dossiers");
+  ok(!fs.readFileSync(path.join(ASSETS, "capes", DOUBLON + ".png"))
+      .equals(fs.readFileSync(path.join(TEX, DOUBLON + ".png"))),
+     "et les deux fichiers different — sinon ce controle ne prouverait rien");
+
+  cosmetics.grant("capes." + DOUBLON);
+  ok(cosmetics.equip("capes." + DOUBLON).ok, "une cape classique s'equipe");
+  inst.write();
+  ok(fs.readFileSync(dest).equals(fs.readFileSync(path.join(ASSETS, "capes", DOUBLON + ".png"))),
+     "et c'est bien le fichier de capes/, pas son homonyme de capes-art/");
+
+  /* Et dans l'autre sens, pour que la separation tienne des deux cotes. */
+  cosmetics.grant("capesart." + DOUBLON);
+  cosmetics.equip("capesart." + DOUBLON);
+  inst.write();
+  ok(fs.readFileSync(dest).equals(fs.readFileSync(path.join(TEX, DOUBLON + ".png"))),
+     "et repasser a la cape illustree du meme nom reprend celui de capes-art/");
+
+  cosmetics.equip("capesart.creeper");
+  inst.write();
 
   /* Changer de cape illustree change bien le fichier lu par le mod. */
   cosmetics.grant("capesart.void");

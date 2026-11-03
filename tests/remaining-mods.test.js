@@ -122,11 +122,21 @@ console.log("\n=== cosmeticcape : objectif different, pas juste une correction d
   const mixinCode = stripComments(mixin);
   ok(!/SkinTextures/.test(mixinCode),
      "PlayerCapeMixin n'utilise pas SkinTextures (unification tres probablement posterieure a 1.8.9)");
-  /* getCapeId(), pas getCapeTexture() : verifie par javap sur le jar mappe
-     et confirme par le refmap du jar livre (mods-jar.test.js), qui ne
-     resolvait aucune cible tant que l'ancien nom devine etait vise. */
-  ok(mixinCode.includes("getCapeId"),
-     "vise getCapeId(), le nom reel de l'Identifier de cape en 1.8.9");
+  /* Ce controle exigeait « getCapeId », presente comme « le nom reel de
+     l'Identifier de cape en 1.8.9 ». C'etait FAUX, et ce test verrouillait
+     l'erreur : dans le mapping yarn de LegacyFabric, getCapeId() rend le
+     SKIN et c'est getSkinId() qui rend la cape. Le mixin s'appliquait donc
+     proprement sur la mauvaise methode, et la cape restait invisible en jeu.
+     Un test qui encode une croyance au lieu d'une propriete ne protege rien :
+     il empeche de corriger.
+
+     La propriete se mesure contre le bytecode du jeu, et c'est le travail de
+     tests/mixin-cible-cape.test.js. Ici on verifie seulement que ce garde
+     existe — sans quoi le nom le plus evident reviendrait tout seul. */
+  ok(/getSkinId/.test(mixinCode),
+     "vise getSkinId(), la methode que CapeFeatureRenderer appelle vraiment");
+  ok(fs.existsSync(path.join(ROOT, "tests/mixin-cible-cape.test.js")),
+     "et un garde desassemble le jeu pour verifier cette cible");
 
   /* Le chargement lui-meme vit dans CosmeticTexture : la cape et les ailes
      le font a l'identique, et l'ecrire deux fois garantissait qu'une

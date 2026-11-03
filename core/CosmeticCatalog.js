@@ -4,7 +4,7 @@
  * CosmeticCatalog — la bibliotheque de cosmetiques.
  *
  * Le catalogue est construit par croisement de 13 categories et 16 styles,
- * soit 208 pieces. Ce choix n'est pas de la paresse : ecrire 224 entrees a la
+ * soit 224 pieces. Ce choix n'est pas de la paresse : ecrire 224 entrees a la
  * main garantit des incoherences de prix, des descriptions oubliees et des
  * identifiants en double. Un croisement systematique donne une grille lisible
  * ou chaque piece a sa place, et ajouter un style cree instantanement 14
@@ -59,6 +59,7 @@ const CATEGORIE_CAPES_ART = {
 };
 
 const { CAPES, ALPHABET } = require("./cape-pack");
+const { DESSINS } = require("./capes-classiques");
 
 /* Il y avait une categorie « Capes » de plus, croisee avec les seize styles.
  *
@@ -77,6 +78,19 @@ const { CAPES, ALPHABET } = require("./cape-pack");
  * methode `oublierPiecesDisparues`), et `CosmeticInstaller.write()` sautait
  * deja les pieces absentes. */
 const CATEGORIES = [
+  /* Les capes classiques, revenues au catalogue.
+   *
+   * Elles en etaient sorties — voir plus bas le recit de ce retrait — parce
+   * que leur vignette etait un degrade a deux couleurs la ou les capes
+   * illustrees montrent leur dessin. Le motif etait juste, et il portait sur
+   * la VIGNETTE, pas sur la texture : les seize PNG de assets/cosmetics/capes
+   * portent chacun un vrai motif, 372 pixels au patron exact d'une cape
+   * Minecraft, de dix-sept a quarante couleurs.
+   *
+   * Leur vignette montre donc desormais ce dessin, par le meme chemin que les
+   * capes illustrees (`buildPixelIcon`). Le defaut qui a justifie le retrait
+   * est corrige ; la decision de les republier est celle du proprietaire. */
+  { id: "capes",      name: "Capes classiques", slot: "cape",      base: 1.50, icon: "cape" },
   { id: "wings",      name: "Ailes",            slot: "back",      base: 1.85, icon: "wings" },
   { id: "halos",      name: "Auréoles",         slot: "head",      base: 1.40, icon: "halo" },
   { id: "hats",       name: "Chapeaux",         slot: "hat",       base: 0.90, icon: "hat" },
@@ -227,7 +241,7 @@ const SINGULAR = {
  * DEUX dimensions, pas seulement par ligne.
  *
  * Ce n'est pas une coquetterie. La boutique n'a pas de pagination : elle
- * affiche les 292 pieces, et se redessine a chaque frappe dans la recherche.
+ * affiche les 308 pieces, et se redessine a chaque frappe dans la recherche.
  * Avec une fusion ligne par ligne, les 84 capes illustrees apportaient a
  * elles seules plus de dix mille rectangles a reconstruire a chaque fois.
  * La fusion en deux dimensions les divise par trois, sans rien changer au
@@ -324,7 +338,14 @@ function buildCatalog() {
         rarityName: rarity.name,
         rarityTint: rarity.tint,
         colors: [style.a, style.b],
-        icon: buildIcon(cat, style),
+        /* Les capes classiques portent leur dessin, comme les illustrees :
+           une silhouette teintee suffit pour des ailes ou un chapeau, dont
+           l'icone EST une silhouette, mais pas pour une cape dont le motif
+           est tout ce qu'on achete. C'est ce manque qui les avait fait
+           sortir du catalogue. */
+        icon: DESSINS[style.id] && cat.id === "capes"
+          ? buildPixelIcon(DESSINS[style.id])
+          : buildIcon(cat, style),
       });
     }
   }

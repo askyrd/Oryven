@@ -390,9 +390,15 @@ console.log("\n=== L'avancement de la collection compte sur une seule base ===")
 
   const st = save.get();
   st.owned = cosmetics.items.map((i) => i.id);
-  const fantomes = ["capes.emerald", "capes.fire", "capes.dragon", "capes.ocean"];
+  /* Ces quatre identifiants etaient « capes.emerald », « capes.fire »… du
+     temps ou les capes unies avaient quitte le catalogue. Elles y sont
+     revenues, et les fantomes designaient soudain des pieces bien vivantes :
+     le test rougissait sur un catalogue sain. On prend des identifiants qui
+     ne peuvent pas ressusciter. */
+  const fantomes = ["categorie-retiree.un", "categorie-retiree.deux",
+                    "categorie-retiree.trois", "categorie-retiree.quatre"];
   st.owned.push(...fantomes);
-  st.equipped = { cape: "capes.emerald" };
+  st.equipped = { cape: fantomes[0] };
   save.touch();
 
   const relu = new CosmeticManager(save, quiet);
@@ -449,7 +455,7 @@ console.log("\n=== La reconciliation nomme ce qu'elle ne sait pas placer ===");
     RECONCILIATION_COOLDOWN_MS: 60000,
     dernieresInconnues: "",
     cosmeticRelay: {
-      owned: async () => ({ ok: true, owned: [...piecesConnues, "capes.emerald"] }),
+      owned: async () => ({ ok: true, owned: [...piecesConnues, "categorie-retiree.un"] }),
     },
     cosmetics,
     saveMgr: { flush() {} },
@@ -460,9 +466,9 @@ console.log("\n=== La reconciliation nomme ce qu'elle ne sait pas placer ===");
   const r = await reconcilier("uuid-test");
   ok(r.ok === true, "la reconciliation aboutit");
   ok(r.ajoutees.length === 2, "les pieces connues entrent au coffre : " + r.ajoutees.join(", "));
-  ok(Array.isArray(r.inconnues) && r.inconnues.includes("capes.emerald"),
+  ok(Array.isArray(r.inconnues) && r.inconnues.includes("categorie-retiree.un"),
      "celle que le catalogue ignore est rendue a part : " + JSON.stringify(r.inconnues));
-  ok(avertissements.some((l) => /capes\.emerald/.test(l)),
+  ok(avertissements.some((l) => /categorie-retiree\.un/.test(l)),
      "et elle est journalisee : " + (avertissements[0] || "(rien)"));
 
   /* Pas deux fois le meme paragraphe : la reconciliation repasse toutes les
@@ -487,7 +493,7 @@ console.log("\n=== Les nombres ecrits dans le code disent le vrai ===");
    *
    * On ne verifie pas une orthographe : on exige que tout nombre presente
    * comme un compte de pieces corresponde a un compte REELLEMENT mesurable
-   * sur le catalogue. « 208 pieces » (la grille) et « 276 pieces » (celles
+   * sur le catalogue. « 224 pieces » (la grille) et « 292 pieces » (celles
    * que le jeu dessine) passent donc ; « 224 » et « 308 » ne correspondent a
    * rien de mesurable et rougissent.
    *

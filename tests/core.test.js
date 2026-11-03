@@ -477,18 +477,26 @@ function fresh() {
 
       /* Ecrit directement dans la sauvegarde, comme l'aurait fait une
          version anterieure du launcher, du temps ou la piece existait. */
+      /* L'exemple etait « capes.lightning », du temps ou les seize capes
+         unies avaient quitte le catalogue. Elles y sont revenues — avec leur
+         dessin cette fois — et l'exemple designait soudain une piece bien
+         vivante : le test rougissait sur un catalogue parfaitement sain.
+         On prend donc un identifiant qui ne peut pas ressusciter. */
+      const FANTOME = "categorie-retiree.style-oublie";
       const etat = saveF.get();
-      etat.owned = ["capes.lightning"];
-      etat.equipped = { cape: "capes.lightning" };
+      etat.owned = [FANTOME];
+      etat.equipped = { cape: FANTOME };
       saveF.touch();
 
       const relu = new CosmeticManager(saveF, quiet);
+      ok(relu.items.every((i) => i.id !== FANTOME),
+         "l'identifiant choisi est bien absent du catalogue : " + FANTOME);
 
       ok(relu.equipped("cape") === null,
          "une piece disparue du catalogue est desequipee au chargement");
-      ok(relu.ownedIds().includes("capes.lightning"),
+      ok(relu.ownedIds().includes(FANTOME),
          "mais la POSSESSION reste : le joueur l'avait payee");
-      ok(relu.get("capes.lightning") === null,
+      ok(relu.get(FANTOME) === null,
          "et la piece est bien absente du catalogue");
 
       /* Et l'emplacement est reellement libre : equiper une vraie cape doit
@@ -501,14 +509,17 @@ function fresh() {
     }
 
     // Recherche et filtres
-    /* La categorie « capes » — seize rectangles unis — a quitte le catalogue
-       au profit des capes illustrees, qui portent un vrai dessin. Le filtre
-       se verifie donc sur une categorie qui existe encore ; ce qu'on teste
-       est le filtre, pas le contenu du catalogue. */
     ok(shop.list({ category: "wings" }).length === STYLES.length,
        "filtre categorie : " + STYLES.length + " paires d'ailes");
-    ok(shop.list({ category: "capes" }).length === 0,
-       "et une categorie retiree ne rend plus rien");
+    /* Ce controle exigeait que « capes » ne rende rien, du temps ou la
+       categorie avait quitte le catalogue. Elle y est revenue, avec le
+       dessin qui lui manquait. On verifie donc ce qui etait reellement
+       vise — qu'une categorie inconnue ne rend rien — sur un identifiant
+       qui, lui, n'existera jamais. */
+    ok(shop.list({ category: "categorie-qui-n-existe-pas" }).length === 0,
+       "et une categorie inconnue ne rend rien");
+    ok(shop.list({ category: "capes" }).length === STYLES.length,
+       "les capes classiques sont au catalogue : " + STYLES.length + " pieces");
     /* Un style de la grille touche une piece par categorie ; la cape
        illustree du meme nom s'y ajoute. On mesure donc la regle, pas un
        total a recopier a chaque ajout. */

@@ -4875,3 +4875,102 @@ changé de ce côté, et rien ne changera avant cette installation.
 ## État des tests
 
 `npm run test:base` : **4079 assertions, 0 échec**.
+
+---
+
+# Vingt-septième passe — la cape remplaçait le skin, et le Java se compilait depuis toujours
+
+*3 novembre 2026.*
+
+Le propriétaire a lancé le jeu et envoyé une capture : ailes visibles, compagnon
+en fumée, **cape activée et invisible**. Les deux premiers points étaient connus
+et écrits. Le troisième était un bogue.
+
+### Ce que j'avais écrit, et qui était faux
+
+Deux passes durant, le registre a porté ceci : « aucun Java n'est livrable,
+`fabric-loom 1.18.2` exige un JVM 25 et la machine a un JDK 21 ». J'avais
+mesuré l'échec sur `mods-source-1.21` et conclu pour **les deux** arbres.
+
+Les deux arbres n'utilisent pas le même Loom :
+
+| arbre | loom | JVM exigé | compile ici |
+|---|---|---|---|
+| `mods-source` — LegacyFabric 1.8.9 | **1.7.4** | 21 | **oui** |
+| `mods-source-1.21` — Fabric 1.21.11 | 1.18.2 | 25 | non |
+
+Un seul `./gradlew build --offline` dans l'autre dossier suffisait, et il rend
+zéro. Le joueur joue en 1.8.9 — l'arbre qui compile. J'ai donc écarté pendant
+deux passes des chantiers parfaitement faisables, en invoquant un blocage que
+je n'avais jamais vérifié de ce côté-là. C'est le défaut maison dans sa forme
+la plus coûteuse : une conclusion tirée d'un seul bout d'une chaîne qui en a
+deux, et le plus gênant est que je passe mon temps à corriger cette forme-là
+chez les autres.
+
+### La cape : le mixin s'appliquait sur la mauvaise méthode
+
+Tout était juste côté launcher, vérifié un par un : `capes/active.png` écrit et
+conforme au patron, `equipped.json` déclarant la pièce, `modelPart_cape:true`,
+mod `cosmeticcape` activé, mixin résolu par le refmap.
+
+Le défaut est dans le mapping yarn de LegacyFabric 1.8.9, qui **inverse deux
+noms**. Relevé au désassembleur sur le jar mappé :
+
+```
+getCapeId()  ->  PlayerListEntry.getSkinTexture()     le SKIN
+getSkinId()  ->  PlayerListEntry.getElytraTexture()   la CAPE
+```
+
+« getElytraTexture » ne désigne aucune élytre — elles n'existent pas en 1.8.9 ;
+c'est le champ de la cape sous un nom d'une version ultérieure. Et
+`CapeFeatureRenderer.render()`, le code qui dessine réellement la cape, appelle
+`getSkinId()` **deux fois** et n'appelle jamais `getCapeId()`.
+
+Le mod remplaçait donc le skin. La cape ne pouvait pas apparaître.
+
+### Pourquoi rien ne le voyait
+
+Trois gardes ont regardé ce mixin sans rien dire, et chacun avait sa raison :
+
+- le **refmap** résolvait la cible : `getCapeId` existe, donc aucune erreur ;
+- `require = 0` rend une cible manquée silencieuse — mais ici elle n'était pas
+  manquée, elle était **atteinte**, au mauvais endroit ;
+- `mods-jar.test.js` compare la source au jar : les deux étaient d'accord sur
+  la mauvaise cible.
+
+Pire, `remaining-mods.test.js` **affirmait** : « vise getCapeId(), le nom réel
+de l'Identifier de cape en 1.8.9 ». Une croyance encodée en test. Elle
+n'empêchait pas l'erreur, elle empêchait de la corriger.
+
+`tests/mixin-cible-cape.test.js` ne vérifie plus un nom : il désassemble
+`CapeFeatureRenderer` dans le jar Minecraft et exige que le mixin vise la
+méthode que ce renderer appelle vraiment, quel que soit son nom dans le mapping
+du jour. Quand le jar mappé est absent de la machine, il le **dit** au lieu de
+se déclarer vert.
+
+### Les seize capes classiques reviennent
+
+Elles étaient sorties du catalogue sur décision du propriétaire, pour un motif
+juste : leur vignette était un dégradé à deux couleurs quand les capes
+illustrées montrent leur dessin. Le motif portait sur la **vignette**, pas sur
+la texture — les seize PNG portent chacun un vrai motif, 372 pixels au patron
+exact d'une cape, de dix-sept à quarante couleurs.
+
+Leur vignette montre désormais ce dessin, par le même chemin que les illustrées.
+Le catalogue repasse à **308 pièces**, la grille à 224.
+
+Deux gardes avaient remplacé un contrôle de collision par un constat
+d'absence — « il n'y a plus deux sources à départager » — en annonçant
+eux-mêmes ce qui arriverait si une catégorie revenait. Elle est revenue. Le
+contrôle original est rétabli, et il est plus fort : `capes.emerald` et
+`capesart.emerald` coexistent, leurs fichiers ne doivent jamais se confondre,
+et le test l'éprouve dans les deux sens.
+
+Trois tests désignaient par ailleurs `capes.lightning` ou `capes.emerald` comme
+« pièce disparue du catalogue ». Ces identifiants sont redevenus vivants, et les
+tests rougissaient sur un catalogue sain. Ils emploient maintenant des
+identifiants qui ne peuvent pas ressusciter.
+
+## État des tests
+
+`npm run test:base` : **4013 assertions, 0 échec**.
