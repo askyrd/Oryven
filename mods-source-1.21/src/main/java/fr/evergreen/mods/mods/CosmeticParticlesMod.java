@@ -214,14 +214,22 @@ public class CosmeticParticlesMod extends HudMod {
          * MAX_AUTRES plafonne le cout par battement quoi qu'il arrive. Sans
          * elles, une place de spawn bondee ferait chuter le nombre d'images —
          * exactement ce qu'un client de jeu doit eviter. */
+        /* « Voir ceux des autres joueurs » : la 1.8.9 offrait la bascule — sans
+           la lire — et cet arbre ne l'offrait pas du tout. Elle est desormais
+           declaree ET lue des deux cotes. Les siennes restent visibles dans
+           tous les cas, d'ou ce test APRES effetsDe(client, moi). */
+        if (!opt("autres", true)) return;
+
         List<? extends PlayerEntity> joueurs = client.world.getPlayers();
         if (joueurs == null) return;
+
+        final double portee = opt("portee", (int) PORTEE);
 
         int decores = 0;
         for (int i = 0; i < joueurs.size() && decores < MAX_AUTRES; i++) {
             PlayerEntity autre = joueurs.get(i);
             if (autre == null || autre == moi) continue;
-            if (autre.squaredDistanceTo(moi) > PORTEE * PORTEE) continue;
+            if (autre.squaredDistanceTo(moi) > portee * portee) continue;
 
             effetsDe(client, autre);
             decores++;
@@ -344,7 +352,11 @@ public class CosmeticParticlesMod extends HudMod {
     public java.util.List<Reglage> reglages() {
         return Reglage.liste(
             Reglage.curseur("debit", "Densite des particules",
-                "En pourcents. Plus bas, moins d'effets a l'image", 25, 200, 25, 100));
+                "En pourcents. Plus bas, moins d'effets a l'image", 25, 200, 25, 100),
+            Reglage.bascule("autres", "Voir ceux des autres joueurs",
+                "Les tiens restent visibles dans tous les cas", true),
+            Reglage.curseur("portee", "Portee",
+                "En blocs. Au-dela, une particule ne se distingue plus", 8, 48, 4, 24));
     }
 
     @Override

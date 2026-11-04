@@ -222,8 +222,19 @@ public class CosmeticParticlesMod extends HudMod {
            plafonne le cout par battement quoi qu'il arrive. Sans ces bornes,
            une place de spawn bondee ferait chuter le nombre d'images —
            exactement ce qu'un client de jeu doit eviter. */
+        /* La bascule « Voir ceux des autres joueurs » etait declaree et
+           offerte, et PERSONNE ne la lisait : la decocher ne faisait rien.
+           Les siennes restent visibles dans tous les cas — c'est ce que
+           l'intitule du reglage promet, et c'est pour cela que ce test vient
+           APRES effetsDe(client, moi). */
+        if (!opt("autres", true)) return;
+
         java.util.List<PlayerEntity> joueurs = client.world.playerEntities;
         if (joueurs == null) return;
+
+        /* Le CURSEUR, et non la constante : meme defaut que la bascule
+           ci-dessus. PORTEE ne sert plus que de valeur par defaut. */
+        final double portee = opt("portee", (int) PORTEE);
 
         int decores = 0;
         for (int i = 0; i < joueurs.size() && decores < MAX_AUTRES; i++) {
@@ -233,7 +244,7 @@ public class CosmeticParticlesMod extends HudMod {
             /* Distance calculee sur les champs x/y/z, publics en 1.8.9, plutot
                que par un accesseur dont le nom n'est pas confirme. */
             double dx = autre.x - moi.x, dy = autre.y - moi.y, dz = autre.z - moi.z;
-            if (dx * dx + dy * dy + dz * dz > PORTEE * PORTEE) continue;
+            if (dx * dx + dy * dy + dz * dz > portee * portee) continue;
 
             effetsDe(client, autre);
             decores++;

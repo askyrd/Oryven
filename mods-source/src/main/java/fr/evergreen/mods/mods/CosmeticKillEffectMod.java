@@ -88,7 +88,12 @@ public class CosmeticKillEffectMod extends HudMod {
             if (!(e instanceof LivingEntity)) continue;
             LivingEntity living = (LivingEntity) e;
             if (e == client.player) continue;
-            if (client.player.distanceTo(e) > RANGE) continue;
+            /* Le CURSEUR, et non la constante. Le reglage « Portee » etait
+               declare et offert au joueur, mais la comparaison se faisait sur
+               RANGE : deplacer le curseur ne changeait rien, sans un mot.
+               La 1.21 lisait deja l'option ici ; cet arbre-ci ne l'avait
+               jamais recue. */
+            if (client.player.distanceTo(e) > opt("portee", (int) RANGE)) continue;
 
             seen++;
             final int id = e.getEntityId();
