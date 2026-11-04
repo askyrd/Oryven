@@ -2,6 +2,7 @@ package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
 import fr.evergreen.mods.Reglage;
+import fr.evergreen.mods.StyleHud;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.PlayerListEntry;
@@ -45,12 +46,15 @@ public class TabEditorMod extends HudMod {
 
         int avg = total > 0 ? (int) (sumPing / total) : 0;
 
-        drawText(context, "Connectes : " + total, this.x, this.y, this.color);
+        drawPair(context, "Connectes", String.valueOf(total));
         /* La ligne de latence double la hauteur du bloc pour une
            information qu'on ne consulte pas en permanence. */
         if (!opt("latence", true)) return;
-        drawText(context, "Latence moy. " + avg + " ms  (max " + worst + ")",
-                 this.x, this.y + 13, 0x8FA099);
+        /* Deux lignes empilees par le style commun : l'interligne vient de
+           StyleHud, il ne se decide plus ici. Le 13 code en dur ne
+           correspondait a aucune autre pile du HUD. */
+        StyleHud.paire(context, this.x, this.y + StyleHud.hauteurLigne() + 1,
+                       "Latence", avg + " ms (max " + worst + ")", 0xFF8FA099);
     }
 
     @Override

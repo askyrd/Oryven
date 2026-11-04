@@ -2,6 +2,7 @@ package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
 import fr.evergreen.mods.Reglage;
+import fr.evergreen.mods.StyleHud;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
@@ -58,17 +59,27 @@ public class PotionEffectsMod extends HudMod {
             int amp = e.getAmplifier();
             if (amp > 0) name += " " + toRoman(amp + 1);
 
-            String time = e.isInfinite() ? "\u221E" : format(e.getDuration());
-
-            // Sous dix secondes, l'effet est sur le point de tomber.
-            int tint = (!e.isInfinite() && e.getDuration() < 200) ? 0xE27C72 : 0xB48CD4;
-
-            drawText(context, name + "  " + time, this.x, line, tint);
-            line += 13;
+            if (e.isInfinite()) {
+                StyleHud.paire(context, this.x, line, name, "\u221E", 0xFFB48CD4);
+            } else {
+                /* La barre se vide sur les trente dernieres secondes
+                   seulement. Rapportee a la duree TOTALE, elle serait
+                   immobile pendant huit minutes puis tomberait d'un coup —
+                   elle ne dirait rien au moment ou l'on regarde. */
+                int restant = e.getDuration();
+                double part = Math.min(1.0, restant / (double) FENETRE_TICKS);
+                int couleur = restant < 200 ? 0xFFE27C72 : 0xFFB48CD4;
+                StyleHud.barre(context, this.x, line, 28, name, part,
+                               format(restant), couleur);
+            }
+            line += StyleHud.hauteurLigne() + 1;
         }
     }
 
     /** Les durees sont en battements : vingt par seconde. */
+    /** Duree sur laquelle la barre se vide. Voir render(). */
+    private static final int FENETRE_TICKS = 600;
+
     private static String format(int ticks) {
         int s = ticks / 20;
         return (s / 60) + ":" + String.format("%02d", s % 60);

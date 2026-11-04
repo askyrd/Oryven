@@ -2,6 +2,7 @@ package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
 import fr.evergreen.mods.Reglage;
+import fr.evergreen.mods.StyleHud;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.hud.ClientBossBar;
@@ -64,10 +65,27 @@ public class BossBarMod extends HudMod {
             };
 
             String name = bar.getName().getString();
-            if (name.length() > 22) name = name.substring(0, 21) + "\u2026";
+            /* Plus court qu'avant : la barre occupe desormais la place ou
+               s'etalait le texte. */
+            if (name.length() > 16) name = name.substring(0, 15) + "\u2026";
 
-            drawText(context, name + "  " + pct + "%", this.x, line, tint);
-            line += 13;
+            /* Une BARRE, et non une ligne de texte — ce mod s'appelle
+               « bossbar » et il ecrivait « Ender Dragon 43 % ». Un
+               pourcentage demande de lire un nombre puis de le situer ;
+               une barre au tiers remplie se comprend sans lecture, ce qui
+               est tout l'interet pendant un combat. La 1.8.9 avait recu
+               cette correction, pas la 1.21.
+
+               La teinte reste celle que le SERVEUR a choisie : avec
+               plusieurs boss a l'ecran, c'est le seul moyen d'associer une
+               ligne a sa barre.
+
+               Le canal alpha est force : les teintes ci-dessus sont ecrites
+               sans lui, et une couleur a alpha nul ne dessine rien du tout. */
+            StyleHud.barre(context, this.x, line, opt("largeur", 90),
+                           name, bar.getPercent(), pct + "%",
+                           tint | 0xFF000000);
+            line += StyleHud.hauteurLigne() + 1;
         }
     }
 
@@ -78,6 +96,8 @@ public class BossBarMod extends HudMod {
     @Override
     public java.util.List<Reglage> reglages() {
         return Reglage.liste(
+            Reglage.curseur("largeur", "Largeur de la barre",
+                "En pixels de HUD, avant l'echelle", 40, 200, 10, 90),
             Reglage.curseur("lignes", "Barres listees",
                 "Un serveur peut en afficher plusieurs a la fois", 1, 8, 1, 4));
     }

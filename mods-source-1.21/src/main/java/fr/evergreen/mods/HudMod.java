@@ -1,6 +1,5 @@
 package fr.evergreen.mods;
 
-import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
 
@@ -252,13 +251,29 @@ public abstract class HudMod {
         return ModManager.option(getModId(), cle, defaut);
     }
 
-    protected void drawText(DrawContext context, String text, int x, int y, int color) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.textRenderer == null) return;
-        // Ombre portee active : sur une scene claire — neige, desert, ciel —
-        // un texte sans ombre disparait purement et simplement.
-        context.drawText(client.textRenderer, text, x, y, color, true);
-    }
+    /* HudMod n'a plus de « drawText ».
+     *
+     * Il a existe, et il dessinait du texte NU : ni fond, ni garde sur le
+     * canal alpha, et une ombre forcee au lieu du reglage commun. Cinq mods
+     * de la 1.21 s'en servaient pour leurs lignes de HUD et disparaissaient
+     * donc sur la neige, le desert et le ciel.
+     *
+     * Une fois ces cinq-la corriges, il ne restait AUCUN appelant — dans ni
+     * l'un ni l'autre arbre. Le garder aurait laisse sur la classe de base
+     * un helper sans usage dont le seul effet possible etait de reproduire
+     * le defaut au prochain mod ecrit.
+     *
+     * Ce qu'il faut appeler a sa place :
+     *
+     *   drawString / drawPair / drawLines  — une ligne de HUD ordinaire,
+     *       avec le fond commun. C'est le cas de trente mods sur trente-et-un.
+     *
+     *   StyleHud.texte(...)  — du texte SANS fond, pour un mod qui compose
+     *       sa propre boite : Keystrokes dessine ses touches, l'inventaire
+     *       son panneau, et un second fond par-dessus serait un defaut.
+     *       Cette voie-la porte le garde sur l'alpha et suit le reglage
+     *       d'ombre, ce que drawText ne faisait ni l'un ni l'autre.
+     */
 
     /**
      * Une ligne de HUD, a la position et dans la couleur du mod.

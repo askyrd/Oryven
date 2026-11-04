@@ -2,6 +2,7 @@ package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
 import fr.evergreen.mods.Reglage;
+import fr.evergreen.mods.StyleHud;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
@@ -72,15 +73,26 @@ public class NametagMod extends HudMod {
             // pleine action.
             int tint = dist <= 5 ? 0xE27C72 : this.color;
 
-            drawText(context, p.getGameProfile().name()
-                              + "  " + dist + "m  " + hp + "\u2665",
-                     this.x, line, tint);
-            line += 13;
+            /* Le pseudo passe en libelle sourd, la distance et la vie en
+               valeur vive : sur une liste de joueurs proches, ce sont les
+               NOMBRES qu'on parcourt — le nom sert a savoir de qui il
+               s'agit une fois la cible reperee.
+
+               La sante vient du serveur quand il la publie ; beaucoup ne le
+               font pas, et la colonne affiche alors vingt coeurs pour tout
+               le monde. La masquer vaut mieux qu'un chiffre qu'on croira
+               vrai. */
+            String valeur = opt("vie", true)
+                ? (dist + " m  " + hp + "\u2665")
+                : (dist + " m");
+            StyleHud.paire(context, this.x, line, p.getGameProfile().name(),
+                           valeur, tint | 0xFF000000);
+            line += StyleHud.hauteurLigne() + 1;
         }
 
         if (near.size() > shown) {
-            drawText(context, "+" + (near.size() - shown) + " autres",
-                     this.x, line, 0x8FA099);
+            StyleHud.ligne(context, this.x, line,
+                           "+" + (near.size() - shown) + " autres", 0xFF8FA099);
         }
     }
 
@@ -94,7 +106,9 @@ public class NametagMod extends HudMod {
             Reglage.curseur("portee", "Portee",
                 "En blocs. Au-dela, un joueur n'est plus liste", 16, 128, 8, 64),
             Reglage.curseur("lignes", "Joueurs listes",
-                "Les suivants sont comptes sur une ligne « + N autres »", 2, 16, 1, 8));
+                "Les suivants sont comptes sur une ligne « + N autres »", 2, 16, 1, 8),
+            Reglage.bascule("vie", "Montrer la sante",
+                "Beaucoup de serveurs ne la publient pas", true));
     }
 
     @Override

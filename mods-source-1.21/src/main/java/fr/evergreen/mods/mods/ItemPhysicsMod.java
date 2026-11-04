@@ -2,6 +2,7 @@ package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
 import fr.evergreen.mods.Reglage;
+import fr.evergreen.mods.StyleHud;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
@@ -68,9 +69,7 @@ public class ItemPhysicsMod extends HudMod {
 
         if (total == 0) return;
 
-        drawText(context, "Au sol : " + total + " objets ("
-                          + counts.size() + " types)",
-                 this.x, this.y, this.color);
+        drawPair(context, "Au sol", total + " (" + counts.size() + " types)");
 
         /* Le compte a rebours ajoute une deuxieme ligne. Elle sert
            quand on vide un coffre dans l'urgence, et pas le reste du
@@ -79,9 +78,12 @@ public class ItemPhysicsMod extends HudMod {
             int seconds = soonestTicks / 20;
             // Rouge sous trente secondes : c'est le moment ou il faut courir.
             int tint = seconds < 30 ? 0xE27C72 : 0x8FA099;
-            drawText(context, "Disparition dans " + (seconds / 60) + "m "
-                              + (seconds % 60) + "s",
-                     this.x, this.y + 13, tint);
+            /* Interligne commun : le 13 code en dur ne correspondait a
+               aucune autre pile du HUD. */
+            StyleHud.paire(context, this.x, this.y + StyleHud.hauteurLigne() + 1,
+                           "Disparition",
+                           (seconds / 60) + "m " + (seconds % 60) + "s",
+                           tint | 0xFF000000);
         }
     }
 

@@ -244,22 +244,55 @@ public final class Draw {
     /* Texte                                                               */
     /* ------------------------------------------------------------------ */
 
+
+    /**
+     * Force l'opacite d'une couleur dont le canal alpha est nul.
+     *
+     * ------------------------------------------------------------------
+     * Pourquoi c'est necessaire
+     * ------------------------------------------------------------------
+     *
+     * Toute la chaine de couleurs du HUD est ecrite SANS canal alpha, et
+     * pas par accident : HudMod part de 0xE9F0EB, les mods posent
+     * `Draw.LICHEN & 0xFFFFFF` — en le retirant explicitement — et
+     * ModManager borne la couleur choisie par le joueur a 0xFFFFFF. Une
+     * telle valeur vaut « alpha = 0 », c'est-a-dire INVISIBLE.
+     *
+     * En 1.8.9 cela passe : le FontRenderer de cette version contient
+     * `if ((color & 0xFC000000) == 0) color |= 0xFF000000;` et rattrape
+     * donc le defaut tout seul. C'est pour cela que personne ne l'a
+     * jamais vu.
+     *
+     * Rien ne garantit ce rattrapage sur les versions recentes, et l'arbre
+     * 1.21 n'a jamais ete execute par qui que ce soit — il ne compilait
+     * nulle part jusqu'a hier. Plutot que de parier sur le comportement
+     * d'une version, on garantit l'opacite ici.
+     *
+     * Le seuil est celui de Mojang — alpha < 4 — et non « alpha == 0 » :
+     * une couleur a alpha 1 ou 2 ne se voit pas davantage, et aucun appel
+     * ne demande volontairement un texte invisible. Un fondu reel, lui,
+     * utilise des alphas bien plus hauts et traverse ceci sans changement.
+     */
+    public static int opaque(int couleur) {
+        return (couleur & 0xFC000000) == 0 ? (couleur | 0xFF000000) : couleur;
+    }
+
     public static void text(DrawContext ctx, String s, int x, int y, int colour) {
         MinecraftClient c = MinecraftClient.getInstance();
         if (c == null || c.textRenderer == null) return;
-        ctx.drawText(c.textRenderer, s, x, y, colour, true);
+        ctx.drawText(c.textRenderer, s, x, y, opaque(colour), true);
     }
 
     public static void textNoShadow(DrawContext ctx, String s, int x, int y, int colour) {
         MinecraftClient c = MinecraftClient.getInstance();
         if (c == null || c.textRenderer == null) return;
-        ctx.drawText(c.textRenderer, s, x, y, colour, false);
+        ctx.drawText(c.textRenderer, s, x, y, opaque(colour), false);
     }
 
     public static void centered(DrawContext ctx, String s, int cx, int y, int colour) {
         MinecraftClient c = MinecraftClient.getInstance();
         if (c == null || c.textRenderer == null) return;
-        ctx.drawText(c.textRenderer, s, cx - width(s) / 2, y, colour, true);
+        ctx.drawText(c.textRenderer, s, cx - width(s) / 2, y, opaque(colour), true);
     }
 
     public static int width(String s) {

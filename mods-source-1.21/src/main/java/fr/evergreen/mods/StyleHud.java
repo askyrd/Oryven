@@ -182,7 +182,10 @@ public final class StyleHud {
     public static void texte(DrawContext ctx, String s, int x, int y, int couleur) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client == null || client.textRenderer == null) return;
-        ctx.drawText(client.textRenderer, s, x, y, couleur, ombre);
+        /* Draw.opaque : toute la chaine de couleurs du HUD arrive ici
+           sans canal alpha, donc techniquement invisible. Voir la note
+           sur opaque() dans Draw. */
+        ctx.drawText(client.textRenderer, s, x, y, Draw.opaque(couleur), ombre);
     }
 
     /**
