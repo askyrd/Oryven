@@ -170,6 +170,31 @@ public class EverGreenScreen extends Screen {
     }
 
     /**
+     * Sommes-nous ouverts EN PARTIE, ou sur le menu-titre ?
+     *
+     * ----------------------------------------------------------------------
+     * Pourquoi cet ecran a deux vies
+     * ----------------------------------------------------------------------
+     *
+     * Il a ete ecrit comme menu-titre, et trois de ses comportements
+     * decoulent de cette hypothese : le jeu n'est pas en pause, Echap ne
+     * ferme rien, et la pile propose « Solo », « Multijoueur » et
+     * « Quitter ». Tout cela est juste quand aucune partie ne tourne.
+     *
+     * Depuis que MenuPauseMixin l'ouvre aussi depuis le menu de pause, les
+     * trois deviennent faux en meme temps, et leur conjonction produisait un
+     * piege : le monde continuait de tourner (donc on prenait des degats
+     * pendant qu'on reglait ses cosmetiques), Echap ne rendait pas la main,
+     * et la SEULE sortie visible etait un bouton — « Solo », « Multijoueur »
+     * ou « Quitter » — qui abandonne le serveur. Le joueur venu voir sa
+     * boutique se retrouvait deconnecte sur l'ecran multijoueur sans avoir
+     * rien demande de tel.
+     */
+    private boolean enPartie() {
+        return this.client != null && this.client.world != null;
+    }
+
+    /**
      * A l'ouverture, on demande le solde au launcher.
      *
      * La pastille affichait le chiffre ecrit dans `equipped.json` au
@@ -194,15 +219,20 @@ public class EverGreenScreen extends Screen {
     /* ------------------------------------------------------------------ */
 
     /**
-     * Le menu principal ne met pas le jeu en pause : il n'y a pas de partie
-     * en cours. Renvoyer true ferait clignoter l'ecran de pause par-dessus.
+     * Sur le menu-titre : pas de pause, il n'y a pas de partie en cours, et
+     * renvoyer true ferait clignoter l'ecran de pause par-dessus.
+     *
+     * EN PARTIE : pause, comme tout autre ecran du jeu. Sans cela le monde
+     * continuait de tourner pendant qu'on regle ses cosmetiques — on prend
+     * des degats, on tombe, on se fait tuer devant un menu. En solo, c'est
+     * la pause elle-meme qui manquait.
      *
      * Nom reel de la methode en 1.8.9 : shouldPauseGame() (renommee
      * shouldPause() seulement a partir de la refonte plus tardive de Screen).
      */
     @Override
     public boolean shouldPauseGame() {
-        return false;
+        return enPartie();
     }
 
     /* Pas d'equivalent de shouldCloseOnEsc() en 1.8.9 : Screen ne declare
@@ -225,7 +255,17 @@ public class EverGreenScreen extends Screen {
      */
     @Override
     protected void keyPressed(char caractere, int touche) {
-        if (touche == 1) return;                 // Echap
+        if (touche == 1) {                       // Echap
+            /* En partie, Echap REND LA MAIN. L'avaler ici laissait le joueur
+               enferme : aucun ecran en dessous a fermer du point de vue du
+               menu-titre, mais en partie il y en a un — le menu de pause
+               d'ou l'on vient — et sans cette sortie la seule issue visible
+               etait un bouton qui quitte le serveur. */
+            if (enPartie()) {
+                this.client.setScreen(parent);   // parent null => retour au jeu
+            }
+            return;
+        }
         super.keyPressed(caractere, touche);
     }
 
@@ -392,6 +432,14 @@ public class EverGreenScreen extends Screen {
            pile flottait en haut avec un vide sous elle. */
         int by = hautBande + Math.max(0, (bande - hauteurPile()) / 2);
 
+        /* « Solo » et « Multijoueur » n'ont de sens que sur le menu-titre.
+           Les laisser en partie, c'est poser deux boutons qui abandonnent le
+           serveur au milieu d'un menu ou l'on vient regler ses cosmetiques —
+           et, Echap etant avale, c'etaient les seules sorties visibles. Le
+           joueur qui voulait voir sa boutique se retrouvait deconnecte sur
+           l'ecran multijoueur. Pour quitter reellement, le menu de pause est
+           a une touche, avec son bouton de deconnexion habituel. */
+        if (!enPartie()) {
         by = bouton(ctx, "Solo", bx, by, bw, mouseX, mouseY, false,
             new Runnable() { public void run() {
                 mc.setScreen(new SelectWorldScreen(EverGreenScreen.this)); } });
@@ -405,6 +453,7 @@ public class EverGreenScreen extends Screen {
                temps d'un battement. */
             new Runnable() { public void run() {
                 mc.setScreen(new EverGreenMultiplayerScreen(EverGreenScreen.this)); } });
+        }
 
         by = bouton(ctx, "Mods", bx, by, bw, mouseX, mouseY, false,
             /* Il affichait « Les mods se reglent dans le launcher. » —
@@ -491,15 +540,31 @@ public class EverGreenScreen extends Screen {
                 } });
             } });
 
-        /* Quitter, detache du reste. L'ecart n'est pas decoratif : c'est ce
-           qui evite de le cliquer en visant le bouton du dessus. */
+        /* Detache du reste. L'ecart n'est pas decoratif : c'est ce qui evite
+           de le cliquer en visant le bouton du dessus.
+           
+           En partie il rend la main au jeu ; sur le menu-titre il ferme
+           Minecraft. Le meme libelle pour les deux aurait ete un piege :
+           « Quitter » au-dessus d'une partie en cours se lit « quitter la
+           partie », et il fermait le jeu entier. */
         by += PILE_ECART;
-        bouton(ctx, "Quitter", bx, by, bw, mouseX, mouseY, false,
-            new Runnable() { public void run() { mc.scheduleStop(); } });
+        if (enPartie()) {
+            bouton(ctx, "Retour au jeu", bx, by, bw, mouseX, mouseY, false,
+                new Runnable() { public void run() { mc.setScreen(parent); } });
+        } else {
+            bouton(ctx, "Quitter", bx, by, bw, mouseX, mouseY, false,
+                new Runnable() { public void run() { mc.scheduleStop(); } });
+        }
     }
 
-    /** Nombre de boutons de la pile, et l'ecart qui detache « Quitter ». */
+    /** Nombre de boutons de la pile, et l'ecart qui detache le dernier. */
     private static final int PILE_BOUTONS = 9;   // « Shaders » en plus
+
+    /* En partie, « Solo » et « Multijoueur » ne sont pas poses. Garder le
+       compte de neuf y reserverait la hauteur de deux boutons absents : la
+       pile se resserrerait sans raison sur les petites fenetres, et se
+       centrerait de travers sur les grandes. */
+    private static final int PILE_RETIRES_EN_PARTIE = 2;
     private static final int PILE_ECART   = 12;
 
     /* Mesures effectives du rendu courant, calculees par drawPile a partir de
@@ -510,7 +575,8 @@ public class EverGreenScreen extends Screen {
 
     /** Hauteur qu'occupe la pile avec les mesures courantes. */
     private int hauteurPile() {
-        return PILE_BOUTONS * btnH + (PILE_BOUTONS - 1) * btnGap + PILE_ECART;
+        final int n = PILE_BOUTONS - (enPartie() ? PILE_RETIRES_EN_PARTIE : 0);
+        return n * btnH + (n - 1) * btnGap + PILE_ECART;
     }
 
     /**
