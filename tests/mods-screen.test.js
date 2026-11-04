@@ -243,13 +243,32 @@ console.log("\n=== L'ecran remplace bien le message qui renvoyait au launcher ==
   ok(!/Les mods se reglent dans le launcher/.test(codeSeul(menu)),
      "et n'affiche plus « les mods se reglent dans le launcher »");
 
-  /* En partie, cet ecran DOIT mettre le jeu en pause — contrairement au
-     menu principal, ou il n'y a pas de monde qui tourne. Sans cela, on se
+  /* En partie, ces ecrans DOIVENT mettre le jeu en pause : sans cela, on se
      fait tuer en consultant ses reglages. */
   ok(/shouldPauseGame\(\) \{\s*return true;/.test(ecran),
-     "l'ecran met le jeu en pause");
-  ok(/shouldPauseGame\(\) \{\s*return false;/.test(menu),
-     "le menu principal, lui, ne le fait pas — il n'y a rien a mettre en pause");
+     "l'ecran des mods met le jeu en pause");
+
+  /* Le menu EverGreen, lui, DECIDE : il sert d'ecran-titre autant que de
+   * menu en partie, et la bonne reponse n'est pas la meme dans les deux
+   * cas.
+   *
+   * L'assertion d'avant exigeait « return false », et le justifiait par
+   * « il n'y a rien a mettre en pause ». C'etait vrai de l'ecran-titre,
+   * pour lequel cet ecran avait ete ecrit. Depuis que MenuPauseMixin
+   * l'ouvre DEPUIS une partie, c'est faux : le monde continuait de tourner
+   * derriere le menu pendant que le joueur regardait sa boutique.
+   *
+   * C'est le SECOND test de ce depot a avoir gele cette limitation en
+   * invariant — tests/ingame-menu.test.js portait la meme. Les deux ont
+   * rougi sur la correction au lieu de rougir sur le defaut.
+   *
+   * La formulation porte donc sur la DELEGATION. L'intention d'origine est
+   * conservee et reste verifiee : enPartie() se decide sur la presence d'un
+   * monde charge, donc l'ecran-titre ne met toujours rien en pause. */
+  ok(/shouldPauseGame\(\)\s*\{\s*return enPartie\(\);/.test(menu),
+     "le menu EverGreen fait dependre la pause de l'etat de la partie");
+  ok(/boolean enPartie\(\)\s*\{[^}]*client\.world\s*!=\s*null/.test(menu),
+     "et « en partie » se decide sur un monde charge — donc faux a l'ecran-titre");
 }
 
 console.log("\n=== Les mods permanents sont montres, pas caches ===");

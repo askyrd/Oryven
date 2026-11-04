@@ -219,7 +219,10 @@ public class AutoTextMod extends HudMod {
             feedback = null;
             return;
         }
-        drawString(context, "Macro : " + feedback);
+        /* Libelle sourd, valeur vive : dans « Macro envoyee », c'est ce
+           qui a ete fait qu'on lit, le mot ne sert qu'a savoir de quoi il
+           s'agit. La 1.8.9 avait recu cette forme, pas la 1.21. */
+        drawPair(context, "Macro", feedback);
     }
 
     @Override

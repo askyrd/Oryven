@@ -89,7 +89,7 @@ public class ZoomMod extends HudMod {
         if (!isZooming()) return;
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.options.hudHidden) return;
-        drawString(context, String.format("Zoom %.1fx", factor));
+        drawPair(context, "Zoom", String.format("%.1fx", factor));
     }
 
     @Override
