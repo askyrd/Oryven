@@ -205,11 +205,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: JDK 21
+      # JDK 25, et non 21 comme la 1.8.9 : fabric-loom 1.18.2 ne se resout
+      # meme pas sous une machine virtuelle plus ancienne. Le message est
+      # explicite une fois qu'on peut le lire — « Dependency requires at
+      # least JVM runtime version 25 » — mais il n'apparait qu'apres la
+      # resolution, donc seulement depuis que le wrapper est la.
+      #
+      # C'est bien le JDK qui FAIT TOURNER Gradle, pas la cible de
+      # compilation du mod : celle-ci reste decidee par build.gradle.
+      - name: JDK 25
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
 
       - name: Cache Gradle
         uses: actions/cache@v4
