@@ -23,6 +23,7 @@
 const fs = require("fs");
 const path = require("path");
 const ROOT = path.resolve(__dirname, "..");
+const { execFileSync } = require("child_process");
 
 let fails = 0;
 const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
@@ -134,9 +135,20 @@ const gradle = fs.readFileSync(path.join(ROOT, "mods-source/build.gradle"), "utf
          "et elle travaille bien dans " + arbre);
 
       /* Sans son wrapper, l'arbre n'est constructible par personne — ni la
-         CI, ni quelqu'un qui vient de cloner. */
-      ok(fs.existsSync(path.join(ROOT, arbre, "gradle/wrapper/gradle-wrapper.jar")),
-         arbre + " porte son gradle-wrapper.jar");
+         CI, ni quelqu'un qui vient de cloner.
+         
+         On interroge GIT, pas le disque. La premiere version de ce controle
+         lisait fs.existsSync : il passait au vert sur la machine qui venait
+         d'ecrire le fichier, et serait reste vert alors meme que le fichier
+         n'etait PAS suivi — un .gitignore imbriques portant « *.jar » l'avait
+         silencieusement ecarte. C'est exactement le defaut qu'il etait cense
+         attraper, et il ne l'a pas vu : le double etait plus permissif que la
+         realite. La CI, elle, ne voit que ce que git a garde. */
+      const suivi = execFileSync("git", ["ls-files", "--", arbre + "/gradle/wrapper/gradle-wrapper.jar"],
+        { cwd: ROOT, encoding: "utf8" }).trim();
+      ok(suivi.length > 0,
+         arbre + " a son gradle-wrapper.jar SUIVI PAR GIT"
+         + (suivi.length ? "" : " (present sur le disque mais ignore ?)"));
     }
   }
 

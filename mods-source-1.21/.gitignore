@@ -4,6 +4,17 @@ build/
 *.jar
 *.zip
 
+# Le wrapper est le SEUL binaire qui doit rester versionne : c'est lui qui
+# permet a `./gradlew` de s'amorcer sans dependre d'un Gradle deja installe
+# sur la machine. La regle *.jar ci-dessus l'excluait comme n'importe quel
+# jar construit.
+#
+# Cet arbre a ete copie depuis mods-source AVANT que la meme exception n'y
+# soit ajoutee, et personne ne l'a vu : celui qui a porte la 1.21 avait le
+# fichier sur sa machine, non suivi, et tout marchait chez lui. L'arbre
+# n'etait constructible par personne d'autre — ni la CI, ni un clone neuf.
+!gradle/wrapper/gradle-wrapper.jar
+
 # IDE
 .idea/
 .vscode/
