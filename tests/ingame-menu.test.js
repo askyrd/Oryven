@@ -199,8 +199,26 @@ console.log("\n=== Les boutons ouvrent les vrais ecrans du jeu ===");
 
 console.log("\n=== Comportement d'ecran ===");
 {
-  ok(/shouldPause[\s\S]{0,80}return false/.test(screen),
-     "ne met pas le jeu en pause : il n'y a aucune partie en cours");
+  /* La pause suit l'etat de la PARTIE : elle n'est plus refusee en dur.
+   *
+   * L'assertion precedente exigeait « return false », et le justifiait par
+   * « il n'y a aucune partie en cours ». C'etait vrai de l'ECRAN-TITRE,
+   * pour lequel cet ecran avait ete ecrit, et faux depuis que
+   * MenuPauseMixin ouvre le meme ecran DEPUIS une partie : le monde
+   * continuait alors de tourner derriere le menu — les mobs avancaient,
+   * les fleches partaient — pendant que le joueur regardait sa boutique.
+   *
+   * Le test gelait donc une LIMITATION en invariant. Il a rougi sur la
+   * correction au lieu de rougir sur le defaut, ce qui est le pire service
+   * qu'un test puisse rendre. C'est le troisieme cas dans ce depot, d'ou
+   * la formulation ci-dessous : elle porte sur la DELEGATION, pas sur une
+   * valeur en dur, et reste donc vraie quelle que soit la facon dont
+   * enPartie() tranche.
+   */
+  ok(/shouldPause\w*\([^)]*\)[\s\S]{0,120}return\s+enPartie\(\)/.test(screen),
+     "la pause suit l'etat de la partie, au lieu d'etre refusee en dur");
+  ok(/client\.world\s*!=\s*null/.test(screen),
+     "et « en partie » se decide sur la presence d'un monde charge");
   // shouldCloseOnEsc n'existe pas sur Screen en 1.8.9 (contrairement aux
   // versions plus recentes) : il n'y a rien a surcharger, et rien a fermer
   // sans ecran en dessous au demarrage du jeu.
