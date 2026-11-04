@@ -199,11 +199,73 @@ jobs:
           # publication, et donc par sauter la tache des tests.
           retention-days: 1
 
+  jar121:
+    name: Jar des mods (1.21.11)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            mods-source-1.21/.gradle
+          key: gradle121-${{ runner.os }}-${{ hashFiles('mods-source-1.21/**/*.gradle', 'mods-source-1.21/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle121-${{ runner.os }}-
+
+      # Meme traitement du journal que pour la 1.8.9 : `--stacktrace` noie
+      # l'erreur reelle sous cent lignes de pile, et l'API des journaux n'en
+      # rend que la fin.
+      - name: Construire
+        working-directory: mods-source-1.21
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          if ! ./gradlew build --no-daemon --stacktrace 2>&1 | tee /tmp/gradle121.log; then
+            echo "::group::Cause de l'echec"
+            grep -E "error:|\.java:[0-9]+|What went wrong|Execution failed|Caused by:" /tmp/gradle121.log \
+              | grep -v "^\s*at " | head -40
+            echo "::endgroup::"
+            echo "::error::Construction du jar 1.21 en echec — voir « Cause de l'echec » ci-dessus."
+            exit 1
+          fi
+
+      - name: Verifier le nom du jar
+        working-directory: mods-source-1.21
+        run: |
+          base=$(grep -m1 '^archives_base_name' gradle.properties | cut -d= -f2 | tr -d ' ')
+          vers=$(grep -m1 '^mod_version'        gradle.properties | cut -d= -f2 | tr -d ' ')
+          attendu="$base-$vers.jar"
+          echo "Attendu : $attendu"
+          test -f "build/libs/$attendu" || {
+            echo "::error::Jar 1.21 attendu introuvable. Produit :"
+            ls -la build/libs/
+            exit 1
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evergreen-mods-jar-121
+          path: |
+            mods-source-1.21/build/libs/evergreen-mods-mc*.jar
+            !mods-source-1.21/build/libs/evergreen-mods-mc*-sources.jar
+          if-no-files-found: error
+          retention-days: 1
+
   exe:
     name: Launcher Windows
     runs-on: ubuntu-latest
-    # Le jar d'abord : c'est lui que le .exe doit embarquer.
-    needs: jar
+    # Les deux jars d'abord : ce sont eux que le .exe doit embarquer, et
+    # c'est leur fraicheur qui permet a tests/mods-jar*.test.js de passer.
+    needs: [jar, jar121]
     steps:
       - uses: actions/checkout@v4
 
@@ -254,6 +316,29 @@ jobs:
           recu=$(basename "$(ls -1 /tmp/jar/evergreen-mods-*.jar)")
           rm -f "assets/mods/$recu"
           cp /tmp/jar/evergreen-mods-*.jar assets/mods/
+          ls -la assets/mods/
+
+      # L'arbre 1.21 n'etait construit NULLE PART : ni ici, ni localement
+      # (son gradle-wrapper.jar n'avait jamais ete commite). Son jar etait
+      # livre tel quel, et tout le Java qu'on y ecrivait n'etait verifie
+      # qu'au lancement du jeu. tests/mods-jar-1-21.test.js comparait bien la
+      # source au jar, mais rien ne REFAISAIT le jar : le test ne pouvait que
+      # constater l'ecart, jamais le resoudre.
+      - uses: actions/download-artifact@v4
+        with:
+          name: evergreen-mods-jar-121
+          path: /tmp/jar121
+      - name: Installer le jar 1.21 fraichement construit
+        run: |
+          n=$(ls -1 /tmp/jar121/evergreen-mods-mc*.jar | wc -l)
+          if [ "$n" -ne 1 ]; then
+            echo "::error::$n jars 1.21 recus, un seul est attendu :"
+            ls -la /tmp/jar121/
+            exit 1
+          fi
+          recu=$(basename "$(ls -1 /tmp/jar121/evergreen-mods-mc*.jar)")
+          rm -f "assets/mods/$recu"
+          cp /tmp/jar121/evergreen-mods-mc*.jar assets/mods/
           ls -la assets/mods/
 
       # La suite complete, jar compris. C'est ici seulement que

@@ -120,12 +120,41 @@ const gradle = fs.readFileSync(path.join(ROOT, "mods-source/build.gradle"), "utf
     }
   }
 
+  console.log("\n=== Les deux arbres sont construits ===");
+  {
+    /* L'arbre 1.21 n'etait construit NULLE PART : ni en CI, ni localement,
+       son gradle-wrapper.jar n'ayant jamais ete commite. Son jar partait tel
+       quel, et tout le Java qu'on y ecrivait n'etait verifie qu'au lancement
+       du jeu. C'est la panne la plus couteuse qui soit — elle ne se voit pas
+       avant le joueur. */
+    for (const [arbre, tache] of [["mods-source", "jar"], ["mods-source-1.21", "jar121"]]) {
+      ok(new RegExp("\\n  " + tache + ":").test(wf),
+         "une tache construit " + arbre + " (" + tache + ")");
+      ok(new RegExp("working-directory:\\s*" + arbre.replace(/\./g, "\\.")).test(wf),
+         "et elle travaille bien dans " + arbre);
+
+      /* Sans son wrapper, l'arbre n'est constructible par personne — ni la
+         CI, ni quelqu'un qui vient de cloner. */
+      ok(fs.existsSync(path.join(ROOT, arbre, "gradle/wrapper/gradle-wrapper.jar")),
+         arbre + " porte son gradle-wrapper.jar");
+    }
+  }
+
   console.log("\n=== L'ordre des taches reste celui qui compte ===");
   {
     /* Le jar est construit AVANT l'empaquetage et copie dans assets/mods/ :
        empaqueter d'abord livrerait un launcher avec le jar perime du depot,
        c'est-a-dire precisement le bug que toute cette chaine vise. */
-    ok(/needs:\s*jar/.test(wf), "la tache du launcher attend celle du jar");
+    /* Le motif etait `needs: jar`, ecrit quand un seul arbre existait. Il a
+       cesse de reconnaitre `needs: [jar, jar121]` le jour ou le second est
+       arrive, et accusait alors un workflow parfaitement correct.
+       L'intention — le launcher attend les jars — n'a pas bouge. */
+    const besoinsExe = /exe:[\s\S]*?needs:\s*(\[[^\]]*\]|\S+)/.exec(wf);
+    ok(besoinsExe !== null, "la tache du launcher declare ses dependances");
+    if (besoinsExe) {
+      ok(/\bjar\b/.test(besoinsExe[1]) && /\bjar121\b/.test(besoinsExe[1]),
+         "elle attend les DEUX arbres : " + besoinsExe[1]);
+    }
     ok(/needs:\s*exe/.test(wf), "et la release attend le launcher");
 
     const posTests = wf.indexOf("run: npm test");
