@@ -2,14 +2,30 @@
 
 ## Prérequis
 
-- **Java 21+** — [Adoptium](https://adoptium.net/) ou [Eclipse Temurin](https://projects.eclipse.org/projects/adoptium.temurin)
-- **Gradle 8.5+** — Inclus (gradle wrapper)
+- **Java 25** pour exécuter Gradle — [Adoptium](https://adoptium.net/)
+- **Gradle** — Inclus (gradle wrapper)
 
 Vérifier :
 ```bash
 java -version
-# openjdk version "21.0.x"
+# openjdk version "25.0.x"
 ```
+
+> **Deux versions de Java interviennent ici, et il ne faut pas les
+> confondre** — toute cette page s'y est trompee :
+>
+> - le JDK qui **execute Gradle** doit etre le **25**. `fabric-loom 1.18.2`
+>   refuse de se resoudre sous une machine virtuelle plus ancienne.
+> - le mod, lui, reste **compile en 21** par la chaine d'outils declaree
+>   dans `build.gradle`. Gradle telecharge ce JDK 21 tout seul.
+>
+> Avec un JDK 21 aux commandes, l'erreur obtenue parlait de « selection de
+> variantes de greffon » et n'indiquait pas quoi faire.
+> `settings.gradle` s'en charge desormais : il s'arrete tout de suite avec
+> un message qui nomme la cause et la solution.
+>
+> L'arbre 1.8.9 (`mods-source/`) n'a **pas** cette contrainte : son Loom
+> 1.7.4 se contente du JDK 21.
 
 ## Compiler les 36 Mods
 
@@ -96,12 +112,15 @@ chmod +x gradlew
 ### "Java version not compatible"
 
 ```bash
-# Vérifier Java 21
+# Vérifier Java 25 — c'est le JDK qui EXÉCUTE Gradle
 java -version
 
 # Si absent, installer :
-# https://adoptium.net/temurin/releases/?version=21
+# https://adoptium.net/temurin/releases/?version=25
 ```
+
+Le mod reste compilé en 21 : c'est la chaîne d'outils de `build.gradle`
+qui s'en charge, et elle télécharge ce JDK 21 seule. Voir `BUILD.md`.
 
 ### Erreur de compilation "cannot find symbol"
 

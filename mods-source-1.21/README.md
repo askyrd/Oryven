@@ -60,8 +60,9 @@ JAR généré : `build/libs/evergreen-mods-1.21.1.jar`
 
 ## 🔧 Prérequis
 
-- **Java 21+** — [Adoptium Temurin](https://adoptium.net/temurin/releases/?version=21)
-- **Gradle 8.5+** — Inclus (wrapper)
+- **Java 25** pour exécuter Gradle — [Adoptium Temurin](https://adoptium.net/temurin/releases/?version=25).
+  Le mod reste compilé en 21 par la chaîne d'outils ; voir `BUILD.md`.
+- **Gradle** — Inclus (wrapper)
 
 ## 🎯 Utilisation
 

@@ -6,8 +6,24 @@ respectifs. Cette étape se fait une fois, sur ta machine.
 
 ## Prérequis
 
-- **Java 21** — `java -version` doit afficher 21.
-  Si ce n'est pas le cas : https://adoptium.net/temurin/releases/?version=21
+- **Java 25** pour faire tourner Gradle — `java -version` doit afficher 25.
+  Si ce n'est pas le cas : https://adoptium.net/temurin/releases/?version=25
+
+> **Deux versions de Java interviennent ici, et il ne faut pas les
+> confondre** — toute cette page s'y est trompee :
+>
+> - le JDK qui **execute Gradle** doit etre le **25**. `fabric-loom 1.18.2`
+>   refuse de se resoudre sous une machine virtuelle plus ancienne.
+> - le mod, lui, reste **compile en 21** par la chaine d'outils declaree
+>   dans `build.gradle`. Gradle telecharge ce JDK 21 tout seul.
+>
+> Avec un JDK 21 aux commandes, l'erreur obtenue parlait de « selection de
+> variantes de greffon » et n'indiquait pas quoi faire.
+> `settings.gradle` s'en charge desormais : il s'arrete tout de suite avec
+> un message qui nomme la cause et la solution.
+>
+> L'arbre 1.8.9 (`mods-source/`) n'a **pas** cette contrainte : son Loom
+> 1.7.4 se contente du JDK 21.
 - **Une connexion** aux dépôts `maven.fabricmc.net` et `libraries.minecraft.net`
 
 Gradle n'a pas besoin d'être installé : le wrapper le télécharge.
@@ -49,8 +65,16 @@ sera copié dans le dossier de jeu.
 
 ## Si le build échoue
 
-**`invalid release 21`** — ton JDK n'est pas en 21. La chaîne d'outils
-Gradle devrait le télécharger seule ; si elle échoue, installe Java 21.
+**« exige un JDK 25 pour EXECUTER Gradle »** — c'est le contrôle de
+`settings.gradle`. Pose `JAVA_HOME` sur un JDK 25, ou passe
+`-Dorg.gradle.java.home=/chemin/vers/jdk-25`.
+
+**`Dependency requires at least JVM runtime version 25`** — le même défaut,
+tel que Loom le formulait avant que le contrôle existe.
+
+**`invalid release 21`** — la chaîne d'outils n'a pas pu obtenir son JDK 21
+de compilation. Gradle le télécharge seul ; si le téléchargement échoue,
+installe aussi un JDK 21 en plus du 25.
 
 **`Could not resolve com.mojang:minecraft`** — dépôt Minecraft injoignable.
 Vérifie ta connexion et un éventuel pare-feu d'entreprise.

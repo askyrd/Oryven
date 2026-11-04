@@ -135,6 +135,32 @@ cp build/libs/evergreen-mods-1.0.0.jar ../assets/mods/
 auquel cas les mods manquants n'existeraient pas en jeu, sans la moindre
 erreur.
 
+### Et le jar de la 1.21.11
+
+Il y en a **deux**, et c'est le second qui se périme le plus souvent. Il a
+son propre arbre, son propre Loom, et **son propre JDK** :
+
+```bash
+cd mods-source-1.21 && ./gradlew build        # demande un JDK 25
+cp build/libs/evergreen-mods-mc1.21.11-1.0.0.jar ../assets/mods/
+```
+
+Un **JDK 25**, et non 21 : `fabric-loom 1.18.2` ne se résout pas sous une
+machine virtuelle plus ancienne. Le mod reste compilé en 21 par la chaîne
+d'outils — l'exigence porte sur le JDK qui *exécute* Gradle, pas sur la
+cible du bytecode. `mods-source-1.21/settings.gradle` s'arrête tout de
+suite avec un message qui le dit, plutôt que de laisser Loom échouer sur
+une obscure « sélection de variantes ».
+
+`tests/mods-jar-1-21.test.js` garde ce jar-là, exactement comme
+`mods-jar.test.js` garde celui de la 1.8.9.
+
+Cet arbre n'était construit **nulle part** jusqu'au 04/11 : son
+`gradle-wrapper.jar` n'avait jamais été commité — un `.gitignore` imbriqué
+l'écartait — et aucune tâche d'intégration continue ne le compilait. Tout
+le Java qu'on y écrivait n'était donc vérifié qu'au lancement du jeu, ce
+qui explique que les deux arbres aient divergé en silence.
+
 ---
 
 ## Empaqueter soi-même

@@ -9,4 +9,76 @@ pluginManagement {
 	}
 }
 
+/* ------------------------------------------------------------------------
+   Le JDK qui fait tourner GRADLE doit etre au moins le 25
+   ------------------------------------------------------------------------
+
+   Et ce n'est pas la meme chose que la version a laquelle le mod est
+   COMPILE. Les deux se confondent facilement, et toute la documentation de
+   cet arbre s'y est trompee :
+
+     - la CHAINE D'OUTILS, reglee dans build.gradle a JavaLanguageVersion
+       21, decide de la version du bytecode produit. Gradle telecharge ce
+       JDK 21 tout seul si besoin. C'est elle que BUILD.md decrivait.
+
+     - le JDK QUI EXECUTE GRADLE, lui, doit satisfaire fabric-loom 1.18.2,
+       qui refuse de se RESOUDRE sous une machine virtuelle anterieure a la
+       25. C'est de celui-la qu'il s'agit ici, et aucun document ne le
+       disait.
+
+   Sans ce controle, un JDK 21 donne ceci :
+
+       Could not resolve net.fabricmc:fabric-loom:1.18.2
+       Caused by: VariantSelectionByAttributesException:
+         Dependency requires at least JVM runtime version 25.
+         This build uses a Java 21 JVM.
+
+   Le message EST exact, mais il parle de selection de variantes de
+   greffon, il arrive apres une pile de causes imbriquees, et il ne dit pas
+   quoi faire. Il a coute une execution entiere d'integration continue pour
+   etre seulement LU — d'autant qu'il n'apparait qu'une fois le wrapper
+   present, un second defaut qui le masquait.
+
+   Le controle est ici, dans settings.gradle, et non dans build.gradle :
+   les greffons du projet se resolvent pendant la configuration de celui-ci,
+   donc APRES l'evaluation des reglages. Place dans build.gradle, ce test
+   arriverait trop tard — l'echec de resolution se produirait d'abord.
+   ------------------------------------------------------------------------ */
+def jvmRequise = 25
+
+/* On lit la propriete systeme plutot que JavaVersion.current().
+   Celle-ci est une enumeration de Gradle : interrogee sous une version de
+   Java que le Gradle en place ne connait pas encore, elle peut lever une
+   exception. Le garde ferait alors echouer une construction qui marchait,
+   ce qui serait pire que le defaut qu'il surveille.
+
+   La valeur vaut « 25 », ou « 1.8 » pour les tres anciennes : on retire le
+   « 1. » puis on coupe au premier caractere non chiffre. */
+def jvmActuelle = null
+try {
+    def brut = System.getProperty("java.specification.version") ?: ""
+    def m = (brut - ~/^1\./) =~ /^(\d+)/
+    if (m.find()) jvmActuelle = m.group(1) as Integer
+} catch (ignore) {
+    /* Illisible : on ne bloque pas. Loom dira ce qu'il a a dire, et c'est
+       le comportement d'avant ce garde — jamais moins bon. */
+}
+
+if (jvmActuelle != null && jvmActuelle < jvmRequise) {
+    throw new GradleException(
+        "\n\n  Cet arbre (Minecraft 1.21.11) exige un JDK " + jvmRequise +
+        " pour EXECUTER Gradle.\n" +
+        "  Gradle tourne actuellement sous le JDK " + jvmActuelle + ".\n\n" +
+        "  Raison : fabric-loom 1.18.2 ne se resout pas sous une machine\n" +
+        "  virtuelle plus ancienne. Le mod reste COMPILE en 21 par la chaine\n" +
+        "  d'outils de build.gradle — c'est une exigence sur le JDK qui lance\n" +
+        "  Gradle, pas sur la cible du bytecode.\n\n" +
+        "  Deux facons de s'en sortir :\n\n" +
+        "    ./gradlew build -Dorg.gradle.java.home=/chemin/vers/jdk-" + jvmRequise + "\n\n" +
+        "  ou en posant JAVA_HOME sur un JDK " + jvmRequise +
+        " (Temurin : https://adoptium.net/).\n\n" +
+        "  L'arbre 1.8.9 (mods-source/) n'a PAS cette contrainte : son Loom\n" +
+        "  1.7.4 se contente du JDK 21.\n")
+}
+
 rootProject.name = 'evergreen-mods'
