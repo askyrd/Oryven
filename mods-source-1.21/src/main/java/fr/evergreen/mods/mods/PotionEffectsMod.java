@@ -33,11 +33,7 @@ public class PotionEffectsMod extends HudMod {
 
     @Override
     public void render(DrawContext context, RenderTickCounter tickCounter) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null) return;
-
-        List<StatusEffectInstance> effects =
-            new ArrayList<>(client.player.getStatusEffects());
+        final List<StatusEffectInstance> effects = prets;
         /* Avec dix effets, la liste couvrait cent cinquante pixels et
            passait par-dessus les mods ranges dessous, puis par-dessus
            le chat. La borne est le seul moyen de dire « je n'en veux
@@ -45,10 +41,6 @@ public class PotionEffectsMod extends HudMod {
         final int maxLignes = opt("lignes", 12);
         this.lignesDessinees = Math.min(effects.size(), maxLignes);
         if (effects.isEmpty()) return;
-
-        // Le plus proche de l'expiration en premier : c'est celui qui appelle
-        // une decision.
-        effects.sort(Comparator.comparingInt(StatusEffectInstance::getDuration));
 
         int line = this.y;
         int poses = 0;
@@ -96,8 +88,35 @@ public class PotionEffectsMod extends HudMod {
         };
     }
 
+    /* Prepare par tick(), dessine par render().
+     *
+     * La copie de la liste des effets et son tri par duree etait fait A CHAQUE IMAGE. render() tourne au rythme de
+     * l'affichage — cent fois par seconde, parfois plus — tandis que le JEU
+     * avance vingt fois. Le travail etait donc refait quatre a cinq fois
+     * pour rien entre deux changements possibles du resultat.
+     *
+     * Dans un client de jeu, ou les images par seconde sont precisement ce
+     * qu'on compte, un mod de confort n'a pas a en couter.
+     *
+     * Le jumeau 1.8.9 avait recu cette correction ; celui-ci gardait un
+     * tick() vide et tout le travail dans render(). */
+    private List<StatusEffectInstance> prets = java.util.Collections.emptyList();
+
     @Override
     public void tick() {
+        final MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.player == null) {
+            prets = java.util.Collections.emptyList();
+            return;
+        }
+
+        List<StatusEffectInstance> effects =
+            new ArrayList<>(client.player.getStatusEffects());
+
+        // Le plus proche de l'expiration en premier : c'est celui qui appelle
+        // une decision.
+        effects.sort(Comparator.comparingInt(StatusEffectInstance::getDuration));
+        prets = effects;
     }
 
     @Override

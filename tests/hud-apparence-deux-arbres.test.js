@@ -85,9 +85,18 @@ const corpsDe = (src, entete) => {
   return src.slice(o + 1, j - 1);
 };
 
+/* `mondeApis` : les appels qui PARCOURENT le monde, et dont le nom change
+   d'une version a l'autre. C'est la raison pour laquelle la regle
+   « render() dessine, tick() calcule » ne pouvait pas etre simplement
+   recopiee : le controle de tests/hud-style.test.js cherche
+   « playerEntities » et « getLoadedEntities », qui sont les noms de la
+   1.8.9. Applique tel quel a la 1.21, il ne trouve rien et passe au vert
+   sur du code fautif. */
 const ARBRES = [
-  { nom: "1.8.9",   dir: "mods-source" },
-  { nom: "1.21.11", dir: "mods-source-1.21" },
+  { nom: "1.8.9",   dir: "mods-source",
+    mondeApis: "playerEntities|getLoadedEntities|getEntitiesWithinAABB" },
+  { nom: "1.21.11", dir: "mods-source-1.21",
+    mondeApis: "getPlayers\\(\\)|getEntitiesByClass|BossBars\\.get" },
 ];
 
 /* Passe par l'apparence commune. drawString / drawPair / drawLines sont les
@@ -188,6 +197,69 @@ for (const arbre of ARBRES) {
        sansGarde.length === 0
          ? nom + " : tous passent par opaque()"
          : nom + " : " + sansGarde.length + " dessin(s) de texte sans opaque()");
+  }
+
+  console.log("\n=== " + arbre.nom + " : render() dessine, tick() calcule ===");
+
+  /* La regle, et pourquoi elle compte dans CE projet plus qu'ailleurs.
+   *
+   * render() tourne au rythme de l'AFFICHAGE — cent fois par seconde,
+   * parfois plus — et tick() a vingt, le rythme du jeu. Un mod qui collecte,
+   * trie ou parcourt le monde dans render() refait donc quatre a cinq fois
+   * le meme travail entre deux changements possibles du resultat.
+   *
+   * Le cout ne se voit nulle part dans le code. Il se voit dans le compteur
+   * d'images, qui est le mod phare de ce client : on lui faisait afficher un
+   * chiffre que les autres mods faisaient baisser.
+   *
+   * tests/hud-style.test.js portait deja cette regle — pour la 1.8.9
+   * seulement, et avec les noms d'API de cette version. Quatre mods de la
+   * 1.21 la violaient sans que rien ne le dise : NametagMod parcourait tous
+   * les joueurs du monde, allouait une liste et la triait A CHAQUE IMAGE.
+   *
+   * CE QUE LA REGLE VISE : collecter, trier, parcourir. Pas « toucher a une
+   * collection ». La premiere version de ce controle nommait aussi
+   * getStatusEffects, et accusait PotionHudMod — qui se contente d'en lire
+   * la TAILLE : ni copie, ni tri, ni parcours, et son jumeau 1.8.9 fait
+   * exactement la meme chose. Le vrai cout de ce genre de collecte est deja
+   * attrape par « new ArrayList » et « .sort( » ; nommer l'API en plus
+   * n'ajoutait qu'un faux positif — et un faux positif pousse a « corriger »
+   * du code juste, ce qui est pire que de ne rien verifier. */
+  const lourd = new RegExp(
+    "\\bnew (ArrayList|HashMap|HashSet|LinkedList)|\\.sort\\(|Collections\\.sort|"
+    + arbre.mondeApis);
+
+  const coupables = [];
+  const deplaces = [];
+  for (const f of fichiers) {
+    const src = fs.readFileSync(path.join(modsDir, f), "utf8");
+    const corps = corpsDe(codeSeul(src), /public void render\s*\(/);
+    if (corps === null) continue;
+    if (lourd.test(corps)) coupables.push(f.replace(/\.java$/, ""));
+
+    /* Un mod qui PUBLIE un resultat prepare doit avoir un tick() qui le
+       remplit. Sans ce second controle, supprimer purement et simplement la
+       collecte satisferait le premier — le travail aurait disparu, pas
+       bouge. On ne reconnait ces mods ni par une liste ecrite a cote, qui
+       deriverait au premier mod ajoute, ni par le nom : un champ lu dans
+       render() et jamais ecrit ailleurs suffit a les designer. */
+    if (/\b(prets|totalPret|typesPrets|soonestPret|vieBoss|vieMaxBoss)\b/.test(corps)) {
+      const tick = corpsDe(codeSeul(src), /public void tick\(\)\s*\{/);
+      deplaces.push([f.replace(/\.java$/, ""), tick]);
+    }
+  }
+
+  ok(coupables.length === 0,
+     coupables.length === 0
+       ? "aucun render() ne collecte, ne trie ni ne parcourt le monde"
+       : "collectent ou trient dans render() : " + coupables.join(", "));
+
+  ok(deplaces.length >= 3,
+     deplaces.length + " mods lisent un resultat prepare par tick()");
+
+  for (const [nom, tick] of deplaces) {
+    ok(tick !== null && tick.trim().length > 40,
+       nom + " : son tick() fait le travail, il n'est pas vide");
   }
 
   /* --- HudMod n'offre plus de voie vers du texte nu --- */

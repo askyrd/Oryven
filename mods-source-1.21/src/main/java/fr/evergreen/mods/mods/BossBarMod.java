@@ -31,23 +31,18 @@ public class BossBarMod extends HudMod {
 
     @Override
     public void render(DrawContext context, RenderTickCounter tickCounter) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.inGameHud == null) return;
-
-        Map<UUID, ClientBossBar> bars =
-            fr.evergreen.mods.BossBars.get(
-                client.inGameHud.getBossBarHud());
+        final java.util.List<ClientBossBar> bars = prets;
 
         /* Un serveur peut afficher plusieurs barres a la fois — evenements,
            minuteurs, scripts. Les lister toutes remplit la colonne pour des
            informations qu'on ne regarde pas. */
         final int maxBarres = opt("lignes", 4);
-        this.lignesDessinees = (bars == null) ? 0 : Math.min(bars.size(), maxBarres);
-        if (bars == null || bars.isEmpty()) return;
+        this.lignesDessinees = Math.min(bars.size(), maxBarres);
+        if (bars.isEmpty()) return;
 
         int line = this.y;
         int poses = 0;
-        for (ClientBossBar bar : bars.values()) {
+        for (ClientBossBar bar : bars) {
             if (poses++ >= maxBarres) break;
             int pct = Math.round(bar.getPercent() * 100);
 
@@ -89,8 +84,38 @@ public class BossBarMod extends HudMod {
         }
     }
 
+    /* Prepare par tick(), dessine par render().
+     *
+     * La lecture des barres de boss du jeu, qui passe par BossBars, etait fait A CHAQUE IMAGE. render() tourne au rythme de
+     * l'affichage — cent fois par seconde, parfois plus — tandis que le JEU
+     * avance vingt fois. Le travail etait donc refait quatre a cinq fois
+     * pour rien entre deux changements possibles du resultat.
+     *
+     * Dans un client de jeu, ou les images par seconde sont precisement ce
+     * qu'on compte, un mod de confort n'a pas a en couter.
+     *
+     * Le jumeau 1.8.9 avait recu cette correction ; celui-ci gardait un
+     * tick() vide et tout le travail dans render(). */
+    private java.util.List<ClientBossBar> prets = java.util.Collections.emptyList();
+
     @Override
     public void tick() {
+        final MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.inGameHud == null) {
+            prets = java.util.Collections.emptyList();
+            return;
+        }
+
+        Map<UUID, ClientBossBar> bars =
+            fr.evergreen.mods.BossBars.get(
+                client.inGameHud.getBossBarHud());
+
+        /* Une copie, et non la table elle-meme : celle du jeu peut changer
+           entre deux images, et parcourir une collection pendant qu'elle est
+           modifiee leve une exception au beau milieu du rendu. */
+        prets = (bars == null)
+            ? java.util.Collections.emptyList()
+            : new java.util.ArrayList<>(bars.values());
     }
 
     @Override

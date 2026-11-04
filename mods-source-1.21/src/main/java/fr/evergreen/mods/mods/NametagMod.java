@@ -41,20 +41,15 @@ public class NametagMod extends HudMod {
 
     @Override
     public void render(DrawContext context, RenderTickCounter tickCounter) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || client.world == null) return;
-
-        List<AbstractClientPlayerEntity> near = new ArrayList<>();
-        for (AbstractClientPlayerEntity p : client.world.getPlayers()) {
-            if (p == client.player) continue;
-            if (p.isSpectator()) continue;
-            if (client.player.distanceTo(p) > opt("portee", (int) RANGE)) continue;
-            near.add(p);
-        }
-
+        final List<AbstractClientPlayerEntity> near = prets;
         if (near.isEmpty()) return;
 
-        near.sort(Comparator.comparingDouble(client.player::distanceTo));
+        /* La distance se relit au RENDU, pas au battement : c'est la seule
+           valeur qui bouge assez vite pour que vingt rafraichissements par
+           seconde se voient. Ce qui coute cher — parcourir le monde et
+           trier — est fait par tick(). */
+        final MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.player == null) return;
 
         int line = this.y;
         /* Le nombre de lignes decidait a la place du joueur : huit sur
@@ -96,8 +91,40 @@ public class NametagMod extends HudMod {
         }
     }
 
+    /* Prepare par tick(), dessine par render().
+     *
+     * Ce mod parcourait TOUS les joueurs du monde puis les triait par
+     * distance, A CHAQUE IMAGE. Sur un serveur peuple, c'est le parcours le
+     * plus cher du HUD, refait cent fois pour rien chaque seconde — un mod
+     * de confort qui coutait des images par seconde, dans un client ou les
+     * images sont precisement ce qu'on compte.
+     *
+     * Les positions changent au rythme du JEU, pas du rendu : tick() suffit,
+     * et l'ecart d'un vingtieme de seconde sur une distance affichee en
+     * metres entiers est invisible.
+     *
+     * Le jumeau 1.8.9 avait recu cette correction ; celui-ci gardait un
+     * tick() vide et tout le travail dans render(). */
+    private List<AbstractClientPlayerEntity> prets = java.util.Collections.emptyList();
+
     @Override
     public void tick() {
+        final MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.player == null || client.world == null) {
+            prets = java.util.Collections.emptyList();
+            return;
+        }
+
+        List<AbstractClientPlayerEntity> near = new ArrayList<>();
+        for (AbstractClientPlayerEntity p : client.world.getPlayers()) {
+            if (p == client.player) continue;
+            if (p.isSpectator()) continue;
+            if (client.player.distanceTo(p) > opt("portee", (int) RANGE)) continue;
+            near.add(p);
+        }
+
+        near.sort(Comparator.comparingDouble(client.player::distanceTo));
+        prets = near;
     }
 
     @Override

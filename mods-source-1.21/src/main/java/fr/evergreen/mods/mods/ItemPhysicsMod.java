@@ -44,32 +44,13 @@ public class ItemPhysicsMod extends HudMod {
 
     @Override
     public void render(DrawContext context, RenderTickCounter tickCounter) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || client.world == null) return;
-
-        Map<String, Integer> counts = new HashMap<>();
-        int total = 0;
-        int soonestTicks = Integer.MAX_VALUE;
-
-        for (ItemEntity e : client.world.getEntitiesByClass(
-                ItemEntity.class,
-                client.player.getBoundingBox().expand(RANGE),
-                entity -> true)) {
-
-            ItemStack stack = e.getStack();
-            if (stack.isEmpty()) continue;
-
-            total += stack.getCount();
-            counts.merge(stack.getName().getString(), stack.getCount(), Integer::sum);
-
-            // itemAge compte depuis l'apparition ; le reste est la difference.
-            int left = DESPAWN_TICKS - e.getItemAge();
-            if (left > 0 && left < soonestTicks) soonestTicks = left;
-        }
+        final int total = totalPret;
+        final int types = typesPrets;
+        final int soonestTicks = soonestPret;
 
         if (total == 0) return;
 
-        drawPair(context, "Au sol", total + " (" + counts.size() + " types)");
+        drawPair(context, "Au sol", total + " (" + types + " types)");
 
         /* Le compte a rebours ajoute une deuxieme ligne. Elle sert
            quand on vide un coffre dans l'urgence, et pas le reste du
@@ -87,8 +68,53 @@ public class ItemPhysicsMod extends HudMod {
         }
     }
 
+    /* Prepare par tick(), dessine par render().
+     *
+     * Le balayage des objets au sol, avec son comptage par type, etait fait A CHAQUE IMAGE. render() tourne au rythme de
+     * l'affichage — cent fois par seconde, parfois plus — tandis que le JEU
+     * avance vingt fois. Le travail etait donc refait quatre a cinq fois
+     * pour rien entre deux changements possibles du resultat.
+     *
+     * Dans un client de jeu, ou les images par seconde sont precisement ce
+     * qu'on compte, un mod de confort n'a pas a en couter.
+     *
+     * Le jumeau 1.8.9 avait recu cette correction ; celui-ci gardait un
+     * tick() vide et tout le travail dans render(). */
+    private int totalPret = 0;
+    private int typesPrets = 0;
+    private int soonestPret = Integer.MAX_VALUE;
+
     @Override
     public void tick() {
+        final MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.player == null || client.world == null) {
+            totalPret = 0; typesPrets = 0; soonestPret = Integer.MAX_VALUE;
+            return;
+        }
+
+        Map<String, Integer> counts = new HashMap<>();
+        int total = 0;
+        int soonest = Integer.MAX_VALUE;
+
+        for (ItemEntity e : client.world.getEntitiesByClass(
+                ItemEntity.class,
+                client.player.getBoundingBox().expand(RANGE),
+                entity -> true)) {
+
+            ItemStack stack = e.getStack();
+            if (stack.isEmpty()) continue;
+
+            total += stack.getCount();
+            counts.merge(stack.getName().getString(), stack.getCount(), Integer::sum);
+
+            // itemAge compte depuis l'apparition ; le reste est la difference.
+            int left = DESPAWN_TICKS - e.getItemAge();
+            if (left > 0 && left < soonest) soonest = left;
+        }
+
+        totalPret = total;
+        typesPrets = counts.size();
+        soonestPret = soonest;
     }
 
     @Override
