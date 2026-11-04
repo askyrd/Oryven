@@ -1338,6 +1338,29 @@ const ALLOWED_KEYS = new Set([
  * rien n'est publie et personne ne peut savoir qu'on joue. */
 const STATUTS_PRESENCE = new Set(["en_ligne", "invisible"]);
 
+/* Tailles de fenetre acceptees.
+ *
+ * Meme patron que STATUTS_PRESENCE, et pour la meme raison : « winSize »
+ * figure dans ALLOWED_KEYS, donc n'IMPORTE QUELLE chaine pouvait y etre
+ * ecrite et relue. La garde existante — `cfg.winSize || "medium"` — ne
+ * rattrape que le vide, pas une valeur inconnue.
+ *
+ * Ce que cela donnait, avec par exemple une valeur heritee d'un ancien
+ * format ou un fichier retouche a la main :
+ *
+ *   1. la valeur traverse cfgSet sans objection ;
+ *   2. l'ecran Options fait `$("optWin").value = cfg.winSize`, et comme
+ *      elle ne correspond a aucune <option>, la liste deroulante s'affiche
+ *      VIDE — un controle blanc, sans explication ;
+ *   3. le joueur clique « Enregistrer », et la valeur du select vide — la
+ *      chaine vide — est ecrite par-dessus son reglage.
+ *
+ * La fin etait rattrapee (`|| "medium"` au moment de creer la fenetre),
+ * mais le joueur avait vu un controle blanc et perdu son choix en
+ * silence. Les valeurs sont celles qu'offre le select de l'ecran Options ;
+ * « fullscreen » n'en fait pas partie, F11 s'en charge. */
+const TAILLES_FENETRE = new Set(["small", "medium", "large", "maximized"]);
+
 /**
  * Identifiant de l'application Azure d'EverGreen.
  *
@@ -1398,7 +1421,7 @@ function publicCfg() {
     profils: Array.isArray(cfg.profils) ? cfg.profils : [],
     profilActif: cfg.profilActif || null,
     bgMode: cfg.bgMode || "photo",
-    winSize: cfg.winSize || "medium",
+    winSize: TAILLES_FENETRE.has(cfg.winSize) ? cfg.winSize : "medium",
     lastVersion: cfg.lastVersion || null,
     servers: Array.isArray(cfg.servers) ? cfg.servers : [],
     mods: cfg.mods || {},

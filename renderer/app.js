@@ -44,11 +44,11 @@ const ERA = [
 ];
 
 const NEWS = [
-  { d: "24/08/2026", t: "Client verrouille sur Minecraft 1.8.9 : c'est la version que les mods ciblent reellement, plus de selection d'une version ou ils ne tourneraient pas." },
-  { d: "24/08/2026", t: "32 mods reecrits pour LegacyFabric 1.8.9 (navigation, PvP, confort). Douze autres — cape, badge, menu-titre, chat — restent au catalogue mais grises : ils demandent un portage plus profond, pas encore fait." },
+  { d: "04/11/2026", t: "Deux versions desormais : 1.8.9 (LegacyFabric) et 1.21.11 (Fabric). Le selecteur de version est revenu — chaque arbre de mods est compile separement, et la case d'un mod absent d'une version y est grisee avec sa raison." },
+  { d: "04/11/2026", t: "45 mods en 1.8.9, 46 en 1.21.11. Cape, badge, menu-titre et chat ne sont plus grises : ils fonctionnent. Seul « replay » reste sans effet, faute d'enregistrement pour la relecture." },
   { d: "30/07/2026", t: "Interface refondue : rail de navigation permanent, tableau d'etat du client, lancement en une action." },
   { d: "30/07/2026", t: "Lancement reel du jeu : telechargement officiel Mojang, verification SHA-1 de chaque fichier, detection automatique de Java." },
-  { d: "30/07/2026", t: "Ecran Mods : 36 modules de confort et d'affichage. Aucun mod de triche." },
+  { d: "04/11/2026", t: "Ecran Mods : 46 modules de confort et d'affichage, chacun avec ses propres reglages. Aucun mod de triche." },
   { d: "29/07/2026", t: "Fenetre redimensionnable, plein ecran par F11, taille memorisee entre les sessions." },
 ];
 
@@ -2928,7 +2928,13 @@ function fillOptions() {
   $("optRamMax").value   = String(ramVersGo(cfg.ramMax || "4G"));
   majEtiquetteRam();
   $("optJava").value     = cfg.javaPath || "";
-  $("optWin").value      = cfg.winSize || "medium";
+  /* Repli sur une valeur que le select CONNAIT : lui affecter une chaine
+     absente de ses <option> l'affiche vide, sans rien dire. Le coeur filtre
+     deja (TAILLES_FENETRE dans main.js) ; ceci couvre le cas d'une
+     configuration deja sur le disque avec une ancienne valeur. */
+  const taillesConnues = [...$("optWin").options].map((o) => o.value);
+  $("optWin").value      = taillesConnues.includes(cfg.winSize)
+    ? cfg.winSize : "medium";
   $("optMode").value     = cfg.authMode || "offline";
   $("optAutoJava").value = cfg.autoJava === false ? "0" : "1";
 }
