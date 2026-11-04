@@ -110,7 +110,23 @@ public class EverGreenModsEntrypoint implements ClientModInitializer {
                         })))));
 
         HudRenderCallback.EVENT.register(HudRenderer::renderHud);
-        ClientTickEvents.END_CLIENT_TICK.register(client -> HudRenderer.tickHud());
+
+        /* La touche qui ouvre le menu EverGreen en pleine partie.
+         *
+         * La 1.8.9 avait deux chemins vers ses ecrans depuis le jeu — un
+         * bouton dans le menu de pause et une touche — et la 1.21.11 n'en
+         * avait aucun : ses ecrans existaient tous, mais on ne pouvait les
+         * atteindre qu'en quittant d'abord sa partie.
+         *
+         * L'enregistrement doit se faire ICI, et pas au premier battement :
+         * une touche declaree apres que le jeu a lu ses commandes
+         * n'apparaitrait dans aucun reglage. */
+        fr.evergreen.mods.screen.RaccourciReglages.enregistrer();
+
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            HudRenderer.tickHud();
+            fr.evergreen.mods.screen.RaccourciReglages.onTick();
+        });
 
         if (ModManager.isModEnabled("tooltip")) {
             ItemTooltipCallback.EVENT.register(ItemTooltipMod::appendLines);

@@ -55,6 +55,24 @@ public class EverGreenScreen extends Screen {
 
     private final Screen parent;
 
+    /**
+     * Sommes-nous ouverts EN PARTIE, ou sur le menu-titre ?
+     *
+     * Cet ecran a ete ecrit comme menu-titre, et trois de ses comportements
+     * en decoulent : pas de pause, Echap ne ferme rien, et la pile propose
+     * « Multijoueur », « SOLO » et « Quitter ». Tout cela est juste tant
+     * qu'aucune partie ne tourne.
+     *
+     * La 1.8.9 a montre ce que donne leur conjonction des qu'on ouvre ce
+     * meme ecran depuis le jeu : le monde continue de tourner, Echap ne rend
+     * pas la main, et la seule sortie visible abandonne le serveur. Le
+     * raccourci qui vient d'etre ajoute ouvre justement cet ecran en partie ;
+     * sans ce test, il aurait importe le piege tel quel.
+     */
+    private boolean enPartie() {
+        return this.client != null && this.client.world != null;
+    }
+
     /** Zones cliquables, reconstruites a chaque disposition. */
     private final List<Hotspot> hotspots = new ArrayList<>();
 
@@ -84,21 +102,29 @@ public class EverGreenScreen extends Screen {
     }
 
     /**
-     * Le menu principal ne met pas le jeu en pause : il n'y a pas de partie
-     * en cours. Renvoyer true ferait clignoter l'ecran de pause par-dessus.
+     * Sur le menu-titre : pas de pause, il n'y a pas de partie en cours, et
+     * renvoyer true ferait clignoter l'ecran de pause par-dessus.
+     *
+     * EN PARTIE : pause, comme devant tout autre ecran. Sans cela le monde
+     * continue de tourner pendant qu'on regle ses cosmetiques — on prend des
+     * degats, on tombe, on se fait tuer devant un menu.
      */
     @Override
     public boolean shouldPause() {
-        return false;
+        return enPartie();
     }
 
     /**
-     * Echap ne doit pas fermer cet ecran : ce serait revenir a rien du tout,
-     * puisqu'il n'y a aucun ecran en dessous au demarrage du jeu.
+     * Sur le menu-titre, Echap ne doit rien fermer : ce serait revenir a rien
+     * du tout, puisqu'il n'y a aucun ecran en dessous au demarrage du jeu.
+     *
+     * EN PARTIE il y en a un, et Echap doit RENDRE LA MAIN. L'avaler
+     * enfermerait le joueur sur ce menu, ou la seule autre sortie visible
+     * serait un bouton qui quitte le serveur.
      */
     @Override
     public boolean shouldCloseOnEsc() {
-        return false;
+        return enPartie();
     }
 
     /* ------------------------------------------------------------------ */
@@ -202,41 +228,56 @@ public class EverGreenScreen extends Screen {
 
         final MinecraftClient mc = this.client;
 
-        List<RailItem> items = List.of(
-            new RailItem("Accueil", null, true),
-            new RailItem("Multijoueur",
-                () -> mc.setScreen(new MultiplayerScreen(this)), false),
-            /* Ces entrees OUVRENT le launcher a la bonne page, au lieu
-               d'afficher un message disant qu'il faudrait le faire soi-meme.
-               Le launcher se met au premier plan et s'y rend : le geste est
-               le meme qu'un clic dans son propre rail.
+        /* Liste construite, et non figee par List.of : deux entrees — celle
+           qui change de serveur et celle qui ferme le jeu — n'ont pas leur
+           place dans un menu de reglages ouvert en pleine partie. Les
+           laisser, c'etait poser les seules sorties visibles sur des actions
+           qui abandonnent le serveur. */
+        List<RailItem> items = new java.util.ArrayList<RailItem>();
+        items.add(new RailItem("Accueil", null, true));
+        if (!enPartie()) {
+            items.add(new RailItem("Multijoueur",
+                () -> mc.setScreen(new MultiplayerScreen(this)), false));
+        }
+        /* Ces entrees OUVRENT le launcher a la bonne page, au lieu
+           d'afficher un message disant qu'il faudrait le faire soi-meme.
+           Le launcher se met au premier plan et s'y rend : le geste est
+           le meme qu'un clic dans son propre rail.
 
-               On ne reimplemente pas ces pages en jeu. La boutique a son
-               catalogue, son apercu 3D, son portefeuille et son barrage de
-               licence ; la maintenir DEUX fois voudrait dire qu'une des deux
-               versions serait celle qu'on oublie de corriger. */
-            /* Les amis se gerent EN JEU depuis la 1.21 : accepter une demande
-               en pleine partie ne devrait pas demander de basculer de
-               fenetre. La 1.8.9 le faisait deja. Le launcher reste joignable
-               depuis l ecran, pour tout ce qu il fait de plus. */
-            new RailItem("Amis",
-                () -> mc.setScreen(new EverGreenAmisScreen(this)), false),
-            /* Les cosmetiques se CONSULTENT en jeu : ce qu'on porte, et le
-               personnage qui le porte. L'achat, lui, reste au launcher — le
-               bouton du bas l'y mene. */
-            new RailItem("Cosmetiques",
-                () -> mc.setScreen(new EverGreenCosmetiquesScreen(this)), false),
-            new RailItem("Boutique",
-                () -> fr.evergreen.mods.LauncherEverGreen.ouvrir("shop", this::showNotice), false),
-            /* Les mods se reglent EN JEU, eux : c'est un reglage d'affichage
-               qu'on veut juger en regardant l'ecran de jeu, et l'aller-retour
-               par le launcher etait le plus couteux de tous. */
-            new RailItem("Mods",
-                () -> mc.setScreen(new EverGreenModsScreen(this)), false),
-            new RailItem("Parametres",
-                () -> mc.setScreen(new OptionsScreen(this, mc.options)), false),
-            new RailItem("Quitter", () -> mc.scheduleStop(), false)
-        );
+           On ne reimplemente pas ces pages en jeu. La boutique a son
+           catalogue, son apercu 3D, son portefeuille et son barrage de
+           licence ; la maintenir DEUX fois voudrait dire qu'une des deux
+           versions serait celle qu'on oublie de corriger. */
+        /* Les amis se gerent EN JEU depuis la 1.21 : accepter une demande
+           en pleine partie ne devrait pas demander de basculer de
+           fenetre. La 1.8.9 le faisait deja. Le launcher reste joignable
+           depuis l ecran, pour tout ce qu il fait de plus. */
+        items.add(new RailItem("Amis",
+            () -> mc.setScreen(new EverGreenAmisScreen(this)), false));
+        /* Les cosmetiques se CONSULTENT en jeu : ce qu'on porte, et le
+           personnage qui le porte. L'achat, lui, reste au launcher — le
+           bouton du bas l'y mene. */
+        items.add(new RailItem("Cosmetiques",
+            () -> mc.setScreen(new EverGreenCosmetiquesScreen(this)), false));
+        items.add(new RailItem("Boutique",
+            () -> fr.evergreen.mods.LauncherEverGreen.ouvrir("shop", this::showNotice), false));
+        /* Les mods se reglent EN JEU, eux : c'est un reglage d'affichage
+           qu'on veut juger en regardant l'ecran de jeu, et l'aller-retour
+           par le launcher etait le plus couteux de tous. */
+        items.add(new RailItem("Mods",
+            () -> mc.setScreen(new EverGreenModsScreen(this)), false));
+        items.add(new RailItem("Parametres",
+            () -> mc.setScreen(new OptionsScreen(this, mc.options)), false));
+
+        /* En partie il rend la main ; sur le menu-titre il ferme Minecraft.
+           Le meme libelle pour les deux aurait ete un piege : « Quitter »
+           au-dessus d'une partie en cours se lit « quitter la partie », et il
+           fermait le jeu entier. */
+        if (enPartie()) {
+            items.add(new RailItem("Retour au jeu", () -> mc.setScreen(parent), false));
+        } else {
+            items.add(new RailItem("Quitter", () -> mc.scheduleStop(), false));
+        }
 
         int y = 76;
         for (RailItem item : items) {
@@ -325,15 +366,24 @@ public class EverGreenScreen extends Screen {
         /* Multijoueur n'est PAS ici : il a deja son entree dans le rail, a
            gauche. Le proposer aux deux endroits donnait deux chemins vers la
            meme chose et allongeait la colonne sans rien ajouter. */
-        String[][] entries = {
-            { "SOLO", "Jouer en solo et decouvrir des mondes" },
-            { "OPTIONS", "Reglages du jeu" },
-        };
+        /* « SOLO » quitte la partie en cours pour en charger une autre : rien
+           a faire dans un menu de reglages ouvert depuis le jeu. Les reglages
+           du jeu, eux, gardent tout leur sens. */
+        final boolean enJeu = enPartie();
 
-        Runnable[] actions = {
-            () -> mc.setScreen(new SelectWorldScreen(this)),
-            () -> mc.setScreen(new OptionsScreen(this, mc.options)),
-        };
+        String[][] entries = enJeu
+            ? new String[][] { { "OPTIONS", "Reglages du jeu" } }
+            : new String[][] {
+                { "SOLO", "Jouer en solo et decouvrir des mondes" },
+                { "OPTIONS", "Reglages du jeu" },
+              };
+
+        Runnable[] actions = enJeu
+            ? new Runnable[] { () -> mc.setScreen(new OptionsScreen(this, mc.options)) }
+            : new Runnable[] {
+                () -> mc.setScreen(new SelectWorldScreen(this)),
+                () -> mc.setScreen(new OptionsScreen(this, mc.options)),
+              };
 
         final int bw = Math.min(360, right - left - PAD * 4);
         final int bh = 44;
