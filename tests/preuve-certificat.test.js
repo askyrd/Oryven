@@ -371,10 +371,35 @@ function signerDefi(j, defi) {
       ["ss1." + "a".repeat(20) + "." + "0".repeat(64), "signature de la bonne forme mais fausse"],
       ["pt1.x.y", "un jeton de presence resservi comme session"],
     ];
-    for (const [jeton, quoi] of faux) {
-      const r = await worker.fetch(relayReq("/check-license", {}, jeton), e, ctx);
-      ok(r.status === 401, quoi + " -> 401");
+    /* On COMPTE les sorties reseau pendant ce bloc.
+     *
+     * Sans ce compteur, l'assertion « -> 401 » passait pour la mauvaise
+     * raison. Le repartiteur traitait tout ce qui n'est pas « ss1. » comme
+     * un jeton d'acces Mojang : « pt1.x.y » partait donc interroger
+     * Mojang, et le 401 observe etait le VERDICT DE MOJANG, non un garde
+     * anti-falsification.
+     *
+     * Le test passait donc en integration continue, ou la sortie reseau
+     * fonctionne, et rougissait sur une machine sans reseau — avec un 503
+     * « verification_indisponible », c'est-a-dire « reessayez plus tard »
+     * pour un jeton qui ne pourra jamais etre valide.
+     *
+     * Un jeton impossible ne doit RIEN couter : ni appel amont, ni
+     * dependance a sa disponibilite. Le compteur rend la difference
+     * visible, et la rend la meme partout. */
+    const vraiFetch = globalThis.fetch;
+    let sorties = 0;
+    globalThis.fetch = (...a) => { sorties++; return vraiFetch(...a); };
+    try {
+      for (const [jeton, quoi] of faux) {
+        const r = await worker.fetch(relayReq("/check-license", {}, jeton), e, ctx);
+        ok(r.status === 401, quoi + " -> 401");
+      }
+    } finally {
+      globalThis.fetch = vraiFetch;
     }
+    ok(sorties === 0,
+       "aucun appel amont pour un jeton impossible (" + sorties + ")");
   }
 
   console.log("\n=== Les routes de preuve ont leur propre plafond ===");

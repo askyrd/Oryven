@@ -241,6 +241,35 @@ async function identify(request, env) {
     return { ok: false, cause: "refuse", statut: 401 };
   }
 
+  /* Un jeton de PRESENCE n'est pas une identite, et le dire ICI compte.
+   *
+   * Le chemin qui suit traite tout ce qui n'est pas « ss1. » comme un jeton
+   * d'acces MOJANG : il le hache, consulte le cache, puis SORT interroger
+   * Mojang. Un jeton « pt1. » tombait donc dans cette branche.
+   *
+   * Trois consequences, dont deux ne sautent pas aux yeux :
+   *
+   *   1. N'IMPORTE QUI pouvait faire emettre une requete sortante a ce
+   *      Worker en envoyant « pt1.nimporte.quoi ». Le plafond de debit
+   *      limite la cadence, il ne change rien au fait qu'un jeton
+   *      impossible consommait un appel amont.
+   *
+   *   2. Le refus DEPENDAIT de l'amont. Mojang injoignable, la reponse
+   *      devenait « 503 verification_indisponible » — « reessayez plus
+   *      tard » — pour un jeton qui ne pourra jamais etre valide.
+   *
+   *   3. Le test qui gardait ce cas passait pour une AUTRE raison que
+   *      celle qu'il annoncait : son 401 venait du verdict de Mojang, pas
+   *      d'un garde anti-falsification. Il l'a montre en rougissant des
+   *      que l'amont fut injoignable.
+   *
+   * La forme suffit a trancher, sans secret ni appel : nos jetons portent
+   * leur version en prefixe, et un jeton d'acces Mojang n'en porte aucune.
+   * Le refus est donc immediat, gratuit, et le meme partout. */
+  if (token.startsWith(PT_VERSION + ".")) {
+    return { ok: false, cause: "refuse", statut: 401 };
+  }
+
   const key = "id:" + await sha256Hex(token);
 
   try {
