@@ -1,36 +1,42 @@
 # Reprise en local — état au 04/11/2026
 
-Tout est poussé sur `master` (`ab40ba8`). Arbre propre, `local == origin`,
-intégration continue **verte** sur ce commit.
+Tout est poussé sur `master`. Arbre propre, `local == origin`, intégration
+continue **verte**, et depuis la reprise en local : suite de tests verte ici
+aussi, jars compris.
 
 ---
 
-## ⚠️ La seule chose qui t'attend
+## ✅ C'est fait — rien ne t'attend plus
 
-`npm test` échoue chez toi sur **un** fichier, et c'est voulu :
+Le jar 1.21 est reconstruit et installé. `npm test` est **entièrement vert**,
+suite complète et jars compris : **4258 assertions**.
 
-```
-tests/mods-jar-1-21.test.js
-  ECHEC  1 classe(s) de la source absente(s) du jar
-```
+Temurin 25.0.5 a été installé le 04/11/2026 (`winget install
+EclipseAdoptium.Temurin.25.JDK`), avec ton accord. Le JDK 21 reste en place et
+sert toujours la 1.8.9 — **ne le désinstalle pas**.
 
-Le jar 1.21 livré dans `assets/mods/` est en retard sur `mods-source-1.21/`
-(il lui manque `screen/RaccourciReglages`, plus tout le travail de cette
-session). Le test existe exactement pour empêcher qu'un jar périmé parte en
-production — sans lui, les fonctions manquantes n'existeraient pas en jeu,
-sans la moindre erreur.
+Les deux arbres se construisent désormais ici :
 
 ```bash
-cd mods-source-1.21 && ./gradlew build
+# 1.8.9
+cd mods-source
+export JAVA_HOME="C:/Program Files/Eclipse Adoptium/jdk-21.0.11.10-hotspot"
+./gradlew build --offline
+cp build/libs/evergreen-mods-1.0.0.jar ../assets/mods/
+
+# 1.21.11
+cd mods-source-1.21
+export JAVA_HOME="C:/Program Files/Eclipse Adoptium/jdk-25.0.5.8-hotspot"
+./gradlew build
 cp build/libs/evergreen-mods-mc1.21.11-1.0.0.jar ../assets/mods/
-cd .. && npm test        # doit être entièrement vert ensuite
+
+npm run dist     # le joueur lance dist/, pas les sources
 ```
 
-**Il faut un JDK 25**, pas 21. Je n'ai pas pu le faire d'ici : ce conteneur
-n'a que le JDK 21, et sa politique réseau refuse `maven.fabricmc.net` comme
-le stockage d'artefacts de GitHub. L'intégration continue, elle, reconstruit
-ce jar à chaque exécution — c'est pourquoi elle est verte alors que le test
-rougit en local.
+Après **toute** modification de `mods-source*/`, reconstruire et recopier :
+`tests/mods-jar.test.js` et `tests/mods-jar-1-21.test.js` comparent la source
+embarquée au disque, précisément pour qu'un jar périmé ne parte jamais en
+production.
 
 ---
 
