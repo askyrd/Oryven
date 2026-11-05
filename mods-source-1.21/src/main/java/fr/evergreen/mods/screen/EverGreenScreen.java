@@ -236,8 +236,16 @@ public class EverGreenScreen extends Screen {
         List<RailItem> items = new java.util.ArrayList<RailItem>();
         items.add(new RailItem("Accueil", null, true));
         if (!enPartie()) {
+            /* NOTRE ecran, et non `MultiplayerScreen` du jeu.
+             *
+             * Celui du jeu lit `servers.dat` ; le notre lit la liste du
+             * launcher. Un joueur qui ajoutait un serveur dans l'onglet
+             * Serveurs ne le voyait donc nulle part en jeu — deux listes,
+             * aucune passerelle, et rien qui le dise. La 1.8.9 avait son
+             * ecran depuis le debut ; c'est cet arbre-ci qui etait en
+             * retard. La liste du jeu reste atteignable depuis le notre. */
             items.add(new RailItem("Multijoueur",
-                () -> mc.setScreen(new MultiplayerScreen(this)), false));
+                () -> mc.setScreen(new EverGreenMultiplayerScreen(this)), false));
         }
         /* Ces entrees OUVRENT le launcher a la bonne page, au lieu
            d'afficher un message disant qu'il faudrait le faire soi-meme.

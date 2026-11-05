@@ -148,6 +148,19 @@ public final class ModManager {
 
     private static final Map<String, Integer> couleursHud = new HashMap<>();
 
+    /* Serveurs declares dans le launcher, dans l'ordre ou le joueur les a
+       ranges.
+     *
+     * Lus dans le MEME config.json que les mods : le fichier du launcher, ou
+     * « servers » est deja ecrit par l'onglet Serveurs. Aucun nouveau canal a
+     * inventer, et surtout aucune seconde liste a tenir a jour.
+     *
+     * La 1.8.9 les lit depuis toujours et les affiche dans son propre ecran
+     * multijoueur. Cet arbre-ci ne les lisait PAS : son menu ouvrait l'ecran
+     * multijoueur du jeu, qui lit servers.dat — un joueur en 1.21 ne voyait
+     * donc aucun des serveurs qu'il avait ajoutes dans le launcher. */
+    private static final java.util.List<String> servers = new java.util.ArrayList<>();
+
     /** Un groupe du catalogue : son titre, sa note, et ses mods dans l ordre. */
     public record Section(String titre, String note, java.util.List<String> ids) {
     }
@@ -384,6 +397,34 @@ public final class ModManager {
                 }
             }
 
+            /* Une liste absente ou illisible donne une liste vide :
+               l'ecran multijoueur affiche alors son message « aucun
+               serveur », ce qui est exact et lisible. Une entree abimee au
+               milieu d'une liste saine ne doit pas emporter les autres —
+               d'ou le try par element. */
+            servers.clear();
+            if (root.has("servers") && root.get("servers").isJsonArray()) {
+                com.google.gson.JsonArray arr = root.getAsJsonArray("servers");
+                for (int i = 0; i < arr.size(); i++) {
+                    try {
+                        String addr = arr.get(i).getAsString();
+                        if (addr != null) {
+                            addr = addr.trim();
+                            /* Meme plafond que parseServerAddress cote
+                               launcher (core/ServerAddress.js) : au-dela, ce
+                               n'est pas une adresse mais une chaine egaree. */
+                            if (addr.length() > 0 && addr.length() <= 260
+                                    && !servers.contains(addr)) {
+                                servers.add(addr);
+                            }
+                        }
+                    } catch (RuntimeException ignored) {
+                        EverGreenModsEntrypoint.LOGGER.warn(
+                            "Entree de serveur illisible a l'index {} — ignoree.", i);
+                    }
+                }
+            }
+
             pseudo = "";
             if (root.has("account") && root.get("account").isJsonObject()) {
                 try {
@@ -522,6 +563,16 @@ public final class ModManager {
     }
 
     /** Le pseudo du compte connecte, tel que le launcher le donne. */
+    /**
+     * Les serveurs du launcher, dans l'ordre ou le joueur les a ranges.
+     *
+     * Copie defensive : l'appelant itere pendant que `loadConfig()` peut
+     * relire le fichier.
+     */
+    public static java.util.List<String> servers() {
+        return new java.util.ArrayList<>(servers);
+    }
+
     public static String pseudo() {
         return pseudo;
     }

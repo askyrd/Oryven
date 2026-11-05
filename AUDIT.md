@@ -5386,3 +5386,82 @@ textes, pas les débordements. Pour ceux-là, il faut regarder —
 ## État des tests
 
 `npm test` : **4296 assertions, 0 échec**, suite complète et jars compris.
+
+
+---
+
+# Trente-troisième passe — la 1.21 ne voyait pas tes serveurs
+
+*4 novembre 2026.*
+
+Suite de l'audit du launcher et des mods, côté **menus en jeu**.
+
+### L'écart, mesuré avant d'être comblé
+
+Les deux arbres n'ouvrent pas les mêmes écrans depuis leur menu :
+
+| | 1.8.9 | 1.21.11 |
+|---|---|---|
+| écrans atteignables | 7 | 6 |
+| Shaders | oui | **non** |
+| Multijoueur | le **nôtre** | celui **du jeu** |
+
+Le second écart était le plus coûteux. L'écran multijoueur de la 1.8.9 lit la
+liste de serveurs du **launcher** — le même `config.json` que les mods, clé
+`servers`, celle qu'écrit l'onglet Serveurs. Son commentaire dit pourquoi :
+*« il n'y a pas deux listes »*.
+
+La 1.21 ouvrait `MultiplayerScreen`, celui de Minecraft, qui lit
+`servers.dat`. **Un joueur en 1.21 ne voyait aucun des serveurs qu'il avait
+ajoutés dans le launcher.** Deux listes, aucune passerelle, et rien qui le
+dise.
+
+`ModManager` de la 1.21 ne lisait d'ailleurs pas du tout la clé `servers`.
+
+### Ce qui a été porté
+
+La lecture des serveurs d'abord — même analyse qu'en 1.8.9, même plafond de
+260 caractères que `core/ServerAddress.js`, même `try` par élément pour qu'une
+entrée abîmée n'emporte pas les autres.
+
+Puis l'écran. Il reprend le langage visuel des autres écrans 1.21 et ouvre la
+liste du jeu par un bouton, pour qui veut l'autre.
+
+**Ce qui n'est pas porté est dit** : la 1.8.9 mesure la latence de chaque
+serveur, pas la 1.21. Le ping demande d'ouvrir une connexion par serveur et
+d'en suivre le résultat pendant que le joueur regarde l'écran. Voir ses
+serveurs et s'y connecter ne dépend pas de la latence, et un écran qui marche
+vaut mieux qu'un écran complet qui reste à écrire.
+
+### Deux erreurs de ma part, dans le garde puis dans le code
+
+**Une équivalence trop généreuse.** J'avais écrit dans la table du test
+`MultiplayerScreen: "EverGreenMultiplayerScreen"`, et il a aussitôt annoncé
+l'écart comblé. Ce ne sont pas les mêmes écrans : l'un lit `servers.dat`,
+l'autre la liste du launcher. Les rapprocher masquait exactement le défaut que
+ce fichier existe pour montrer. Une équivalence trop large ne simplifie pas un
+test — elle l'aveugle.
+
+**Une signature devinée.** `mouseClicked(double, double, int)` ne compile plus
+en 1.21.11, qui passe un objet `Click`. Le compilateur l'a dit parce que
+`@Override` était là ; sans lui, la méthode aurait compilé sans rien redéfinir,
+et l'écran serait resté **muet au clic** — sans la moindre erreur. La signature
+vient maintenant d'un écran de cet arbre qui compile, pas d'une supposition.
+
+### Le garde
+
+`tests/menus-deux-arbres.test.js` relève les écrans que chaque menu ouvre et
+refuse une divergence de plus **comme** une ligne qui ne correspond plus à
+rien. Il a réclamé lui-même qu'on retire le multijoueur de sa table dès que le
+portage a compilé.
+
+Il vérifie aussi qu'aucun écran n'est orphelin — un écran présent que plus
+rien n'ouvre est du code mort que le compilateur accepte très bien — et que
+les deux menus traitent Échap et la mise en pause, le défaut que le
+propriétaire décrivait par « ça me fait quitter le serveur ».
+
+Cinq épreuves, cinq rouges.
+
+## État des tests
+
+`npm test` : **4308 assertions, 0 échec**, suite complète et jars compris.
