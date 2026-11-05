@@ -120,8 +120,22 @@ const DEPENDANCES_PAR_VERSION = Object.freeze({
   "1.21.11": ["fabric-api-0.141.6+1.21.11.jar"],
 });
 
-/* Conservee pour ce qui n'affiche qu'une version de reference. */
-const MODS_VERSION = "1.8.9";
+/* Les versions que nos mods couvrent, DEDUITES de la table des jars.
+ *
+ * Il y avait ici `const MODS_VERSION = "1.8.9"`, avec ce commentaire :
+ * « conservee pour ce qui n'affiche qu'une version de reference ». Elle
+ * datait du temps ou il n'y avait qu'un arbre de mods. Depuis, la 1.21.11
+ * a le sien — et cette constante a continue d'annoncer la 1.8.9 toute seule.
+ *
+ * Le joueur qui choisissait une version non couverte lisait donc : « les
+ * mods EverGreen sont compiles specifiquement pour Minecraft 1.8.9 ». Faux,
+ * et trompeur dans la direction la plus couteuse : il pouvait redescendre en
+ * 1.8.9 en croyant que c'etait le seul moyen d'avoir les mods, alors que la
+ * 1.21.11 les porte aussi.
+ *
+ * Deduite plutot qu'ecrite : ajouter un arbre de mods met desormais a jour
+ * ce que l'interface annonce, sans qu'on ait a y penser. */
+const MODS_VERSIONS = Object.freeze(Object.keys(MODS_PAR_VERSION));
 
 class FabricInstaller {
   /**
@@ -554,7 +568,8 @@ class FabricInstaller {
       supportsFabric: supported,
       loaderFlavour: FabricInstaller.loaderFor(mcVersion),
       modsWork: FabricInstaller.modsWorkOn(mcVersion),
-      minMods: MODS_VERSION,
+      /* La liste, et non plus une version unique : voir MODS_VERSIONS. */
+      versionsMods: MODS_VERSIONS,
       minLegacy: MIN_LEGACY,
       minSupported: MIN_SUPPORTED,
       installedProfiles: installed,
@@ -627,6 +642,6 @@ function comparerVersionsLoader(a, b) {
 }
 
 module.exports = {
-  FabricInstaller, MIN_SUPPORTED, MIN_LEGACY, MODS_VERSION, MODS_PAR_VERSION,
+  FabricInstaller, MIN_SUPPORTED, MIN_LEGACY, MODS_VERSIONS, MODS_PAR_VERSION,
   comparerVersionsLoader,
 };

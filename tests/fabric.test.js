@@ -9,7 +9,7 @@ const os = require("os");
 const path = require("path");
 const ROOT = path.resolve(__dirname, "..");
 
-const { FabricInstaller, MODS_VERSION, MIN_LEGACY } =
+const { FabricInstaller, MODS_VERSIONS, MIN_LEGACY } =
   require(ROOT + "/core/FabricInstaller");
 
 let fails = 0;
@@ -57,7 +57,22 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "egfabric-"));
     ok(FabricInstaller.modsWorkOn("1.8.9") === true, "1.8.9 : mods fonctionnels");
     ok(FabricInstaller.modsWorkOn("1.21.1") === false,
        "1.21.1 : hors de la version ciblee par ce jar");
-    ok(MODS_VERSION === "1.8.9", "version des mods explicite : " + MODS_VERSION);
+    /* Ce controle exigeait `MODS_VERSION === "1.8.9"` — « version des mods
+       explicite ». Il gelait une limitation : la constante datait du temps
+       ou il n'y avait qu'un arbre de mods, et elle a continue d'annoncer la
+       1.8.9 toute seule apres l'arrivee de la 1.21.11. L'interface le
+       repetait au joueur.
+
+       On verifie donc la propriete, pas la valeur : la liste annoncee doit
+       etre exactement celle des jars que l'installeur sait poser. */
+    const { MODS_PAR_VERSION } = require(ROOT + "/core/FabricInstaller");
+    ok(Array.isArray(MODS_VERSIONS) && MODS_VERSIONS.length >= 1,
+       "les versions couvertes par les mods : " + MODS_VERSIONS.join(", "));
+    ok(JSON.stringify([...MODS_VERSIONS].sort())
+         === JSON.stringify(Object.keys(MODS_PAR_VERSION).sort()),
+       "et elles correspondent exactement aux jars livres");
+    ok(MODS_VERSIONS.every((v) => FabricInstaller.modsWorkOn(v)),
+       "chacune est reconnue par modsWorkOn()");
     ok(MIN_LEGACY === "1.8", "plancher du chargeur : " + MIN_LEGACY);
   }
 

@@ -5289,3 +5289,100 @@ jugées sur aucune image. Aucun test ne peut dire si une aile est belle.
 ## État des tests
 
 `npm test` : **4285 assertions, 0 échec**, suite complète et jars compris.
+
+
+---
+
+# Trente-deuxième passe — personne ne regardait les écrans
+
+*4 novembre 2026.*
+
+Changement de cap demandé par le propriétaire : laisser les cosmétiques,
+auditer **le launcher et les mods**.
+
+### Ce que le balayage a dit
+
+Deux comparaisons mécaniques d'abord, sur tout le code hors boutique :
+
+| contrôle | résultat |
+|---|---|
+| les 45 mods communs aux deux arbres : options lues, constantes, identifiants, taille | **1 écart**, et il est justifié |
+| modules `core/` : exports sans appelant, lectures de fichier hors `try` | 0 lecture nue ; les exports orphelins sont des constantes internes |
+
+L'écart : `BossBarMod` lit `seuil` en 1.8.9 et `lignes` en 1.21. Justifié par
+le jeu — la 1.21 reçoit la liste des barres de boss, la 1.8.9 doit les
+deviner à la vie maximale, et un seuil n'aurait aucun sens là où le jeu dit
+déjà ce qui est un boss.
+
+Le code est sain de ce côté. Les passes précédentes ont fait leur travail.
+
+### Ce que personne ne regardait
+
+**Les écrans.** Tous les tests de ce dépôt lisent du CODE : qu'un canal
+existe, qu'un réglage soit lu, qu'une table soit cohérente. Aucun ne regarde
+ce que le joueur a sous les yeux.
+
+`tools/apercu-launcher.js`, écrit en session distante, était **inutilisable
+ici** : il exige `playwright`, absent de cette machine. Il sert désormais
+l'interface sans lui — le pont simulé est inséré dans la page servie au lieu
+d'être posé par le navigateur — et n'importe quel navigateur l'ouvre.
+
+Les dix écrans ont été parcourus à 1280×800, 1024×640 et 820×560 : aucun
+débordement, aucun texte hors cadre, aucune section absente.
+
+### Le faux positif que j'ai failli corriger
+
+L'écran Mods affichait **« compilés spécifiquement pour Minecraft
+undefined »**. J'allais corriger le launcher.
+
+Le défaut venait du BANC : son pont rendait `fabricStatus: { installe: true }`
+là où `FabricInstaller.status()` rend onze champs. Un banc qui ment sur la
+forme des données fait chercher des défauts qui n'existent pas — c'est pire
+que de ne rien regarder. Le pont sert maintenant le vrai module, le vrai
+catalogue de mods, le vrai catalogue de cosmétiques.
+
+### Le vrai défaut, trouvé juste derrière
+
+En rendant le banc fidèle, une autre valeur est apparue : `minMods` valait
+`"1.8.9"` **pour toutes les versions**.
+
+```js
+/* Conservee pour ce qui n'affiche qu'une version de reference. */
+const MODS_VERSION = "1.8.9";
+```
+
+Le commentaire avouait la dette. La constante datait du temps où il n'y avait
+qu'un arbre de mods ; depuis, la 1.21.11 a le sien, et elle a continué
+d'annoncer la 1.8.9 toute seule. Un joueur sur une version non couverte lisait
+que les mods sont faits **pour la 1.8.9**, et pouvait redescendre en 1.8.9 en
+croyant que c'était le seul moyen de les avoir.
+
+`MODS_VERSIONS` est maintenant **déduite** de la table des jars, et le message
+énumère : « les mods EverGreen sont compilés pour Minecraft 1.8.9 et
+1.21.11 ». Ajouter un arbre met à jour ce que l'interface annonce.
+
+**Deux tests gelaient cette limitation.** `fabric.test.js` exigeait
+`MODS_VERSION === "1.8.9"` sous le libellé « version des mods explicite », et
+`types-minecraft.test.js` la lisait par expression régulière. Le premier
+vérifie désormais la propriété — la liste annoncée est exactement celle des
+jars livrés — au lieu de la valeur.
+
+### Le garde, et l'épreuve qui l'a élargi
+
+`tests/ecrans-sains.test.js` monte les dix écrans et refuse `undefined`, `NaN`
+et `[object Object]` dans ce qu'ils affichent. Il emploie le pont de
+l'aperçu, pas un second écrit pour lui : c'est précisément un pont divergent
+qui a produit le faux positif ci-dessus.
+
+Une épreuve l'a élargi. Remettre un `undefined` dans le message des mods le
+laissait **vert** — ce message ne s'affiche que lorsque les mods ne couvrent
+PAS la version choisie, et le banc n'en visitait qu'une, où ils la couvrent.
+Il en visite trois désormais, dont `1.20.1`, la branche qui manquait.
+
+Sa limite est écrite : jsdom ne calcule aucune mise en page. Ce test voit les
+textes, pas les débordements. Pour ceux-là, il faut regarder —
+`node tools/apercu-launcher.js` sert l'interface, pont compris.
+
+## État des tests
+
+`npm test` : **4296 assertions, 0 échec**, suite complète et jars compris.

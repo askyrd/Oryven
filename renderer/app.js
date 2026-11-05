@@ -3606,6 +3606,23 @@ async function changerSkinApercu(valeur) {
   }
 }
 
+/**
+ * « la 1.8.9 », « les 1.8.9 et 1.21.11 » — selon ce que les mods couvrent.
+ *
+ * Ce texte disait « compiles specifiquement pour Minecraft 1.8.9 », depuis
+ * une constante figee a l'epoque ou il n'y avait qu'un arbre de mods. Le
+ * joueur sur une version non couverte pouvait redescendre en 1.8.9 en
+ * croyant que c'etait le seul moyen d'avoir les mods, alors que la 1.21.11
+ * les porte aussi. La liste vient maintenant de l'installeur, qui la deduit
+ * de ses jars.
+ */
+function listeVersionsMods(st) {
+  const v = Array.isArray(st && st.versionsMods) ? st.versionsMods : [];
+  if (!v.length) return "certaines versions de Minecraft";
+  if (v.length === 1) return "Minecraft " + v[0];
+  return "Minecraft " + v.slice(0, -1).join(", ") + " et " + v[v.length - 1];
+}
+
 function shopQuery() {
   const owned = $("shopOwned").value;
   const effet = $("shopRendu") ? $("shopRendu").value : "";
@@ -3995,7 +4012,7 @@ async function renderFabric() {
 
   if (!st.modsWork) {
     act.appendChild(el("p", "fabric-note",
-      "Les mods EverGreen sont compiles specifiquement pour Minecraft " + st.minMods + ". "
+      "Les mods EverGreen sont compiles pour " + listeVersionsMods(st) + ". "
       + "Ils s'accrochent a des signatures internes qui different d'une version a l'autre. "
       + "Le chargeur peut malgre tout etre installe pour d'autres mods."));
   }

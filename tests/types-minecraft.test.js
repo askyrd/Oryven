@@ -46,10 +46,19 @@ const ROOT = path.resolve(__dirname, "..");
 let fails = 0;
 const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
 
-/** La version que les mods ciblent — lue dans le coeur, pas figee ici. */
+/** La version que les mods ciblent — lue dans le coeur, pas figee ici.
+ *
+ * `MODS_VERSION` a ete remplacee par `MODS_VERSIONS`, une LISTE deduite des
+ * jars : les mods couvrent deux versions depuis l'arrivee de la 1.21.11.
+ * Ce test-ci ne sait inspecter qu'un jar Minecraft a la fois ; il prend donc
+ * la plus ancienne, qui est celle du jar 1.8.9 qu'il va ouvrir. */
 function versionDesMods() {
+  try {
+    const { MODS_VERSIONS } = require(path.join(ROOT, "core/FabricInstaller"));
+    if (Array.isArray(MODS_VERSIONS) && MODS_VERSIONS.length) return MODS_VERSIONS[0];
+  } catch { /* on retombe sur la lecture du source */ }
   const src = fs.readFileSync(path.join(ROOT, "core/FabricInstaller.js"), "utf8");
-  const m = /const MODS_VERSION = "([^"]+)"/.exec(src);
+  const m = /const MODS_VERSIONS? = "([^"]+)"/.exec(src);
   return m ? m[1] : null;
 }
 
