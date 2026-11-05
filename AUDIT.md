@@ -5202,3 +5202,90 @@ le job du jar 1.21 et compare le nombre.
 ## État des tests
 
 `npm test` : **4262 assertions, 0 échec**, suite complète et jars compris.
+
+---
+
+# Trente-et-unième passe — les ailes gagnent une épaisseur
+
+*4 novembre 2026.*
+
+Une aile était **un quad de profondeur zéro**, dans les deux arbres :
+
+```
+1.8.9     addCuboid(0, -8, 0, 32, 32, 0)
+1.21.11   cuboid(0, 0, 0, 10, 16, 0.0f, …)
+```
+
+De face elle paraissait correcte. De profil elle disparaissait — le joueur
+voyait deux traits. Le commentaire du rendu 1.8.9 l'avouait à demi-mot :
+*« deux plans qui pivotent sur un seul axe restent deux plans »*. Il le disait
+pour justifier le relevé des ailes ; le vrai problème était en dessous.
+
+### Pourquoi pas une vraie profondeur
+
+Le dépliage Box UV donne à une boîte `(w, h, d)` un rectangle de `2(d+w)` sur
+`(d+h)`. Passer `d` de 0 à 1 fait grandir la zone de texture :
+
+| | quad plat | profondeur 1 |
+|---|---|---|
+| 1.8.9, boîte 32×32 | 32 de large | **66** — la texture en fait 64 |
+| 1.21, boîte 10×16 | 20 de large | 22, sur une moitié qui en fait 32 |
+
+Les seize PNG d'ailes sont dessinés pour des quads plats. Un pixel d'épaisseur
+coûterait de les redessiner tous les seize.
+
+### Ce qui a été fait
+
+La **même face est empilée** trois fois, reculée d'un cran et pivotée d'un
+cran de plus à chaque couche, autour de l'attache. Le dépliage ne change pas,
+les textures restent intactes, et l'aile gagne à la fois une épaisseur réelle
+et un galbe — une aile plate qui se courbe se lit bien mieux qu'une aile plate
+tout court.
+
+Trois vérifications ont rendu ce choix possible :
+
+- les seize textures ne portent **aucun pixel semi-transparent** — 11 928
+  pixels, tous à 0 ou 255. Superposer ne change donc aucune couleur ; avec des
+  bords adoucis, chaque couche les aurait assombris ;
+- le pivot est l'**attache**, pas le centre. Une aile qui tourne autour de son
+  milieu s'enfonce dans le torse d'un côté pendant qu'elle s'en écarte de
+  l'autre ;
+- le galbe s'ouvre **vers l'extérieur des deux côtés**. Un signe commun aux
+  deux ailes donnerait une paire tordue : l'une s'ouvre, l'autre rentre dans
+  le dos.
+
+### Deux pièges nommés dans le garde
+
+**L'unité.** `EPAISSEUR` est en pixels de modèle, les translations en unités
+du monde. Oublier le facteur d'échelle ne casse pas la compilation : ça pose
+l'aile un bloc et demi derrière le joueur, ce qui se lit comme un défaut de
+position.
+
+**Les parties partagées.** En 1.21, les `ModelPart` sont construits une fois
+et réutilisés pour tous les joueurs visibles. Les laisser au galbe de la
+dernière couche décalerait le joueur suivant — un défaut qui ne se voit qu'à
+plusieurs, donc jamais en test solo. Les angles sont remis après la boucle.
+
+### Les sept épreuves
+
+Divergence de couches entre arbres, retour au quad unique, divergence de
+galbe, épaisseur non convertie (des deux côtés), galbe rentrant dans le dos,
+parties laissées décalées : les sept rougissent.
+
+Une ne rougissait pas au premier essai, et c'était mon **ancre** qui était
+fausse : je découpais le fichier après le dernier `matrices.pop()` pour y
+chercher la remise en état, alors que ce `pop` ferme la matrice posée au début
+du rendu et vient donc après. Le code était correct, le test regardait à côté.
+
+### Ce qui reste à vérifier, et que je ne peux pas vérifier
+
+L'épaisseur est **simulée, pas modélisée** : vue de très près et de profil,
+une aile reste trois plans superposés, sans tranche ni bord dessinés. C'est
+écrit dans les deux fichiers.
+
+Et les valeurs — trois couches, 1,5 pixel d'écart, 3,5° de galbe — n'ont été
+jugées sur aucune image. Aucun test ne peut dire si une aile est belle.
+
+## État des tests
+
+`npm test` : **4285 assertions, 0 échec**, suite complète et jars compris.

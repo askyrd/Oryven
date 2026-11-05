@@ -51,6 +51,32 @@ public class WingsFeature
     /** Le jeu dessine les modeles a un seizieme de bloc par unite. */
     private static final float ECHELLE = 0.0625f;
 
+    /* ------------------------------------------------------------------ */
+    /* L'epaisseur                                                          */
+    /* ------------------------------------------------------------------ */
+    /*
+     * Une aile etait UN quad de profondeur nulle — `cuboid(…, 10, 16, 0.0f)`
+     * — comme en 1.8.9. De face elle paraissait correcte ; de profil elle
+     * disparaissait.
+     *
+     * Pourquoi pas une boite de profondeur 1 : le depliage Box UV d'une
+     * boite (10, 16, 1) occupe 2*(1+10) = 22 pixels de large contre 20 pour
+     * un quad plat, et les deux ailes se partagent une texture de 64 dont
+     * chaque moitie est deja dessinee pour un quad. Les seize PNG
+     * deviendraient invalides.
+     *
+     * On empile donc la MEME face plusieurs fois, decalee en profondeur et
+     * pivotee d'un cran a chaque couche. Memes valeurs qu'en 1.8.9 — c'est
+     * la meme aile, et `tests/ailes-deux-arbres.test.js` le verifie.
+     */
+    private static final int COUCHES = 3;
+
+    /** Ecart entre deux couches, en pixels de modele. */
+    private static final float EPAISSEUR = 1.5f;
+
+    /** Degres de galbe ajoutes a chaque couche, autour de l'attache. */
+    private static final float GALBE = 3.5f;
+
     /** Patron 64x32 : moitie gauche pour une aile, moitie droite pour l'autre. */
     private static final int TEX_L = 64;
     private static final int TEX_H = 32;
@@ -173,8 +199,29 @@ public class WingsFeature
             var couche = RenderLayers.entityTranslucent(texture);
             int overlay = net.minecraft.client.render.OverlayTexture.DEFAULT_UV;
 
-            queue.submitModelPart(aileDroite, matrices, couche, light, overlay, null);
-            queue.submitModelPart(aileGauche, matrices, couche, light, overlay, null);
+            /* Les couches, pour l'epaisseur. Chacune recule d'un cran et se
+               courbe d'un cran de plus autour de l'ATTACHE — c'est le pivot
+               du ModelPart, deja place au bord colle au dos. Pivoter autour
+               du centre ferait traverser le torse d'un cote pendant que
+               l'aile s'en ecarte de l'autre. */
+            for (int c = 0; c < COUCHES; c++) {
+                float galbe = (float) Math.toRadians(c * GALBE);
+                matrices.push();
+                matrices.translate(0.0f, 0.0f, c * EPAISSEUR * ECHELLE);
+
+                aileDroite.yaw = battement + galbe;
+                aileGauche.yaw = -battement - galbe;
+
+                queue.submitModelPart(aileDroite, matrices, couche, light, overlay, null);
+                queue.submitModelPart(aileGauche, matrices, couche, light, overlay, null);
+                matrices.pop();
+            }
+
+            /* Rendues a leur angle de base : les parties sont partagees entre
+               tous les joueurs visibles, et les laisser au galbe de la
+               derniere couche decalerait le suivant d'un cran. */
+            aileDroite.yaw = battement;
+            aileGauche.yaw = -battement;
 
             matrices.pop();
 

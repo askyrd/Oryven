@@ -59,6 +59,39 @@ public final class WingsRenderer {
      */
     private static final float ECHELLE = 0.040f;
 
+    /* ------------------------------------------------------------------ */
+    /* L'epaisseur                                                          */
+    /* ------------------------------------------------------------------ */
+    /*
+     * Une aile etait UN quad de profondeur nulle. De face elle paraissait
+     * correcte ; de profil elle disparaissait, et le joueur voyait deux
+     * traits. Le commentaire du rendu l'avouait a demi-mot : « deux plans
+     * qui pivotent sur un seul axe restent deux plans ».
+     *
+     * Pourquoi pas simplement une boite de profondeur 1 : le depliage Box UV
+     * d'une boite (32, 32, 1) occupe 2*(1+32) = 66 pixels de large, et la
+     * texture des ailes fait 64. Les seize PNG deviendraient invalides, et
+     * il faudrait tous les redessiner pour une epaisseur de un pixel.
+     *
+     * On empile donc la MEME face plusieurs fois, legerement decalee en
+     * profondeur et pivotee d'un cran a chaque couche. Le depliage ne change
+     * pas, les textures restent intactes, et l'aile gagne a la fois une
+     * epaisseur reelle et un galbe — une aile plate qui se courbe se lit
+     * bien mieux qu'une aile plate tout court.
+     *
+     * Les textures ne portent AUCUN pixel semi-transparent (verifie sur les
+     * seize : 11 928 pixels, tous a 0 ou 255). Superposer des couches ne
+     * change donc aucune couleur ; sans cela, chaque couche aurait assombri
+     * les bords adoucis.
+     */
+    private static final int COUCHES = 3;
+
+    /** Ecart entre deux couches, en unites de modele. */
+    private static final float EPAISSEUR = 1.5f;
+
+    /** Degres de galbe ajoutes a chaque couche, autour de l'attache. */
+    private static final float GALBE = 3.5f;
+
     /** Constantes OpenGL, citees plutot qu'importees de LWJGL. */
     private static final int SRC_ALPHA = 770;
     private static final int ONE_MINUS_SRC_ALPHA = 771;
@@ -209,17 +242,8 @@ public final class WingsRenderer {
                l'ouverture, donc dans le repere de l'aile deja ecartee. Pose
                avant, il ferait pivoter les deux ailes ensemble comme un
                seul bloc au lieu de les faire monter chacune sur son axe. */
-            GlStateManager.pushMatrix();
-            GlStateManager.rotate(battement, 0.0f, 1.0f, 0.0f);
-            GlStateManager.rotate(releve, 1.0f, 0.0f, 0.0f);
-            aileDroite.render(ECHELLE);
-            GlStateManager.popMatrix();
-
-            GlStateManager.pushMatrix();
-            GlStateManager.rotate(-battement, 0.0f, 1.0f, 0.0f);
-            GlStateManager.rotate(releve, 1.0f, 0.0f, 0.0f);
-            aileGauche.render(ECHELLE);
-            GlStateManager.popMatrix();
+            empiler(aileDroite, battement, releve, +1.0f);
+            empiler(aileGauche, -battement, releve, -1.0f);
 
             GlStateManager.enableCull();
             GlStateManager.disableBlend();
@@ -233,6 +257,43 @@ public final class WingsRenderer {
             //
             // Aucun journal : a soixante images par seconde, une seule erreur
             // remplirait le fichier de log en quelques secondes.
+        }
+    }
+
+    /**
+     * Dessine une aile en plusieurs couches, pour lui donner une epaisseur.
+     *
+     * Chaque couche recule d'un cran et pivote d'un cran de plus autour de
+     * l'ATTACHE — l'origine du modele, qui est le bord colle au dos pour les
+     * deux ailes. Pivoter autour du centre les ferait traverser le torse
+     * d'un cote en s'en ecartant de l'autre.
+     *
+     * @param aile      la partie a dessiner
+     * @param battement l'ouverture deja calculee, signee selon le cote
+     * @param releve    le relevement, identique des deux cotes
+     * @param sens      +1 a droite, -1 a gauche : le galbe doit s'ouvrir
+     *                  vers l'exterieur des deux cotes, pas vers la droite
+     *                  des deux cotes
+     */
+    private static void empiler(ModelPart aile, float battement, float releve, float sens) {
+        for (int c = 0; c < COUCHES; c++) {
+            GlStateManager.pushMatrix();
+
+            /* L'ordre des rotations compte : le releve s'applique APRES
+               l'ouverture, donc dans le repere de l'aile deja ecartee. Pose
+               avant, il ferait pivoter les deux ailes ensemble comme un seul
+               bloc au lieu de les faire monter chacune sur son axe. */
+            GlStateManager.rotate(battement, 0.0f, 1.0f, 0.0f);
+            GlStateManager.rotate(releve, 1.0f, 0.0f, 0.0f);
+
+            /* La couche recule, puis se courbe. L'echelle convertit les
+               unites de modele en unites du monde — sans elle, une epaisseur
+               de 1,5 deviendrait un bloc et demi. */
+            GlStateManager.translate(0.0f, 0.0f, c * EPAISSEUR * ECHELLE);
+            GlStateManager.rotate(sens * c * GALBE, 0.0f, 1.0f, 0.0f);
+
+            aile.render(ECHELLE);
+            GlStateManager.popMatrix();
         }
     }
 }
