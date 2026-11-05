@@ -75,10 +75,14 @@ public class CosmeticCrosshairMod extends HudMod {
             case CARDINALS -> drawCardinals(context, cx, cy, colour);
             case RING -> drawRing(context, cx, cy, colour);
             case CORNERS -> drawCorners(context, cx, cy, colour);
+            case DIAMOND  -> drawDiamond(context, cx, cy, colour);
+            case STAR     -> drawStar(context, cx, cy, colour);
+            case PIPS     -> drawPips(context, cx, cy, colour);
+            case CHEVRONS -> drawChevrons(context, cx, cy, colour);
         }
     }
 
-    private enum Ornament { BRACKETS, CARDINALS, RING, CORNERS }
+    private enum Ornament { BRACKETS, CARDINALS, RING, CORNERS, DIAMOND, STAR, PIPS, CHEVRONS }
 
     /**
      * Forme associee a un style.
@@ -90,10 +94,15 @@ public class CosmeticCrosshairMod extends HudMod {
     private static Ornament ornamentFor(String style) {
         if (style == null) return Ornament.BRACKETS;
         return switch (style) {
-            case "fire", "dragon", "lightning", "ember" -> Ornament.CARDINALS;
-            case "ice", "crystal", "ocean", "sakura"    -> Ornament.RING;
-            case "shadow", "mystic", "galaxy", "neon"   -> Ornament.CORNERS;
-            default                                      -> Ornament.BRACKETS;
+            case "fire", "lightning"      -> Ornament.CARDINALS; // pointes vives
+            case "ice", "ocean"           -> Ornament.RING;      // formes rondes
+            case "crystal", "emerald"     -> Ornament.DIAMOND;   // gemmes
+            case "galaxy", "mystic"       -> Ornament.STAR;      // celeste
+            case "sakura", "nature"       -> Ornament.PIPS;      // petales, graines
+            case "cyber", "neon"          -> Ornament.CHEVRONS;  // technologique
+            case "shadow", "dragon"       -> Ornament.CORNERS;   // cadre de visee
+            case "forest", "rainbow"      -> Ornament.BRACKETS;  // crochets sobres
+            default                        -> Ornament.BRACKETS;
         };
     }
 
@@ -144,6 +153,52 @@ public class CosmeticCrosshairMod extends HudMod {
                 // Branche horizontale, puis verticale, tracees vers le centre.
                 ctx.fill(Math.min(x, x - sx * len), y, Math.max(x, x - sx * len), y + t, colour);
                 ctx.fill(x, Math.min(y, y - sy * len), x + t, Math.max(y, y - sy * len), colour);
+            }
+        }
+    }
+
+    /** Losange, quatre aretes par symetrie. */
+    private void drawDiamond(DrawContext ctx, int cx, int cy, int colour) {
+        final int r = rayon() - 1;
+        for (int k = 0; k <= r; k++) {
+            int a = r - k;
+            ctx.fill(cx + k, cy - a, cx + k + 1, cy - a + 1, colour);
+            ctx.fill(cx - k, cy - a, cx - k + 1, cy - a + 1, colour);
+            ctx.fill(cx + k, cy + a, cx + k + 1, cy + a + 1, colour);
+            ctx.fill(cx - k, cy + a, cx - k + 1, cy + a + 1, colour);
+        }
+    }
+
+    /** Etoile : branches cardinales, plus quatre eclats diagonaux. */
+    private void drawStar(DrawContext ctx, int cx, int cy, int colour) {
+        final int t = 1;
+        ctx.fill(cx - t, cy - rayon(), cx + t, cy + rayon(), colour);
+        ctx.fill(cx - rayon(), cy - t, cx + rayon(), cy + t, colour);
+        final int d = rayon() / 2;
+        for (int sx = -1; sx <= 1; sx += 2) {
+            for (int sy = -1; sy <= 1; sy += 2) {
+                ctx.fill(cx + sx * d, cy + sy * d, cx + sx * d + t, cy + sy * d + t, colour);
+            }
+        }
+    }
+
+    /** Quatre points aux cardinaux — petales, graines. */
+    private void drawPips(DrawContext ctx, int cx, int cy, int colour) {
+        final int s = 2;
+        ctx.fill(cx - s / 2, cy - rayon(), cx - s / 2 + s, cy - rayon() + s, colour);
+        ctx.fill(cx - s / 2, cy + rayon() - s, cx - s / 2 + s, cy + rayon(), colour);
+        ctx.fill(cx - rayon(), cy - s / 2, cx - rayon() + s, cy - s / 2 + s, colour);
+        ctx.fill(cx + rayon() - s, cy - s / 2, cx + rayon(), cy - s / 2 + s, colour);
+    }
+
+    /** Deux chevrons, en haut et en bas, pointes vers le centre. */
+    private void drawChevrons(DrawContext ctx, int cx, int cy, int colour) {
+        final int len = 4, t = 1;
+        for (int sy = -1; sy <= 1; sy += 2) {
+            int y = cy + sy * rayon();
+            for (int k = 0; k < len; k++) {
+                ctx.fill(cx - k, y + sy * k, cx - k + t, y + sy * k + t, colour);
+                ctx.fill(cx + k, y + sy * k, cx + k + t, y + sy * k + t, colour);
             }
         }
     }

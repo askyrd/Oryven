@@ -67,25 +67,21 @@ const ARBRES = {
 const FICHIER = "/src/main/java/fr/evergreen/mods/mods/CosmeticCrosshairMod.java";
 
 /**
- * L'écart constaté le 3 novembre 2026, style par style.
+ * Les écarts admis entre les deux arbres. **Vide**, et c'est le but.
  *
- * Chaque ligne porte ce que chaque arbre dessine. Le test échoue si l'écart
- * réel ne correspond plus EXACTEMENT à cette table : ni un style de plus
- * (une nouvelle divergence passerait sinon inaperçue), ni un style de moins
- * (une divergence corrigée doit sortir de la table, sinon la table devient
- * le mensonge qu'elle était censée empêcher).
+ * Le 3 novembre 2026 cette table portait neuf lignes : neuf styles sur seize
+ * changeaient de forme selon la version du jeu — sakura donnait des pétales
+ * en 1.8.9 et un anneau en 1.21, pour la même pièce, le même nom, le même
+ * prix. La 1.21 ne connaissait que quatre des huit formes.
+ *
+ * Elle est vide depuis le 4 novembre : les quatre formes manquantes ont été
+ * portées. Le test refuse toujours une ligne de plus — une nouvelle
+ * divergence passerait sinon inaperçue — mais il refuse AUSSI une ligne qui
+ * ne correspond plus à rien, parce qu'une table d'écarts périmée est
+ * exactement le mensonge qu'elle était censée empêcher. C'est ce second
+ * refus qui a réclamé qu'on la vide, et c'est pour ça qu'elle l'est.
  */
-const DIVERGENCES = {
-  emerald: ["DIAMOND", "BRACKETS"],
-  crystal: ["DIAMOND", "RING"],
-  dragon:  ["CORNERS", "CARDINALS"],
-  galaxy:  ["STAR", "CORNERS"],
-  mystic:  ["STAR", "CORNERS"],
-  sakura:  ["PIPS", "RING"],
-  nature:  ["PIPS", "BRACKETS"],
-  cyber:   ["CHEVRONS", "BRACKETS"],
-  neon:    ["CHEVRONS", "CORNERS"],
-};
+const DIVERGENCES = {};
 
 /**
  * Libellés de `case` qui ne désignent aucun style du catalogue.
@@ -95,7 +91,9 @@ const DIVERGENCES = {
  * morte — inoffensive, et le signe que la table a été écrite de mémoire
  * plutôt que depuis le catalogue.
  */
-const LIBELLES_MORTS = { "1.21.11": ["ember"] };
+const LIBELLES_MORTS = {};  // « ember » retiré le 04/11/2026 : il ne
+                            // correspondait à aucun style du catalogue, donc
+                            // ce `case` ne pouvait jamais être atteint.
 
 /* ---------------------------------------------------------------- lecture */
 
@@ -252,29 +250,70 @@ console.log("\n=== L'écart entre les deux arbres est celui qu'on a mesuré ==="
       + "1.21.11 " + reel[s][1]);
   }
 
-  /* La mesure qui compte pour le joueur : la 1.21 offre moins de formes que
-     la 1.8.9, donc des pièces indistinguables entre elles. */
+  /* La mesure qui compte pour le joueur : combien de formes DISTINCTES il
+     peut obtenir. Peu importe que les deux arbres soient d'accord style par
+     style si les deux se contentent d'une seule forme.
+
+     Ce contrôle exigeait `formes189 >= formes121` et s'intitulait « la 1.8.9
+     reste l'arbre le plus riche ». Il était juste tant que la 1.21 traînait,
+     et il est devenu trompeur le jour où elle a rattrapé : « plus riche
+     (8 vs 8) » décrit une égalité. On exige donc l'ÉGALITÉ, qui est la vraie
+     propriété — et un plancher, sans quoi deux arbres également pauvres
+     passeraient. */
   const formes121 = new Set(STYLES.map((s) => formePour("1.21.11", s)));
   const formes189 = new Set(STYLES.map((s) => formePour("1.8.9", s)));
   console.log("         formes réellement atteintes : 1.8.9 " + formes189.size
     + ", 1.21.11 " + formes121.size);
-  ok(formes189.size >= formes121.size,
-    "la 1.8.9 reste l'arbre le plus riche (" + formes189.size + " vs " + formes121.size + ")");
+  ok(formes189.size === formes121.size,
+    "les deux arbres offrent le même nombre de formes : "
+    + formes189.size + " et " + formes121.size);
+  ok(formes121.size >= 8,
+    "et il y en a au moins huit, pour que seize styles ne se ressemblent pas tous");
 }
 
-console.log("\n=== Le registre dit l'écart, et dit pourquoi il reste ===");
+console.log("\n=== Une limite levée laisse un test, pas un commentaire ===");
 {
-  /* Sans cette trace, la prochaine passe refait la découverte. Celle-ci m'a
-     coûté une lecture des deux arbres et une tentative de compilation. */
+  /* Ce bloc gardait la TRACE d'un obstacle : « AUDIT.md nomme fabric-loom
+     1.18.2 veut un JVM 25 » et « AUDIT.md chiffre l'écart : neuf styles sur
+     seize ». Les deux étaient vrais, et les deux ont cessé de l'être le
+     04/11/2026 — le JDK 25 est installé, l'arbre 1.21 compile, l'écart est
+     comblé.
+
+     Les laisser serait garder deux affirmations périmées AU VERT : le
+     registre conserve ses entrées à leur date, donc elles continueraient de
+     correspondre indéfiniment. C'est exactement le défaut que ce dépôt
+     corrige partout ailleurs.
+
+     Ce qu'on garde à la place est la propriété qui compte vraiment : les
+     deux arbres peuvent être CONSTRUITS. Sans cela, le Java d'un arbre n'est
+     vérifié qu'au lancement du jeu — et c'est précisément ce qui a laissé
+     neuf divergences s'installer sans que personne les voie. */
+  const ci = fs.readFileSync(ROOT + "/.github/workflows/build.yml", "utf8");
+  ok(/working-directory: mods-source-1\.21/.test(ci),
+    "l'intégration continue construit l'arbre 1.21");
+
+  /* La version de Java du JOB 1.21, et non la chaîne « JDK 25 » quelque part
+     dans le fichier.
+   *
+   * Première écriture : `ok(/JDK 25/.test(ci))`. Une épreuve l'a prise en
+   * défaut — renommer l'étape « JDK 25 » en « JDK 21 (trop ancien) » laissait
+   * le contrôle vert, parce que la chaîne subsistait dans le commentaire
+   * juste au-dessus. Il mesurait un libellé, pas un réglage. */
+  const debut = ci.indexOf("name: Jar des mods (1.21.11)");
+  ok(debut > 0, "le job du jar 1.21 est identifiable dans le workflow");
+  const jobSuivant = ci.indexOf("\n  ", ci.indexOf("upload-artifact", debut));
+  const bloc = ci.slice(debut, jobSuivant > debut ? jobSuivant : undefined);
+  const version = bloc.match(/java-version:\s*"?(\d+)"?/);
+  ok(version !== null,
+    "ce job fixe une version de Java : " + (version ? version[1] : "(aucune)"));
+  ok(version && Number(version[1]) >= 25,
+    "et elle vaut au moins 25, ce que fabric-loom 1.18.2 exige — trouvé "
+    + (version ? version[1] : "rien"));
+
+  /* Et le registre garde la trace du chantier, pour qu'on ne refasse pas la
+     mesure dans six mois. */
   const audit = fs.readFileSync(ROOT + "/AUDIT.md", "utf8");
-  /* On ancre sur « JVM 25 » et pas sur « fabric-loom » : le registre citait
-     deja fabric-loom pour un blocage de 2026-09 (loom 1.7.4, reseau absent).
-     Le controle passait donc au vert AVANT que cette passe n'ecrive quoi que
-     ce soit — vrai, mais pour la mauvaise raison. */
-  ok(/JVM 25/.test(audit),
-    "AUDIT.md nomme l'obstacle exact : fabric-loom 1.18.2 veut un JVM 25");
-  ok(/neuf styles sur seize/i.test(audit),
-    "AUDIT.md chiffre l'ecart entre les deux arbres");
+  ok(/viseur/i.test(audit), "AUDIT.md garde la trace du chantier des viseurs");
 }
 
 console.log(fails === 0

@@ -5127,3 +5127,78 @@ vérifiées :
 ## État des tests
 
 `npm run test:base` : **4039 assertions, 0 échec**.
+
+---
+
+# Trentième passe — les deux viseurs se rejoignent
+
+*4 novembre 2026.*
+
+Le registre portait cet écart depuis la vingt-quatrième passe, avec un obstacle
+pour l'expliquer : **neuf styles sur seize changeaient de forme selon la
+version du jeu**. Sakura donnait des pétales en 1.8.9 et un anneau en 1.21 —
+même pièce, même nom, même prix. La 1.21 ne connaissait que quatre des huit
+formes, et son `default` absorbait le reste.
+
+L'obstacle a été levé : Temurin 25 installé, l'arbre 1.21 compile ici comme en
+intégration continue.
+
+### Le portage, et ce qu'il n'était pas
+
+Quatre formes à écrire : `DIAMOND`, `STAR`, `PIPS`, `CHEVRONS`. Une seule
+différence entre les deux arbres — la 1.8.9 appelle `DrawContext.fill` en
+statique, la 1.21 `ctx.fill` sur l'instance qu'elle reçoit. Les coordonnées
+sont recopiées au caractère près, et c'est voulu : deux dessins qui
+*ressemblent* au même viseur finiraient par diverger d'un pixel, puis de deux.
+
+La table style → forme de la 1.21 est désormais celle de la 1.8.9. Son
+`case "ember"` est retiré : aucun style de ce nom n'existe au catalogue, donc
+ce cas ne pouvait **jamais** être atteint.
+
+Résultat mesuré : **0 divergence sur 16 styles, 8 formes atteintes des deux
+côtés.**
+
+### Le test avait prévu son propre dépassement
+
+`viseurs-deux-arbres` refusait une divergence de plus — elle passerait
+inaperçue — **et aussi une ligne qui ne correspond plus à rien**. C'est ce
+second refus qui a réclamé qu'on vide sa table, et il a rougi exactement
+quand il le fallait :
+
+```
+ECHEC  divergence(s) corrigée(s) — retire-les de DIVERGENCES :
+       crystal, cyber, dragon, emerald, galaxy, mystic, nature, neon, sakura
+```
+
+Une table d'écarts périmée est le mensonge qu'elle était censée empêcher.
+
+### Deux contrôles devenus trompeurs, remplacés
+
+**« La 1.8.9 reste l'arbre le plus riche (8 vs 8). »** Juste tant que la 1.21
+traînait ; absurde une fois l'égalité atteinte. Il exige maintenant
+l'**égalité** — la vraie propriété — plus un plancher de huit formes, sans quoi
+deux arbres également pauvres passeraient.
+
+**« AUDIT.md nomme l'obstacle : fabric-loom veut un JVM 25. »** L'obstacle
+n'existe plus, et ce contrôle resterait vert indéfiniment : le registre garde
+ses entrées à leur date. Il garderait donc une affirmation périmée. On vérifie
+à la place la propriété qui compte — que l'intégration continue **construise**
+l'arbre 1.21 avec un Java ≥ 25. Sans cela, le Java d'un arbre n'est vérifié
+qu'au lancement du jeu, et c'est précisément ce qui a laissé neuf divergences
+s'installer.
+
+### Les cinq épreuves, dont une qui m'a corrigé
+
+Sakura qui reperd sa forme, un ornement proposé sans être dessiné, un `case`
+sur un style inexistant, l'énumération ramenée à quatre, la CI privée de son
+JDK : les cinq rougissent.
+
+La dernière ne rougissait pas au premier essai. Mon contrôle cherchait la
+chaîne « JDK 25 » **n'importe où** dans le workflow, et mon altération
+renommait l'étape — la chaîne subsistait dans le commentaire juste au-dessus.
+Je mesurais un libellé, pas un réglage. Il lit maintenant `java-version` dans
+le job du jar 1.21 et compare le nombre.
+
+## État des tests
+
+`npm test` : **4262 assertions, 0 échec**, suite complète et jars compris.
