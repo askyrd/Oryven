@@ -204,8 +204,14 @@ ce qui est pire que de ne rien vérifier.
 - **Les réglages des ailes** (`ECHELLE = 0.040f`, `translate(0,0,0.14f)`,
   `battement = 18f + 12f*sin`) attendent toujours ta validation **en jeu**.
   Aucun test ne peut juger ça.
-- **Le déploiement du worker** : `npx wrangler deploy` reste à lancer — la
-  correction du jeton de présence n'est pas en production.
+- ~~Le déploiement du worker~~ — **fait le 06/11/2026**, version
+  `d8ed873c`. Vérifié en production : un jeton `pt1.*` est refusé **401 en
+  0,15 s sans sortie réseau**, là où un autre jeton part interroger Mojang
+  (503, jusqu'à 1,3 s). Le refus ne dépend plus de l'amont.
+
+  Note au passage : `wrangler whoami` répondait « not authenticated » — une
+  note affirmait le contraire. Toujours vérifier avant de promettre un
+  déploiement.
 - **Six écrans du launcher** ont été photographiés mais pas examinés en
   détail (shaders, serveurs, amis, skins, journal, sécurité).
 - **Les raccourcis 1.8.9 ne sont pas réassignables** : `Keyboard.KEY_C` pour
