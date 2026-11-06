@@ -150,7 +150,7 @@ public final class FondEverGreen {
         montagnes(p, largeur, horizon);
         collines(p, largeur, horizon, hauteur);
         premierPlan(p, largeur, hauteur);
-        voile(p, largeur, hauteur, horizon);
+        voile(p, largeur, hauteur);
     }
 
     /* ==================================================================== */
@@ -528,7 +528,7 @@ public final class FondEverGreen {
      * texte blanc du menu passe sur un ciel clair et sur une crete sombre dans
      * la meme ligne, et c'est illisible aux deux endroits.
      */
-    private static void voile(Peintre p, int largeur, int hauteur, int horizon) {
+    private static void voile(Peintre p, int largeur, int hauteur) {
         p.rect(0, 0, largeur, hauteur, alpha(0xFF000000, 64));
 
         final int depart = (int) (hauteur * 0.70f);

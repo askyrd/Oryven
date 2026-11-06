@@ -5798,3 +5798,123 @@ libre — mais elle se vérifie à l'écran.
 
 `npm test` : **4351 assertions, 0 échec**, suite complète, jars et `dist/`
 compris. Les deux arbres compilent.
+
+# Trente-huitième passe — ce que `delta` cachait derrière lui
+
+`delta` traversait le menu sans être lu. Plutôt que de le corriger là et de
+passer à autre chose, j'ai cherché **le motif** dans les deux arbres : un
+paramètre qu'une méthode privée reçoit et que son corps ne mentionne jamais.
+
+Cinquante-sept résultats. En écartant les *records* — dont les composants
+passent par des accesseurs — et les mixins — dont la signature est imposée par
+la méthode cible —, il en restait **onze vrais**, et deux d'entre eux ne
+sont pas des scories de style.
+
+## Le défaut qui atteignait le joueur
+
+`Cosmetiques.rafraichir()` oublie les caches quand le launcher réécrit les
+fichiers : l'état équipé, l'index du catalogue, la cape, le chapeau, les
+ailes. **Pas le compagnon.**
+
+`CompagnonRenderer.invalidate()` existait, son commentaire disait « à appeler
+quand le launcher a réécrit les fichiers » — et personne ne l'appelait.
+
+Pour le joueur : il change de compagnon dans le launcher pendant que la partie
+tourne, la cape suit, le chapeau suit, les ailes suivent, **le compagnon garde
+son ancienne forme** jusqu'au redémarrage du jeu. Pire pour un compagnon tout
+neuf : `CompagnonRenderer` retient aussi les styles dont il n'a *pas* trouvé de
+modèle, pour ne pas relire le disque à chaque image — donc un compagnon
+installé en cours de partie restait **invisible**, sans rien pour l'expliquer.
+
+C'est le symptôme que l'en-tête du fichier décrit mot pour mot : *« un
+cosmétique à moitié rafraîchi — la cape change, le chapeau reste »*. Il le
+décrivait, et il l'a laissé arriver.
+
+## Pourquoi le garde ne l'a pas réclamé
+
+Le même en-tête promettait : *« le compilateur ne réclamera pas cette ligne —
+d'où le test qui la réclame à sa place »*.
+
+Ce test portait **une liste écrite à la main**. Une liste tenue à la main ne
+peut réclamer que ce qu'on y a déjà mis : elle ne signale jamais un oubli, elle
+le recopie. Quand le compagnon est arrivé, ni `rafraichir()` ni la liste n'ont
+reçu leur ligne, et le garde n'avait aucun moyen de s'en apercevoir.
+
+La liste est maintenant **dérivée de l'arbre** : toute classe exposant une
+`invalidate()` ou une `load()` statique publique est un cache que le launcher
+peut périmer, et doit être reprise. Six en 1.8.9, cinq en 1.21. Celui qui
+ajoutera le prochain cosmétique n'a plus rien à penser — le test rougira.
+
+Avec un filet : si la dérivation ne trouve presque rien, elle le dit. Une
+liste vide passe toutes les assertions de reprise, et c'est le faux vert qu'on
+traque partout ailleurs.
+
+## L'erreur de diagnostic qui allait avec
+
+Une erreur réseau était **reçue et jetée**. `noteFailure(String phase,
+Exception e)` journalisait « Presence EverGreen indisponible (annonce) —
+badges masqués » et n'écrivait jamais `e` : ni délai dépassé, ni refus du
+relais, ni nom introuvable, ni certificat. Le message sort une fois par
+épisode de dégradation, et il ne disait rien d'actionnable.
+
+Corrigé dans les deux arbres, avec la cause racine quand elle diffère. Rien de
+secret ne peut passer par là : le jeton de présence voyage dans un en-tête, pas
+dans l'URL, et l'URL est déjà journalisée en clair au démarrage.
+
+## 185 lignes que plus rien n'appelait
+
+`EverGreenTitleScreen` habillait l'écran-titre vanilla. L'entrypoint le dit
+lui-même : *« l'ancien habillage (EverGreenTitleScreen) se contentait de
+repositionner les boutons vanilla ; il est remplacé par un écran maison »*.
+Remplacé, et laissé en place.
+
+`tests/rien-de-mort.test.js` ne l'a pas vu, et pour une raison instructive : il
+cherche le **nom nu** de chaque méthode publique dans tout le corpus. La
+méthode s'appelait `register()`. Un nom pareil apparaît forcément ailleurs —
+`EverGreenNetworking.register()`, `TitleScreenSwapper.register()` — et la
+méthode passait pour vivante.
+
+Supprimée, avec le commentaire périmé de `TitleScreenMod` qui décrivait encore
+le mécanisme remplacé.
+
+## Le reste, aligné
+
+- `delta` retiré de `dessiner()` dans les **cinq** autres écrans 1.8.9. L'arbre
+  1.21 ne le transportait nulle part : c'était aussi une asymétrie.
+- `drawEntete(ctx, mouseX, mouseY)` en 1.8.9 ne lisait ni l'un ni l'autre ; la
+  1.21 prend `drawEntete(ctx)`. Aligné sur la 1.21.
+- `dessinerVignette(ctx, …)` ne lit pas `ctx` — cette méthode lie une texture
+  et la dessine avec `GlStateManager`, elle ne pose pas de rectangles.
+- `voile(…, horizon)` dans mon propre `FondEverGreen`, écrit une heure plus
+  tôt. Le motif ne prévient personne.
+
+## Un test qui épelait au lieu de mesurer
+
+Retirer `ctx` a fait rougir `hud-un-seul-dessin`, qui exigeait
+`dessinerVignette(ctx, p.id,` **mot pour mot**. Rien ne s'était cassé : la
+propriété voulue est « chaque carte demande sa vignette, pour sa propre
+pièce ». C'est elle qu'il mesure maintenant.
+
+## Les épreuves
+
+Trois altérations sur le garde dérivé, trois rouges :
+
+| Altération | Ce que le garde a dit |
+|---|---|
+| le compagnon retombe hors du rafraîchissement | `CompagnonRenderer.invalidate() est reprise` |
+| un cache neuf arrive, personne ne l'inscrit | `CacheTestEphemere.invalidate() est reprise` |
+| la dérivation devient muette | `la derivation n a trouve que 2 cache(s) — le dossier a-t-il bouge ?` |
+
+## Ce qui reste ouvert
+
+Vingt-quatre méthodes statiques publiques ne sont appelées que depuis leur
+propre fichier — elles devraient être privées. Et `CosmeticState.count()` est
+morte en 1.21 alors qu'elle sert en 1.8.9 à la carte « COLLECTION » du menu :
+**ce panneau n'existe pas en 1.21**, et `menus-deux-arbres` ne le voit pas
+parce qu'il compare les écrans ouverts, pas les panneaux.
+
+## État des tests
+
+`npm test` : **4272 assertions, 0 échec**, suite complète, jars et `dist/`
+compris. Les deux arbres compilent. Le compte baisse de 79 : c'est ce que
+coûtaient en assertions les 185 lignes mortes.

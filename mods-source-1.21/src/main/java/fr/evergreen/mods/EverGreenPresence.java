@@ -375,7 +375,53 @@ public final class EverGreenPresence {
             degraded = true;
             badged.clear();
             EverGreenModsEntrypoint.LOGGER.warn(
-                "Presence EverGreen indisponible ({}) — badges masques.", phase);
+                "Presence EverGreen indisponible ({}) — badges masques. Cause : {}",
+                phase, cause(e));
         }
     }
-}
+
+    /**
+     * De quoi diagnostiquer, en une ligne.
+     *
+     * `noteFailure` recevait deja cette exception et ne l'ecrivait nulle
+     * part : le journal annoncait « presence indisponible » sans jamais dire
+     * si c'etait un delai depasse, un refus du relais, un nom introuvable ou
+     * un certificat. Sans la cause, la seule facon d'avancer est de deviner,
+     * et un garde qui se tait coute plus cher qu'un garde absent — on le
+     * croit en train de surveiller.
+     *
+     * Pas de pile d'appels : ce message sort une seule fois par episode de
+     * degradation, et quarante lignes dans le journal du jeu couteraient
+     * plus en lisibilite qu'elles ne rapportent. Le nom de la classe, le
+     * message, et la cause racine si elle differe, suffisent a savoir ou
+     * regarder.
+     *
+     * Rien de secret ne peut passer par la : le jeton de presence voyage
+     * dans un en-tete, pas dans l'URL, et l'URL est deja journalisee en
+     * clair au demarrage.
+     */
+    private static String cause(Exception e) {
+        if (e == null) return "reponse vide ou refusee par le relais";
+
+        final StringBuilder sb = new StringBuilder();
+        sb.append(e.getClass().getSimpleName());
+        if (e.getMessage() != null && e.getMessage().length() > 0) {
+            sb.append(" : ").append(e.getMessage());
+        }
+
+        /* La cause racine, quand elle differe : un echec reseau arrive
+           presque toujours emballe, et c'est le dernier maillon qui dit
+           quoi faire. La boucle se garde d'un cycle, qui existe. */
+        Throwable racine = e;
+        while (racine.getCause() != null && racine.getCause() != racine) {
+            racine = racine.getCause();
+        }
+        if (racine != e) {
+            sb.append(" (cause : ").append(racine.getClass().getSimpleName());
+            if (racine.getMessage() != null && racine.getMessage().length() > 0) {
+                sb.append(" : ").append(racine.getMessage());
+            }
+            sb.append(')');
+        }
+        return sb.toString();
+    }}

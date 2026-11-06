@@ -411,8 +411,15 @@ const ARBRES = [
 
     ok(/private boolean dessinerVignette\(/.test(boutique),
        "la boutique sait dessiner une piece");
-    ok(/dessinerVignette\(ctx, p\.id,/.test(boutique),
-       "et chaque carte en demande une");
+    /* L identifiant de la PIECE courante, pas la signature exacte.
+
+       Cette assertion exigeait `dessinerVignette(ctx, p.id,` mot pour mot.
+       Le jour ou `ctx` a ete retire — il etait recu et jamais lu — elle a
+       rougi alors que rien ne s etait casse : elle epelait la ou il fallait
+       mesurer. La propriete est « chaque carte demande sa vignette, pour sa
+       propre piece ». */
+    ok(/dessinerVignette\([^)]*p\.id/.test(boutique),
+       "et chaque carte en demande une, pour sa propre piece");
 
     for (const [slot, forme] of [['"cape"', "10x16 decoupes"],
                                  ['"hat"', "64x64 entiere"]]) {

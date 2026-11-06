@@ -106,7 +106,7 @@ public class EverGreenShadersScreen extends Screen {
         this.width  = Echelle.virtuel(largeurReelle, f);
         this.height = Echelle.virtuel(hauteurReelle, f);
         try {
-            dessiner(Echelle.virtuel(mouseX, f), Echelle.virtuel(mouseY, f), delta);
+            dessiner(Echelle.virtuel(mouseX, f), Echelle.virtuel(mouseY, f));
         } finally {
             this.width  = largeurReelle;
             this.height = hauteurReelle;
@@ -114,7 +114,20 @@ public class EverGreenShadersScreen extends Screen {
         }
     }
 
-    private void dessiner(int mouseX, int mouseY, float delta) {
+    /**
+     * Le rendu proprement dit, en coordonnees du repere agrandi.
+     *
+     * `delta` n'est pas transmis : il a traverse cette methode sans etre lu
+     * une seule fois. Un parametre qu'on fait suivre sans l'employer laisse
+     * croire que quelque chose s'anime ici.
+     *
+     * Il ne manque a rien : `delta` est une fraction de tick, il vaut la
+     * meme chose quand le jeu est en pause, et ces ecrans sont des ecrans de
+     * pause. Ce qui s'anime dans le projet — le decor du menu — lit
+     * l'horloge murale, pour cette raison precise. L'arbre 1.21 ne le
+     * transporte nulle part.
+     */
+    private void dessiner(int mouseX, int mouseY) {
         DrawContext ctx = new DrawContext(new Window(this.client));
         hotspots.clear();
 

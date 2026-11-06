@@ -45,31 +45,54 @@ const ok = (c, l) => {
 
 const lire = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
 
+/**
+ * Les caches de l'arbre, deduits du code plutot que recopies.
+ *
+ * Un cache que le launcher peut perimer se reconnait a sa methode d'oubli :
+ * une `invalidate()` ou une `load()` statique publique, sans argument. Le
+ * `synchronized` de CosmeticLibrary fait partie du motif — l'oublier aurait
+ * rendu la derivation incomplete, c'est-a-dire pire qu'absente, puisqu'elle
+ * aurait eu l'air de tout couvrir.
+ */
+function cachesDeLArbre(dir) {
+  const base = path.join(ROOT, dir, "src/main/java/fr/evergreen/mods");
+  const out = [];
+
+  /* Un dossier deplace rendrait la derivation muette, et une liste vide
+     passe toutes les assertions de reprise. On rend [] plutot que de lever :
+     l assertion de taille rougit alors proprement, avec le chemin. */
+  if (!fs.existsSync(base)) return out;
+
+  const parcourir = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) { parcourir(p); continue; }
+      if (!e.name.endsWith(".java")) continue;
+
+      const src = fs.readFileSync(p, "utf8");
+      const classe = e.name.replace(/\.java$/, "");
+      for (const m of ["invalidate", "load"]) {
+        const motif = new RegExp(
+          "public\\s+static\\s+(?:synchronized\\s+)?void\\s+" + m + "\\s*\\(\\s*\\)");
+        if (motif.test(src)) out.push(classe + "." + m);
+      }
+    }
+  };
+
+  parcourir(base);
+  return out.sort();
+}
+
 const ARBRES = [
   {
     nom: "1.8.9",
     dir: "mods-source",
     base: "cosmeticDir()",
-    /* Les classes qui memorisent quelque chose que le launcher reecrit. */
-    caches: [
-      ["CosmeticState.load", /CosmeticState\s*(::|\.)\s*load/],
-      ["CosmeticLibrary.invalidate", /CosmeticLibrary\s*(::|\.)\s*invalidate/],
-      ["CapeTexture.invalidate", /CapeTexture\s*(::|\.)\s*invalidate/],
-      ["HatTexture.invalidate", /HatTexture\s*(::|\.)\s*invalidate/],
-      ["WingTexture.invalidate", /WingTexture\s*(::|\.)\s*invalidate/],
-    ],
   },
   {
     nom: "1.21",
     dir: "mods-source-1.21",
     base: "baseDir()",
-    caches: [
-      ["CosmeticState.load", /CosmeticState\s*(::|\.)\s*load/],
-      ["CoffreEverGreen.load", /CoffreEverGreen\s*(::|\.)\s*load/],
-      ["CapeTexture.invalidate", /CapeTexture\s*(::|\.)\s*invalidate/],
-      ["HatFeature.invalidate", /HatFeature\s*(::|\.)\s*invalidate/],
-      ["WingsFeature.invalidate", /WingsFeature\s*(::|\.)\s*invalidate/],
-    ],
   },
 ];
 
@@ -89,10 +112,44 @@ for (const a of ARBRES) {
    *
    * C'est le point de ce fichier. La liste etait implicite, eparpillee dans
    * cinq classes, et c'est ainsi qu'un cosmetique se retrouve a moitie
-   * rafraichi — la cape change, le chapeau reste. Le compilateur ne reclame
-   * pas une ligne manquante ; ce test la reclame a sa place. */
-  for (const [nom, motif] of a.caches) {
-    ok(motif.test(src), a.nom + " : " + nom + " est reprise");
+   * rafraichi — la cape change, le chapeau reste.
+   *
+   * ----------------------------------------------------------------
+   * Pourquoi la liste est DERIVEE, et plus ecrite ici
+   * ----------------------------------------------------------------
+   *
+   * Ce test portait la liste a la main. Une liste tenue a la main ne peut
+   * reclamer que ce qu'on y a deja mis : elle ne signale jamais un oubli,
+   * elle le recopie.
+   *
+   * C'est exactement ce qui est arrive. Le compagnon est arrive dans le
+   * jeu, `CompagnonRenderer.invalidate()` a ete ecrite — et ni
+   * `Cosmetiques.rafraichir()` ni cette liste n'ont recu leur ligne. Le
+   * joueur qui changeait de compagnon depuis le launcher en cours de
+   * partie voyait la cape, le chapeau et les ailes suivre, et le
+   * compagnon garder son ancienne forme. Un compagnon tout neuf restait
+   * meme invisible, parce que la liste des styles ABSENTS survivait elle
+   * aussi.
+   *
+   * La liste vient donc de l'arbre : toute classe qui expose une
+   * `invalidate()` ou une `load()` statique publique est un cache que le
+   * launcher peut perimer, et doit etre reprise. Celui qui ajoutera le
+   * prochain cosmetique n'a plus rien a penser — le test rougira. */
+  const caches = cachesDeLArbre(a.dir);
+
+  /* Une derivation qui ne trouve rien passerait toutes les assertions
+     suivantes en silence : c'est le faux vert qu'on traque. */
+  ok(caches.length >= 5,
+     caches.length >= 5
+       ? a.nom + " : " + caches.length + " cache(s) trouve(s) dans l'arbre — "
+         + caches.join(", ")
+       : a.nom + " : la derivation n a trouve que " + caches.length
+         + " cache(s) — le dossier a-t-il bouge ? " + a.dir);
+
+  for (const nom of caches) {
+    const [classe, methode] = nom.split(".");
+    const motif = new RegExp(classe + "\\s*(::|\\.)\\s*" + methode);
+    ok(motif.test(src), a.nom + " : " + nom + "() est reprise");
   }
 
   /* La date du fichier, pas un signal : le joueur peut equiper DANS LE

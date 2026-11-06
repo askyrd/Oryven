@@ -147,6 +147,28 @@ public final class Cosmetiques {
         essayer("ailes", new Runnable() {
             public void run() { WingTexture.invalidate(); }
         });
+
+        /* Le compagnon : ses modeles ET sa liste de styles absents.
+         *
+         * Cette ligne a manque depuis l'arrivee du compagnon. Le symptome
+         * est exactement celui que l'en-tete de ce fichier decrit : un
+         * cosmetique a moitie rafraichi. Le joueur changeait de compagnon
+         * dans le launcher pendant que la partie tournait, la cape, le
+         * chapeau et les ailes suivaient, le compagnon gardait son ancienne
+         * forme jusqu'au redemarrage du jeu.
+         *
+         * Pire pour un compagnon tout neuf : `CompagnonRenderer` retient
+         * aussi les styles dont il n'a PAS trouve de modele, pour ne pas
+         * relire le disque a chaque image. Sans cet oubli, un compagnon
+         * installe en cours de partie restait invisible, et rien ne
+         * l'expliquait.
+         *
+         * Le compilateur ne reclamait pas cette ligne, et le test non plus
+         * : il portait une liste ecrite a la main, qui ne peut reclamer que
+         * ce qu'on y a deja mis. Il derive desormais la liste de l'arbre. */
+        essayer("compagnon", new Runnable() {
+            public void run() { CompagnonRenderer.invalidate(); }
+        });
     }
 
     /**

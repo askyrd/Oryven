@@ -234,7 +234,7 @@ public class EverGreenBoutiqueScreen extends Screen {
         this.width  = Echelle.virtuel(largeurReelle, f);
         this.height = Echelle.virtuel(hauteurReelle, f);
         try {
-            dessiner(Echelle.virtuel(mouseX, f), Echelle.virtuel(mouseY, f), delta);
+            dessiner(Echelle.virtuel(mouseX, f), Echelle.virtuel(mouseY, f));
         } finally {
             this.width  = largeurReelle;
             this.height = hauteurReelle;
@@ -242,7 +242,20 @@ public class EverGreenBoutiqueScreen extends Screen {
         }
     }
 
-    private void dessiner(int mouseX, int mouseY, float delta) {
+    /**
+     * Le rendu proprement dit, en coordonnees du repere agrandi.
+     *
+     * `delta` n'est pas transmis : il a traverse cette methode sans etre lu
+     * une seule fois. Un parametre qu'on fait suivre sans l'employer laisse
+     * croire que quelque chose s'anime ici.
+     *
+     * Il ne manque a rien : `delta` est une fraction de tick, il vaut la
+     * meme chose quand le jeu est en pause, et ces ecrans sont des ecrans de
+     * pause. Ce qui s'anime dans le projet — le decor du menu — lit
+     * l'horloge murale, pour cette raison precise. L'arbre 1.21 ne le
+     * transporte nulle part.
+     */
+    private void dessiner(int mouseX, int mouseY) {
         DrawContext ctx = new DrawContext(new Window(this.client));
         hotspots.clear();
 
@@ -402,7 +415,12 @@ public class EverGreenBoutiqueScreen extends Screen {
      * de texture du tout : il n y a rien a montrer, et la carte reprend
      * toute sa largeur pour le texte.
      */
-    private boolean dessinerVignette(DrawContext ctx, String id,
+    /* Pas de DrawContext ici, et ce n est pas un oubli : cette methode ne
+       pose pas de rectangles, elle lie une texture et la dessine avec
+       GlStateManager et DrawableHelper. Le DrawContext de la 1.8.9 est une
+       reconstruction locale du projet ; le passer sans s en servir laissait
+       croire qu il servait. */
+    private boolean dessinerVignette(String id,
                                      int bx, int by, int bw, int bh) {
         if (id == null) return false;
         try {
@@ -672,7 +690,7 @@ public class EverGreenBoutiqueScreen extends Screen {
         final int vh = CARTE_H - 14;
         final int vx = x + CARTE_W - vw - 6;
         final int vy = y + 7;
-        final boolean vignettePosee = dessinerVignette(ctx, p.id, vx, vy, vw, vh);
+        final boolean vignettePosee = dessinerVignette(p.id, vx, vy, vw, vh);
 
         int tx = x + 8;
         final int largeurTexte = (vignettePosee ? CARTE_W - vw - 20 : CARTE_W - 16);

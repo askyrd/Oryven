@@ -8,7 +8,7 @@ import net.minecraft.client.render.RenderTickCounter;
  * Habillage EverGreen du menu principal.
  *
  * Le mod n'affiche rien en jeu : tout le travail est fait par
- * EverGreenTitleScreen, qui s'accroche aux evenements d'ecran. Sa raison
+ * TitleScreenSwapper, qui remplace l'ecran titre du jeu. Sa raison
  * d'etre ici est de rendre la fonction activable et desactivable depuis le
  * launcher comme n'importe quel autre mod.
  */
