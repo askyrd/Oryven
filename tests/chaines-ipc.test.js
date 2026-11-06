@@ -173,5 +173,77 @@ console.log("\n=== Le pont 3D pose ce que l'interface lui demande ===");
                      : new Set(attendues).size + " fonctions du viewer, toutes posees");
 }
 
+
+/* ====================================================================== */
+console.log("\n=== Ce que cfg-set RETIENT, l'interface doit le relire ===");
+{
+  /* Le defaut.
+   *
+   * `cfg-set` ne se contente pas d'enregistrer : il FILTRE. Une adresse de
+   * serveur de 260 caracteres ou plus est ecartee, la liste est tronquee a
+   * cent entrees, l'etat des mods n'accepte que des booleens sous des noms
+   * de moins de soixante-quatre caracteres, et au plus deux cents. Ce qui
+   * est refuse l'est en silence — `continue`, pas d'erreur.
+   *
+   * Le handler renvoie `publicCfg()`, c'est-a-dire l'etat REEL apres
+   * filtrage. Il suffisait de le lire. L'interface le jetait et
+   * reaffichait sa propre liste : le joueur ajoutait un serveur, le voyait
+   * apparaitre, et le retrouvait absent au lancement suivant sans un mot.
+   *
+   * Meme forme que « Echelle du HUD : 120 % » cote jeu, a la quarantieme
+   * passe : une interface qui affirme que tout va bien.
+   *
+   * ----------------------------------------------------------------
+   * Ce qu'on mesure
+   * ----------------------------------------------------------------
+   *
+   * Tout appel a `eg.cfgSet` portant une cle que le main peut filtrer doit
+   * etre en position d'EXPRESSION — son resultat affecte a quelque chose —
+   * et non en position d'instruction.
+   *
+   * Les autres cles ne sont pas concernees : `lastVersion` ou `winSize`
+   * sont des valeurs simples que le main garde telles quelles. Exiger le
+   * recalage partout rendrait la regle penible sans rien protoger de plus,
+   * et une regle penible finit contournee. */
+
+  const FILTREES = ["servers", "mods"];
+
+  const app = fs.readFileSync(path.join(ROOT, "renderer/app.js"), "utf8");
+  const code = app.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ");
+
+  ok(code.length > 50000, "renderer/app.js est bien lu (" + code.length + " caracteres)");
+
+  /* Le main filtre-t-il vraiment ces cles ? Si la reponse est non, la regle
+     ci-dessous garde une porte qui n'existe plus, et il faut le savoir. */
+  const principal = fs.readFileSync(path.join(ROOT, "main.js"), "utf8");
+  for (const cle of FILTREES) {
+    ok(new RegExp("k === \"" + cle + "\"").test(principal),
+       "main.js filtre bien « " + cle + " » dans cfg-set");
+  }
+
+  const jetes = [];
+  for (const cle of FILTREES) {
+    /* En position d'instruction : la ligne commence par l'appel (eventuel
+       `await`) et finit par « ; ». Rien ne recoit la reponse. */
+    const motif = new RegExp(
+      "(^|[;{}])\\s*(?:await\\s+)?eg\\.cfgSet\\(\\s*\\{\\s*" + cle + "\\b[^;]*\\)\\s*;", "gm");
+    const n = (code.match(motif) || []).length;
+    if (n > 0) jetes.push(cle + " (" + n + " appel(s))");
+  }
+
+  ok(jetes.length === 0,
+     jetes.length === 0
+       ? "les cles filtrees sont toutes relues apres enregistrement"
+       : "reponse de cfg-set jetee pour : " + jetes.join(", ")
+         + " — l'ecran affichera un etat que le disque ne porte pas");
+
+  /* Et l'inverse : au moins un appel existe, sinon la regle ci-dessus ne
+     garde rien du tout. */
+  for (const cle of FILTREES) {
+    const tous = new RegExp("eg\\.cfgSet\\(\\s*\\{\\s*" + cle + "\\b", "g");
+    const n = (code.match(tous) || []).length;
+    ok(n > 0, "« " + cle + " » est bien enregistre quelque part (" + n + " appel(s))");
+  }
+}
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
 process.exitCode = fails ? 1 : 0;

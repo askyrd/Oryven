@@ -2301,7 +2301,7 @@ function renderMods() {
           cfg.mods = cfg.mods || {};
           cfg.mods[m.id] = !cfg.mods[m.id];
           card.classList.toggle("on", cfg.mods[m.id]);
-          await eg.cfgSet({ mods: cfg.mods });
+          await enregistrerMods();
           updateTally();
           renderBoard();
         });
@@ -2321,17 +2321,32 @@ function updateTally() {
   $("modTally").textContent = modCount() + " actif" + (modCount() > 1 ? "s" : "");
 }
 
+/**
+ * Enregistre l etat des mods et SE RECALE sur ce que le main a retenu.
+ *
+ * `cfg-set` filtre en silence : il ne garde que des booleens, des noms de
+ * moins de 64 caracteres, et au plus deux cents entrees. La reponse porte
+ * l etat reel — la jeter laissait l ecran afficher un etat que le disque
+ * ne portait pas.
+ *
+ * Les trois boutons passent par ici plutot que de recopier la meme ligne :
+ * trois copies d un meme geste sont trois occasions de diverger.
+ */
+async function enregistrerMods() {
+  const apres = await eg.cfgSet({ mods: cfg.mods });
+  if (apres && apres.mods && typeof apres.mods === "object") cfg.mods = apres.mods;
+}
 $("modReco").addEventListener("click", async () => {
   cfg.mods = cfg.mods || {};
   RECOMMENDED.forEach((k) => { cfg.mods[k] = true; });
-  await eg.cfgSet({ mods: cfg.mods });
+  await enregistrerMods();
   renderMods();
   renderBoard();
 });
 
 $("modOff").addEventListener("click", async () => {
   cfg.mods = {};
-  await eg.cfgSet({ mods: cfg.mods });
+  await enregistrerMods();
   renderMods();
   renderBoard();
 });
@@ -2365,7 +2380,9 @@ function serverRow(addr, res) {
   del.title = "Retirer";
   del.addEventListener("click", async () => {
     cfg.servers = (cfg.servers || []).filter((s) => s !== addr);
-    await eg.cfgSet({ servers: cfg.servers });
+    /* La reponse fait foi ici aussi : voir le commentaire de srvAdd. */
+    const apres = await eg.cfgSet({ servers: cfg.servers });
+    cfg.servers = Array.isArray(apres && apres.servers) ? apres.servers : [];
     renderServers();
   });
   row.appendChild(del);
@@ -2407,7 +2424,28 @@ $("srvAdd").addEventListener("click", async () => {
   if (!v) return;
   cfg.servers = cfg.servers || [];
   if (!cfg.servers.includes(v)) cfg.servers.push(v);
-  await eg.cfgSet({ servers: cfg.servers });
+
+  /* On se recale sur ce que le main a RETENU, pas sur ce qu on lui a
+     demande.
+
+     `cfg-set` filtre la liste en silence : il ecarte toute adresse de
+     260 caracteres ou plus, et tronque au-dela de la centieme. La
+     reponse porte l etat reel — et elle etait jetee. La liste affichait
+     donc un serveur que le disque ne portait pas, et il disparaissait au
+     lancement suivant sans un mot.
+
+     Meme defaut que l echelle du HUD cote jeu, meme forme : une
+     interface qui affirme que tout va bien. */
+  const apres = await eg.cfgSet({ servers: cfg.servers });
+  cfg.servers = Array.isArray(apres && apres.servers) ? apres.servers : [];
+
+  if (!cfg.servers.includes(v)) {
+    notify("Adresse non enregistree",
+           v.length >= 260 ? "Elle depasse 260 caracteres."
+                           : "La liste est pleine (100 serveurs au maximum).",
+           "bad");
+  }
+
   input.value = "";
   renderServers();
 });

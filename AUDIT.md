@@ -6080,3 +6080,73 @@ allonger.
 
 `npm test` : **4370 assertions, 0 échec**, voie Java comprise, jars et `dist/`
 à jour. Les deux arbres compilent.
+
+# Quarante-et-unième passe — le même défaut, côté launcher
+
+La passe précédente a trouvé un écran qui affirmait avoir enregistré un
+réglage que le disque ne portait pas. Le launcher avait exactement le même, au
+même endroit logique, sur le chemin le plus visible : **la liste des
+serveurs**.
+
+## Ce que `cfg-set` ne dit pas
+
+Le handler ne se contente pas d'enregistrer, il **filtre** :
+
+| clé | ce qui est écarté, en silence |
+|---|---|
+| `servers` | toute adresse de 260 caractères ou plus ; au-delà de la centième entrée |
+| `mods` | ce qui n'est pas un booléen ; les noms de 64 caractères ou plus ; au-delà de deux cents |
+
+Ce qui est refusé l'est par un `continue` : aucune erreur, aucun message.
+
+Mais le handler **renvoie `publicCfg()`** — l'état réel après filtrage. Il
+suffisait de le lire. L'interface le jetait et réaffichait sa propre liste :
+
+```js
+cfg.servers.push(v);
+await eg.cfgSet({ servers: cfg.servers });   // réponse jetée
+renderServers();                              // affiche l'état LOCAL
+```
+
+Le joueur ajoutait un serveur, le voyait apparaître, et le retrouvait absent au
+lancement suivant sans un mot.
+
+## Corrigé
+
+Les deux chemins de serveurs — ajout et retrait — se recalent désormais sur la
+réponse, et l'ajout **dit pourquoi** quand l'adresse n'a pas été retenue :
+trop longue, ou liste pleine.
+
+Les trois boutons de mods passent par une seule fonction, `enregistrerMods()`,
+plutôt que de recopier la même ligne : trois copies d'un même geste sont trois
+occasions de diverger.
+
+## Le garde
+
+Tout appel à `eg.cfgSet` portant une clé que le main peut filtrer doit être en
+position d'**expression** — son résultat affecté à quelque chose — et non
+d'instruction.
+
+Les autres clés ne sont pas concernées : `lastVersion` ou `winSize` sont des
+valeurs simples que le main garde telles quelles. Exiger le recalage partout
+rendrait la règle pénible sans rien protéger de plus, et **une règle pénible
+finit contournée**.
+
+Deux filets, parce qu'une règle qui ne garde rien passe toujours :
+
+- `main.js` filtre-t-il encore ces clés ? Si la réponse devenait non, le garde
+  protégerait une porte qui n'existe plus.
+- Y a-t-il au moins un appel à surveiller ? Un fichier sans aucun `cfgSet`
+  satisferait la règle sans rien prouver.
+
+## Les épreuves
+
+| Altération | Ce que le garde a dit |
+|---|---|
+| la réponse des serveurs redevient jetée | `reponse de cfg-set jetee pour : servers — l'ecran affichera un etat que le disque ne porte pas` |
+| la réponse des mods redevient jetée | idem, pour `mods` |
+
+## État des tests
+
+`npm test` : **4376 assertions, 0 échec**, voie Java comprise, jars et `dist/`
+à jour.
