@@ -109,6 +109,13 @@ class Notifications {
     this.onNouvelle = typeof onNouvelle === "function" ? onNouvelle : null;
     this.liste = [];
     this.repere = null;   // null = aucune observation encore faite
+
+    /* Combien de notifications ont REELLEMENT ete creees depuis le
+       demarrage. `observer()` s'en sert pour rendre un compte juste : il
+       comptait ses propres appels a `ajouter`, dont certains sont filtres
+       comme doublons. Voir le commentaire de `observer()`. */
+    this._creees = 0;
+
     this._charger();
   }
 
@@ -185,16 +192,25 @@ class Notifications {
     });
     if (dejaLa) return dejaLa;
 
+    /* `titrePropre` et `notePropre`, et non un second nettoyage identique.
+     *
+     * Les deux calculs etaient ecrits deux fois : une fois pour comparer,
+     * une fois pour ranger. Tant qu'ils donnent le meme resultat, personne
+     * ne voit rien ; le jour ou l'un des deux change — une limite de
+     * longueur ajustee, un `trim()` ajoute — le filet anti-doublon compare
+     * autre chose que ce qui est stocke, et cesse de filtrer sans qu'aucun
+     * test ne tombe. Une regle, une ecriture. */
     const n = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
       type,
-      titre: String(titre || "").slice(0, 120),
-      note: String(note || "").slice(0, 300),
+      titre: titrePropre,
+      note: notePropre,
       ton: ton === "good" || ton === "bad" ? ton : "",
       date: new Date().toISOString(),
       lue: false,
     };
     this.liste.push(n);
+    this._creees++;
     if (this.liste.length > MAX) this.liste = this.liste.slice(-MAX);
     this._ecrire();
     if (this.onNouvelle) {
@@ -235,9 +251,21 @@ class Notifications {
    * @param {number}  [etat.coins]     solde
    * @param {string}  [etat.source]    d'ou vient ce solde : "serveur" ou "local"
    * @param {string[]}[etat.demandes]  identifiants des demandes d'ami RECUES
-   * @returns {number} nombre de notifications ajoutees
+   * @returns {number} nombre de notifications REELLEMENT ajoutees
+   *
+   * Il comptait ses propres appels a `ajouter`, un par un — alors que
+   * `ajouter` en filtre certains comme doublons et ne cree alors rien. Le
+   * compte rendu pouvait donc annoncer trois notifications quand zero
+   * avaient ete posees.
+   *
+   * Personne ne lisait ce retour, et c'est precisement ce qui rendait
+   * l'ecart invisible : la documentation promettait une chose, le code en
+   * faisait une autre, et aucun appelant ne les confrontait. Le premier a
+   * s'en servir — « afficher une pastille si observer() > 0 » — aurait
+   * herite du defaut sans jamais soupconner ce module.
    */
   observer(etat) {
+    const creeesAvant = this._creees;
     const vu = {
       licence: typeof etat.licence === "string" ? etat.licence : null,
       coins: Number.isFinite(etat.coins) ? etat.coins : null,
@@ -261,33 +289,36 @@ class Notifications {
     }
 
     const avant = this.repere;
-    let n = 0;
 
     /* --- Licence et bannissement ---------------------------------- */
     if (vu.licence && avant.licence && vu.licence !== avant.licence) {
       if (vu.licence === "active") {
         this.ajouter("licence", "Licence EverGreen accordee",
           "Tu peux lancer le jeu.", "good");
-        n++;
       } else if (vu.licence === "banned") {
         this.ajouter("bannissement", "Compte banni",
           "Contacte un administrateur si tu penses que c'est une erreur.", "bad");
-        n++;
       } else if (avant.licence === "banned") {
-        /* Debannissement : le statut quitte « banned » pour autre chose.
-           Merite d'etre dit meme si la licence n'est pas encore accordee —
-           c'est une bonne nouvelle en soi. */
+        /* Debannissement : le statut quitte « banned » pour autre chose que
+           « active ».
+         *
+         * Le cas « banned -> active » ne passe PAS ici : il est capte plus
+         * haut par « Licence accordee », qui dit l'essentiel. Le message
+         * portait pourtant un `vu.licence === "active" ? "Ta licence est
+         * active." : …` — une branche que rien ne pouvait atteindre, et qui
+         * laissait croire en la lisant que les deux cas etaient traites ici.
+         * Une condition morte dans une expression ne leve rien et se relit
+         * comme une intention tenue.
+         *
+         * Merite d'etre dit meme si la licence n'est pas encore accordee :
+         * c'est une bonne nouvelle en soi. */
         this.ajouter("bannissement", "Bannissement leve",
-          vu.licence === "active" ? "Ta licence est active."
-                                  : "Ta licence reste a accorder.", "good");
-        n++;
+          "Ta licence reste a accorder.", "good");
       } else if (vu.licence === "refused") {
         this.ajouter("licence", "Demande de licence refusee", "", "bad");
-        n++;
       } else if (vu.licence === "expired") {
         this.ajouter("licence", "Licence expiree",
           "Demande un renouvellement a un administrateur.", "bad");
-        n++;
       }
     }
 
@@ -307,7 +338,6 @@ class Notifications {
       if (gagne >= SEUIL_CREDIT) {
         this.ajouter("coins", gagne.toLocaleString("fr-FR") + " Ever Coins recus",
           "Credit d'un administrateur.", "good");
-        n++;
       }
     }
 
@@ -316,16 +346,14 @@ class Notifications {
     const nouvelles = vu.demandes.filter((d) => !connues.has(d));
     if (nouvelles.length === 1) {
       this.ajouter("ami", "Demande d'ami", nouvelles[0] + " veut t'ajouter.");
-      n++;
     } else if (nouvelles.length > 1) {
       this.ajouter("ami", nouvelles.length + " demandes d'ami",
         nouvelles.slice(0, 3).join(", ") + (nouvelles.length > 3 ? "..." : ""));
-      n++;
     }
 
     this.repere = vu;
     this._ecrire();
-    return n;
+    return this._creees - creeesAvant;
   }
 }
 

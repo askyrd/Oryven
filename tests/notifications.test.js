@@ -314,5 +314,136 @@ console.log("\n=== Le filet anti-doublon est borne dans le TEMPS ===");
   for (const r of [d, d2, d3]) fs.rmSync(r, { recursive: true, force: true });
 }
 
+/* ====================================================================== */
+console.log("\n=== observer() compte ce qu'il a REELLEMENT ajoute ===");
+{
+  /* Il comptait ses propres appels a `ajouter`, un par un, alors que
+     `ajouter` en filtre certains comme doublons et ne cree alors rien. Le
+     retour pouvait donc annoncer une notification quand zero avaient ete
+     posees.
+
+     Personne ne lisait ce retour, et c'est ce qui rendait l'ecart
+     invisible : la documentation promettait une chose, le code en faisait
+     une autre, et aucun appelant ne les confrontait. */
+  const d = dossier();
+  const n = neuf(d);
+
+  const base = { licence: "pending", coins: 100, source: "serveur", demandes: [] };
+  ok(n.observer(base) === 0, "la premiere observation pose le repere et se tait");
+
+  const accordee = n.observer({ ...base, licence: "active" });
+  ok(accordee === 1, "une licence accordee compte pour une : " + accordee);
+  ok(n.etat().liste.length === 1, "et le journal en porte une");
+
+  /* Retour a « pending » puis « active » dans la fenetre anti-doublon :
+     `ajouter` filtre, donc rien n'est cree, donc le compte doit valoir
+     zero. C'est exactement le cas que l'ancien code comptait pour un. */
+  n.observer({ ...base, licence: "pending" });
+  const reaccordee = n.observer({ ...base, licence: "active" });
+  ok(reaccordee === 0,
+     "une annonce filtree comme doublon ne compte pas : " + reaccordee);
+  ok(n.etat().liste.length === 1,
+     "et le journal n'a pas grossi : " + n.etat().liste.length);
+
+  /* Plusieurs evenements d'un coup : le compte doit suivre le journal. */
+  const d2 = dossier();
+  const m = neuf(d2);
+  m.observer({ licence: "pending", coins: 100, source: "serveur", demandes: [] });
+  const avant = m.etat().liste.length;
+  const combien = m.observer({
+    licence: "active", coins: 100 + SEUIL_CREDIT, source: "serveur",
+    demandes: ["Alex", "Mehdi"],
+  });
+  const apres = m.etat().liste.length;
+  ok(combien === apres - avant,
+     "le compte rendu egale ce que le journal a gagne : "
+     + combien + " annonce(s), " + (apres - avant) + " ajoutee(s)");
+  ok(combien === 3,
+     "licence, credit et demandes d'ami : " + combien);
+
+  for (const r of [d, d2]) fs.rmSync(r, { recursive: true, force: true });
+}
+
+/* ====================================================================== */
+console.log("\n=== Le message de debannissement ne ment pas ===");
+{
+  /* Il portait `vu.licence === "active" ? "Ta licence est active." : …`,
+     une branche que rien ne pouvait atteindre : le passage de « banned » a
+     « active » est capte plus haut par « Licence accordee ». Une condition
+     morte dans une expression ne leve rien et se relit comme une intention
+     tenue. */
+  /* Les commentaires sont RETIRES avant la recherche.
+   *
+   * Sans cela, ce controle rougissait sur un code corrige : le commentaire
+   * qui explique la suppression cite l'expression supprimee, et la chercher
+   * telle quelle la retrouvait la. C'est le piege que ce depot corrige
+   * ailleurs — mesurer une orthographe plutot qu'une propriete — et il
+   * attrape aussi bien les tests que le code. */
+  const src = fs.readFileSync(path.join(ROOT, "core/Notifications.js"), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\/\/[^\n]*/g, "");
+  const bloc = src.slice(src.indexOf('avant.licence === "banned"'));
+  const message = bloc.slice(0, bloc.indexOf('"good"'));
+
+  /* La tranche n'est pas vide, et on le PROUVE avant d'affirmer ce qui n'y
+     est pas.
+   *
+     « cette expression n'est pas dans ce texte » est trivialement vrai d'un
+     texte vide — et les deux `indexOf` ci-dessus peuvent rendre -1 si le
+     code change de forme, auquel cas le controle passerait au vert en ne
+     regardant rien. `tranches-sures.test.js` exige cette preuve pour toute
+     assertion d'absence, et il a rougi ici : le garde du depot a attrape le
+     test que j'ecrivais pour garder le depot. */
+  ok(message.includes("Bannissement leve"),
+     "la tranche examinee contient bien le message de debannissement ("
+     + message.length + " caracteres)");
+  ok(!/vu\.licence === "active"/.test(message),
+     "la branche inatteignable a disparu du message de debannissement");
+
+  const d = dossier();
+  const n = neuf(d);
+  n.observer({ licence: "banned", coins: 0, source: "serveur", demandes: [] });
+
+  /* banned -> active : c'est « Licence accordee » qui doit parler, et elle
+     seule. */
+  n.observer({ licence: "active", coins: 0, source: "serveur", demandes: [] });
+  const titres = n.etat().liste.map((x) => x.titre);
+  ok(titres.length === 1 && /accordee/i.test(titres[0]),
+     "banned -> active annonce la licence, pas le debannissement : "
+     + titres.join(" | "));
+
+  /* banned -> pending : la, le debannissement est la seule bonne nouvelle. */
+  const d2 = dossier();
+  const m = neuf(d2);
+  m.observer({ licence: "banned", coins: 0, source: "serveur", demandes: [] });
+  m.observer({ licence: "pending", coins: 0, source: "serveur", demandes: [] });
+  const t2 = m.etat().liste.map((x) => x.titre + " / " + x.note);
+  ok(t2.length === 1 && /Bannissement leve/.test(t2[0]) && /reste a accorder/.test(t2[0]),
+     "banned -> pending annonce le debannissement, sans promettre de licence : "
+     + t2.join(" | "));
+
+  for (const r of [d, d2]) fs.rmSync(r, { recursive: true, force: true });
+}
+
+/* ====================================================================== */
+console.log("\n=== Le titre range est celui qui a servi a comparer ===");
+{
+  /* Les deux etaient calcules separement — une fois pour le filet
+     anti-doublon, une fois pour l'objet range. Tant qu'ils donnent le meme
+     resultat, rien ne se voit ; le jour ou l'un des deux change, le filet
+     compare autre chose que ce qui est stocke et cesse de filtrer. */
+  const d = dossier();
+  const n = neuf(d);
+  const long = "t".repeat(500);
+  const a = n.ajouter("systeme", long, "n".repeat(900));
+  const b = n.ajouter("systeme", long, "n".repeat(900));
+  ok(a === b, "deux annonces identiques et TRONQUEES restent un doublon");
+  ok(n.etat().liste.length === 1,
+     "le journal n'en porte qu'une : " + n.etat().liste.length);
+  ok(a.titre.length === 120 && a.note.length === 300,
+     "et la troncature est bien appliquee : " + a.titre.length + " / " + a.note.length);
+  fs.rmSync(d, { recursive: true, force: true });
+}
+
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
 process.exitCode = fails ? 1 : 0;

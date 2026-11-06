@@ -5529,3 +5529,79 @@ Cinq épreuves, cinq rouges.
 ## État des tests
 
 `npm test` : **4308 assertions, 0 échec**, suite complète et jars compris.
+
+
+---
+
+# Trente-cinquième passe — un compte rendu qui comptait faux
+
+*6 novembre 2026.*
+
+Les modules de `core/` que trente-quatre passes n'avaient jamais relus :
+`OptionsJeu`, `Profils`, `ModsParVersion`, `CertificatMojang`,
+`Notifications`.
+
+### Les quatre premiers sont sains
+
+`OptionsJeu` écrit par fichier temporaire et renommage, conserve les CRLF
+d'origine, retire les doublons de `fullscreen:` et refuse un fichier
+anormalement gros. `Profils` valide chaque champ comme le fait `cfg-set`,
+avec cette phrase qui dit tout : *« un profil est une entrée de configuration
+comme une autre, et le fait qu'il vienne d'un fichier plutôt que de
+l'interface ne le rend pas plus digne de confiance »*.
+
+Le dire vaut mieux que d'inventer des corrections.
+
+### Trois défauts dans `Notifications`
+
+**Le compte rendu comptait faux.** `observer()` documente rendre *« le nombre
+de notifications ajoutées »* ; il comptait ses propres appels à `ajouter`,
+un par un. Or `ajouter` filtre les doublons et ne crée alors rien. Un retour
+de trois pour zéro notification posée.
+
+Personne ne lisait ce retour, et c'est exactement ce qui rendait l'écart
+invisible : la documentation promettait une chose, le code en faisait une
+autre, et aucun appelant ne les confrontait. Le premier à s'en servir —
+« afficher une pastille si `observer() > 0` » — aurait hérité du défaut sans
+jamais soupçonner ce module.
+
+**Une branche que rien ne pouvait atteindre.** Le message de débannissement
+portait `vu.licence === "active" ? "Ta licence est active." : …`. Le cas
+`banned → active` est capté plus haut par « Licence accordée » : cette
+condition était morte. Elle ne levait rien, et se relisait comme une
+intention tenue.
+
+**Une règle écrite deux fois.** `titre` et `note` étaient nettoyés une fois
+pour le filet anti-doublon, une fois pour l'objet rangé. Tant que les deux
+calculs donnent le même résultat, rien ne se voit ; le jour où l'un change —
+une limite de longueur ajustée, un `trim()` ajouté — le filet compare autre
+chose que ce qui est stocké et **cesse de filtrer sans qu'aucun test ne
+tombe**.
+
+### Le dépôt a attrapé mon propre test
+
+Mon contrôle de la branche morte cherchait l'expression dans une tranche de
+source. Deux fois pris en défaut :
+
+- il la trouvait **dans le commentaire** qui explique sa suppression — une
+  orthographe mesurée au lieu d'une propriété, le défaut que ce fichier
+  corrige ailleurs. Les commentaires sont retirés avant la recherche ;
+- puis `tranches-sures.test.js` a rougi : « cette expression n'est pas dans
+  ce texte » est **trivialement vrai d'un texte vide**, et mes deux `indexOf`
+  peuvent rendre −1 si le code change de forme. Il exige une preuve que la
+  tranche n'est pas vide. Le garde du dépôt a attrapé le test que j'écrivais
+  pour garder le dépôt.
+
+### Et un piège d'outillage, noté pour la prochaine fois
+
+Deux épreuves sont passées pour « ancre introuvable » avant qu'on comprenne :
+ce dépôt est en **CRLF**, et un motif multi-lignes écrit avec des `
+` ne s'y
+retrouve jamais. Ça se lit comme un test absent alors que c'est l'outil qui
+regardait mal.
+
+Quatre épreuves, quatre rouges.
+
+## État des tests
+
+`npm test` : **4322 assertions, 0 échec**, suite complète et jars compris.
