@@ -40,16 +40,25 @@ import java.util.List;
  * le lit pas. Le bouton « Liste du jeu » y mene pour qui veut l'autre.
  *
  * ------------------------------------------------------------------------
- * Ce qui n'est PAS fait, et qu'il faut savoir
+ * Pas de ping en jeu, et dans AUCUN des deux arbres
  * ------------------------------------------------------------------------
  *
- * La 1.8.9 mesure la latence de chaque serveur et l'affiche. Pas ici : le
- * ping demande d'ouvrir une connexion par serveur et d'en suivre le
- * resultat, et une erreur dans ce code tournerait pendant que le joueur
- * regarde l'ecran. L'essentiel — VOIR ses serveurs et s'y connecter — ne
- * depend pas de la latence, et un ecran qui marche vaut mieux qu'un ecran
- * complet qui reste a ecrire. C'est consigne dans AUDIT.md et mesure par
- * `tests/menus-deux-arbres.test.js`.
+ * Ni cet ecran ni celui de la 1.8.9 ne pingue les serveurs depuis le jeu.
+ * Des deux cotes c'est un choix : le ping ouvrirait une connexion par
+ * serveur depuis le fil de rendu, et la 1.8.9 ajoute que le pingueur du
+ * jeu n'y est confirme ni de nom ni de forme. Le launcher mesure deja la
+ * latence, depuis la meme machine, et l'affiche dans son onglet Serveurs.
+ *
+ * Les pastilles ne pretendent donc PAS dire qu'un serveur repond : elles
+ * marquent celui qui est choisi. Un indicateur qui affirmerait « en ligne »
+ * sans l'avoir verifie serait pire qu'aucun indicateur.
+ *
+ * Ce paragraphe disait l'inverse jusqu'au 06/11/2026 : il presentait la
+ * mesure de latence comme un acquis de la 1.8.9 que la 1.21 n'aurait pas.
+ * L'en-tete de l'ecran 1.8.9 dit le contraire en toutes lettres, et la
+ * phrase a tout de meme voyage jusque dans AUDIT.md et jusqu'au
+ * proprietaire. C'est pourquoi `tests/menus-deux-arbres.test.js` mesure
+ * desormais la symetrie des deux ecrans au lieu de croire leurs en-tetes.
  */
 public class EverGreenMultiplayerScreen extends Screen {
 

@@ -5427,11 +5427,15 @@ entrée abîmée n'emporte pas les autres.
 Puis l'écran. Il reprend le langage visuel des autres écrans 1.21 et ouvre la
 liste du jeu par un bouton, pour qui veut l'autre.
 
-**Ce qui n'est pas porté est dit** : la 1.8.9 mesure la latence de chaque
-serveur, pas la 1.21. Le ping demande d'ouvrir une connexion par serveur et
-d'en suivre le résultat pendant que le joueur regarde l'écran. Voir ses
-serveurs et s'y connecter ne dépend pas de la latence, et un écran qui marche
-vaut mieux qu'un écran complet qui reste à écrire.
+**Ce qui n'est pas porté est dit** : aucun des deux arbres ne pingue les
+serveurs depuis le jeu. Le ping ouvrirait une connexion par serveur depuis le
+fil de rendu, et la 1.8.9 ajoute que le pingueur du jeu n'y est confirmé ni de
+nom ni de forme. Le launcher, lui, mesure la latence depuis la même machine et
+l'affiche dans son onglet Serveurs.
+
+> Ce paragraphe affirmait le contraire — « la 1.8.9 mesure la latence de
+> chaque serveur, pas la 1.21 » — jusqu'à la trente-sixième passe, qui le
+> corrige et explique comment cette phrase est née.
 
 ### Deux erreurs de ma part, dans le garde puis dans le code
 
@@ -5605,3 +5609,67 @@ Quatre épreuves, quatre rouges.
 ## État des tests
 
 `npm test` : **4322 assertions, 0 échec**, suite complète et jars compris.
+
+# Trente-sixième passe — une capacité attribuée au mauvais écran
+
+J'ai dit au propriétaire, et écrit dans la trente-troisième passe, que **« la
+1.8.9 mesure la latence de chaque serveur, pas la 1.21 »**. C'était faux, et
+la contradiction dormait dans le dépôt depuis le début : l'en-tête de
+`mods-source/.../EverGreenMultiplayerScreen.java` porte une section intitulée
+**« Pas de ping en jeu, et pourquoi »**, et explique qu'un vrai ping
+demanderait un pingueur dont ni le nom ni la forme ne sont confirmés pour la
+1.8.9, et qu'il ouvrirait une connexion par serveur depuis le fil de rendu.
+
+Aucun des deux arbres ne pingue. La latence que le joueur voit est mesurée
+par le **launcher**, dans son onglet Serveurs (`renderer/app.js`, via
+`eg.serverPing`). J'avais lu cet écran-là, et attribué sa capacité au mod.
+
+## Pourquoi c'est le défaut de la maison, encore
+
+Une intention — « il faudrait pinguer en jeu » — consignée comme un fait
+établi, puis recopiée. La phrase est partie du commentaire que j'avais écrit
+en tête de l'écran 1.21, elle est passée dans `AUDIT.md`, puis dans un compte
+rendu au propriétaire, et dans un message de commit poussé. Trois reprises,
+zéro vérification : à aucun moment une mesure ne pouvait la contredire, parce
+qu'aucune mesure ne regardait le ping.
+
+C'est exactement ce qui s'est produit avec les neuf viseurs : la divergence
+n'était pas cachée, elle était simplement non mesurée.
+
+## Ce qui est corrigé
+
+**Le commentaire de l'écran 1.21** ne présente plus la mesure de latence
+comme un acquis de la 1.8.9. Sa section s'appelle maintenant « Pas de ping en
+jeu, et dans AUCUN des deux arbres », dit le choix des deux côtés, et garde
+trace de ce qu'elle affirmait avant.
+
+**La trente-troisième passe** est corrigée sur place, avec une note qui
+renvoie ici plutôt que de réécrire l'histoire en silence.
+
+**Le garde**, dans `tests/menus-deux-arbres.test.js` : une section « Le ping
+en jeu : les deux arbres font pareil » qui, à chaque passage, **affiche** ce
+que chaque arbre fait et refuse l'asymétrie. Si un arbre gagne le ping,
+l'autre doit suivre ou l'écart doit se déclarer dans `MANQUE_EN_121`.
+
+C'est la forme qui compte : le test ne vérifie pas une orthographe de
+commentaire, il mesure le comportement et l'imprime. La prochaine fois que
+j'écrirai une asymétrie de ping, la sortie du test sera sous mes yeux au même
+moment.
+
+## Les épreuves
+
+Quatre altérations, quatre rouges :
+
+| Altération | Ce que le garde a dit |
+|---|---|
+| le ping arrive en 1.8.9 seule | `ASYMETRIE : un arbre pingue et pas l'autre` |
+| le ping arrive en 1.21 seule | `ASYMETRIE : un arbre pingue et pas l'autre` |
+| les deux pinguent | `la latence affichée au joueur vient du launcher` |
+| l'écran 1.21 se vide | `l'ecran multijoueur a bien ete lu` |
+
+La quatrième compte autant que les autres : une assertion d'absence sur une
+tranche vide passe toujours. Le garde prouve d'abord qu'il a lu l'écran.
+
+## État des tests
+
+`npm test` : **4326 assertions, 0 échec**, suite complète et jars compris.

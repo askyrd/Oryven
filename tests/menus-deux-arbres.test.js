@@ -213,5 +213,61 @@ console.log("\n=== Le menu rend la main dans les deux arbres ===");
   }
 }
 
+/* ====================================================================== */
+console.log("\n=== Le ping en jeu : les deux arbres font pareil ===");
+{
+  /* Pourquoi cette section existe.
+   *
+   * J'ai écrit, dans AUDIT.md et dans un compte rendu au propriétaire, que
+   * « la 1.8.9 mesure la latence de chaque serveur, pas la 1.21 ». C'était
+   * faux : AUCUN des deux arbres ne pingue depuis le jeu, et l'en-tête de
+   * l'écran 1.8.9 le dit en toutes lettres depuis le début. J'avais lu un
+   * écran — celui du LAUNCHER, qui mesure vraiment — et attribué sa
+   * capacité au mod.
+   *
+   * Le défaut n'est pas la phrase : c'est qu'aucune mesure ne la
+   * contredisait. Une intention consignée comme un fait, encore.
+   *
+   * Cette section mesure, et AFFICHE le résultat à chaque passage : la
+   * prochaine fois que j'écrirai une asymétrie de ping, la sortie du test
+   * sera sous mes yeux.
+   *
+   * Elle refuse aussi l'asymétrie elle-même : si un arbre gagne le ping,
+   * l'autre doit suivre ou l'écart doit se déclarer ici. C'est la leçon des
+   * neuf viseurs, appliquée à une fonction plutôt qu'à une forme. */
+
+  const ECRAN_MULTI = "/src/main/java/fr/evergreen/mods/screen/EverGreenMultiplayerScreen.java";
+  const MARQUEURS = /\b(ping|Pinger|latency|getLatency|ServerListPinger)\b/;
+
+  const pingue = {};
+  for (const [a, rel] of Object.entries(ARBRES)) {
+    const brut = fs.readFileSync(path.join(ROOT, rel + ECRAN_MULTI), "utf8");
+    const actif = brut.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+
+    /* Une absence ne vaut que si la tranche existe : un fichier qu'on lirait
+       vide passerait toutes les assertions d'absence du monde. */
+    ok(/class\s+EverGreenMultiplayerScreen/.test(actif) && actif.length > 2000,
+       a + " : l'ecran multijoueur a bien ete lu (" + actif.length
+       + " car. de code actif)");
+
+    pingue[a] = MARQUEURS.test(actif);
+    console.log("         " + a + " : " + (pingue[a]
+      ? "mesure une latence en jeu" : "ne pingue PAS depuis le jeu"));
+  }
+
+  const valeurs = Object.values(pingue);
+  const symetrique = valeurs.every((v) => v === valeurs[0]);
+  ok(symetrique,
+     symetrique ? "les deux arbres se comportent pareil sur le ping"
+                : "ASYMETRIE : un arbre pingue et pas l'autre — porte-la ou "
+                  + "consigne-la dans MANQUE_EN_121");
+
+  /* Et le fait lui-meme, ecrit noir sur blanc : c'est cette ligne qui
+     m'aurait evite d'affirmer le contraire. */
+  ok(valeurs.every((v) => v === false),
+     "la latence affichee au joueur vient du launcher (onglet Serveurs), "
+     + "d'aucun des deux mods");
+}
+
 console.log(fails === 0 ? "\nmenus-deux-arbres : tout est vert." : "\n" + fails + " echec(s)");
 process.exit(fails ? 1 : 0);
