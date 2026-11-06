@@ -51,9 +51,19 @@ const MENU = "/src/main/java/fr/evergreen/mods/screen/EverGreenScreen.java";
  * rapproche.
  */
 const MANQUE_EN_121 = {
-  EverGreenShadersScreen:
-    "aucun ecran de shaders en 1.21 — le joueur passe par le launcher",
-  /* `EverGreenMultiplayerScreen` figurait ici : la 1.21 ouvrait le
+  /* VIDE, et c'est le but.
+   *
+   * Cette table portait deux lignes le 04/11/2026 : la 1.21 n'avait ni
+   * ecran de shaders ni ecran multijoueur a elle. Les deux ont ete portes,
+   * et c'est ce test qui a reclame leur retrait a chaque fois — une table
+   * d'ecarts perimee est le mensonge qu'elle etait censee empecher.
+   *
+   * Il refuse toujours une ligne de plus : une divergence nouvelle doit se
+   * declarer ici, pas s'installer en silence comme les neuf viseurs. */
+
+  /* `EverGreenShadersScreen` y figurait : le joueur en 1.21 devait rouvrir
+     le launcher pour changer de pack. Porte le 06/11/2026. */
+  /* `EverGreenMultiplayerScreen` y figurait : la 1.21 ouvrait le
      multijoueur DU JEU, qui lit servers.dat, et un joueur ne voyait aucun
      des serveurs ajoutes dans le launcher. Porte le 04/11/2026 — et c'est
      ce test qui a reclame qu'on retire la ligne, parce qu'une table d'ecarts

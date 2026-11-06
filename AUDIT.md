@@ -5465,3 +5465,67 @@ Cinq épreuves, cinq rouges.
 ## État des tests
 
 `npm test` : **4308 assertions, 0 échec**, suite complète et jars compris.
+
+
+---
+
+# Trente-quatrième passe — les shaders depuis le jeu, en 1.21 aussi
+
+*6 novembre 2026.*
+
+Le dernier écart que la passe précédente avait mesuré et laissé ouvert.
+
+### L'état de départ
+
+La 1.8.9 avait son module `ShadersEverGreen` et son écran depuis le début. La
+1.21 n'avait **ni l'un ni l'autre** : son menu ne proposait pas les shaders, et
+changer de pack demandait de rouvrir le launcher, donc de quitter le plein
+écran.
+
+La table de `tests/menus-deux-arbres.test.js` portait cette ligne. Elle est
+vide désormais — et c'est le test lui-même qui a réclamé son retrait dès que
+le portage a compilé.
+
+### Ce qui a été porté, et ce qui ne l'est pas
+
+Le module et l'écran, avec les mêmes routes de l'API locale
+(`/v1/shaders`, `/v1/settings/shader`), les mêmes verdicts et les mêmes
+messages. Seul l'outillage change : `HttpClient` et un fil démon, là où la
+1.8.9 emploie `HttpURLConnection` faute de mieux sous Java 8.
+
+Deux choses sont reprises telles quelles parce qu'elles font tout l'intérêt de
+cet écran :
+
+**La phrase permanente.** « Le choix prend effet au prochain lancement du
+jeu. » L'écran écrit le choix, il ne l'applique pas — le mod de shaders lit sa
+configuration au démarrage. Sans cette phrase, un joueur qui ne voit rien
+changer conclut que son clic n'a pas marché, et recommence.
+
+**Les trois cas de liste vide**, distingués au lieu d'être confondus : le
+launcher ne répond pas, aucun mod de shaders n'est installé, ou le dossier de
+packs est vide. Chacun appelle une action différente, et les montrer tous
+comme une liste vide enverrait chercher au mauvais endroit.
+
+Et « Aucun (shaders éteints) » reste **en tête** de liste : éteindre est un
+choix à part entière, pas l'absence de choix. En fin de liste, il deviendrait
+introuvable dès qu'on a quelques packs.
+
+### Un détail qui aurait fini par mordre
+
+La 1.8.9 construit le corps de sa requête par concaténation, avec une fonction
+d'échappement maison. Le portage emploie Gson : un nom de pack contenant un
+guillemet ou une barre oblique inverse produirait sinon un JSON invalide, que
+le launcher rejetterait sans qu'on sache pourquoi. Les noms de dossiers de
+shaders sont libres, et celui-là arrive un jour.
+
+### Où en sont les deux arbres
+
+**Sept écrans atteignables de chaque côté.** La table d'écarts du garde est
+vide pour la première fois : Accueil, Solo, Multijoueur, Mods, Shaders, Amis,
+Cosmétiques et Paramètres existent dans les deux versions.
+
+Cinq épreuves, cinq rouges.
+
+## État des tests
+
+`npm test` : **4308 assertions, 0 échec**, suite complète et jars compris.

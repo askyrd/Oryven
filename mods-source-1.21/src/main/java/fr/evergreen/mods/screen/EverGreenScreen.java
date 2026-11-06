@@ -274,6 +274,13 @@ public class EverGreenScreen extends Screen {
            par le launcher etait le plus couteux de tous. */
         items.add(new RailItem("Mods",
             () -> mc.setScreen(new EverGreenModsScreen(this)), false));
+        /* Les shaders aussi : choisir un pack est un geste de reglage, et
+           l'aller-retour par le launcher le rendait plus couteux qu'il ne
+           vaut. L'ecran ne les APPLIQUE pas — le mod de shaders lit sa
+           configuration au demarrage — et il le dit en toutes lettres.
+           La 1.8.9 l'avait depuis le debut. */
+        items.add(new RailItem("Shaders",
+            () -> mc.setScreen(new EverGreenShadersScreen(this)), false));
         items.add(new RailItem("Parametres",
             () -> mc.setScreen(new OptionsScreen(this, mc.options)), false));
 
