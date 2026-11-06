@@ -378,8 +378,21 @@ public class EverGreenHudScreen extends Screen {
     }
 
     private void echelle(int pas) {
-        ModManager.setEchelle(ModManager.echelle() + pas);
-        montrer("Echelle du HUD : " + ModManager.echelle() + " %");
+    /* Le resultat de `setEchelle` n'etait pas lu, et le bandeau annoncait
+       la nouvelle valeur dans tous les cas.
+
+       Ce que la methode renvoie, c'est « le reglage a-t-il ete ENREGISTRE »
+       — elle rend le resultat de persisterHud, et false s'il n'y a aucun
+       mod connu par ou faire passer l'ecriture. La valeur, elle, est bien
+       appliquee en memoire : c'est tout le piege. Le joueur voyait son
+       changement, le bandeau le confirmait, et au lancement suivant
+       l'echelle etait revenue sans que rien ne l'explique.
+
+       C'est la forme de defaut la plus couteuse, et Cosmetiques.java la
+       nomme deja dans son en-tete : celle qui affirme que tout va bien. */
+        final boolean enregistre = ModManager.setEchelle(ModManager.echelle() + pas);
+        montrer("Echelle du HUD : " + ModManager.echelle() + " %"
+                + (enregistre ? "" : NON_ENREGISTRE));
     }
 
     /**
@@ -395,8 +408,9 @@ public class EverGreenHudScreen extends Screen {
      * il ne l'etait nulle part.
      */
     private void echelleMenus(int pas) {
-        ModManager.setEchelleMenus(Echelle.pourcents() + pas);
-        montrer("Echelle des menus : " + Echelle.pourcents() + " %");
+        final boolean enregistre = ModManager.setEchelleMenus(Echelle.pourcents() + pas);
+        montrer("Echelle des menus : " + Echelle.pourcents() + " %"
+                + (enregistre ? "" : NON_ENREGISTRE));
     }
 
     /**
@@ -465,6 +479,12 @@ public class EverGreenHudScreen extends Screen {
             : ModManager.nomMod(id)
               + " : couleur changee — pour cette partie seulement.");
     }
+
+    /* Dit ce qui s'est reellement passe : applique maintenant, perdu au
+       prochain lancement. Annoncer « echec » serait faux — le reglage
+       est bien pris en compte pour cette partie. */
+    private static final String NON_ENREGISTRE =
+        "  (applique, mais NON enregistre — perdu au prochain lancement)";
 
     private void montrer(String texte) {
         notice = texte;

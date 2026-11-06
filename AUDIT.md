@@ -6014,3 +6014,69 @@ commité.
 
 `npm test` : **4284 assertions, 0 échec**, voie Java comprise, jars et `dist/`
 à jour. Les deux arbres compilent.
+
+# Quarantième passe — « Échelle du HUD : 120 % », et au lancement suivant, 100 %
+
+Même famille que les deux passes précédentes, variante plus coûteuse : non pas
+une valeur qu'on reçoit sans la lire, mais **un résultat qu'on jette**.
+
+`ModManager.setEchelle()` et `setEchelleMenus()` renvoient un booléen. Ce
+booléen n'est pas décoratif : c'est le résultat de `persisterHud`, autrement
+dit **« le réglage a-t-il été enregistré »**. Il vaut `false` quand l'écriture
+échoue, et aussi quand aucun mod connu n'est enregistré — il n'y a alors aucune
+route par où faire passer la persistance.
+
+L'écran du HUD jetait ce résultat et affichait la nouvelle valeur dans tous les
+cas.
+
+## Pourquoi c'est pire qu'une simple erreur avalée
+
+La valeur **est** appliquée en mémoire. Le joueur voit son HUD changer de
+taille, le bandeau confirme « Echelle du HUD : 120 % », tout est cohérent — et
+au lancement suivant l'échelle est revenue à sa valeur d'avant, sans que rien
+ne l'explique.
+
+L'en-tête de `Cosmetiques.java` nomme déjà cette forme, à propos d'un autre
+défaut :
+
+> L'écran annonçait donc une réussite exacte — le launcher avait bien
+> enregistré — pour un résultat invisible. C'est la forme de défaut la plus
+> coûteuse : celle qui affirme que tout va bien.
+
+Le message dit maintenant ce qui s'est réellement passé : *« appliqué, mais NON
+enregistré — perdu au prochain lancement »*. Annoncer un échec serait faux : le
+réglage est bien pris en compte pour cette partie.
+
+Corrigé dans les deux arbres, qui avaient le même défaut aux mêmes deux
+endroits.
+
+## Le garde
+
+« Un booléen qui dit *enregistré* doit être lu. » Une méthode booléenne dont
+**tous** les appels sont en position d'instruction — une ligne qui l'appelle et
+met un point-virgule, sans que rien ne reçoive le résultat.
+
+Un seul appel qui lit la réponse suffit à la sortir de la liste : on ne traque
+pas l'oubli ponctuel, on traque la méthode dont la réponse n'intéresse
+personne.
+
+Les prédicats sont écartés par leur nom — `is…`, `has…`, `est…`, `should…`,
+`can…`, `equals` : les appeler sans lire leur réponse est absurde plutôt que
+dangereux, et leur présence noierait le signal. Trente-neuf méthodes examinées
+en 1.8.9, soixante et une en 1.21.
+
+La table d'exceptions est **vide, et doit le rester** : une méthode booléenne
+qu'on appelle seulement pour son effet de bord ne devrait pas renvoyer de
+booléen. C'est la méthode qu'il faut changer, pas la liste qu'il faut
+allonger.
+
+## L'épreuve
+
+| Altération | Ce que le garde a dit |
+|---|---|
+| le résultat de `setEchelle` redevient jeté | `1 booleen(s) que personne ne lit — soit l'appelant doit en tenir compte, soit la methode ne doit rien renvoyer` |
+
+## État des tests
+
+`npm test` : **4370 assertions, 0 échec**, voie Java comprise, jars et `dist/`
+à jour. Les deux arbres compilent.

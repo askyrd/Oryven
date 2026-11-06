@@ -342,6 +342,98 @@ console.log("=== Un parametre prive qu'on recoit est un parametre qu'on lit ==="
            + morts.join(", "));
   }
 }
+
+console.log("");
+console.log("=== Un booleen qui dit « enregistre » doit etre lu ===");
+{
+  /* Le defaut que cette section a trouve.
+   *
+   * `ModManager.setEchelle()` renvoie le resultat de `persisterHud` —
+   * c'est-a-dire « le reglage a-t-il ete ENREGISTRE ». L'ecran du HUD jetait
+   * ce resultat et affichait la nouvelle valeur dans tous les cas.
+   *
+   * Le piege est que la valeur EST appliquee en memoire : le joueur voyait
+   * son changement, le bandeau le confirmait, et au lancement suivant
+   * l'echelle etait revenue sans que rien ne l'explique. C'est la forme de
+   * defaut la plus couteuse, et l'en-tete de Cosmetiques.java la nomme deja :
+   * celle qui affirme que tout va bien.
+   *
+   * ----------------------------------------------------------------
+   * Ce qu'on mesure, et ce qu'on ne mesure pas
+   * ----------------------------------------------------------------
+   *
+   * Une methode booleenne dont TOUS les appels sont en position
+   * d'instruction — une ligne qui l'appelle et met un point-virgule, sans
+   * que rien ne recoive le resultat. Un seul appel qui le lit suffit a la
+   * sortir de la liste : on ne traque pas l'oubli ponctuel, on traque la
+   * methode dont la reponse n'interesse personne.
+   *
+   * Les predicats sont ecartes par leur nom — `is…`, `has…`, `est…`,
+   * `should…`, `can…`, `equals`. Les appeler sans lire leur reponse serait
+   * absurde plutot que dangereux, et leur presence noierait le signal. */
+
+  const EXCEPTIONS = {
+    /* Vide. Une methode booleenne appelee uniquement pour son effet de bord
+       ne devrait pas renvoyer de booleen : c'est la methode qu'il faut
+       changer, pas la liste qu'il faut allonger. */
+  };
+
+  for (const arbre of ["mods-source", "mods-source-1.21"]) {
+    const java = suivis.filter(
+      (f) => f.startsWith(arbre + "/") && /\.java$/.test(f));
+
+    const corpus = {};
+    for (const f of java) corpus[f] = codeDe(f);
+
+    const jetes = [];
+    let booleennesVues = 0;
+
+    for (const f of java) {
+      const src = corpus[f];
+      const classe = path.basename(f, ".java");
+
+      const re =
+        /\b(?:public|private|protected)\s+(?:static\s+)?(?:synchronized\s+)?boolean\s+(\w+)\s*\(/g;
+      const noms = new Set();
+      for (const m of src.matchAll(re)) noms.add(m[1]);
+
+      for (const nom of noms) {
+        if (/^(equals|is[A-Z]|has[A-Z]|should|can|est|a[A-Z])/.test(nom)) continue;
+        booleennesVues++;
+
+        let appels = 0, enInstruction = 0;
+        for (const g of java) {
+          const s = corpus[g];
+          const instruction = new RegExp(
+            "(^|[;{}])\\s*(?:[\\w.]*\\.)?" + nom + "\\s*\\([^;]*\\)\\s*;", "gm");
+          const tous = new RegExp("\\b" + nom + "\\s*\\(", "g");
+          const nDecl = g === f
+            ? (s.match(new RegExp("boolean\\s+" + nom + "\\s*\\(", "g")) || []).length : 0;
+
+          appels += (s.match(tous) || []).length - nDecl;
+          enInstruction += (s.match(instruction) || []).length;
+        }
+
+        if (appels > 0 && enInstruction === appels
+            && !((classe + "." + nom) in EXCEPTIONS)) {
+          jetes.push(classe + "." + nom + "() (" + appels + " appel(s))");
+        }
+      }
+    }
+
+    /* Sans cette ligne, un balayage qui ne trouverait aucune methode
+       booleenne passerait l'assertion suivante en silence. */
+    ok(booleennesVues > 10,
+       arbre + " : " + booleennesVues + " methode(s) booleenne(s) non predicates examinees");
+
+    ok(jetes.length === 0,
+       jetes.length === 0
+         ? arbre + " : aucun booleen de resultat n'est systematiquement jete"
+         : arbre + " : " + jetes.length + " booleen(s) que personne ne lit — "
+           + "soit l'appelant doit en tenir compte, soit la methode ne doit "
+           + "rien renvoyer : " + jetes.join(", "));
+  }
+}
 console.log("=== Et la liste des exceptions ne grossit pas en silence ===");
 {
   /* Chaque tolerance porte une raison non vide : c'est ce qui rend l'ajout
