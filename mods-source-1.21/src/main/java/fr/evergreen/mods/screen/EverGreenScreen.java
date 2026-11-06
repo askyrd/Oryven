@@ -155,7 +155,7 @@ public class EverGreenScreen extends Screen {
         this.width = Echelle.virtuel(largeurReelle, f);
         this.height = Echelle.virtuel(hauteurReelle, f);
         try {
-            dessiner(ctx, Echelle.virtuel(mouseX, f), Echelle.virtuel(mouseY, f), delta);
+            dessiner(ctx, Echelle.virtuel(mouseX, f), Echelle.virtuel(mouseY, f));
         } finally {
             this.width = largeurReelle;
             this.height = hauteurReelle;
@@ -164,7 +164,20 @@ public class EverGreenScreen extends Screen {
     }
 
     /** Le rendu proprement dit, en coordonnees du repere agrandi. */
-    private void dessiner(DrawContext ctx, int mouseX, int mouseY, float delta) {
+    /**
+     * Le rendu proprement dit, en coordonnees du repere agrandi.
+     *
+     * `delta` n'est PAS transmis. Il a traverse cette methode sans etre lu
+     * une seule fois, exactement comme dans l'arbre 1.8.9 — la meme chaine
+     * cablee d'un seul cote, dans les deux versions. Un parametre qu'on
+     * fait suivre sans l'employer laisse croire que quelque chose s'anime
+     * ici.
+     *
+     * Le decor s'anime, lui, mais sur l'horloge murale qu'il lit lui-meme :
+     * `delta` est une fraction de tick, il vaut la meme chose quand le jeu
+     * est en pause, et un menu EST un ecran de pause.
+     */
+    private void dessiner(DrawContext ctx, int mouseX, int mouseY) {
         // Les zones cliquables sont reconstruites au rendu, pas a
         // l'initialisation : la fenetre peut etre redimensionnee, et une
         // zone calculee une seule fois deviendrait fausse.
@@ -177,9 +190,27 @@ public class EverGreenScreen extends Screen {
         drawFooter(ctx);
     }
 
-    /** Fond : degrade sombre et voile, pour que le texte tienne partout. */
+    /**
+     * Fond : le paysage partage, puis ce qui appartient a cette mise en page.
+     *
+     * Le decor vient de `FondEverGreen`, qui est le MEME fichier que dans
+     * l'arbre 1.8.9 — octet pour octet, et `tests/fond-menu.test.js` le
+     * refuse autrement. C'est la lecon des neuf viseurs : un dessin recopie
+     * d'un arbre a l'autre finit par diverger, et la seule parade sure
+     * n'est pas la discipline mais l'unicite du fichier.
+     *
+     * Ce qui suit, en revanche, est propre a cet ecran : la vignette borde
+     * la zone de CONTENU, entre le rail et la marge droite, et le halo
+     * s'aligne sur un centre que la 1.8.9 ne connait pas.
+     */
     private void drawBackdrop(DrawContext ctx) {
-        Draw.vGradient(ctx, 0, 0, width, height, Draw.BARK, Draw.NEEDLE);
+        final DrawContext c = ctx;
+        FondEverGreen.peindre(new Peintre() {
+            @Override
+            public void rect(int x, int y, int w, int h, int argb) {
+                Draw.rect(c, x, y, w, h, argb);
+            }
+        }, width, height, System.currentTimeMillis());
 
         /* La vignette, que cet arbre n'avait pas.
          *

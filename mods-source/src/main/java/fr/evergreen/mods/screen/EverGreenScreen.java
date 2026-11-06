@@ -288,7 +288,7 @@ public class EverGreenScreen extends Screen {
         this.width  = Echelle.virtuel(largeurReelle, f);
         this.height = Echelle.virtuel(hauteurReelle, f);
         try {
-            dessiner(Echelle.virtuel(mouseX, f), Echelle.virtuel(mouseY, f), delta);
+            dessiner(Echelle.virtuel(mouseX, f), Echelle.virtuel(mouseY, f));
         } finally {
             /* Restaure AVANT de sortir du repere : le reste du jeu lit ces
                deux champs, et les lui laisser fausses ferait deriver tout ce
@@ -300,8 +300,22 @@ public class EverGreenScreen extends Screen {
         }
     }
 
-    /** Le rendu proprement dit, en coordonnees du repere agrandi. */
-    private void dessiner(int mouseX, int mouseY, float delta) {
+    /**
+     * Le rendu proprement dit, en coordonnees du repere agrandi.
+     *
+     * `delta` n'est PAS transmis, et son absence est le sujet de ce
+     * commentaire : il a traverse cette methode pendant des mois sans etre
+     * lu une seule fois. Un parametre qu'on fait suivre sans l'employer
+     * laisse croire que quelque chose s'anime ici, et c'est la trace
+     * habituelle d'une chaine cablee d'un seul cote.
+     *
+     * Le decor s'anime bel et bien — nuages, etoiles — mais sur l'horloge
+     * murale, et il la lit lui-meme. C'est necessaire : `delta` est une
+     * fraction de tick, il vaut la meme chose quand le jeu est en pause, et
+     * un menu EST un ecran de pause. Une animation pilotee par delta
+     * s'arreterait donc precisement ici.
+     */
+    private void dessiner(int mouseX, int mouseY) {
         // DrawContext (1.20+) n'existe pas en 1.8.9 : comme HudRenderMixin,
         // on le reconstitue localement plutot que de le recevoir en
         // parametre.
@@ -323,16 +337,40 @@ public class EverGreenScreen extends Screen {
     /**
      * Fond.
      *
-     * Seul endroit a changer le jour ou le dessin de texture sera confirme
-     * en 1.8.9 : il suffira d'y tracer l'image et de garder ce qui suit en
-     * repli, pour la fois ou elle manquerait.
+     * ------------------------------------------------------------------
+     * Ce qui a change, et ce qui l'avait gele
+     * ------------------------------------------------------------------
      *
-     * Trois couches, parce qu'un aplat n'a pas de profondeur : un degrade
-     * vertical, une vignette laterale qui assombrit les bords, et une lueur
-     * derriere la marque qui porte le regard vers le centre.
+     * Ce fond etait un degrade de deux couleurs, et le commentaire qui
+     * l'accompagnait disait : « seul endroit a changer le jour ou le dessin
+     * de texture sera confirme en 1.8.9 ».
+     *
+     * Ce jour etait passe depuis longtemps. `Draw.pastilleCompte`, appele
+     * par cet ecran meme une dizaine de lignes plus bas, dessine le visage
+     * du joueur avec `DrawableHelper.drawTexture` et une matrice d'echelle.
+     * La limitation etait levee, le commentaire l'ignorait, et c'est lui qui
+     * a tenu le fond en l'etat : une limitation perimee coute plus cher
+     * qu'une limitation reelle, parce que personne ne la reverifie.
+     *
+     * Le paysage ne vient pourtant pas d'une image, et c'est un choix : une
+     * image devrait etre produite, livree, chargee, redimensionnee pour
+     * chaque fenetre, et elle serait floue des que l'echelle ne serait pas
+     * entiere. Un decor en BLOCS se redimensionne exactement et ne pese
+     * rien. Voir `FondEverGreen`, qui le calcule — un seul fichier pour les
+     * deux versions du jeu, et rendable hors du jeu pour etre juge sur une
+     * image avant d'y entrer.
+     *
+     * Ce qui suit le paysage lui appartient en propre : la vignette et la
+     * lueur dependent de CETTE mise en page, pile centrale comprise, et
+     * n'ont donc rien a faire dans le fichier partage.
      */
     private void drawFond(DrawContext ctx) {
-        Draw.vGradient(ctx, 0, 0, width, height, Draw.BARK, Draw.NEEDLE);
+        final DrawContext c = ctx;
+        FondEverGreen.peindre(new Peintre() {
+            public void rect(int x, int y, int w, int h, int argb) {
+                Draw.rect(c, x, y, w, h, argb);
+            }
+        }, width, height, System.currentTimeMillis());
 
         /* Vignette : deux degrades horizontaux vers les bords. Le noir est
            pose en transparence croissante, pas en aplat, sinon les bords

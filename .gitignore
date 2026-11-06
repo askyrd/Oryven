@@ -34,3 +34,8 @@ desktop.ini
 
 # Cache Python des outils de generation
 tools/__pycache__/
+
+# Les apercus du decor du menu : des images produites a la demande par
+# tools/apercu-fond.js, jamais une source. Les versionner ferait grossir le
+# depot a chaque reglage de couleur.
+tools/apercus/

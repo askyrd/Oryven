@@ -5673,3 +5673,128 @@ tranche vide passe toujours. Le garde prouve d'abord qu'il a lu l'écran.
 ## État des tests
 
 `npm test` : **4326 assertions, 0 échec**, suite complète et jars compris.
+
+# Trente-septième passe — un commentaire tenait le décor en otage
+
+Le fond du menu en jeu était un dégradé de deux couleurs. Le commentaire qui
+l'accompagnait disait :
+
+> Seul endroit a changer le jour ou le dessin de texture sera confirme en
+> 1.8.9.
+
+Ce jour était passé depuis longtemps. `Draw.pastilleCompte` — appelé par ce
+menu même, une dizaine de lignes plus bas — dessine le visage du joueur avec
+`DrawableHelper.drawTexture` et une matrice d'échelle, et cela compile depuis
+des mois. La limitation était levée ; le commentaire l'ignorait, et c'est lui
+qui a tenu le fond en l'état.
+
+**Une limitation périmée coûte plus cher qu'une limitation réelle**, parce que
+personne ne la revérifie. C'est la même famille que la latence de la passe
+précédente : une phrase écrite une fois, jamais confrontée à une mesure, qui
+finit par décider à la place de celui qui la lit.
+
+## Ce qui remplace le dégradé
+
+Un paysage : ciel en dégradé à trois arrêts, étoiles qui scintillent, lune
+carrée — comme celle du jeu —, deux rangées de nuages qui dérivent à des
+vitesses différentes, montagnes lointaines claires, collines proches sombres
+avec leurs arbres, sapins de premier plan qui ferment le cadre, et un voile
+qui calme le tout.
+
+**Pas une image, et c'est un choix, pas un repli.** Une image devrait être
+produite, livrée dans le profil, chargée, redimensionnée pour chaque fenêtre
+— et elle serait floue dès que l'échelle ne serait pas entière. Un décor en
+blocs se redimensionne exactement, pèse zéro octet, et Minecraft est fait de
+blocs.
+
+## Un seul fichier pour les deux versions
+
+`FondEverGreen.java` ne nomme aucune classe du jeu. Il ne parle qu'à
+`Peintre`, une interface à une méthode. C'est ce qui permet au **même fichier,
+octet pour octet**, de vivre dans les deux arbres — et `tests/fond-menu.test.js`
+le refuse autrement.
+
+Les neuf viseurs ont divergé pendant des mois parce que le même dessin
+existait en deux exemplaires. La parade n'est pas la discipline, c'est
+l'unicité du fichier. Le test mesure aussi la propriété qui la rend tenable :
+qu'un seul import du jeu entre dans ce fichier, et il cesserait de compiler
+dans l'autre arbre — on en ferait deux copies, et tout recommencerait.
+
+## Jugé sur une image, pas sur une description
+
+`tools/apercu-fond.js` rend le décor hors du jeu, à n'importe quelle taille et
+à n'importe quel instant de l'animation. Ce n'est pas une réimplémentation :
+le fichier des mods est appelé tel quel, avec un autre pinceau — le mélange
+alpha de `Graphics2D` en SrcOver est celui qu'OpenGL applique.
+
+C'est ce qui a permis de corriger trois défauts de composition que personne
+n'aurait vus autrement :
+
+| Vu sur l'image | Pourquoi |
+|---|---|
+| une seule silhouette là où le code en traçait deux | les montagnes lointaines étaient **plus basses** que les collines, donc entièrement recouvertes. Un relief lointain qui ne dépasse pas le relief proche n'existe pas à l'écran, quelle que soit sa couleur |
+| une rangée de poteaux clairs sur la crête | les arbres avaient un tronc clair. Un objet **devant** un relief plus clair ne peut pas être plus clair que lui ; ce qui dépasse la crête se détache sur le ciel, donc en silhouette |
+| une barre nette d'un bord à l'autre | le talus était un rectangle plein. Une ligne parfaitement droite dans un paysage ne se lit pas comme un sol, mais comme un défaut d'affichage |
+
+Les ailes et les quarante-huit compagnons ont été livrés sans qu'aucune image
+soit produite, et ils attendent encore un regard. Ici l'image sort en trois
+secondes.
+
+## Le coût, compté plutôt que supposé
+
+Chaque rectangle est un appel de dessin, et le décor est recalculé à chaque
+image — pas de cache, parce qu'un cache invalide est un défaut silencieux de
+plus.
+
+Première mesure : 398 rectangles en 854×480, **942 en 2560×1440**. Le coût
+suivait la résolution pour montrer exactement la même chose. Tous les pas du
+décor passent maintenant par une borne proportionnelle à la largeur :
+
+| | avant | après |
+|---|---|---|
+| 854×480 | 398 | 447 |
+| 1280×720 | 559 | 559 |
+| 2560×1440 | 942 | 565 |
+| 3840×2160 | — | 598 |
+
+`PLAFOND_RECTS = 640` est posé juste au-dessus du maximum mesuré, et le test
+vérifie **aussi** que le plafond reste proche de la mesure : un plafond deux
+fois trop large ne garde rien.
+
+## `delta` traversait les deux menus sans être lu
+
+`render(.., float delta)` le passait à `dessiner(.., float delta)`, qui ne le
+lisait jamais — dans les deux arbres, la même chaîne câblée d'un seul côté.
+Un paramètre qu'on fait suivre sans l'employer laisse croire que quelque chose
+s'anime là.
+
+Le décor s'anime, lui, mais sur l'horloge murale qu'il lit lui-même. C'est
+nécessaire : `delta` est une fraction de tick, il vaut la même chose quand le
+jeu est en pause, et **un menu EST un écran de pause**. Une animation pilotée
+par delta s'arrêterait précisément là où on la veut.
+
+## Les épreuves
+
+Sept altérations, sept rouges :
+
+| Altération | Ce que le garde a dit |
+|---|---|
+| les deux arbres divergent d'un caractère | `LES DEUX ARBRES ONT DIVERGE` |
+| le décor se lie à une classe du jeu | `FondEverGreen nomme le jeu` |
+| un menu cesse de peindre le décor | `le menu peint le decor partage` |
+| `delta` revient traverser un menu | `dessiner recoit encore un float que personne ne lit` |
+| le coût explose | `669 rectangles (plafond 640)` |
+| le décor se recompose à chaque image | `le decor se recompose d'une image a l'autre` |
+| le décor est figé | `rien ne distingue t=0 de t=5200` |
+
+## Ce que le propriétaire doit encore juger
+
+Le décor a été jugé sur une image, pas en jeu. Ce que l'image ne montre pas :
+le décor **avec** les boutons, les panneaux et le texte par-dessus. La
+lisibilité a été travaillée pour cela — valeurs basses, voile, centre laissé
+libre — mais elle se vérifie à l'écran.
+
+## État des tests
+
+`npm test` : **4351 assertions, 0 échec**, suite complète, jars et `dist/`
+compris. Les deux arbres compilent.
