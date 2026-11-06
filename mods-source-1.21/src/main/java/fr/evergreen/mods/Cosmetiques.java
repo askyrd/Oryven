@@ -106,7 +106,7 @@ public final class Cosmetiques {
      * et c'est precisement ainsi qu'un cosmetique se retrouve a moitie
      * rafraichi : la cape change, le chapeau reste.
      */
-    public static void rafraichir() {
+    private static void rafraichir() {
         EverGreenModsEntrypoint.LOGGER.info(
             "Cosmetiques modifies par le launcher — relecture.");
 

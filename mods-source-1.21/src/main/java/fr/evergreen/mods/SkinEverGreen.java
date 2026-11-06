@@ -152,7 +152,7 @@ public final class SkinEverGreen {
     }
 
     /** Vrai si les bras font trois pixels de large au lieu de quatre. */
-    public static boolean estFin() {
+    private static boolean estFin() {
         lireProfil();
         return slim;
     }
@@ -168,7 +168,7 @@ public final class SkinEverGreen {
      * ecran, et relire un PNG soixante fois par seconde saturerait le disque
      * pour une image qui ne change pas.
      */
-    public static synchronized Identifier get() {
+    private static synchronized Identifier get() {
         if (tente) return texture;
         tente = true;
 
@@ -326,7 +326,7 @@ public final class SkinEverGreen {
     }
 
     /** Largeur occupee par la silhouette, pour un facteur donne. */
-    public static int largeurSilhouette(int k) {
+    private static int largeurSilhouette(int k) {
         return (8 + largeurBras() * 2) * k;
     }
 

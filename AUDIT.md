@@ -5918,3 +5918,99 @@ parce qu'il compare les écrans ouverts, pas les panneaux.
 `npm test` : **4272 assertions, 0 échec**, suite complète, jars et `dist/`
 compris. Les deux arbres compilent. Le compte baisse de 79 : c'est ce que
 coûtaient en assertions les 185 lignes mortes.
+
+# Trente-neuvième passe — le garde cherchait un nom, pas un appel
+
+La passe précédente a supprimé `EverGreenTitleScreen` : cent quatre-vingt-cinq
+lignes remplacées par `TitleScreenSwapper` et laissées en place. Le garde
+`rien-de-mort` ne l'avait pas vu, et la raison méritait d'être traitée plutôt
+que contournée.
+
+Il cherche le **nom nu** de chaque méthode publique dans tout le corpus. C'est
+voulu : une référence de méthode — `HudRenderer::renderHud` — n'a pas de
+parenthèse, et ne compter que la syntaxe d'appel déclarait mort le dessin
+entier du HUD 1.21.
+
+Mais ce choix ouvre un trou : **un nom courant passe toujours**. La méthode
+s'appelait `register()`, dans un arbre qui enregistre des canaux, des
+événements et des écrans.
+
+## Ce que ferme la règle qualifiée
+
+Pour une statique **publique**, le trou se referme sans rien perdre : depuis un
+autre fichier, on ne peut l'atteindre que qualifiée — `Classe.methode`,
+`Classe::methode`, ou un import statique. Le nom nu ne suffit plus.
+
+Vingt-cinq méthodes n'étaient appelées que depuis leur propre fichier.
+Vingt-deux sont passées en privé, et **les deux arbres compilent** : aucune
+n'était atteinte autrement. Trois étaient vraiment mortes, et chacune racontait
+quelque chose.
+
+## `EmoteReseau.oublier()` — l'intention qui ne s'exécutait pas
+
+Son commentaire disait « vide la file ; à la déconnexion, ces émotes ne
+concernent plus personne ». Aucun appel, nulle part.
+
+En cherchant où la brancher, j'ai trouvé mieux que la déconnexion : **le
+remplissage ne regardait pas si le mod était allumé**. Le mixin de réception
+rangeait les émotes dans la file sans condition. Émotes désactivées, la file se
+remplissait jusqu'à son plafond ; on les rallume, et le premier battement
+rejoue d'un coup tout ce qui s'y était accumulé — une salve que personne n'a
+demandée, de joueurs parfois partis depuis longtemps.
+
+Le garde est posé dans `recevoir()`, pas dans le mixin : les deux arbres ont
+deux chemins de réception différents et un seul `recevoir`. `oublier()` y est
+appelée, et redevient privée.
+
+## `CosmeticState.count()` — une divergence qui n'est pas la mienne à trancher
+
+Morte en 1.21, vivante en 1.8.9 où elle alimente la carte « COLLECTION » du
+menu. J'allais ajouter la carte à la 1.21 — puis j'ai lu le commentaire de
+`drawIdentite` : *« les deux panneaux de droite ayant disparu, ce coin était
+vide »*. Ils ont été retirés **exprès**.
+
+Je n'ai donc pas défait un choix de mise en page. La méthode morte est retirée,
+et la question reste posée au propriétaire : **en 1.21, le joueur ne voit nulle
+part combien de pièces il possède**, là où la 1.8.9 le lui dit sur le menu.
+
+## La bévue que la voie Java a rattrapée
+
+Mon balayage ne lisait que `src/main/java`. Il a donc réclamé qu'on rende
+privée `CosmeticLibrary.cheminSur()` — que `mods-source/tests/CosmeticLibraryTest.java`
+appelle. `npm run test:java` a refusé de compiler, en deux lignes claires.
+
+Deux corrections, pas une : la méthode redevient publique, **et le garde lit
+désormais aussi les tests Java de l'arbre**. Un garde qui pousse à casser un
+test est un garde à corriger — il jugeait sur un corpus plus étroit que la
+réalité.
+
+## Le balayage qui a produit la passe précédente devient un garde
+
+« Un paramètre privé qu'on reçoit est un paramètre qu'on lit. » Cent
+quatre-vingt-deux signatures examinées en 1.8.9, cent soixante-dix en 1.21.
+
+Records et mixins exclus, et pour une raison : la signature d'un mixin est
+imposée par la méthode cible, les composants d'un record passent par des
+accesseurs. Sans ces deux exclusions, le balayage rendait quarante-six faux
+positifs pour onze vrais.
+
+Avec un filet des deux côtés : le nombre de signatures examinées est affiché et
+vérifié. Un balayage qui ne voit rien passe toutes les assertions.
+
+## Les épreuves
+
+| Altération | Ce que le garde a dit |
+|---|---|
+| une statique redevient publique sans appelant | `rends-la privee, ou retire-la : Draw.marque` |
+| un écran remplacé mais laissé en place (le cas exact qui avait échappé) | `rends-la privee, ou retire-la : EcranFantome.register` |
+| `delta` revient dans un écran | `1 parametre(s) recu(s) et jamais lu(s)` |
+
+La deuxième a d'abord été mal construite : le fichier fantôme n'était pas
+suivi par git, et le garde liste les fichiers via `git ls-files`. Elle mesurait
+la visibilité du fichier, pas la règle. Le code mort réel, lui, est toujours
+commité.
+
+## État des tests
+
+`npm test` : **4284 assertions, 0 échec**, voie Java comprise, jars et `dist/`
+à jour. Les deux arbres compilent.

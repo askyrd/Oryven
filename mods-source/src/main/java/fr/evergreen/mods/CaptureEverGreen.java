@@ -104,7 +104,7 @@ public final class CaptureEverGreen {
     }
 
     /** Le dossier des captures, ou null si le jeu n'a pas de dossier. */
-    public static Path dossier() {
+    private static Path dossier() {
         try {
             MinecraftClient client = MinecraftClient.getInstance();
             if (client == null || client.runDirectory == null) return null;

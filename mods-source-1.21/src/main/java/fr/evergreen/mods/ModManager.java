@@ -602,7 +602,7 @@ public final class ModManager {
     }
 
     /** Ce mod peut-il etre eteint depuis le launcher ? */
-    public static boolean isAlwaysOn(String modId) {
+    private static boolean isAlwaysOn(String modId) {
         return ALWAYS_ON.contains(modId);
     }
 
@@ -778,7 +778,7 @@ public final class ModManager {
     /* ------------------------------------------------------------------ */
 
     /** La declaration d un reglage donne, ou null si le mod ne l offre pas. */
-    public static Reglage declaration(String modId, String cle) {
+    private static Reglage declaration(String modId, String cle) {
         HudMod mod = HudRenderer.parId(modId);
         if (mod == null || cle == null) return null;
         for (Reglage r : mod.reglages()) {

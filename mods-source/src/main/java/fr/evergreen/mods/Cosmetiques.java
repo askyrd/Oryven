@@ -122,7 +122,7 @@ public final class Cosmetiques {
      * un emplacement demande desormais une ligne ici, et le compilateur ne la
      * reclamera pas — d'ou le test qui la reclame a sa place.
      */
-    public static void rafraichir() {
+    private static void rafraichir() {
         EverGreenModsEntrypoint.LOGGER.info(
             "Cosmetiques modifies par le launcher — relecture.");
 

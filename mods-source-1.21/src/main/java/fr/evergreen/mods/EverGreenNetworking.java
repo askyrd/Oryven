@@ -111,7 +111,7 @@ public final class EverGreenNetworking {
      * Toute valeur illisible est ecartee individuellement — une entree abimee
      * ne doit pas vider la liste et faire disparaitre tous les reperes.
      */
-    public static Set<UUID> decodeBroadcast(byte[] raw) {
+    private static Set<UUID> decodeBroadcast(byte[] raw) {
         Set<UUID> out = new HashSet<>();
         if (raw == null || raw.length == 0) return out;
 

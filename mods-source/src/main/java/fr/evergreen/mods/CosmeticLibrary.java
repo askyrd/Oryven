@@ -138,6 +138,11 @@ public final class CosmeticLibrary {
      * un chemin absolu feraient sortir du dossier des cosmetiques ; le jeu
      * ouvrirait alors un fichier arbitraire du disque de l'utilisateur.
      */
+    /* Publique parce qu un test Java l appelle : voir
+       mods-source/tests/CosmeticLibraryTest.java. Elle avait ete passee en
+       prive par un balayage qui ne lisait que src/main/java — le garde
+       lit desormais aussi les tests, et la voie `npm run test:java` a
+       rattrape la bevue en refusant de compiler. */
     public static boolean cheminSur(String tex) {
         if (tex == null) return false;
         if (!tex.matches("[a-z0-9_-]+/[a-z0-9_-]+\\.png")) return false;
@@ -164,7 +169,7 @@ public final class CosmeticLibrary {
      * une chaine vide plutot qu'une phrase inventee : la carte reprend alors
      * sa mise en page d'avant, ce qui vaut mieux qu'une promesse fausse.
      */
-    public static String ouCaSeVoit(String slot) {
+    private static String ouCaSeVoit(String slot) {
         if (slot == null) return "";
         if (slot.equals("cape")) return "dans ton dos";
         if (slot.equals("back")) return "ailes, dans ton dos";
@@ -252,7 +257,7 @@ public final class CosmeticLibrary {
     }
 
     /** Nombre de pieces indexees — pour le diagnostic. */
-    public static int size() {
+    private static int size() {
         charger();
         synchronized (CosmeticLibrary.class) {
             return index.size();

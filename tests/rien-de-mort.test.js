@@ -162,6 +162,186 @@ for (const arbre of ["mods-source", "mods-source-1.21"]) {
 }
 
 console.log("");
+
+console.log("");
+console.log("=== Une statique publique est appelee de maniere QUALIFIEE ===");
+{
+  /* Pourquoi cette section s'ajoute a celle du dessus.
+   *
+   * Le balayage precedent cherche le nom NU dans tout le corpus. C'est
+   * volontaire : une reference de methode — `HudRenderer::renderHud` — n'a
+   * pas de parenthese, et ne compter que la syntaxe d'appel declarait mort
+   * le dessin entier du HUD 1.21.
+   *
+   * Mais ce choix ouvre un trou, et il a coute cher : un nom COURANT passe
+   * toujours. `EverGreenTitleScreen.register()` est restee en place apres
+   * avoir ete remplacee par TitleScreenSwapper — cent quatre-vingt-cinq
+   * lignes que plus rien n'appelait — parce que « register » apparait
+   * forcement ailleurs dans un arbre qui enregistre des canaux, des
+   * evenements et des ecrans.
+   *
+   * Pour une statique PUBLIQUE, le trou se ferme sans rien perdre : depuis
+   * un autre fichier, on ne peut l'atteindre que qualifiee —
+   * `Classe.methode`, `Classe::methode`, ou un import statique. On exige
+   * donc cela, et le nom nu ne suffit plus.
+   *
+   * Si elle n'est appelee que depuis son propre fichier, elle n'a pas a
+   * etre publique : ce n'est pas du zele, c'est ce qui fait qu'on remarque
+   * le jour ou plus personne ne l'appelle du tout. */
+
+  for (const arbre of ["mods-source", "mods-source-1.21"]) {
+    const java = suivis.filter(
+      (f) => f.startsWith(arbre + "/src/") && /\.java$/.test(f));
+
+    /* Les tests Java de l'arbre comptent comme appelants.
+     *
+     * Ils vivent dans `<arbre>/tests/`, hors de `src/`, et sont compiles
+     * par `npm run test:java`. Sans eux, ce garde a reclame qu'on rende
+     * privee `CosmeticLibrary.cheminSur()` — que `CosmeticLibraryTest`
+     * appelle. La voie Java a refuse de compiler et rattrape la bevue,
+     * mais un garde qui pousse a casser un test est un garde a corriger :
+     * il jugeait sur un corpus plus etroit que la realite. */
+    const appelants = suivis.filter(
+      (f) => f.startsWith(arbre + "/") && /\.java$/.test(f));
+
+    ok(java.length > 50, arbre + " : l'arbre est bien lu (" + java.length + " fichiers)");
+    ok(appelants.length > java.length,
+       arbre + " : " + (appelants.length - java.length)
+       + " test(s) Java comptent aussi comme appelants");
+
+    const corpus = {};
+    for (const f of appelants) corpus[f] = codeDe(f);
+
+    const nonQualifiees = [];
+
+    for (const f of java) {
+      const src = corpus[f];
+      const classe = path.basename(f, ".java");
+
+      /* Les mixins sont exclus : leur point d'entree est nomme dans un
+         fichier JSON, pas appele depuis du Java. */
+      if (/[\\/]mixin[\\/]/.test(f)) continue;
+
+      const noms = new Set();
+      const motifDecl =
+        /\bpublic\s+static\s+(?:final\s+|synchronized\s+)*[\w.$<>[\],?\s]+?\s(\w+)\s*\(/g;
+      for (const m of src.matchAll(motifDecl)) noms.add(m[1]);
+
+      for (const nom of noms) {
+        if (CADRE.has(nom) || nom === classe || nom === "main") continue;
+
+        let vu = false;
+        for (const g of appelants) {
+          if (g === f) continue;
+          const s = corpus[g];
+          if (new RegExp("\\b" + classe + "\\s*(?:\\.|::)\\s*" + nom + "\\b").test(s)
+              || new RegExp("import\\s+static\\s+[\\w.]*" + classe + "\\." + nom + "\\b").test(s)
+              || new RegExp("import\\s+static\\s+[\\w.]*" + classe + "\\.\\*").test(s)) {
+            vu = true;
+            break;
+          }
+        }
+        if (!vu) nonQualifiees.push(classe + "." + nom);
+      }
+    }
+
+    const inattendues = nonQualifiees.filter((m) => !(m in TOLEREES));
+    ok(inattendues.length === 0,
+       inattendues.length === 0
+         ? arbre + " : toute statique publique est appelee d'ailleurs, qualifiee"
+         : arbre + " : " + inattendues.length
+           + " statique(s) publique(s) que personne n'appelle de l'exterieur — "
+           + "rends-la privee, ou retire-la : " + inattendues.join(", "));
+  }
+}
+
+console.log("");
+console.log("=== Un parametre prive qu'on recoit est un parametre qu'on lit ===");
+{
+  /* Ce balayage a produit la trente-huitieme passe.
+   *
+   * `delta` traversait le menu sans etre lu. En cherchant le MOTIF plutot
+   * que le cas, on en a trouve cinquante-sept, onze vrais une fois ecartes
+   * les records et les mixins — et deux n'etaient pas des scories de style :
+   * un ecran qui recevait la souris sans s'en servir, et surtout une
+   * exception reseau recue et jetee, qui laissait le journal annoncer une
+   * panne sans jamais dire laquelle.
+   *
+   * On ne regarde que les methodes PRIVEES : leur signature appartient au
+   * projet. Une methode publique peut redefinir une API du jeu, et devoir
+   * accepter un parametre qu'elle n'emploie pas n'est alors pas un defaut
+   * mais une obligation. Meme raison pour les mixins, dont la signature est
+   * imposee par la methode cible, et pour les records, dont les composants
+   * passent par des accesseurs. */
+
+  const sansChaines = (s) => s.replace(/"(\\.|[^"\\])*"/g, '""');
+
+  /* Le corps d'une methode, par comptage d'accolades. Une regex ne sait pas
+     ou une methode finit, et s'arreter a la premiere accolade fermante
+     ferait passer pour mort tout parametre lu apres un `if`. */
+  function corpsDe(src, depuis) {
+    const i = src.indexOf("{", depuis);
+    if (i < 0) return null;
+    let n = 0;
+    for (let j = i; j < src.length; j++) {
+      if (src[j] === "{") n++;
+      else if (src[j] === "}") { n--; if (n === 0) return src.slice(i + 1, j); }
+    }
+    return null;
+  }
+
+  for (const arbre of ["mods-source", "mods-source-1.21"]) {
+    const java = suivis.filter(
+      (f) => f.startsWith(arbre + "/src/") && /\.java$/.test(f)
+             && !/[\\/]mixin[\\/]/.test(f));
+
+    ok(java.length > 40, arbre + " : " + java.length + " fichiers balayes (mixins exclus)");
+
+    const morts = [];
+    let signaturesVues = 0;
+
+    for (const f of java) {
+      const src = sansChaines(codeDe(f));
+      /* `(?!record\b)` ecarte les records : « private record Hotspot(int x,
+         … ) » n'est pas une methode, et ses composants se lisent par
+         accesseur. Sans cette exclusion, le balayage rendait quarante-six
+         faux positifs pour onze vrais. */
+      const re =
+        /\bprivate\s+(?:static\s+)?(?:final\s+)?(?!record\b)[\w<>[\],.\s]+?\s+(\w+)\s*\(([^)]*)\)\s*\{/g;
+
+      let m;
+      while ((m = re.exec(src)) !== null) {
+        const methode = m[1];
+        const params = m[2].trim();
+        if (!params) continue;
+
+        const corps = corpsDe(src, m.index + m[0].length - 1);
+        if (corps === null) continue;
+        signaturesVues++;
+
+        for (const p of params.split(",")) {
+          const mots = p.trim().split(/\s+/);
+          const nom = mots[mots.length - 1].replace(/\[\]/g, "");
+          if (!/^[a-zA-Z_]\w*$/.test(nom)) continue;
+          if (!new RegExp("\\b" + nom + "\\b").test(corps)) {
+            morts.push(path.basename(f, ".java") + "." + methode + "(… " + nom + " …)");
+          }
+        }
+      }
+    }
+
+    /* Un balayage qui n'a vu aucune signature passerait l'assertion suivante
+       en silence : c'est le faux vert habituel. */
+    ok(signaturesVues > 30,
+       arbre + " : " + signaturesVues + " signature(s) privee(s) examinee(s)");
+
+    ok(morts.length === 0,
+       morts.length === 0
+         ? arbre + " : tout parametre prive recu est lu"
+         : arbre + " : " + morts.length + " parametre(s) recu(s) et jamais lu(s) — "
+           + morts.join(", "));
+  }
+}
 console.log("=== Et la liste des exceptions ne grossit pas en silence ===");
 {
   /* Chaque tolerance porte une raison non vide : c'est ce qui rend l'ajout

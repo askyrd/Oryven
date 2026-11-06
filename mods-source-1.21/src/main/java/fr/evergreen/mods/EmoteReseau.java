@@ -208,6 +208,22 @@ public final class EmoteReseau {
 
     static synchronized void recevoir(UUID qui) {
         if (qui == null) return;
+        /* Le mod peut etre eteint, et le remplissage ne le regardait pas.
+         *
+         * La file se remplissait pendant tout le temps ou il l'etait —
+         * jusqu'a FILE_MAX — et le rallumer rejouait d'un coup tout ce qui
+         * s'y etait accumule : une salve d'emotes que personne n'avait
+         * demandee, de joueurs parfois partis depuis longtemps.
+         *
+         * `oublier()` existait exactement pour cela. Son commentaire disait
+         * « a la deconnexion : ces emotes ne concernent plus personne », et
+         * aucun appel ne la nommait nulle part. Une methode d'oubli que
+         * personne n'appelle est pire que son absence : elle fait croire
+         * que le menage a lieu.
+         *
+         * Le garde est ici, et pas dans le mixin : les deux arbres ont deux
+         * chemins de reception differents et un seul `recevoir`. */
+        if (!ModManager.isModEnabled("cosmeticemote")) { oublier(); return; }
         if (file.size() >= FILE_MAX) file.pollFirst();
         file.addLast(qui);
     }
@@ -222,7 +238,7 @@ public final class EmoteReseau {
     }
 
     /** Vide la file. A la deconnexion : ces emotes ne concernent plus personne. */
-    public static synchronized void oublier() {
+    private static synchronized void oublier() {
         file.clear();
     }
 }

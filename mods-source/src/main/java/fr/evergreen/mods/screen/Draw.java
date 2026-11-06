@@ -346,7 +346,7 @@ public final class Draw {
      * taille, une matrice de bits serait illisible dans le source et
      * impossible a ajuster.
      */
-    public static void marque(DrawContext ctx, int x, int y, int taille, int couleur) {
+    private static void marque(DrawContext ctx, int x, int y, int taille, int couleur) {
         if (taille < 6) return;
         final int u = Math.max(1, taille / 8);      // le pixel de la marque
 

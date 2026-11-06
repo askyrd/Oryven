@@ -100,7 +100,7 @@ public final class CaptureEverGreen {
     /* ------------------------------------------------------------------ */
 
     /** Le dossier des captures du jeu courant. */
-    public static Path dossier() {
+    private static Path dossier() {
         MinecraftClient c = MinecraftClient.getInstance();
         if (c == null || c.runDirectory == null) return null;
         return c.runDirectory.toPath().resolve("screenshots");

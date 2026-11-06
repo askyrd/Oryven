@@ -96,7 +96,7 @@ public final class StyleHud {
     /* Mesures                                                          */
     /* --------------------------------------------------------------- */
 
-    public static int largeur(String s) {
+    private static int largeur(String s) {
         return Draw.width(s);
     }
 
