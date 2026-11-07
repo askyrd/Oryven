@@ -3142,6 +3142,39 @@ $("optSave").addEventListener("click", async () => {
   renderBoard();
   renderJava();
 
+  /* Ce que le main n'a PAS retenu.
+
+     `cfg-set` valide chaque reglage et ecarte en silence ce qui ne passe
+     pas — un `continue`, sans erreur. Le plus facile a rater est le chemin
+     de Java : il doit pointer sur le binaire, pas sur son dossier, et un
+     « .../jdk-21/bin » colle depuis l'explorateur est refuse sans un mot.
+
+     L'ecran affichait « Enregistre » dans tous les cas. Le joueur repartait
+     avec un reglage qu'il croyait pose, et retrouvait l'ancien au lancement
+     suivant. Meme forme que l'echelle du HUD et que la liste des serveurs :
+     une interface qui affirme que tout va bien.
+
+     La comparaison porte sur la config RELUE, pas sur la reponse de
+     cfgSet : `cfg = await eg.cfgGet()` ci-dessus vient deja de la faire,
+     et c'est la meme verite. */
+  const refuses = Object.keys(patch).filter(
+    (k) => String(cfg[k]) !== String(patch[k]));
+
+  if (refuses.length) {
+    const precisions = {
+      javaPath: "le chemin doit mener au binaire (java.exe), pas a son dossier",
+      winSize: "taille de fenetre inconnue",
+      ramMax: "quantite de memoire refusee",
+      authMode: "mode de connexion inconnu",
+      autoJava: "valeur refusee",
+    };
+    notify(refuses.length === 1 ? "Un reglage n'a pas ete enregistre"
+                                : refuses.length + " reglages non enregistres",
+           refuses.map((k) => (precisions[k] || k)).join(" ; "),
+           "bad");
+    return;   // pas de « Enregistre » : il ne l'est pas
+  }
+
   const s = $("optSaved");
   s.hidden = false;
   setTimeout(() => { s.hidden = true; }, 1800);

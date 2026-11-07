@@ -6254,3 +6254,68 @@ fermer l'application du propriétaire pendant qu'il s'en sert.
 
 **À faire avant de jouer** : fermer « EverGreen Client », puis `npm run dist`.
 Tout le reste de la suite passe.
+
+# Quarante-troisième passe — « Enregistré », sauf que non
+
+## Trois listes qui ne se parlent pas
+
+`cfg-set` a trois listes qui devraient coïncider et qu'aucun code ne confronte :
+
+| | ce qu'elle décrit |
+|---|---|
+| `ALLOWED_KEYS` | ce que l'interface a le droit d'**écrire** |
+| `publicCfg()` | ce que l'interface peut **lire** |
+| `eg.cfgSet({…})` | ce que l'interface **essaie** d'écrire |
+
+Le relevé est rassurant sur un point : aucune clé écrite par l'interface
+n'est hors de la liste permise. Deux clés sont permises sans être lisibles —
+`apiEndpoint` et `clientVersion` — mais toutes deux sont posées par `main.js`
+lui-même, pas par l'interface, et aucun écran ne les touche.
+
+## Le réglage le plus facile à rater
+
+L'écran des options enregistre cinq réglages d'un coup, puis affiche
+« Enregistré ». `cfg-set` les valide un par un et **écarte en silence** ce qui
+ne passe pas.
+
+Le plus exposé est le chemin de Java. Il doit pointer sur le **binaire** :
+
+```js
+const base = path.basename(brut).toLowerCase();
+if (base !== "java" && base !== "java.exe" && base !== "javaw.exe") continue;
+```
+
+Un chemin collé depuis l'explorateur — `C:\Program Files\Java\jdk-21\bin` —
+se termine par `bin`. Refusé, sans un mot, et l'écran affichait « Enregistré ».
+Le joueur repartait avec un réglage qu'il croyait posé, et retrouvait l'ancien
+au lancement suivant.
+
+L'écran compare maintenant ce qu'il a demandé à ce que la config relue
+contient, nomme les réglages non retenus, et **n'affiche plus « Enregistré »
+quand il ne l'est pas**. Pour le chemin Java, il dit pourquoi : « le chemin
+doit mener au binaire (java.exe), pas à son dossier ».
+
+C'est la troisième fois que cette forme apparaît — après l'échelle du HUD et
+la liste des serveurs. Une interface qui affirme que tout va bien.
+
+## Un test qui contraignait la prose
+
+Deux fois dans la même séance, `lecture-du-code` a rougi parce qu'un
+commentaire que je venais d'écrire citait `await eg.` ou `function`.
+
+Son but est juste : vérifier qu'aucune ligne de code ne disparaît au
+nettoyage. Mais il exigeait l'**égalité stricte** entre le brut et le nettoyé,
+alors qu'un jalon cité dans un commentaire **doit** disparaître — c'est le
+travail de la lecture, pas une perte. Il interdisait donc, de fait, de
+mentionner une forme de code dans un commentaire.
+
+Il compte désormais séparément les occurrences en commentaire, et vérifie
+`brut = ce qui reste + ce qui était en commentaire`. L'égalité redevient
+exacte, la prose redevient libre, et la propriété centrale tient toujours :
+deux altérations du nettoyeur — qu'il se mette à manger `await ` ou
+`function ` — le font rougir aussitôt.
+
+## État des tests
+
+`npm test` : **4382 assertions, 0 échec**, voie Java comprise, jars et `dist/`
+à jour.

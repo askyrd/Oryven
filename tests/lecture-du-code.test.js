@@ -150,10 +150,30 @@ console.log("=== Sur les vrais fichiers, rien ne disparait ===");
       const vuSeul = compte(seul);
       const vuSansP = compte(sansP);
 
-      ok(vuSeul === attendu,
-         fichier + " : « " + j + " » " + vuSeul + "/" + attendu + " apres codeSeul");
-      ok(vuSansP === attendu,
-         fichier + " : « " + j + " » " + vuSansP + "/" + attendu + " apres sansCommentaires");
+      /* Un jalon CITE DANS UN COMMENTAIRE doit disparaitre : c'est le
+         travail de la lecture, pas une perte.
+
+         Ce test exigeait l'egalite stricte, et rougissait donc des qu'un
+         commentaire mentionnait « await eg. » ou « function » — une
+         contrainte sur la REDACTION, que rien ne justifie. Il l'a fait
+         deux fois en une seance, chaque fois sur un commentaire qui
+         documentait correctement le code voisin.
+
+         Ce qu'il faut verifier, c'est qu'aucune occurrence ne disparait
+         SANS raison : brut = ce qui reste + ce qui etait en commentaire.
+         L'egalite redevient exacte, et la prose redevient libre. */
+      const dansCommentaires = (() => {
+        const blocs = brut.match(/\/\*[\s\S]*?\*\//g) || [];
+        const lignes = brut.match(/\/\/[^\n]*/g) || [];
+        return [...blocs, ...lignes].reduce((n, c) => n + compte(c), 0);
+      })();
+
+      ok(vuSeul + dansCommentaires === attendu,
+         fichier + " : « " + j + " » " + vuSeul + " + " + dansCommentaires
+         + " en commentaire = " + attendu + " apres codeSeul");
+      ok(vuSansP + dansCommentaires === attendu,
+         fichier + " : « " + j + " » " + vuSansP + " + " + dansCommentaires
+         + " en commentaire = " + attendu + " apres sansCommentaires");
     }
   }
 }
