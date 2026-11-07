@@ -6150,3 +6150,107 @@ Deux filets, parce qu'une règle qui ne garde rien passe toujours :
 
 `npm test` : **4376 assertions, 0 échec**, voie Java comprise, jars et `dist/`
 à jour.
+
+# Quarante-deuxième passe — six pastilles pour deux profils
+
+## Ce que la passe cherchait
+
+Trente-huit canaux de `main.js` savent répondre `ok: false`. Quand l'appelant
+jette la réponse, l'échec n'arrive jamais jusqu'au joueur : il clique, rien ne
+se passe, et rien ne le dit.
+
+Deux trouvés :
+
+**`game-kill`** rend `{ ok: false }` quand il n'y a aucun processus, et quand
+`.kill()` lève. Le journal écrivait « Arrêt forcé demandé » dans tous les cas —
+y compris quand le jeu continuait de tourner.
+
+**`versions-list`** était **attendu** au chargement et sa réponse jetée. Le
+commentaire de `VERSIONS` promettait pourtant qu'il servait « ne serait-ce que
+pour vérifier que Mojang répond ». Il ne vérifiait rien : personne ne lisait la
+réponse. Et hors ligne, il retardait l'affichage de **vingt secondes** — le
+minuteur du handler — pour un résultat dont on ne faisait rien.
+
+Il est désormais lancé sans être attendu, et sa réponse est lue : savoir que
+Mojang est injoignable *avant* de cliquer sur Jouer vaut mieux que de
+l'apprendre au milieu d'un téléchargement.
+
+## Ce que la passe a provoqué, et qui valait plus que ce qu'elle cherchait
+
+Ne plus attendre Mojang a resserré la séquence de démarrage. Un test a aussitôt
+rougi : **six pastilles pour deux profils**.
+
+`renderProfilsMods` vidait sa boîte **avant** d'attendre. Un vidage posé avant
+une attente ne protège de rien : deux appels rapprochés vident chacun la boîte,
+puis ajoutent chacun leurs éléments dans la même boîte déjà vidée. Le défaut
+était **latent** — il suffisait que deux rendus se croisent ; il est devenu
+systématique au démarrage.
+
+L'en-tête de `tests/reentrance.test.js` annonçait pourtant vérifier « les deux
+endroits où ce piège était réellement présent ». Il y en avait **six**. Les
+autres dormaient parce que personne ne les avait cherchés : on avait corrigé
+des cas, pas un motif.
+
+Les cinq autres — `renderJava`, `loadAudit`, `renderFabric`, `renderShaders`,
+`ouvrirReglagesVersion` — passent maintenant par `nouvelleDemande()`, une seule
+implémentation pour toutes les vues. Cinq copies d'un même compteur seraient
+cinq occasions de diverger.
+
+Le vidage reste où il est : il donne au joueur le signe immédiat que quelque
+chose se recharge. C'est l'**écriture** qui est gardée.
+
+## Trois fois où l'outil regardait mal
+
+Cette passe a produit plus de faux positifs que de défauts, et chacun a été
+corrigé dans l'outil plutôt que toléré dans le rapport.
+
+**Un appel passé en argument n'est pas une instruction.** La première version du
+balayage IPC cherchait « début de ligne, appel, point-virgule » par expression
+régulière. Trois faux positifs, tous de la forme `frAgir(() => eg.friendsRemove(f.id), "…")` :
+le joker traversait la parenthèse fermante. On équilibre désormais les
+parenthèses et on regarde ce qui suit vraiment la fin de l'appel.
+
+**Un vidage avant attente n'est dangereux que s'il y a un ajout après.**
+`renderServers` remplit tout avant son premier `await` et sortait pourtant de la
+liste. Trois conditions, pas deux.
+
+**Le garde mesurait un mot, pas un mécanisme.** Il cherchait la présence de
+« encoreMoi » dans le corps. Les épreuves sont passées au vert : en retirant la
+*déclaration* et en laissant le *test*, le mot était toujours là. Il vérifie
+maintenant les trois éléments **dans l'ordre** — demande ouverte avant
+l'attente, vérifiée après, et avant le premier ajout.
+
+Et une quatrième, dans l'épreuve elle-même : l'ancre `const encoreMoi = nouvelleDemande("java")`
+frappait l'**exemple du commentaire** du helper plutôt que le code. L'épreuve
+passait au vert sans rien changer de ce qui s'exécute — un faux vert produit par
+l'épreuve.
+
+## Une épreuve qui doit rester verte
+
+`renderProfilsMods` n'a pas été corrigée par un compteur mais par le
+**déplacement** de son vidage après l'attente : le doublement y devient
+impossible par construction. Retirer son compteur ne doit donc pas faire rougir
+le balayage — sinon il réclamerait un garde là où le problème n'existe plus, et
+pousserait à empiler des protections au lieu de reconnaître une correction.
+
+## Les épreuves
+
+| Altération | Attendu | Obtenu |
+|---|---|---|
+| l'arrêt forcé redevient aveugle | rouge | `game-kill (1/1)` |
+| la liste des versions redevient jetée | rouge | `versions-list (1/1)` |
+| un appel passé en argument | **vert** | vert |
+| la demande n'est plus ouverte | rouge | `ReferenceError: encoreMoi is not defined` |
+| la demande ouverte, jamais vérifiée | rouge | `renderJava (demande ouverte, jamais verifiee)` |
+| la vérification passe avant l'attente | rouge | `renderJava (verifiee AVANT l'attente : ne garde rien)` |
+| le compteur des profils disparaît | **vert** | vert |
+
+## État des tests
+
+`npm test` : **une seule ligne rouge, et elle est exacte** — « 1 fichier(s) en
+retard : renderer\app.js ». Le `dist/` n'a pas pu être reconstruit : le
+launcher empaqueté était ouvert (EBUSY), et il n'appartient pas à l'audit de
+fermer l'application du propriétaire pendant qu'il s'en sert.
+
+**À faire avant de jouer** : fermer « EverGreen Client », puis `npm run dist`.
+Tout le reste de la suite passe.

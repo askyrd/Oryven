@@ -245,5 +245,133 @@ console.log("\n=== Ce que cfg-set RETIENT, l'interface doit le relire ===");
     ok(n > 0, "« " + cle + " » est bien enregistre quelque part (" + n + " appel(s))");
   }
 }
+
+/* ====================================================================== */
+console.log("\n=== Un canal qui sait echouer, et un appel qui l'ignore ===");
+{
+  /* Le defaut.
+   *
+   * Trente-huit canaux de main.js savent repondre « ok: false ». Quand
+   * l'appelant jette la reponse, l'echec n'arrive jamais jusqu'au joueur :
+   * il clique, rien ne se passe, et rien ne le dit.
+   *
+   * Deux trouves ici :
+   *
+   *   `game-kill` rend { ok: false } quand il n'y a aucun processus, et
+   *   quand .kill() leve. Le journal ecrivait « Arret force demande » dans
+   *   tous les cas — y compris quand le jeu continuait de tourner.
+   *
+   *   `versions-list` etait ATTENDU au chargement et sa reponse jetee. Le
+   *   commentaire de VERSIONS promettait pourtant qu'il servait « ne
+   *   serait-ce qu'a verifier que Mojang repond » : il ne verifiait rien, et
+   *   hors ligne il retardait l'affichage de vingt secondes — le minuteur du
+   *   handler — pour une reponse dont personne ne faisait rien.
+   *
+   * ----------------------------------------------------------------
+   * Pourquoi une analyse de parentheses et pas une expression reguliere
+   * ----------------------------------------------------------------
+   *
+   * La premiere version de ce balayage cherchait « debut de ligne, appel,
+   * point-virgule » avec une regex. Elle rendait trois faux positifs, tous
+   * de la meme forme : un appel PASSE EN ARGUMENT a un helper qui, lui, lit
+   * la reponse —
+   *
+   *     frAgir(() => eg.friendsRemove(f.id), "Ami retire");
+   *
+   * La regex voyait « eg.friendsRemove( … ); » parce que son joker traversait
+   * la parenthese fermante. On equilibre donc les parentheses, et on regarde
+   * ce qui suit VRAIMENT la fin de l'appel. */
+
+  /**
+   * Les appels de `eg.<nom>` dont la reponse est jetee.
+   *
+   * Un appel est « jete » quand sa parenthese fermante est suivie d'un
+   * point-virgule et que rien ne le precede sur sa ligne — ni affectation,
+   * ni `return`, ni `(` d'un appel englobant. Un `.then(`, un `.catch(` ou
+   * un `.finally(` qui suit comptent comme une lecture : la reponse est
+   * traitee, meme sans variable.
+   */
+  function appelsJetes(code, nom) {
+    const marque = "eg." + nom + "(";
+    let jetes = 0, total = 0, i = 0;
+
+    while ((i = code.indexOf(marque, i)) !== -1) {
+      total++;
+      let j = i + marque.length - 1, n = 0, fin = -1;
+      for (; j < code.length; j++) {
+        if (code[j] === "(") n++;
+        else if (code[j] === ")") { n--; if (n === 0) { fin = j; break; } }
+      }
+      i += marque.length;
+      if (fin < 0) continue;
+
+      const apres = code.slice(fin + 1).match(/^\s*([;.])/);
+      if (!apres || apres[1] !== ";") continue;   // chaine, ou argument
+
+      /* Ce qui precede l'appel sur sa ligne. Un `await` seul ne compte pas
+         comme une lecture : attendre n'est pas lire. */
+      const debutLigne = code.lastIndexOf("\n", i) + 1;
+      const avant = code.slice(debutLigne, code.indexOf(marque, debutLigne))
+        .replace(/\bawait\b/, "").trim();
+      if (avant === "") jetes++;
+    }
+    return { jetes, total };
+  }
+
+  const principal = fs.readFileSync(path.join(ROOT, "main.js"), "utf8");
+  const preload = fs.readFileSync(path.join(ROOT, "preload.js"), "utf8");
+  const app = fs.readFileSync(path.join(ROOT, "renderer/app.js"), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ");
+
+  /* Le corps d'un handler, par equilibrage lui aussi. */
+  function corpsHandler(src, depuis) {
+    const debut = src.indexOf("{", depuis);
+    if (debut < 0) return "";
+    let n = 0;
+    for (let j = debut; j < src.length; j++) {
+      if (src[j] === "{") n++;
+      else if (src[j] === "}") { n--; if (n === 0) return src.slice(debut, j); }
+    }
+    return "";
+  }
+
+  const faillibles = [];
+  for (const m of principal.matchAll(/ipcMain\.handle\(\s*["']([\w-]+)["']/g)) {
+    if (/ok:\s*false/.test(corpsHandler(principal, m.index + m[0].length))) {
+      faillibles.push(m[1]);
+    }
+  }
+
+  /* Un balayage qui ne trouve aucun canal faillible passerait tout. */
+  ok(faillibles.length > 20,
+     faillibles.length + " canaux peuvent repondre ok:false");
+
+  const expose = {};
+  for (const m of preload.matchAll(
+      /(\w+)\s*:\s*\([^)]*\)\s*=>\s*ipcRenderer\.invoke\(\s*["']([\w-]+)["']/g)) {
+    expose[m[2]] = m[1];
+  }
+
+  const ignores = [];
+  let surveilles = 0;
+
+  for (const canal of faillibles.sort()) {
+    const nom = expose[canal];
+    if (!nom) continue;
+    const { jetes, total } = appelsJetes(app, nom);
+    if (total === 0) continue;
+    surveilles++;
+    if (jetes > 0) ignores.push(canal + " (" + jetes + "/" + total + ")");
+  }
+
+  ok(surveilles > 10,
+     surveilles + " canal(aux) faillible(s) effectivement appele(s) par l'interface");
+
+  ok(ignores.length === 0,
+     ignores.length === 0
+       ? "aucun echec de canal n'est ignore par l'interface"
+       : ignores.length + " canal(aux) dont l'interface jette l'echec — le joueur "
+         + "cliquera sans rien voir : " + ignores.join(", "));
+}
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
 process.exitCode = fails ? 1 : 0;

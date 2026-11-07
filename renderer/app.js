@@ -1259,10 +1259,13 @@ async function ouvrirReglagesVersion(id) {
   $("vsTitre").textContent = "Minecraft " + id;
   $("verSet").hidden = false;
   vsOnglet("fichiers");
+  const encoreMoi = nouvelleDemande("reglagesVersion");
   $("vsSaved").textContent = "";
 
   cfg = await eg.cfgGet();
+  if (!encoreMoi()) return;
   await chargerProfils(id);
+  if (!encoreMoi()) return;
 
   /* La memoire libre bouge sans arret, et c'est bien ce qu'on veut savoir :
      ce qu'on peut donner MAINTENANT. On la relit donc a chaque ouverture. */
@@ -1764,10 +1767,18 @@ $("vsFull").addEventListener("change", () =>
  * d'etat. Le joueur choisit en connaissance de cause au lieu de se demander
  * pourquoi il n'y a qu'une case.
  *
- * `versionsList()` reste appele — ne serait-ce que pour verifier que Mojang
- * repond — mais son resultat ne peuple toujours pas le choix : trois cents
- * versions dont une seule porte les mods n'est pas un choix, c'est une
- * liste.
+ * `versionsList()` reste appele — pour verifier que Mojang repond — mais
+ * son resultat ne peuple toujours pas le choix : trois cents versions dont
+ * une seule porte les mods n'est pas un choix, c'est une liste.
+ *
+ * Cette phrase a longtemps ete fausse sur les deux points qui comptent.
+ * L'appel etait bien fait, mais sa reponse etait JETEE : il ne verifiait
+ * donc rien du tout. Et il etait ATTENDU, alors que son resultat ne servait
+ * a rien — hors ligne, le minuteur du handler est de vingt secondes, et la
+ * grille des versions restait vide pendant tout ce temps au demarrage.
+ *
+ * Voir `loadVersions`, qui le lance sans l'attendre et lit enfin ce qu'il
+ * repond.
  */
 const VERSIONS = [
   { id: "1.8.9" },
@@ -1800,7 +1811,28 @@ function modsSurVersion(id) {
 }
 
 async function loadVersions() {
-  await eg.versionsList();
+  /* Lance, PAS attendu.
+
+     Son resultat ne peuple pas la grille — celle-ci est en dur, et pour de
+     bonnes raisons (voir VERSIONS). L'attendre ne retardait donc que
+     l'affichage, jusqu'a vingt secondes quand Mojang ne repond pas : le
+     minuteur du handler. Vingt secondes d'ecran vide pour une reponse dont
+     on ne fait rien.
+
+     Mais on en fait quelque chose, desormais : savoir que Mojang est
+     injoignable AVANT de cliquer sur Jouer vaut mieux que de l'apprendre au
+     milieu d'un telechargement. C'est ce que le commentaire de VERSIONS
+     promettait depuis le debut, sans que personne ne lise la reponse. */
+  eg.versionsList()
+    .then((r) => {
+      if (r && r.ok === true) return;
+      notify("Mojang injoignable",
+             "La liste officielle des versions n'a pas repondu. Le jeu peut "
+             + "refuser de se telecharger ; les versions deja installees "
+             + "restent jouables.",
+             "bad");
+    })
+    .catch(() => { /* deja signale par le then ; rien a ajouter ici */ });
 
   allVersions = VERSIONS.map((v) => v.id);
 
@@ -1874,8 +1906,17 @@ $("launchBtn").addEventListener("click", async () => {
 });
 
 $("killBtn").addEventListener("click", async () => {
-  await eg.gameKill();
-  pushLog("Arret force demande.", "sys");
+  /* La reponse dit si le processus a VRAIMENT ete tue : le handler rend
+     { ok: false } quand il n'y a aucun processus, et quand .kill() leve.
+     Le journal annoncait « Arret force demande » dans tous les cas — y
+     compris quand le jeu continuait de tourner. */
+  const r = await eg.gameKill().catch((e) => ({ ok: false, error: String(e) }));
+  if (r && r.ok === true) {
+    pushLog("Arret force demande.", "sys");
+  } else {
+    pushLog("Arret force IMPOSSIBLE" + ((r && r.error) ? " : " + r.error
+            : " — aucun processus de jeu en cours."), "err");
+  }
 });
 
 function setProgress(pct, label) {
@@ -2152,10 +2193,50 @@ peindreJournal();
  * carte peut porter quarante entrees dont deux a true, et annoncer « 40 »
  * serait un chiffre faux au moment precis ou il sert a choisir.
  */
+/**
+ * Numerote les demandes de rendu, pour qu'une reponse perimee n'ecrive pas.
+ *
+ * Le defaut qu'il ferme : un rendu qui vide sa boite AVANT d'attendre ne se
+ * protege de rien. Deux appels rapproches vident chacun la boite, puis
+ * ajoutent chacun leurs elements dans la meme boite deja videe — et
+ * l'affichage double. `renderProfilsMods` montrait six pastilles pour deux
+ * profils.
+ *
+ * Le vidage reste ou il est : il donne au joueur le signe immediat que
+ * quelque chose se recharge. C'est l'ECRITURE qui est gardee.
+ *
+ * Une seule implementation pour toutes les vues : cinq copies d'un meme
+ * compteur seraient cinq occasions de diverger, et c'est exactement la
+ * lecon des neuf viseurs.
+ *
+ *     const encoreMoi = nouvelleDemande("java");
+ *     const st = await lireQuelqueChose();
+ *     if (!encoreMoi()) return;        // une demande plus recente a pris la main
+ */
+const _demandes = new Map();
+function nouvelleDemande(cle) {
+  const n = (_demandes.get(cle) || 0) + 1;
+  _demandes.set(cle, n);
+  return () => _demandes.get(cle) === n;
+}
+/* Numero de la derniere demande de rendu des profils.
+
+   Le vidage avait lieu AVANT l'attente, ce qui ne protege de rien : deux
+   appels rapproches vidaient chacun la boite, puis ajoutaient chacun leurs
+   pastilles dans la meme boite deja videe — six pastilles pour deux
+   profils. Le defaut etait latent, il suffisait que deux rendus se
+   croisent ; il est devenu systematique au demarrage le jour ou
+   `loadVersions` a cesse d'attendre Mojang, parce que la sequence
+   d'initialisation s'est resserree.
+
+   On numerote donc les demandes : seule la derniere a le droit d'ecrire. */
+let generationProfilsMods = 0;
+
 async function renderProfilsMods() {
   const box = $("modProfils");
   if (!box) return;
-  box.textContent = "";
+
+  const moi = ++generationProfilsMods;
 
   let etat;
   try {
@@ -2163,8 +2244,16 @@ async function renderProfilsMods() {
   } catch {
     /* Le pont a echoue : pas de barre, plutot qu'une barre vide qu'on
        prendrait pour « aucun profil ». */
+    if (moi === generationProfilsMods) box.textContent = "";
     return;
   }
+
+  /* Une demande plus recente est partie pendant l'attente : c'est elle qui
+     a raison, et ecrire ici reviendrait a afficher une reponse perimee
+     par-dessus — ou a cote de — la bonne. */
+  if (moi !== generationProfilsMods) return;
+
+  box.textContent = "";
   if (!etat || !Array.isArray(etat.profils)) return;
 
   const lead = el("span", "modprofils-lead", "Profils");
@@ -2992,10 +3081,12 @@ const JAVA_LABEL = {
 
 async function renderJava() {
   const box = $("javaBoard");
+  const encoreMoi = nouvelleDemande("java");
   box.textContent = "";
 
   let st;
   try { st = await eg.javaStatus(); } catch { st = null; }
+  if (!encoreMoi()) return;
   if (!st) {
     const row = el("div", "board-row");
     row.appendChild(el("span", "board-key", "Etat"));
@@ -3062,9 +3153,11 @@ $("optSave").addEventListener("click", async () => {
 
 async function loadAudit() {
   const box = $("audit");
+  const encoreMoi = nouvelleDemande("audit");
   box.textContent = "";
   let r;
   try { r = await eg.securityAudit(); } catch { r = null; }
+  if (!encoreMoi()) return;
   if (!r || !r.checks) {
     box.appendChild(el("p", "lead", "Audit indisponible."));
     return;
@@ -4010,6 +4103,7 @@ async function renderFabric() {
   const act = $("fabricAct");
   if (!board || !act) return;
 
+  const encoreMoi = nouvelleDemande("fabric");
   board.textContent = "";
   act.textContent = "";
 
@@ -4019,6 +4113,7 @@ async function renderFabric() {
   let st;
   try {
     st = await eg.fabricStatus(version);
+    if (!encoreMoi()) return;
   } catch {
     return;
   }
@@ -4095,12 +4190,14 @@ async function renderShaders() {
   const list = $("shaderList");
   if (!board || !list) return;
 
+  const encoreMoi = nouvelleDemande("shaders");
   board.textContent = "";
   list.textContent = "";
 
   let st;
   try {
     st = await eg.shaderStatus();
+    if (!encoreMoi()) return;
   } catch {
     board.appendChild(el("p", "empty", "Etat des shaders indisponible."));
     return;

@@ -201,6 +201,104 @@ const META = {
       "le corps du lancement est isole dans lancerPartie()");
   }
 
+
+  /* ====================================================================== */
+  console.log("\n=== Tout rendu qui vide avant d'attendre porte un garde ===");
+  {
+    /* Pourquoi ce balayage s'ajoute aux deux cas nommes ci-dessus.
+     *
+     * L'en-tete de ce fichier annonçait « les deux endroits ou ce piege etait
+     * reellement present ». Il y en avait six. Les quatre autres dormaient
+     * parce que personne ne les avait cherches : on avait corrige des cas, pas
+     * un motif.
+     *
+     * `renderProfilsMods` a fini par le montrer en public — six pastilles pour
+     * deux profils — le jour ou la sequence de demarrage s'est resserree.
+     * Elle vidait sa boite AVANT d'attendre : deux appels rapproches vidaient
+     * chacun, puis ajoutaient chacun leurs elements dans la meme boite deja
+     * videe.
+     *
+     * ----------------------------------------------------------------
+     * Ce qu'on mesure
+     * ----------------------------------------------------------------
+     *
+     * Une fonction `async` qui, dans cet ordre : vide une boite, attend, puis
+     * AJOUTE. Les trois conditions comptent.
+     *
+     * Sans ajout apres l'attente, deux appels concurrents ne peuvent rien
+     * cumuler — `renderServers` remplit tout avant son premier `await`, et
+     * sortait pourtant de la premiere version de ce balayage. Un faux positif
+     * se corrige dans l'outil, pas en l'ignorant dans le rapport.
+     *
+     * Le vidage reste ou il est, volontairement : il donne au joueur le signe
+     * immediat que quelque chose se recharge. C'est l'ECRITURE qui est gardee,
+     * par `nouvelleDemande` — une seule implementation pour toutes les vues,
+     * parce que cinq copies d'un meme compteur seraient cinq occasions de
+     * diverger. */
+
+    const src = fs.readFileSync(path.join(ROOT, "renderer/app.js"), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, " ")
+      .replace(/\/\/[^\n]*/g, " ");
+
+    function corpsDe(s, depuis) {
+      const i = s.indexOf("{", depuis);
+      if (i < 0) return null;
+      let n = 0;
+      for (let j = i; j < s.length; j++) {
+        if (s[j] === "{") n++;
+        else if (s[j] === "}") { n--; if (n === 0) return s.slice(i + 1, j); }
+      }
+      return null;
+    }
+
+    const sansGarde = [];
+    let examinees = 0, exposees = 0;
+
+    for (const m of src.matchAll(/\basync\s+function\s+(\w+)\s*\([^)]*\)\s*\{/g)) {
+      const b = corpsDe(src, m.index + m[0].length - 1);
+      if (b === null) continue;
+      examinees++;
+
+      const vidage = b.search(/\.(textContent|innerHTML)\s*=\s*""/);
+      const attente = b.search(/\bawait\b/);
+      if (vidage < 0 || attente < 0 || vidage > attente) continue;
+      if (!/appendChild|insertBefore|append\(/.test(b.slice(attente))) continue;
+
+      exposees++;
+
+    /* Un garde, c'est trois choses DANS CET ORDRE, pas un mot quelque part.
+
+       La premiere version de ce balayage cherchait la simple presence de
+       « encoreMoi » dans le corps. Les deux epreuves sont passees au vert :
+       en retirant la DECLARATION et en laissant le test, le mot etait
+       toujours la et le garde restait muet. Il mesurait une orthographe,
+       pas un mecanisme — le defaut meme qu'on traque ailleurs. */
+    const decl = b.search(/nouvelleDemande\s*\(|\+\+\s*generation/);
+    const test = b.search(/if\s*\(\s*!\s*encoreMoi\s*\(\s*\)\s*\)|if\s*\(\s*moi\s*!==\s*generation/);
+    const ajout = attente + b.slice(attente).search(/appendChild|insertBefore|append\(/);
+
+    const correct = decl >= 0 && decl < attente
+                 && test > attente && test < ajout;
+    if (!correct) {
+      sansGarde.push(m[1] + (decl < 0 ? " (aucune demande ouverte)"
+        : test < 0 ? " (demande ouverte, jamais verifiee)"
+        : test < attente ? " (verifiee AVANT l'attente : ne garde rien)"
+        : " (verifiee apres le premier ajout : trop tard)"));
+    }
+    }
+
+    /* Deux filets. Un balayage qui n'examine rien, ou qui ne trouve aucune
+       fonction exposee, passerait l'assertion suivante sans rien prouver. */
+    ok(examinees > 20, examinees + " fonction(s) async examinee(s)");
+    ok(exposees > 0,
+       exposees + " rendu(s) exposes au doublement (vidage, attente, ajout)");
+
+    ok(sansGarde.length === 0,
+       sansGarde.length === 0
+         ? "tous portent un garde de demande"
+         : sansGarde.length + " rendu(s) sans garde — deux appels rapproches "
+           + "doubleront l'affichage : " + sansGarde.join(", "));
+  }
   console.log(fails ? "\n" + fails + " echec(s)" : "\nTout est vert");
   process.exit(fails ? 1 : 0);
 })();
