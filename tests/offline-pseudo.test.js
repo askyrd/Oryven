@@ -111,9 +111,28 @@ console.log("\n=== UUID hors-ligne ===");
 
 console.log("\n=== Plus de repli silencieux sur « Joueur » ===");
 {
-  // Le repli d'origine creait le compte avant que quiconque puisse choisir.
-  const bloc = mainSrc.slice(mainSrc.indexOf('ipcMain.handle("auth-login"'),
-                              mainSrc.indexOf('let liveSession'));
+  /* Le repli d'origine creait le compte avant que quiconque puisse choisir.
+   *
+   * La borne de fin etait la position de `let liveSession` — une DECLARATION,
+   * donc une ancre qui bouge pour des raisons etrangeres a ce test. Elle a
+   * bouge : la declaration a ete remontee en tete de main.js pour sortir ses
+   * lecteurs d'une zone morte, `indexOf` l'a trouvee AVANT le debut de la
+   * tranche, et `slice` a rendu une chaine VIDE.
+   *
+   * L'assertion d'absence ci-dessous a alors passe sur du neant — le defaut
+   * exact que tests/tranches-sures.test.js nomme. C'est l'assertion de
+   * PRESENCE qui suit, sur la meme tranche, qui a crie : la paire a tenu
+   * precisement comme elle a ete concue pour tenir.
+   *
+   * La borne est donc structurelle : la fin du gestionnaire est le debut du
+   * suivant. Rien d'autre que l'ajout d'un gestionnaire entre les deux ne
+   * peut la deplacer, et cela se verrait. */
+  const debut = mainSrc.indexOf('ipcMain.handle("auth-login"');
+  const suivant = mainSrc.indexOf("ipcMain.handle(", debut + 1);
+  const bloc = mainSrc.slice(debut, suivant === -1 ? undefined : suivant);
+
+  ok(debut !== -1 && bloc.length > 200,
+     "la tranche du gestionnaire auth-login fait " + bloc.length + " caracteres");
   ok(!/\|\|\s*"Joueur"/.test(bloc),
      "auth-login ne retombe plus sur « Joueur »");
   ok(/needName/.test(bloc),

@@ -108,8 +108,31 @@ class CosmeticManager {
     return Array.isArray(st.owned) ? [...st.owned] : [];
   }
 
-  /** Ajoute une piece au coffre. L'achat lui-meme est du ressort de ShopManager. */
-  grant(id) {
+  /**
+   * Ajoute une piece au coffre. L'achat lui-meme est du ressort de ShopManager.
+   *
+   * @param {boolean} [local] la piece est octroyee par le LAUNCHER seul,
+   *   sans confirmation du serveur — c'est le cas de tout achat hors ligne.
+   *
+   * ------------------------------------------------------------------------
+   * Pourquoi l'origine est notee
+   * ------------------------------------------------------------------------
+   *
+   * Sans elle, `owned` melange deux choses que la reconciliation doit
+   * distinguer : ce que le serveur a confirme, et ce que le launcher s'est
+   * accorde tout seul. Les deux se ressemblaient trait pour trait — mesure
+   * faite, les deux identifiants tombaient dans le meme tableau et rien
+   * d'autre.
+   *
+   * La consequence etait un mensonge affiche au joueur. `reconcileServerCosmetics`
+   * retire tout ce que le serveur ne connait pas — a raison : accepter
+   * l'inverse laisserait quiconque farmer des coins hors ligne puis reclamer
+   * les pieces sur son compte. Mais l'interface annoncait « retiree de ton
+   * coffre par l'administration », et une piece achetee hors ligne n'a ete
+   * retiree par personne : elle n'a jamais existe cote serveur. Le launcher
+   * accusait un tiers innocent d'un changement de mode, et gardait les coins.
+   */
+  grant(id, local = false) {
     const item = this.get(id);
     if (!item) return { ok: false, error: "piece inconnue" };
     if (this.owns(id)) return { ok: false, error: "deja possedee" };
@@ -117,8 +140,27 @@ class CosmeticManager {
     const st = this.save.get();
     if (!Array.isArray(st.owned)) st.owned = [];
     st.owned.push(id);
+
+    if (local) {
+      if (!Array.isArray(st.ownedLocal)) st.ownedLocal = [];
+      if (!st.ownedLocal.includes(id)) st.ownedLocal.push(id);
+    }
+
     this.save.touch();
-    return { ok: true, item };
+    return { ok: true, item, local: local === true };
+  }
+
+  /**
+   * Cette piece a-t-elle ete octroyee par le launcher seul ?
+   *
+   * Faux pour une sauvegarde d'avant ce champ : on ne devine pas une origine
+   * qu'on n'a pas notee, et le comportement y reste celui d'avant. Dire
+   * « achetee hors ligne » sans le savoir serait le meme defaut dans l'autre
+   * sens.
+   */
+  achatLocal(id) {
+    const st = this.save.get();
+    return Array.isArray(st.ownedLocal) && st.ownedLocal.includes(id);
   }
 
   /**
@@ -140,7 +182,13 @@ class CosmeticManager {
       return { ok: false, error: "non possedee" };
     }
 
+    /* Lu AVANT le retrait : apres, l'origine a disparu avec l'entree. */
+    const local = this.achatLocal(id);
+
     st.owned = st.owned.filter((x) => x !== id);
+    if (Array.isArray(st.ownedLocal)) {
+      st.ownedLocal = st.ownedLocal.filter((x) => x !== id);
+    }
 
     let desequipee = false;
     if (st.equipped && typeof st.equipped === "object") {
@@ -150,7 +198,9 @@ class CosmeticManager {
     }
 
     this.save.touch();
-    return { ok: true, id, desequipee };
+    /* `local` remonte a l'appelant : c'est lui qui en tire le message, et il
+       ne pourrait plus le retrouver une fois le retrait fait. */
+    return { ok: true, id, desequipee, local };
   }
 
   equipped(slot) {
@@ -413,7 +463,14 @@ class ShopManager {
       };
     }
 
-    const granted = this.cosmetics.grant(id);
+    /* `true` : cet achat-ci est octroye par le launcher seul.
+     *
+     * Ce n'est pas une supposition sur le mode courant — `acheterPiece` ne
+     * passe par ici QUE lorsqu'il n'y a pas de session, et de toute facon
+     * aucun serveur n'a vu cette ligne. Noter l'origine ici, au seul endroit
+     * qui la connaisse, evite de la rededuire plus tard d'un etat global qui
+     * aura change. */
+    const granted = this.cosmetics.grant(id, true);
     if (!granted.ok) {
       // Attribution impossible apres un debit reussi : on rend les coins.
       this.currency.credit(item.price, "annulation achat " + id);
@@ -429,6 +486,49 @@ class ShopManager {
       balance: debited.balance,
       message: `${item.name} acquis`,
     };
+  }
+
+  /**
+   * Retire une piece du coffre, et rend les coins si le launcher seul l'avait
+   * accordee.
+   *
+   * ------------------------------------------------------------------------
+   * Pourquoi un remboursement
+   * ------------------------------------------------------------------------
+   *
+   * La reconciliation retire tout ce que le serveur ne connait pas, et elle a
+   * raison de le faire : l'inverse laisserait gagner des coins hors ligne
+   * puis reclamer les pieces sur un compte. Mais le joueur avait bel et bien
+   * paye, en coins que ce launcher lui avait lui-meme verses — mesure faite,
+   * le solde ne bougeait pas d'un point au retrait. Il perdait la piece ET
+   * les coins, sans un mot.
+   *
+   * Rembourser ne peut rien rapporter a personne : on rend exactement ce qui
+   * a ete debite, dans le portefeuille LOCAL, celui qui ne vaut qu'hors
+   * ligne. Acheter puis se connecter revient a n'avoir rien fait.
+   *
+   * Une piece confirmee par le serveur n'est PAS remboursee ici : son prix a
+   * ete debite cote serveur, et le portefeuille local n'a rien a voir avec
+   * cette depense. La rembourser en local serait frapper de la monnaie.
+   */
+  retirer(id) {
+    /* Lu avant le retrait : `get()` interroge le catalogue, pas le coffre,
+       mais le prix doit etre connu avant que `revoke` ne rende la main. */
+    const item = this.cosmetics.get(id);
+    const r = this.cosmetics.revoke(id);
+    if (!r.ok) return { ok: false, error: r.error, rembourse: 0 };
+
+    let rembourse = 0;
+    if (r.local && item && item.price > 0) {
+      const rendu = this.currency.credit(item.price, "retrait achat local " + id);
+      /* Un credit refuse — plafond atteint — ne doit pas faire croire au
+         remboursement. On dit ce qui a eu lieu, pas ce qui etait prevu. */
+      if (rendu.ok) rembourse = item.price;
+      else this.log.warn("Retrait de " + id + " : remboursement local refuse ("
+                         + rendu.error + "), la piece est retiree quand meme.");
+    }
+
+    return { ok: true, id: r.id, desequipee: r.desequipee, local: r.local, rembourse };
   }
 }
 

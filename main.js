@@ -131,6 +131,21 @@ const { parseServerAddress, flatMotd } = require("./core/ServerAddress");
 const relais = require("./core/Relais");
 const promoHashes = require("./core/promo-hashes.json");
 
+/* Session de relais en cours, ou null hors ligne.
+ *
+ * Declaree ICI, et non a cote des fonctions qui l'affectent — elle l'etait
+ * mille cinq cents lignes plus bas. Trois fermetures enregistrees bien avant
+ * la lisent : `shouldAward` du temps de jeu, l'auditeur de solde, et les
+ * gestionnaires IPC. Une variable `let` a une zone morte : si l'une de ces
+ * fermetures tournait pendant l'evaluation du module, elle levait une
+ * ReferenceError au lieu de lire `null`.
+ *
+ * Personne ne les appelle si tot, et c'est precisement ce qui rend le piege
+ * patient : il ne tient qu'a cet ordre, qu'une ligne ajoutee plus haut
+ * suffirait a rompre. Le meme piege a deja ete ferme sur `SEUIL_CREDIT` dans
+ * core/Notifications.js et dans renderer/app.js ; il restait celui-ci. */
+let liveSession = null;
+
 const saveMgr = new SaveManager(DATA_DIR, console);
 saveMgr.load();
 
@@ -943,6 +958,25 @@ function apresChangementCosmetique(resultat, quoi) {
 /* Le solde change aussi tout seul, au fil du temps de jeu. L'interface doit
    l'apprendre sans avoir a interroger en boucle. */
 currency.onChange((balance, delta, reason) => {
+  /* Le portefeuille LOCAL ne fait foi qu'hors ligne.
+   *
+   * En mode Microsoft, la pastille montre le solde SERVEUR — c'est tout
+   * l'objet de `portefeuille()` et d'`annoncerSolde()`. Pousser le solde
+   * local ici l'ecraserait : vingt-huit coins a la place de quinze mille,
+   * exactement le defaut que ces deux fonctions existent pour fermer.
+   *
+   * Le cas ne se presentait pas : hors ligne, `PlaytimeManager` verse en
+   * local et la condition est vraie ; en ligne il ne verse plus rien, et les
+   * codes promo passent par le relais. Le premier credit local a session
+   * vivante est le remboursement d'un achat hors ligne efface par la
+   * reconciliation (voir `shop.retirer`) — il serait arrive droit sur la
+   * pastille.
+   *
+   * On se tait, et ce silence est le bon : ce qui a change est le
+   * portefeuille hors ligne, qui n'est pas a l'ecran. L'interface l'apprend
+   * par le message de resynchronisation, qui dit le montant rendu. */
+  if (liveSession) return;
+
   for (const w of BrowserWindow.getAllWindows()) {
     if (!w.isDestroyed()) w.webContents.send("coins-changed", { balance, delta, reason });
   }
@@ -2454,7 +2488,8 @@ ipcMain.handle("auth-login", async (_e, opts) => {
   }
 });
 
-let liveSession = null;
+/* `liveSession` est declaree en tete du fichier, avant les fermetures qui la
+   lisent — voir le commentaire qui l'accompagne. */
 
 /**
  * Obtient une session de relais par preuve de certificat, sans bloquer.
@@ -3425,6 +3460,10 @@ async function reconcileServerCosmetics(uuid, forcer) {
   const duServeur = new Set(res.owned);
   const ajoutees = [];
   const retirees = [];
+  /* Les achats hors ligne effaces, avec ce qui a ete rendu pour chacun. Tenus
+     a part des retraits d'administration : ce ne sont pas les memes faits, et
+     c'est l'interface qui en parle au joueur. */
+  const horsLigne = [];
   const inconnues = [];
 
   for (const id of duServeur) {
@@ -3441,10 +3480,22 @@ async function reconcileServerCosmetics(uuid, forcer) {
     inconnues.push(id);
   }
 
-  /* Le sens qui manquait. ownedIds() rend deja une copie : revoke() modifie
-     le tableau d'origine pendant qu'on le parcourt. */
+  /* Le sens qui manquait. ownedIds() rend deja une copie : le retrait modifie
+     le tableau d'origine pendant qu'on le parcourt.
+
+     DEUX causes, pas une. Une piece absente du serveur a ete soit retiree
+     par l'administration, soit achetee hors ligne et jamais connue du
+     serveur. Les deux se ressemblaient trait pour trait dans `owned`, et
+     l'interface annoncait la premiere dans les deux cas : le launcher
+     accusait un tiers innocent d'un changement de mode, et gardait les
+     coins. `shop.retirer` lit l'origine notee a l'achat, et rend les coins
+     LOCAUX d'un achat local — voir core/ShopManager.js. */
   for (const id of cosmetics.ownedIds()) {
-    if (!duServeur.has(id) && cosmetics.revoke(id).ok) retirees.push(id);
+    if (duServeur.has(id)) continue;
+    const r = shop.retirer(id);
+    if (!r.ok) continue;
+    if (r.local) horsLigne.push({ id, rembourse: r.rembourse });
+    else retirees.push(id);
   }
 
   /* Dit une fois par liste, pas a chaque releve : la reconciliation repasse
@@ -3459,20 +3510,26 @@ async function reconcileServerCosmetics(uuid, forcer) {
       + " — possedees cote compte, invisibles dans ce launcher.");
   }
 
-  if (ajoutees.length || retirees.length) {
+  if (ajoutees.length || retirees.length || horsLigne.length) {
+    const rendu = horsLigne.reduce((s, x) => s + x.rembourse, 0);
     console.log("Coffre resynchronise depuis le serveur — "
       + ajoutees.length + " ajoutee(s), " + retirees.length + " retiree(s)"
-      + (retirees.length ? " : " + retirees.join(", ") : ""));
+      + (retirees.length ? " : " + retirees.join(", ") : "")
+      + (horsLigne.length
+          ? " ; " + horsLigne.length + " achat(s) hors ligne efface(s) : "
+            + horsLigne.map((x) => x.id).join(", ")
+            + " — " + rendu + " EC rendus au portefeuille local"
+          : ""));
     saveMgr.flush();
 
     for (const w of BrowserWindow.getAllWindows()) {
       if (!w.isDestroyed()) {
-        w.webContents.send("cosmetiques-resync", { ajoutees, retirees });
+        w.webContents.send("cosmetiques-resync", { ajoutees, retirees, horsLigne });
       }
     }
   }
 
-  return { ok: true, ajoutees, retirees, inconnues };
+  return { ok: true, ajoutees, retirees, horsLigne, inconnues };
 }
 
 /**

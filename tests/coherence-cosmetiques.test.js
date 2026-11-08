@@ -32,9 +32,21 @@ function coffreNeuf() {
   return new CosmeticManager(save, quiet);
 }
 
-/* Reproduction fidele de la boucle de main.js, sur le vrai CosmeticManager.
-   main.js exige Electron : on ne peut pas l'importer ici, mais la LOGIQUE de
-   reconciliation est ce qui compte, et elle s'exerce telle quelle. */
+/* La boucle de main.js pour les pieces d'origine SERVEUR, sur le vrai
+   CosmeticManager. main.js exige Electron : on ne peut pas l'importer ici,
+   mais la LOGIQUE de reconciliation est ce qui compte.
+
+   Ce qu'elle ne reproduit pas, et il faut le dire : main.js passe desormais
+   par `shop.retirer`, qui lit l'origine de la piece et rembourse le
+   portefeuille local quand le launcher seul l'avait accordee. Toutes les
+   pieces de ce fichier-ci sont octroyees par `grant(id)` — origine serveur —
+   et pour celles-la les deux chemins font exactement la meme chose.
+
+   L'autre moitie — achat hors ligne, origine notee, remboursement, et le
+   message qui n'accuse plus l'administration a tort — est eprouvee dans
+   tests/achats-hors-ligne.test.js, avec la boucle complete. Deux repliques
+   d'une meme boucle finiraient par diverger ; celle-ci dit donc ce qu'elle
+   couvre, et ou se trouve le reste. */
 function reconcilier(cosmetics, res) {
   if (!res.ok || !Array.isArray(res.owned)) {
     return { ok: false, error: res.error || "reponse inattendue" };
@@ -137,8 +149,14 @@ console.log("\n=== main.js applique bien ces regles ===");
   ok(i !== -1, "reconcileServerCosmetics existe");
   const fn = main.slice(i, i + 2200);
 
-  ok(/cosmetics\.revoke\(/.test(fn),
-    "la reconciliation SAIT retirer, pas seulement ajouter");
+  /* La PROPRIETE, pas l'appel. Cette ligne epelait `cosmetics.revoke(` et
+     est tombee le jour ou le retrait a pris un detour legitime — par
+     `shop.retirer`, qui lit l'origine de la piece. Un garde qui epelle
+     interdit de reecrire ce qu'il garde ; ce qui doit tenir, c'est que la
+     fonction parcoure le coffre LOCAL et sache en retirer. */
+  ok(/cosmetics\.ownedIds\(\)/.test(fn) && /\.retirer\(|\.revoke\(/.test(fn),
+    "la reconciliation parcourt le coffre local et SAIT en retirer, "
+    + "pas seulement ajouter");
   ok(/Array\.isArray\(res\.owned\)/.test(fn),
     "elle refuse une reponse dont `owned` n'est pas un tableau");
   ok(/!res\.ok/.test(fn),

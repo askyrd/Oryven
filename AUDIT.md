@@ -6622,3 +6622,133 @@ CRLF, diff vérifié : seize insertions, deux suppressions, rien d'autre.
 précédente, toutes dans le nouveau garde. `dist/` reconstruit — le
 propriétaire joue le paquet, pas les sources, et `livraison-a-jour` l'a dit
 avant moi.
+
+# Quarante-septième passe — le launcher accusait quelqu'un à sa place
+
+Hors ligne, le launcher verse des Ever Coins pour le temps de jeu et laisse
+acheter avec. À la première connexion Microsoft, `reconcileServerCosmetics`
+retire du coffre tout ce que le serveur ne connaît pas — **et il a raison**.
+Accepter l'inverse laisserait farmer des coins hors ligne puis réclamer les
+pièces sur son compte.
+
+Mais l'interface annonçait alors :
+
+> « N pièce(s) ont été retirées de ton coffre **par l'administration**. »
+
+Personne ne l'avait retirée. Elle n'a jamais existé côté serveur. Le launcher
+**accusait un tiers innocent d'un changement de mode**, devant le joueur.
+
+Et il gardait les coins. Mesure faite sur le vrai code, avant toute
+modification :
+
+```
+achat hors ligne de crosshairs.nature (70 EC) : reussi
+solde apres achat : 49930
+revoke() rend : {"ok":true,"id":"crosshairs.nature","desequipee":false}
+solde apres retrait : 49930
+```
+
+La pièce **et** le prix, avec un message faux par-dessus.
+
+## Pourquoi aucun message ne pouvait être juste
+
+Les deux causes étaient **indiscernables**. Mesure faite, là encore : une
+pièce achetée hors ligne et une pièce octroyée par le serveur tombaient dans
+le même tableau `owned`, et rien d'autre ne les distinguait.
+
+```
+owned = ["crosshairs.nature","pets.galaxy"]
+```
+
+Un message ne peut pas choisir entre deux causes quand le code n'en garde
+qu'une trace. Le défaut n'était pas dans la phrase, il était dans ce que la
+sauvegarde ne notait pas.
+
+## Ce qui est posé
+
+L'origine, notée à l'achat, dans le cœur où elle est éprouvable :
+
+- `grant(id, local)` inscrit l'identifiant dans `ownedLocal` quand c'est le
+  launcher seul qui l'accorde — tout achat de `ShopManager.buy`, puisque
+  `acheterPiece` n'y passe qu'en l'absence de session ;
+- `revoke(id)` **rend** cette origine, lue avant le retrait : après, elle a
+  disparu avec l'entrée ;
+- `retirer(id)` retire, et rend les coins **locaux** d'un achat local.
+
+Le remboursement ne peut rien rapporter à personne : on rend exactement ce
+qui a été débité, dans le portefeuille hors ligne. Acheter puis se connecter
+revient à n'avoir rien fait. Une pièce confirmée par le serveur n'est pas
+remboursée en local — son prix a été débité ailleurs, et la rembourser ici
+serait frapper de la monnaie.
+
+Une sauvegarde d'avant ce champ n'a pas d'origine : on ne devine pas, et le
+comportement y reste celui d'avant. Inventer une origine serait le même
+défaut dans l'autre sens.
+
+## Deux défauts que la correction a réveillés
+
+**Le premier, je l'ai introduit.** Le remboursement est le premier crédit
+local à session vivante — la réconciliation ne tourne qu'en ligne. Et
+`currency.onChange` poussait le solde **sans condition** vers la pastille :
+mon remboursement y aurait envoyé le portefeuille hors ligne à la place du
+solde serveur. Vingt-huit coins au lieu de quinze mille, le défaut exact
+qu'`annoncerSolde` existe pour fermer. L'auditeur se tait maintenant quand
+une session fait foi, et ce silence est le bon : ce qui a changé n'est pas à
+l'écran.
+
+**Le second attendait depuis longtemps.** `let liveSession` était déclarée
+**mille cinq cents lignes sous** les fermetures qui la lisent — le `shouldAward`
+du temps de jeu depuis toujours, mon garde de pastille désormais. Une `let` a
+une zone morte : si l'une de ces fermetures tournait pendant l'évaluation du
+module, elle levait une `ReferenceError` au lieu de lire `null`.
+
+Personne ne les appelle si tôt, et c'est ce qui rend le piège patient : il ne
+tient qu'à cet ordre, qu'une ligne ajoutée plus haut suffirait à rompre. Le
+dépôt avait déjà fermé le même piège sur `SEUIL_CREDIT` et dans
+`renderer/app.js`, en le nommant. Il restait celui-ci.
+
+## Une tranche devenue vide, et le garde qui a crié
+
+Déplacer la déclaration a cassé `offline-pseudo.test.js`, qui découpait
+`main.js` **jusqu'à la position de `let liveSession`** — une déclaration prise
+pour une borne. `indexOf` l'a trouvée avant le début de la tranche, et `slice`
+a rendu une chaîne **vide**.
+
+L'assertion d'absence qui suit est alors passée sur du néant. C'est le défaut
+que `tests/tranches-sures.test.js` nomme — et c'est son remède qui a joué :
+l'assertion de **présence** appariée, sur la même tranche, a crié. J'ai
+soupçonné un trou dans ce garde ; il n'y en avait pas, il a tenu exactement
+comme il avait été conçu pour tenir.
+
+La borne est désormais structurelle — la fin d'un gestionnaire est le début du
+suivant — et la tranche prouve sa longueur.
+
+## Un garde qui épelait, remplacé
+
+`coherence-cosmetiques` exigeait `cosmetics.revoke(` dans la réconciliation.
+Il est tombé le jour où le retrait a pris un détour **légitime**. Un garde qui
+épelle interdit de réécrire ce qu'il garde. Ce qui doit tenir, c'est que la
+fonction parcoure le coffre local et sache en retirer ; c'est ce qu'il mesure
+maintenant.
+
+Son commentaire disait aussi « reproduction fidèle de la boucle de main.js » —
+ce n'était plus vrai. Il dit désormais ce qu'il couvre et où est le reste,
+plutôt que d'entretenir une seconde réplique qui diverge.
+
+## Les épreuves
+
+| Altération | Ce que les gardes ont dit |
+|---|---|
+| l'origine d'un achat local n'est plus notée | huit échecs en cascade, dont `et le joueur est rendu entier : 48050 (depart 50000)` |
+| le remboursement est retiré | `le retrait rend 0 EC sur 1950 dus` |
+| l'auditeur repousse le solde local en ligne | `l'auditeur envoie le solde local sans verifier la session` |
+| la déclaration retombe après ses lecteurs | `« liveSession » est declaree APRES l'auditeur qui la lit (zone morte)` |
+| l'interface accuse l'administration pour un achat hors ligne | `« par l'administration » apparait 2 fois : la cause est affirmee pour plus d'un cas` |
+
+La deuxième n'a fait tomber **qu'une** assertion, et c'est juste : les coins
+étaient bien rendus, seul le montant annoncé était faux. Le garde distingue
+l'argent qui bouge de ce qu'on en dit.
+
+## État des tests
+
+`npm test` : **4450 assertions, 0 échec**, sortie 0. `dist/` reconstruit.

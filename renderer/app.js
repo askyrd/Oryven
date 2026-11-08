@@ -1969,7 +1969,15 @@ eg.onModsAnomalie((d) => {
  *
  * On ne previent QUE pour les retraits : un ajout est une bonne nouvelle qui
  * se voit d'elle-meme dans la boutique, alors qu'une disparition sans
- * explication passe pour un bogue. */
+ * explication passe pour un bogue.
+ *
+ * DEUX causes, et il a longtemps fallu qu'une seule serve pour les deux.
+ * Ce message disait « retiree de ton coffre par l'administration » pour
+ * toute piece absente du serveur — y compris pour une piece achetee HORS
+ * LIGNE, que le serveur n'a jamais connue et que personne n'a retiree. Le
+ * launcher accusait un tiers innocent d'un changement de mode, devant le
+ * joueur. Les deux cas arrivent desormais separes, et chacun est dit pour
+ * ce qu'il est. */
 eg.onCosmetiquesResync((d) => {
   const retirees = (d && d.retirees) || [];
   if (retirees.length) {
@@ -1979,6 +1987,26 @@ eg.onCosmetiquesResync((d) => {
       + " de ton coffre par l'administration.", "bad");
     pushLog("Coffre resynchronise : " + retirees.length + " retrait(s) — "
       + retirees.join(", "), "bad");
+  }
+
+  /* Achats hors ligne effaces par la premiere synchronisation du compte.
+   *
+   * Ce n'est pas une sanction et ce n'est la faute de personne : le compte
+   * fait foi, et ces pieces n'y ont jamais ete inscrites. On le dit, et on
+   * dit aussi que les coins ont ete rendus — sans quoi le joueur compte la
+   * perte deux fois. */
+  const horsLigne = (d && d.horsLigne) || [];
+  if (horsLigne.length) {
+    const rendu = horsLigne.reduce((s, x) => s + ((x && x.rembourse) || 0), 0);
+    notify("Coffre aligne sur ton compte",
+      horsLigne.length + (horsLigne.length > 1 ? " pieces achetees" : " piece achetee")
+      + " hors ligne " + (horsLigne.length > 1 ? "ne sont" : "n'est")
+      + " pas rattachee" + (horsLigne.length > 1 ? "s" : "") + " a ton compte."
+      + (rendu > 0 ? " " + rendu.toLocaleString("fr-FR")
+                     + " Ever Coins rendus a ton portefeuille hors ligne." : ""));
+    pushLog("Achats hors ligne non rattaches au compte : "
+      + horsLigne.map((x) => x && x.id).join(", ")
+      + " — " + rendu + " EC rendus au portefeuille hors ligne.", "sys");
   }
 
   /* Redessiner seulement l'ecran regarde : refaire la boutique alors que le
