@@ -6400,3 +6400,107 @@ n'est pas « est-ce volontaire » mais « qu'est-ce que ça coûte ».
 
 `npm test` : **4385 assertions, 0 échec**, voie Java comprise, jars et `dist/`
 à jour.
+
+# Quarante-cinquième passe — « le compagnon, c'est de la fumée »
+
+Le propriétaire l'avait dit en trois mots, il y a longtemps. C'était exact, et
+ça l'est resté plus longtemps d'un côté que de l'autre.
+
+## Ce que le relevé a montré
+
+En confrontant les quatorze emplacements du catalogue aux classes qui les
+rendent dans chaque arbre :
+
+| emplacement | 1.8.9 | 1.21 |
+|---|---|---|
+| pet | `CompagnonRenderer`, `CosmeticParticlesMod` | `CosmeticParticlesMod` |
+
+Les deux arbres émettent la même orbite de **particules**. L'arbre 1.8.9 a reçu
+en plus un vrai modèle — `CompagnonRenderer`, qui lit le fichier déposé par le
+launcher dans `evergreen/pets/<style>.json` et le dessine en volume. L'arbre
+1.21 ne l'avait pas : **les quarante-huit animaux y sont restés un nuage**.
+
+Tous les autres emplacements étaient symétriques.
+
+## Pourquoi rien ne le voyait
+
+`menus-deux-arbres` compare les **écrans** ouverts. `catalogue-deux-arbres`
+compare les **pièces** offertes. Un emplacement présent des deux côtés, vendu
+au même prix, et rendu différemment tombait exactement entre les deux.
+
+C'est la famille des neuf viseurs : la divergence n'était pas cachée, elle
+était non mesurée.
+
+## Ce qui est porté
+
+`CompagnonFeature`, sur le patron de `WingsFeature` qui fonctionne déjà :
+`FeatureRenderer` enregistré sur le renderer du joueur, modèle construit par
+`ModelData` / `TexturedModelData`, texture chargée par `NativeImage`.
+
+**Le fichier lu est le même, octet pour octet** — même dossier, même JSON, même
+atlas. C'est le launcher qui l'écrit, et il n'a pas à savoir quelle version du
+jeu le lira. Seule l'API de rendu change, et elle n'a rien de commun : la 1.8.9
+empile des matrices avec `GlStateManager` et appelle `ModelPart.render(échelle)`.
+C'est pourquoi ces deux-là ne peuvent pas être partagés comme l'est
+`FondEverGreen`.
+
+L'inversion du repère est reprise telle quelle : le JSON pose l'origine au sol
+et monte, Minecraft descend. L'oublier ne donne pas un compagnon de travers,
+il le donne à l'envers, enfoui sous ses propres pattes.
+
+**Et son oubli de cache est branché dans le même geste.** `CompagnonFeature.invalidate()`
+est reprise dans `Cosmetiques.rafraichir()` dès son écriture — l'arbre 1.8.9 a
+vécu des mois avec la même méthode que personne n'appelait. Le garde dérivé de
+la trente-huitième passe a d'ailleurs reconnu le nouveau cache tout seul et
+vérifié qu'il était repris : c'est exactement ce pour quoi il avait été écrit.
+
+## Le garde
+
+`tests/rendus-deux-arbres.test.js` : pour chaque emplacement, le **nombre** de
+rendus dédiés doit être le même des deux côtés.
+
+Pas les mêmes **noms** — `WingsRenderer` d'un côté, `WingsFeature` de l'autre,
+et c'est normal ; exiger un nom identique obligerait à mentir sur l'un des
+deux. Ce qui doit coïncider, c'est qu'un joueur payant la même pièce voie la
+même chose.
+
+Les écrans sont exclus : ils dessinent des **aperçus de boutique**, pas le
+cosmétique sur le personnage. Les compter ferait passer pour « rendu » un
+emplacement qu'on peut seulement regarder dans une vitrine.
+
+Quatre emplacements sont rendus autrement, et chacun porte sa raison —
+`cape` passe par `getSkin()` et un mixin, `crosshair` se dessine dans le HUD,
+`nametag` remplace l'étiquette du jeu, `background` est un fond de launcher qui
+n'a rien à rendre en jeu.
+
+## Une limite trouvée par l'épreuve
+
+La deuxième épreuve est restée **verte** alors que le compagnon avait cessé de
+fonctionner. Le garde comptait la **présence** d'un rendu, pas son
+**branchement** : en 1.21, un `FeatureRenderer` que personne n'enregistre
+compile parfaitement et ne dessine jamais. C'est le défaut
+d'`EverGreenTitleScreen`, 185 lignes remplacées et laissées en place.
+
+Une section vérifie donc maintenant que chaque `*Feature` de l'arbre est bien
+enregistrée sur le renderer du joueur.
+
+## Les épreuves
+
+| Altération | Ce que le garde a dit |
+|---|---|
+| la 1.21 reperd son compagnon en volume | `1.21 : un modele a boites lit l'emplacement « pet »` |
+| la Feature existe mais plus personne ne la branche | `1 Feature(s) que rien n'enregistre — elles compilent et ne dessinent jamais` |
+
+## Ce qui reste à l'œil du propriétaire
+
+**La taille et la position du compagnon en 1.21.** Elles dépendent de
+l'échelle que le pipeline d'entités applique autour d'un `FeatureRenderer`, et
+aucune suite de tests ne fait tourner de rendu. Les valeurs reprennent celles
+de la 1.8.9, réglées en jeu. Si le compagnon apparaît trop gros ou trop petit,
+c'est `ECHELLE` qu'il faut reprendre, et rien d'autre — c'est dit ici plutôt
+que découvert plus tard.
+
+## État des tests
+
+`npm test` : **4407 assertions, 0 échec**, voie Java comprise, jars et `dist/`
+à jour. Les deux arbres compilent.

@@ -74,6 +74,11 @@ public class EverGreenModsEntrypoint implements ClientModInitializer {
                         (net.minecraft.client.render.entity.feature.FeatureRendererContext) renderer));
                     aide.register(new HatFeature(
                         (net.minecraft.client.render.entity.feature.FeatureRendererContext) renderer));
+                    /* Le compagnon en volume. Sans lui, cet arbre n avait que
+                       l orbite de particules de CosmeticParticlesMod : les
+                       quarante-huit animaux restaient un nuage. */
+                    aide.register(new CompagnonFeature(
+                        (net.minecraft.client.render.entity.feature.FeatureRendererContext) renderer));
                 } catch (Throwable t) {
                     /* Un cosmetique qui refuse de s'enregistrer ne doit pas
                        empecher le jeu de demarrer : on perd le chapeau, pas

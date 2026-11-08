@@ -121,6 +121,17 @@ public final class Cosmetiques {
         essayer("cape", CapeTexture::invalidate);
         essayer("chapeau", HatFeature::invalidate);
         essayer("ailes", WingsFeature::invalidate);
+
+        /* Le compagnon : ses modeles ET sa liste de styles absents.
+
+           Cette ligne accompagne l arrivee de CompagnonFeature, et elle est
+           ecrite EN MEME TEMPS que lui. L arbre 1.8.9 a vecu des mois avec
+           la meme methode que personne n appelait : le joueur changeait de
+           compagnon depuis le launcher, sa cape et ses ailes suivaient, le
+           compagnon gardait son ancienne forme jusqu au redemarrage. Un
+           compagnon tout neuf restait meme invisible, la liste des styles
+           ABSENTS survivant elle aussi. */
+        essayer("compagnon", CompagnonFeature::invalidate);
     }
 
     /**
