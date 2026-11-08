@@ -305,10 +305,24 @@ public final class AmisEverGreen {
         });
     }
 
+    /**
+     * Le motif que le launcher donne, ou null.
+     *
+     * Une premiere branche essayait `reason` avant `error`. Aucune des
+     * routes d'amitie ne rend ce champ — ni l'API locale, qui ne rend que
+     * `error` (api/server.js), ni le relais, qui en fait autant. La ligne
+     * etait donc morte, et elle annoncait un protocole qui n'existe pas.
+     * `reason` existe bien dans le relais, mais sur une route de
+     * portefeuille, que ce fichier n'appelle jamais.
+     *
+     * Sans consequence pour le joueur, le repli attrapant tout : c'est une
+     * fausse declaration sur le pont, pas une panne. Elle part parce qu'une
+     * ligne qui ne peut pas s'executer finit par etre lue comme une preuve
+     * que le champ existe.
+     */
     private static String motifDe(String corps) {
         try {
             JsonObject o = JsonParser.parseString(corps).getAsJsonObject();
-            if (o.has("reason")) return o.get("reason").getAsString();
             if (o.has("error")) return o.get("error").getAsString();
         } catch (RuntimeException ignore) {
             /* Corps vide ou non-JSON : on retombe sur le code HTTP. */

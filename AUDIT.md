@@ -6859,3 +6859,178 @@ Un vert parfait, sur rien. Seuls les deux filets de non-vacuité le refusent.
 
 `npm test` : **4458 assertions, 0 échec**, sortie 0. Aucun fichier livré
 modifié, `dist/` reste à jour — vérifié par `livraison-a-jour`.
+
+# Quarante-neuvième passe — le pont qui change de langue
+
+Les deux passes précédentes ont posé la même question à deux endroits : un
+champ lu que personne n'écrit, dans un fichier, puis de part et d'autre du
+pont Electron. Il restait un troisième pont, et c'est le seul où les deux
+côtés ne sont même plus dans le même langage : des **mods Java** appellent
+des routes **JavaScript** — l'API locale du launcher (`api/server.js`) et le
+relais Cloudflare.
+
+C'est là que ce défaut vit le plus longtemps. Dans un même fichier, on finit
+par voir les deux lignes ensemble. De part et d'autre d'un pont, jamais. Et
+quand les deux côtés changent de langage, aucun outil ne regarde les deux à
+la fois.
+
+## Ce qui était cassé : les cosmétiques des autres, en 1.21, dans les deux sens
+
+Quatre défauts, tous dans `mods-source-1.21`, tous muets, et **aucun** dans
+l'arbre 1.8.9 qui fait la même chose correctement depuis le début.
+
+**La clé de l'aller, lue sur le retour.** `EverGreenPresence` lisait
+`root.has("cos")` sur la réponse de `/v1/check`. `cos` est le nom du champ
+qu'on **envoie** ; la réponse s'appelle `cosmetics`. La condition était
+fausse à chaque tour, la boucle ne tournait jamais. C'est exactement
+`r.coins` sur une fonction qui rend `balance` — la 46ᵉ passe, transposée.
+
+Et le commentaire juste au-dessus affirmait le contraire, avec assurance :
+« Le relais renvoie DÉJÀ ce bloc dans la même réponse — la 1.8.9 le lit
+depuis longtemps. Côté 1.21, personne ne le lisait, donc aucun cosmétique
+d'un autre joueur ne pouvait s'afficher. » La correction avait été écrite,
+expliquée, et **mal épelée**.
+
+**Le jeton que le relais exige, jamais envoyé.** L'annonce 1.21 ne posait
+aucun `X-EverGreen-Presence`. `handlePresenceAnnounce` commence par
+`if (!id) return unauthorized()`. Chaque annonce d'un joueur en 1.21
+répondait **401**. Et `ModManager`, de son côté, ne lisait même pas
+`presenceToken` dans `config.json` : le jeton n'existait pas dans cet arbre.
+
+**Le champ `cos`, jamais envoyé.** Même avec le jeton, le corps de l'annonce
+1.21 était `{uuid, name, version, server}`. Le relais ne redistribue que ce
+qu'on lui donne : ce que portait un joueur en 1.21 n'aurait de toute façon
+jamais atteint personne.
+
+**Et un champ fantôme de plus**, trouvé par le garde en naissant :
+`AmisEverGreen` (1.21) lisait `reason` avant `error`. Aucune route d'amitié
+ne rend ce champ — ni l'API locale, ni le relais. Une ligne qui ne pouvait
+pas s'exécuter, sans conséquence pour le joueur, mais qui finissait par
+servir de preuve que le champ existe.
+
+Bilan pour un joueur en 1.21 : il ne voyait les cosmétiques de personne, et
+personne ne voyait les siens. Les deux bouts d'une fonction qui s'affiche à
+l'écran.
+
+## Le silence, et pourquoi il était possible là et pas ailleurs
+
+Le code de réponse de l'annonce était **jeté** :
+
+```java
+http.send(req, HttpResponse.BodyHandlers.discarding());
+noteSuccess();
+```
+
+Un 401 comptait donc comme un succès. `noteSuccess()` remettait le compteur
+d'échecs à zéro, le mode dégradé ne s'armait jamais, et rien n'entrait dans
+le journal. Une chaîne cassée d'un bout à l'autre se présentait en bonne
+santé. `refresh()`, **vingt lignes plus bas**, vérifiait ce code depuis
+toujours.
+
+Les deux arbres n'emploient pas le même client HTTP, et cela décide de la
+discrétion de la panne :
+
+| | client | un 401 |
+|---|---|---|
+| 1.8.9 | `HttpURLConnection` | `getInputStream()` **lève** |
+| 1.21 | `java.net.http` | `send(..., discarding())` **rend normalement** |
+
+Le second est plus moderne, et plus silencieux. Ce n'est pas une anecdote :
+c'est la raison pour laquelle ce défaut ne pouvait apparaître que de ce
+côté-là. D'où une section du garde qui refuse qu'un `send(` abandonne sa
+réponse.
+
+## Pourquoi aucun garde ne le voyait
+
+Trois gardes couvraient cette fonction, et chacun en couvrait une moitié :
+
+- `canal-presence` vérifie le canal de paquets du plugin serveur
+  (`EverGreenNetworking`), pas le canal HTTP ;
+- `cosmetiques-partages` pilote le **relais** avec un faux client, puis
+  vérifie les **rendus** — tous pris dans l'arbre 1.8.9 ;
+- `cosmetiques-des-autres` vérifie que les rendus 1.21 résolvent bien par
+  joueur, jamais que la donnée arrive jusqu'à eux.
+
+Le relais était vert, les rendus étaient verts, et le seul maillon entre les
+deux — le client HTTP 1.21 — n'appartenait à personne.
+
+## Le garde
+
+`tests/pont-java.test.js`. Il lit les deux côtés et croise quatre choses :
+
+1. **ce que chaque route rend** — table `ROUTES` du relais résolue vers ses
+   gestionnaires par leur nom, et branches d'`api/server.js` regroupées
+   jusqu'à porter une réponse (trois routes peuvent partager une branche
+   `A || B || C`, et découper entre deux marques donnerait une tranche vide
+   dont le silence se lirait comme « cette route ne rend rien ») ;
+2. **ce que chaque route exige** — `identitePresence()` dans le gestionnaire
+   du relais, `jetonValide()` dans la branche locale. L'exigence n'est pas
+   déclarée dans la table : elle est dans le corps, donc on la lit là ;
+3. **ce que le Java envoie et lit** — pour chaque client HTTP des deux
+   arbres, les routes citées, les en-têtes posées, et les clés lues **sur la
+   racine** d'une réponse analysée, jamais sur une forme imbriquée ;
+4. **ce qu'il fait du code de réponse**.
+
+Mesuré aujourd'hui : **38 routes de forme connue, 10 clients HTTP Java, 14
+routes citées, 24 lectures de clé, 8 appels `send(`, zéro fantôme.**
+
+### Un seul lexeur, et la preuve qu'il tient
+
+Tout passe par `sansCommentaires()` du dépôt : il faut les **chaînes**
+(chemins, clés, en-têtes) et pas la prose. Ce lexeur est écrit pour
+JavaScript et sert ici sur du Java. Ce n'est pas une approximation admise
+sans preuve : les quatre extractions ont été comparées, sur les **215
+fichiers Java** des deux arbres, à celles d'un retrait de commentaires écrit
+pour Java — **860 comparaisons, zéro écart**. Java n'a pas de littéral
+d'expression régulière, qui est la seule heuristique de ce lexeur. Tenir un
+second lexeur aurait créé une deuxième vérité, qui aurait dérivé.
+
+## Mon propre outil a menti, une fois de plus
+
+`grep -c $'\r'` pour compter les CRLF. Il a rendu « 427 CRLF, 0 LF » pour
+`EverGreenPresence.java`, qui est **entièrement en LF** : le motif cherché
+était la lettre `r`, qui figure sur presque toutes les lignes. Deux mesures
+plausibles, un résultat faux, et des ancres multi-lignes écrites avec `\r\n`
+qui ne trouvaient rien — « ANCRE INTROUVABLE » se lisant comme « rien à
+corriger ».
+
+Seul le désaccord de `file` l'a révélé. L'éditeur d'ancres **prend** désormais
+la fin de ligne du fichier au lieu de la supposer, et refuse un fichier
+mixte. Réalité mesurée : `ModManager.java` est en CRLF, les trois autres
+fichiers du même dossier sont en LF.
+
+Troisième passe d'affilée où le défaut que je traque est dans mon propre
+outillage. Ce n'est plus une coïncidence : c'est que le même genre de mesure
+— plausible, silencieuse, non recoupée — est partout.
+
+## Les épreuves
+
+| Altération | Ce que le garde a dit |
+|---|---|
+| 1.21 relit `cos` sur la réponse | `lit « cos », qu'aucune de ses routes ne rend (/v1/presence /v1/check)` |
+| le jeton de présence est retiré | `appelle /v1/presence sans X-EverGreen-Presence` |
+| l'annonce abandonne sa réponse | `réponse jetée : …:~167 — un 401 y passerait pour un succès` |
+| le mod des amis lit un champ inventé | `lit « motif », qu'aucune de ses routes ne rend` |
+| les racines de réponse Java deviennent introuvables | `0 lectures de clé sur la racine d'une réponse` **et** `ok les 0 lectures portent toutes sur une clé rendue` |
+| le côté JavaScript devient illisible | `0 routes dont on connaît les clés rendues` **et** `routes citées sans forme connue : … — le relevé ne vaut plus rien pour elles` |
+
+Les deux dernières sont la leçon. Avec les lectures aveuglées, l'assertion
+principale déclare un vert parfait sur rien — seuls les compteurs le
+refusent. Et dans l'autre sens, la première version criait **vingt-trois
+faux fantômes** : le relevé se tait maintenant quand il n'a aucune forme
+sûre, et porte le nombre d'écartées dans sa propre ligne verte. Un garde qui
+se tait est pénible ; un garde qui crie à tort est supprimé au bout de trois
+semaines.
+
+## Ce qui reste à l'œil du propriétaire
+
+Rien de tout cela ne se voit sans **deux** joueurs, dont au moins un en
+1.21, sur le même serveur. Une seule machine ne peut pas le vérifier : deux
+API locales ne se parlent jamais. C'est la nature du problème, pas une
+limite du correctif.
+
+## État des tests
+
+`npm test` : **4481 assertions, 0 échec**, sortie 0. Le jar 1.21 a été
+reconstruit (JDK 25) et reposé dans `assets/mods/`, puis `npm run dist`
+relancé — le joueur lance `dist/`, pas les sources.

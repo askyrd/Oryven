@@ -174,6 +174,10 @@ public final class ModManager {
     private static String localApi = "";
     private static String localToken = "";
     private static String apiEndpoint = "";
+    /* Le jeton de presence, frappe par le relais pour une identite deja
+       prouvee chez Mojang. Cet arbre ne le lisait pas du tout, la ou la
+       1.8.9 le lit depuis toujours — voir EverGreenPresence.announce(). */
+    private static String presenceToken = "";
 
     private ModManager() {
     }
@@ -250,17 +254,6 @@ public final class ModManager {
                 }
             }
 
-            /* Le pseudo du compte connecte.
-             *
-             * L'ecran EverGreen le lisait sur `client.player`, qui est NUL
-             * tant qu'aucun monde n'est charge : depuis le menu principal, il
-             * affichait donc « Joueur » a un joueur parfaitement identifie.
-             * Le launcher, lui, connait ce pseudo — c'est meme lui qui le
-             * donne au jeu. Il suffisait de le lire.
-             *
-             * Chaque etage est garde separement : un bloc `account` present
-             * mais sans `name` ne doit pas faire perdre le reste de la
-             * configuration. */
             if (root.has("localApi")) {
                 try { localApi = root.get("localApi").getAsString(); }
                 catch (RuntimeException ignored) { localApi = ""; }
@@ -268,6 +261,16 @@ public final class ModManager {
             if (root.has("localToken")) {
                 try { localToken = root.get("localToken").getAsString(); }
                 catch (RuntimeException ignored) { localToken = ""; }
+            }
+
+            /* Remis a vide quand la cle est absente, jamais conserve : le
+               launcher la RETIRE des qu il n a pas de jeton valide, et garder
+               le precedent ferait echouer chaque annonce en 401 sans que rien
+               ne le dise. */
+            presenceToken = "";
+            if (root.has("presenceToken")) {
+                try { presenceToken = root.get("presenceToken").getAsString(); }
+                catch (RuntimeException ignored) { presenceToken = ""; }
             }
 
             /* Vide a CHAQUE relecture plutot que fusionne : un mod retire
@@ -425,6 +428,17 @@ public final class ModManager {
                 }
             }
 
+            /* Le pseudo du compte connecte.
+             *
+             * L'ecran EverGreen le lisait sur `client.player`, qui est NUL
+             * tant qu'aucun monde n'est charge : depuis le menu principal, il
+             * affichait donc « Joueur » a un joueur parfaitement identifie.
+             * Le launcher, lui, connait ce pseudo — c'est meme lui qui le
+             * donne au jeu. Il suffisait de le lire.
+             *
+             * Chaque etage est garde separement : un bloc `account` present
+             * mais sans `name` ne doit pas faire perdre le reste de la
+             * configuration. */
             pseudo = "";
             if (root.has("account") && root.get("account").isJsonObject()) {
                 try {
@@ -562,7 +576,16 @@ public final class ModManager {
         return localToken;
     }
 
-    /** Le pseudo du compte connecte, tel que le launcher le donne. */
+    /**
+     * Jeton de presence, ou chaine vide.
+     *
+     * Le relais REFUSE l annonce sans lui (401). Vide signifie « on ne
+     * peut pas s annoncer », pas « on s annonce anonymement ».
+     */
+    public static String presenceToken() {
+        return presenceToken;
+    }
+
     /**
      * Les serveurs du launcher, dans l'ordre ou le joueur les a ranges.
      *
@@ -573,6 +596,7 @@ public final class ModManager {
         return new java.util.ArrayList<>(servers);
     }
 
+    /** Le pseudo du compte connecte, tel que le launcher le donne. */
     public static String pseudo() {
         return pseudo;
     }

@@ -42,14 +42,24 @@ import java.util.concurrent.TimeUnit;
  * simple icone.
  *
  * ------------------------------------------------------------------------
- * Ce que le badge ne prouve pas
+ * L'annonce est authentifiee ; l'interrogation ne l'est pas
  * ------------------------------------------------------------------------
  *
- * L'API n'authentifie personne : quiconque sait former une requete peut
- * s'annoncer sans utiliser EverGreen. Le badge indique donc « ce joueur s'est
- * annonce », pas « ce joueur utilise EverGreen ». La distinction est sans
- * consequence pour une decoration ; elle interdit en revanche d'en faire
- * dependre quoi que ce soit d'autre.
+ * S'annoncer exige le jeton de presence (`X-EverGreen-Presence`), frappe par
+ * le relais pour une identite deja prouvee chez Mojang : sans lui, la route
+ * repond 401. Interroger, en revanche, est ouvert — la reponse ne dit que
+ * qui est annonce, et le badge est une decoration.
+ *
+ * Ce paragraphe affirmait le contraire : « l'API n'authentifie personne,
+ * quiconque sait former une requete peut s'annoncer ». C'etait vrai de
+ * l'API locale du launcher (api/server.js), qui n'exige toujours rien ; ce
+ * n'est pas vrai du relais partage, qui est l'adresse reellement utilisee
+ * (`apiEndpoint`, ecrit par le launcher). Et le code suivait le texte : il
+ * n'envoyait aucun jeton.
+ *
+ * Le badge indique « ce joueur s'est annonce avec une identite Mojang
+ * prouvee ». Il n'indique pas que le jeu tourne sous EverGreen : le
+ * launcher s'annonce aussi, de son cote, tant qu'il est ouvert.
  */
 public final class EverGreenPresence {
 
@@ -212,7 +222,20 @@ public final class EverGreenPresence {
             String name = client.player.getGameProfile().name();
             if (self == null || name == null) return;
 
-            JsonObject body = new JsonObject();
+            /* Ce que le joueur porte, en identifiants seuls.
+
+               Ce champ manquait. Le relais ne redistribue aux autres joueurs
+               que ce que l'annonce lui a donne : sans `cos`, un joueur en
+               1.21 ne montrait jamais rien a personne, alors que l'ecran de
+               la boutique lui disait sa cape equipee. */
+            StringBuilder cos = new StringBuilder("[");
+            java.util.List<String> ids = CosmeticState.equippedIds();
+            for (int i = 0; i < ids.size(); i++) {
+                if (i > 0) cos.append(',');
+                cos.append('"').append(escape(ids.get(i))).append('"');
+            }
+            cos.append(']');
+
             /* Gson n'expose pas addProperty dans nos declarations minimales ;
                on construit le corps a la main, il reste trivial.
 
@@ -226,17 +249,26 @@ public final class EverGreenPresence {
                `getGameVersion()` rend exactement ce que le client execute.
                Elle ne peut pas diverger de la version reelle, ce qu'aucune
                constante ne peut promettre. */
-            String payload = "{\"uuid\":\"" + self + "\",\"name\":\"" + name
+            String payload = "{\"uuid\":\"" + self + "\",\"name\":\"" + escape(name)
                            + "\",\"version\":\"" + escape(client.getGameVersion())
-                           + "\",\"server\":\"" + escape(server) + "\"}";
+                           + "\",\"server\":\"" + escape(server)
+                           + "\",\"cos\":" + cos + "}";
 
-            HttpRequest req = HttpRequest.newBuilder(URI.create(endpoint + "/v1/presence"))
-                .timeout(TIMEOUT)
-                .header("content-type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(payload))
-                .build();
+            HttpResponse<Void> res = http.send(requete("/v1/presence")
+                .POST(HttpRequest.BodyPublishers.ofString(payload)).build(),
+                HttpResponse.BodyHandlers.discarding());
 
-            http.send(req, HttpResponse.BodyHandlers.discarding());
+            /* Le code de reponse etait JETE. Un 401 — jeton absent, ce qui
+               fut le cas de cet arbre depuis son portage — comptait donc
+               comme un succes : `noteSuccess()` remettait le compteur a zero,
+               le mode degrade ne s'armait jamais, et rien n'entrait dans le
+               journal. Une chaine cassee d'un bout a l'autre se presentait en
+               bonne sante. `refresh()`, vingt lignes plus bas, verifiait ce
+               code depuis toujours. */
+            if (res.statusCode() != 200) {
+                noteFailure("annonce " + res.statusCode(), null);
+                return;
+            }
             noteSuccess();
 
         } catch (Exception e) {
@@ -271,13 +303,9 @@ public final class EverGreenPresence {
             sb.append("]}");
             if (n == 0) return;
 
-            HttpRequest req = HttpRequest.newBuilder(URI.create(endpoint + "/v1/check"))
-                .timeout(TIMEOUT)
-                .header("content-type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(sb.toString()))
-                .build();
-
-            HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> res = http.send(requete("/v1/check")
+                .POST(HttpRequest.BodyPublishers.ofString(sb.toString())).build(),
+                HttpResponse.BodyHandlers.ofString());
             if (res.statusCode() != 200) { noteFailure("interrogation " + res.statusCode(), null); return; }
 
             Set<UUID> fresh = new HashSet<>();
@@ -306,8 +334,17 @@ public final class EverGreenPresence {
              *
              * Ouvrir une seconde route aurait double le cout KV pour une
              * information qui voyage avec les memes joueurs, au meme moment. */
-            if (root.has("cos") && root.get("cos").isJsonObject()) {
-                JsonObject cos = root.getAsJsonObject("cos");
+            /* `cosmetics`, et non `cos`.
+
+               `cos` est le nom du champ qu'on ENVOIE dans l'annonce ; la
+               reponse, elle, s'appelle `cosmetics` (handlePresenceCheck dans
+               le worker). Cet arbre lisait le nom de l'aller sur le retour :
+               `has("cos")` etait faux a chaque tour, la boucle ne tournait
+               jamais, et le commentaire ci-dessus affirmait pourtant que la
+               donnee arrivait. Elle arrivait ; c'est la lecture qui ne la
+               trouvait pas. La 1.8.9 lit le bon nom depuis le debut. */
+            if (root.has("cosmetics") && root.get("cosmetics").isJsonObject()) {
+                JsonObject cos = root.getAsJsonObject("cosmetics");
                 for (String cle : cos.keySet()) {
                     try {
                         UUID u = UUID.fromString(cle);
@@ -351,6 +388,29 @@ public final class EverGreenPresence {
             if (!v.isEmpty()) out.add(v);
         }
         return out;
+    }
+
+    /**
+     * Une requete vers l'API, jeton de presence compris.
+     *
+     * Pose en UN endroit a dessein : les deux appels construisaient leur
+     * requete separement, et l'un des deux a passe des mois sans l'en-tete
+     * que le relais exige. Deux endroits qui doivent rester d'accord
+     * finissent toujours par diverger en silence.
+     *
+     * Le jeton est relu a CHAQUE appel : il n'existe qu'apres la connexion
+     * Microsoft, donc bien apres start(), et le launcher le renouvelle.
+     * Absent — session hors-ligne, launcher plus ancien — on envoie quand
+     * meme : l'API locale, elle, n'en demande pas, et c'est elle qui sert de
+     * repli. Le badge est perdu, jamais la partie.
+     */
+    private static HttpRequest.Builder requete(String chemin) {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(endpoint + chemin))
+            .timeout(TIMEOUT)
+            .header("content-type", "application/json");
+        String jeton = ModManager.presenceToken();
+        if (jeton != null && !jeton.isEmpty()) b.header("X-EverGreen-Presence", jeton);
+        return b;
     }
 
     private static String escape(String s) {
