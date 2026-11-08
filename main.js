@@ -2178,11 +2178,25 @@ ipcMain.handle("shop-buy", async (_e, id) => {
      donnerait « credit recu » pour une depense.
 
      Le solde qui suit est aussi porte au repere, sinon la baisse serait
-     comparee au tour suivant contre un solde d'avant l'achat. */
+     comparee au tour suivant contre un solde d'avant l'achat.
+
+     Ce report-la ne se faisait pas : la ligne lisait `r.coins`, et
+     `acheterPiece` nomme ce champ `balance` — `coins` est le nom que le
+     RELAIS emploie, et la traduction a lieu dans `acheterPiece`. La
+     condition etait donc fausse pour toujours, le repere restait au solde
+     d'avant l'achat, et l'intention ci-dessus n'etait qu'une intention.
+
+     Ce que cela coutait au joueur : les hausses sont comparees au repere,
+     et seules celles d'au moins SEUIL_CREDIT (200) sont annoncees. Apres
+     l'achat d'une piece a mille cinq cents coins, un credit
+     d'administrateur de mille passait sous un repere trop haut — solde
+     reel plus bas qu'avant, donc aucune hausse vue, donc aucune
+     annonce — et le repere se realignait en silence. Le cadeau n'etait
+     jamais dit. */
   if (r && r.ok === true) {
     const nom = (r.item && (r.item.name || r.item.id)) || "Cosmetique";
     notifs.ajouter("achat", "Achat confirme", nom, "good");
-    if (Number.isFinite(r.coins)) observerNotifs({ coins: r.coins });
+    if (Number.isFinite(r.balance)) observerNotifs({ coins: r.balance });
   }
   /* Un achat peut equiper la piece dans la foulee : il compte donc parmi
      les chemins qui changent l'equipement. */

@@ -6504,3 +6504,121 @@ que découvert plus tard.
 
 `npm test` : **4407 assertions, 0 échec**, voie Java comprise, jars et `dist/`
 à jour. Les deux arbres compilent.
+
+# Quarante-sixième passe — un champ qu'on lit et que personne n'écrit
+
+Dans le gestionnaire d'achat de `main.js` :
+
+```js
+const r = await acheterPiece(id);
+...
+if (Number.isFinite(r.coins)) observerNotifs({ coins: r.coins });
+```
+
+`acheterPiece` nomme ce champ **`balance`**. `coins` est le nom que le
+**relais** emploie, et c'est `acheterPiece` elle-même qui traduit l'un en
+l'autre, à la ligne `balance: r.coins`. La lecture rendait donc `undefined`,
+`Number.isFinite` était faux pour toujours, et la ligne ne s'exécutait jamais.
+
+Le commentaire juste au-dessus annonçait pourtant exactement la bonne
+intention :
+
+> « Le solde qui suit est aussi porté au repère, sinon la baisse serait
+> comparée au tour suivant contre un solde d'avant l'achat. »
+
+C'est le motif de ce dépôt dans sa forme la plus pure : **une intention
+consignée comme un fait**. Il ne manquait pas une idée, il manquait un mot.
+
+## Ce que ça coûtait au joueur
+
+`Notifications.observer()` n'annonce une variation de solde que si elle
+**monte**, et seulement au-delà de `SEUIL_CREDIT` — deux cents coins, le
+seuil qui sépare le temps de jeu d'un geste d'administrateur.
+
+Le repère restant au solde d'**avant** l'achat, la suite se déroule ainsi :
+
+| | solde réel | repère | ce qui est dit |
+|---|---|---|---|
+| départ | 15 000 | 15 000 | |
+| achat d'une cape à 1 500 | 13 500 | **15 000** | rien — le report n'a pas lieu |
+| un administrateur crédite 1 000 | 14 500 | 15 000 | rien : 14 500 < 15 000 |
+
+Le cadeau n'est **jamais annoncé**, et le repère se réaligne sans un mot. Une
+pièce chère achetée masquait ainsi tout crédit inférieur à son prix. Rien ne
+plantait, rien n'était journalisé : une condition simplement fausse.
+
+## Le garde
+
+`tests/champs-fantomes.test.js`. Pour chaque `const x = f(...)` du code de
+production, les champs lus sur `x` doivent figurer parmi ceux que `f` rend.
+
+`f` n'est retenue que si sa forme est **entièrement** connue : tous ses
+`return` sont des littéraux d'objet, ou des relais vers une fonction
+elle-même entièrement connue. Les relais sont suivis — `acheterPiece`
+commence par `return shop.buy(id)` — et `shop.buy` est résolue par son
+receveur, en retrouvant `const shop = new ShopManager(...)`.
+
+Tout le reste est écarté exprès : un nom défini deux fois, un `...reste`, une
+clé calculée, un retour conditionnel. Un garde qui se tait est pénible ; un
+garde qui crie à tort est supprimé au bout de trois semaines.
+
+Sur les quarante fichiers de production : **cinquante-deux** fonctions de
+forme résolue, **soixante-dix** lectures examinées, **une** fantôme.
+
+## La leçon est dans l'outil, pas dans le défaut
+
+La première version de ce relevé portait son propre découpage lexical et ne
+connaissait pas les littéraux d'expression régulière. Sur cette ligne de
+`main.js` :
+
+```js
+if (/[;&|`$\n\r<>"']/.test(brut)) continue;
+```
+
+elle prenait l'accent grave pour l'ouverture d'un gabarit et avalait la suite
+du fichier. `acheterPiece` n'existait plus pour elle. **Le relevé ne trouvait
+rien, et ce silence se lisait exactement comme un résultat propre** — j'ai
+cru un instant le dépôt propre sur ce motif.
+
+C'est le piège que `tests/helpers/code-seul.js` documente et a déjà fermé,
+sur cette ligne précise, avec cette mesure précise. J'ai jeté mon découpeur
+et utilisé le sien. Deux découpeurs qui doivent rester d'accord auraient
+divergé ; c'est la phrase d'ouverture de `ShopManager.js`.
+
+Et le garde porte maintenant le filet correspondant : les accolades doivent
+s'équilibrer dans chacun des quarante fichiers lus. Si le découpage se
+désynchronise, `bloc()` rend n'importe quoi, le relevé se vide — et un relevé
+vide est un faux vert.
+
+## Les épreuves
+
+| Altération | Ce que le garde a dit |
+|---|---|
+| le défaut d'origine remis (`r.coins`) | `main.js lit r.coins — acheterPiece() ne rend que : balance, error, item, message, missing, ok` |
+| un champ fantôme ailleurs (`v.raison` sur `validerNom`) | `core/ProfilsMods.js lit v.raison — validerNom() ne rend que : error, nom, ok` |
+| le découpeur redevenu aveugle aux régexes | `decoupage desynchronise sur : launcher.js, main.js, ... — le releve ci-dessous ne vaut plus rien` |
+
+La troisième est la plus parlante. Avec le découpeur aveugle, la section
+principale déclare **« les 59 lectures portent toutes sur un champ rendu »** —
+onze lectures avaient disparu, dont celle du défaut — et c'est le filet des
+accolades, lui seul, qui refuse de laisser passer ce vert.
+
+## Ce que j'ai cassé en chemin, et réparé
+
+`sed -i` a converti `main.js` et `core/ProfilsMods.js` en LF. L'arbre de
+travail est **mixte** — mesuré : soixante-dix fichiers en CRLF, cent trente en
+LF — mais ces deux-là étaient intégralement en CRLF, et `main.js` est le
+fichier sur lequel les passes précédentes ont le plus souvent buté, faute
+d'ancres aux bonnes fins de ligne.
+
+Invisible pour git : `core.autocrlf` vaut `true`, l'index est en LF de toute
+façon, et `git diff` ne montrait rien. C'était donc exactement un piège posé
+pour plus tard, du genre que cet audit passe son temps à retirer. Remis en
+CRLF, diff vérifié : seize insertions, deux suppressions, rien d'autre.
+
+## État des tests
+
+`npm test` : **4414 assertions, 0 échec**, sortie 0. Sept de plus que la passe
+précédente, toutes dans le nouveau garde. `dist/` reconstruit — le
+propriétaire joue le paquet, pas les sources, et `livraison-a-jour` l'a dit
+avant moi.
