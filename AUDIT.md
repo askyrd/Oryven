@@ -6752,3 +6752,110 @@ l'argent qui bouge de ce qu'on en dit.
 ## État des tests
 
 `npm test` : **4450 assertions, 0 échec**, sortie 0. `dist/` reconstruit.
+
+# Quarante-huitième passe — le même défaut, de l'autre côté du pont
+
+La 46ᵉ passe a trouvé `r.coins` lu sur une fonction qui rend `balance`, dans
+un seul fichier. La question suivante s'imposait : **et à travers le pont ?**
+
+`chaines-ipc` vérifie beaucoup — chaque invocation a son gestionnaire, chaque
+envoi son écoute, chaque `eg.X` appelé est exposé, un canal faillible n'est
+pas invoqué sans qu'on lise sa réponse. Il ne vérifie **jamais la forme** de
+cette réponse. Le renderer écrit `if (r.message)` et rien au monde ne dit que
+le gestionnaire produit un `message`. Deux fichiers, deux processus, un pont
+qui ne connaît aucun type.
+
+C'est l'endroit où ce défaut se cache le mieux. Dans un même fichier, on finit
+par voir les deux lignes ensemble ; de part et d'autre d'un pont, jamais.
+
+## Le résultat : rien
+
+**Vingt-huit canaux de forme entièrement connue, cinquante-six lectures de
+champ, zéro fantôme.** Le pont est juste.
+
+Ce « rien » n'a de valeur que parce que les deux chiffres sont là. Un relevé
+qui ne trouve rien et un relevé qui ne lit rien rendent la même phrase, et
+c'est cette confusion qui m'a occupé l'essentiel de la passe.
+
+## Deux fois, mon outil a dit « rien » en ne lisant presque rien
+
+**La première fois, par mélange d'index.** Il faut deux choses de `main.js`
+qui ne viennent pas de la même lecture : le **nom** du canal est une chaîne,
+que `codeSeul()` vide ; la **structure** du corps demande d'apparier des
+accolades, et `codeSeul()` est la seule lecture dont elles s'équilibrent.
+J'ai cherché la structure à partir d'un index trouvé dans l'autre lecture.
+Les longueurs diffèrent. Je retombais sur le corps d'un autre gestionnaire,
+et je n'ai vu **six canaux sur soixante-et-un** — sans un mot.
+
+**La seconde, par forme de gestionnaire.** `ipcMain.handle("shop-meta", () =>
+shop.meta())` est une flèche à corps d'expression. Chercher « la première
+accolade après la virgule » sautait au corps du gestionnaire **suivant**.
+
+Les deux fois, le relevé s'est tu, et son silence était indistinguable d'un
+dépôt propre. C'est le motif de la 46ᵉ passe appliqué à mes propres outils,
+pour la seconde passe d'affilée.
+
+## L'appariement, et sa preuve
+
+Les deux lectures sont donc appariées **par rang**, jamais par index. Et la
+première section du garde prouve que c'est légitime : les deux voient le même
+**nombre** de `ipcMain.handle(`, aux mêmes **numéros de ligne**.
+
+Ce filet n'est pas décoratif. L'épreuve qui glisse dans `main.js` une simple
+chaîne `'ipcMain.handle("faux-canal"'` — que `sansCommentaires` garde et que
+`codeSeul` vide — décale tous les rangs d'un cran, et le relevé se met
+aussitôt à dénoncer **trois faux fantômes** : `profils-list` portant la forme
+de `profil-set`, et réciproquement. Un garde qui crie à tort est supprimé au
+bout de trois semaines ; celui-ci dit d'abord que son appariement est cassé.
+
+## Une seule machinerie, pas deux
+
+Toute la résolution de formes vit maintenant dans
+`tests/helpers/formes-de-retour.js`, partagée par les deux gardes. Je l'avais
+écrite deux fois, et la seconde copie avait **déjà divergé** de la première
+avant d'être relue. C'est la phrase d'ouverture de `core/ShopManager.js` :
+« deux listes qui doivent rester d'accord finissent toujours par diverger en
+silence. » Les chiffres de `champs-fantomes` sont identiques après la refonte
+— 40 fichiers, 52 formes, 70 lectures — ce qui est la seule preuve qui vaille.
+
+## Un risque mesuré, et laissé en place
+
+`sansCommentaires()` **garde** les chaînes — c'est son rôle, et l'en-tête de
+`helpers/code-seul.js` dit clairement que pour une assertion de **structure**
+c'est `codeSeul()` qu'il faut. Or six tests apparient des accolades ou des
+parenthèses sur `sansCommentaires`.
+
+Le code livré porte **cent neuf chaînes** qui déséquilibrent un appariement.
+`main.js` seul finit à `-1` sur les accolades, à cause d'un `"}"` ligne 4083.
+
+J'ai failli réécrire ces six tests. Je les ai mesurés d'abord : pour les
+**dix-huit** corps de promesse que `promesses-tenues` découpe, les deux
+lectures donnent **exactement la même portée**. Les chaînes fautives vont
+presque toutes par paires qui s'annulent — `"… ("` suivi de `")"` dans la même
+concaténation de message.
+
+**Zéro écart. Aucun défaut.** Le risque est réel en principe, nul en pratique
+aujourd'hui, et réécrire six gardes verts sur une hypothèse aurait été du
+bruit — exactement ce que l'en-tête de `tranches-sures` refuse quand il dit
+ne pas toucher aux deux cent dix-huit autres tranches du dossier. C'est écrit
+ici pour que la prochaine passe n'ait pas à le remesurer.
+
+## Les épreuves
+
+| Altération | Ce que le garde a dit |
+|---|---|
+| l'interface lit un champ que `game-kill` ne rend pas | `lit r.raison (eg.gameKill -> « game-kill »), or le gestionnaire ne rend que : error, ok` |
+| une chaîne de `main.js` imite un gestionnaire | `codeSeul en voit 61, sansCommentaires 62 — l'appariement par rang n'est plus legitime` |
+| le corps des gestionnaires devient introuvable | `0 canaux de forme entierement connue` **et** `0 lectures de champ examinees` |
+
+La troisième est la leçon de la passe. Avec les corps introuvables,
+l'assertion principale déclare :
+
+> `ok  les 0 lectures portent toutes sur un champ rendu`
+
+Un vert parfait, sur rien. Seuls les deux filets de non-vacuité le refusent.
+
+## État des tests
+
+`npm test` : **4458 assertions, 0 échec**, sortie 0. Aucun fichier livré
+modifié, `dist/` reste à jour — vérifié par `livraison-a-jour`.
