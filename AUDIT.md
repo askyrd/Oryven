@@ -6319,3 +6319,84 @@ deux altérations du nettoyeur — qu'il se mette à manger `await ` ou
 
 `npm test` : **4382 assertions, 0 échec**, voie Java comprise, jars et `dist/`
 à jour.
+
+# Quarante-quatrième passe — j'ai cherché des erreurs avalées, il n'y en avait pas
+
+Cette passe n'a presque rien trouvé, et c'est son résultat.
+
+Le motif cherché était celui qui a produit les trois passes précédentes, dans
+sa forme la plus brutale : une erreur attrapée puis jetée sans un mot. Un
+`catch` vide **commenté** est un choix — quelqu'un a décidé que l'échec
+n'importait pas, et a dit pourquoi. Un `catch` vide **nu** ne distingue pas
+« je sais que ça peut échouer et ça ne change rien » de « je n'y ai pas
+pensé ».
+
+## Ce que le relevé a donné
+
+Cinq cent vingt-neuf `catch` dans le dépôt, cent quarante-huit vides. Vingt
+semblaient muets. Après examen, **un seul l'était vraiment**.
+
+Les dix-neuf autres étaient des faux positifs de mon outil, de deux sortes :
+
+- **La convention Java.** `catch (Exception ignored) { }` autour d'un
+  `in.close()` : le nom du paramètre *est* l'explication, et elle est plus
+  lisible qu'un commentaire répété trente fois.
+- **Le commentaire au-dessus du bloc.** C'est là que les gens écrivent. Un
+  outil qui ne regarde qu'à l'intérieur du `catch` mesure ses propres
+  habitudes, pas le dépôt.
+
+Le seul vraiment nu : la sauvegarde de la position de la fenêtre. Il porte
+maintenant sa raison — journaliser un disque plein remplirait le fichier de
+log pendant qu'on étire la fenêtre, pour une conséquence qui tient en une
+phrase : au prochain lancement, la fenêtre reprend sa taille par défaut.
+
+## Le résidu trouvé en chemin
+
+Le ping de serveur portait encore une trace du défaut que son propre
+commentaire décrit. Celui-ci explique, longuement et justement, pourquoi la
+réponse se construit **avant** `clearTimeout` : sinon une mise en forme qui
+lève laisse la promesse pendante, minuteur déjà retiré, et la carte du serveur
+tourne sans fin.
+
+Mais entre le désarmement et la résolution, il restait `sock.destroy()`. Il ne
+lève pas en pratique — le raisonnement, lui, ne tient que si **rien** ne peut
+lever une fois le filet retiré. On résout d'abord, on ferme ensuite.
+
+## Deux faux positifs de ma part, signalés pour mémoire
+
+`saveState()` m'a d'abord paru n'être appelée nulle part. Elle l'est, deux
+lignes plus bas — **par référence** : `win.on("close", saveState)`. Mon `grep`
+cherchait `saveState()`. C'est exactement l'erreur que `rien-de-mort`
+documente depuis longtemps dans son propre code, et je l'ai refaite à la main.
+
+Et mon affinage du détecteur n'a rien changé au compte : je l'ai cru appliqué
+sans le vérifier. Le relevé suivant l'a démenti.
+
+## Le garde
+
+« Un catch vide dit pourquoi il se tait. » Trois façons de s'expliquer, toutes
+acceptées : un commentaire dans le `catch`, un commentaire juste avant le
+`try`, ou un paramètre nommé `ignore` / `ignored` / `unused`.
+
+Deux exclusions, justifiées plutôt que tolérées : `renderer/vendor/` est du
+code tiers minifié — exiger sa prose serait exiger qu'on le réécrive ; et
+`tests/`, où un `catch` vide est souvent la mesure elle-même (« ceci ne doit
+pas lever »).
+
+Il maintient une discipline qui existait déjà. Les cinq derniers `catch` nus
+de `main.js` disent désormais **ce qui est perdu** quand ils se déclenchent —
+les dernières minutes de jeu, l'écriture différée, un jeu qui survit au
+launcher — parce que la question qu'on se pose en relisant un `catch` vide
+n'est pas « est-ce volontaire » mais « qu'est-ce que ça coûte ».
+
+## Les épreuves
+
+| Altération | Ce que le garde a dit |
+|---|---|
+| un catch vide perd son explication | `1 catch vide(s) et muet(s) : main.js:1188` |
+| un catch neuf arrive sans un mot | `1 catch vide(s) et muet(s) : main.js:1015` |
+
+## État des tests
+
+`npm test` : **4385 assertions, 0 échec**, voie Java comprise, jars et `dist/`
+à jour.

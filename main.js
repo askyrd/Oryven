@@ -1019,7 +1019,17 @@ function saveState() {
     const b = (full || max) ? win.getNormalBounds() : win.getBounds();
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(STATE_FILE, JSON.stringify({ x: b.x, y: b.y, width: b.width, height: b.height, maximized: max, fullscreen: full }));
-  } catch {}
+  } catch {
+    /* Volontairement muet, et c est le seul endroit du launcher ou ce soit
+       vrai sans l ecrire.
+
+       Cette fonction tourne a chaque redimensionnement, amortie a 400 ms, et
+       une fois de plus a la fermeture. Journaliser un disque plein y
+       remplirait le fichier de log pendant qu on etire la fenetre, pour une
+       consequence qui tient en une phrase : au prochain lancement, la fenetre
+       reprend sa taille par defaut. Rien de ce que le joueur a fait n est
+       perdu. */
+  }
 }
 function isOnScreen(st) {
   if (!st || st.x === undefined) return false;
@@ -1175,9 +1185,9 @@ process.on("uncaughtException", (e) => {
   /* Ce qui peut encore etre sauve, avant de partir. Chacun sous son
      propre try : un enregistrement qui echoue ne doit pas empecher les
      suivants — c'est le dernier moment ou ils peuvent s'executer. */
-  try { playtime.stop(); } catch {}
-  try { saveMgr.flush(); } catch {}
-  try { if (child) child.kill(); } catch {}
+  try { playtime.stop(); } catch { /* les dernieres minutes de jeu, pas la partie */ }
+  try { saveMgr.flush(); } catch { /* l ecriture differee ; le disque garde l avant-derniere */ }
+  try { if (child) child.kill(); } catch { /* le jeu survit au launcher : genant, pas destructeur */ }
 
   app.exit(1);
 });
@@ -1276,7 +1286,7 @@ app.on("before-quit", () => {
      devient nul) et n'envoie alors aucun signal a personne. Un pid nu, lui,
      reste un numero — rien ne garantit qu'il designe encore CE processus au
      moment ou ce code s'execute. */
-  if (child) { try { child.kill(); } catch {} }
+  if (child) { try { child.kill(); } catch { /* idem : le jeu reste ouvert seul */ } }
   // Le temps de jeu est enregistre par lots pour epargner le disque ; sans
   // cette ecriture finale, la derniere poignee de minutes serait perdue.
   playtime.stop();
@@ -4021,10 +4031,21 @@ ipcMain.handle("server-ping", (_e, address) => {
           ping: Date.now() - t0,
         };
 
+        /* Et rien entre le desarmement et la reponse.
+
+           `sock.destroy()` se tenait au milieu. Il ne leve pas en pratique,
+           mais le raisonnement ci-dessus ne tient que si RIEN ne peut lever
+           une fois le filet retire : une exception la laisserait la promesse
+           pendante pour toujours, minuteur deja annule. On resout d abord,
+           on ferme ensuite. */
         clearTimeout(to);
-        sock.destroy();
         resolve(reponse);
-      } catch {}
+        sock.destroy();
+      } catch {
+        /* Volontaire, et sans danger depuis que la reponse se construit avant
+           le desarmement : le minuteur est encore arme, il repondra
+           « Reponse illisible ». Voir le commentaire ci-dessus. */
+      }
     });
     sock.on("error", () => { clearTimeout(to); resolve({ ok: false, error: "Injoignable" }); });
   });

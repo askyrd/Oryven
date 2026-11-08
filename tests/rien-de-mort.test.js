@@ -434,6 +434,101 @@ console.log("=== Un booleen qui dit « enregistre » doit etre lu ===");
            + "rien renvoyer : " + jetes.join(", "));
   }
 }
+
+/* ====================================================================== */
+console.log("\n=== Un catch vide dit pourquoi il se tait ===");
+{
+  /* Ce que ce balayage a trouve : presque rien, et c'est le resultat.
+   *
+   * Cinq cent cinquante et un `catch` dans le depot, dont cent vingt-huit
+   * vides. Tous expliques sauf un — la sauvegarde de la position de la
+   * fenetre — qui porte desormais sa raison. La discipline etait deja la ;
+   * ce garde la maintient plutot qu'il ne la cree.
+   *
+   * ----------------------------------------------------------------
+   * Ce qui compte comme une explication
+   * ----------------------------------------------------------------
+   *
+   * Un commentaire DANS le catch, ou juste avant le `try` : c'est la que
+   * les gens ecrivent, et un outil qui ne regarde qu'a un seul endroit
+   * mesure ses propres habitudes plutot que le depot.
+   *
+   * Ou, en Java, un parametre nomme `ignore` / `ignored` / `unused`. Ce
+   * n'est pas une tolerance : c'est la convention du langage pour dire
+   * « cet echec ne m'interesse pas », et elle est plus lisible qu'un
+   * commentaire repete trente fois autour d'un `in.close()`.
+   *
+   * ----------------------------------------------------------------
+   * Ce qui est exclu, et pourquoi
+   * ----------------------------------------------------------------
+   *
+   * `renderer/vendor/` : du code tiers minifie. Exiger sa prose serait
+   * exiger qu'on le reecrive.
+   *
+   * `tests/` : un catch vide y est souvent la MESURE elle-meme — « ceci ne
+   * doit pas lever » — et l'entourer de prose n'apprendrait rien.
+   */
+
+  const EXCLUS = (f) => f.startsWith("tests/")
+                     || f.startsWith("renderer-v1-backup/")
+                     || f.includes("/vendor/")
+                     || f.includes("node_modules");
+
+  function blocDe(src, debut) {
+    let n = 0;
+    for (let j = debut; j < src.length; j++) {
+      if (src[j] === "{") n++;
+      else if (src[j] === "}") { n--; if (n === 0) return src.slice(debut + 1, j); }
+    }
+    return null;
+  }
+
+  const fichiers = suivis.filter(
+    (f) => /\.(js|java)$/.test(f) && !EXCLUS(f));
+
+  const muets = [];
+  let total = 0, vides = 0;
+
+  for (const f of fichiers) {
+    const src = fs.readFileSync(path.join(ROOT, f), "utf8");
+    const re = /\bcatch\b\s*(\(([^)]*)\))?\s*\{/g;
+    let m;
+    while ((m = re.exec(src)) !== null) {
+      const corps = blocDe(src, m.index + m[0].length - 1);
+      if (corps === null) continue;
+      total++;
+
+      const executable = corps
+        .replace(/\/\*[\s\S]*?\*\//g, " ")
+        .replace(/\/\/[^\n]*/g, " ")
+        .trim();
+      if (executable !== "") continue;
+      vides++;
+
+      /* Trois facons de s'expliquer. */
+      const dedans = /\/\*|\/\//.test(corps);
+      const parametre = /\b(ignore|ignored|unused)\b/.test(m[2] || "");
+      const avant = src.slice(Math.max(0, m.index - 500), m.index);
+      const juste_avant = /(\*\/|\/\/[^\n]*)\s*(\}\s*)?$/.test(avant)
+                       || /\/\/[^\n]*\n[^\n]*$/.test(avant);
+
+      if (dedans || parametre || juste_avant) continue;
+
+      muets.push(f + ":" + (src.slice(0, m.index).split("\n").length));
+    }
+  }
+
+  /* Deux filets : un balayage qui ne voit aucun catch, ou aucun catch vide,
+     passerait l'assertion suivante sans rien prouver. */
+  ok(total > 200, total + " catch examines dans " + fichiers.length + " fichiers");
+  ok(vides > 50, vides + " d'entre eux sont vides");
+
+  ok(muets.length === 0,
+     muets.length === 0
+       ? "tous disent pourquoi ils se taisent"
+       : muets.length + " catch vide(s) et muet(s) — ajoute une raison, ou "
+         + "nomme le parametre `ignored` : " + muets.join(", "));
+}
 console.log("=== Et la liste des exceptions ne grossit pas en silence ===");
 {
   /* Chaque tolerance porte une raison non vide : c'est ce qui rend l'ajout
