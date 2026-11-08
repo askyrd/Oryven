@@ -38,10 +38,15 @@ const RES = path.join(ROOT, "mods-source-1.21/src/main/resources");
 let fails = 0;
 const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
 
+/* Le nom de la SOURCE portait celui du jar 1.8.9 (`evergreen-mods-1.0.0.jar`),
+   qui est bien le nom de l'autre arbre. Gradle produit ici un jar deja nomme
+   avec sa version de Minecraft : la commande imprimee par ce garde echouait
+   donc sur « No such file ». Bruyant, donc inoffensif — mais faux, et c'est
+   la seule phrase que lira quelqu'un qui voit ce test rouge. */
 const RECONSTRUIRE =
   "        cd mods-source-1.21 && ./gradlew build\n" +
-  "        cp build/libs/evergreen-mods-1.0.0.jar \\\n" +
-  "           ../assets/mods/evergreen-mods-mc1.21.11-1.0.0.jar";
+  "        cp build/libs/evergreen-mods-mc1.21.11-1.0.0.jar \\\n" +
+  "           ../assets/mods/";
 
 /* Lecture du jar sans dependance : le repertoire central d'un zip suffit.
    `unzip` n'est pas garanti present, et un test qui saute quand un outil
