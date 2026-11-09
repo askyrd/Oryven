@@ -178,6 +178,18 @@ public final class ModManager {
        prouvee chez Mojang. Cet arbre ne le lisait pas du tout, la ou la
        1.8.9 le lit depuis toujours — voir EverGreenPresence.announce(). */
     private static String presenceToken = "";
+    /* Version du launcher, ecrite par lui dans config.json.
+     *
+     * Elle sert a la marque annoncee aux serveurs — « EverGreen Client
+     * 1.24.0 » plutot que « fabric ». Le mod ne peut pas la deduire : sa
+     * propre version (1.0.0) est celle du JAR, pas celle du launcher, et les
+     * deux avancent separement.
+     *
+     * Le launcher ecrit `clientVersion` pour les DEUX arbres. Celui-ci ne la
+     * lisait pas, et n'avait pas de marque du tout : un joueur en 1.21
+     * s'annoncait « fabric » la ou un joueur en 1.8.9 s'annoncait du nom du
+     * client. Voir MarqueEverGreen. */
+    private static String versionLauncher = "";
 
     private ModManager() {
     }
@@ -271,6 +283,15 @@ public final class ModManager {
             if (root.has("presenceToken")) {
                 try { presenceToken = root.get("presenceToken").getAsString(); }
                 catch (RuntimeException ignored) { presenceToken = ""; }
+            }
+
+            /* Meme traitement : remise a vide avant lecture. Une version
+               conservee d'une relecture precedente annoncerait aux serveurs
+               un numero que le launcher ne porte plus. */
+            versionLauncher = "";
+            if (root.has("clientVersion")) {
+                try { versionLauncher = root.get("clientVersion").getAsString(); }
+                catch (RuntimeException ignored) { versionLauncher = ""; }
             }
 
             /* Vide a CHAQUE relecture plutot que fusionne : un mod retire
@@ -584,6 +605,16 @@ public final class ModManager {
      */
     public static String presenceToken() {
         return presenceToken;
+    }
+
+    /**
+     * Version du launcher, ou chaine vide.
+     *
+     * Vide signifie « le launcher ne l'a pas dite » : MarqueEverGreen
+     * annonce alors le nom seul, jamais un numero invente.
+     */
+    public static String versionLauncher() {
+        return versionLauncher;
     }
 
     /**

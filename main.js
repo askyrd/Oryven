@@ -1362,8 +1362,21 @@ ipcMain.on("win-size", (_e, preset) => {
 /* IPC : configuration (liste blanche de cles)                          */
 /* ================================================================== */
 
+/* Ce que le renderer a le droit d ecrire dans config.json.
+ *
+ * Cette liste est une PROMESSE : une clef qui y figure peut etre ecrite,
+ * sera validee, et sera relue. Elle ne promet pas qu une clef soit LUE par
+ * quelque chose  et c est la ou elle mentait. « bgMode » y figurait,
+ * publicCfg la renvoyait a l interface avec « photo » par defaut, et RIEN,
+ * dans tout le depot, ne la consommait : ni main.js, ni les modules, ni
+ * l interface, ni aucun des deux arbres de mods. Un seul fond existe
+ * (#bgPhoto), il n y a pas de second mode vers lequel basculer.
+ *
+ * Elle a ete retiree plutot que cablee : inventer ici un choix de fond
+ * serait une decision d interface, pas une correction. Voir
+ * tests/pont-config.js, qui refuse desormais toute clef sans consommateur. */
 const ALLOWED_KEYS = new Set([
-  "clientId", "authMode", "ramMin", "ramMax", "gameDir", "bgMode",
+  "clientId", "authMode", "ramMin", "ramMax", "gameDir",
   "winSize", "lastVersion", "servers", "mods", "extraJvm", "javaPath",
   "blockUnknownMods", "autoJava", "apiEndpoint", "modsAllowlist",
   "statutPresence", "largeurJeu", "hauteurJeu", "pleinEcran",
@@ -1464,7 +1477,6 @@ function publicCfg() {
     pleinEcran: cfg.pleinEcran === true,
     profils: Array.isArray(cfg.profils) ? cfg.profils : [],
     profilActif: cfg.profilActif || null,
-    bgMode: cfg.bgMode || "photo",
     winSize: TAILLES_FENETRE.has(cfg.winSize) ? cfg.winSize : "medium",
     lastVersion: cfg.lastVersion || null,
     servers: Array.isArray(cfg.servers) ? cfg.servers : [],

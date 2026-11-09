@@ -17,7 +17,8 @@
     "ScreenshotMixin",
     "TableauScoresMixin",
     "EtiquetteSoiMixin",
-    "JetonJournalMixin"
+    "JetonJournalMixin",
+    "ClientBrandMixin"
   ],
   "injectors": {
     "defaultRequire": 1

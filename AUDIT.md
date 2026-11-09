@@ -6507,6 +6507,8 @@ que découvert plus tard.
 
 # Quarante-sixième passe — un champ qu'on lit et que personne n'écrit
 
+*8 novembre 2026.*
+
 Dans le gestionnaire d'achat de `main.js` :
 
 ```js
@@ -6624,6 +6626,8 @@ propriétaire joue le paquet, pas les sources, et `livraison-a-jour` l'a dit
 avant moi.
 
 # Quarante-septième passe — le launcher accusait quelqu'un à sa place
+
+*8 novembre 2026.*
 
 Hors ligne, le launcher verse des Ever Coins pour le temps de jeu et laisse
 acheter avec. À la première connexion Microsoft, `reconcileServerCosmetics`
@@ -6755,6 +6759,8 @@ l'argent qui bouge de ce qu'on en dit.
 
 # Quarante-huitième passe — le même défaut, de l'autre côté du pont
 
+*8 novembre 2026.*
+
 La 46ᵉ passe a trouvé `r.coins` lu sur une fonction qui rend `balance`, dans
 un seul fichier. La question suivante s'imposait : **et à travers le pont ?**
 
@@ -6861,6 +6867,8 @@ Un vert parfait, sur rien. Seuls les deux filets de non-vacuité le refusent.
 modifié, `dist/` reste à jour — vérifié par `livraison-a-jour`.
 
 # Quarante-neuvième passe — le pont qui change de langue
+
+*8 novembre 2026.*
 
 Les deux passes précédentes ont posé la même question à deux endroits : un
 champ lu que personne n'écrit, dans un fichier, puis de part et d'autre du
@@ -7033,4 +7041,238 @@ limite du correctif.
 
 `npm test` : **4481 assertions, 0 échec**, sortie 0. Le jar 1.21 a été
 reconstruit (JDK 25) et reposé dans `assets/mods/`, puis `npm run dist`
+relancé — le joueur lance `dist/`, pas les sources.
+
+# Cinquantième passe — un fichier qu'un seul côté écrit
+
+*9 novembre 2026.*
+
+Les trois passes précédentes ont posé la même question à trois endroits : un
+champ lu que personne n'écrit dans un fichier (46ᵉ), de part et d'autre du
+pont Electron (48ᵉ), puis de part et d'autre du pont Java / JavaScript
+(49ᵉ). Il restait un quatrième pont, et c'est le plus large des quatre parce
+qu'il n'est pas un appel : c'est un **fichier**.
+
+```
+main.js  --écrit-->  config.json  --lu par-->  main.js
+                                               les modules du launcher
+                                               l'interface (via publicCfg)
+                                               mods-source      (1.8.9)
+                                               mods-source-1.21
+```
+
+Le code le nomme lui-même, à quatre endroits : « le launcher reste seul
+écrivain de config.json », « config.json est le seul canal qui existe entre
+eux ». Un canal unique est une bonne chose. Un canal unique que personne ne
+mesure aux deux bouts est un endroit où une clef peut vivre des mois sans
+lecteur.
+
+## Trois défauts, une seule forme
+
+**`bgMode` traversait tout le pont sans consommateur.** Elle figurait dans
+`ALLOWED_KEYS`, donc le renderer pouvait l'écrire ; `cfg-set` la validait ;
+`publicCfg` la renvoyait à l'interface avec « photo » par défaut. Et rien,
+dans tout le dépôt, ne la lisait : ni `main.js`, ni les modules, ni
+l'interface, ni aucun des deux arbres de mods. Un seul fond existe
+(`#bgPhoto`) : il n'y avait pas de second mode vers lequel basculer. Une
+fixture de test la portait, ce qui lui donnait l'apparence d'un réglage réel.
+
+Retirée plutôt que câblée : inventer un choix de fond serait une décision
+d'interface, pas une correction.
+
+**`clientVersion` était écrite pour les deux arbres et lue par un seul.** La
+1.8.9 en tire la marque annoncée aux serveurs — « EverGreen Client 1.24.0 »
+plutôt que « fabric ». L'arbre 1.21 n'avait ni la lecture, ni
+`MarqueEverGreen`, ni `ClientBrandMixin` : **un joueur en 1.21 s'annonçait
+« fabric »**. Deux clients du même launcher, deux identités aux yeux du même
+serveur — et la clef bien présente dans le fichier, comme une preuve que la
+chaîne était complète.
+
+**`assets/background_1080p.jpg` était produite et livrée sans lecteur.**
+`tools/prepare-background.py` fabrique deux fichiers, un 4K et un 1080p ; la
+feuille de style ne nommait que le 4K. Deux mégaoctets dans l'application, à
+chaque build, réclamés par personne. Exactement la même forme : quelque chose
+est préparé d'un côté, personne ne le prend de l'autre, et comme les deux
+moitiés fonctionnent séparément, rien ne le signale.
+
+## La marque en 1.21 : une cible mesurée, pas devinée
+
+Recopier le mixin de la 1.8.9 aurait produit un mixin qui ne s'applique
+jamais. Depuis la 1.20.2, la connexion passe par une phase de
+**configuration** avant la phase de jeu, et la marque y part — donc plus tôt,
+et depuis une autre classe. La cible vient du jar mappé 1.21.11+build.6,
+celui-là même que le build emploie :
+
+```
+112: invokevirtual ClientConnection.send(Packet)        <- EnterConfiguration
+122: invokevirtual ClientConnection.transitionOutbound(NetworkState)
+129: new           CustomPayloadC2SPacket
+133: new           BrandCustomPayload
+137: invokestatic  ClientBrandRetriever.getClientModName()
+```
+
+soit `ClientLoginNetworkHandler.onSuccess`, et non `onGameJoin`.
+
+`require = 0`, comme en 1.8.9 : une cible manquée ne doit jamais empêcher
+Minecraft de démarrer. Mais cette garde qui rend l'échec **inoffensif** le
+rend aussi **muet** — d'où le relevé ci-dessus dans le fichier, plutôt
+qu'une cible plausible. Vérification après compilation : le remappeur a
+traduit `onSuccess` en `method_12588` et `@Mixin(ClientLoginNetworkHandler)`
+en `class_635`. Il ne traduit que ce qui existe dans les mappings.
+
+## Le fond 1080p : mesuré dans le moteur livré
+
+`image-set()` refusé laisserait le repli 4K en place — c'est-à-dire un
+correctif qui ne corrige rien, en silence. Mesure dans Electron 43, celui
+qui est livré :
+
+```
+dpr = 1
+background-image: image-set(url(".../background_1080p.jpg") 1dppx,
+                            url(".../background.jpg") 2dppx)
+jpg demandés : ["background_1080p.jpg"]
+```
+
+Le 4K n'est pas téléchargé du tout. Le repli est déclaré **avant**
+`image-set()` : un moteur qui l'ignore garde exactement le comportement
+d'avant, jamais une image plus petite.
+
+## Le garde
+
+`tests/pont-config.test.js` croise ce que le launcher peut **écrire** (liste
+blanche + affectations directes), ce que `publicCfg` **expose**, ce que
+chaque arbre **lit de la racine**, et ce qui, dans tout le code de
+production, **consomme** chaque clef.
+
+Mesuré : **34 clefs écrivables, 24 exposées, 15 lues par chaque arbre, zéro
+sans consommateur, zéro divergence entre les deux arbres.**
+
+Il n'y a pas de liste d'exceptions pour la symétrie des deux arbres, et
+c'est délibéré : `config.json` est un fichier, écrit par un launcher, pour
+deux arbres qui offrent les mêmes fonctions. Une divergence légitime peut
+exister un jour, et celui qui la créera devra modifier ce test et y écrire sa
+raison. `clientVersion` a vécu précisément parce que rien n'obligeait
+personne à l'écrire quelque part.
+
+### Un relais n'est pas un lecteur
+
+La première version de mon relevé comptait
+
+```js
+bgMode: cfg.bgMode || "photo",        // dans publicCfg
+```
+
+comme une **lecture** de `bgMode` par `main.js`, et concluait « aucune clef
+sans lecteur ». Faux, et faux dans le sens le plus dangereux : un vert.
+`publicCfg` ne consomme rien, il recopie. Les trois tranches de plomberie —
+le littéral `ALLOWED_KEYS`, le corps de `publicCfg`, le corps de `cfg-set` —
+sont donc retirées du corpus, et comme un découpage raté rendrait tout
+« consommé » en silence, le garde refuse de conclure s'il ne sait pas les
+retirer.
+
+### Et une clef peut se consommer par un autre canal
+
+`winSize` ne se lit nulle part comme `cfg.winSize` hors de la plomberie :
+l'écran Options la passe à `eg.winSize(...)`, un canal IPC distinct, et
+`main.js` la reçoit comme **argument**. Un contrôle qui n'aurait cherché que
+`cfg.<clef>` l'aurait accusée à tort — je l'ai failli. La règle est donc
+volontairement large : une clef est consommée si son nom paraît quelque part
+dans le code de production hors plomberie. C'est conservateur, et c'est
+voulu ; `bgMode` échouait sans la moindre ambiguïté, avec zéro mention dans
+tout le dépôt.
+
+## Les épreuves
+
+| Altération | Ce que le garde a dit |
+|---|---|
+| `bgMode` remise dans `ALLOWED_KEYS` | `sans consommateur : bgMode` |
+| le bloc `clientVersion` retiré de la 1.21 | `« clientVersion » : lue en 1.8.9, pas en 1.21` |
+| `image-set()` retiré de la feuille de style | `le repli 4K est declaré avant image-set()` → ÉCHEC |
+| la 1.21 lit une clef inventée | `1.21 lit « couleurPreferee », jamais écrite` |
+| `publicCfg` change de nom | `les tranches de plomberie de main.js sont introuvables` |
+| le corpus des consommateurs vidé | `il reste 12 caractères de main.js à interroger` → ÉCHEC |
+
+La cinquième est la leçon habituelle : un découpage raté ne doit pas produire
+un vert. La sixième aussi : avec le corpus vidé, l'assertion principale
+déclarerait « tout est consommé » sur rien, et seuls les compteurs le
+refusent.
+
+**Et ma deuxième épreuve était fausse.** Elle remplaçait la condition par
+`if (false)` en laissant le `root.get` deux lignes plus bas : le garde
+mesure un accès par **nom**, il voyait donc toujours la lecture, et il est
+passé au vert. La régression réelle — celle dans laquelle l'arbre 1.21 se
+trouvait — est le bloc **absent**, et celle-là est attrapée. La limite est
+écrite en tête du fichier plutôt que couverte par un contrôle de flot
+bricolé qui donnerait l'illusion de la traiter.
+
+## Le dépôt a attrapé mon mixin, et son garde avait tort
+
+`tests/mixins-1-21.test.js` compare les **types** d'une cible, pas seulement
+son nom — il existe parce qu'un `onMouseButton` dont la signature avait
+changé a arrêté Minecraft au démarrage. Il a refusé `ClientBrandMixin` :
+
+```
+ECHEC  ClientBrandMixin : onSuccess — attendu (LoginSuccessS2CPacket), declare ()
+```
+
+Il avait raison de regarder, et tort de conclure. Ce contrôle était écrit
+pour `@Inject`, dont le gestionnaire porte les paramètres de la **méthode
+cible**, et appliqué à tout. Un `@Redirect` sur un `INVOKE` a un autre
+contrat : son gestionnaire porte la signature de **l'appel redirigé**.
+`getClientModName()` ne prend rien, donc le gestionnaire ne prend rien.
+
+Le seul `@Redirect` de l'arbre y échappait **par accident** : il vise
+`<init>`, que `javap` n'écrit pas sous ce nom, donc la cible restait
+introuvable et le contrôle passait son tour. Un garde confiant, faux, et muet
+sur le seul cas qui aurait pu le détromper.
+
+Corrigé : le garde lit maintenant quelle annotation porte la cible, analyse
+le descripteur JVM de l'appel redirigé, et accepte les deux formes — avec ou
+sans receveur — parce qu'un descripteur ne dit pas si la méthode est statique
+et que `ClientBrandRetriever` appartient au chargeur Fabric, pas au jar du
+jeu. Il s'abstient sur ce qu'il ne peut pas savoir au lieu de trancher au
+hasard. Il couvre désormais **un mixin de plus** qu'avant.
+
+Deux épreuves : un paramètre de trop au gestionnaire, puis une signature
+changée côté appel redirigé. Les deux refusées.
+
+## Un garde ne voit que ce que git suit
+
+`rien-de-mort` a réclamé qu'on rende privée `ModManager.versionLauncher()`,
+que `MarqueEverGreen` appelle — parce que les deux fichiers neufs n'étaient
+pas encore suivis par git, et que son corpus est `git ls-files`. C'est le bon
+choix pour ce garde, mais il vaut d'être su : un fichier non suivi est
+invisible à la moitié des contrôles de ce dépôt.
+
+## Et le registre lui-même avait le défaut
+
+Chaque passe porte une date sous son titre, et `journal-des-passes` mesure la
+dérive entre la plus récente du document et le dernier commit. Les passes
+**46 à 49 n'en portaient aucune** — mes trois précédentes comprises. Le
+contrôle mesurait donc la 35ᵉ passe, vieille de quinze entrées. Il restait
+vert parce qu'elle datait de trois jours, et il aurait rougi dix-huit jours
+plus tard pour une raison sans aucun rapport avec la fraîcheur du registre.
+
+La forme habituelle : deux moitiés qui marchent séparément — la date existe
+quelque part, le titre existe quelque part — et plus rien qui les tienne
+ensemble. Les cinq dates sont posées, d'après les dates de commit, et le
+garde exige maintenant que la **dernière** passe titrée porte la sienne,
+seule façon de garantir que la mesure parle bien d'elle. Épreuve : date
+retirée, garde rouge.
+
+## Ce qui reste à l'œil du propriétaire
+
+La marque ne se vérifie qu'en rejoignant un serveur qui l'affiche : le
+message « a rejoint avec … » doit dire « EverGreen Client » et non
+« fabric ». Si le mixin manquait sa cible, il n'y aurait **aucun signe** —
+c'est le prix de `require = 0`, et c'est pour cela que la cible a été relevée
+dans le bytecode plutôt que supposée.
+
+Le fond du launcher, lui, est mesuré : sur un écran en densité 1, c'est le
+1080p qui est chargé, et plus le 4K.
+
+## État des tests
+
+`npm test` : **4520 assertions, 0 échec**, sortie 0. Le jar 1.21 a été
+reconstruit (JDK 25) et repose dans `assets/mods/`, puis `npm run dist`
 relancé — le joueur lance `dist/`, pas les sources.

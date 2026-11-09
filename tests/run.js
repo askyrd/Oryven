@@ -31,7 +31,7 @@ const exige = (condition, libelle) => {
 
 const cfgStore = {
   clientId: "", authMode: "offline", ramMin: "2G", ramMax: "4G",
-  gameDir: "C:\\fake", bgMode: "photo", winSize: "medium",
+  gameDir: "C:\\fake", winSize: "medium",
   lastVersion: "1.21.1", servers: ["mc.exemple.net", "jouer.test.fr"],
   mods: { fps: true, ping: true }, extraJvm: "", javaPath: "",
   blockUnknownMods: true, account: { name: "OscarSonata", mode: "offline", uuid: "x" },

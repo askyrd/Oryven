@@ -98,6 +98,33 @@ console.log("=== Le registre suit le depot ===");
        : "le registre a " + jours + " jours de retard — ajoute une passe a "
          + "AUDIT.md (ce qui a ete couvert, pas le detail : il est dans les "
          + "messages de commit)");
+
+  /* La derive se mesurait sur la date la PLUS RECENTE du document, d'ou
+     qu'elle vienne. Or la convention — une date sous le titre de chaque
+     passe — avait cesse d'etre tenue : les passes 46 a 49 n'en portaient
+     aucune, et ce controle mesurait donc la 35e, vieille de quinze entrees.
+     Il restait vert parce qu'elle datait de trois jours, et il aurait rougi
+     dix-huit jours plus tard pour une raison sans rapport avec la fraicheur
+     du registre.
+     C'est la forme habituelle : deux moities qui marchent separement — la
+     date existe quelque part, le titre existe quelque part — et plus rien
+     qui les tienne ensemble. On exige donc que la DERNIERE passe titree
+     porte sa date, ce qui est la seule facon de garantir que la mesure
+     ci-dessus parle bien d'elle. */
+  const titres = [...audit.matchAll(/^#\s+[^\n]*passe[^\n]*$/gim)];
+  const dernierTitre = titres[titres.length - 1];
+  ok(dernierTitre !== undefined, "le registre titre au moins une passe");
+
+  if (dernierTitre) {
+    const suite = audit.slice(dernierTitre.index + dernierTitre[0].length,
+                              dernierTitre.index + dernierTitre[0].length + 200);
+    const datee = datesDuRegistre(suite).length > 0;
+    ok(datee,
+       datee ? "et la derniere passe titree porte bien sa date"
+             : "la derniere passe titree n'a pas de date sous son titre — "
+               + "la derive ci-dessus mesure alors une entree plus ancienne, "
+               + "et ne dit plus rien de la fraicheur du registre");
+  }
 }
 
 console.log("");
@@ -114,7 +141,7 @@ console.log("=== Les passes sont numerotees sans trou ===");
     "vingt-deuxieme", "vingt-troisieme", "vingt-quatrieme", "vingt-cinquieme",
     "vingt-sixieme", "vingt-septieme", "vingt-huitieme", "vingt-neuvieme",
     "trentieme", "trente-et-unieme", "trente-deuxieme", "trente-troisieme",
-    "trente-quatrieme", "trente-cinquieme", "trente-sixieme", "trente-septieme", "trente-huitieme", "trente-neuvieme", "quarantieme", "quarante-et-unieme", "quarante-deuxieme", "quarante-troisieme", "quarante-quatrieme", "quarante-cinquieme", "quarante-sixieme", "quarante-septieme", "quarante-huitieme", "quarante-neuvieme",
+    "trente-quatrieme", "trente-cinquieme", "trente-sixieme", "trente-septieme", "trente-huitieme", "trente-neuvieme", "quarantieme", "quarante-et-unieme", "quarante-deuxieme", "quarante-troisieme", "quarante-quatrieme", "quarante-cinquieme", "quarante-sixieme", "quarante-septieme", "quarante-huitieme", "quarante-neuvieme", "cinquantieme",
   ];
 
   /* Sans accents ni casse : le document ecrit « Vingtième », « Dix-neuvième ». */

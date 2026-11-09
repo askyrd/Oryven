@@ -213,6 +213,62 @@ console.log("\n=== Les TYPES concordent, pas seulement les noms ===");
       .map((t) => t.split(".").pop());          // le nom court suffit a comparer
   }
 
+  /* Quelle annotation porte cette cible.
+
+     @Inject et @Redirect n'ont pas le meme contrat, et confondre les deux
+     produit une accusation sure et fausse. Pour un @Inject, le
+     gestionnaire porte les parametres de la METHODE CIBLE. Pour un
+     @Redirect sur un INVOKE, il porte ceux de l'APPEL REDIRIGE — ce qui
+     n'a aucun rapport.
+
+     Ce bloc a accuse ClientBrandMixin a tort : son gestionnaire ne prend
+     rien, parce que `ClientBrandRetriever.getClientModName()` ne prend
+     rien, et le controle exigeait les parametres d'`onSuccess`. Le seul
+     @Redirect de l'arbre y echappait par accident — il vise `<init>`, que
+     javap n'ecrit pas sous ce nom, donc la cible restait introuvable et le
+     controle passait son tour. */
+  function annotationDe(src, methode) {
+    const i = src.indexOf('method = "' + methode + '"');
+    if (i < 0) return null;
+    const avant = src.slice(0, i);
+    const m = /@(\w+)\s*\([^@]*$/.exec(avant);
+    return m ? m[1] : null;
+  }
+
+  /* Un descripteur JVM — « (Lnet/minecraft/Foo;IF)V » — en noms courts. */
+  function typesDuDescripteur(d) {
+    const prim = { B: "byte", C: "char", D: "double", F: "float",
+                   I: "int", J: "long", S: "short", Z: "boolean" };
+    const out = [];
+    let i = 0;
+    while (i < d.length) {
+      let tab = "";
+      while (d[i] === "[") { tab += "[]"; i++; }
+      const c = d[i];
+      if (c === "L") {
+        const fin = d.indexOf(";", i);
+        if (fin < 0) return null;
+        out.push(d.slice(i + 1, fin).split("/").pop() + tab);
+        i = fin + 1;
+      } else if (prim[c]) { out.push(prim[c] + tab); i++; }
+      else return null;            // forme inattendue : on s'abstient
+    }
+    return out;
+  }
+
+  /* L'appel que redirige ce @Redirect : son proprietaire et ses types. */
+  function appelRedirige(src, methode) {
+    const i = src.indexOf('method = "' + methode + '"');
+    if (i < 0) return null;
+    /* La cible peut etre coupee sur plusieurs lignes et recollee par `+`. */
+    const bloc = src.slice(i, i + 900).replace(/"\s*\+\s*"/g, "");
+    const t = /target\s*=\s*"L([^;]+);([^(]+)\(([^)]*)\)/.exec(bloc);
+    if (!t) return null;
+    const types = typesDuDescripteur(t[3]);
+    if (!types) return null;
+    return { proprietaire: t[1].split("/").pop(), nom: t[2].trim(), types };
+  }
+
   /* Les types que declare notre gestionnaire, moins le CallbackInfo final. */
   function parametresGestionnaire(src, methode) {
     const i = src.indexOf('method = "' + methode + '"');
@@ -229,11 +285,42 @@ console.log("\n=== Les TYPES concordent, pas seulement les noms ===");
     const src = fs.readFileSync(path.join(SRC, c.f), "utf8");
 
     for (const m of c.methodes) {
-      const attendus = parametresCible(c.classe, m);
       const declares = parametresGestionnaire(src, m);
+      if (!declares) continue;
+
+      const kind = annotationDe(src, m);
+
+      if (kind === "Redirect") {
+        /* Le contrat d'un @Redirect : le gestionnaire porte les types de
+           l'appel redirige, precedes du receveur si cet appel est une
+           methode d'instance. Le descripteur ne dit PAS si elle est
+           statique, et le proprietaire n'est pas toujours dans le jar du
+           jeu — ClientBrandRetriever appartient au chargeur Fabric. Les
+           deux formes sont donc acceptees : on verifie l'arite et les
+           types de l'appel, et on s'abstient sur ce qu'on ne peut pas
+           savoir, plutot que de trancher au hasard. */
+        const appel = appelRedirige(src, m);
+        if (!appel) continue;
+
+        const sans = appel.types;
+        const avec = [appel.proprietaire, ...appel.types];
+        const egal = (a) => a.length === declares.length
+                            && a.every((t, k) => t === declares[k]);
+        const accord = egal(sans) || egal(avec);
+        ok(accord,
+           c.f.replace(".java", "") + " : redirige " + appel.proprietaire
+           + "." + appel.nom + "(" + sans.join(", ") + ")"
+           + (accord ? " — gestionnaire (" + declares.join(", ") + ")"
+                     : " — gestionnaire (" + declares.join(", ")
+                       + ") ne porte ni (" + sans.join(", ")
+                       + ") ni (" + avec.join(", ") + ")"));
+        continue;
+      }
+
+      const attendus = parametresCible(c.classe, m);
       /* Les cibles avec descripteur explicite dans le @Inject, ou celles
          d'un @Accessor, n'ont pas de gestionnaire de cette forme. */
-      if (!attendus || !declares) continue;
+      if (!attendus) continue;
 
       const accord = attendus.length === declares.length
         && attendus.every((t, k) => t === declares[k]);

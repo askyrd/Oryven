@@ -116,7 +116,33 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
 }
 
 #bgPhoto {
+  /* Deux fichiers sont produits par tools/prepare-background.py  un 4K et
+     un 1080p  et un seul etait charge. Le 1080p etait livre dans
+     assets/ a chaque build, et RIEN ne le reclamait jamais : deux
+     megaoctets dans l application, sans aucun lecteur. Meme forme que
+     « bgMode » : quelque chose est prepare d un cote, personne ne le prend
+     de l autre, et rien ne le signale parce que les deux moities
+     fonctionnent separement.
+
+     Le choix se fait a la DENSITE, pas a la taille de la fenetre : c est la
+     seule des deux que CSS sait lire ici. La fenetre fait 1240 px de large
+     par defaut, et la couche deborde (inset -5%, puis scale jusqu a 1.08),
+     soit environ 1470 px a dessiner  le 1080p, large de 1920, y suffit
+     largement. En densite 2, c est le 4K qui est pris.
+
+     Le cas qui perd : une fenetre MAXIMISEE sur un ecran 1920 en densite 1
+     demande environ 2280 px et n aura que 1920, soit un leger adoucissement
+     sous un voile a 80 %. C est le compromis accepte ; l inverse  quatre
+     fois les octets a decoder pour tout le monde  se payait a chaque
+     demarrage.
+
+     La premiere declaration est le 4K TEL QUEL : un moteur qui ignore
+     image-set() garde donc exactement le comportement d avant, jamais une
+     image plus petite que celle d aujourd hui. */
   background-image: url("../assets/background.jpg");
+  background-image: image-set(
+    url("../assets/background_1080p.jpg") 1x,
+    url("../assets/background.jpg") 2x);
   animation: drift 140s ease-in-out infinite alternate;
 }
 
