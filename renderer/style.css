@@ -77,8 +77,30 @@
   --data:    "Geist Mono", "Cascadia Mono", "Consolas", "SF Mono",
              ui-monospace, monospace;
 
-  --radius:  12px;
-  --rail-w:  66px;
+  /* LA FORME, ET POURQUOI ELLE CHANGE.
+   *
+   * L'interface d'avant etait faite d'angles DROITS et de filets d'un
+   * pixel : des cadres poses sur le fond, jamais des surfaces. C'est un
+   * langage coherent — celui d'un instrument — mais c'est exactement celui
+   * d'EverGreen, et repeindre ses filets en violet donnait le meme
+   * launcher d'une autre couleur.
+   *
+   * Oryven empile des CARTES : un fond plein, un rayon franc, un filet
+   * discret par-dessus. Trois rayons suffisent, et ils ne se melangent
+   * pas — une carte, une commande, une pastille :
+   *
+   *   --radius     les cartes et les panneaux
+   *   --radius-s   les boutons, les champs, les cases du rail
+   *   --radius-xs  les pastilles et les petits marqueurs
+   *
+   * Le rayon plein (999px) est reserve aux pastilles RONDES qui ne portent
+   * qu'un chiffre. Un bouton entierement arrondi ne dit plus ou il
+   * commence. */
+  --radius:    14px;
+  --radius-s:  10px;
+  --radius-xs: 8px;
+
+  --rail-w:  76px;
   --pad:     clamp(20px, 3vw, 38px);
 }
 
@@ -235,42 +257,55 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
 
 .rail-gap { flex: 1; }
 
+/* LES CASES DU RAIL.
+ *
+ * L'onglet actif se signalait par un TRAIT de deux pixels colle au bord
+ * gauche du rail, a douze pixels de son icone. Il fallait le chercher, et
+ * sur un rail de huit entrees il se confondait avec la bordure du rail
+ * lui-meme.
+ *
+ * Il devient une CASE PLEINE : la surface change, pas un ornement a cote.
+ * C'est le meme geste que les cartes — on remplit au lieu de cerner — et
+ * ca se lit du coin de l'oeil, ce qu'un filet de deux pixels ne fait pas.
+ *
+ * LE LIBELLE EST ECRIT, PAS SURVOLE. Il existait depuis toujours, en
+ * `data-label`, mais seul un `::after` au survol le montrait — et un
+ * `content:` d'un pseudo-element n'est pas du texte : les dix boutons
+ * n'avaient AUCUN nom accessible, un lecteur d'ecran annoncait dix fois
+ * « bouton ». Dix pictogrammes dessines a la main qu'il faut apprendre, et
+ * dont on ne peut demander le nom qu'en passant la souris dessus un par
+ * un. Le libelle descend donc sous l'icone, en vrai texte dans le
+ * document : le rail s'elargit de dix pixels et cesse d'etre un rebus. */
 .nav {
   position: relative;
-  width: 42px; height: 42px;
-  padding: 11px;
+  width: 62px;
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+  padding: 8px 2px 7px;
   color: var(--muted);
-  border-radius: 3px;
-  transition: color .16s, background .16s;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  transition: color .16s, background .16s, border-color .16s;
 }
 
-.nav:hover { color: var(--text); background: rgba(124,92,255,.07); }
+.nav svg { width: 20px; height: 20px; }
 
-.nav.on { color: var(--accent); }
-
-/* Repere d'onglet actif : un trait, pas une pastille */
-.nav.on::before {
-  content: "";
-  position: absolute; left: -12px; top: 9px; bottom: 9px;
-  width: 2px; background: var(--accent);
-}
-
-.nav::after {
-  content: attr(data-label);
-  position: absolute; left: calc(100% + 12px); top: 50%;
-  transform: translateY(-50%);
+/* Le libelle sous l'icone. Minuscule et tres espace : il NOMME, il
+   n'attire pas — l'icone reste ce qu'on vise, le mot ce qu'on lit la
+   premiere fois et la fois ou l'on doute. */
+.nav-label {
   font-family: var(--display);
-  font-size: 13px; letter-spacing: .14em; text-transform: uppercase;
-  white-space: nowrap;
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--line);
-  padding: 5px 9px;
-  opacity: 0; pointer-events: none;
-  transition: opacity .13s;
+  font-size: 9px; font-weight: 600;
+  letter-spacing: .1em; text-transform: uppercase;
+  line-height: 1;
 }
 
-.nav:hover::after { opacity: 1; }
+.nav:hover { color: var(--text); background: rgba(124,92,255,.09); }
+
+.nav.on {
+  color: var(--accent-t);
+  background: rgba(124,92,255,.14);
+  border-color: rgba(124,92,255,.34);
+}
 
 /* Colonne principale */
 
@@ -416,14 +451,17 @@ h1 {
 
 .lead { color: var(--text2); font-size: 14.5px; margin-top: 7px; max-width: 56ch; }
 
+/* Le titre de section perd son filet.
+   Il en portait un sur toute la largeur, ce qui avait un sens quand la
+   section etait une LISTE sans contour : le filet lui servait de bord.
+   Les sections sont faites de cartes maintenant, et chaque carte a le
+   sien — deux bords pour une separation en font un de trop. */
 .sec {
   font-family: var(--display);
-  font-size: 13px; font-weight: 600;
-  letter-spacing: .13em; text-transform: uppercase;
-  color: var(--text2);
-  padding-bottom: 9px;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 16px;
+  font-size: 11.5px; font-weight: 600;
+  letter-spacing: .22em; text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 12px;
 }
 
 .head {
@@ -436,12 +474,16 @@ h1 {
 
 /* Boutons */
 
+/* Les boutons secondaires. Meme rayon que les cases du rail et que les
+   pastilles de la carte de lancement : trois familles, un seul rayon pour
+   tout ce qui se CLIQUE, un autre pour tout ce qui CONTIENT. */
 .btn {
   font-family: var(--display);
   font-size: 13.5px; font-weight: 600;
   letter-spacing: .13em; text-transform: uppercase;
   padding: 10px 17px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-s);
   color: var(--text);
   transition: background .16s, border-color .16s, color .16s;
 }
@@ -472,58 +514,175 @@ h1 {
 
 /* ------------------------------- Accueil -------------------------------- */
 
+/* LA CARTE DE LANCEMENT.
+ *
+ * Ce n'est plus un cadre transparent pose sur le decor : c'est une SURFACE,
+ * avec sa propre lumiere. La lueur violette naît dans son coin haut-droit
+ * et s'eteint vers le texte, qui vit en bas a gauche — donc la ou la carte
+ * est la plus sombre. C'est ce qui permet de se passer du voile epais
+ * qu'il fallait avant pour rattraper une photographie.
+ *
+ * L'image que le launcher pose parfois sur cet element (un fond equipe)
+ * reste peinte PAR-DESSUS ce degrade, puisqu'elle arrive en
+ * `background-image` depuis le script : le degrade est alors son fond, et
+ * non un concurrent. */
 .hero {
   position: relative;
-  min-height: clamp(230px, 34vh, 310px);
-  display: flex; align-items: flex-end;
-  padding: clamp(22px, 3vw, 34px);
-  border: 1px solid var(--line);
+  min-height: clamp(200px, 28vh, 268px);
+  display: flex; align-items: stretch;
+  padding: clamp(22px, 3vw, 32px);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
   overflow: hidden;
-  margin-bottom: 30px;
-  /* Fond TRANSPARENT : le decor de la page se voit au travers.
-     Il etait opaque (#0d1311) et masquait entierement l'image derriere —
-     on ne voyait qu'un rectangle noir. Seule l'image posee sur cet element
-     par le launcher, quand il y en a une, reste peinte ici. */
-  background: transparent center 38% / cover no-repeat;
-  /* Le peu de flou qui separe la carte du decor sans le cacher. */
-  backdrop-filter: blur(2px);
+  margin-bottom: 26px;
+  background:
+    radial-gradient(118% 150% at 92% -22%, rgba(124, 92, 255, .40), transparent 60%),
+    radial-gradient(70% 120% at 100% 6%, rgba(34, 211, 238, .10), transparent 58%),
+    linear-gradient(118deg, var(--surface) 0%, #12101f 52%, #191338 100%);
+  background-size: cover;
+  background-position: center 38%;
+  background-repeat: no-repeat;
 }
 
-/* Voile de lisibilite, et rien de plus.
-   Il couvrait toute la carte a 96% d'opacite en bas : le decor etait noye
-   meme quand le fond etait transparent. Il ne descend plus que derriere le
-   texte, en bas a gauche, ou il est reellement necessaire. */
+/* Le voile ne tamise plus une photo — il n'y en a plus. Il ne reste que
+   pour le cas ou un fond EQUIPE est pose sur la carte : la, le texte a de
+   nouveau besoin qu'on lui fasse de la place. Sans image, il est presque
+   invisible, et c'est voulu : la carte est deja sombre la ou on lit. */
 .hero-shade {
   position: absolute; inset: 0;
   background:
-    linear-gradient(to top, rgba(11,12,17,.72) 0%, rgba(11,12,17,.28) 42%, transparent 72%),
-    linear-gradient(to right, rgba(11,12,17,.58), transparent 58%);
+    linear-gradient(to top, rgba(11,12,17,.52) 0%, rgba(11,12,17,.16) 44%, transparent 72%),
+    linear-gradient(to right, rgba(11,12,17,.34), transparent 56%);
 }
 
-.hero-body { position: relative; max-width: 460px; width: 100%; }
+.hero-body {
+  position: relative;
+  width: 100%;
+  display: flex; flex-direction: column; justify-content: flex-end;
+}
 
-/* Pastille de version : lecture d'instrument */
+/* LA CARTE A DEUX MOITIES.
+ *
+ * Elle n'en avait qu'une : tout le contenu tenait dans 640 px a gauche, et
+ * les six cents pixels de droite etaient un degrade violet et rien. C'est
+ * ce vide qui faisait dire que la refonte n'en etait pas une — on avait
+ * repeint une colonne, pas redessine un ecran.
+ *
+ * A droite va ce que la gauche ne dit pas : trois chiffres de l'etat du
+ * client, qui vivaient jusqu'ici dans une colonne separee a cote des
+ * actualites. La bande se place en BAS et a DROITE, alignee sur la ligne
+ * du bouton, pour que l'oeil descende le titre puis traverse. */
+.hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: clamp(20px, 4vw, 56px);
+  align-items: end;
+}
+
+.hero-main { min-width: 0; }
+
+/* Les chiffres. Chacun se lit de haut en bas : la valeur d'abord, son nom
+   dessous en petit. L'inverse — cle puis valeur sur une ligne — etait un
+   tableau ; celui-ci est un tableau de bord. */
+.hero-stats {
+  display: flex;
+  gap: clamp(18px, 2.6vw, 38px);
+  padding-left: clamp(18px, 2.6vw, 38px);
+  border-left: 1px solid var(--line2);
+}
+
+.stat { display: flex; flex-direction: column; gap: 5px; white-space: nowrap; }
+
+.stat-val {
+  font-family: var(--data);
+  font-size: clamp(17px, 1.8vw, 21px);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text);
+}
+.stat-val.good { color: var(--accent-t); }
+.stat-val.warn { color: var(--warn); }
+.stat-val.bad  { color: var(--danger); }
+
+.stat-key {
+  font-family: var(--display);
+  font-size: 10px; font-weight: 600;
+  letter-spacing: .18em; text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* Sous 980 px, la bande passerait a deux chiffres par ligne et pousserait
+   la carte en hauteur. Elle se range alors SOUS le bouton, filet en haut
+   plutot qu'a gauche : meme information, meme ordre de lecture. */
+@media (max-width: 980px) {
+  .hero-grid { grid-template-columns: 1fr; gap: 22px; }
+  .hero-stats {
+    padding-left: 0; padding-top: 20px;
+    border-left: 0; border-top: 1px solid var(--line2);
+  }
+}
+
+/* Le libelle au-dessus du titre. Il dit ce que le titre EST, ce qu'un
+   numero de version seul ne dit pas quand on ouvre le launcher pour la
+   premiere fois. */
+.hero-label {
+  display: block;
+  font-family: var(--display);
+  font-size: 11px; font-weight: 600;
+  letter-spacing: .26em; text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+/* Le TITRE de la carte, et non plus une pastille : c'est la chose que
+   l'ecran annonce. Il reste cliquable — il mene au choix de version — et
+   le chevron le dit. */
 .verchip {
-  display: inline-flex; align-items: baseline; gap: 10px;
-  margin-bottom: 16px;
+  display: inline-flex; align-items: center; gap: 10px;
+  margin-bottom: 20px;
   padding: 0;
   color: var(--text);
   transition: color .16s;
 }
-.verchip:hover { color: var(--accent); }
-.verchip svg { width: 15px; height: 15px; align-self: center; opacity: .55; }
+.verchip:hover { color: var(--accent-t); }
+.verchip svg { width: 20px; height: 20px; opacity: .5; }
 
 .vc-num {
   font-family: var(--display);
-  font-size: clamp(34px, 4.6vw, 50px);
-  font-weight: 600; letter-spacing: .01em;
-  line-height: .9;
+  font-size: clamp(27px, 3.4vw, 38px);
+  font-weight: 600; letter-spacing: -.005em;
+  line-height: 1;
 }
 
-.vc-name {
-  font-size: 13.5px;
+/* La ligne des commandes : le bouton, puis ce qui part avec lui. */
+.hero-row {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+
+/* Les pastilles d'information. Elles ne sont PAS cliquables, et leur forme
+   le dit : pas de survol, pas de curseur de main. Une pastille qui
+   ressemble a un bouton sans en etre un est une promesse en l'air. */
+.hero-pill {
+  display: inline-flex; align-items: center;
+  padding: 9px 14px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-s);
+  background: rgba(11, 12, 17, .55);
+  font-size: 13px;
   color: var(--text2);
-  letter-spacing: .04em;
+  white-space: nowrap;
+}
+
+/* L'etat, sous la ligne : « Pret · 1.8.9 », « Connecte un compte »…
+   Il etait DANS le bouton, en petit sous le libelle. Un bouton desactive
+   portait donc sa propre explication a l'interieur de lui-meme, la ou on
+   ne la lit qu'apres avoir essaye de cliquer. */
+.hero-stat {
+  display: block;
+  margin-top: 14px;
+  font-family: var(--data);
+  font-size: 12.5px;
+  color: var(--muted);
 }
 
 /* La seule surface PLEINE de l'interface.
@@ -531,6 +690,12 @@ h1 {
  * Elle etait « le seul element chaud » : un bouton ambre dans une interface
  * verte. Ce commentaire est tombe faux le jour ou l'accent est devenu
  * violet, et il le disait encore.
+ *
+ * LE BOUTON N'OCCUPE PLUS TOUTE LA LARGEUR. Il faisait 100 % de la carte,
+ * sur deux lignes, avec son etat ecrit dedans. Un bouton large de six
+ * cents pixels pour un mot ne se lit pas plus vite ; il dit seulement
+ * qu'on n'a rien trouve d'autre a mettre a cote. Il y a quelque chose a
+ * mettre a cote : ce qui part avec lui.
  *
  * LE LIBELLE EST SOMBRE, PAS BLANC, ET C'EST UNE MESURE. Sur --accent, du
  * blanc tient 4,35:1 — sous le plancher de 4,5 — et du quasi-noir 4,58:1.
@@ -542,12 +707,12 @@ h1 {
  * dans l'autre, et un etat de survol illisible reste illisible le temps
  * qu'il dure. */
 .launch {
-  display: block; width: 100%;
-  text-align: left;
-  padding: 15px 20px;
+  display: inline-flex; align-items: center;
+  padding: 11px 30px;
   background: var(--accent);
   color: #08090D;
   border: 1px solid var(--accent);
+  border-radius: var(--radius-s);
   transition: border-color .18s, box-shadow .18s, opacity .18s;
 }
 .launch:hover:not(:disabled) {
@@ -556,62 +721,83 @@ h1 {
 }
 .launch:disabled {
   background: transparent;
-  border-color: var(--line);
+  border-color: var(--line2);
   color: var(--muted);
   cursor: not-allowed;
 }
 
 .lb-main {
-  display: block;
   font-family: var(--display);
-  font-size: 18.5px; font-weight: 600;
-  letter-spacing: .1em; text-transform: uppercase;
-}
-.lb-sub {
-  display: block;
-  font-family: var(--data);
-  font-size: 13px;
-  margin-top: 3px;
-  opacity: .72;
+  font-size: 15px; font-weight: 600;
+  letter-spacing: .14em; text-transform: uppercase;
 }
 
-.prog { margin-top: 15px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.prog-track { flex: 1; min-width: 130px; height: 2px; background: var(--line); }
+.prog { margin-top: 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.prog-track {
+  flex: 1; min-width: 130px; height: 4px;
+  background: var(--line2);
+  border-radius: 999px;
+  overflow: hidden;
+}
 .prog-fill { height: 100%; width: 0; background: var(--accent); transition: width .3s ease; }
 .prog-label { font-family: var(--data); font-size: 13px; color: var(--text2); }
 
-/* Deux colonnes */
-
-.cols {
+/* LES ACTUALITES SONT DES CARTES, PLUS UNE LISTE.
+ *
+ * C'etaient des lignes separees par un filet, avec la date dans une
+ * colonne de soixante-quatorze pixels a gauche. Une liste se PARCOURT du
+ * regard ; des cartes se PRENNENT une par une, ce qui est le geste juste
+ * ici : des annonces independantes, dont aucune ne continue la
+ * precedente.
+ *
+ * La date passe au-dessus du texte et en petit : elle situe, elle ne
+ * classe pas. Lui donner une colonne entiere lui donnait le poids d'un
+ * critere de tri qu'elle n'est pas.
+ *
+ * DEUX COLONNES, depuis que le tableau d'etat est entre dans la carte de
+ * lancement : la grille `.cols` qui reservait 268 px a droite n'a plus de
+ * second occupant, et des cartes de huit cents pixels de large pour trois
+ * lignes de texte seraient des bandeaux. `auto-fit` plutot qu'un nombre
+ * fixe : sous 760 px la colonne redevient unique sans regle de plus. */
+.news {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 268px;
-  gap: 30px;
+  grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+  gap: 12px;
   align-items: start;
 }
 
-.col-main { min-width: 0; }
-
-.news { display: flex; flex-direction: column; }
-
 .news-item {
-  display: grid; grid-template-columns: 74px 1fr;
-  gap: 16px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--line);
+  display: block;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  transition: border-color .16s, background .16s;
 }
-.news-item:first-child { padding-top: 0; }
+.news-item:hover { border-color: var(--line2); background: var(--surface2); }
 
-.news-date { font-family: var(--data); font-size: 13px; color: var(--muted); padding-top: 1px; }
-.news-text { font-size: 14.5px; line-height: 1.55; color: #C9CEDB; }
+.news-date {
+  display: block;
+  font-family: var(--data); font-size: 11.5px;
+  letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+.news-text { font-size: 14px; line-height: 1.55; color: var(--text2); }
 
 /* ---- Signature : tableau de poste ---- */
 
-.board { border: 1px solid var(--line); }
+.board {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  overflow: hidden;
+}
 
 .board-row {
   display: flex; align-items: baseline; justify-content: space-between;
   gap: 12px;
-  padding: 11px 13px;
+  padding: 11px 14px;
   border-bottom: 1px solid var(--line);
 }
 .board-row:last-child { border-bottom: 0; }
@@ -903,24 +1089,48 @@ select { cursor: pointer; }
 
 /* ------------------------------ Securite -------------------------------- */
 
-.audit { display: flex; flex-direction: column; max-width: 780px; }
+
+/* LES CONTROLES SONT DES CARTES, COMME LES ACTUALITES.
+ *
+ * C'etaient six lignes pleine largeur separees par un filet. Sur une
+ * fenetre large, le nom du controle etait a gauche et son verdict a huit
+ * cents pixels de la, a droite : pour lire « Signature de l'executable :
+ * a verifier » il fallait traverser l'ecran des yeux, six fois de suite.
+ * Un verdict se lit SOUS son objet, pas a l'autre bout d'une ligne. */
+.audit {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
 
 .check {
-  display: grid; grid-template-columns: 18px 1fr auto;
-  align-items: baseline; gap: 13px;
-  padding: 13px 2px;
-  border-bottom: 1px solid var(--line);
+  display: grid; grid-template-columns: 18px 1fr;
+  align-items: start; gap: 11px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
 }
-.check:first-child { border-top: 1px solid var(--line); }
 
-.check-dot { font-family: var(--data); font-size: 13.5px; }
-.check-dot.good { color: var(--accent); }
+.check-dot { font-family: var(--data); font-size: 13.5px; line-height: 1.4; }
+.check-dot.good { color: var(--accent-t); }
 .check-dot.warn { color: var(--warn); }
 .check-dot.bad  { color: var(--danger); }
 
 .check-name { font-size: 14.5px; }
 .check-note { font-size: 13px; color: var(--text2); margin-top: 3px; line-height: 1.45; }
-.check-state { font-family: var(--data); font-size: 13px; color: var(--text2); }
+
+/* Le verdict passe SOUS la note, dans la colonne du nom : il appartient a
+   ce controle-la, et la colonne du point reste au point. */
+.check-state {
+  display: block;
+  grid-column: 2;
+  margin-top: 9px;
+  font-family: var(--data);
+  font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--muted);
+}
 
 .disclaimer {
   margin-top: 22px; max-width: 640px;
@@ -1021,17 +1231,27 @@ select { cursor: pointer; }
 
 /* ------------------------------ Adaptatif ------------------------------- */
 
+/* La grille `.cols` a disparu de l'accueil avec le tableau d'etat, parti
+   dans la carte de lancement ; `.col-side` avec elle. Les regles qui les
+   repliaient ici sont restees plusieurs passes apres — du CSS qui range des
+   elements que plus rien n'ecrit. Seule `.verlayout` existe encore. */
 @media (max-width: 1080px) {
-  .cols, .verlayout { grid-template-columns: minmax(0, 1fr); }
-  .col-side, .verinfo { order: -1; }
+  .verlayout { grid-template-columns: minmax(0, 1fr); }
+  .verinfo { order: -1; }
 }
 
 @media (max-width: 760px) {
-  :root { --rail-w: 54px; }
-  .nav { width: 36px; height: 36px; padding: 9px; }
-  .nav.on::before { left: -9px; top: 7px; bottom: 7px; }
+  /* Le rail garde ses libelles : c'est dans une fenetre etroite qu'on a le
+     plus besoin de savoir ou l'on va. Il ne perd que son air. */
+  :root { --rail-w: 64px; }
+  .nav { width: 54px; padding: 7px 1px 6px; }
+  .nav svg { width: 18px; height: 18px; }
   .acct-text { display: none; }
-  .vc-num { font-size: 34px; }
+
+  /* Le titre de la carte RETRECIT ici, il ne grossit pas. La regle posait
+     34px fixes la ou la formule donne 27px : l'exception rendait le titre
+     plus gros dans la fenetre la plus etroite, exactement a l'envers. */
+  .vc-num { font-size: 25px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

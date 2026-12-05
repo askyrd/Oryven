@@ -1,5 +1,5 @@
 /* ==========================================================================
-   EverGreen — interface.
+   Oryven — interface.
    Aucun acces a Node : tout passe par le pont "eg" defini dans preload.js.
    Tout contenu venant du reseau est insere via textContent, jamais innerHTML.
    ========================================================================== */
@@ -507,7 +507,12 @@ function renderAccount() {
       ? "Clic pour choisir ton pseudo"
       : "Connexion requise";
   }
-  $("heroEyebrow").textContent = a && a.name ? "Session de " + a.name : "Aucune session";
+  /* « Session · Askyrd », et non « Session de Askyrd » : le pseudo est
+     arbitraire, et un « de » colle devant une voyelle donnait « de Askyrd »
+     a l'ecran. Elider demanderait de deviner la premiere lettre — voyelle,
+     h muet, chiffre — pour un gain nul ; le point mediane est deja la
+     ponctuation de la maison (« Pret · 1.8.9 ») et ne se trompe jamais. */
+  $("heroEyebrow").textContent = a && a.name ? "Session · " + a.name : "Aucune session";
   peindreTete();
 }
 
@@ -573,7 +578,7 @@ function peindreTete() {
 
 const LIC_MESSAGES = {
   pending: (n) =>
-    `Le compte ${n} n'a pas de licence EverGreen. Ta tentative a ete `
+    `Le compte ${n} n'a pas de licence Oryven. Ta tentative a ete `
     + `enregistree : un administrateur doit maintenant t'accorder une licence. `
     + `Transmets-lui les identifiants ci-dessous, puis reverifie.`,
   expired: (n) =>
@@ -588,7 +593,7 @@ const LIC_MESSAGES = {
     + ` Reverifier n'y changera rien : contacte un administrateur si tu veux `
     + `contester.`,
   banned: (n, motif) =>
-    `Le compte ${n} est banni du launcher EverGreen.`
+    `Le compte ${n} est banni du launcher Oryven.`
     + (motif ? ` Motif : ${motif}` : "")
     + ` Si tu penses qu'il s'agit d'une erreur, contacte un administrateur.`,
   signed_out: () =>
@@ -642,7 +647,7 @@ async function checkLicenceGate() {
       banned: "Compte banni",
       signed_out: "Session absente",
     };
-    $("licGateTitle").textContent = TITRES[r.status] || "Aucune licence EverGreen";
+    $("licGateTitle").textContent = TITRES[r.status] || "Aucune licence Oryven";
 
     const msg = LIC_MESSAGES[r.status] || LIC_MESSAGES.pending;
     $("licGateMsg").textContent = msg(nom, r.motif);
@@ -754,7 +759,7 @@ eg.onAuthCode((dc) => {
   verifUri = dc.verificationUri || verifUri;
   $("mCode").textContent = dc.userCode;
   $("mUrl").textContent = verifUri.replace(/^https?:\/\//, "");
-  $("mSub").textContent = "Ouvre la page et saisis ce code pour autoriser EverGreen.";
+  $("mSub").textContent = "Ouvre la page et saisis ce code pour autoriser Oryven.";
   $("mBody").hidden = false;
   setSheetStatus("En attente de ta validation dans le navigateur...", "");
 });
@@ -873,7 +878,7 @@ $("amStatut").addEventListener("click", async () => {
   majMenuCompte();
   notify(invisible ? "Statut : en ligne" : "Statut : invisible",
          invisible
-           ? "Ton badge EverGreen sera visible des autres joueurs."
+           ? "Ton badge Oryven sera visible des autres joueurs."
            : "Plus aucune presence n'est publiee. Prend effet au prochain lancement.");
 });
 
@@ -1036,26 +1041,29 @@ function renderBoard() {
   const box = $("board");
   box.textContent = "";
 
+  /* Version et Compte ont quitte cette liste en meme temps que le panneau
+     est entre dans la carte de lancement. Ils n'ont pas disparu : ils sont
+     le TITRE de cette carte et son surtitre, a trente pixels d'ici. Les
+     redire sous une autre forme, c'etait tenir la meme verite a deux
+     endroits — et un jour l'un des deux aurait eu tort.
+
+     Mode, Java et Jeton en etaient sortis plus tot, a la demande du
+     proprietaire : le mode d'authentification se lit dans Parametres, le
+     chemin Java dans les reglages de version, et l'etat du chiffrement du
+     jeton reste rapporte par l'audit de securite. Ce panneau est un coup
+     d'oeil, pas l'inventaire. */
   const rows = [
-    { k: "Version", v: picked || "aucune", s: picked ? "good" : "warn" },
-    { k: "Compte",  v: cfg.account && cfg.account.name ? cfg.account.name : "non connecte",
-                    s: cfg.account && cfg.account.name ? "good" : "warn" },
     { k: "Mods actifs", v: modCount() + " / " + availableMods(), s: "good" },
     { k: "Memoire", v: (cfg.ramMax || "4G").replace("G", " Go") },
     { k: "Client",  v: "v" + (info.version || "?") },
   ];
 
-  /* Mode, Java et Jeton ont ete retires de ce panneau a la demande du
-     proprietaire. Ils ne disparaissent pas du launcher pour autant : le mode
-     d'authentification se lit et se change dans Parametres, le chemin Java
-     dans les reglages de version, et l'etat du chiffrement du jeton reste
-     rapporte par l'audit de securite. Ce panneau est un coup d'oeil, pas
-     l'inventaire complet — trois lignes de moins le rendent lisible. */
-
+  /* La VALEUR passe avant la CLE dans le document comme a l'ecran : c'est
+     le chiffre qu'on vient chercher, le libelle ne fait que le nommer. */
   rows.forEach((r) => {
-    const row = el("div", "board-row");
-    row.appendChild(el("span", "board-key", r.k));
-    row.appendChild(el("span", "board-val" + (r.s ? " " + r.s : ""), r.v));
+    const row = el("div", "stat");
+    row.appendChild(el("span", "stat-val" + (r.s ? " " + r.s : ""), r.v));
+    row.appendChild(el("span", "stat-key", r.k));
     box.appendChild(row);
   });
 }
@@ -1296,7 +1304,7 @@ async function ouvrirReglagesVersion(id) {
      rien — parce que la table n'a pas traverse le pont — serait une
      affirmation qu'on n'est pas en mesure de faire. */
   const t = MODS_VERSIONS[id];
-  ligne("Mods EverGreen",
+  ligne("Mods Oryven",
         avecMods === null ? "etat inconnu"
           : avecMods ? "actifs · " + t.mods.length + " portes"
           : "indisponibles",
@@ -1315,7 +1323,7 @@ async function ouvrirReglagesVersion(id) {
     note.id = "vsVersionsNote";
     note.textContent = "Aucun jar de mods n'est construit pour la " + id
       + " : le jeu demarrera en vanilla — ni cosmetiques en jeu, ni menu "
-      + "EverGreen, ni badge de presence.";
+      + "Oryven, ni badge de presence.";
     board.parentNode.insertBefore(note, board.nextSibling);
   }
 }
@@ -1756,7 +1764,7 @@ $("vsFull").addEventListener("change", () =>
  * Les versions proposees, et ce qu'elles emportent.
  *
  * Le choix etait VERROUILLE sur la 1.8.9. Le motif etait bon : les mods
- * EverGreen sont compiles et remappes contre les mappings de cette seule
+ * Oryven sont compiles et remappes contre les mappings de cette seule
  * version, et proposer tout le catalogue Mojang remettait a l'utilisateur
  * des versions ou les mods ne se chargent pas — ou pire, ou un mixin echoue
  * au demarrage du jeu plutot qu'a l'affichage d'un badge.
@@ -1788,7 +1796,7 @@ const VERSIONS = [
 const LOCKED_VERSION = VERSIONS[0].id;
 
 /**
- * Les mods EverGreen fonctionnent-ils sur cette version ?
+ * Les mods Oryven fonctionnent-ils sur cette version ?
  *
  * Chaque entree ci-dessus portait un champ `mods`, ecrit a la main. Celui de
  * la 1.21.11 valait false, avec un commentaire expliquant que le jar cible
@@ -1860,9 +1868,17 @@ async function loadVersions() {
 
 function refreshLaunch() {
   const era = picked ? eraOf(majorOf(picked)) : null;
-  $("vcNum").textContent = picked ? majorOf(picked) : "--";
+
+  /* Le TITRE de la carte est la version entiere, pas son numero majeur.
+     Il affichait \u00ab 1.8 \u00bb en grand et \u00ab Nostalgie \u00b7 1.8.9 \u00bb en petit a
+     cote : le chiffre qui decide \u2014 le 9 \u2014 etait dans la ligne discrete,
+     et celui qui ne decide de rien occupait toute la carte. */
+  $("vcNum").textContent = picked ? "Minecraft " + picked : "Aucune version";
+
+  /* La pastille porte l'EPOQUE, qui est ce que le numero ne dit pas.
+     Sans version retenue elle redevient l'invitation a en choisir une. */
   $("vcName").textContent = picked
-    ? (era ? era.n + " \u00b7 " + picked : picked)
+    ? (era ? era.n : picked)
     : "Choisir une version";
 
   const btn = $("launchBtn");
@@ -1881,6 +1897,23 @@ function refreshLaunch() {
     btn.disabled = false;
     $("launchSub").textContent = "Pret \u00b7 " + picked;
   }
+
+  /* Le nombre de mods actifs a eu sa pastille ici, a cote du bouton. Elle
+     a ete retiree pour deux raisons, et la seconde a failli co\u00fbter cher :
+
+     1. la bande d'etat de la carte le dit deja, AVEC son denominateur
+        (\u00ab 9 / 42 \u00bb plutot que \u00ab 9 mods actifs \u00bb) ;
+     2. pour l'ecrire, il fallait appeler `modCount()`, qui lit le catalogue
+        et la table des versions \u2014 deux valeurs qui viennent du pont. Une
+        table incomplete le faisait lever ICI, au milieu de `refreshLaunch`,
+        AVANT la ligne qui reactive le bouton : la carte annoncait
+        \u00ab Minecraft 1.8.9 \u00bb pendant que le bouton restait grise sur
+        \u00ab Selectionne une version \u00bb. Une pastille rendait le jeu
+        injouable.
+
+     `renderBoard` appelle le meme compteur, mais lui ne touche a aucune
+     commande : s'il echoue, une bande reste vide et le jeu part quand
+     meme. Ce qui decore n'a pas a passer avant ce qui lance. */
 }
 
 $("verChip").addEventListener("click", () => go("versions"));
@@ -2741,8 +2774,8 @@ function frPeindreDetail(paire) {
     ? "Ta demande attend une reponse. Tu peux l'annuler tant qu'elle n'a pas "
       + "ete acceptee."
     : f.online
-      ? "En jeu en ce moment, avec EverGreen."
-      : "Hors ligne — ou en partie sans EverGreen, auquel cas rien ne "
+      ? "En jeu en ce moment, avec Oryven."
+      : "Hors ligne — ou en partie sans Oryven, auquel cas rien ne "
         + "l'annonce.";
   body.appendChild(note);
 
@@ -2825,7 +2858,7 @@ $("friendAdd").addEventListener("click", async () => {
     /* Le motif est traduit ici parce qu'il vient du relais en forme
        technique. Un « joueur_introuvable » brut n'apprend rien a personne. */
     notify("Demande refusee", {
-      joueur_introuvable: "Ce joueur n'a jamais lance EverGreen avec ce pseudo.",
+      joueur_introuvable: "Ce joueur n'a jamais lance Oryven avec ce pseudo.",
       deja_ami: "Vous etes deja amis.",
       demande_en_attente: "Une demande est deja en attente.",
       soi_meme: "Impossible de s'ajouter soi-meme.",
@@ -3289,7 +3322,7 @@ document.addEventListener("keydown", (e) => {
   renderBoard();
   renderJava();
 
-  pushLog("EverGreen v" + (info.version || "?") + " pret.", "sys");
+  pushLog("Oryven v" + (info.version || "?") + " pret.", "sys");
 
   /* Verification de version — sans attendre, et sans jamais bloquer.
      Le launcher n'avait aucun moyen de signaler qu'il etait perime : chaque
@@ -3556,7 +3589,7 @@ const EFFET_LIBELLE = {
 };
 
 const EFFET_DETAIL = {
-  jeu: " S'affiche en jeu ; les autres joueurs sous EverGreen le voient aussi.",
+  jeu: " S'affiche en jeu ; les autres joueurs sous Oryven le voient aussi.",
   launcher: " Actif dans le launcher. Rien ne l'affiche en jeu.",
   inactif: " Pas encore actif : cette categorie n'est dessinee ni en jeu, ni dans le launcher.",
 };
@@ -4155,7 +4188,7 @@ async function applyTheme() {
  * Affiche l'etat du chargeur pour la version selectionnee.
  *
  * Deux questions distinctes, et les confondre est la source de confusion
- * principale : « un chargeur est-il installable ? » et « les mods EverGreen
+ * principale : « un chargeur est-il installable ? » et « les mods Oryven
  * fonctionnent-ils ? ». LegacyFabric installe un chargeur sur 1.8, mais nos
  * mods emploient des classes qui n'existent qu'a partir de la 1.20.
  */
@@ -4201,12 +4234,12 @@ async function renderFabric() {
   row("Chargeur requis", flavourName);
   row("Installe", st.readyForThisVersion ? "oui" : "non",
       st.readyForThisVersion ? "good" : "warn");
-  row("Mods EverGreen", st.modsWork ? "compatibles" : "incompatibles",
+  row("Mods Oryven", st.modsWork ? "compatibles" : "incompatibles",
       st.modsWork ? "good" : "bad");
 
   if (!st.modsWork) {
     act.appendChild(el("p", "fabric-note",
-      "Les mods EverGreen sont compiles pour " + listeVersionsMods(st) + ". "
+      "Les mods Oryven sont compiles pour " + listeVersionsMods(st) + ". "
       + "Ils s'accrochent a des signatures internes qui different d'une version a l'autre. "
       + "Le chargeur peut malgre tout etre installe pour d'autres mods."));
   }
@@ -4220,7 +4253,7 @@ async function renderFabric() {
       btn.disabled = false;
       if (r && r.ok) {
         notify(flavourName + " installe",
-               r.modsInstalled ? "Mods EverGreen copies."
+               r.modsInstalled ? "Mods Oryven copies."
                                : (r.modsReason || "Mods non copies."));
         renderFabric();
       } else {

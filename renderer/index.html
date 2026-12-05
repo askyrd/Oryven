@@ -103,38 +103,48 @@
       </svg>
     </div>
 
-    <button class="nav on" data-go="home" data-label="Jouer">
+    <button class="nav on" data-go="home" data-label="Jouer" aria-label="Jouer">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 L19 12 L8 19 Z"/></svg>
+      <span class="nav-label">Jouer</span>
     </button>
-    <button class="nav" data-go="mods" data-label="Mods">
+    <button class="nav" data-go="mods" data-label="Mods" aria-label="Mods">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z"/></svg>
+      <span class="nav-label">Mods</span>
     </button>
-    <button class="nav" data-go="shop" data-label="Boutique">
+    <button class="nav" data-go="shop" data-label="Boutique" aria-label="Boutique">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l-1 12H7z M9 8V6a3 3 0 016 0v2h-2V6a1 1 0 00-2 0v2z"/></svg>
+      <span class="nav-label">Boutique</span>
     </button>
-    <button class="nav" data-go="shaders" data-label="Shaders">
+    <button class="nav" data-go="shaders" data-label="Shaders" aria-label="Shaders">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 5v8l-8 5-8-5V8z M12 3v18 M4 8l8 5 8-5"/></svg>
+      <span class="nav-label">Shaders</span>
     </button>
-    <button class="nav" data-go="servers" data-label="Serveurs">
+    <button class="nav" data-go="servers" data-label="Serveurs" aria-label="Serveurs">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v6H3z M3 14h18v6H3z"/></svg>
+      <span class="nav-label">Serveurs</span>
     </button>
-    <button class="nav" data-go="friends" data-label="Amis">
+    <button class="nav" data-go="friends" data-label="Amis" aria-label="Amis">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7z M3 20c0-3.5 2.7-5.5 6-5.5s6 2 6 5.5z M17 11a3 3 0 100-6 3 3 0 000 6z M15.2 14.6c2.4.4 4.8 2 4.8 5.4h-3.4"/></svg>
+      <span class="nav-label">Amis</span>
     </button>
-    <button class="nav" data-go="skins" data-label="Skins">
+    <button class="nav" data-go="skins" data-label="Skins" aria-label="Skins">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v4h4v6h-4v8H9v-8H5V7h4z"/></svg>
+      <span class="nav-label">Skins</span>
     </button>
-    <button class="nav" data-go="journal" data-label="Journal">
+    <button class="nav" data-go="journal" data-label="Journal" aria-label="Journal">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v3H4z M4 9h16v2H4z M4 13h11v2H4z M4 17h11v2H4z"/></svg>
+      <span class="nav-label">Journal</span>
     </button>
 
     <div class="rail-gap"></div>
 
-    <button class="nav" data-go="security" data-label="Securite">
+    <button class="nav" data-go="security" data-label="Securite" aria-label="Securite">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 5v7c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V5z"/></svg>
+      <span class="nav-label">Securite</span>
     </button>
-    <button class="nav" data-go="options" data-label="Options">
+    <button class="nav" data-go="options" data-label="Options" aria-label="Options">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10v2H4z M18 6h2v2h-2z M4 11h4v2H4z M12 11h8v2h-8z M4 16h13v2H4z"/></svg>
+      <span class="nav-label">Options</span>
     </button>
   </nav>
 
@@ -254,19 +264,55 @@
 
       <!-- ACCUEIL -->
       <section id="home" class="view on">
+        <!-- LA CARTE DE LANCEMENT.
+             Une seule chose a faire sur cet ecran : partir. Tout ce qui
+             sert a partir est donc dans une seule carte, et ce qui n'y
+             sert pas n'y est pas. L'ancienne disposition empilait le
+             libelle, la pastille de version et un bouton pleine largeur
+             sur quatre niveaux ; ici la version TITRE la carte et les
+             trois commandes tiennent sur une ligne. -->
         <div class="hero">
           <div class="hero-shade"></div>
           <div class="hero-body">
-            <span class="eyebrow" id="heroEyebrow">Session</span>
-            <button class="verchip" id="verChip">
-              <span class="vc-num" id="vcNum">--</span>
-              <span class="vc-name" id="vcName">Choisir une version</span>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6z"/></svg>
-            </button>
-            <button class="launch" id="launchBtn" disabled>
-              <span class="lb-main">LANCER LA PARTIE</span>
-              <span class="lb-sub" id="launchSub">Selectionne une version</span>
-            </button>
+            <div class="hero-grid">
+              <div class="hero-main">
+                <span class="eyebrow" id="heroEyebrow">Session</span>
+
+                <span class="hero-label">Version retenue</span>
+                <button class="verchip" id="verChip" title="Changer de version">
+                  <span class="vc-num" id="vcNum">Aucune version</span>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6z"/></svg>
+                </button>
+
+                <div class="hero-row">
+                  <button class="launch" id="launchBtn" disabled>
+                    <span class="lb-main">Jouer</span>
+                  </button>
+                  <!-- La pastille dit CE QUI PARTIRA : l'epoque, que le
+                       numero de version seul ne dit pas. Elle n'est pas
+                       decorative — c'est une part de la reponse a
+                       « qu'est-ce que je lance au juste ? », posee juste a
+                       cote du bouton qui le fait. L'autre part — combien de
+                       modules tournent — est dans la bande ci-contre. -->
+                  <span class="hero-pill" id="vcName">Choisir une version</span>
+                </div>
+
+                <span class="hero-stat" id="launchSub">Selectionne une version</span>
+              </div>
+
+              <!-- L'ETAT DU CLIENT EST ENTRE DANS LA CARTE.
+                   Il occupait une colonne de 268 px a droite des
+                   actualites, sous un titre de section, en lignes
+                   cle/valeur. Deux de ses cinq lignes — la version et le
+                   compte — redisaient mot pour mot ce que le titre de
+                   cette carte et son surtitre annoncaient deja : une
+                   verite a deux endroits, qui est exactement la facon dont
+                   ce depot se trompe. Les trois qui restent sont celles
+                   que rien d'autre ne dit, et elles remplissent la moitie
+                   droite de la carte, qui etait vide. -->
+              <div class="hero-stats" id="board"></div>
+            </div>
+
             <div class="prog" id="prog" hidden>
               <div class="prog-track"><div class="prog-fill" id="progFill"></div></div>
               <span class="prog-label" id="progLabel"></span>
@@ -275,16 +321,12 @@
           </div>
         </div>
 
-        <div class="cols">
-          <div class="col-main">
-            <h2 class="sec">Actualites</h2>
-            <div class="news" id="news"></div>
-          </div>
-          <aside class="col-side">
-            <h2 class="sec">Etat du client</h2>
-            <div class="board" id="board"></div>
-          </aside>
-        </div>
+        <!-- Les actualites prennent toute la largeur, en deux colonnes de
+             cartes. Elles tenaient dans une colonne unique parce qu'une
+             autre colonne leur prenait 268 px ; cette colonne est dans la
+             carte, et la place revient a ce qui se lit. -->
+        <h2 class="sec">Actualites</h2>
+        <div class="news" id="news"></div>
       </section>
 
       <!-- VERSIONS -->
