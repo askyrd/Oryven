@@ -133,20 +133,20 @@ public class EverGreenMultiplayerScreen extends Screen {
            deviendrait fausse. */
         hotspots.clear();
 
-        Draw.vGradient(ctx, 0, 0, width, height, Draw.BARK, Draw.NEEDLE);
+        Draw.vGradient(ctx, 0, 0, width, height, Draw.BG, Draw.BG2);
         drawEntete(ctx);
         drawListe(ctx, mouseX, mouseY);
         drawPied(ctx, mouseX, mouseY);
     }
 
     private void drawEntete(DrawContext ctx) {
-        Draw.text(ctx, "SERVEURS", PAD, PAD, Draw.FROST);
+        Draw.text(ctx, "SERVEURS", PAD, PAD, Draw.TEXT);
 
         String sous = serveurs.isEmpty()
             ? "Aucun serveur. Ajoute-les dans l'onglet Serveurs du launcher."
             : serveurs.size() + " serveur(s) — la meme liste que le launcher";
-        Draw.text(ctx, sous, PAD, PAD + 12, Draw.HAZE);
-        Draw.rect(ctx, PAD, PAD + 26, width - PAD * 2, 1, Draw.RULE);
+        Draw.text(ctx, sous, PAD, PAD + 12, Draw.TEXT2);
+        Draw.rect(ctx, PAD, PAD + 26, width - PAD * 2, 1, Draw.LINE);
     }
 
     private int listeY() {
@@ -161,9 +161,9 @@ public class EverGreenMultiplayerScreen extends Screen {
     private void drawListe(DrawContext ctx, int mouseX, int mouseY) {
         if (serveurs.isEmpty()) {
             Draw.text(ctx, "Le launcher et le jeu partagent une seule liste :",
-                      PAD, listeY() + 8, Draw.MUTE);
+                      PAD, listeY() + 8, Draw.MUTED);
             Draw.text(ctx, "ce qui est ajoute la-bas apparait ici.",
-                      PAD, listeY() + 20, Draw.MUTE);
+                      PAD, listeY() + 20, Draw.MUTED);
             return;
         }
 
@@ -183,12 +183,12 @@ public class EverGreenMultiplayerScreen extends Screen {
             boolean choisi = index == selection;
 
             Draw.roundRect(ctx, PAD, y, largeur, ROW_H, 2,
-                choisi ? Draw.alpha(Draw.MOSS, 210)
-                       : Draw.alpha(Draw.BARK, survol ? 210 : 160));
+                choisi ? Draw.alpha(Draw.SURFACE, 210)
+                       : Draw.alpha(Draw.BG, survol ? 210 : 160));
             Draw.outline(ctx, PAD, y, largeur, ROW_H,
-                choisi ? Draw.LICHEN : (survol ? Draw.HAZE : Draw.RULE));
+                choisi ? Draw.ACCENT_T : (survol ? Draw.TEXT2 : Draw.LINE));
 
-            Draw.text(ctx, Draw.truncate(adresse, largeur - 90), PAD + 8, y + 7, Draw.FROST);
+            Draw.text(ctx, Draw.truncate(adresse, largeur - 90), PAD + 8, y + 7, Draw.TEXT);
 
             /* Le bouton de connexion sur la ligne meme : la 1.8.9 fait de
                meme, et chercher un bouton commun en bas de page pour une
@@ -197,9 +197,9 @@ public class EverGreenMultiplayerScreen extends Screen {
             final int bx = PAD + largeur - bw - 6;
             boolean survolBouton = Draw.hover(mouseX, mouseY, bx, y + 3, bw, 16);
             Draw.roundRect(ctx, bx, y + 3, bw, 16, 2,
-                survolBouton ? Draw.alpha(Draw.MOSS, 235) : Draw.alpha(Draw.NEEDLE, 190));
-            Draw.outline(ctx, bx, y + 3, bw, 16, survolBouton ? Draw.LICHEN : Draw.RULE);
-            Draw.centered(ctx, "REJOINDRE", bx + bw / 2, y + 7, Draw.FROST);
+                survolBouton ? Draw.alpha(Draw.SURFACE, 235) : Draw.alpha(Draw.BG2, 190));
+            Draw.outline(ctx, bx, y + 3, bw, 16, survolBouton ? Draw.ACCENT_T : Draw.LINE);
+            Draw.centered(ctx, "REJOINDRE", bx + bw / 2, y + 7, Draw.TEXT);
 
             hotspots.add(new Hotspot(bx, y + 3, bw, 16, () -> rejoindre(adresse)));
             hotspots.add(new Hotspot(PAD, y, largeur - bw - 10, ROW_H,
@@ -211,7 +211,7 @@ public class EverGreenMultiplayerScreen extends Screen {
         if (serveurs.size() > max) {
             Draw.text(ctx, (offset + 1) + "–" + Math.min(serveurs.size(), offset + max)
                       + " sur " + serveurs.size() + "  ·  molette",
-                      PAD, y + 4, Draw.MUTE);
+                      PAD, y + 4, Draw.MUTED);
         }
     }
 
@@ -221,9 +221,9 @@ public class EverGreenMultiplayerScreen extends Screen {
         final int lw = 108;
         boolean survolListe = Draw.hover(mouseX, mouseY, PAD, by, lw, 16);
         Draw.roundRect(ctx, PAD, by, lw, 16, 2,
-            survolListe ? Draw.alpha(Draw.NEEDLE, 235) : Draw.alpha(Draw.BARK, 190));
-        Draw.outline(ctx, PAD, by, lw, 16, survolListe ? Draw.HAZE : Draw.RULE);
-        Draw.centered(ctx, "LISTE DU JEU", PAD + lw / 2, by + 4, Draw.HAZE);
+            survolListe ? Draw.alpha(Draw.BG2, 235) : Draw.alpha(Draw.BG, 190));
+        Draw.outline(ctx, PAD, by, lw, 16, survolListe ? Draw.TEXT2 : Draw.LINE);
+        Draw.centered(ctx, "LISTE DU JEU", PAD + lw / 2, by + 4, Draw.TEXT2);
         hotspots.add(new Hotspot(PAD, by, lw, 16,
             () -> this.client.setScreen(new MultiplayerScreen(this))));
 
@@ -231,9 +231,9 @@ public class EverGreenMultiplayerScreen extends Screen {
         final int bx = width - PAD - bw;
         boolean survol = Draw.hover(mouseX, mouseY, bx, by, bw, 16);
         Draw.roundRect(ctx, bx, by, bw, 16, 2,
-            survol ? Draw.alpha(Draw.NEEDLE, 235) : Draw.alpha(Draw.BARK, 190));
-        Draw.outline(ctx, bx, by, bw, 16, survol ? Draw.HAZE : Draw.RULE);
-        Draw.centered(ctx, "RETOUR", bx + bw / 2, by + 4, Draw.FROST);
+            survol ? Draw.alpha(Draw.BG2, 235) : Draw.alpha(Draw.BG, 190));
+        Draw.outline(ctx, bx, by, bw, 16, survol ? Draw.TEXT2 : Draw.LINE);
+        Draw.centered(ctx, "RETOUR", bx + bw / 2, by + 4, Draw.TEXT);
         hotspots.add(new Hotspot(bx, by, bw, 16, () -> this.client.setScreen(parent)));
     }
 

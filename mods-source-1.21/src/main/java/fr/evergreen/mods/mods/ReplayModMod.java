@@ -12,7 +12,7 @@ public class ReplayModMod extends HudMod {
 	public ReplayModMod() {
 		this.x = 10;
 		this.y = 400;
-		this.color = Draw.MUTE & 0xFFFFFF;   // marque sans effet : rien a signaler en rouge
+		this.color = Draw.MUTED & 0xFFFFFF;   // marque sans effet : rien a signaler en rouge
 	}
 
 	@Override

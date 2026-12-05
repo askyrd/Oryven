@@ -73,7 +73,7 @@ public class WaypointsMod extends HudMod {
 	public WaypointsMod() {
 		this.x = 200;
 		this.y = 10;
-		this.color = Draw.LICHEN & 0xFFFFFF;   // ecrase par le seuil des la premiere image
+		this.color = Draw.ACCENT_T & 0xFFFFFF;   // ecrase par le seuil des la premiere image
 	}
 
 	@Override

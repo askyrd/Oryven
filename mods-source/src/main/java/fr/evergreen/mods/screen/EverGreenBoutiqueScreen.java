@@ -259,22 +259,22 @@ public class EverGreenBoutiqueScreen extends Screen {
         DrawContext ctx = new DrawContext(new Window(this.client));
         hotspots.clear();
 
-        Draw.vGradient(ctx, 0, 0, width, height, Draw.BARK, Draw.NEEDLE);
+        Draw.vGradient(ctx, 0, 0, width, height, Draw.BG, Draw.BG2);
 
-        Draw.text(ctx, coffre ? "COSMETIQUES" : "BOUTIQUE", PAD, 24, Draw.FROST);
+        Draw.text(ctx, coffre ? "COSMETIQUES" : "BOUTIQUE", PAD, 24, Draw.TEXT);
 
         if (etat != null) {
             String solde = etat.coins + " EverCoins";
-            Draw.text(ctx, solde, width - PAD - Draw.width(solde), 24, Draw.EMBER);
+            Draw.text(ctx, solde, width - PAD - Draw.width(solde), 24, Draw.GOLD);
 
             int total = visible().size();
             int premier = Math.min(offset + 1, total);
             int dernier = Math.min(offset + visibles(), total);
-            Draw.text(ctx, premier + "–" + dernier + " sur " + total, PAD, 40, Draw.MUTE);
+            Draw.text(ctx, premier + "–" + dernier + " sur " + total, PAD, 40, Draw.MUTED);
         }
 
         drawFiltres(ctx, mouseX, mouseY);
-        Draw.rect(ctx, PAD, 54, width - PAD * 2, 1, Draw.RULE);
+        Draw.rect(ctx, PAD, 54, width - PAD * 2, 1, Draw.LINE);
 
         drawListe(ctx, mouseX, mouseY);
         drawApercu(ctx, mouseX, mouseY);
@@ -313,11 +313,11 @@ public class EverGreenBoutiqueScreen extends Screen {
         boolean survol = Draw.hover(mouseX, mouseY, x, y, w, h);
 
         Draw.roundRect(ctx, x, y, w, h, 2,
-            actif ? Draw.alpha(Draw.LICHEN, 46)
-                  : (survol ? Draw.alpha(Draw.MOSS, 220) : Draw.alpha(Draw.NEEDLE, 190)));
-        Draw.outline(ctx, x, y, w, h, actif ? Draw.LICHEN_D : (survol ? Draw.RULE : Draw.alpha(Draw.RULE, 120)));
+            actif ? Draw.alpha(Draw.ACCENT_T, 46)
+                  : (survol ? Draw.alpha(Draw.SURFACE, 220) : Draw.alpha(Draw.BG2, 190)));
+        Draw.outline(ctx, x, y, w, h, actif ? Draw.ACCENT : (survol ? Draw.LINE : Draw.alpha(Draw.LINE, 120)));
         Draw.text(ctx, texte, x + 6, y + 3,
-                  actif ? Draw.FROST : (survol ? Draw.FROST : Draw.HAZE));
+                  actif ? Draw.TEXT : (survol ? Draw.TEXT : Draw.TEXT2));
 
         hotspots.add(new Hotspot(x, y, w, h, action));
         return x + w;
@@ -360,8 +360,8 @@ public class EverGreenBoutiqueScreen extends Screen {
         int h = height - y - 52;
         if (h < 60) return;
 
-        Draw.roundRect(ctx, x, y, APERCU_W, h, 2, Draw.alpha(Draw.NEEDLE, 170));
-        Draw.outline(ctx, x, y, APERCU_W, h, Draw.RULE);
+        Draw.roundRect(ctx, x, y, APERCU_W, h, 2, Draw.alpha(Draw.BG2, 170));
+        Draw.outline(ctx, x, y, APERCU_W, h, Draw.LINE);
 
         /* La taille suit la hauteur disponible, bornee : trop grand, le
            modele deborde du cadre ; trop petit, la cape devient illisible. */
@@ -379,10 +379,10 @@ public class EverGreenBoutiqueScreen extends Screen {
             /* Un ecran de boutique ne doit pas tomber parce qu'un rendu
                d'entite a echoue. Le cadre reste, vide, et le reste de
                l'ecran continue de fonctionner. */
-            Draw.centered(ctx, "apercu indisponible", cx, y + h / 2 - 4, Draw.MUTE);
+            Draw.centered(ctx, "apercu indisponible", cx, y + h / 2 - 4, Draw.MUTED);
         }
 
-        Draw.centered(ctx, "Glisse la souris", cx, y + h - 12, Draw.MUTE);
+        Draw.centered(ctx, "Glisse la souris", cx, y + h - 12, Draw.MUTED);
     }
 
     /**
@@ -505,8 +505,8 @@ public class EverGreenBoutiqueScreen extends Screen {
         int h = height - y - 52;
         if (h < 60) return;
 
-        Draw.roundRect(ctx, x, y, APERCU_W, h, 2, Draw.alpha(Draw.NEEDLE, 170));
-        Draw.outline(ctx, x, y, APERCU_W, h, Draw.RULE);
+        Draw.roundRect(ctx, x, y, APERCU_W, h, 2, Draw.alpha(Draw.BG2, 170));
+        Draw.outline(ctx, x, y, APERCU_W, h, Draw.LINE);
 
         final int cx = x + APERCU_W / 2;
 
@@ -554,24 +554,24 @@ public class EverGreenBoutiqueScreen extends Screen {
             if (larg > 0) quelqueChose = true;
 
         } catch (Throwable t) {
-            Draw.centered(ctx, "apercu indisponible", cx, y + h / 2 - 4, Draw.MUTE);
+            Draw.centered(ctx, "apercu indisponible", cx, y + h / 2 - 4, Draw.MUTED);
             return;
         }
 
         /* Le pied du cadre dit ce qu'on regarde, et ce qui manque le cas
            echeant — jamais « connecte-toi » a quelqu'un qui l'est. */
         if (!quelqueChose) {
-            Draw.centered(ctx, "rien a montrer", cx, y + h / 2 - 8, Draw.MUTE);
-            Draw.centered(ctx, "ni skin ni cape", cx, y + h / 2 + 2, Draw.MUTE);
+            Draw.centered(ctx, "rien a montrer", cx, y + h / 2 - 8, Draw.MUTED);
+            Draw.centered(ctx, "ni skin ni cape", cx, y + h / 2 + 2, Draw.MUTED);
         }
 
         String nom = "";
         try { nom = fr.evergreen.mods.SkinEverGreen.pseudo(); } catch (Throwable ignore) { }
         if (nom == null || nom.length() == 0) nom = fr.evergreen.mods.ModManager.pseudo();
         if (nom != null && nom.length() > 0) {
-            Draw.centered(ctx, Draw.truncate(nom, APERCU_W - 12), cx, y + h - 24, Draw.FROST);
+            Draw.centered(ctx, Draw.truncate(nom, APERCU_W - 12), cx, y + h - 24, Draw.TEXT);
         }
-        Draw.centered(ctx, "hors partie", cx, y + h - 12, Draw.MUTE);
+        Draw.centered(ctx, "hors partie", cx, y + h - 12, Draw.MUTED);
     }
 
     private int listeY() {
@@ -614,7 +614,7 @@ public class EverGreenBoutiqueScreen extends Screen {
     private void drawListe(DrawContext ctx, int mouseX, int mouseY) {
         if (etat == null) {
             Draw.centered(ctx, "Launcher injoignable — la boutique a besoin de lui.",
-                          width / 2, height / 2 - 4, Draw.MUTE);
+                          width / 2, height / 2 - 4, Draw.MUTED);
             return;
         }
         final List<BoutiqueEverGreen.Piece> pieces = visible();
@@ -626,10 +626,10 @@ public class EverGreenBoutiqueScreen extends Screen {
                distingue donc les deux, et on dit quoi faire. */
             boolean filtre = fRarete != 0 || fPossession != 0;
             Draw.centered(ctx, filtre ? "Aucune piece avec ces filtres." : "Catalogue vide.",
-                          width / 2, height / 2 - 8, Draw.HAZE);
+                          width / 2, height / 2 - 8, Draw.TEXT2);
             if (filtre) {
                 Draw.centered(ctx, "Clique les pastilles pour les changer.",
-                              width / 2, height / 2 + 4, Draw.MUTE);
+                              width / 2, height / 2 + 4, Draw.MUTED);
             }
             return;
         }
@@ -656,8 +656,8 @@ public class EverGreenBoutiqueScreen extends Screen {
             drawCarte(ctx, pieces.get(i), cx, cy, mouseX, mouseY);
         }
 
-        if (offset > 0) Draw.centered(ctx, "▲", width / 2, listeY() - 12, Draw.MUTE);
-        if (offset < max) Draw.centered(ctx, "▼", width / 2, height - 46, Draw.MUTE);
+        if (offset > 0) Draw.centered(ctx, "▲", width / 2, listeY() - 12, Draw.MUTED);
+        if (offset < max) Draw.centered(ctx, "▼", width / 2, height - 46, Draw.MUTED);
     }
 
     /**
@@ -675,12 +675,12 @@ public class EverGreenBoutiqueScreen extends Screen {
         boolean survol = cliquable && Draw.hover(mouseX, mouseY, x, y, CARTE_W, CARTE_H);
 
         Draw.roundRect(ctx, x, y, CARTE_W, CARTE_H, 2,
-            survol ? Draw.alpha(Draw.MOSS, 200) : Draw.alpha(Draw.NEEDLE, 200));
-        Draw.outline(ctx, x, y, CARTE_W, CARTE_H, p.equipee ? Draw.LICHEN : Draw.RULE);
+            survol ? Draw.alpha(Draw.SURFACE, 200) : Draw.alpha(Draw.BG2, 200));
+        Draw.outline(ctx, x, y, CARTE_W, CARTE_H, p.equipee ? Draw.ACCENT_T : Draw.LINE);
 
         /* Le liseré gauche marque ce qui est porte — visible d'un coup d'oeil
            sur toute la grille, sans lire une seule etiquette. */
-        Draw.rect(ctx, x, y, 2, CARTE_H, p.equipee ? Draw.LICHEN : Draw.RULE);
+        Draw.rect(ctx, x, y, 2, CARTE_H, p.equipee ? Draw.ACCENT_T : Draw.LINE);
 
         /* La vignette occupe la droite ; le texte se retrecit d autant.
            Une carte qui ne portait que des mots obligeait a equiper une
@@ -695,23 +695,23 @@ public class EverGreenBoutiqueScreen extends Screen {
         int tx = x + 8;
         final int largeurTexte = (vignettePosee ? CARTE_W - vw - 20 : CARTE_W - 16);
         Draw.text(ctx, Draw.truncate(p.nom, largeurTexte), tx, y + 7,
-                  p.possedee ? Draw.FROST : Draw.HAZE);
+                  p.possedee ? Draw.TEXT : Draw.TEXT2);
         /* La rarete ET ou la piece se voit : « rare · dans ton dos ».
            Le nom seul ne dit pas ce qu'on achete, et c'est la question qu'on
            se pose devant une grille de trois cents pieces. */
         String ou = fr.evergreen.mods.CosmeticLibrary.ouCaSeVoitPour(p.id);
         String ligne = ou.length() == 0 ? p.rarete : (p.rarete + " · " + ou);
-        Draw.text(ctx, Draw.truncate(ligne, largeurTexte), tx, y + 20, Draw.MUTE);
+        Draw.text(ctx, Draw.truncate(ligne, largeurTexte), tx, y + 20, Draw.MUTED);
 
         String prix = p.possedee ? "possedee" : (p.prix + " EC");
-        Draw.text(ctx, prix, tx, y + 32, p.possedee ? Draw.LICHEN_D : Draw.EMBER);
+        Draw.text(ctx, prix, tx, y + 32, p.possedee ? Draw.ACCENT : Draw.GOLD);
 
         /* L'action en bas a droite, en petit : la carte entiere est la zone
            de clic, ce libelle ne fait que dire ce qui arrivera. */
         String libelle = p.equipee ? "EQUIPEE" : (p.possedee ? "Equiper" : "Acheter");
         Draw.text(ctx, libelle,
                   x + CARTE_W - 8 - Draw.width(libelle), y + CARTE_H - 13,
-                  p.equipee ? Draw.MUTE : (survol ? Draw.FROST : Draw.LICHEN_D));
+                  p.equipee ? Draw.MUTED : (survol ? Draw.TEXT : Draw.ACCENT));
 
         if (cliquable) {
             hotspots.add(new Hotspot(x, y, CARTE_W, CARTE_H, new Runnable() {
@@ -759,7 +759,7 @@ public class EverGreenBoutiqueScreen extends Screen {
     private void drawPied(DrawContext ctx, int mouseX, int mouseY) {
         if (notice != null) {
             if (System.currentTimeMillis() > noticeUntil) notice = null;
-            else Draw.centered(ctx, notice, width / 2, height - 44, Draw.EMBER);
+            else Draw.centered(ctx, notice, width / 2, height - 44, Draw.WARN);
         }
 
         int bw = 120, bh = 22;
@@ -784,11 +784,11 @@ public class EverGreenBoutiqueScreen extends Screen {
             int ly = by + (bh - 8) / 2;
 
             boolean survolL = Draw.hover(mouseX, mouseY, lx, ly - 4, lw, 16);
-            Draw.text(ctx, invite, lx, ly, survolL ? Draw.FROST : Draw.LICHEN);
+            Draw.text(ctx, invite, lx, ly, survolL ? Draw.TEXT : Draw.ACCENT_T);
             /* Souligne : sans trait, un texte cliquable au milieu de textes
                qui ne le sont pas ne se distingue d'aucune facon. */
             Draw.rect(ctx, lx, ly + 10, lw, 1,
-                      survolL ? Draw.LICHEN : Draw.alpha(Draw.LICHEN, 120));
+                      survolL ? Draw.ACCENT_T : Draw.alpha(Draw.ACCENT_T, 120));
 
             hotspots.add(new Hotspot(lx, ly - 4, lw, 16, new Runnable() {
                 public void run() {
@@ -804,10 +804,10 @@ public class EverGreenBoutiqueScreen extends Screen {
 
         boolean survol = Draw.hover(mouseX, mouseY, bx, by, bw, bh);
         Draw.roundRect(ctx, bx, by, bw, bh, 3,
-            survol ? Draw.alpha(Draw.MOSS, 225) : Draw.alpha(Draw.NEEDLE, 210));
-        Draw.outline(ctx, bx, by, bw, bh, survol ? Draw.LICHEN_D : Draw.RULE);
+            survol ? Draw.alpha(Draw.SURFACE, 225) : Draw.alpha(Draw.BG2, 210));
+        Draw.outline(ctx, bx, by, bw, bh, survol ? Draw.ACCENT : Draw.LINE);
         Draw.centered(ctx, "Retour", bx + bw / 2, by + (bh - 8) / 2,
-                      survol ? Draw.FROST : Draw.HAZE);
+                      survol ? Draw.TEXT : Draw.TEXT2);
         hotspots.add(new Hotspot(bx, by, bw, bh, new Runnable() {
             public void run() { client.setScreen(parent); }
         }));

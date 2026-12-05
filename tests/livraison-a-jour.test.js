@@ -152,6 +152,72 @@ function buildsEmpaquetes() {
 }
 
 console.log("");
+console.log("=== Le jar construit est celui qui est livre ===");
+{
+  /* LE MAILLON QUE L'EN-TETE DE CE FICHIER NOMMAIT SANS LE MESURER.
+   *
+   * « La verification "le jar est construit et copie" s'arretait a assets/,
+   * c'est-a-dire une etape AVANT celle que le joueur ouvre. » C'est ecrit
+   * plus haut, et ce fichier a ensuite garde l'etape SUIVANTE
+   * (assets -> dist) en laissant la premiere — `build/libs` -> `assets` —
+   * aussi ouverte qu'avant.
+   *
+   * Elle s'est refermee sur moi le 5 decembre 2026 : les deux arbres
+   * recompiles avec la palette Oryven et la marque neuve, `npm test` vert,
+   * `npm run dist` relance, et les jars d'`assets/mods` dataient toujours
+   * de novembre. Le launcher aurait livre l'ancienne marque en jeu pendant
+   * que le depot entier affirmait le contraire. Aucun garde ne regardait :
+   * la copie `build/libs` -> `assets/mods` est MANUELLE en local — seule la
+   * CI la fait — donc la seule chose a l'oublier est la personne.
+   *
+   * On compare a la TAILLE, pour la raison deja ecrite plus haut : deux
+   * builds du meme source font le meme octetage.
+   *
+   * Un arbre NON CONSTRUIT ne reproche rien. Sur une machine fraiche il n'y
+   * a pas de `build/`, et exiger un build ferait rougir ce garde pour une
+   * raison qui n'est pas la sienne. Ce qu'on refuse, c'est le cas precis qui
+   * s'est produit : un jar construit QUI N'EST PAS celui qui part. */
+  const ARBRES = [
+    { nom: "1.8.9", dir: "mods-source", jar: "evergreen-mods-1.0.0.jar" },
+    { nom: "1.21", dir: "mods-source-1.21", jar: "evergreen-mods-mc1.21.11-1.0.0.jar" },
+  ];
+
+  let construits = 0;
+  for (const a of ARBRES) {
+    const bati = path.join(ROOT, a.dir, "build", "libs", a.jar);
+    const livre = path.join(ROOT, "assets", "mods", a.jar);
+
+    if (!fs.existsSync(bati)) {
+      console.log("         " + a.nom + " : pas construit sur cette machine");
+      continue;
+    }
+    construits++;
+
+    if (!fs.existsSync(livre)) {
+      ok(false, a.nom + " : " + a.jar + " construit mais ABSENT d'assets/mods"
+         + " — copie-le, puis `npm run dist`");
+      continue;
+    }
+
+    const tBati = fs.statSync(bati).size;
+    const tLivre = fs.statSync(livre).size;
+    ok(tBati === tLivre,
+       a.nom + " : " + tLivre + " octets livres, " + tBati + " construits"
+         + (tBati === tLivre ? "" : " — le jar d'assets/mods est PERIME :"
+            + " copie " + a.dir + "/build/libs/" + a.jar
+            + " dans assets/mods/, puis `npm run dist`"));
+
+    /* Le jar de sources ne doit jamais partir : chaine-livraison le tient
+       pour la CI, on le tient ici pour la copie a la main. */
+    const sources = a.jar.replace(/\.jar$/, "-sources.jar");
+    ok(!fs.existsSync(path.join(ROOT, "assets", "mods", sources)),
+       sources + " n'est pas dans assets/mods");
+  }
+
+  console.log("         " + construits + " arbre(s) construit(s) sur cette machine");
+}
+
+console.log("");
 console.log("=== Le build que le joueur lance porte le code d'aujourd'hui ===");
 
 const builds = buildsEmpaquetes();

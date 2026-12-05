@@ -12,7 +12,7 @@ public class ItemCounterMod extends HudMod {
 	public ItemCounterMod() {
 		this.x = 10;
 		this.y = 190;
-		this.color = Draw.HAZE & 0xFFFFFF;   // un simple decompte
+		this.color = Draw.TEXT2 & 0xFFFFFF;   // un simple decompte
 	}
 
 	@Override

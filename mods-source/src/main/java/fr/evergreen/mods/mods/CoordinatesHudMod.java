@@ -12,7 +12,7 @@ public class CoordinatesHudMod extends HudMod {
 	public CoordinatesHudMod() {
 		this.x = 10;
 		this.y = 415;
-		this.color = Draw.LICHEN & 0xFFFFFF;   // une position est une information neutre
+		this.color = Draw.ACCENT_T & 0xFFFFFF;   // une position est une information neutre
 	}
 
 	@Override

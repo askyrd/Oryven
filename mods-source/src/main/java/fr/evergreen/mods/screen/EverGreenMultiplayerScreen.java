@@ -227,7 +227,7 @@ public class EverGreenMultiplayerScreen extends Screen {
      * derriere le titre qui porte le regard vers le centre.
      */
     private void drawFond(DrawContext ctx) {
-        Draw.vGradient(ctx, 0, 0, width, height, Draw.BARK, Draw.NEEDLE);
+        Draw.vGradient(ctx, 0, 0, width, height, Draw.BG, Draw.BG2);
 
         /* Vignette : deux degrades horizontaux vers les bords. Le noir est
            pose en transparence croissante, pas en aplat, sinon les bords
@@ -240,7 +240,7 @@ public class EverGreenMultiplayerScreen extends Screen {
 
         // Lueur derriere le titre, comme sur le menu EverGreen.
         Draw.glow(ctx, RAIL_W + PAD, 30, Math.max(0, width - RAIL_W - PAD * 2), 90,
-                  Draw.LICHEN, 3);
+                  Draw.ACCENT_T, 3);
     }
 
     /* ------------------------------------------------------------------ */
@@ -254,8 +254,8 @@ public class EverGreenMultiplayerScreen extends Screen {
     }
 
     private void drawRail(DrawContext ctx, int mouseX, int mouseY) {
-        Draw.rect(ctx, 0, 0, RAIL_W, height, Draw.alpha(Draw.BARK, 235));
-        Draw.rect(ctx, RAIL_W - 1, 0, 1, height, Draw.RULE);
+        Draw.rect(ctx, 0, 0, RAIL_W, height, Draw.alpha(Draw.BG, 235));
+        Draw.rect(ctx, RAIL_W - 1, 0, 1, height, Draw.LINE);
 
         if (servers.isEmpty()) return;
 
@@ -282,10 +282,10 @@ public class EverGreenMultiplayerScreen extends Screen {
         // Reperes de defilement, seulement s'il y a vraiment quelque chose
         // au-dela : une fleche qui ne mene nulle part est un mensonge.
         if (offset > 0) {
-            Draw.centered(ctx, "▲", RAIL_W / 2, 64, Draw.MUTE);
+            Draw.centered(ctx, "▲", RAIL_W / 2, 64, Draw.MUTED);
         }
         if (offset + visibles < servers.size()) {
-            Draw.centered(ctx, "▼", RAIL_W / 2, height - 34, Draw.MUTE);
+            Draw.centered(ctx, "▼", RAIL_W / 2, height - 34, Draw.MUTED);
         }
     }
 
@@ -294,10 +294,10 @@ public class EverGreenMultiplayerScreen extends Screen {
         boolean survol = Draw.hover(mouseX, mouseY, x, y, TILE, TILE);
         boolean actif  = index == selected;
 
-        int fond = actif ? Draw.MOSS
-                         : (survol ? Draw.alpha(Draw.MOSS, 200) : Draw.alpha(Draw.NEEDLE, 210));
+        int fond = actif ? Draw.SURFACE
+                         : (survol ? Draw.alpha(Draw.SURFACE, 200) : Draw.alpha(Draw.BG2, 210));
         Draw.roundRect(ctx, x, y, TILE, TILE, 3, fond);
-        Draw.outline(ctx, x, y, TILE, TILE, actif ? Draw.LICHEN : Draw.RULE);
+        Draw.outline(ctx, x, y, TILE, TILE, actif ? Draw.ACCENT_T : Draw.LINE);
 
         /* Le NOM, pas une initiale. Les vraies favicones demanderaient de
            pinguer chaque serveur pour recuperer son PNG encode — du reseau
@@ -306,12 +306,12 @@ public class EverGreenMultiplayerScreen extends Screen {
            entrees sans rien interroger. */
         String nom = AdresseServeur.motCle(addr);
         Draw.text(ctx, Draw.truncate(nom, RAIL_W - 22), x + 6, y + (TILE - 8) / 2,
-                  actif ? Draw.FROST : Draw.HAZE);
+                  actif ? Draw.TEXT : Draw.TEXT2);
 
         /* Point de choix, a droite de la ligne. Il ne dit pas « en ligne » :
            rien ici n'a interroge le serveur, et l'affirmer serait faux. */
         if (actif) {
-            Draw.rect(ctx, x + RAIL_W - 22, y + TILE / 2 - 2, 4, 4, Draw.LICHEN);
+            Draw.rect(ctx, x + RAIL_W - 22, y + TILE / 2 - 2, 4, 4, Draw.ACCENT_T);
         }
 
         hotspots.add(new Hotspot(x, y, RAIL_W - 12, TILE, new Runnable() {
@@ -326,9 +326,9 @@ public class EverGreenMultiplayerScreen extends Screen {
     private void drawEntete(DrawContext ctx) {
         int x = RAIL_W + PAD;
 
-        Draw.text(ctx, "MULTIJOUEUR", x, 24, Draw.LICHEN);
-        Draw.text(ctx, "EverGreen Studio", x, 42, Draw.FROST);
-        Draw.rect(ctx, x, 60, 52, 1, Draw.EMBER);
+        Draw.text(ctx, "MULTIJOUEUR", x, 24, Draw.ACCENT_T);
+        Draw.text(ctx, "EverGreen Studio", x, 42, Draw.TEXT);
+        Draw.rect(ctx, x, 60, 52, 1, Draw.WARN);
 
         /* Pastille de compte, en haut a droite comme dans le mockup. Le
            pseudo vient de la session en cours, jamais d'un reglage : c'est
@@ -372,9 +372,9 @@ public class EverGreenMultiplayerScreen extends Screen {
         int y = 76;
 
         if (servers.isEmpty()) {
-            Draw.centered(ctx, "Aucun serveur", x + w / 2, height / 2 - 14, Draw.FROST);
+            Draw.centered(ctx, "Aucun serveur", x + w / 2, height / 2 - 14, Draw.TEXT);
             Draw.centered(ctx, "Ajoute une adresse dans l'onglet Serveurs du launcher.",
-                          x + w / 2, height / 2 + 2, Draw.HAZE);
+                          x + w / 2, height / 2 + 2, Draw.TEXT2);
             bouton(ctx, "Actualiser", x + w / 2 - 50, height / 2 + 22, 100, 22,
                    mouseX, mouseY, false, actualiser());
             return;
@@ -387,16 +387,16 @@ public class EverGreenMultiplayerScreen extends Screen {
            tout ce qu'il faut pour decider : le nom en grand, l'adresse
            complete en dessous. */
         int cardH = 74;
-        Draw.roundRect(ctx, x, y, w, cardH, 3, Draw.alpha(Draw.NEEDLE, 215));
-        Draw.outline(ctx, x, y, w, cardH, Draw.RULE);
-        Draw.rect(ctx, x, y, 2, cardH, Draw.LICHEN);
+        Draw.roundRect(ctx, x, y, w, cardH, 3, Draw.alpha(Draw.BG2, 215));
+        Draw.outline(ctx, x, y, w, cardH, Draw.LINE);
+        Draw.rect(ctx, x, y, 2, cardH, Draw.ACCENT_T);
 
         Draw.text(ctx, Draw.truncate(AdresseServeur.nomAffiche(addr), w - 24),
-                  x + 14, y + 18, Draw.FROST);
-        Draw.text(ctx, Draw.truncate(addr, w - 24), x + 14, y + 34, Draw.HAZE);
+                  x + 14, y + 18, Draw.TEXT);
+        Draw.text(ctx, Draw.truncate(addr, w - 24), x + 14, y + 34, Draw.TEXT2);
 
         String rang = "Serveur " + (selected + 1) + " sur " + servers.size();
-        Draw.text(ctx, rang, x + 14, y + 52, Draw.MUTE);
+        Draw.text(ctx, rang, x + 14, y + 52, Draw.MUTED);
 
         /* Action principale : large, verte, seule de son espece. C'est le
            seul element accentue de l'ecran — comme le bouton STORE du
@@ -449,20 +449,20 @@ public class EverGreenMultiplayerScreen extends Screen {
         final int cw = w - bw - 6;
 
         boolean survolC = Draw.hover(mouseX, mouseY, x, y, cw, CHAMP_H);
-        Draw.roundRect(ctx, x, y, cw, CHAMP_H, 2, Draw.alpha(Draw.BARK, 220));
+        Draw.roundRect(ctx, x, y, cw, CHAMP_H, 2, Draw.alpha(Draw.BG, 220));
         Draw.outline(ctx, x, y, cw, CHAMP_H,
-            saisieActive ? Draw.LICHEN : (survolC ? Draw.LICHEN_D : Draw.RULE));
+            saisieActive ? Draw.ACCENT_T : (survolC ? Draw.ACCENT : Draw.LINE));
 
         /* Un intitule dans le champ tant qu'il est vide : sans lui, un
            rectangle vide n'annonce pas ce qu'on attend. */
         String affiche = saisie.length() > 0 ? saisie : "ajouter une adresse…";
-        int couleur = saisie.length() > 0 ? Draw.FROST : Draw.MUTE;
+        int couleur = saisie.length() > 0 ? Draw.TEXT : Draw.MUTED;
         Draw.text(ctx, Draw.truncate(affiche, cw - 12), x + 6, y + (CHAMP_H - 8) / 2, couleur);
 
         // Curseur clignotant, seulement quand le champ ecoute vraiment.
         if (saisieActive && (System.currentTimeMillis() / 500) % 2 == 0) {
             int cx = x + 6 + Draw.width(Draw.truncate(saisie, cw - 12)) + 1;
-            Draw.rect(ctx, cx, y + 4, 1, CHAMP_H - 8, Draw.LICHEN);
+            Draw.rect(ctx, cx, y + 4, 1, CHAMP_H - 8, Draw.ACCENT_T);
         }
 
         hotspots.add(new Hotspot(x, y, cw, CHAMP_H, new Runnable() {
@@ -565,7 +565,7 @@ public class EverGreenMultiplayerScreen extends Screen {
 
     private void drawPied(DrawContext ctx) {
         String s = "EverGreen Client · Minecraft 1.8.9";
-        Draw.centered(ctx, s, RAIL_W + (width - RAIL_W) / 2, height - 26, Draw.alpha(Draw.MUTE, 150));
+        Draw.centered(ctx, s, RAIL_W + (width - RAIL_W) / 2, height - 26, Draw.alpha(Draw.MUTED, 150));
     }
 
     /* ------------------------------------------------------------------ */
@@ -580,13 +580,13 @@ public class EverGreenMultiplayerScreen extends Screen {
         int bord;
         int texte;
         if (primaire) {
-            fond  = survol ? Draw.alpha(Draw.LICHEN, 70) : Draw.alpha(Draw.LICHEN, 46);
-            bord  = Draw.LICHEN;
-            texte = Draw.FROST;
+            fond  = survol ? Draw.alpha(Draw.ACCENT_T, 70) : Draw.alpha(Draw.ACCENT_T, 46);
+            bord  = Draw.ACCENT_T;
+            texte = Draw.TEXT;
         } else {
-            fond  = survol ? Draw.alpha(Draw.MOSS, 220) : Draw.alpha(Draw.NEEDLE, 200);
-            bord  = survol ? Draw.LICHEN : Draw.RULE;
-            texte = survol ? Draw.FROST : Draw.LICHEN_D;
+            fond  = survol ? Draw.alpha(Draw.SURFACE, 220) : Draw.alpha(Draw.BG2, 200);
+            bord  = survol ? Draw.ACCENT_T : Draw.LINE;
+            texte = survol ? Draw.TEXT : Draw.ACCENT;
         }
 
         Draw.roundRect(ctx, x, y, w, h, 3, fond);
@@ -599,7 +599,7 @@ public class EverGreenMultiplayerScreen extends Screen {
     private void drawNotice(DrawContext ctx) {
         if (notice == null) return;
         if (System.currentTimeMillis() > noticeUntil) { notice = null; return; }
-        Draw.centered(ctx, notice, RAIL_W + (width - RAIL_W) / 2, height - 34, Draw.EMBER);
+        Draw.centered(ctx, notice, RAIL_W + (width - RAIL_W) / 2, height - 34, Draw.WARN);
     }
 
     private void montrerNotice(String s) {

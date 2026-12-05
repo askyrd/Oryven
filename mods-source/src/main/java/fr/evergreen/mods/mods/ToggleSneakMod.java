@@ -14,7 +14,7 @@ public class ToggleSneakMod extends HudMod {
 	public ToggleSneakMod() {
 		this.x = 10;
 		this.y = 235;
-		this.color = Draw.LICHEN & 0xFFFFFF;   // la pastille porte sa propre couleur d'etat
+		this.color = Draw.ACCENT_T & 0xFFFFFF;   // la pastille porte sa propre couleur d'etat
 	}
 
 	@Override

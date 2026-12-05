@@ -7276,3 +7276,191 @@ Le fond du launcher, lui, est mesuré : sur un écran en densité 1, c'est le
 `npm test` : **4520 assertions, 0 échec**, sortie 0. Le jar 1.21 a été
 reconstruit (JDK 25) et repose dans `assets/mods/`, puis `npm run dist`
 relancé — le joueur lance `dist/`, pas les sources.
+
+# Cinquante-et-unième passe — la bascule Oryven, et ce qu'un script a cassé en silence
+
+*5 décembre 2026.*
+
+Le client change de nom : EverGreen devient **Oryven**, le site
+oryven-client.com existe, et la demande est de refaire le visuel du launcher
+en s'en inspirant sans le recopier. Cette passe fait la **palette** et la
+**marque** des trois surfaces — la feuille de style du launcher et les deux
+arbres de mods — et elle trouve, en chemin, trois défauts dont deux sont de
+ma main.
+
+## Les noms disent le rôle, plus la matière
+
+L'ancienne palette s'appelait `bark` / `needle` / `moss` / `lichen` /
+`ember` : des noms de forêt, justes tant que le client s'appelait EverGreen.
+Un jeton `lichen` portant du violet `#7C5CFF` aurait été, trait pour trait,
+le défaut que ces cinquante passes retirent — un nom qui mente à son
+contenu. Les jetons portent donc désormais leur **rôle** : `--bg`, `--surface`,
+`--accent`, `--text`, `--muted`. 374 renommages dans la feuille, 712
+références dans 46 fichiers Java.
+
+Le renommage **croise les suffixes**, et c'est écrit dans `Draw.java` :
+`LICHEN` était le vert *clair*, `LICHEN_D` le sourd, donc `LICHEN -> ACCENT_T`
+et `LICHEN_D -> ACCENT`. Chaque site d'appel garde ainsi sa luminosité sans
+qu'il ait fallu en relire cent quinze.
+
+`--ember` portait **trois** rôles — l'action, l'avertissement et la monnaie —
+ce qui passait inaperçu tant qu'ils étaient tous chauds. Avec un accent
+violet il fallait trancher : ou tous les avertissements devenaient violets,
+ou tous les boutons devenaient ambre. Trois jetons, donc : `--accent`,
+`--warn`, `--gold`. Un prix ne se compte pas dans la couleur d'une alerte.
+
+## Le quart de la feuille que le renommage ne voyait pas
+
+`:root` ne porte que 26 couleurs ; **82 emplois** vivent en littéral plus bas
+dans la feuille — voiles de survol, dégradés, fonds de panneau. Ils étaient
+tous verts. Basculer les jetons et s'arrêter là aurait donné un launcher
+violet posé sur des ombres vert forêt : la bascule aurait eu *l'air* faite.
+65 littéraux migrés par rôle, et le contrôle qui reste ne trouve plus que
+trois valeurs dont le canal vert dépasse le bleu — l'ambre et l'or, ce qui
+est leur nature.
+
+## Deux noms pour une teinte, et c'est une mesure
+
+`--accent` vaut **4,50:1** sur panneau, `--accent-t` **7,94:1**. Le premier
+*remplit*, le second se *lit*. Un seul jeton aurait forcé à choisir entre un
+violet délavé sur les aplats et un violet illisible en texte.
+
+Le bouton de lancement porte du texte **sombre**, pas blanc : sur `--accent`,
+du blanc tient 4,35:1 — sous le plancher de 4,5 — et du quasi-noir 4,58:1. Le
+site Oryven fait l'inverse et paie ce 4,35 ; on s'en inspire sans reprendre
+ce manque-là. Le survol n'éclaircit donc plus le fond, il ajoute un anneau et
+une lueur.
+
+## La marque : un anneau, son orbite, un point
+
+Le conifère s'en va des trois surfaces. En jeu, quinze rectangles sur une
+grille de huit dessinent un anneau **creux** — deux segments par ligne, ce
+qui le distingue d'une pastille. Au launcher, trois formes pleines : la
+feuille pose `fill: currentColor` sur tout `svg` et n'affecte aucun `stroke`,
+si bien qu'un contour ne se serait vu nulle part.
+
+Le point de l'orbite est à **(19,85 ; 7,61)** — l'intersection *calculée* de
+l'orbite et de l'anneau, à 8,99 du centre pour un anneau qui va de 6,8 à 9.
+Posé à vue, il flottait à côté. La géométrie a été rastérisée et imprimée
+avant d'être écrite : un anneau de 2,2 d'épaisseur dans une boîte de 24 peut
+très bien se refermer sur lui-même, et aucun test ne l'aurait dit.
+
+`CYAN` entre dans la palette des deux arbres pour ce point, et pour lui seul.
+Il existait déjà au launcher (`--cyan`) ; la table de
+`palette-commune.test.js` est le seul endroit qui puisse tenir les deux
+valeurs ensemble.
+
+## Trente et un octets abîmés, dont cinq déjà commités
+
+Mes scripts de bascule lisaient et réécrivaient en **latin1**. Pour le texte
+déjà présent c'est sans effet. Mais le texte *injecté* venait d'une chaîne
+JS, et l'encodage latin1 de Node ne garde que l'octet **bas** :
+
+    U+2014  « — »   ->  0x14, un caractère de CONTRÔLE
+    U+00AB  « « »   ->  0xAB, octet isolé, invalide en UTF-8
+
+Vingt-six octets dans `style.css` et les deux `Draw.java`, cinq de plus dans
+`main.js` — et **ces cinq-là étaient commités depuis la 50ᵉ passe**. Rien ne
+s'en est plaint : les trente et un sont tous dans des *commentaires*. Le CSS
+se charge, le Java compile, les 4 520 assertions restaient vertes.
+
+La forme habituelle de ce dépôt : un outil dont le silence passe pour un
+résultat propre. Mes scripts vérifiaient les fins de ligne et les noms de
+jetons ; l'encodage, personne. `tests/encodage-des-sources.test.js` le
+vérifie maintenant sur 550 fichiers — décodage UTF-8 **strict**, aucun octet
+de contrôle hors TAB/LF/CR, aucun CR solitaire. Il a trouvé, à sa première
+exécution, un vrai saut de page dans une classe de caractères de
+`ShaderManager.js` : `/[ <TAB><0x0C>]+$/`, fonctionnel et illisible.
+
+Il lit l'**arbre de travail**, pas `git ls-files` : pour un contrôle
+d'encodage, le pire moment pour ne rien voir est celui où le fichier vient
+d'être écrit.
+
+## L'explication du renommage s'est appliquée à elle-même
+
+Le script écrivait d'abord le commentaire qui expliquait le renommage, puis
+renommait les jetons dans **tout** le fichier — commentaires compris. On a
+donc lu, pendant une heure, dans les deux `Draw.java` :
+
+> L'ancienne palette s'appelait BG / BG2 / SURFACE / ACCENT_T / WARN : des
+> noms de forêt. […] `LICHEN` était le vert clair, donc
+> `ACCENT_T -> ACCENT_T` et `ACCENT -> ACCENT`.
+
+Le texte compile, se relit, et ne nomme plus rien. Un commentaire qui ne
+*ment* pas mais ne *dit* plus rien : la variante la plus discrète du défaut,
+parce qu'il n'y a aucune contradiction à repérer.
+
+## Deux gardes pour une vérité, et je n'ai corrigé qu'une
+
+`tests/palette-commune.test.js` existe parce que « rien ne lisait les
+trois » sources de couleur. Or `ingame-menu.test.js` tenait déjà la moitié de
+cette promesse, en plus faible : huit jetons contre douze, **un seul** arbre
+contre les deux, et la même formule WCAG recopiée. La bascule a mis à jour
+l'une ; l'autre a continué de réclamer `bark`, `needle`, `lichen`. Neuf
+assertions rouges qui ne disaient rien du produit, seulement qu'un second
+endroit existait.
+
+La copie faible est retirée, un renvoi la remplace. Son **seul** point plus
+strict — un pas de 1,30 entre deux niveaux de texte, contre 1,25 — est
+remonté dans la garde qui reste : un nettoyage qui ne compare pas les deux
+textes relâche une contrainte sans que personne ne le voie.
+
+Au passage, la garde qui reste ne savait pas lire un nom de constante
+contenant un **chiffre** (`[A-Z_]+`). Aucun n'en portait quand la ligne a été
+écrite ; la bascule en a amené deux, `BG2` et `TEXT2`. Elle les déclarait
+**absentes** de `Draw.java` alors qu'elles y étaient : son échec accusait le
+Java.
+
+## Le maillon que le garde de livraison nommait sans le mesurer
+
+`livraison-a-jour.test.js` existe parce qu'un build empaqueté a porté quatre
+jours de retard en silence. Son en-tête dit, noir sur blanc : « la
+vérification "le jar est construit et copié" s'arrêtait à `assets/`,
+c'est-à-dire une étape AVANT celle que le joueur ouvre ». Il a ensuite gardé
+l'étape *suivante* — `assets` → `dist` — et laissé la première,
+`build/libs` → `assets`, aussi ouverte qu'avant.
+
+Elle s'est refermée sur moi dans cette passe même : les deux arbres
+recompilés avec la palette neuve et l'anneau, `npm test` vert, `npm run dist`
+relancé — et les jars d'`assets/mods` dataient toujours de novembre. Le jeu
+aurait affiché le conifère pendant que le dépôt entier affirmait le
+contraire. Aucun garde ne regardait, parce que cette copie est **manuelle**
+en local : seule la CI la fait, et la seule chose capable de l'oublier est
+la personne.
+
+Le maillon est fermé, à la taille, avec le même raisonnement que
+`modsAJour()`. Un arbre non construit ne reproche rien — sur une machine
+fraîche il n'y a pas de `build/`. Ce qui est refusé, c'est le cas exact qui
+s'est produit : un jar construit qui n'est pas celui qui part. La preuve est
+dans les chiffres de cette passe : 421 489 octets livrés contre 421 520
+construits.
+
+Au passage, `tests/encodage-des-sources.test.js` n'était dans aucun script
+`npm` quand je l'ai écrit — un garde qui existe et que rien ne lance. La même
+forme, à vingt minutes d'intervalle.
+
+## Ce qui reste à l'œil du propriétaire
+
+L'anneau en jeu ne se juge qu'en jeu : la pastille de compte le dessine à
+huit pixels dans les écrans du menu EverGreen. La rastérisation dit la
+géométrie, pas le rendu.
+
+## Ce qui reste à faire de la demande
+
+Le **fond** du launcher est encore une photographie de forêt
+(`assets/background.jpg`, 4K, plus son 1080p). Le visuel Oryven est un
+aplat presque noir ; la photo est la dernière chose franchement EverGreen de
+l'interface. Le **paysage en blocs** du menu en jeu (`FondEverGreen.java`,
+sapins et montagnes) a sa propre palette et demande une refonte à lui seul.
+Les **chaînes visibles** du nom — titre de fenêtre, `productName`,
+installateur, `MarqueEverGreen.NOM` — ne sont pas encore changées ; les
+identifiants internes (`fr.evergreen.mods`, noms de classes) restent, ils ne
+se voient pas. La **sécurité** et la bascule de **Base44 vers WebStrator**
+n'ont pas commencé.
+
+## État des tests
+
+`npm test` : **4443 assertions, 0 échec**, sortie 0. Les deux arbres
+recompilent (JDK 21 pour la 1.8.9, JDK 25 pour la 1.21), les jars sont
+reposés dans `assets/mods/`, et `npm run dist` a été relancé — le joueur
+lance `dist/`, pas les sources.

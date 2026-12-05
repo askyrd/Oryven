@@ -86,8 +86,14 @@ const jetonsJava = {};
 for (const a of ARBRES) {
   const src = lire(a.dir + "/src/main/java/fr/evergreen/mods/screen/Draw.java");
   const m = new Map();
+  /* [A-Z_0-9] et non [A-Z_] : un nom de constante peut porter un CHIFFRE.
+     Aucun ne le faisait quand cette ligne a ete ecrite — la palette foret
+     s'appelait BARK / NEEDLE / MOSS / LICHEN — et la bascule Oryven en a
+     amene deux, BG2 et TEXT2. La garde ne les voyait pas, et les declarait
+     ABSENTES de Draw.java (« = #? ») alors qu'elles y sont : elle ne lisait
+     pas ce qu'elle croyait lire, et son echec accusait le Java. */
   for (const t of src.matchAll(
-      /public static final int ([A-Z_]+)\s*=\s*0x([0-9A-Fa-f]{2})([0-9A-Fa-f]{6})\s*;/g)) {
+      /public static final int ([A-Z_0-9]+)\s*=\s*0x([0-9A-Fa-f]{2})([0-9A-Fa-f]{6})\s*;/g)) {
     m.set(t[1], { alpha: t[2].toUpperCase(), rgb: t[3].toUpperCase() });
   }
   jetonsJava[a.nom] = m;
@@ -135,20 +141,31 @@ console.log("=== Un nom partage veut dire une seule couleur ===");
      SEUL endroit qui puisse les tenir.
      *
      * Les couleurs sans pendant ne figurent pas : CIEL et VIOLET n'existent
-     * qu'en jeu, --raise et --dim qu'au launcher, et ROUGE / --alarm sont
-     * deux roles distincts dont la difference est documentee de part et
-     * d'autre. */
+     * qu'en jeu, --surface2 / --line2 / --dim qu'au launcher, et ROUGE /
+     * --danger sont deux roles distincts dont la difference est documentee
+     * de part et d'autre.
+     *
+     * Les deux nomenclatures portent desormais le MEME nom, ce qui n'etait
+     * pas le cas : « LICHEN » et « lichen » se ressemblaient sans qu'aucun
+     * des deux fichiers ne dise que l'autre existait. Un nom commun est ce
+     * qui rend cette table lisible — et la table reste necessaire, Java et
+     * CSS ne sachant pas se lire l'un l'autre.
+     *
+     * Le croisement des suffixes — LICHEN etait le clair, LICHEN_D le sourd,
+     * donc ACCENT_T et ACCENT respectivement — est explique dans Draw.java. */
   const PAIRES = [
-    ["BARK", "bark"],
-    ["NEEDLE", "needle"],
-    ["MOSS", "moss"],
-    ["RULE", "rule"],
-    ["LICHEN", "lichen"],
-    ["LICHEN_D", "lichen-d"],
-    ["EMBER", "ember"],
-    ["FROST", "frost"],
-    ["HAZE", "haze"],
-    ["MUTE", "mute"],
+    ["BG", "bg"],
+    ["BG2", "bg2"],
+    ["SURFACE", "surface"],
+    ["LINE", "line"],
+    ["ACCENT_T", "accent-t"],
+    ["ACCENT", "accent"],
+    ["CYAN", "cyan"],
+    ["WARN", "warn"],
+    ["GOLD", "gold"],
+    ["TEXT", "text"],
+    ["TEXT2", "text2"],
+    ["MUTED", "muted"],
   ];
 
   for (const [java, jeton] of PAIRES) {
@@ -190,7 +207,7 @@ console.log("=== Le trio des seuils est ACCORDE ===");
    * trois se voit nettement moins que les autres, il porte une information
    * qu'on n'a pas voulu lui donner — et c'etait le cas de l'alarme, la seule
    * des trois qu'on ne peut pas se permettre de manquer. */
-  const SURFACE = "18211E";          // needle, le fond des panneaux du HUD
+  const SURFACE = "0B0C11";          // bg2, le fond des panneaux du HUD
   const TOLERANCE = 1.35;            // ecart maximal accepte entre les trois
 
   for (const a of ARBRES) {
@@ -225,11 +242,12 @@ console.log("");
 console.log("=== Les trois niveaux de texte restent distincts ===");
 {
   /* L'en-tete de :root raconte le defaut qui a motive ces valeurs : --haze
-     et --mute etaient a douze unites par canal, « deux noms pour un seul
-     gris, qui ne pouvaient donc pas porter deux niveaux ». On mesure, pour
-     que le rapprochement ne puisse pas revenir. */
-  const SURFACE = "18211E";
-  const niveaux = ["frost", "haze", "mute"].map((n) => ({
+     et --mute — aujourd'hui --text2 et --muted — etaient a douze unites par
+     canal, « deux noms pour un seul gris, qui ne pouvaient donc pas porter
+     deux niveaux ». On mesure, pour que le rapprochement ne puisse pas
+     revenir. */
+  const SURFACE = "0B0C11";
+  const niveaux = ["text", "text2", "muted"].map((n) => ({
     n, rgb: jetonsCss.get(n), c: contraste(jetonsCss.get(n), SURFACE),
   }));
 
@@ -240,7 +258,12 @@ console.log("=== Les trois niveaux de texte restent distincts ===");
 
   for (let i = 0; i + 1 < niveaux.length; i++) {
     const a = niveaux[i], b = niveaux[i + 1];
-    ok(a.c / b.c >= 1.25,
+    /* 1,30 et non 1,25 : c'est le seuil que tenait la copie supprimee de
+       ingame-menu.test.js. La retirer sans remonter son seuil aurait
+       relache la contrainte sans que personne ne le voie — le genre de
+       perte qu'un nettoyage produit quand il ne compare pas les deux
+       textes avant d'en jeter un. */
+    ok(a.c / b.c >= 1.3,
        "--" + a.n + " se distingue de --" + b.n + " : "
          + (a.c / b.c).toFixed(2) + "x");
   }
@@ -248,7 +271,7 @@ console.log("=== Les trois niveaux de texte restent distincts ===");
   /* Et le plus discret reste au-dessus du plancher que son commentaire
      justifie. */
   ok(niveaux[2].c >= 4.5,
-     "--mute tient " + niveaux[2].c.toFixed(2) + ":1 sur panneau");
+     "--muted tient " + niveaux[2].c.toFixed(2) + ":1 sur panneau");
 }
 
 console.log("");

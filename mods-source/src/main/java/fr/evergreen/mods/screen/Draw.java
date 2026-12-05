@@ -34,29 +34,52 @@ import net.minecraft.client.MinecraftClient;
  */
 public final class Draw {
 
-    /* Palette EverGreen, en ARGB. Identique a celle du launcher : les deux
-       surfaces doivent se lire comme un seul produit.
+    /* Palette Oryven, en ARGB. Identique a celle du launcher : les deux
+       surfaces doivent se lire comme un seul produit, et c'est
+       tests/palette-commune.test.js qui les tient — sans lui, les deux
+       fichiers ne seraient lus par rien de commun.
 
-       Elle ne l'etait pas tout a fait. LICHEN_D valait 0xFF7A9670 ici et
-       #7EA372 dans renderer/style.css : meme nom, meme role, deux verts. Rien
-       ne le signalait, les deux fichiers n'etant lus par rien de commun — et
-       c'est desormais tests/palette-commune.test.js qui les tient.
+       Les noms disent le ROLE, plus la matiere. L'ancienne palette
+       s'appelait BARK / NEEDLE / MOSS / LICHEN / EMBER : des noms de foret,
+       justes tant que le client s'appelait EverGreen, faux le jour du
+       changement de nom. Un jeton LICHEN portant du violet aurait ete,
+       trait pour trait, le defaut que ce depot traque.
 
-       C'est la valeur du launcher qui gagne, et pas par anciennete : cette
-       teinte sert de TEXTE en jeu (l'etat « en ligne » dans l'ecran Amis), et
-       la mesure tranche — 5,04:1 sur panneau pour 0xFF7A9670 contre 5,78:1
-       pour #7EA372. On ne choisit pas la moins lisible des deux quand les
-       deux disent la meme chose. */
-    public static final int BARK    = 0xFF101614;
-    public static final int NEEDLE  = 0xFF18211E;
-    public static final int MOSS    = 0xFF232F2A;
-    public static final int RULE    = 0xFF3A4B44;
-    public static final int LICHEN  = 0xFFB4D4A8;
-    public static final int LICHEN_D= 0xFF7EA372;
-    public static final int EMBER   = 0xFFE89A5E;
-    public static final int FROST   = 0xFFE9F0EB;
-    public static final int HAZE    = 0xFFC6D3CD;
-    public static final int MUTE    = 0xFF9CAEA7;
+       DEUX NOMS POUR UNE TEINTE, ET CE N'EST PAS UN DOUBLON. ACCENT vaut
+       4,50:1 sur panneau, ACCENT_T 7,94:1. Le premier REMPLIT, le second se
+       LIT. Le renommage a CROISE les suffixes a dessein : LICHEN etait le
+       vert CLAIR et LICHEN_D le sourd, donc LICHEN -> ACCENT_T et
+       LICHEN_D -> ACCENT. Chaque site d'appel deja ecrit garde ainsi
+       exactement sa luminosite, sans qu'il ait fallu en relire cent quinze.
+
+       Ce paragraphe a failli ne rien dire. Le script de bascule renommait
+       les jetons dans TOUT le fichier, commentaires compris : on a lu ici,
+       pendant une heure, « LICHEN etait le vert clair, donc
+       ACCENT_T -> ACCENT_T ». L'explication du renommage s'etait appliquee
+       a elle-meme et ne nommait plus rien.
+
+       GOLD est nouveau : EMBER portait TROIS roles — l'action,
+       l'avertissement et la monnaie — ce qui passait inapercu tant qu'ils
+       etaient tous chauds. Un prix ne se compte pas dans la couleur d'une
+       alerte.
+
+       CYAN est la seconde couleur de l'identite, celle du point de la
+       marque, et elle ne sert qu'a ca : un seul appel, dans marque(). Elle
+       est declaree ici plutot qu'ecrite en litteral parce que le launcher
+       la porte aussi (--cyan) et que la table de palette-commune.test.js
+       est le seul endroit qui puisse tenir les deux ensemble. */
+    public static final int BG      = 0xFF08090D;
+    public static final int BG2     = 0xFF0B0C11;
+    public static final int SURFACE = 0xFF101218;
+    public static final int LINE    = 0xFF1E212B;
+    public static final int ACCENT  = 0xFF7C5CFF;
+    public static final int ACCENT_T= 0xFFA897FF;
+    public static final int CYAN    = 0xFF22D3EE;
+    public static final int WARN    = 0xFFF0A84A;
+    public static final int GOLD    = 0xFFF5C451;
+    public static final int TEXT    = 0xFFF2F3F5;
+    public static final int TEXT2   = 0xFFC9CEDB;
+    public static final int MUTED   = 0xFF9AA0AD;
 
     /* ------------------------------------------------------------------ */
     /* Teintes de SENS                                                     */
@@ -254,7 +277,7 @@ public final class Draw {
      *
      * Toute la chaine de couleurs du HUD est ecrite SANS canal alpha, et
      * pas par accident : HudMod part de 0xE9F0EB, les mods posent
-     * `Draw.LICHEN & 0xFFFFFF` — en le retirant explicitement — et
+     * `Draw.ACCENT_T & 0xFFFFFF` — en le retirant explicitement — et
      * ModManager borne la couleur choisie par le joueur a 0xFFFFFF. Une
      * telle valeur vaut « alpha = 0 », c'est-a-dire INVISIBLE.
      *
@@ -335,41 +358,52 @@ public final class Draw {
     /* ------------------------------------------------------------------ */
 
     /**
-     * La marque EverGreen : un conifere, trace au rectangle.
+     * La marque Oryven : un anneau et son point, traces au rectangle.
      *
      * Pas une texture. Le launcher porte son icone en PNG, mais la deposer
      * dans le dossier de jeu pour la relire ici ferait dependre un ornement
      * de huit pixels d'une copie de fichier qui peut manquer — et quand elle
-     * manque, il ne reste rien. Six rectangles ne peuvent pas manquer.
+     * manque, il ne reste rien. Quinze rectangles ne peuvent pas manquer.
      *
-     * Le motif est decrit en lignes pleines plutot qu'en bitmap : a cette
+     * Le motif est decrit en segments pleins plutot qu'en bitmap : a cette
      * taille, une matrice de bits serait illisible dans le source et
      * impossible a ajuster.
+     *
+     * CE QU'IL REMPLACE : un conifere. Il etait juste tant que le client
+     * s'appelait EverGreen. Un sapin dans un client qui s'appelle Oryven
+     * serait exactement le genre de reste qui survit a un changement de nom
+     * parce que personne ne redessine deux fois un ornement de huit pixels.
+     *
+     * DEUX segments par ligne, et non un : l'anneau est CREUX. C'est ce qui
+     * le distingue d'une pastille, et c'est a peu pres tout ce que huit
+     * pixels peuvent dire de l'anneau du logo.
      */
     private static void marque(DrawContext ctx, int x, int y, int taille, int couleur) {
         if (taille < 6) return;
         final int u = Math.max(1, taille / 8);      // le pixel de la marque
 
-        /* { ligne, depart, largeur } en pixels de marque, sur une grille
-           de huit : trois etages de branches, puis le tronc. */
-        final int[][] motif = {
+        /* { ligne, depart, largeur } en pixels de marque, sur une grille de
+           huit. Deux segments par ligne dessinent les deux flancs ; la
+           premiere et la derniere n'en ont qu'un, le cercle y est plat. */
+        final int[][] anneau = {
             { 0, 3, 2 },
-            { 1, 2, 4 },
-            { 2, 1, 6 },
-            { 3, 2, 4 },
-            { 4, 1, 6 },
-            { 5, 0, 8 },
-            { 6, 3, 2 },
+            { 1, 1, 2 }, { 1, 5, 2 },
+            { 2, 1, 1 }, { 2, 6, 1 },
+            { 3, 0, 1 }, { 3, 7, 1 },
+            { 4, 0, 1 }, { 4, 7, 1 },
+            { 5, 1, 1 }, { 5, 6, 1 },
+            { 6, 1, 2 }, { 6, 5, 2 },
             { 7, 3, 2 },
         };
-        for (int i = 0; i < motif.length; i++) {
-            rect(ctx, x + motif[i][1] * u, y + motif[i][0] * u,
-                 motif[i][2] * u, u,
-                 /* Le tronc est plus sombre que le feuillage : sans cette
-                    nuance, la marque se lit comme un triangle pose sur une
-                    barre, pas comme un arbre. */
-                 motif[i][0] >= 6 ? LICHEN_D : couleur);
+        for (int i = 0; i < anneau.length; i++) {
+            rect(ctx, x + anneau[i][1] * u, y + anneau[i][0] * u,
+                 anneau[i][2] * u, u, couleur);
         }
+
+        /* Le point lumineux, pose SUR l'anneau en haut a droite, la ou le
+           logo le met. Dessine APRES, donc par-dessus : c'est un point de
+           l'orbite, pas un trou dedans. */
+        rect(ctx, x + 5 * u, y + u, 2 * u, u, CYAN);
     }
 
     /**
@@ -397,8 +431,8 @@ public final class Draw {
 
         int w = largeurPastilleCompte(pseudo, avecMarque);
 
-        roundRect(ctx, x, y, w, h, 3, alpha(NEEDLE, 225));
-        outline(ctx, x, y, w, h, RULE);
+        roundRect(ctx, x, y, w, h, 3, alpha(BG2, 225));
+        outline(ctx, x, y, w, h, LINE);
 
         int cx = x + PASTILLE_MARGE;
         final int FACE = PASTILLE_FACE;
@@ -408,18 +442,18 @@ public final class Draw {
             /* Pas de skin depose : le carre d'avant, et un contour pour
                qu'il se lise comme un emplacement vide plutot que comme une
                decoration voulue. */
-            rect(ctx, cx + 4, faceY + 4, 8, 8, LICHEN);
-            outline(ctx, cx, faceY, FACE, FACE, alpha(RULE, 160));
+            rect(ctx, cx + 4, faceY + 4, 8, 8, ACCENT_T);
+            outline(ctx, cx, faceY, FACE, FACE, alpha(LINE, 160));
         }
 
         /* Le texte se centre sur la HAUTEUR de la boite, pas sur le visage :
            les deux ecrans qui dessinaient cette pastille alignaient le carre
            sur 28 et le texte sur 29, ce qui se voit. */
         int ligne = y + (h - 8) / 2;
-        text(ctx, pseudo, cx + FACE + ESPACE, ligne, FROST);
+        text(ctx, pseudo, cx + FACE + ESPACE, ligne, TEXT);
 
         if (avecMarque) {
-            marque(ctx, x + w - PASTILLE_MARGE - 8, y + (h - 8) / 2, 8, LICHEN);
+            marque(ctx, x + w - PASTILLE_MARGE - 8, y + (h - 8) / 2, 8, ACCENT_T);
         }
         return w;
     }

@@ -56,7 +56,7 @@ public class ScreenshotUploaderMod extends HudMod {
 		instance = this;
 		this.x = 10;
 		this.y = 385;
-		this.color = Draw.EMBER & 0xFFFFFF;   // une action ponctuelle
+		this.color = Draw.WARN & 0xFFFFFF;   // une action ponctuelle
 	}
 
 	@Override

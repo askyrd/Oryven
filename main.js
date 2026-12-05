@@ -1366,15 +1366,15 @@ ipcMain.on("win-size", (_e, preset) => {
  *
  * Cette liste est une PROMESSE : une clef qui y figure peut etre ecrite,
  * sera validee, et sera relue. Elle ne promet pas qu une clef soit LUE par
- * quelque chose  et c est la ou elle mentait. « bgMode » y figurait,
- * publicCfg la renvoyait a l interface avec « photo » par defaut, et RIEN,
+ * quelque chose â€” et c est la ou elle mentait. Â« bgMode Â» y figurait,
+ * publicCfg la renvoyait a l interface avec Â« photo Â» par defaut, et RIEN,
  * dans tout le depot, ne la consommait : ni main.js, ni les modules, ni
  * l interface, ni aucun des deux arbres de mods. Un seul fond existe
  * (#bgPhoto), il n y a pas de second mode vers lequel basculer.
  *
  * Elle a ete retiree plutot que cablee : inventer ici un choix de fond
  * serait une decision d interface, pas une correction. Voir
- * tests/pont-config.js, qui refuse desormais toute clef sans consommateur. */
+ * tests/pont-config.test.js, qui refuse desormais toute clef sans consommateur. */
 const ALLOWED_KEYS = new Set([
   "clientId", "authMode", "ramMin", "ramMax", "gameDir",
   "winSize", "lastVersion", "servers", "mods", "extraJvm", "javaPath",

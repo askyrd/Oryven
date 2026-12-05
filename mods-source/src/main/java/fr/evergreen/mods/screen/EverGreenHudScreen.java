@@ -210,9 +210,9 @@ public class EverGreenHudScreen extends Screen {
             boolean vise = m == choisi;
 
             Draw.roundRect(ctx, b[0], b[1], b[2], b[3], 2,
-                Draw.alpha(survol ? Draw.MOSS : Draw.NEEDLE, survol ? 200 : 110));
+                Draw.alpha(survol ? Draw.SURFACE : Draw.BG2, survol ? 200 : 110));
             Draw.outline(ctx, b[0], b[1], b[2], b[3],
-                vise ? Draw.EMBER : (survol ? Draw.LICHEN : Draw.alpha(Draw.RULE, 170)));
+                vise ? Draw.WARN : (survol ? Draw.ACCENT_T : Draw.alpha(Draw.LINE, 170)));
 
             /* Le mod dessine LUI-MEME, par le meme chemin qu'en partie. */
             try {
@@ -221,7 +221,7 @@ public class EverGreenHudScreen extends Screen {
                 /* `render` recoit ici un compteur nul : un mod qui s'en sert
                    levera, et c'est acceptable — on montre alors son nom a la
                    place, plutot que de perdre l'editeur entier. */
-                Draw.text(ctx, ModManager.nomMod(m.getModId()), b[0] + 4, b[1] + 3, Draw.HAZE);
+                Draw.text(ctx, ModManager.nomMod(m.getModId()), b[0] + 4, b[1] + 3, Draw.TEXT2);
             }
 
             if (horsPartie || survol) {
@@ -250,17 +250,17 @@ public class EverGreenHudScreen extends Screen {
         if (y < 0) y = b[1] + b[3] + 1;
 
         Draw.roundRect(ctx, x, y, w, 10, 1,
-            Draw.alpha(vif ? Draw.LICHEN : Draw.BARK, vif ? 215 : 190));
-        Draw.text(ctx, nom, x + 4, y + 1, vif ? 0xFF0E1512 : Draw.HAZE);
+            Draw.alpha(vif ? Draw.ACCENT_T : Draw.BG, vif ? 215 : 190));
+        Draw.text(ctx, nom, x + 4, y + 1, vif ? 0xFF0E1512 : Draw.TEXT2);
     }
 
     /** Les reperes d'accrochage du bloc en cours de deplacement. */
     private void dessinerReperes(DrawContext ctx) {
         for (int i = 0; i < reperesX.size(); i++) {
-            Draw.rect(ctx, reperesX.get(i).intValue(), 0, 1, height, Draw.alpha(Draw.EMBER, 150));
+            Draw.rect(ctx, reperesX.get(i).intValue(), 0, 1, height, Draw.alpha(Draw.WARN, 150));
         }
         for (int i = 0; i < reperesY.size(); i++) {
-            Draw.rect(ctx, 0, reperesY.get(i).intValue(), width, 1, Draw.alpha(Draw.EMBER, 150));
+            Draw.rect(ctx, 0, reperesY.get(i).intValue(), width, 1, Draw.alpha(Draw.WARN, 150));
         }
     }
 
@@ -269,10 +269,10 @@ public class EverGreenHudScreen extends Screen {
         /* Une grille discrete : elle sert a aligner, pas a decorer. Plus
            serree, elle devient un quadrillage qui gene la lecture des blocs. */
         for (int x = 0; x < width; x += GRILLE * 4) {
-            Draw.rect(ctx, x, 0, 1, height, Draw.alpha(Draw.RULE, 25));
+            Draw.rect(ctx, x, 0, 1, height, Draw.alpha(Draw.LINE, 25));
         }
         for (int y = 0; y < height; y += GRILLE * 4) {
-            Draw.rect(ctx, 0, y, width, 1, Draw.alpha(Draw.RULE, 25));
+            Draw.rect(ctx, 0, y, width, 1, Draw.alpha(Draw.LINE, 25));
         }
     }
 
@@ -301,8 +301,8 @@ public class EverGreenHudScreen extends Screen {
         final int h = 26;
         final int y = height - h - 6;
 
-        Draw.roundRect(ctx, 6, y, width - 12, h, 3, Draw.alpha(Draw.BARK, 225));
-        Draw.outline(ctx, 6, y, width - 12, h, Draw.alpha(Draw.RULE, 150));
+        Draw.roundRect(ctx, 6, y, width - 12, h, 3, Draw.alpha(Draw.BG, 225));
+        Draw.outline(ctx, 6, y, width - 12, h, Draw.alpha(Draw.LINE, 150));
 
         int bx = 14;
         bx = bouton(ctx, bx, y + 5, mouseX, mouseY, grille ? "Grille ON" : "Grille OFF", grille,
@@ -342,7 +342,7 @@ public class EverGreenHudScreen extends Screen {
         int dispo = width - 14 - fw - bx - 12;
         if (dispo > 40) {
             Draw.text(ctx, Draw.truncate(ligne, dispo), bx + 6, y + 9,
-                      message ? Draw.EMBER : Draw.MUTE);
+                      message ? Draw.WARN : Draw.MUTED);
         }
     }
 
@@ -354,12 +354,12 @@ public class EverGreenHudScreen extends Screen {
         boolean survol = action != null && Draw.hover(mouseX, mouseY, x, y, w, h);
 
         Draw.roundRect(ctx, x, y, w, h, 2,
-            allume ? Draw.alpha(Draw.LICHEN, 70)
-                   : Draw.alpha(survol ? Draw.MOSS : Draw.NEEDLE, survol ? 235 : 180));
+            allume ? Draw.alpha(Draw.ACCENT_T, 70)
+                   : Draw.alpha(survol ? Draw.SURFACE : Draw.BG2, survol ? 235 : 180));
         Draw.outline(ctx, x, y, w, h,
-            allume ? Draw.LICHEN : (survol ? Draw.LICHEN_D : Draw.alpha(Draw.RULE, 130)));
+            allume ? Draw.ACCENT_T : (survol ? Draw.ACCENT : Draw.alpha(Draw.LINE, 130)));
         Draw.centered(ctx, texte, x + w / 2, y + 4,
-            action == null ? Draw.MUTE : (survol || allume ? Draw.FROST : Draw.HAZE));
+            action == null ? Draw.MUTED : (survol || allume ? Draw.TEXT : Draw.TEXT2));
 
         if (action != null) boutons.add(new Bouton(x, y, w, h, texte, allume, action));
         return x + w + 4;
@@ -369,7 +369,7 @@ public class EverGreenHudScreen extends Screen {
     private int groupeEchelle(DrawContext ctx, int x, int y, int mouseX, int mouseY,
                               String titre, int valeur,
                               Runnable moins, Runnable plus) {
-        Draw.text(ctx, titre, x, y + 9, Draw.MUTE);
+        Draw.text(ctx, titre, x, y + 9, Draw.MUTED);
         int bx = x + Draw.width(titre) + 5;
         bx = bouton(ctx, bx, y + 5, mouseX, mouseY, "−", false, moins);
         bx = bouton(ctx, bx, y + 5, mouseX, mouseY, valeur + " %", false, null);
@@ -434,10 +434,10 @@ public class EverGreenHudScreen extends Screen {
         final int x = (width - larg) / 2;
         final int y = height - 26 - 6 - haut - 4;
 
-        Draw.roundRect(ctx, x, y, larg, haut, 3, Draw.alpha(Draw.BARK, 230));
-        Draw.outline(ctx, x, y, larg, haut, Draw.alpha(Draw.RULE, 150));
+        Draw.roundRect(ctx, x, y, larg, haut, 3, Draw.alpha(Draw.BG, 230));
+        Draw.outline(ctx, x, y, larg, haut, Draw.alpha(Draw.LINE, 150));
         Draw.text(ctx, Draw.truncate(ModManager.nomMod(choisi.getModId()), larg - 20),
-                  x + 10, y + 3, Draw.FROST);
+                  x + 10, y + 3, Draw.TEXT);
 
         /* Un mod dont la couleur ne lui appartient pas n'a pas de palette.
            Le cadre et son nom restent — sans eux, le clic sur le bloc
@@ -451,7 +451,7 @@ public class EverGreenHudScreen extends Screen {
            ecrite en dur mentirait des le deuxieme. */
         if (!choisi.teintable()) {
             Draw.text(ctx, Draw.truncate(choisi.raisonSansTeinte(), larg - 20),
-                      x + 10, y + 17, Draw.MUTE);
+                      x + 10, y + 17, Draw.MUTED);
             return;
         }
 
@@ -464,7 +464,7 @@ public class EverGreenHudScreen extends Screen {
 
             Draw.rect(ctx, cx, cy, 12, 12, 0xFF000000 | couleur);
             Draw.outline(ctx, cx - 1, cy - 1, 14, 14,
-                courante ? Draw.FROST : (survol ? Draw.LICHEN : Draw.alpha(Draw.RULE, 120)));
+                courante ? Draw.TEXT : (survol ? Draw.ACCENT_T : Draw.alpha(Draw.LINE, 120)));
 
             pastilles.add(new int[] { cx, cy, couleur });
         }

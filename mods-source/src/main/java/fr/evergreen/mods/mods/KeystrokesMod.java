@@ -169,9 +169,9 @@ public class KeystrokesMod extends HudMod {
 			force = ecoule >= FONDU_MS ? 0f : 1f - (float) ecoule / FONDU_MS;
 		}
 
-		int fond   = Draw.lerp(Draw.alpha(Draw.NEEDLE, 150), Draw.alpha(Draw.LICHEN, 210), force);
-		int bord   = Draw.lerp(Draw.alpha(Draw.RULE, 190),   Draw.LICHEN,                  force);
-		int texteC = Draw.lerp(Draw.alpha(Draw.HAZE, 220),   0xFF0E1512,                   force);
+		int fond   = Draw.lerp(Draw.alpha(Draw.BG2, 150), Draw.alpha(Draw.ACCENT_T, 210), force);
+		int bord   = Draw.lerp(Draw.alpha(Draw.LINE, 190),   Draw.ACCENT_T,                  force);
+		int texteC = Draw.lerp(Draw.alpha(Draw.TEXT2, 220),   0xFF0E1512,                   force);
 
 		Draw.roundRect(ctx, tx, ty, l, h, 1, fond);
 		Draw.outline(ctx, tx, ty, l, h, bord);

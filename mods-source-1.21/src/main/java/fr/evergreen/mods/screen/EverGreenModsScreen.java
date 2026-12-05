@@ -196,7 +196,7 @@ public class EverGreenModsScreen extends Screen {
         hotspots.clear();
         derniereSourisX = mouseX;
 
-        Draw.vGradient(ctx, 0, 0, width, height, Draw.BARK, Draw.NEEDLE);
+        Draw.vGradient(ctx, 0, 0, width, height, Draw.BG, Draw.BG2);
 
         if (ouvert != null) {
             drawDetail(ctx, mouseX, mouseY);
@@ -232,18 +232,18 @@ public class EverGreenModsScreen extends Screen {
         final int rw = Draw.width("< MODS") + 16;
         boolean sr = Draw.hover(mouseX, mouseY, PAD, PAD - 2, rw, 16);
         Draw.roundRect(ctx, PAD, PAD - 2, rw, 16, 2,
-            sr ? Draw.alpha(Draw.MOSS, 235) : Draw.alpha(Draw.NEEDLE, 190));
-        Draw.outline(ctx, PAD, PAD - 2, rw, 16, sr ? Draw.LICHEN : Draw.alpha(Draw.RULE, 120));
-        Draw.centered(ctx, "< MODS", PAD + rw / 2, PAD + 2, sr ? Draw.FROST : Draw.HAZE);
+            sr ? Draw.alpha(Draw.SURFACE, 235) : Draw.alpha(Draw.BG2, 190));
+        Draw.outline(ctx, PAD, PAD - 2, rw, 16, sr ? Draw.ACCENT_T : Draw.alpha(Draw.LINE, 120));
+        Draw.centered(ctx, "< MODS", PAD + rw / 2, PAD + 2, sr ? Draw.TEXT : Draw.TEXT2);
         hotspots.add(new Hotspot(PAD, PAD - 2, rw, 16, () -> ouvert = null));
 
-        Draw.text(ctx, ModManager.nomMod(id), PAD + rw + 12, PAD + 2, Draw.FROST);
+        Draw.text(ctx, ModManager.nomMod(id), PAD + rw + 12, PAD + 2, Draw.TEXT);
 
         String desc = ModManager.descMod(id);
         if (!desc.isEmpty()) {
-            Draw.text(ctx, Draw.truncate(desc, width - PAD * 2), PAD, PAD + 20, Draw.MUTE);
+            Draw.text(ctx, Draw.truncate(desc, width - PAD * 2), PAD, PAD + 20, Draw.MUTED);
         }
-        Draw.rect(ctx, PAD, PAD + 34, width - PAD * 2, 1, Draw.RULE);
+        Draw.rect(ctx, PAD, PAD + 34, width - PAD * 2, 1, Draw.LINE);
 
         int y = PAD + 44;
         final int larg = width - PAD * 2;
@@ -262,9 +262,9 @@ public class EverGreenModsScreen extends Screen {
         List<Reglage> rs = mod == null ? List.of() : mod.reglages();
 
         if (rs.isEmpty()) {
-            Draw.text(ctx, "Aucun autre reglage pour ce mod.", PAD, y + 8, Draw.MUTE);
+            Draw.text(ctx, "Aucun autre reglage pour ce mod.", PAD, y + 8, Draw.MUTED);
             Draw.text(ctx, "Sa place et sa teinte se changent dans la disposition du HUD.",
-                      PAD, y + 20, Draw.alpha(Draw.MUTE, 160));
+                      PAD, y + 20, Draw.alpha(Draw.MUTED, 160));
             return;
         }
 
@@ -272,7 +272,7 @@ public class EverGreenModsScreen extends Screen {
             /* La liste ne deborde pas sur le pied : un reglage dessine sous
                les boutons serait cliquable sans etre visible. */
             if (y + hauteurLigne(r.aide) > height - 46) {
-                Draw.text(ctx, "Fenetre trop basse pour le reste.", PAD, y + 4, Draw.MUTE);
+                Draw.text(ctx, "Fenetre trop basse pour le reste.", PAD, y + 4, Draw.MUTED);
                 break;
             }
             final String courante = ModManager.option(id, r.cle, r.defaut);
@@ -305,13 +305,13 @@ public class EverGreenModsScreen extends Screen {
         boolean survol = cliquable && Draw.hover(mouseX, mouseY, x, y, w, h);
 
         Draw.roundRect(ctx, x, y, w, h, 2,
-            Draw.alpha(survol ? Draw.MOSS : Draw.NEEDLE, survol ? 225 : 150));
-        Draw.text(ctx, libelle, x + 10, y + 6, Draw.FROST);
+            Draw.alpha(survol ? Draw.SURFACE : Draw.BG2, survol ? 225 : 150));
+        Draw.text(ctx, libelle, x + 10, y + 6, Draw.TEXT);
         if (aide != null && !aide.isEmpty()) {
             /* L'aide s'arrete avant la commande : sans cette reserve, une
                phrase longue passerait sous l'interrupteur et les deux se
                liraient en meme temps. */
-            Draw.text(ctx, Draw.truncate(aide, w - 140), x + 10, y + 18, Draw.MUTE);
+            Draw.text(ctx, Draw.truncate(aide, w - 140), x + 10, y + 18, Draw.MUTED);
         }
         return h;
     }
@@ -329,11 +329,11 @@ public class EverGreenModsScreen extends Screen {
         final int iy = y + (h - ih) / 2;
 
         Draw.roundRect(ctx, ix, iy, iw, ih, 5,
-            actif ? Draw.alpha(Draw.LICHEN, 200)
-                  : Draw.alpha(cliquable ? Draw.BARK : Draw.RULE, 190));
-        Draw.outline(ctx, ix, iy, iw, ih, actif ? Draw.LICHEN : Draw.alpha(Draw.RULE, 150));
+            actif ? Draw.alpha(Draw.ACCENT_T, 200)
+                  : Draw.alpha(cliquable ? Draw.BG : Draw.LINE, 190));
+        Draw.outline(ctx, ix, iy, iw, ih, actif ? Draw.ACCENT_T : Draw.alpha(Draw.LINE, 150));
         Draw.roundRect(ctx, actif ? ix + iw - ih + 1 : ix + 1, iy + 1, ih - 2, ih - 2, 4,
-            actif ? 0xFF0E1512 : (cliquable ? Draw.HAZE : Draw.alpha(Draw.HAZE, 90)));
+            actif ? 0xFF0E1512 : (cliquable ? Draw.TEXT2 : Draw.alpha(Draw.TEXT2, 90)));
 
         if (cliquable) hotspots.add(new Hotspot(x, y, w, h, action));
         return y + h + 4;
@@ -349,9 +349,9 @@ public class EverGreenModsScreen extends Screen {
         final int py = y + (h - 14) / 2;
         boolean sv = Draw.hover(mouseX, mouseY, x, y, w, h);
 
-        Draw.roundRect(ctx, px, py, pw, 14, 2, Draw.alpha(Draw.BARK, 200));
-        Draw.outline(ctx, px, py, pw, 14, sv ? Draw.LICHEN : Draw.alpha(Draw.RULE, 140));
-        Draw.centered(ctx, etiq, px + pw / 2, py + 3, Draw.FROST);
+        Draw.roundRect(ctx, px, py, pw, 14, 2, Draw.alpha(Draw.BG, 200));
+        Draw.outline(ctx, px, py, pw, 14, sv ? Draw.ACCENT_T : Draw.alpha(Draw.LINE, 140));
+        Draw.centered(ctx, etiq, px + pw / 2, py + 3, Draw.TEXT);
 
         /* Un clic avance d'un cran, et la liste boucle. Pas de menu
            deroulant : ces listes font deux a quatre valeurs, et un menu
@@ -391,9 +391,9 @@ public class EverGreenModsScreen extends Screen {
             texteX = cx; texteY = cy; texteW = cw; texteH = 14;
         }
 
-        Draw.roundRect(ctx, cx, cy, cw, 14, 2, Draw.alpha(Draw.BARK, 210));
+        Draw.roundRect(ctx, cx, cy, cw, 14, 2, Draw.alpha(Draw.BG, 210));
         Draw.outline(ctx, cx, cy, cw, 14,
-            saisi ? Draw.LICHEN : (survol ? Draw.LICHEN_D : Draw.alpha(Draw.RULE, 140)));
+            saisi ? Draw.ACCENT_T : (survol ? Draw.ACCENT : Draw.alpha(Draw.LINE, 140)));
 
         final boolean vide = valeur.isEmpty();
 
@@ -407,7 +407,7 @@ public class EverGreenModsScreen extends Screen {
         if (saisi && (System.currentTimeMillis() / 500) % 2 == 0) vu = vu + "_";
 
         Draw.text(ctx, Draw.truncate(vu, cw - 8), cx + 4, cy + 3,
-                  vide && !saisi ? Draw.MUTE : Draw.FROST);
+                  vide && !saisi ? Draw.MUTED : Draw.TEXT);
 
         hotspots.add(new Hotspot(x, y, w, h, () -> ouvrirSaisie(id, r)));
         return y + h + 4;
@@ -470,15 +470,15 @@ public class EverGreenModsScreen extends Screen {
         final int gy = y + (h - 4) / 2;
 
         Draw.text(ctx, texte, x + w - 10 - tw + (tw - Draw.width(texte)) / 2,
-                  y + (h - 8) / 2, Draw.EMBER);
+                  y + (h - 8) / 2, Draw.WARN);
 
-        Draw.roundRect(ctx, gx, gy, gw, 4, 2, Draw.alpha(Draw.BARK, 220));
+        Draw.roundRect(ctx, gx, gy, gw, 4, 2, Draw.alpha(Draw.BG, 220));
         final float part = r.max == r.min ? 0f : (valeur - r.min) / (float) (r.max - r.min);
-        Draw.roundRect(ctx, gx, gy, Math.round(gw * part), 4, 2, Draw.alpha(Draw.LICHEN, 190));
+        Draw.roundRect(ctx, gx, gy, Math.round(gw * part), 4, 2, Draw.alpha(Draw.ACCENT_T, 190));
 
         final int px = gx + Math.round((gw - 8) * part);
         boolean sv = Draw.hover(mouseX, mouseY, gx - 6, y, gw + 12, h);
-        Draw.roundRect(ctx, px, gy - 3, 8, 10, 2, sv ? Draw.FROST : Draw.HAZE);
+        Draw.roundRect(ctx, px, gy - 3, 8, 10, 2, sv ? Draw.TEXT : Draw.TEXT2);
 
         /* Toute la bande est cliquable, pas seulement la poignee : viser huit
            pixels a la souris, en pleine partie, serait une exigence inutile.
@@ -532,7 +532,7 @@ public class EverGreenModsScreen extends Screen {
     }
 
     private void drawEntete(DrawContext ctx, int mouseX, int mouseY) {
-        Draw.text(ctx, "MODS", PAD, PAD, Draw.FROST);
+        Draw.text(ctx, "MODS", PAD, PAD, Draw.TEXT);
 
         /* Le compte se calcule, il n'est pas ecrit en dur : une liste qui
            annonce un nombre faux est pire qu'une liste sans nombre. */
@@ -544,27 +544,27 @@ public class EverGreenModsScreen extends Screen {
         }
         Draw.text(ctx, actifs + " actifs sur " + ModManager.modsConnus().size()
                        + "  ·  " + reglables + " reglables ici",
-                  PAD, PAD + 12, Draw.HAZE);
+                  PAD, PAD + 12, Draw.TEXT2);
 
         /* La recherche, a droite : les filtres de categorie prennent la
            gauche, qui se lit en premier. */
         final int cw = Math.min(200, width / 3);
         final int cx = width - PAD - cw;
         final int cy = PAD + 24;
-        Draw.roundRect(ctx, cx, cy, cw, 14, 2, Draw.alpha(Draw.BARK, 170));
-        Draw.outline(ctx, cx, cy, cw, 14, recherche.isEmpty() ? Draw.RULE : Draw.LICHEN);
+        Draw.roundRect(ctx, cx, cy, cw, 14, 2, Draw.alpha(Draw.BG, 170));
+        Draw.outline(ctx, cx, cy, cw, 14, recherche.isEmpty() ? Draw.LINE : Draw.ACCENT_T);
 
         if (recherche.isEmpty()) {
-            Draw.text(ctx, "Tape pour chercher", cx + 6, cy + 3, Draw.MUTE);
+            Draw.text(ctx, "Tape pour chercher", cx + 6, cy + 3, Draw.MUTED);
         } else {
             boolean curseur = (System.currentTimeMillis() / 500) % 2 == 0;
             Draw.text(ctx, Draw.truncate(recherche + (curseur ? "_" : ""), cw - 12),
-                      cx + 6, cy + 3, Draw.FROST);
+                      cx + 6, cy + 3, Draw.TEXT);
         }
 
         drawFiltres(ctx, mouseX, mouseY, cx - 8);
 
-        Draw.rect(ctx, PAD, PAD + 44, width - PAD * 2, 1, Draw.RULE);
+        Draw.rect(ctx, PAD, PAD + 44, width - PAD * 2, 1, Draw.LINE);
     }
 
     /**
@@ -604,15 +604,15 @@ public class EverGreenModsScreen extends Screen {
         boolean survol = Draw.hover(mouseX, mouseY, x, y, w, 14);
 
         Draw.roundRect(ctx, x, y, w, 14, 2,
-            choisie ? Draw.alpha(Draw.LICHEN, 70)
-                    : survol ? Draw.alpha(Draw.MOSS, 200) : Draw.alpha(Draw.BARK, 170));
-        Draw.outline(ctx, x, y, w, 14, choisie ? Draw.LICHEN : Draw.alpha(Draw.RULE, 140));
-        Draw.text(ctx, libelle, x + 6, y + 3, choisie ? Draw.FROST : Draw.HAZE);
+            choisie ? Draw.alpha(Draw.ACCENT_T, 70)
+                    : survol ? Draw.alpha(Draw.SURFACE, 200) : Draw.alpha(Draw.BG, 170));
+        Draw.outline(ctx, x, y, w, 14, choisie ? Draw.ACCENT_T : Draw.alpha(Draw.LINE, 140));
+        Draw.text(ctx, libelle, x + 6, y + 3, choisie ? Draw.TEXT : Draw.TEXT2);
 
         /* Le compte sur la pastille : il dit ce qu'on va trouver avant de
            cliquer, ce qu'un titre de section ne faisait pas. */
         String n = String.valueOf(compte);
-        Draw.text(ctx, n, x + w - 4 - Draw.width(n), y + 3, Draw.MUTE);
+        Draw.text(ctx, n, x + w - 4 - Draw.width(n), y + 3, Draw.MUTED);
 
         hotspots.add(new Hotspot(x, y, w, 14, action));
         return x + w + 4;
@@ -636,7 +636,7 @@ public class EverGreenModsScreen extends Screen {
             Draw.centered(ctx,
                 recherche.isEmpty() ? "Aucun mod dans cette categorie."
                                     : "Aucun mod ne correspond a « " + recherche + " »",
-                width / 2, grilleY() + 20, Draw.MUTE);
+                width / 2, grilleY() + 20, Draw.MUTED);
             return;
         }
 
@@ -666,7 +666,7 @@ public class EverGreenModsScreen extends Screen {
         if (rangees > visiblesR) {
             String pos = ids.size() + " mods  ·  rangee " + (offset + 1)
                        + " / " + rangees;
-            Draw.text(ctx, pos, width - PAD - Draw.width(pos), PAD + 12, Draw.MUTE);
+            Draw.text(ctx, pos, width - PAD - Draw.width(pos), PAD + 12, Draw.MUTED);
         }
     }
 
@@ -677,12 +677,12 @@ public class EverGreenModsScreen extends Screen {
         final boolean survol = Draw.hover(mouseX, mouseY, x, y, w, CARTE_H);
 
         Draw.roundRect(ctx, x, y, w, CARTE_H, 2,
-            Draw.alpha(survol && reglable ? Draw.MOSS : Draw.NEEDLE, survol ? 230 : 190));
+            Draw.alpha(survol && reglable ? Draw.SURFACE : Draw.BG2, survol ? 230 : 190));
         Draw.outline(ctx, x, y, w, CARTE_H,
-            actif ? Draw.alpha(Draw.LICHEN, 160) : Draw.alpha(Draw.RULE, 120));
+            actif ? Draw.alpha(Draw.ACCENT_T, 160) : Draw.alpha(Draw.LINE, 120));
 
         Draw.text(ctx, Draw.truncate(ModManager.nomMod(id), w - 16), x + 8, y + 8,
-                  actif ? Draw.FROST : Draw.HAZE);
+                  actif ? Draw.TEXT : Draw.TEXT2);
 
         /* La description, sur deux lignes au plus : le nom seul obligeait a
            deviner ce que « Tab Editor » ou « Hit Delay » font, ou a ouvrir
@@ -692,7 +692,7 @@ public class EverGreenModsScreen extends Screen {
             List<String> lignes = couper(desc, w - 16, 2);
             int ly = y + 21;
             for (String l : lignes) {
-                Draw.text(ctx, l, x + 8, ly, Draw.MUTE);
+                Draw.text(ctx, l, x + 8, ly, Draw.MUTED);
                 ly += 10;
             }
         }
@@ -713,9 +713,9 @@ public class EverGreenModsScreen extends Screen {
                voir. « TOUJOURS » dit qu'il tourne quoi qu'il arrive ; le
                porter sur un mod inerte serait le mensonge exactement
                inverse — il ne tourne jamais. */
-            Draw.roundRect(ctx, bx, by, bw, bh, 2, Draw.alpha(Draw.RULE, 70));
+            Draw.roundRect(ctx, bx, by, bw, bh, 2, Draw.alpha(Draw.LINE, 70));
             Draw.centered(ctx, ModManager.indisponible(id) ? "SANS EFFET" : "TOUJOURS",
-                          bx + bw / 2, by + 3, Draw.MUTE);
+                          bx + bw / 2, by + 3, Draw.MUTED);
             /* Inerte a basculer, pas a consulter : c'est precisement sur ces
                mods-la qu'on vient chercher POURQUOI, et la reponse est dans
                le detail. */
@@ -724,10 +724,10 @@ public class EverGreenModsScreen extends Screen {
         }
 
         Draw.roundRect(ctx, bx, by, bw, bh, 2,
-            actif ? Draw.alpha(Draw.LICHEN, 90) : Draw.alpha(Draw.BARK, 200));
-        Draw.outline(ctx, bx, by, bw, bh, actif ? Draw.LICHEN : Draw.RULE);
+            actif ? Draw.alpha(Draw.ACCENT_T, 90) : Draw.alpha(Draw.BG, 200));
+        Draw.outline(ctx, bx, by, bw, bh, actif ? Draw.ACCENT_T : Draw.LINE);
         Draw.centered(ctx, actif ? "ACTIVE" : "DESACTIVE", bx + bw / 2, by + 3,
-                      actif ? Draw.FROST : Draw.MUTE);
+                      actif ? Draw.TEXT : Draw.MUTED);
 
         /* Deux gestes, deux resultats, et une frontiere visible : la BARRE
            du bas bascule, le reste de la carte ouvre le detail.
@@ -787,14 +787,14 @@ public class EverGreenModsScreen extends Screen {
 
     private void drawPied(DrawContext ctx, int mouseX, int mouseY) {
         final int by = height - 26;
-        Draw.rect(ctx, PAD, by - 8, width - PAD * 2, 1, Draw.RULE);
+        Draw.rect(ctx, PAD, by - 8, width - PAD * 2, 1, Draw.LINE);
 
         if (notice != null) {
             if (System.currentTimeMillis() > noticeUntil) {
                 notice = null;
             } else {
                 Draw.text(ctx, Draw.truncate(notice, width - PAD * 2 - 90),
-                          PAD, by + 4, Draw.EMBER);
+                          PAD, by + 4, Draw.WARN);
             }
         }
 
@@ -813,12 +813,12 @@ public class EverGreenModsScreen extends Screen {
                 final int bx = gx;
                 boolean sv = Draw.hover(mouseX, mouseY, bx, by, gw, 16);
                 Draw.roundRect(ctx, bx, by, gw, 16, 2,
-                    sv ? Draw.alpha(Draw.MOSS, 235) : Draw.alpha(Draw.NEEDLE, 190));
+                    sv ? Draw.alpha(Draw.SURFACE, 235) : Draw.alpha(Draw.BG2, 190));
                 Draw.outline(ctx, bx, by, gw, 16,
-                    sv ? Draw.RULE : Draw.alpha(Draw.RULE, 120));
+                    sv ? Draw.LINE : Draw.alpha(Draw.LINE, 120));
                 Draw.centered(ctx,
                     (vise ? "TOUT ACTIVER" : "TOUT ETEINDRE") + (filtre ? " (VU)" : ""),
-                    bx + gw / 2, by + 4, sv ? Draw.FROST : Draw.HAZE);
+                    bx + gw / 2, by + 4, sv ? Draw.TEXT : Draw.TEXT2);
                 hotspots.add(new Hotspot(bx, by, gw, 16, () -> basculerVisibles(vise)));
                 gx += gw + 6;
             }
@@ -837,9 +837,9 @@ public class EverGreenModsScreen extends Screen {
             final int dw = Draw.width("DISPOSITION DU HUD") + 16;
             boolean sd = Draw.hover(mouseX, mouseY, gx, by, dw, 16);
             Draw.roundRect(ctx, gx, by, dw, 16, 2,
-                sd ? Draw.alpha(Draw.MOSS, 235) : Draw.alpha(Draw.NEEDLE, 190));
-            Draw.outline(ctx, gx, by, dw, 16, sd ? Draw.LICHEN : Draw.alpha(Draw.RULE, 120));
-            Draw.centered(ctx, "DISPOSITION DU HUD", gx + dw / 2, by + 4, sd ? Draw.FROST : Draw.HAZE);
+                sd ? Draw.alpha(Draw.SURFACE, 235) : Draw.alpha(Draw.BG2, 190));
+            Draw.outline(ctx, gx, by, dw, 16, sd ? Draw.ACCENT_T : Draw.alpha(Draw.LINE, 120));
+            Draw.centered(ctx, "DISPOSITION DU HUD", gx + dw / 2, by + 4, sd ? Draw.TEXT : Draw.TEXT2);
             hotspots.add(new Hotspot(gx, by, dw, 16,
                 () -> this.client.setScreen(new EverGreenHudScreen(this))));
         }
@@ -848,10 +848,10 @@ public class EverGreenModsScreen extends Screen {
         final int bx = width - PAD - bw;
         boolean survol = Draw.hover(mouseX, mouseY, bx, by, bw, 16);
         Draw.roundRect(ctx, bx, by, bw, 16, 2,
-            survol ? Draw.alpha(Draw.MOSS, 235) : Draw.alpha(Draw.NEEDLE, 190));
-        Draw.outline(ctx, bx, by, bw, 16, survol ? Draw.LICHEN : Draw.RULE);
+            survol ? Draw.alpha(Draw.SURFACE, 235) : Draw.alpha(Draw.BG2, 190));
+        Draw.outline(ctx, bx, by, bw, 16, survol ? Draw.ACCENT_T : Draw.LINE);
         Draw.centered(ctx, "RETOUR", bx + bw / 2, by + 4,
-                      survol ? Draw.FROST : Draw.HAZE);
+                      survol ? Draw.TEXT : Draw.TEXT2);
         hotspots.add(new Hotspot(bx, by, bw, 16, () -> this.client.setScreen(parent)));
     }
 

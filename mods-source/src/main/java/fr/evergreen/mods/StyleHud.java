@@ -235,7 +235,7 @@ public final class StyleHud {
            hauteur elle se confondrait avec le fond du panneau. */
         int hB = 4;
         int by = y + (totalH - hB) / 2;
-        Draw.rect(ctx, tx, by, largeurBarre, hB, Draw.alpha(Draw.BARK, 200));
+        Draw.rect(ctx, tx, by, largeurBarre, hB, Draw.alpha(Draw.BG, 200));
 
         int remplie = (int) Math.round(largeurBarre * part);
         if (remplie > 0) Draw.rect(ctx, tx, by, remplie, hB, couleur);

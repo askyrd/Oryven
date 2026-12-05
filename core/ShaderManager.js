@@ -419,7 +419,7 @@ class ShaderManager {
       // serait ensuite reecrite telle quelle et rendrait le fichier invalide
       // pour Iris.
       if (!cle) continue;
-      props[cle] = ShaderManager._desechapper(reste).replace(/[ 	]+$/, "");
+      props[cle] = ShaderManager._desechapper(reste).replace(/[ \t\f]+$/, "");
     }
     return props;
   }

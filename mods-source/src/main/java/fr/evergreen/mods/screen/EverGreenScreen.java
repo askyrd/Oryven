@@ -382,7 +382,7 @@ public class EverGreenScreen extends Screen {
         Draw.hGradient(ctx, width - marge, 0, marge, height, rien, sombre);
 
         int cx = centreX();
-        Draw.glow(ctx, cx - 150, 24, 300, 110, Draw.LICHEN, 3);
+        Draw.glow(ctx, cx - 150, 24, 300, 110, Draw.ACCENT_T, 3);
     }
 
     /** Axe de la pile centrale : centre de la zone hors rail. */
@@ -409,7 +409,7 @@ public class EverGreenScreen extends Screen {
     private void drawMarque(DrawContext ctx) {
         int cx = centreX();
 
-        Draw.centered(ctx, MARQUE, cx, 56, Draw.FROST);
+        Draw.centered(ctx, MARQUE, cx, 56, Draw.TEXT);
 
         /* La feuille du logo, en escalier. Draw ne trace que des rectangles
            alignes sur les axes : une diagonale se compose. Cinq marches
@@ -417,13 +417,13 @@ public class EverGreenScreen extends Screen {
            plus fin ne serait visible. */
         int lx = cx + Draw.width(MARQUE) / 2 + 4;
         for (int k = 0; k < 5; k++) {
-            Draw.rect(ctx, lx + k, 52 + k, 3, 3, Draw.LICHEN);
+            Draw.rect(ctx, lx + k, 52 + k, 3, 3, Draw.ACCENT_T);
         }
 
         /* Un trait plutot qu'une devise. « PLAY · CREATE · EXPLORE » ne
            disait rien que l'ecran ne montre deja, et poussait toute la pile
            vers le bas pour le repeter a chaque lancement. */
-        Draw.rect(ctx, cx - 45, 76, 90, 1, Draw.alpha(Draw.LICHEN, 120));
+        Draw.rect(ctx, cx - 45, 76, 90, 1, Draw.alpha(Draw.ACCENT_T, 120));
     }
 
     /* ------------------------------------------------------------------ */
@@ -627,13 +627,13 @@ public class EverGreenScreen extends Screen {
 
         int fond, bord, texte;
         if (primaire) {
-            fond  = survol ? Draw.alpha(Draw.LICHEN, 80) : Draw.alpha(Draw.LICHEN, 52);
-            bord  = Draw.LICHEN;
-            texte = Draw.FROST;
+            fond  = survol ? Draw.alpha(Draw.ACCENT_T, 80) : Draw.alpha(Draw.ACCENT_T, 52);
+            bord  = Draw.ACCENT_T;
+            texte = Draw.TEXT;
         } else {
-            fond  = survol ? Draw.alpha(Draw.MOSS, 225) : Draw.alpha(Draw.NEEDLE, 205);
-            bord  = survol ? Draw.LICHEN_D : Draw.RULE;
-            texte = survol ? Draw.FROST : Draw.HAZE;
+            fond  = survol ? Draw.alpha(Draw.SURFACE, 225) : Draw.alpha(Draw.BG2, 205);
+            bord  = survol ? Draw.ACCENT : Draw.LINE;
+            texte = survol ? Draw.TEXT : Draw.TEXT2;
         }
 
         Draw.roundRect(ctx, x, y, w, btnH, 3, fond);
@@ -682,9 +682,9 @@ public class EverGreenScreen extends Screen {
         String pieces = PortefeuilleEverGreen.solde() + " EverCoins";
         int cw  = Draw.width(pieces) + 16;
         int cxp = width - PAD - cw;
-        Draw.roundRect(ctx, cxp, 20, cw, COIN_H, 3, Draw.alpha(Draw.NEEDLE, 200));
-        Draw.outline(ctx, cxp, 20, cw, COIN_H, Draw.RULE);
-        Draw.centered(ctx, pieces, cxp + cw / 2, 29, Draw.EMBER);
+        Draw.roundRect(ctx, cxp, 20, cw, COIN_H, 3, Draw.alpha(Draw.BG2, 200));
+        Draw.outline(ctx, cxp, 20, cw, COIN_H, Draw.LINE);
+        Draw.centered(ctx, pieces, cxp + cw / 2, 29, Draw.WARN);
 
         // Options, juste sous la monnaie, aligne sur son bord droit.
         int ow = Draw.width("Options") + 16;
@@ -692,9 +692,9 @@ public class EverGreenScreen extends Screen {
         int oy = 20 + COIN_H + 6;
         boolean survolO = Draw.hover(mouseX, mouseY, ox, oy, ow, COIN_H);
         Draw.roundRect(ctx, ox, oy, ow, COIN_H, 3,
-            survolO ? Draw.alpha(Draw.MOSS, 225) : Draw.alpha(Draw.NEEDLE, 210));
-        Draw.outline(ctx, ox, oy, ow, COIN_H, survolO ? Draw.LICHEN_D : Draw.RULE);
-        Draw.centered(ctx, "Options", ox + ow / 2, oy + 9, survolO ? Draw.FROST : Draw.HAZE);
+            survolO ? Draw.alpha(Draw.SURFACE, 225) : Draw.alpha(Draw.BG2, 210));
+        Draw.outline(ctx, ox, oy, ow, COIN_H, survolO ? Draw.ACCENT : Draw.LINE);
+        Draw.centered(ctx, "Options", ox + ow / 2, oy + 9, survolO ? Draw.TEXT : Draw.TEXT2);
         hotspots.add(new Hotspot(ox, oy, ow, COIN_H, new Runnable() {
             public void run() { mc.setScreen(new SettingsScreen(EverGreenScreen.this, mc.options)); }
         }, "Options"));
@@ -733,15 +733,15 @@ public class EverGreenScreen extends Screen {
         int x = width - PAD - w;
         int y = height - 34 - h;
 
-        Draw.roundRect(ctx, x, y, w, h, 3, Draw.alpha(Draw.NEEDLE, 215));
-        Draw.outline(ctx, x, y, w, h, Draw.RULE);
-        Draw.rect(ctx, x, y, 2, h, Draw.LICHEN);
+        Draw.roundRect(ctx, x, y, w, h, 3, Draw.alpha(Draw.BG2, 215));
+        Draw.outline(ctx, x, y, w, h, Draw.LINE);
+        Draw.rect(ctx, x, y, 2, h, Draw.ACCENT_T);
 
-        Draw.text(ctx, "COLLECTION", x + 12, y + 11, Draw.LICHEN);
-        Draw.textNoShadow(ctx, n + (n > 1 ? " pieces" : " piece"), x + 12, y + 25, Draw.FROST);
+        Draw.text(ctx, "COLLECTION", x + 12, y + 11, Draw.ACCENT_T);
+        Draw.textNoShadow(ctx, n + (n > 1 ? " pieces" : " piece"), x + 12, y + 25, Draw.TEXT);
         Draw.textNoShadow(ctx,
             CosmeticState.has("cape") ? "Cape equipee" : "Aucune cape",
-            x + 12, y + 37, Draw.MUTE);
+            x + 12, y + 37, Draw.MUTED);
     }
 
     /* ------------------------------------------------------------------ */
@@ -755,21 +755,21 @@ public class EverGreenScreen extends Screen {
            ici (« Minecraft fabric-loader-0.19.3-1.8.9 ») : une information de
            diagnostic, utile une fois, affichee a chaque partie sous le nez du
            joueur. Elle reste consultable dans le launcher. */
-        Draw.centered(ctx, STUDIO, cx, height - 28, Draw.alpha(Draw.LICHEN, 190));
+        Draw.centered(ctx, STUDIO, cx, height - 28, Draw.alpha(Draw.ACCENT_T, 190));
 
         /* Mention legale. Le launcher a la sienne en pied de page, mais le
            jeu est un AUTRE processus : elle ne l'y suit pas, et cet ecran est
            le seul endroit d'EverGreen que le joueur voie une fois en jeu.
            Plus discrete que la ligne du studio — elle doit etre lisible, pas
            encombrante. */
-        Draw.centered(ctx, MENTION, cx, height - 16, Draw.alpha(Draw.LICHEN, 110));
+        Draw.centered(ctx, MENTION, cx, height - 16, Draw.alpha(Draw.ACCENT_T, 110));
 
         // Message passager, dans la bande que drawPile lui laisse libre.
         if (notice != null) {
             if (System.currentTimeMillis() > noticeUntil) {
                 notice = null;
             } else {
-                Draw.centered(ctx, notice, cx, height - 52, Draw.EMBER);
+                Draw.centered(ctx, notice, cx, height - 52, Draw.WARN);
             }
         }
     }

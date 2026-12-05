@@ -182,9 +182,9 @@ public class EverGreenAmisScreen extends Screen {
         DrawContext ctx = new DrawContext(new Window(this.client));
         hotspots.clear();
 
-        Draw.vGradient(ctx, 0, 0, width, height, Draw.BARK, Draw.NEEDLE);
+        Draw.vGradient(ctx, 0, 0, width, height, Draw.BG, Draw.BG2);
         Draw.vGradient(ctx, 0, 0, width, 74,
-                       Draw.alpha(Draw.LICHEN, 20), Draw.alpha(Draw.LICHEN, 0));
+                       Draw.alpha(Draw.ACCENT_T, 20), Draw.alpha(Draw.ACCENT_T, 0));
 
         drawEntete(ctx);
         drawAjout(ctx, mouseX, mouseY);
@@ -197,12 +197,12 @@ public class EverGreenAmisScreen extends Screen {
 
         if (notice != null) {
             if (System.currentTimeMillis() > noticeUntil) notice = null;
-            else Draw.centered(ctx, notice, width / 2, height - 44, Draw.EMBER);
+            else Draw.centered(ctx, notice, width / 2, height - 44, Draw.WARN);
         }
     }
 
     private void drawEntete(DrawContext ctx) {
-        Draw.text(ctx, "AMIS", PAD, PAD, Draw.FROST);
+        Draw.text(ctx, "AMIS", PAD, PAD, Draw.TEXT);
 
         AmisEverGreen.Resultat r = resultat;
         String sous;
@@ -220,9 +220,9 @@ public class EverGreenAmisScreen extends Screen {
             }
         }
         Draw.text(ctx, sous, PAD, PAD + 12,
-                  (r != null && r.erreur != null) ? Draw.EMBER : Draw.HAZE);
+                  (r != null && r.erreur != null) ? Draw.WARN : Draw.TEXT2);
 
-        Draw.rect(ctx, PAD, PAD + 26, width - PAD * 2, 1, Draw.RULE);
+        Draw.rect(ctx, PAD, PAD + 26, width - PAD * 2, 1, Draw.LINE);
     }
 
     private int listeY() {
@@ -267,17 +267,17 @@ public class EverGreenAmisScreen extends Screen {
         final int cw = w - bw - 6;
 
         boolean survolC = Draw.hover(mouseX, mouseY, x, y, cw, CHAMP_H);
-        Draw.roundRect(ctx, x, y, cw, CHAMP_H, 2, Draw.alpha(Draw.BARK, 220));
+        Draw.roundRect(ctx, x, y, cw, CHAMP_H, 2, Draw.alpha(Draw.BG, 220));
         Draw.outline(ctx, x, y, cw, CHAMP_H,
-            saisieActive ? Draw.LICHEN : (survolC ? Draw.LICHEN_D : Draw.RULE));
+            saisieActive ? Draw.ACCENT_T : (survolC ? Draw.ACCENT : Draw.LINE));
 
         String affiche = saisie.length() > 0 ? saisie : "pseudo a ajouter…";
         Draw.text(ctx, Draw.truncate(affiche, cw - 12), x + 6, y + (CHAMP_H - 8) / 2,
-                  saisie.length() > 0 ? Draw.FROST : Draw.MUTE);
+                  saisie.length() > 0 ? Draw.TEXT : Draw.MUTED);
 
         if (saisieActive && (System.currentTimeMillis() / 500) % 2 == 0) {
             int cx = x + 6 + Draw.width(Draw.truncate(saisie, cw - 12)) + 1;
-            Draw.rect(ctx, cx, y + 4, 1, CHAMP_H - 8, Draw.LICHEN);
+            Draw.rect(ctx, cx, y + 4, 1, CHAMP_H - 8, Draw.ACCENT_T);
         }
 
         hotspots.add(new Hotspot(x, y, cw, CHAMP_H, new Runnable() {
@@ -286,10 +286,10 @@ public class EverGreenAmisScreen extends Screen {
 
         boolean survolB = Draw.hover(mouseX, mouseY, x + cw + 6, y, bw, CHAMP_H);
         Draw.roundRect(ctx, x + cw + 6, y, bw, CHAMP_H, 2,
-            survolB ? Draw.alpha(Draw.MOSS, 225) : Draw.alpha(Draw.NEEDLE, 210));
-        Draw.outline(ctx, x + cw + 6, y, bw, CHAMP_H, survolB ? Draw.LICHEN_D : Draw.RULE);
+            survolB ? Draw.alpha(Draw.SURFACE, 225) : Draw.alpha(Draw.BG2, 210));
+        Draw.outline(ctx, x + cw + 6, y, bw, CHAMP_H, survolB ? Draw.ACCENT : Draw.LINE);
         Draw.centered(ctx, "Ajouter", x + cw + 6 + bw / 2, y + (CHAMP_H - 8) / 2,
-                      survolB ? Draw.FROST : Draw.HAZE);
+                      survolB ? Draw.TEXT : Draw.TEXT2);
         hotspots.add(new Hotspot(x + cw + 6, y, bw, CHAMP_H, new Runnable() {
             public void run() { validerAjout(); }
         }, "ajouter"));
@@ -360,7 +360,7 @@ public class EverGreenAmisScreen extends Screen {
         int y = PAD + 34 + CHAMP_H + 8;
 
         Draw.text(ctx, n == 1 ? "Demande recue" : "Demandes recues",
-                  x, y, Draw.LICHEN_D);
+                  x, y, Draw.ACCENT);
         y += 12;
 
         for (int i = 0; i < n; i++) {
@@ -368,8 +368,8 @@ public class EverGreenAmisScreen extends Screen {
 
             /* Teinte d'ambre, et non celle des amis : une demande est une
                chose a traiter, pas un etat a consulter. */
-            Draw.roundRect(ctx, x, y, w, ROW_H, 2, Draw.alpha(Draw.MOSS, 190));
-            Draw.rect(ctx, x, y, 2, ROW_H, Draw.EMBER);
+            Draw.roundRect(ctx, x, y, w, ROW_H, 2, Draw.alpha(Draw.SURFACE, 190));
+            Draw.rect(ctx, x, y, 2, ROW_H, Draw.WARN);
 
             final int bw = 60;
             final int bh = 14;
@@ -378,10 +378,10 @@ public class EverGreenAmisScreen extends Screen {
             final int bxAccept = bxRefus - 4 - bw;
 
             Draw.text(ctx, Draw.truncate(pseudo, w - bw * 2 - 40), x + 10,
-                      y + (ROW_H - 8) / 2, Draw.FROST);
+                      y + (ROW_H - 8) / 2, Draw.TEXT);
 
             bouton(ctx, mouseX, mouseY, bxAccept, by, bw, bh, "Accepter",
-                   Draw.LICHEN, new Runnable() {
+                   Draw.ACCENT_T, new Runnable() {
                        public void run() { repondre(pseudo, "accept",
                            "Demande de " + pseudo + " acceptee."); }
                    });
@@ -407,10 +407,10 @@ public class EverGreenAmisScreen extends Screen {
                         String libelle, int teinte, Runnable quand) {
         final boolean survol = Draw.hover(mouseX, mouseY, x, y, w, h);
         Draw.roundRect(ctx, x, y, w, h, 2,
-            survol ? Draw.alpha(Draw.MOSS, 240) : Draw.alpha(Draw.NEEDLE, 210));
-        Draw.outline(ctx, x, y, w, h, survol ? teinte : Draw.RULE);
+            survol ? Draw.alpha(Draw.SURFACE, 240) : Draw.alpha(Draw.BG2, 210));
+        Draw.outline(ctx, x, y, w, h, survol ? teinte : Draw.LINE);
         Draw.centered(ctx, libelle, x + w / 2, y + (h - 8) / 2,
-                      survol ? Draw.FROST : Draw.HAZE);
+                      survol ? Draw.TEXT : Draw.TEXT2);
 
         /* Pendant un aller-retour au launcher, on ne pose aucune zone : un
            second clic produirait un refus incomprehensible. */
@@ -459,7 +459,7 @@ public class EverGreenAmisScreen extends Screen {
         AmisEverGreen.Resultat r = resultat;
 
         if (r == null) {
-            Draw.centered(ctx, "Chargement de la liste...", width / 2, height / 2 - 4, Draw.MUTE);
+            Draw.centered(ctx, "Chargement de la liste...", width / 2, height / 2 - 4, Draw.MUTED);
             return;
         }
         if (r.erreur != null) {
@@ -467,13 +467,13 @@ public class EverGreenAmisScreen extends Screen {
                constat. Un message qui dit seulement « ca n'a pas marche »
                laisse le joueur sans rien a faire. */
             Draw.centered(ctx, "La liste se gere dans le launcher EverGreen.",
-                          width / 2, height / 2 - 4, Draw.MUTE);
+                          width / 2, height / 2 - 4, Draw.MUTED);
             return;
         }
         if (r.amis.isEmpty()) {
-            Draw.centered(ctx, "Aucun ami pour l'instant.", width / 2, height / 2 - 10, Draw.HAZE);
+            Draw.centered(ctx, "Aucun ami pour l'instant.", width / 2, height / 2 - 10, Draw.TEXT2);
             Draw.centered(ctx, "Ajoute quelqu'un depuis le launcher.",
-                          width / 2, height / 2 + 2, Draw.MUTE);
+                          width / 2, height / 2 + 2, Draw.MUTED);
             return;
         }
 
@@ -493,7 +493,7 @@ public class EverGreenAmisScreen extends Screen {
         if (amis.size() > n) {
             String pos = (offset + 1) + "-" + Math.min(amis.size(), offset + n)
                        + " / " + amis.size();
-            Draw.text(ctx, pos, width - PAD - Draw.width(pos), PAD + 12, Draw.MUTE);
+            Draw.text(ctx, pos, width - PAD - Draw.width(pos), PAD + 12, Draw.MUTED);
         }
     }
 
@@ -501,19 +501,19 @@ public class EverGreenAmisScreen extends Screen {
         final int x = PAD;
         final int w = width - PAD * 2;
 
-        Draw.roundRect(ctx, x, y, w, ROW_H, 2, Draw.alpha(Draw.NEEDLE, 190));
+        Draw.roundRect(ctx, x, y, w, ROW_H, 2, Draw.alpha(Draw.BG2, 190));
 
         /* Pastille de presence a gauche. La couleur porte l'information ;
            le texte a droite la repete, parce qu'une couleur seule n'est pas
            lisible par tout le monde. */
-        Draw.rect(ctx, x, y, 2, ROW_H, a.enLigne ? Draw.LICHEN : Draw.RULE);
+        Draw.rect(ctx, x, y, 2, ROW_H, a.enLigne ? Draw.ACCENT_T : Draw.LINE);
         Draw.roundRect(ctx, x + 8, y + ROW_H / 2 - 2, 4, 4, 1,
-                       a.enLigne ? Draw.LICHEN : Draw.alpha(Draw.RULE, 160));
+                       a.enLigne ? Draw.ACCENT_T : Draw.alpha(Draw.LINE, 160));
 
         final boolean arme = retraitArme(a.pseudo);
 
         Draw.text(ctx, Draw.truncate(a.pseudo, w - 130), x + 18, y + (ROW_H - 8) / 2,
-                  a.enLigne ? Draw.FROST : Draw.HAZE);
+                  a.enLigne ? Draw.TEXT : Draw.TEXT2);
 
         /* Le bouton de retrait, puis l'etat a sa gauche.
          *
@@ -533,14 +533,14 @@ public class EverGreenAmisScreen extends Screen {
 
         String etat = a.enLigne ? "en ligne" : "hors ligne";
         Draw.text(ctx, etat, bx - 8 - Draw.width(etat), y + (ROW_H - 8) / 2,
-                  a.enLigne ? Draw.LICHEN_D : Draw.MUTE);
+                  a.enLigne ? Draw.ACCENT : Draw.MUTED);
     }
 
     private void drawPied(DrawContext ctx, int mouseX, int mouseY) {
         final MinecraftClient mc = this.client;
         final int by = height - 26;
 
-        Draw.rect(ctx, PAD, by - 8, width - PAD * 2, 1, Draw.RULE);
+        Draw.rect(ctx, PAD, by - 8, width - PAD * 2, 1, Draw.LINE);
 
         final int bw = 74;
 
@@ -548,10 +548,10 @@ public class EverGreenAmisScreen extends Screen {
         final int rx = width - PAD - bw * 2 - 6;
         boolean survolR = Draw.hover(mouseX, mouseY, rx, by, bw, 16);
         Draw.roundRect(ctx, rx, by, bw, 16, 2,
-            survolR ? Draw.alpha(Draw.MOSS, 235) : Draw.alpha(Draw.NEEDLE, 205));
-        Draw.outline(ctx, rx, by, bw, 16, survolR ? Draw.LICHEN_D : Draw.RULE);
+            survolR ? Draw.alpha(Draw.SURFACE, 235) : Draw.alpha(Draw.BG2, 205));
+        Draw.outline(ctx, rx, by, bw, 16, survolR ? Draw.ACCENT : Draw.LINE);
         Draw.centered(ctx, enCours ? "..." : "Actualiser", rx + bw / 2, by + 4,
-                      survolR ? Draw.FROST : Draw.HAZE);
+                      survolR ? Draw.TEXT : Draw.TEXT2);
         if (!enCours) {
             hotspots.add(new Hotspot(rx, by, bw, 16, new Runnable() {
                 public void run() { resultat = null; recharger(); }
@@ -561,9 +561,9 @@ public class EverGreenAmisScreen extends Screen {
         final int bx = width - PAD - bw;
         boolean survol = Draw.hover(mouseX, mouseY, bx, by, bw, 16);
         Draw.roundRect(ctx, bx, by, bw, 16, 2,
-            survol ? Draw.alpha(Draw.MOSS, 235) : Draw.alpha(Draw.NEEDLE, 205));
-        Draw.outline(ctx, bx, by, bw, 16, survol ? Draw.LICHEN_D : Draw.RULE);
-        Draw.centered(ctx, "Retour", bx + bw / 2, by + 4, survol ? Draw.FROST : Draw.HAZE);
+            survol ? Draw.alpha(Draw.SURFACE, 235) : Draw.alpha(Draw.BG2, 205));
+        Draw.outline(ctx, bx, by, bw, 16, survol ? Draw.ACCENT : Draw.LINE);
+        Draw.centered(ctx, "Retour", bx + bw / 2, by + 4, survol ? Draw.TEXT : Draw.TEXT2);
         hotspots.add(new Hotspot(bx, by, bw, 16, new Runnable() {
             public void run() { mc.setScreen(parent); }
         }, "Retour"));

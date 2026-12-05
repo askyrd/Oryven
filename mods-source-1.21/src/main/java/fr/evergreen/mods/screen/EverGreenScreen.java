@@ -241,7 +241,7 @@ public class EverGreenScreen extends Screen {
 
         // Halo tres discret derriere le centre, pour asseoir le logo.
         int cx = (RAIL_W + width - SIDE_W) / 2;
-        Draw.glow(ctx, cx - 120, 40, 240, 120, Draw.LICHEN, 4);
+        Draw.glow(ctx, cx - 120, 40, 240, 120, Draw.ACCENT_T, 4);
     }
 
     /* ------------------------------------------------------------------ */
@@ -249,13 +249,13 @@ public class EverGreenScreen extends Screen {
     /* ------------------------------------------------------------------ */
 
     private void drawRail(DrawContext ctx, int mouseX, int mouseY) {
-        Draw.rect(ctx, 0, 0, RAIL_W, height, Draw.alpha(Draw.BARK, 235));
-        Draw.rect(ctx, RAIL_W - 1, 0, 1, height, Draw.RULE);
+        Draw.rect(ctx, 0, 0, RAIL_W, height, Draw.alpha(Draw.BG, 235));
+        Draw.rect(ctx, RAIL_W - 1, 0, 1, height, Draw.LINE);
 
         // Marque, en haut du rail
-        Draw.text(ctx, "EVERGREEN", PAD, 22, Draw.FROST);
-        Draw.text(ctx, "C L I E N T", PAD, 34, Draw.LICHEN);
-        Draw.rect(ctx, PAD, 48, 40, 1, Draw.EMBER);
+        Draw.text(ctx, "EVERGREEN", PAD, 22, Draw.TEXT);
+        Draw.text(ctx, "C L I E N T", PAD, 34, Draw.ACCENT_T);
+        Draw.rect(ctx, PAD, 48, 40, 1, Draw.WARN);
 
         final MinecraftClient mc = this.client;
 
@@ -331,13 +331,13 @@ public class EverGreenScreen extends Screen {
             boolean hovered = Draw.hover(mouseX, mouseY, 8, y, RAIL_W - 16, h);
 
             if (item.active()) {
-                Draw.roundRect(ctx, 8, y, RAIL_W - 16, h, 3, Draw.alpha(Draw.LICHEN, 26));
-                Draw.rect(ctx, 8, y, 2, h, Draw.LICHEN);
+                Draw.roundRect(ctx, 8, y, RAIL_W - 16, h, 3, Draw.alpha(Draw.ACCENT_T, 26));
+                Draw.rect(ctx, 8, y, 2, h, Draw.ACCENT_T);
             } else if (hovered) {
-                Draw.roundRect(ctx, 8, y, RAIL_W - 16, h, 3, Draw.alpha(Draw.FROST, 14));
+                Draw.roundRect(ctx, 8, y, RAIL_W - 16, h, 3, Draw.alpha(Draw.TEXT, 14));
             }
 
-            int colour = item.active() ? Draw.LICHEN : (hovered ? Draw.FROST : Draw.HAZE);
+            int colour = item.active() ? Draw.ACCENT_T : (hovered ? Draw.TEXT : Draw.TEXT2);
             Draw.text(ctx, item.label().toUpperCase(), 22, y + 9, colour);
 
             if (item.action() != null) {
@@ -391,7 +391,7 @@ public class EverGreenScreen extends Screen {
         final int H = 24;
         int pw = Draw.largeurPastilleCompte(nom, true);
         Draw.pastilleCompte(ctx, droite - pw, 14, H, nom, true);
-        Draw.text(ctx, pieces, droite - Draw.width(pieces), 14 + H + 5, Draw.EMBER);
+        Draw.text(ctx, pieces, droite - Draw.width(pieces), 14 + H + 5, Draw.WARN);
     }
 
     /* ------------------------------------------------------------------ */
@@ -445,20 +445,20 @@ public class EverGreenScreen extends Screen {
             boolean primary = i == 0;
 
             Draw.roundRect(ctx, bx, by, bw, bh, 3,
-                hovered ? Draw.MOSS : Draw.NEEDLE);
+                hovered ? Draw.SURFACE : Draw.BG2);
             Draw.outline(ctx, bx, by, bw, bh,
-                primary ? (hovered ? Draw.EMBER : Draw.RULE)
-                        : (hovered ? Draw.LICHEN_D : Draw.RULE));
+                primary ? (hovered ? Draw.WARN : Draw.LINE)
+                        : (hovered ? Draw.ACCENT : Draw.LINE));
 
-            if (primary) Draw.rect(ctx, bx, by, 2, bh, Draw.EMBER);
+            if (primary) Draw.rect(ctx, bx, by, 2, bh, Draw.WARN);
 
             Draw.text(ctx, entries[i][0], bx + 16, by + 12,
-                      hovered ? Draw.FROST : Draw.FROST);
-            Draw.text(ctx, entries[i][1], bx + 16, by + 26, Draw.MUTE);
+                      hovered ? Draw.TEXT : Draw.TEXT);
+            Draw.text(ctx, entries[i][1], bx + 16, by + 26, Draw.MUTED);
 
             // Chevron a droite, compose de deux segments.
             int ax = bx + bw - 20, ay = by + bh / 2;
-            int arrow = hovered ? Draw.LICHEN : Draw.MUTE;
+            int arrow = hovered ? Draw.ACCENT_T : Draw.MUTED;
             for (int k = 0; k < 4; k++) {
                 Draw.rect(ctx, ax + k, ay - 4 + k, 1, 1, arrow);
                 Draw.rect(ctx, ax + k, ay + 4 - k, 1, 1, arrow);
@@ -483,8 +483,8 @@ public class EverGreenScreen extends Screen {
 
     /** Ligne « libelle .... valeur », alignee a droite. */
     private void row(DrawContext ctx, int x, int y, int w, String key, String value) {
-        Draw.textNoShadow(ctx, key, x, y, Draw.MUTE);
-        Draw.textNoShadow(ctx, value, x + w - Draw.width(value), y, Draw.FROST);
+        Draw.textNoShadow(ctx, key, x, y, Draw.MUTED);
+        Draw.textNoShadow(ctx, value, x + w - Draw.width(value), y, Draw.TEXT);
     }
 
     /* ------------------------------------------------------------------ */
@@ -519,7 +519,7 @@ public class EverGreenScreen extends Screen {
     }
 
     private void drawFooter(DrawContext ctx) {
-        Draw.rect(ctx, RAIL_W, height - 22, width - RAIL_W, 1, Draw.RULE);
+        Draw.rect(ctx, RAIL_W, height - 22, width - RAIL_W, 1, Draw.LINE);
 
         /* La version du jeu ne figure plus ici : c'est une information de
            diagnostic, utile une fois, affichee a chaque partie sous le nez du
@@ -530,7 +530,7 @@ public class EverGreenScreen extends Screen {
            de celui-ci ne l'y suit pas. C'est le seul endroit d'EverGreen que
            le joueur voie une fois en jeu. */
         String right = "EverGreen Client · " + MENTION;
-        Draw.textNoShadow(ctx, right, width - Draw.width(right) - PAD, height - 15, Draw.MUTE);
+        Draw.textNoShadow(ctx, right, width - Draw.width(right) - PAD, height - 15, Draw.MUTED);
 
         // Message passager, au centre
         if (notice != null) {
@@ -538,7 +538,7 @@ public class EverGreenScreen extends Screen {
                 notice = null;
             } else {
                 int cx = (RAIL_W + width) / 2;
-                Draw.centered(ctx, notice, cx, height - 40, Draw.EMBER);
+                Draw.centered(ctx, notice, cx, height - 40, Draw.WARN);
             }
         }
     }

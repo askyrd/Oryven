@@ -11,7 +11,7 @@ public class DirectionHudMod extends HudMod {
 	public DirectionHudMod() {
 		this.x = 400;
 		this.y = 70;
-		this.color = Draw.LICHEN & 0xFFFFFF;   // un cap n'a rien d'alarmant
+		this.color = Draw.ACCENT_T & 0xFFFFFF;   // un cap n'a rien d'alarmant
 	}
 
 	@Override

@@ -16,7 +16,7 @@ public class ComboCounterMod extends HudMod {
 		instance = this;
 		this.x = 10;
 		this.y = 100;
-		this.color = Draw.EMBER & 0xFFFFFF;   // un enchainement est une action, pas une alerte
+		this.color = Draw.WARN & 0xFFFFFF;   // un enchainement est une action, pas une alerte
 	}
 
 	@Override

@@ -115,14 +115,14 @@ public class EverGreenCosmetiquesScreen extends Screen {
     private void dessiner(DrawContext ctx, int mouseX, int mouseY) {
         hotspots.clear();
 
-        Draw.vGradient(ctx, 0, 0, width, height, Draw.BARK, Draw.NEEDLE);
+        Draw.vGradient(ctx, 0, 0, width, height, Draw.BG, Draw.BG2);
 
-        Draw.text(ctx, "COSMETIQUES", PAD, PAD, Draw.FROST);
+        Draw.text(ctx, "COSMETIQUES", PAD, PAD, Draw.TEXT);
         Map<String, CosmeticState.Piece> equipes = CosmeticState.equipes();
         Draw.text(ctx, equipes.size() + " equipe(s)  ·  "
                        + CosmeticState.coins() + " Ever Coins",
-                  PAD, PAD + 12, Draw.HAZE);
-        Draw.rect(ctx, PAD, PAD + 26, width - PAD * 2, 1, Draw.RULE);
+                  PAD, PAD + 12, Draw.TEXT2);
+        Draw.rect(ctx, PAD, PAD + 26, width - PAD * 2, 1, Draw.LINE);
 
         drawApercu(ctx, mouseX, mouseY);
         drawListe(ctx, equipes);
@@ -136,8 +136,8 @@ public class EverGreenCosmetiquesScreen extends Screen {
         final int y = PAD + 40;
         final int hauteur = Math.min(220, height - y - 60);
 
-        Draw.panel(ctx, x, y, largeur, hauteur, Draw.NEEDLE, Draw.RULE);
-        Draw.text(ctx, "APERCU", x + 10, y + 8, Draw.LICHEN);
+        Draw.panel(ctx, x, y, largeur, hauteur, Draw.BG2, Draw.LINE);
+        Draw.text(ctx, "APERCU", x + 10, y + 8, Draw.ACCENT_T);
 
         if (client == null || client.player == null) {
             /* Depuis le menu principal il n'y a pas de joueur a dessiner —
@@ -172,7 +172,7 @@ public class EverGreenCosmetiquesScreen extends Screen {
                choses. S'il echoue, l'ecran doit rester lisible : la liste a
                gauche est l'essentiel, l'apercu le confort. */
             Draw.centered(ctx, "Apercu indisponible",
-                          x + largeur / 2, y + hauteur / 2 - 4, Draw.MUTE);
+                          x + largeur / 2, y + hauteur / 2 - 4, Draw.MUTED);
         }
     }
 
@@ -222,13 +222,13 @@ public class EverGreenCosmetiquesScreen extends Screen {
                 quelqueChose = true;
             }
         } catch (Throwable t) {
-            Draw.centered(ctx, "Apercu indisponible", cx, y + hauteur / 2 - 4, Draw.MUTE);
+            Draw.centered(ctx, "Apercu indisponible", cx, y + hauteur / 2 - 4, Draw.MUTED);
             return;
         }
 
         if (!quelqueChose) {
-            Draw.centered(ctx, "Rien a montrer", cx, y + hauteur / 2 - 8, Draw.MUTE);
-            Draw.centered(ctx, "ni skin ni cape", cx, y + hauteur / 2 + 2, Draw.MUTE);
+            Draw.centered(ctx, "Rien a montrer", cx, y + hauteur / 2 - 8, Draw.MUTED);
+            Draw.centered(ctx, "ni skin ni cape", cx, y + hauteur / 2 + 2, Draw.MUTED);
         }
 
         String nom = "";
@@ -240,9 +240,9 @@ public class EverGreenCosmetiquesScreen extends Screen {
         if (nom == null || nom.isEmpty()) nom = ModManager.pseudo();
         if (nom != null && !nom.isEmpty()) {
             Draw.centered(ctx, Draw.truncate(nom, largeur - 16),
-                          cx, y + hauteur - 22, Draw.FROST);
+                          cx, y + hauteur - 22, Draw.TEXT);
         }
-        Draw.centered(ctx, "hors partie", cx, y + hauteur - 11, Draw.MUTE);
+        Draw.centered(ctx, "hors partie", cx, y + hauteur - 11, Draw.MUTED);
     }
 
     /**
@@ -267,9 +267,9 @@ public class EverGreenCosmetiquesScreen extends Screen {
 
         if (coffre.isEmpty()) {
             int y = PAD + 40;
-            Draw.centered(ctx, "Ton coffre est vide.", x + w / 2, y + 30, Draw.MUTE);
+            Draw.centered(ctx, "Ton coffre est vide.", x + w / 2, y + 30, Draw.MUTED);
             Draw.centered(ctx, "Les pieces achetees dans la boutique apparaissent ici.",
-                          x + w / 2, y + 44, Draw.MUTE);
+                          x + w / 2, y + 44, Draw.MUTED);
             return;
         }
 
@@ -306,24 +306,24 @@ public class EverGreenCosmetiquesScreen extends Screen {
                 String ou = CoffreEverGreen.ouCaSeVoit(slot);
                 Draw.text(ctx, genre.toUpperCase() + "  ·  " + n
                                + (ou.isEmpty() ? "" : "  ·  " + ou),
-                          x, y + 8, Draw.LICHEN);
+                          x, y + 8, Draw.ACCENT_T);
 
                 /* Dit UNE FOIS par emplacement, pas sur chaque ligne : ce qui
                    n'est pas rendu ne l'est pas piece par piece, c'est la
                    categorie entiere qui ne se dessine pas. */
                 if (!CoffreEverGreen.estRendu(slot)) {
                     String m = "pas rendu en jeu";
-                    Draw.text(ctx, m, x + w - Draw.width(m), y + 8, Draw.MUTE);
+                    Draw.text(ctx, m, x + w - Draw.width(m), y + 8, Draw.MUTED);
                 }
-                Draw.rect(ctx, x, y + ROW_H - 4, w, 1, Draw.alpha(Draw.RULE, 120));
+                Draw.rect(ctx, x, y + ROW_H - 4, w, 1, Draw.alpha(Draw.LINE, 120));
             } else {
                 final CoffreEverGreen.Piece p = (CoffreEverGreen.Piece) ligne[2];
                 final CosmeticState.Piece porte = equipes.get(slot);
                 final boolean equipe = porte != null && p.id().equals(porte.id());
 
                 Draw.roundRect(ctx, x, y, w, ROW_H, 2,
-                    Draw.alpha(Draw.NEEDLE, equipe ? 230 : 160));
-                Draw.rect(ctx, x, y, 2, ROW_H, equipe ? Draw.LICHEN : Draw.RULE);
+                    Draw.alpha(Draw.BG2, equipe ? 230 : 160));
+                Draw.rect(ctx, x, y, 2, ROW_H, equipe ? Draw.ACCENT_T : Draw.LINE);
 
                 /* La vignette d'abord : elle decide de la place qui reste au
                    nom. Une ligne qui ne porte que des mots obligeait a
@@ -336,11 +336,11 @@ public class EverGreenCosmetiquesScreen extends Screen {
                 final int tx = vignette ? vx + vh + 8 : x + 10;
                 String nom = p.nom() != null && !p.nom().isEmpty() ? p.nom() : p.id();
                 Draw.text(ctx, Draw.truncate(nom, w - (tx - x) - 80), tx, y + 9,
-                          equipe ? Draw.FROST : Draw.HAZE);
+                          equipe ? Draw.TEXT : Draw.TEXT2);
 
                 if (equipe) {
                     String m = "EQUIPE";
-                    Draw.text(ctx, m, x + w - 8 - Draw.width(m), y + 9, Draw.LICHEN);
+                    Draw.text(ctx, m, x + w - 8 - Draw.width(m), y + 9, Draw.ACCENT_T);
                 }
             }
 
@@ -353,7 +353,7 @@ public class EverGreenCosmetiquesScreen extends Screen {
             String pos = CoffreEverGreen.nombrePossedees() + " piece(s)  ·  "
                        + (offset + 1) + "-" + Math.min(lignes.size(), offset + visibles)
                        + " / " + lignes.size();
-            Draw.text(ctx, pos, x, height - 44, Draw.MUTE);
+            Draw.text(ctx, pos, x, height - 44, Draw.MUTED);
         }
     }
 
@@ -420,14 +420,14 @@ public class EverGreenCosmetiquesScreen extends Screen {
 
     private void drawPied(DrawContext ctx, int mouseX, int mouseY) {
         final int by = height - 26;
-        Draw.rect(ctx, PAD, by - 8, width - PAD * 2, 1, Draw.RULE);
+        Draw.rect(ctx, PAD, by - 8, width - PAD * 2, 1, Draw.LINE);
 
         if (notice != null) {
             if (System.currentTimeMillis() > noticeUntil) {
                 notice = null;
             } else {
                 Draw.text(ctx, Draw.truncate(notice, width - PAD * 2 - 200),
-                          PAD, by + 4, Draw.EMBER);
+                          PAD, by + 4, Draw.WARN);
             }
         }
 
@@ -437,10 +437,10 @@ public class EverGreenCosmetiquesScreen extends Screen {
             final int aw = 150;
             boolean sv = Draw.hover(mouseX, mouseY, PAD, by, aw, 16);
             Draw.roundRect(ctx, PAD, by, aw, 16, 2,
-                sv ? Draw.alpha(Draw.MOSS, 235) : Draw.alpha(Draw.NEEDLE, 190));
-            Draw.outline(ctx, PAD, by, aw, 16, sv ? Draw.EMBER : Draw.RULE);
+                sv ? Draw.alpha(Draw.SURFACE, 235) : Draw.alpha(Draw.BG2, 190));
+            Draw.outline(ctx, PAD, by, aw, 16, sv ? Draw.WARN : Draw.LINE);
             Draw.centered(ctx, "OUVRIR LA BOUTIQUE", PAD + aw / 2, by + 4,
-                          sv ? Draw.FROST : Draw.HAZE);
+                          sv ? Draw.TEXT : Draw.TEXT2);
             hotspots.add(new Hotspot(PAD, by, aw, 16,
                 () -> LauncherEverGreen.ouvrir("shop", this::showNotice)));
         }
@@ -449,10 +449,10 @@ public class EverGreenCosmetiquesScreen extends Screen {
         final int bx = width - PAD - bw;
         boolean survol = Draw.hover(mouseX, mouseY, bx, by, bw, 16);
         Draw.roundRect(ctx, bx, by, bw, 16, 2,
-            survol ? Draw.alpha(Draw.MOSS, 235) : Draw.alpha(Draw.NEEDLE, 190));
-        Draw.outline(ctx, bx, by, bw, 16, survol ? Draw.LICHEN : Draw.RULE);
+            survol ? Draw.alpha(Draw.SURFACE, 235) : Draw.alpha(Draw.BG2, 190));
+        Draw.outline(ctx, bx, by, bw, 16, survol ? Draw.ACCENT_T : Draw.LINE);
         Draw.centered(ctx, "RETOUR", bx + bw / 2, by + 4,
-                      survol ? Draw.FROST : Draw.HAZE);
+                      survol ? Draw.TEXT : Draw.TEXT2);
         hotspots.add(new Hotspot(bx, by, bw, 16, () -> this.client.setScreen(parent)));
     }
 

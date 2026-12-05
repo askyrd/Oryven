@@ -251,85 +251,23 @@ console.log("\n=== Comportement d'ecran ===");
      "et elles sont converties dans le repere de dessin avant usage");
 }
 
-console.log("\n=== Palette identique au launcher ===");
-{
-  /* Les deux surfaces doivent se lire comme un seul produit. Elles vivent
-     dans des langages differents : rien ne garantit l'accord sans le
-     verifier. */
-  const css = fs.readFileSync(ROOT + "/renderer/style.css", "utf8");
-
-  for (const name of ["bark", "needle", "rule", "lichen", "ember",
-                      "frost", "haze", "mute"]) {
-    const cssM = css.match(new RegExp("--" + name + ":\\s*(#[0-9A-Fa-f]{6})"));
-    const javaM = draw.match(new RegExp(name.toUpperCase() + "\\s*=\\s*0xFF([0-9A-Fa-f]{6})"));
-
-    if (!cssM || !javaM) { ok(false, `jeton '${name}' introuvable d'un cote`); continue; }
-    ok(cssM[1].toUpperCase() === "#" + javaM[1].toUpperCase(),
-       `--${name} identique : ${cssM[1].toUpperCase()}`);
-  }
-}
-
-console.log("\n=== Les trois niveaux de texte se distinguent reellement ===");
-{
-  /* --haze et --mute valaient #A8B7B0 et #9CAEA7 : douze unites par canal.
-   *
-   * Deux noms pour un seul gris. Le code ecrivait une hierarchie en trois
-   * niveaux — titre, courant, discret — que l'oeil lisait en deux. Rien ne
-   * pouvait le signaler : les deux jetons existaient, etaient employes au
-   * bon endroit, et leurs valeurs etaient parfaitement valides.
-   *
-   * On MESURE donc, au lieu de comparer des chaines. La formule est celle
-   * de WCAG : luminance relative, puis rapport entre les deux plus 0,05. */
-  const css = fs.readFileSync(ROOT + "/renderer/style.css", "utf8");
-
-  const jeton = (nom) => {
-    const m = css.match(new RegExp("--" + nom + ":\\s*#([0-9A-Fa-f]{6})"));
-    return m ? parseInt(m[1], 16) : null;
-  };
-
-  const luminance = (rgb) => {
-    const canal = (c) => {
-      const v = c / 255;
-      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
-    };
-    return 0.2126 * canal((rgb >> 16) & 0xFF)
-         + 0.7152 * canal((rgb >> 8) & 0xFF)
-         + 0.0722 * canal(rgb & 0xFF);
-  };
-
-  const contraste = (a, b) => {
-    const la = luminance(a), lb = luminance(b);
-    const haut = Math.max(la, lb), bas = Math.min(la, lb);
-    return (haut + 0.05) / (bas + 0.05);
-  };
-
-  const panneau = jeton("needle");
-  const frost = jeton("frost");
-  const haze = jeton("haze");
-  const mute = jeton("mute");
-
-  if (panneau === null || frost === null || haze === null || mute === null) {
-    ok(false, "palette illisible dans style.css");
-  } else {
-    /* Chacun reste LISIBLE : 4,5:1 est le seuil AA pour du texte courant,
-       et --mute est celui qui en est le plus pres — c'est pour cela qu'on
-       ne l'abaisse pas. */
-    for (const [nom, c] of [["frost", frost], ["haze", haze], ["mute", mute]]) {
-      const r = contraste(c, panneau);
-      ok(r >= 4.5, `--${nom} lisible sur panneau : ${r.toFixed(1)}:1`);
-    }
-
-    /* Et les trois se DISTINGUENT : un pas d'au moins un tiers entre deux
-       niveaux voisins. En dessous, l'oeil ne fait plus la difference et la
-       hierarchie n'existe que dans le source. */
-    const pasHaut = contraste(frost, panneau) / contraste(haze, panneau);
-    const pasBas = contraste(haze, panneau) / contraste(mute, panneau);
-    ok(pasHaut >= 1.3,
-       `frost se detache de haze : x${pasHaut.toFixed(2)}`);
-    ok(pasBas >= 1.3,
-       `haze se detache de mute : x${pasBas.toFixed(2)}`);
-  }
-}
+/* LA PALETTE N'EST PLUS VERIFIEE ICI, ET C'EST VOULU.
+ *
+ * Deux blocs tenaient a cet endroit l'accord des couleurs entre style.css
+ * et Draw.java, puis la distinction des trois niveaux de texte — la meme
+ * formule WCAG, recopiee. tests/palette-commune.test.js tient desormais les
+ * deux, et plus largement : douze jetons au lieu de huit, LES DEUX arbres de
+ * mods au lieu du seul 1.8.9, et l'accord des deux arbres entre eux.
+ *
+ * La copie n'etait pas inutile, elle etait DANGEREUSE. La bascule vers la
+ * palette Oryven a renomme les jetons, palette-commune a suivi, et ce
+ * fichier-ci a continue de reclamer « bark », « needle », « lichen » : neuf
+ * assertions rouges qui ne disaient rien des couleurs, seulement qu'une
+ * seconde copie existait et qu'on l'avait oubliee.
+ *
+ * Le seul point ou cette copie etait plus stricte — un pas de 1,30 entre
+ * deux niveaux de texte, contre 1,25 — a ete remonte dans palette-commune.
+ * Rien n'a donc ete relache en la retirant. */
 
 console.log("\n=== Le menu titre suit le langage visuel du client ===");
 {

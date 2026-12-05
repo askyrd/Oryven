@@ -117,14 +117,14 @@ public class EverGreenShadersScreen extends Screen {
     private void dessiner(DrawContext ctx, int mouseX, int mouseY) {
         hotspots.clear();
 
-        Draw.vGradient(ctx, 0, 0, width, height, Draw.BARK, Draw.NEEDLE);
+        Draw.vGradient(ctx, 0, 0, width, height, Draw.BG, Draw.BG2);
         drawEntete(ctx);
         drawCorps(ctx, mouseX, mouseY);
         drawPied(ctx, mouseX, mouseY);
     }
 
     private void drawEntete(DrawContext ctx) {
-        Draw.text(ctx, "SHADERS", PAD, PAD, Draw.FROST);
+        Draw.text(ctx, "SHADERS", PAD, PAD, Draw.TEXT);
 
         final ShadersEverGreen.Etat e = etat;
         String sous;
@@ -137,13 +137,13 @@ public class EverGreenShadersScreen extends Screen {
         } else {
             sous = "Actif : " + e.actif();
         }
-        Draw.text(ctx, sous, PAD, PAD + 12, Draw.HAZE);
+        Draw.text(ctx, sous, PAD, PAD + 12, Draw.TEXT2);
 
         /* La phrase qui evite de reclicquer dix fois. En permanence, pas
            seulement apres un choix. */
         Draw.text(ctx, "Le choix prend effet au prochain lancement du jeu.",
-                  PAD, PAD + 24, Draw.MUTE);
-        Draw.rect(ctx, PAD, PAD + 38, width - PAD * 2, 1, Draw.RULE);
+                  PAD, PAD + 24, Draw.MUTED);
+        Draw.rect(ctx, PAD, PAD + 38, width - PAD * 2, 1, Draw.LINE);
     }
 
     private int listeY() {
@@ -159,29 +159,29 @@ public class EverGreenShadersScreen extends Screen {
         final ShadersEverGreen.Etat e = etat;
 
         if (chargement) {
-            Draw.text(ctx, "Lecture des packs…", PAD, listeY() + 8, Draw.MUTE);
+            Draw.text(ctx, "Lecture des packs…", PAD, listeY() + 8, Draw.MUTED);
             return;
         }
 
         /* Les trois cas, separes. Chacun dit ce qu'il y a A FAIRE. */
         if (e == null) {
             Draw.text(ctx, "Launcher injoignable — impossible de lire tes packs.",
-                      PAD, listeY() + 8, Draw.MUTE);
+                      PAD, listeY() + 8, Draw.MUTED);
             Draw.text(ctx, "Lance le jeu depuis EverGreen pour y acceder.",
-                      PAD, listeY() + 20, Draw.MUTE);
+                      PAD, listeY() + 20, Draw.MUTED);
             return;
         }
         if (!e.installe()) {
             Draw.text(ctx, "Aucun mod de shaders detecte dans ce profil.",
-                      PAD, listeY() + 8, Draw.MUTE);
+                      PAD, listeY() + 8, Draw.MUTED);
             Draw.text(ctx, "Active Iris dans l'onglet Mods du launcher.",
-                      PAD, listeY() + 20, Draw.MUTE);
+                      PAD, listeY() + 20, Draw.MUTED);
             return;
         }
         if (e.packs().isEmpty()) {
-            Draw.text(ctx, "Aucun pack installe.", PAD, listeY() + 8, Draw.MUTE);
+            Draw.text(ctx, "Aucun pack installe.", PAD, listeY() + 8, Draw.MUTED);
             Draw.text(ctx, "Depose tes .zip dans le dossier shaderpacks du profil.",
-                      PAD, listeY() + 20, Draw.MUTE);
+                      PAD, listeY() + 20, Draw.MUTED);
             return;
         }
 
@@ -208,7 +208,7 @@ public class EverGreenShadersScreen extends Screen {
 
         if (lignes.size() > max) {
             Draw.text(ctx, (offset + 1) + "–" + Math.min(lignes.size(), offset + max)
-                      + " sur " + lignes.size() + "  ·  molette", PAD, y + 4, Draw.MUTE);
+                      + " sur " + lignes.size() + "  ·  molette", PAD, y + 4, Draw.MUTED);
         }
     }
 
@@ -219,14 +219,14 @@ public class EverGreenShadersScreen extends Screen {
         final boolean survol = Draw.hover(mouseX, mouseY, PAD, y, largeur, ROW_H);
 
         Draw.roundRect(ctx, PAD, y, largeur, ROW_H, 2,
-            actif ? Draw.alpha(Draw.MOSS, 210)
-                  : Draw.alpha(Draw.BARK, survol ? 210 : 160));
+            actif ? Draw.alpha(Draw.SURFACE, 210)
+                  : Draw.alpha(Draw.BG, survol ? 210 : 160));
         Draw.outline(ctx, PAD, y, largeur, ROW_H,
-            actif ? Draw.LICHEN : (survol ? Draw.HAZE : Draw.RULE));
+            actif ? Draw.ACCENT_T : (survol ? Draw.TEXT2 : Draw.LINE));
 
         Draw.text(ctx, Draw.truncate(libelle, largeur - 70), PAD + 8, y + 7,
-                  actif ? Draw.FROST : Draw.HAZE);
-        if (actif) Draw.text(ctx, "ACTIF", PAD + largeur - 44, y + 7, Draw.LICHEN);
+                  actif ? Draw.TEXT : Draw.TEXT2);
+        if (actif) Draw.text(ctx, "ACTIF", PAD + largeur - 44, y + 7, Draw.ACCENT_T);
 
         hotspots.add(new Hotspot(PAD, y, largeur, ROW_H, () -> choisir(pack, libelle)));
     }
@@ -249,24 +249,24 @@ public class EverGreenShadersScreen extends Screen {
         final int by = height - PAD - 16;
 
         if (notice != null && System.currentTimeMillis() < noticeJusqua) {
-            Draw.text(ctx, Draw.truncate(notice, width - PAD * 2 - 180), PAD, by + 4, Draw.HAZE);
+            Draw.text(ctx, Draw.truncate(notice, width - PAD * 2 - 180), PAD, by + 4, Draw.TEXT2);
         }
 
         final int rw = 86;
         final int rx = width - PAD - rw * 2 - 8;
         boolean survolR = Draw.hover(mouseX, mouseY, rx, by, rw, 16);
         Draw.roundRect(ctx, rx, by, rw, 16, 2,
-            survolR ? Draw.alpha(Draw.NEEDLE, 235) : Draw.alpha(Draw.BARK, 190));
-        Draw.outline(ctx, rx, by, rw, 16, survolR ? Draw.HAZE : Draw.RULE);
-        Draw.centered(ctx, "RECHARGER", rx + rw / 2, by + 4, Draw.HAZE);
+            survolR ? Draw.alpha(Draw.BG2, 235) : Draw.alpha(Draw.BG, 190));
+        Draw.outline(ctx, rx, by, rw, 16, survolR ? Draw.TEXT2 : Draw.LINE);
+        Draw.centered(ctx, "RECHARGER", rx + rw / 2, by + 4, Draw.TEXT2);
         hotspots.add(new Hotspot(rx, by, rw, 16, this::recharger));
 
         final int bx = width - PAD - rw;
         boolean survol = Draw.hover(mouseX, mouseY, bx, by, rw, 16);
         Draw.roundRect(ctx, bx, by, rw, 16, 2,
-            survol ? Draw.alpha(Draw.NEEDLE, 235) : Draw.alpha(Draw.BARK, 190));
-        Draw.outline(ctx, bx, by, rw, 16, survol ? Draw.HAZE : Draw.RULE);
-        Draw.centered(ctx, "RETOUR", bx + rw / 2, by + 4, Draw.FROST);
+            survol ? Draw.alpha(Draw.BG2, 235) : Draw.alpha(Draw.BG, 190));
+        Draw.outline(ctx, bx, by, rw, 16, survol ? Draw.TEXT2 : Draw.LINE);
+        Draw.centered(ctx, "RETOUR", bx + rw / 2, by + 4, Draw.TEXT);
         hotspots.add(new Hotspot(bx, by, rw, 16, () -> this.client.setScreen(parent)));
     }
 

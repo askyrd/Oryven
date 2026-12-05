@@ -11,7 +11,7 @@ public class MemoryMod extends HudMod {
 	public MemoryMod() {
 		this.x = 10;
 		this.y = 85;
-		this.color = Draw.HAZE & 0xFFFFFF;   // ecrase par le seuil des la premiere image
+		this.color = Draw.TEXT2 & 0xFFFFFF;   // ecrase par le seuil des la premiere image
 	}
 
 	@Override
