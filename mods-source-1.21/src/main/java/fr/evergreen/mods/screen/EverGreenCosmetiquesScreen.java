@@ -83,7 +83,7 @@ public class EverGreenCosmetiquesScreen extends Screen {
     private long noticeUntil = 0;
 
     public EverGreenCosmetiquesScreen(Screen parent) {
-        super(Text.literal("Cosmetiques EverGreen"));
+        super(Text.literal("Cosmetiques Oryven"));
         this.parent = parent;
     }
 

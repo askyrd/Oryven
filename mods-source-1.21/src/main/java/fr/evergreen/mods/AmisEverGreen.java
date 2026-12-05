@@ -125,7 +125,7 @@ public final class AmisEverGreen {
         final String api = ModManager.localApi();
         final String jeton = ModManager.localToken();
         if (api.isEmpty() || jeton.isEmpty()) {
-            return vide("Launcher injoignable — lance le jeu depuis EverGreen.");
+            return vide("Launcher injoignable — lance le jeu depuis Oryven.");
         }
 
         String corps;
@@ -272,7 +272,7 @@ public final class AmisEverGreen {
             String api = ModManager.localApi();
             String jeton = ModManager.localToken();
             if (api.isEmpty() || jeton.isEmpty()) {
-                quand.accept("Launcher injoignable — lance le jeu depuis EverGreen.");
+                quand.accept("Launcher injoignable — lance le jeu depuis Oryven.");
                 return;
             }
 

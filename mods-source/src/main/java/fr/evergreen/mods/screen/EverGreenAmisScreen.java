@@ -466,7 +466,7 @@ public class EverGreenAmisScreen extends Screen {
             /* L'erreur est deja en entete : ici on donne la SUITE, pas le
                constat. Un message qui dit seulement « ca n'a pas marche »
                laisse le joueur sans rien a faire. */
-            Draw.centered(ctx, "La liste se gere dans le launcher EverGreen.",
+            Draw.centered(ctx, "La liste se gere dans le launcher Oryven.",
                           width / 2, height / 2 - 4, Draw.MUTED);
             return;
         }

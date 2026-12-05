@@ -327,7 +327,7 @@ public class EverGreenMultiplayerScreen extends Screen {
         int x = RAIL_W + PAD;
 
         Draw.text(ctx, "MULTIJOUEUR", x, 24, Draw.ACCENT_T);
-        Draw.text(ctx, "EverGreen Studio", x, 42, Draw.TEXT);
+        Draw.text(ctx, "Oryven Studio", x, 42, Draw.TEXT);
         Draw.rect(ctx, x, 60, 52, 1, Draw.WARN);
 
         /* Pastille de compte, en haut a droite comme dans le mockup. Le
@@ -564,7 +564,7 @@ public class EverGreenMultiplayerScreen extends Screen {
     /* ------------------------------------------------------------------ */
 
     private void drawPied(DrawContext ctx) {
-        String s = "EverGreen Client · Minecraft 1.8.9";
+        String s = "Oryven Client · Minecraft 1.8.9";
         Draw.centered(ctx, s, RAIL_W + (width - RAIL_W) / 2, height - 26, Draw.alpha(Draw.MUTED, 150));
     }
 

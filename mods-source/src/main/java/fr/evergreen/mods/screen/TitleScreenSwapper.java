@@ -185,7 +185,7 @@ public final class TitleScreenSwapper {
             // ci-dessus est deja sorti a chacun des trois essais.
             if (failures == MAX_FAILURES) {
                 EverGreenModsEntrypoint.LOGGER.warn(
-                    "Menu EverGreen abandonne apres " + MAX_FAILURES
+                    "Menu Oryven abandonne apres " + MAX_FAILURES
                     + " echecs — le menu d'origine reste affiche.");
             }
         }

@@ -150,7 +150,7 @@ public class EverGreenModsScreen extends Screen {
     private String categorie = null;
 
     public EverGreenModsScreen(Screen parent) {
-        super(Text.literal("Mods EverGreen"));
+        super(Text.literal("Mods Oryven"));
         this.parent = parent;
     }
 

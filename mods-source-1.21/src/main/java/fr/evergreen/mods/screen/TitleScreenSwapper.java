@@ -55,13 +55,13 @@ public final class TitleScreenSwapper {
 
         try {
             ClientTickEvents.END_CLIENT_TICK.register(TitleScreenSwapper::onTick);
-            EverGreenModsEntrypoint.LOGGER.info("Menu EverGreen actif.");
+            EverGreenModsEntrypoint.LOGGER.info("Menu Oryven actif.");
         } catch (Throwable t) {
             // Une API absente leve NoClassDefFoundError, qui n'est pas une
             // Exception. Sans cette capture, le mod entier ne se chargerait
             // pas a cause d'un menu decoratif.
             EverGreenModsEntrypoint.LOGGER.warn(
-                "Menu EverGreen indisponible — menu d'origine conserve.", t);
+                "Menu Oryven indisponible — menu d'origine conserve.", t);
         }
     }
 
@@ -94,7 +94,7 @@ public final class TitleScreenSwapper {
             // le fichier en quelques secondes.
             if (failures == MAX_FAILURES) {
                 EverGreenModsEntrypoint.LOGGER.warn(
-                    "Menu EverGreen abandonne apres {} echecs — "
+                    "Menu Oryven abandonne apres {} echecs — "
                     + "le menu d'origine reste affiche.", MAX_FAILURES, t);
             }
         }

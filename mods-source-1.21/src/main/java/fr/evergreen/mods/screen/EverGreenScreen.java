@@ -529,7 +529,7 @@ public class EverGreenScreen extends Screen {
            le jeu est un autre processus que le launcher, et le pied de page
            de celui-ci ne l'y suit pas. C'est le seul endroit d'EverGreen que
            le joueur voie une fois en jeu. */
-        String right = "EverGreen Client · " + MENTION;
+        String right = "Oryven Client · " + MENTION;
         Draw.textNoShadow(ctx, right, width - Draw.width(right) - PAD, height - 15, Draw.MUTED);
 
         // Message passager, au centre

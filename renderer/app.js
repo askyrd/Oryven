@@ -458,7 +458,7 @@ function startPointerParallax() {
     : null;
   if (mq && mq.matches) return;
 
-  const layer = $("bgPhoto");
+  const layer = $("bgChamp");
   if (!layer) return;
 
   const AMP = 14;

@@ -80,7 +80,7 @@ public final class CosmeticTexture {
             client.getTextureManager().loadTexture(nouvel, new NativeImageBackedTexture(image));
 
             id = nouvel;
-            EverGreenModsEntrypoint.LOGGER.info("Texture EverGreen chargee : " + dossier);
+            EverGreenModsEntrypoint.LOGGER.info("Texture Oryven chargee : " + dossier);
             return id;
 
         } catch (Exception e) {

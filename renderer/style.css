@@ -113,12 +113,26 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
 
 #bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; }
 
-/* Photo de fond.
-   Referencee directement plutot que transmise en base64 par le pont IPC :
-   un JPEG de six megaoctets devient une chaine de huit une fois encode, et
-   cette chaine reste en memoire dans le rendu pendant toute la session. La
-   CSP autorise img-src 'self', donc le fichier se charge comme n'importe
-   quelle image de page, sans copie. */
+/* LE FOND N'EST PLUS UNE PHOTOGRAPHIE, ET C'EST LE POINT DE LA BASCULE.
+ *
+ * C'etait une foret en 4K, plus son 1080p : huit megaoctets, un decodage a
+ * chaque demarrage, et la derniere chose franchement EverGreen de
+ * l'interface. Un launcher aux jetons violets pose sur une photo de sapins
+ * aurait eu l'air a moitie basculé — la moitie la plus visible.
+ *
+ * Le champ est donc CALCULE, pas peint : trois degrades et un aplat. Ce
+ * n'est pas un repli, c'est strictement mieux ici — zero octet livre, zero
+ * decodage, net a toutes les densites, et il suit la fenetre exactement, la
+ * ou une image se degradait des que l'echelle n'etait pas entiere.
+ *
+ * On s'inspire du site Oryven sans le recopier : lui pose un aplat et une
+ * carte en degrade, on garde l'aplat et on y met un ANNEAU immense, repris
+ * de la marque, a neuf pour cent d'opacite. Il ne se remarque pas ; il se
+ * remarquerait s'il n'y etait pas.
+ *
+ * Les deux JPEG restent dans assets/ sans plus aucun lecteur. Ils ne sont
+ * pas supprimes ici : c'est au proprietaire de dire s'il veut pouvoir
+ * revenir a une photo. */
 
 .bg-layer {
   position: absolute; inset: -5%;
@@ -128,34 +142,26 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
   translate: var(--px, 0) var(--py, 0);
 }
 
-#bgPhoto {
-  /* Deux fichiers sont produits par tools/prepare-background.py — un 4K et
-     un 1080p — et un seul etait charge. Le 1080p etait livre dans
-     assets/ a chaque build, et RIEN ne le reclamait jamais : deux
-     megaoctets dans l application, sans aucun lecteur. Meme forme que
-     « bgMode » : quelque chose est prepare d un cote, personne ne le prend
-     de l autre, et rien ne le signale parce que les deux moities
-     fonctionnent separement.
+#bgChamp {
+  /* L'ordre compte : en CSS, la PREMIERE couche est la plus haute.
+     L'anneau passe donc devant les lueurs, et l'aplat ferme la pile.
 
-     Le choix se fait a la DENSITE, pas a la taille de la fenetre : c est la
-     seule des deux que CSS sait lire ici. La fenetre fait 1240 px de large
-     par defaut, et la couche deborde (inset -5%, puis scale jusqu a 1.08),
-     soit environ 1470 px a dessiner — le 1080p, large de 1920, y suffit
-     largement. En densite 2, c est le 4K qui est pris.
-
-     Le cas qui perd : une fenetre MAXIMISEE sur un ecran 1920 en densite 1
-     demande environ 2280 px et n aura que 1920, soit un leger adoucissement
-     sous un voile a 80 %. C est le compromis accepte ; l inverse — quatre
-     fois les octets a decoder pour tout le monde — se payait a chaque
-     demarrage.
-
-     La premiere declaration est le 4K TEL QUEL : un moteur qui ignore
-     image-set() garde donc exactement le comportement d avant, jamais une
-     image plus petite que celle d aujourd hui. */
-  background-image: url("../assets/background.jpg");
-  background-image: image-set(
-    url("../assets/background_1080p.jpg") 1x,
-    url("../assets/background.jpg") 2x);
+     L'anneau est dimensionne en vmax et non en pourcentage : un pourcentage
+     suit les deux cotes de la fenetre et l'aurait rendu ovale a chaque
+     redimensionnement. Il est volontairement plus grand que la fenetre —
+     la courbure se lit mieux quand on n'en voit qu'un arc. */
+  background:
+    radial-gradient(circle 44vmax at 74% 24%,
+      transparent 0 54%,
+      rgba(124, 92, 255, .065) 58%,
+      transparent 62%),
+    /* La lueur de la marque, en haut a droite : la seule chose chaude du
+       champ, et elle ne porte aucun texte — le contenu vit a gauche. */
+    radial-gradient(118% 92% at 86% 6%, rgba(124, 92, 255, .16), transparent 58%),
+    /* Le contrepoids cyan, deux fois plus discret que le violet : c'est un
+       second accent, pas un second accent principal. */
+    radial-gradient(92% 82% at 6% 98%, rgba(34, 211, 238, .075), transparent 60%),
+    var(--bg);
   animation: drift 140s ease-in-out infinite alternate;
 }
 
@@ -171,17 +177,23 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
   .bg-layer { animation: none; translate: none; }
 }
 
-#bgVeil {
-  position: absolute; inset: 0;
-  background:
-    /* Le voile ne descend jamais sous .80 : au-dela, la photo passe devant
-       le texte et le contraste s'effondre la ou on lit le plus. */
-    /* Voile de base modere : la photo doit rester lisible en tant qu'image.
-       Le contraste du texte n'est pas assure ici mais par #bgScrim, qui suit
-       la mise en page — l'image, elle, ne sait pas ou se trouve le texte. */
-    linear-gradient(105deg, rgba(11,12,17,.62) 0%, rgba(11,12,17,.55) 55%, rgba(11,12,17,.48) 100%),
-    radial-gradient(120% 90% at 82% 12%, rgba(240,168,74,.05), transparent 62%);
-}
+/* LE VOILE A DISPARU AVEC LA PHOTO.
+ *
+ * Il existait pour une seule raison, et son propre commentaire la disait :
+ * « la photo doit rester lisible en tant qu'image » tout en ne passant pas
+ * devant le texte. Un voile a .48–.62 par-dessus un champ deja presque noir
+ * n'aurait plus rien a tamiser : il aurait seulement ecrase les deux lueurs
+ * qui font tout le fond, et on aurait remonte leur opacite pour compenser un
+ * voile qui ne servait plus a rien.
+ *
+ * Son second role — une lueur ambre en haut a droite — est repris par la
+ * lueur violette du champ, a sa place et dans la bonne couleur.
+ *
+ * #bgScrim reste : son role est different et toujours valable. Il suit la
+ * MISE EN PAGE (sombre a gauche, ou le contenu vit ; transparent a droite),
+ * ce que ni une photo ni un champ ne savent faire. Ses opacites sont
+ * divisees par deux, parce qu'il n'a plus une photographie a couvrir mais un
+ * aplat. */
 
 /* ------------------------------ Ossature -------------------------------- */
 
@@ -929,10 +941,10 @@ select { cursor: pointer; }
   pointer-events: none;
   background: linear-gradient(
     100deg,
-    rgba(11,12,17,.60) 0%,
-    rgba(11,12,17,.58) 40%,
-    rgba(11,12,17,.54) 58%,
-    rgba(11,12,17,.20) 76%,
+    rgba(11,12,17,.30) 0%,
+    rgba(11,12,17,.29) 40%,
+    rgba(11,12,17,.27) 58%,
+    rgba(11,12,17,.10) 76%,
     rgba(11,12,17,0)   90%);
 }
 
@@ -1023,7 +1035,7 @@ select { cursor: pointer; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #bgPhoto { animation: none; }
+  #bgChamp { animation: none; }
   * { transition-duration: .01ms !important; }
 }
 
@@ -1340,17 +1352,28 @@ select { cursor: pointer; }
 /* --- Teinte de fond apportee par un cosmetique equipe ------------------
    Une teinte plutot que seize images : generer un fond 4K par style
    pesserait plusieurs dizaines de megaoctets pour un resultat qu'une
-   superposition coloree obtient a cout nul. La superposition se place
-   sous le voile, donc elle ne degrade jamais le contraste du texte. */
+   superposition coloree obtient a cout nul.
+
+   LE MODE DE FUSION A CHANGE AVEC LE FOND, ET IL FALLAIT Y PENSER. C'etait
+   `color`, qui garde la LUMINANCE du fond et ne lui prend que la teinte :
+   parfait sur une photographie, et parfaitement nul sur un aplat presque
+   noir — #08090D reste #08090D quelle que soit la couleur posee dessus. Les
+   seize fonds de la boutique, qui sont payants, auraient cesse de se voir
+   sans qu'aucun test ne puisse le dire : la classe `on` est bien posee, le
+   degrade bien ecrit, et l'ecran ne change pas.
+
+   `screen` ECLAIRCIT vers la couleur, donc il agit sur du noir. L'opacite
+   descend de .55 a .22 en consequence : a .55 un fond equipe effacait le
+   champ au lieu de le teinter. */
 
 #bgTint {
   position: absolute; inset: 0;
   pointer-events: none;
   opacity: 0;
   transition: opacity .5s ease, background .5s ease;
-  mix-blend-mode: color;
+  mix-blend-mode: screen;
 }
-#bgTint.on { opacity: .55; }
+#bgTint.on { opacity: .22; }
 
 /* Liseré discret rappelant la piece equipee, le long du rail. */
 .rail.themed { box-shadow: inset -1px 0 0 var(--theme-a, transparent); }

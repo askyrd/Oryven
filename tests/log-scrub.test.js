@@ -186,7 +186,7 @@ console.log("=== Le jeu n'ecrit plus le jeton dans son propre journal ===");
 
     /* Ce qui le remplace ne doit contenir aucun secret — et surtout pas
        aller rechercher le jeton par un autre chemin. */
-    ok(brut.includes("masque par EverGreen") && !/getAccessToken/.test(src),
+    ok(brut.includes("masque par Oryven") && !/getAccessToken/.test(src),
        a.nom + " : ce qui le remplace ne contient aucun secret");
 
     /* Et il est DECLARE : un mixin ecrit mais absent de la liste ne

@@ -63,7 +63,7 @@ public final class LauncherEverGreen {
             /* Le launcher n'a pas ecrit son adresse : le jeu a ete lance
                autrement, ou par une version anterieure. On le DIT, plutot que
                de laisser un bouton sans effet. */
-            quand.accept("Launcher injoignable — lance le jeu depuis EverGreen.");
+            quand.accept("Launcher injoignable — lance le jeu depuis Oryven.");
             return;
         }
 

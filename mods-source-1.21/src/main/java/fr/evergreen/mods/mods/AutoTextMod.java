@@ -248,7 +248,7 @@ public class AutoTextMod extends HudMod {
         for (int i = 0; i < SLOTS; i++) {
             out.add(Reglage.texte("macro_" + (i + 1),
                 "Macro " + (i + 1),
-                "Touche a assigner dans Options > Commandes > EverGreen",
+                "Touche a assigner dans Options > Commandes > Oryven",
                 DEFAUTS[i], Reglage.TEXTE_MAX));
         }
         return out;

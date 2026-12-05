@@ -34,7 +34,7 @@ package fr.evergreen.mods;
 public final class MarqueEverGreen {
 
     /** Repli si le launcher n'a pas dit sa version. */
-    private static final String NOM = "EverGreen Client";
+    private static final String NOM = "Oryven Client";
 
     private MarqueEverGreen() {
     }

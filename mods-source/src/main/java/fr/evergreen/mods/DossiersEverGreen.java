@@ -54,7 +54,7 @@ public final class DossiersEverGreen {
         String api = ModManager.localApi();
         String jeton = ModManager.localToken();
         if (api.isEmpty() || jeton.isEmpty()) {
-            return "Launcher injoignable — lance le jeu depuis EverGreen.";
+            return "Launcher injoignable — lance le jeu depuis Oryven.";
         }
 
         HttpURLConnection conn = null;

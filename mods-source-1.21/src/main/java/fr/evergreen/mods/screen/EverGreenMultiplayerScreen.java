@@ -81,7 +81,7 @@ public class EverGreenMultiplayerScreen extends Screen {
     private int selection = -1;
 
     public EverGreenMultiplayerScreen(Screen parent) {
-        super(Text.literal("Serveurs EverGreen"));
+        super(Text.literal("Serveurs Oryven"));
         this.parent = parent;
     }
 

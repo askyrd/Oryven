@@ -395,10 +395,10 @@ public class EverGreenScreen extends Screen {
     /* ------------------------------------------------------------------ */
 
     /** Titre de l'ecran, en haut. */
-    private static final String MARQUE = "EverGreen Client";
+    private static final String MARQUE = "Oryven Client";
 
     /** Signature en pied : le studio, pas le produit. */
-    private static final String STUDIO = "EverGreen Studio";
+    private static final String STUDIO = "Oryven Studio";
 
     /* Mention legale, en anglais comme celle de tous les launchers tiers :
        c'est la formule que Mojang reconnait, et la traduire n'apporterait

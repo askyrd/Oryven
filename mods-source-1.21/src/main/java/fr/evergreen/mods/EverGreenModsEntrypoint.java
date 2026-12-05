@@ -29,7 +29,7 @@ public class EverGreenModsEntrypoint implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        LOGGER.info("EverGreen Mods — demarrage");
+        LOGGER.info("Oryven Mods — demarrage");
 
         ModManager.loadConfig();
 
@@ -154,6 +154,6 @@ public class EverGreenModsEntrypoint implements ClientModInitializer {
             fr.evergreen.mods.screen.TitleScreenSwapper.register();
         }
 
-        LOGGER.info("EverGreen Mods — {} mods actifs", HudRenderer.count());
+        LOGGER.info("Oryven Mods — {} mods actifs", HudRenderer.count());
     }
 }

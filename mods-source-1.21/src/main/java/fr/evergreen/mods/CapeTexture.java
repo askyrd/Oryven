@@ -77,7 +77,7 @@ public final class CapeTexture {
                     () -> "evergreen:cape", image));
 
             id = newId;
-            EverGreenModsEntrypoint.LOGGER.info("Cape EverGreen chargee.");
+            EverGreenModsEntrypoint.LOGGER.info("Cape Oryven chargee.");
             return id;
 
         } catch (Exception e) {

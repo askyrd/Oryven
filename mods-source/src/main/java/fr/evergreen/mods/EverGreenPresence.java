@@ -175,7 +175,7 @@ public final class EverGreenPresence {
         pool.scheduleWithFixedDelay(new Runnable() { public void run() { refresh(); } },
             6, REFRESH_SEC, TimeUnit.SECONDS);
 
-        EverGreenModsEntrypoint.LOGGER.info("Presence EverGreen active sur " + endpoint);
+        EverGreenModsEntrypoint.LOGGER.info("Presence Oryven active sur " + endpoint);
     }
 
     /**
@@ -427,7 +427,7 @@ public final class EverGreenPresence {
             degraded = true;
             badged.clear();
             EverGreenModsEntrypoint.LOGGER.warn(
-                "Presence EverGreen indisponible (" + phase + ") — badges masques."
+                "Presence Oryven indisponible (" + phase + ") — badges masques."
                 + " Cause : " + cause(e));
         }
     }

@@ -87,7 +87,7 @@ public final class CoffreEverGreen {
                L'ecran affichera un coffre vide en le DISANT, plutot que de
                laisser croire a une perte. */
             EverGreenModsEntrypoint.LOGGER.info(
-                "Coffre EverGreen : {} absent.", fichier);
+                "Coffre Oryven : {} absent.", fichier);
             return;
         }
 
@@ -134,7 +134,7 @@ public final class CoffreEverGreen {
             }
 
             EverGreenModsEntrypoint.LOGGER.info(
-                "Coffre EverGreen : {} piece(s) au catalogue, {} possedee(s).",
+                "Coffre Oryven : {} piece(s) au catalogue, {} possedee(s).",
                 index.size(), possedees.size());
 
         } catch (Exception e) {

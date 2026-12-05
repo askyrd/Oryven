@@ -11,15 +11,18 @@
      etre reportee dans main.js, et reciproquement. -->
 <meta http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob: https://crafatar.com https://textures.minecraft.net; worker-src blob:; connect-src 'none'; form-action 'none'; frame-ancestors 'none'; base-uri 'none';">
-<title>EverGreen</title>
+<title>Oryven</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
 <div id="bg">
-  <div class="bg-layer" id="bgPhoto"></div>
+  <!-- Le champ Oryven : trois degrades et un aplat, calcules par la
+       feuille de style. Il s appelait bgPhoto et portait une photographie
+       de foret ; un identifiant qui dit « photo » sans photo est le genre
+       de nom qui finit par faire chercher un fichier absent. -->
+  <div class="bg-layer" id="bgChamp"></div>
   <div id="bgTint"></div>
-  <div id="bgVeil"></div>
   <div id="bgScrim"></div>
 </div>
 
@@ -139,7 +142,7 @@
 
     <!-- Barre supérieure -->
     <header class="topbar">
-      <div class="wordmark">EVER<span>GREEN</span></div>
+      <div class="wordmark"><span>O</span>RYVEN</div>
 
       <div class="topbar-right">
         <button class="coins" id="coinsBtn" title="Ever Coins — 5 par heure de jeu">
@@ -551,7 +554,7 @@
 
             <h2 class="sec">Capes Mojang</h2>
             <p class="hint">Celles que Mojang a accordees a ton compte — migration,
-               evenements. Les capes EverGreen sont ailleurs, dans la Boutique.</p>
+               evenements. Les capes Oryven sont ailleurs, dans la Boutique.</p>
             <div class="sk-capes" id="skCapes"></div>
           </div>
         </div>
@@ -807,7 +810,7 @@
 -->
 <div id="licGate" role="dialog" aria-modal="true" aria-labelledby="licGateTitle">
   <div class="sheet">
-    <h3 id="licGateTitle">Aucune licence EverGreen</h3>
+    <h3 id="licGateTitle">Aucune licence Oryven</h3>
     <p class="sheet-sub" id="licGateMsg"></p>
 
     <div class="lic-id" id="licGateId" hidden>
@@ -1035,11 +1038,11 @@
   visible quelle que soit la vue affichee, y compris par-dessus la boutique
   et les parametres.
 
-  Le mod affiche la sienne separement dans le menu EverGreen en jeu : ce
+  Le mod affiche la sienne separement dans le menu Oryven en jeu : ce
   pied de page ne l'y suit pas, le jeu etant un autre processus.
 -->
 <footer class="legal" id="legalNote">
-  EverGreen Client n'est pas affilie a Mojang AB ni a Microsoft.
+  Oryven Client n'est pas affilie a Mojang AB ni a Microsoft.
   Minecraft est une marque de Mojang AB.
 </footer>
 

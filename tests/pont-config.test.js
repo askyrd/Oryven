@@ -33,7 +33,7 @@
  *    ALLOWED_KEYS — donc le renderer pouvait l'ecrire —, `publicCfg` la
  *    renvoyait a l'interface avec « photo » par defaut, et RIEN, dans tout
  *    le depot, ne la lisait : ni main.js, ni les modules, ni l'interface, ni
- *    aucun des deux arbres de mods. Un seul fond existe (#bgPhoto) ; il n'y
+ *    aucun des deux arbres de mods. Un seul fond existe (#bgChamp) ; il n'y
  *    avait pas de second mode. Une fixture de test la portait, ce qui lui
  *    donnait l'apparence d'un reglage reel.
  *
@@ -386,20 +386,45 @@ console.log("\n=== Les trois defauts d'origine, nommes ===");
   ok((cfgMixins.client || []).includes("ClientBrandMixin"),
      "le mixin est declare dans evergreen.mixins.json — sans quoi il est livre et inerte");
 
-  /* 3. le fond 1080p */
+  /* 3. le fond — et ce controle a change d'objet avec lui.
+   *
+   * Il exigeait que la feuille reclame assets/background_1080p.jpg en plus
+   * du 4K, et dans le bon ordre : c'etait la correction de la passe 50, un
+   * fichier livre que personne ne demandait.
+   *
+   * La bascule Oryven a retire la photographie : le fond est desormais
+   * CALCULE — trois degrades et un aplat. Garder l'ancienne exigence aurait
+   * reclame une image que plus rien ne doit charger, et l'aurait fait au nom
+   * d'un defaut deja corrige. On garde donc la MEME question — « ce que le
+   * fond demande, le depot le fournit-il ? » — avec la bonne reponse : il ne
+   * demande plus rien.
+   *
+   * Les deux JPEG restent dans assets/ et ce controle ne s'en plaint pas :
+   * revenir a une photo est une decision du proprietaire, pas un oubli. Ce
+   * qu'on refuse, c'est qu'une image soit CHARGEE sans etre livree, ou
+   * qu'une photo revienne en douce dans le champ. */
   const css = lire("renderer/style.css");
-  ok(/background_1080p\.jpg/.test(css),
-     "la feuille de style reclame enfin assets/background_1080p.jpg");
-  ok(/background\.jpg/.test(css),
-     "et garde le 4K comme repli, pour les moteurs sans image-set()");
-  ok(fs.existsSync(path.join(ROOT, "assets/background_1080p.jpg")),
-     "le fichier 1080p est bien la");
-  /* Le repli doit venir AVANT : un moteur qui ignore image-set() garde alors
-     exactement le comportement d'avant, jamais une image plus petite. */
-  const iRepli = css.indexOf('background-image: url("../assets/background.jpg")');
-  const iSet = css.indexOf("background-image: image-set(");
-  ok(iRepli >= 0 && iSet > iRepli,
-     "le repli 4K est declare avant image-set(), donc jamais de regression");
+
+  const champ = css.slice(css.indexOf("#bgChamp {"),
+                          css.indexOf("}", css.indexOf("#bgChamp {")));
+  ok(champ.length > 100, "le bloc #bgChamp est bien localise");
+
+  ok(!/url\(/.test(champ),
+     "le champ ne charge aucune image : il est calcule");
+  ok(/radial-gradient/.test(champ) && /var\(--bg\)/.test(champ),
+     "il est fait de degrades poses sur --bg");
+
+  /* Toute image que la feuille reclame ENCORE doit exister sur le disque :
+     c'est la question d'origine, posee sur l'etat d'aujourd'hui. */
+  const reclamees = [...css.matchAll(/url\("\.\.\/(assets\/[^"]+)"\)/g)]
+    .map((m) => m[1]);
+  const manquantes = reclamees.filter((f) => !fs.existsSync(path.join(ROOT, f)));
+  ok(manquantes.length === 0,
+     reclamees.length === 0
+       ? "la feuille ne reclame aucune image"
+       : manquantes.length === 0
+         ? reclamees.length + " image(s) reclamee(s), toutes presentes"
+         : "reclamees mais absentes : " + manquantes.join(", "));
 }
 
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));

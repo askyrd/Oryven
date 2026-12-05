@@ -1204,7 +1204,7 @@ function noterIncident(genre, erreur) {
   // Et dans le journal visible du launcher, si une fenetre existe encore.
   try {
     if (win && !win.isDestroyed()) {
-      win.webContents.send("game-log", "[EverGreen] " + genre + " : " + detail.split("\n")[0]);
+      win.webContents.send("game-log", "[Oryven] " + genre + " : " + detail.split("\n")[0]);
     }
   } catch { /* fenetre en cours de destruction */ }
 }
@@ -1370,7 +1370,7 @@ ipcMain.on("win-size", (_e, preset) => {
  * publicCfg la renvoyait a l interface avec « photo » par defaut, et RIEN,
  * dans tout le depot, ne la consommait : ni main.js, ni les modules, ni
  * l interface, ni aucun des deux arbres de mods. Un seul fond existe
- * (#bgPhoto), il n y a pas de second mode vers lequel basculer.
+ * (#bgChamp), il n y a pas de second mode vers lequel basculer.
  *
  * Elle a ete retiree plutot que cablee : inventer ici un choix de fond
  * serait une decision d interface, pas une correction. Voir
@@ -1920,7 +1920,7 @@ ipcMain.handle("fabric-install", async (_e, mcVersion) => {
       }
     } else {
       r.modsInstalled = false;
-      r.modsReason = "les mods EverGreen demandent Minecraft 1.20 ou plus recent";
+      r.modsReason = "les mods Oryven demandent Minecraft 1.20 ou plus recent";
     }
     return r;
   } catch (e) {
@@ -2835,7 +2835,7 @@ async function lancerPartie(versionId) {
         usurpateurs: scan.usurpateurs,
         dir: path.join(gameDir, "mods"),
         error: "Lancement bloque : " + scan.usurpateurs.join(", ")
-             + " porte le nom du mod EverGreen mais n'est pas celui que ce "
+             + " porte le nom du mod Oryven mais n'est pas celui que ce "
              + "launcher installe, et le remplacer a echoue (" + rep.motif
              + "). Dossier : " + path.join(gameDir, "mods"),
       };
@@ -2852,7 +2852,7 @@ async function lancerPartie(versionId) {
         usurpateurs: apres.usurpateurs,
         dir: path.join(gameDir, "mods"),
         error: "Lancement bloque : " + apres.usurpateurs.join(", ")
-             + " porte le nom du mod EverGreen sans en avoir le contenu, et "
+             + " porte le nom du mod Oryven sans en avoir le contenu, et "
              + "resiste au remplacement. Ferme le jeu s'il tourne, ou retire "
              + "le fichier a la main. Dossier : " + path.join(gameDir, "mods"),
       };
@@ -3141,7 +3141,7 @@ async function lancerPartie(versionId) {
       console.log("Lancement via le chargeur de mods : " + versionLancee);
     } else if (!profil) {
       console.log("Aucun profil Fabric pour " + versionId
-                + " — lancement sans chargeur, les mods EverGreen resteront inactifs.");
+                + " — lancement sans chargeur, les mods Oryven resteront inactifs.");
     }
   } catch (e) {
     // Le lancement doit rester possible meme si cette detection echoue.
@@ -3598,14 +3598,14 @@ if (devHorsLigne) {
 /** Message de refus adapte au motif, plutot qu'un « non » indifferencie. */
 function messageRefus(lic) {
   if (lic.status === "banned") {
-    return "Ce compte est banni du launcher EverGreen."
+    return "Ce compte est banni du launcher Oryven."
          + (lic.motif ? " Motif : " + lic.motif : "");
   }
   if (lic.status === "expired") {
-    return "La licence EverGreen de ce compte a expire. "
+    return "La licence Oryven de ce compte a expire. "
          + "Demande un renouvellement a un administrateur.";
   }
-  return "Ce compte Microsoft n'a pas de licence EverGreen. "
+  return "Ce compte Microsoft n'a pas de licence Oryven. "
        + "Ta demande a ete enregistree : un administrateur doit l'accepter.";
 }
 

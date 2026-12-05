@@ -287,9 +287,9 @@ console.log("\n=== Le menu titre suit le langage visuel du client ===");
      pile vers le bas a chaque lancement. */
   /* Le titre nomme le PRODUIT, le pied nomme le studio : c'est le client
      qu'on lance, l'editeur n'a pas a occuper l'en-tete. */
-  ok(/MARQUE\s*=\s*"EverGreen Client"/.test(screen),
+  ok(/MARQUE\s*=\s*"Oryven Client"/.test(screen),
      "le titre nomme le client");
-  ok(/STUDIO\s*=\s*"EverGreen Studio"/.test(screen),
+  ok(/STUDIO\s*=\s*"Oryven Studio"/.test(screen),
      "et le pied signe du studio");
   ok(!/P L A Y/.test(screen),
      "aucune devise sous la marque");

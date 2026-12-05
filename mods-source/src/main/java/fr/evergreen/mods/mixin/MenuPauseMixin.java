@@ -57,7 +57,7 @@ public abstract class MenuPauseMixin extends Screen {
                 this.width / 2 - 100,
                 this.height / 4 + 120 + 12,
                 200, 20,
-                "EverGreen Mods"));
+                "Oryven Mods"));
         } catch (Throwable ignore) {
             /* Pas de bouton, et c'est tout : la touche de RaccourciReglages
                ouvre le meme ecran. */

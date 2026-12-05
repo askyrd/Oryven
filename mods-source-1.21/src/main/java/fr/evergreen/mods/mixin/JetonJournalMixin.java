@@ -80,6 +80,6 @@ public class JetonJournalMixin {
             /* Un profil incomplet ne doit pas empecher le jeu de demarrer :
                on rend alors la mention seule. */
         }
-        return "token:[masque par EverGreen]:" + uuid;
+        return "token:[masque par Oryven]:" + uuid;
     }
 }

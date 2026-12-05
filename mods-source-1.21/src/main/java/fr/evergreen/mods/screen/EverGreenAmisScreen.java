@@ -70,7 +70,7 @@ public class EverGreenAmisScreen extends Screen {
     private int offset = 0;
 
     public EverGreenAmisScreen(Screen parent) {
-        super(Text.literal("Amis EverGreen"));
+        super(Text.literal("Amis Oryven"));
         this.parent = parent;
     }
 

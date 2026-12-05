@@ -467,7 +467,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   logs.push("pack actif marque      : " + (w.document.querySelector(".shader.on") !== null));
   logs.push("pre-requis manquant    : " + ($("shaderState").textContent.includes("Sodium")));
 
-  logs.push("couche photo presente  : " + (w.document.getElementById("bgPhoto") !== null));
+  logs.push("champ de fond present  : " + (w.document.getElementById("bgChamp") !== null));
   logs.push("ecran de lecture       : " + (w.document.getElementById("bgScrim") !== null));
   logs.push("bloc Java, espace      : " + [...$("javaBoard").children].map(n=>n.textContent).find(t=>t.includes("Mo")));
 

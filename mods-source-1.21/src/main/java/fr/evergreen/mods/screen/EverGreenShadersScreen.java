@@ -65,7 +65,7 @@ public class EverGreenShadersScreen extends Screen {
     private long noticeJusqua = 0;
 
     public EverGreenShadersScreen(Screen parent) {
-        super(Text.literal("Shaders EverGreen"));
+        super(Text.literal("Shaders Oryven"));
         this.parent = parent;
     }
 
@@ -167,7 +167,7 @@ public class EverGreenShadersScreen extends Screen {
         if (e == null) {
             Draw.text(ctx, "Launcher injoignable — impossible de lire tes packs.",
                       PAD, listeY() + 8, Draw.MUTED);
-            Draw.text(ctx, "Lance le jeu depuis EverGreen pour y acceder.",
+            Draw.text(ctx, "Lance le jeu depuis Oryven pour y acceder.",
                       PAD, listeY() + 20, Draw.MUTED);
             return;
         }

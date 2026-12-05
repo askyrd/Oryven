@@ -7350,6 +7350,71 @@ Il existait déjà au launcher (`--cyan`) ; la table de
 `palette-commune.test.js` est le seul endroit qui puisse tenir les deux
 valeurs ensemble.
 
+## Le fond : la dernière chose franchement EverGreen
+
+Le launcher posait son interface sur une **photographie de forêt** — 4K plus
+son 1080p, huit mégaoctets, un décodage à chaque démarrage. Des jetons
+violets sur des sapins auraient eu l'air à moitié basculés, et c'est la
+moitié qui se voit.
+
+Le champ est donc **calculé** : trois dégradés et un aplat. Ce n'est pas un
+repli — zéro octet livré, zéro décodage, net à toutes les densités, et il
+suit la fenêtre exactement là où une image s'adoucissait dès que l'échelle
+n'était pas entière. On s'inspire du site sans le recopier : lui pose un
+aplat et une carte en dégradé ; on garde l'aplat et on y met un **anneau**
+immense, repris de la marque, à six et demi pour cent d'opacité. Il ne se
+remarque pas ; il se remarquerait s'il n'y était pas.
+
+`#bgPhoto` s'appelle désormais `#bgChamp` : un identifiant qui dit « photo »
+sans photo est le genre de nom qui fait chercher un fichier absent.
+
+`#bgVeil` disparaît avec elle. Son propre commentaire donnait sa seule
+raison d'être — « la photo doit rester lisible en tant qu'image » sans
+passer devant le texte. Un voile à .48–.62 sur un champ déjà presque noir
+n'aurait plus rien à tamiser : il aurait seulement écrasé les deux lueurs qui
+font tout le fond, et on aurait remonté leur opacité pour compenser un voile
+devenu inutile. `#bgScrim` reste — il suit la **mise en page**, ce qu'aucun
+fond ne sait faire — avec ses opacités divisées par deux.
+
+### Et la teinte des cosmétiques serait morte en silence
+
+`#bgTint` superpose la couleur du fond équipé en `mix-blend-mode: color`.
+Ce mode garde la **luminance** du fond et ne lui prend que la teinte :
+parfait sur une photographie, parfaitement nul sur `#08090D`, qui reste
+`#08090D` quoi qu'on pose dessus. Les seize fonds de la boutique — qui sont
+**payants** — auraient cessé de se voir sans qu'aucun test ne puisse le
+dire : la classe est bien posée, le dégradé bien écrit, et l'écran ne change
+pas. Le mode passe à `screen`, qui éclaircit vers la couleur et agit donc sur
+du noir ; l'opacité descend de .55 à .22 en conséquence.
+
+Le contrôle du fond dans `pont-config` change d'objet avec lui. Il exigeait
+le 1080p *et* le 4K dans le bon ordre — la correction de la 50ᵉ passe. Il
+pose maintenant la même question sur l'état d'aujourd'hui : le champ ne
+charge aucune image, et toute image encore réclamée par la feuille existe sur
+le disque. Les deux JPEG restent dans `assets/`, sans lecteur : revenir à une
+photo est une décision du propriétaire, pas un oubli.
+
+## Le nom, sur ce que le joueur voit — et sur rien d'autre
+
+38 chaînes Java dans 26 fichiers, 6 dans `index.html`, 8 dans `main.js` :
+titres d'écrans, lignes de journal, messages de licence, mention légale. Le
+mot-symbole devient `ORYVEN` avec le **O** en accent — c'est un anneau, comme
+la marque.
+
+Ce qui n'est **pas** touché, et chaque fois pour une raison :
+
+- les identifiants internes (`fr.evergreen.mods`, les noms de classes) :
+  environ 2 400 occurrences, invisibles au joueur, un diff illisible ;
+- `X-EverGreen-Local`, un nom d'en-tête HTTP — donc un contrat entre le
+  launcher et le mod, et le changer d'un seul côté est le défaut que ce dépôt
+  traque ;
+- `EverGreenClient` dans `appData` : il contient la configuration, les profils
+  et la session de **chaque joueur**. Le renommer les perdrait tous, en
+  silence, au premier lancement ;
+- le nom de l'exe et du paquet : ils tiennent à la chaîne de mise à jour (CI,
+  zip de release, relais). C'est une passe à part, et elle doit répondre
+  d'abord à la question du dossier de données.
+
 ## Trente et un octets abîmés, dont cinq déjà commités
 
 Mes scripts de bascule lisaient et réécrivaient en **latin1**. Pour le texte
@@ -7447,16 +7512,19 @@ géométrie, pas le rendu.
 
 ## Ce qui reste à faire de la demande
 
-Le **fond** du launcher est encore une photographie de forêt
-(`assets/background.jpg`, 4K, plus son 1080p). Le visuel Oryven est un
-aplat presque noir ; la photo est la dernière chose franchement EverGreen de
-l'interface. Le **paysage en blocs** du menu en jeu (`FondEverGreen.java`,
-sapins et montagnes) a sa propre palette et demande une refonte à lui seul.
-Les **chaînes visibles** du nom — titre de fenêtre, `productName`,
-installateur, `MarqueEverGreen.NOM` — ne sont pas encore changées ; les
-identifiants internes (`fr.evergreen.mods`, noms de classes) restent, ils ne
-se voient pas. La **sécurité** et la bascule de **Base44 vers WebStrator**
-n'ont pas commencé.
+Le **paysage en blocs** du menu en jeu (`FondEverGreen.java`, sapins et
+montagnes) a sa propre palette et demande une refonte à lui seul : il se juge
+sur un PNG, par `tools/apercu-fond.js`, avant d'aller en jeu.
+
+Le **nom de l'exe et du paquet** reste EverGreen. Il tient à la chaîne de
+mise à jour — la CI zippe `EverGreen-Client-win32-x64.zip`, le relais sert
+cette release — et surtout au dossier `appData/EverGreenClient`, qui porte la
+configuration, les profils et la session de chaque joueur. Le renommer sans
+migration les perdrait tous en silence. C'est une passe à part.
+
+La **sécurité** et la bascule de **Base44 vers WebStrator** n'ont pas
+commencé. La seconde attend des routes API sur le site, qui ne s'écrivent que
+par le panneau WebFTP.
 
 ## État des tests
 
