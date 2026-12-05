@@ -7532,3 +7532,162 @@ par le panneau WebFTP.
 recompilent (JDK 21 pour la 1.8.9, JDK 25 pour la 1.21), les jars sont
 reposés dans `assets/mods/`, et `npm run dist` a été relancé — le joueur
 lance `dist/`, pas les sources.
+
+# Cinquante-deuxième passe — repeindre n'était pas redessiner
+
+*6 décembre 2026.*
+
+La passe précédente avait changé la palette, la marque, le fond et le nom.
+Le propriétaire a regardé et répondu, en substance : *c'est exactement la
+même chose*. Il avait raison. Même rail, mêmes cartes, même disposition — en
+violet. Une refonte se juge sur une capture, pas sur un diff, et la capture
+disait qu'on avait repeint.
+
+Cette passe change la **disposition**, trouve en chemin un défaut qui rendait
+le jeu injouable, et en referme un second par un garde.
+
+## Ce qui a changé de forme (commit `6e9d948`)
+
+**La carte de lancement a deux moitiés.** Tout son contenu tenait dans
+640 px à gauche ; les six cents pixels de droite étaient un dégradé violet
+et rien. C'est ce vide, plus que la couleur, qui faisait dire « la même
+chose ». À droite viennent les trois chiffres du tableau d'état — mods
+actifs, mémoire, version du client — qui vivaient dans une colonne de 268 px
+à côté des actualités.
+
+**Version et Compte n'y reviennent pas.** Ils sont le titre de la carte et
+son surtitre, à trente pixels de là. Les redire sous une autre forme, c'était
+tenir la même vérité à deux endroits — la façon exacte dont ce dépôt se
+trompe depuis cinquante passes.
+
+**Les actualités prennent toute la largeur**, en grille de cartes
+(`auto-fit`, 330 px minimum) : trois colonnes à 1240 px, deux à 900, une en
+dessous, sans règle de plus.
+
+**Le rail écrit ses libellés.** Ils existaient depuis toujours en
+`data-label`, mais seul un `::after` au survol les montrait — et le
+`content:` d'un pseudo-élément n'est pas du texte. Les dix boutons du rail
+n'avaient **aucun nom accessible** : un lecteur d'écran annonçait dix fois
+« bouton ». Ils descendent sous l'icône en vrai texte, avec l'`aria-label`
+qui manquait.
+
+**Les contrôles de sécurité sont des cartes.** Le verdict d'un contrôle
+était à huit cents pixels de son nom, six fois de suite ; il passe dessous.
+
+## Une pastille rendait le jeu injouable
+
+Pour la refonte, j'avais posé à côté du bouton une pastille « N mods
+actifs ». Elle appelait `modCount()`, qui lit le catalogue et la table des
+versions — deux valeurs qui viennent du pont. Elle était écrite **avant** la
+ligne de `refreshLaunch` qui réactive le bouton, et sans garde.
+
+Au premier aperçu, avec une table incomplète, `modCount()` a levé. La carte
+annonçait « Minecraft 1.8.9 » en grand ; le bouton restait grisé sur
+« Sélectionne une version ». Une décoration condamnait la seule commande de
+l'écran, et rien ne le disait — aucun test ne lisait l'état du bouton
+*après* un échec de la pastille.
+
+Elle est retirée, pas protégée. La bande de la carte dit déjà le compte,
+avec son dénominateur (« 9 / 42 » plutôt que « 9 mods actifs ») ; et
+`renderBoard`, qui l'écrit, ne touche à aucune commande : s'il échoue, une
+bande reste vide et le jeu part quand même. Ce qui décore n'a pas à passer
+avant ce qui lance.
+
+## Ce que le renommage avait laissé
+
+La passe 51 avait renommé les chaînes visibles du Java, de `main.js` et
+d'`index.html`. Pas celles d'`app.js` : **dix-neuf** disaient encore
+EverGreen — le barrage de licence, la fenêtre de connexion, le badge, les
+amis, l'écran Fabric, la première ligne du journal. Elles passent à Oryven.
+Les deux commentaires qui *racontent* l'ancien nom restent : un historique
+réécrit cesse d'être un historique.
+
+« Session de Askyrd » devient « Session · Askyrd ». Le pseudo est
+arbitraire ; élider demanderait de deviner sa première lettre pour un gain
+nul, et le point médian est déjà la ponctuation de la maison.
+
+La règle `@media (max-width: 760px)` posait le titre de la carte à 34 px
+fixes, quand la formule normale en donne 27 : l'exception rendait le titre
+**plus gros** dans la fenêtre la plus étroite. Elle le réduit désormais.
+
+## Le CSS d'un écran disparu
+
+L'audit de fin de passe a croisé, des deux côtés, ce que la feuille de style
+range et ce que le document et les scripts portent. Il a trouvé deux règles :
+
+    .mod.locked { cursor: default; border-color: var(--accent-d); }
+    .mod-lock   { ... }
+
+sous un commentaire au présent : *« Ils sont montrés actifs et non
+cliquables. »* Or `renderMods` retire les mods permanents de la liste avant
+de peindre — `group.items.filter((m) => !estPermanent(m.id))` — parce
+qu'une carte inerte au milieu de cartes réglables suggère quand même un
+réglage. Aucun élément ne pouvait porter ces classes. Qui lisait la feuille
+pour savoir à quoi ressemble un mod permanent obtenait la description d'un
+écran disparu depuis des passes. Le commentaire voisin opposait même son gris
+au « vert du verrou » — un contraste avec un état qui n'existe plus.
+
+Les deux règles sont retirées ; le commentaire dit maintenant où le
+comportement réel se décide.
+
+## Le garde, et ses deux faux départs
+
+`tests/style-sans-regle-morte.test.js` pose deux questions : toute classe
+nommée dans un **sélecteur** est-elle portée par le document ou un script ?
+Tout `var(--x)` renvoie-t-il à un jeton défini ?
+
+Sa première forme lisait la feuille entière et a accusé `.cols`, `.js`,
+`.test` — des mots de **commentaires**, dont un que je venais d'écrire pour
+expliquer la disparition de `.cols`. Le garde épelait au lieu de mesurer :
+il ne lit plus que les sélecteurs, commentaires retirés.
+
+Sa deuxième forme a accusé `--px`, `--py` et `--theme-a` d'être lus sans
+être définis. Ils le sont — par le script, `setProperty("--px", …)` pour la
+parallaxe, `--theme-a` sur le rail pour le thème équipé — avec une valeur de
+repli côté CSS. Le garde relève désormais les `setProperty` avant de
+conclure.
+
+Puis la preuve qu'il sert : lancé contre la feuille **d'avant** cette passe,
+il échoue exactement sur `locked, mod-lock`, et sur rien d'autre. Il est
+dans `test:base` — les 124 fichiers de `tests/` sont tous nommés par un
+script npm, vérifié à la même occasion.
+
+Il signale sans échouer trois jetons définis et jamais lus : `--cyan-d`,
+`--ok`, `--radius-xs`. Une réserve n'est pas une panne ; l'interdire ferait
+tomber la suite sur un choix de style.
+
+## Comment le rendu a été vu
+
+L'application Electron n'est pas observable d'ici. Le rendu a été regardé
+dans un navigateur, par un serveur statique qui sert le dépôt et **injecte**
+un pont simulé avant `app.js` — sans lui, `window.eg` n'existe pas, app.js
+lève à sa première ligne, et tous les écrans restent vides. Deux pièges :
+la CSP de la page interdit `fetch`, donc le catalogue des mods doit être
+inliné ; et une table de versions approximative fait lever le rendu — il
+faut la vraie, tirée de `core/ModsParVersion.js`. C'est d'ailleurs ce
+deuxième piège qui a révélé la pastille.
+
+Ces fichiers vivent hors du dépôt, exprès : ce sont des outils d'aperçu, pas
+du code livré.
+
+## Ce qui reste à l'œil du propriétaire
+
+La direction elle-même. L'accueil, le rail et la sécurité sont refaits ;
+**versions, boutique, amis, skins, journal, serveurs et shaders** gardent
+l'ancien langage. Les reprendre avant qu'il ait jugé la direction, ce serait
+en faire sept de plus sur un pari.
+
+## Ce qui reste à faire de la demande
+
+Inchangé depuis la passe 51 : le paysage en blocs du menu en jeu
+(`FondEverGreen.java`), le nom de l'exe et du paquet (qui doit d'abord
+répondre à la migration d'`appData/EverGreenClient`), la sécurité, la bascule
+de Base44 vers WebStrator. Les deux photographies du fond (8 Mo) ne sont
+plus référencées ; les supprimer reste la décision du propriétaire.
+
+## État des tests
+
+`npm test` : vert, sortie 0. `npm run dist` relancé et la livraison
+contrôlée — le joueur lance `dist/`, pas les sources. Aucun arbre Java n'a
+changé dans cette passe : les jars livrés sont ceux de la passe 51, et le
+garde de livraison le confirme octet pour octet.

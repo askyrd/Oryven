@@ -1749,30 +1749,27 @@ select { cursor: pointer; }
 }
 .piece-ingame.ok { color: var(--accent); }
 
-/* --- Mods toujours actifs ---------------------------------------------
-   Ils sont montres actifs et non cliquables. Laisser la carte cliquable
-   donnerait une bascule sans effet, ce qui est pire qu'une carte inerte :
-   l'utilisateur croirait avoir eteint quelque chose. */
+/* --- Mods toujours actifs : AUCUNE REGLE, ET C'EST LE POINT ------------
+ *
+ * Il y en avait deux, `.mod.locked` et `.mod-lock`, avec un commentaire
+ * qui disait au present : « Ils sont montres actifs et non cliquables.
+ * Laisser la carte cliquable donnerait une bascule sans effet. »
+ *
+ * L'ecran ne les montre plus du tout. `renderMods` les retire de la liste
+ * avant de peindre — `group.items.filter((m) => !estPermanent(m.id))` —
+ * parce qu'une carte inerte au milieu de cartes reglables suggere quand
+ * meme un reglage. Les deux classes n'etaient posees nulle part : du style
+ * qu'aucun element ne peut atteindre, sous une explication qui decrivait
+ * un ecran disparu depuis des passes. Qui lisait la feuille pour savoir a
+ * quoi ressemble un mod permanent obtenait une reponse fausse.
+ *
+ * Le comportement reel se lit dans `renderMods`, la ou il est decide. */
 
-.mod.locked {
-  cursor: default;
-  border-color: var(--accent-d);
-}
-.mod.locked:hover { background: var(--bg2); }
-
-.mod-lock {
-  display: block;
-  margin-top: 4px;
-  font-size: 11.5px;
-  color: var(--accent);
-  letter-spacing: .03em;
-}
-
-/* --- Mods pas encore portes en 1.8.9 -----------------------------------
-   A distinguer visuellement des mods « toujours actifs » : le vert du
-   verrou dit « ca marche, tu n'as pas la main dessus ». Ici c'est
-   l'inverse — rien ne tourne encore — d'ou le meme grisé que le reste de
-   l'interface pour un etat inactif. */
+/* --- Mods pas encore portes sur cette version --------------------------
+   Rien ne tourne encore : la carte garde le gris d'un etat inactif et
+   cesse de repondre au survol. (Ce commentaire opposait autrefois ce gris
+   au « vert du verrou » des mods permanents — un contraste avec un etat
+   qui n'existe plus.) */
 
 .mod.unavailable {
   cursor: default;
