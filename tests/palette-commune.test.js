@@ -160,7 +160,6 @@ console.log("=== Un nom partage veut dire une seule couleur ===");
     ["LINE", "line"],
     ["ACCENT_T", "accent-t"],
     ["ACCENT", "accent"],
-    ["CYAN", "cyan"],
     ["WARN", "warn"],
     ["GOLD", "gold"],
     ["TEXT", "text"],

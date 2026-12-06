@@ -4,12 +4,9 @@
  *
  *   node tools/generer-icone.js
  *
- * La marque envoyee par le proprietaire mesure une vingtaine de pixels sur
- * une capture du site : l'agrandir a 256 aurait donne une icone floue. Elle
- * est donc redessinee en vecteur — la meme geometrie que la marque de la
- * barre laterale (anneau, orbite inclinee de 40 degres, point) — avec les
- * couleurs RELEVEES sur la capture : un degrade du cyan #2FC1F0 a l'indigo
- * #6C6DFC, et le point presque blanc #EBFAFF.
+ * La marque est Saturne (choisie par le proprietaire le 06/12/2026) : bandes
+ * beige et ocre, anneau creme, satellite. Elle est dessinee en vecteur dans
+ * assets/oryven-saturne.svg et rendue ici a chaque taille.
  *
  * Le rendu est fait par Edge sans fenetre, sur fond transparent, a chaque
  * taille separement : un vecteur rendu a 16 px est net, une image de 256
@@ -27,35 +24,22 @@ const ROOT = path.resolve(__dirname, "..");
 const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const TAILLES = [256, 128, 64, 48, 32, 24, 16];
 
-/* La marque, dans un carre de 24. Les chemins sont ceux de index.html. */
-const MARQUE = `
-  <defs>
-    <linearGradient id="g" x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#2FC1F0"/>
-      <stop offset="1" stop-color="#6C6DFC"/>
-    </linearGradient>
-  </defs>
-  <path fill="url(#g)" fill-rule="evenodd"
-        d="M 12 3 A 9 9 0 0 0 12 21 A 9 9 0 0 0 12 3 Z
-           M 12 5.2 A 6.8 6.8 0 0 1 12 18.8 A 6.8 6.8 0 0 1 12 5.2 Z"/>
-  <g transform="rotate(-40 12 12)">
-    <path fill="url(#g)" fill-rule="evenodd" opacity=".75"
-          d="M 2 12 A 10 3.6 0 0 0 22 12 A 10 3.6 0 0 0 2 12 Z
-             M 3.1 12 A 8.9 2.5 0 0 1 20.9 12 A 8.9 2.5 0 0 1 3.1 12 Z"/>
-  </g>
-  <circle cx="19.85" cy="7.61" r="1.9" fill="#EBFAFF"/>`;
+/* La marque : Saturne, lue dans assets/oryven-saturne.svg — la meme source
+   que la barre laterale et le site, pour qu'aucune des trois ne derive. */
+const SOURCE = fs.readFileSync(path.join(ROOT, "assets", "oryven-saturne.svg"), "utf8");
+const MARQUE = SOURCE.slice(SOURCE.indexOf(">") + 1, SOURCE.lastIndexOf("</svg>"));
 
 /* Une tuile sombre aux coins arrondis porte la marque : sur une barre des
    taches claire, un anneau fin et seul disparaitrait. En dessous de 32 px,
    la marque occupe davantage la tuile — a 16 px, chaque pixel compte. */
 function tuile(t) {
-  const marge = t >= 48 ? 0.17 : t >= 32 ? 0.12 : 0.06;
+  const marge = t >= 48 ? 0.1 : t >= 32 ? 0.06 : 0.02;
   const m = Math.round(t * marge);
   const r = Math.round(t * 0.22);
   return `<div style="position:absolute;left:XPX;top:0;width:${t}px;height:${t}px;">
     <svg width="${t}" height="${t}" viewBox="0 0 ${t} ${t}" xmlns="http://www.w3.org/2000/svg">
       <rect width="${t}" height="${t}" rx="${r}" fill="#111113"/>
-      <svg x="${m}" y="${m}" width="${t - 2 * m}" height="${t - 2 * m}" viewBox="0 0 24 24">${MARQUE}</svg>
+      <svg x="${m}" y="${m}" width="${t - 2 * m}" height="${t - 2 * m}" viewBox="0 0 64 64">${MARQUE}</svg>
     </svg></div>`;
 }
 

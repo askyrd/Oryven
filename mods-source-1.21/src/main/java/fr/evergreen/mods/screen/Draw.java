@@ -59,18 +59,15 @@ public final class Draw {
        etaient tous chauds. Un prix ne se compte pas dans la couleur d'une
        alerte.
 
-       CYAN est la seconde couleur de l'identite, celle du point de la
-       marque, et elle ne sert qu'a ca : un seul appel, dans marque(). Elle
-       est declaree ici plutot qu'ecrite en litteral parce que le launcher
-       la porte aussi (--cyan) et que la table de palette-commune.test.js
-       est le seul endroit qui puisse tenir les deux ensemble. */
+       CYAN n'existe plus : il ne servait qu'au point de l'ancienne marque,
+       et la marque est devenue Saturne (06/12/2026), dans ses propres
+       couleurs. */
     public static final int BG      = 0xFF0D0D0E;
     public static final int BG2     = 0xFF111113;
     public static final int SURFACE = 0xFF17171A;
     public static final int LINE    = 0xFF26262B;
     public static final int ACCENT  = 0xFF7DB8EB;
     public static final int ACCENT_T= 0xFFA9D3F5;
-    public static final int CYAN    = 0xFF5CC8F0;
     public static final int WARN    = 0xFFF0B04A;
     public static final int GOLD    = 0xFFF5C451;
     public static final int TEXT    = 0xFFF4F4F5;
@@ -348,7 +345,7 @@ public final class Draw {
     /* ------------------------------------------------------------------ */
 
     /**
-     * La marque Oryven : un anneau et son point, traces au rectangle.
+     * La marque Oryven : Saturne et son satellite, traces au rectangle.
      *
      * Pas une texture. Le launcher porte son icone en PNG, mais la deposer
      * dans le dossier de jeu pour la relire ici ferait dependre un ornement
@@ -368,32 +365,30 @@ public final class Draw {
      * le distingue d'une pastille, et c'est a peu pres tout ce que huit
      * pixels peuvent dire de l'anneau du logo.
      */
-    private static void marque(DrawContext ctx, int x, int y, int taille, int couleur) {
+    private static void marque(DrawContext ctx, int x, int y, int taille) {
         if (taille < 6) return;
         final int u = Math.max(1, taille / 8);      // le pixel de la marque
+        final int planete = 0xFFD9BC86;              // bandes beige de Saturne
+        final int ombre   = 0xFFB08A55;              // la bande ocre du bas
+        final int anneau  = 0xFFF0E2BF;              // l'anneau creme
 
-        /* { ligne, depart, largeur } en pixels de marque, sur une grille de
-           huit. Deux segments par ligne dessinent les deux flancs ; la
-           premiere et la derniere n'en ont qu'un, le cercle y est plat. */
-        final int[][] anneau = {
-            { 0, 3, 2 },
-            { 1, 1, 2 }, { 1, 5, 2 },
-            { 2, 1, 1 }, { 2, 6, 1 },
-            { 3, 0, 1 }, { 3, 7, 1 },
-            { 4, 0, 1 }, { 4, 7, 1 },
-            { 5, 1, 1 }, { 5, 6, 1 },
-            { 6, 1, 2 }, { 6, 5, 2 },
-            { 7, 3, 2 },
+        /* Saturne sur une grille de huit : la planete en disque, une bande
+           sombre en bas, l'anneau qui la traverse en penchant (plus bas a
+           gauche, plus haut a droite) et le satellite en haut a droite.
+           { ligne, depart, largeur, couleur }. */
+        final int[][] motif = {
+            { 1, 3, 2, planete },
+            { 2, 2, 4, planete },
+            { 3, 2, 4, planete }, { 3, 7, 1, anneau },
+            { 4, 0, 8, anneau },
+            { 5, 0, 1, anneau },  { 5, 2, 4, ombre },
+            { 6, 3, 2, ombre },
+            { 0, 7, 1, anneau },
         };
-        for (int i = 0; i < anneau.length; i++) {
-            rect(ctx, x + anneau[i][1] * u, y + anneau[i][0] * u,
-                 anneau[i][2] * u, u, couleur);
+        for (int i = 0; i < motif.length; i++) {
+            rect(ctx, x + motif[i][1] * u, y + motif[i][0] * u,
+                 motif[i][2] * u, u, motif[i][3]);
         }
-
-        /* Le point lumineux, pose SUR l'anneau en haut a droite, la ou le
-           logo le met. Dessine APRES, donc par-dessus : c'est un point de
-           l'orbite, pas un trou dedans. */
-        rect(ctx, x + 5 * u, y + u, 2 * u, u, CYAN);
     }
 
     /**
@@ -443,7 +438,7 @@ public final class Draw {
         text(ctx, pseudo, cx + FACE + ESPACE, ligne, TEXT);
 
         if (avecMarque) {
-            marque(ctx, x + w - PASTILLE_MARGE - 8, y + (h - 8) / 2, 8, ACCENT_T);
+            marque(ctx, x + w - PASTILLE_MARGE - 8, y + (h - 8) / 2, 8);
         }
         return w;
     }

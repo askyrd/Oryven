@@ -85,30 +85,40 @@
        tests de navigation le visent, et rien ne justifiait de les renommer. -->
   <nav class="rail" aria-label="Navigation principale">
 
-    <!-- La marque Oryven : un anneau, son orbite, et le point qui la porte.
-         Trois formes PLEINES et non des traits : la feuille de style pose
-         `fill: currentColor` sur tout svg et n'affecte aucun `stroke`, si
-         bien qu'un contour ne se serait vu nulle part. L'anneau est donc un
-         anneau au sens propre — un disque dont le centre est perce par
-         `fill-rule="evenodd"`. Le point est la seule chose de l'interface
-         qui porte le cyan : c'est la seconde couleur de l'identite, et elle
-         ne sert qu'a ca. -->
+    <!-- La marque Oryven : Saturne, aux couleurs de la vraie (bandes beige,
+         sable et ocre ; anneau creme), avec un satellite. Le dessin est celui
+         de assets/oryven-saturne.svg, la source unique de l'icone Windows
+         (tools/generer-icone.js) et du logo du site. Les couleurs sont des
+         ATTRIBUTS : la regle `svg { fill: currentColor }` ne vise que
+         l'element svg, et un attribut pose sur un enfant l'emporte sur ce
+         qu'il herite. -->
     <div class="brand">
       <div class="mark" title="Oryven">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path fill-rule="evenodd"
-                d="M 12 3 A 9 9 0 0 0 12 21 A 9 9 0 0 0 12 3 Z
-                   M 12 5.2 A 6.8 6.8 0 0 1 12 18.8 A 6.8 6.8 0 0 1 12 5.2 Z"/>
-          <g transform="rotate(-40 12 12)">
-            <path class="mark-orbit" fill-rule="evenodd"
-                  d="M 2 12 A 10 3.6 0 0 0 22 12 A 10 3.6 0 0 0 2 12 Z
-                     M 3.1 12 A 8.9 2.5 0 0 1 20.9 12 A 8.9 2.5 0 0 1 3.1 12 Z"/>
-          </g>
-          <!-- (19,85 ; 7,61) n'est pas un chiffre rond : c'est l'intersection
-               CALCULEE de l'orbite et de l'anneau, a 8,99 du centre pour un
-               anneau qui va de 6,8 a 9. Pose a vue, le point flottait a cote
-               de l'anneau ou le chevauchait ; la, il le touche. -->
-          <circle class="mark-dot" cx="19.85" cy="7.61" r="1.9"/>
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+            <defs>
+              <linearGradient id="sat-bandes" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#C9A56B"/><stop offset=".22" stop-color="#E8D3A2"/>
+                <stop offset=".34" stop-color="#D2B079"/><stop offset=".5" stop-color="#F0DFB4"/>
+                <stop offset=".64" stop-color="#C79A5E"/><stop offset=".78" stop-color="#E2C690"/>
+                <stop offset="1" stop-color="#A9824F"/>
+              </linearGradient>
+              <radialGradient id="sat-ombre" cx=".35" cy=".3" r=".8">
+                <stop offset=".55" stop-color="#000" stop-opacity="0"/>
+                <stop offset="1" stop-color="#000" stop-opacity=".38"/>
+              </radialGradient>
+              <clipPath id="sat-avant"><rect x="0" y="32" width="64" height="40"/></clipPath>
+            </defs>
+            <g transform="rotate(-24 32 32)">
+              <ellipse cx="32" cy="32" rx="29.5" ry="8.5" fill="none" stroke="#B89B6E" stroke-width="3.6"/>
+              <ellipse cx="32" cy="32" rx="29.5" ry="8.5" fill="none" stroke="#EADBB8" stroke-width="1.6"/>
+              <circle cx="32" cy="32" r="16" fill="url(#sat-bandes)"/>
+              <circle cx="32" cy="32" r="16" fill="url(#sat-ombre)"/>
+              <g clip-path="url(#sat-avant)">
+                <ellipse cx="32" cy="32" rx="29.5" ry="8.5" fill="none" stroke="#B89B6E" stroke-width="3.6"/>
+                <ellipse cx="32" cy="32" rx="29.5" ry="8.5" fill="none" stroke="#EADBB8" stroke-width="1.6"/>
+              </g>
+            </g>
+            <circle cx="53" cy="10" r="3" fill="#EADBB8"/>
         </svg>
       </div>
       <div class="wordmark">Oryven Client</div>

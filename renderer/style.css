@@ -51,7 +51,6 @@
   --accent-d: #5E9FD8;   /* enfonce */
   --accent-t: #A9D3F5;   /* l'accent quand il porte du TEXTE */
   /* Le cyan du logo. Rare : le point de la marque, et rien d'autre. */
-  --cyan:   #5CC8F0;
   /* Etats. L'or reste de l'or : une piece qui coute 250 ne se compte pas
      dans la couleur des alertes. */
   --ok:      #5FD39A;   /* verifie, chiffre, en ligne */
@@ -194,18 +193,10 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
 }
 
 .mark {
-  width: 24px; height: 24px; flex: 0 0 24px;
+  width: 28px; height: 28px; flex: 0 0 28px;
   color: var(--text);
   -webkit-app-region: no-drag;
 }
-/* L'orbite passe DERRIERE l'anneau sans s'en distinguer si elle a la meme
-   densite : on la pose a moitie transparente — le seul moyen, sans contour,
-   de rendre un croisement lisible. */
-.mark-orbit { opacity: .45; }
-/* Le point : la seconde couleur de l'identite, et le seul endroit de
-   l'interface qui la porte en aplat. */
-.mark-dot { fill: var(--cyan); }
-
 .wordmark {
   font-family: var(--display);
   font-size: 17px; font-weight: 700;
