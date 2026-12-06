@@ -7691,3 +7691,112 @@ plus référencées ; les supprimer reste la décision du propriétaire.
 contrôlée — le joueur lance `dist/`, pas les sources. Aucun arbre Java n'a
 changé dans cette passe : les jars livrés sont ceux de la passe 51, et le
 garde de livraison le confirme octet pour octet.
+
+# Cinquante-troisième passe — redessiner, cette fois
+
+*6 décembre 2026.*
+
+La passe 52 avait refait l'accueil et la sécurité. Le propriétaire a posté une
+capture de l'accueil et écrit, en substance : *c'est exactement le même design,
+tu as juste changé la page Jouer ?* Il avait raison une deuxième fois. Le rail,
+la typographie, les boutons, les formulaires et sept écrans sur neuf n'avaient
+pas bougé. Cette passe refait **le cadre et tous les écrans**.
+
+## Ce qui a changé de forme
+
+**Le cadre.** La barre latérale est large (236 px) et écrit ses libellés, en
+trois groupes — *Jeu*, *Personnalisation*, *Communauté* — avec le compte du
+joueur en bas, son menu s'ouvrant vers le haut. La barre du haut ne porte plus
+que la recherche (Ctrl K), l'état en ligne, les pièces, les notifications et les
+boutons de fenêtre. Le contenu est centré et borné à 1320 px : sur 1920 px, il
+ne s'étale plus d'un bord à l'autre.
+
+**La typographie.** Les capitales espacées recouvraient tout le launcher, titres
+compris. Elles ne restent que sur les micro-libellés (surtitres, clés de
+tableau). Les titres sont en casse normale, gras, serrés.
+
+**La forme.** Quatre rayons (22, 16, 11, 7 px) et le rayon plein réservé aux
+pastilles. Il n'y a plus de boîte à angle droit. Les tableaux clé/valeur sont
+devenus des tuiles ; les options, des cartes ; les contrôles de sécurité, des
+cartes ; les amis, une messagerie à deux volets ; les mods, des cartes à
+interrupteur ; les versions, de grandes cartes illustrées ; les actualités, une
+mosaïque avec une grande carte.
+
+Aucun identifiant du document n'a changé de sens, aucune fonction du script non
+plus : `app.js` n'a reçu qu'une seule ligne (voir plus bas).
+
+## Ce que le premier vrai coup d'œil a trouvé
+
+Le rendu a été regardé écran par écran, à 1920×1080, 1240×780 et 900×600, avec
+les menus et fenêtres ouverts. Quatre défauts, tous invisibles à la lecture du
+CSS :
+
+- **Une règle visait un `<div>` que le script ne crée pas.** `.mod > div`,
+  alors que `renderMods` bâtit le corps de la carte en `<span>`. L'interrupteur
+  se collait au titre au lieu d'aller au bord de la carte. Le garde de la passe
+  52 ne pouvait pas le voir : la classe existait, c'est le *type d'élément*
+  qui mentait.
+- **Le menu des notifications passait sous la carte d'accueil.** La barre du
+  haut n'avait aucun empilement propre ; la scène, positionnée plus bas dans le
+  document, la recouvrait.
+- **Huit commandes de la boutique** (une recherche et sept filtres) se
+  rangeaient en deux lignes de largeurs différentes, la dernière orpheline.
+  Grille de quatre : deux rangées pleines.
+- **Les actualités laissaient une carte seule en bas.** La mosaïque se range
+  maintenant en 2×2 + 3, et se replie en dessous de 1100 et de 860 px.
+
+Et un défaut d'accessibilité que j'allais introduire : en dessous de 1060 px le
+rail se replie sur ses icônes, et `display: none` sur le nom du joueur aurait
+laissé le bouton du compte sans nom accessible. Le texte est masqué
+visuellement, pas retiré.
+
+## Un couplage, désormais gardé
+
+La pastille du compte est passée de 22 à 36 px. `peindreTete()` place des
+régions de la planche de peau en multiples de `TETE_PX` : oublier l'un des deux
+côtés aurait donné une tête coupée, sans aucune erreur. Le commentaire « voir
+`.acct-face` » qui les reliait est ce qu'on écrit à la place d'un contrôle.
+`tests/tete-et-pastille.test.js` mesure la constante et chaque dimension que la
+feuille donne à `.acct-face`. Vérifié : il échoue (`la pastille mesure width 36…
+alors que TETE_PX vaut 22`) quand on les désaccorde, et passe sinon.
+
+## Comment le rendu a été vu
+
+Le volet d'aperçu de l'application mesure 409 px de large : inutilisable pour
+juger une disposition. Les captures viennent d'Edge sans fenêtre, en pleine
+résolution, contre le serveur statique de la passe 52 (qui injecte le pont
+simulé). Deux pièges :
+
+- la CSP de la page interdit les scripts **en ligne** : la première injection
+  de navigation ne faisait rien, et trois captures « différentes » étaient la
+  même image. Un script externe l'a réglé ;
+- un rendu asynchrone qui répond après un clic peut repeindre par-dessus : une
+  capture de l'onglet *Amis* montrait la liste des demandes. Ce n'est pas un
+  défaut du launcher (le clic réel arrive après le rendu), mais il a fallu le
+  vérifier dans la page avant de l'écarter.
+
+Le pont simulé a été enrichi — amis, boutique, serveurs, skin et capes — pour
+voir les écrans **remplis** : une boutique vide ne dit rien de sa grille.
+
+Ces outils vivent hors du dépôt, exprès.
+
+## Ce qui reste à l'œil du propriétaire
+
+**Le résultat dans l'application réelle.** Tout ce qui précède a été vu dans un
+navigateur, jamais dans Electron : c'est à lui de juger si la direction est
+enfin la bonne.
+
+La police : Geist n'est pas installée sur cette machine, le launcher retombe sur
+Segoe UI Variable. L'embarquer (licence OFL) demande un téléchargement, donc son
+accord.
+
+## Ce qui reste à faire de la demande
+
+Inchangé : le paysage en blocs du menu en jeu (`FondEverGreen.java`), le nom de
+l'exe et du paquet (qui doit d'abord répondre à la migration
+d'`appData/EverGreenClient`), la sécurité, la bascule de Base44 vers WebStrator.
+
+## État des tests
+
+`npm test` : vert, sortie 0. `npm run dist` relancé et la livraison contrôlée.
+Aucun arbre Java n'a changé : les jars livrés sont ceux de la passe 51.

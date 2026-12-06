@@ -533,7 +533,7 @@ function renderAccount() {
  * (40,8)-(48,16). Les deux sont empiles, le chapeau au-dessus : beaucoup de
  * skins ne dessinent leurs cheveux que la.
  */
-const TETE_PX = 22;      // la pastille, en pixels — voir .acct-face
+const TETE_PX = 36;      // la pastille, en pixels — voir .acct-face
 
 function peindreTete() {
   const face = $("acctFace");

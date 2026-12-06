@@ -1,17 +1,30 @@
 /* ==========================================================================
-   Oryven — direction visuelle : instrument, pas paysage.
-   Fond quasi noir legerement bleute, une seule couleur d'identite — le violet
-   de la marque — et du cyan en second, repris de l'anneau du logo. Les
-   donnees se lisent en chasse fixe : le launcher affiche des ETATS, et un
-   etat se lit comme un cadran, pas comme une phrase.
+   Oryven — direction visuelle v2 : un launcher, pas un tableau de bord.
 
-   Les noms disent le ROLE, jamais la matiere. L'ancienne palette s'appelait
-   bark / needle / moss / lichen / ember : des noms de foret, justes tant que
-   le client s'appelait EverGreen, et devenus faux le jour du changement de
-   nom. Un jeton « lichen » portant du violet aurait ete, trait pour trait, le
-   defaut que ce depot traque — un nom qui ment a son contenu.
+   La premiere refonte avait change les COULEURS et la forme de quelques
+   cartes. Le proprietaire a regarde et dit : c'est exactement la meme chose.
+   Il avait raison — meme rail, meme typographie en capitales espacees, memes
+   boites a angles droits sur sept ecrans. Cette version change ce que
+   l'oeil lit en premier :
+
+     - une barre laterale LARGE, avec ses libelles, ses groupes et le compte
+       du joueur en bas ;
+     - une typographie de site, pas de signaletique : sans-serif gras, serre,
+       en casse normale. Les capitales espacees ne restent que sur les
+       micro-libelles (surtitres, cles de tableau) ;
+     - des SURFACES : fonds pleins, rayons francs, un filet discret. Plus
+       aucune boite a angle droit ;
+     - un contenu CENTRE et borne en largeur, qui ne s'etale plus d'un bord
+       a l'autre d'un ecran de 1920 px.
+
+   Deux fonds seulement : le champ (degrades calcules, plus bas) et les
+   surfaces. Une seule couleur d'identite — le violet de la marque — et du
+   cyan en second, repris de l'anneau du logo.
+
+   Les noms disent le ROLE, jamais la matiere : un jeton « lichen » portant
+   du violet serait le defaut que ce depot traque, un nom qui ment a son
+   contenu.
    ========================================================================== */
-
 :root {
   /* Surfaces — noir bleute, jamais neutre */
   --bg:       #08090D;
@@ -20,88 +33,58 @@
   --surface2: #151821;
   --line:     #1E212B;
   --line2:    #2A2E3A;
-
   /* Texte — trois niveaux, et ils se distinguent reellement.
    *
    * Mesures sur --surface : 16,9:1 / 11,9:1 / 7,1:1. Les rapports d'un
-   * niveau au suivant sont de 1,42 et 1,67 : la hierarchie se VOIT. C'est la
-   * contrainte que l'ancienne palette avait ratee une fois — --haze et
-   * --mute n'etaient separes que de douze unites par canal, deux noms pour
-   * un seul gris. */
+   * niveau au suivant sont de 1,42 et 1,67 : la hierarchie se VOIT. */
   --text:   #F2F3F5;   /* titres et valeurs vives */
   --text2:  #C9CEDB;   /* texte courant */
   --muted:  #9AA0AD;   /* texte discret — 7,1:1 */
   --dim:    #6B7180;   /* filets et bordures UNIQUEMENT, jamais du texte :
                           3,8:1, sous le seuil, et c'est assume */
-
-  /* Identite — le violet de la marque */
-  /* DEUX jetons pour une seule teinte, et ce n'est pas un doublon.
+  /* Identite — le violet de la marque.
    *
+   * DEUX jetons pour une seule teinte, et ce n'est pas un doublon.
    * --accent vaut 4,31:1 sur --surface : au-dessous du seuil. Il REMPLIT
-   * (boutons, barres, pastilles) et ne porte jamais de texte. Quand l'accent
-   * doit etre lu — un lien, une valeur, un libelle actif — c'est --accent-t
-   * qui sert, a 7,61:1. Un seul jeton pour les deux aurait force a choisir
-   * entre un violet delave sur les aplats et un violet illisible en texte. */
+   * (boutons, barres, pastilles) et ne porte jamais de texte. Quand
+   * l'accent doit etre lu — un lien, une valeur, un libelle actif — c'est
+   * --accent-t qui sert, a 7,61:1. */
   --accent:   #7C5CFF;   /* remplissages */
   --accent-d: #6A48F5;   /* enfonce */
   --accent-t: #A897FF;   /* l'accent quand il porte du TEXTE — 7,6:1 */
-
   /* Second accent — le cyan de l'anneau du logo. Rare, decoratif. */
   --cyan:   #22D3EE;
   --cyan-d: #0FB6CF;
-
-  /* Etats.
-   *
-   * L'ancienne palette n'avait qu'un --ember pour TROIS roles : l'action,
-   * l'avertissement et la monnaie. Trois sens pour une couleur, ce qui
-   * passait inapercu tant qu'ils etaient tous les trois chauds. Avec un
-   * accent violet il fallait trancher — ou tous les avertissements
-   * devenaient violets, ou tous les boutons devenaient ambre.
-   *
-   * L'or reste de l'or : une piece qui coute 250 ne se compte pas en violet. */
+  /* Etats. L'or reste de l'or : une piece qui coute 250 ne se compte pas
+     en violet. */
   --ok:      #3CCF8E;   /* verifie, chiffre, en ligne */
   --warn:    #F0A84A;   /* avertissement */
   --warn-d:  #C97F28;
   --gold:    #F5C451;   /* monnaie et favoris */
   --danger:  #FF6B6B;   /* erreur */
-
-  /* Typographie.
-   *
-   * L'ancienne etait condensee et en capitales — de la signaletique de
-   * sentier, cohrente avec la foret. Oryven lit des cadrans : une grotesque
-   * geometrique pour l'interface, une chasse fixe pour toute valeur. */
+  /* Typographie : une grotesque pour l'interface, une chasse fixe pour
+     toute valeur. Geist et Inter passent d'abord s'ils sont installes ;
+     sinon Segoe UI Variable, presente sur Windows 11. */
   --display: "Geist", "Inter", "Segoe UI Variable Display", "Segoe UI",
              system-ui, -apple-system, sans-serif;
   --body:    "Geist", "Inter", "Segoe UI Variable Text", "Segoe UI",
              system-ui, -apple-system, sans-serif;
   --data:    "Geist Mono", "Cascadia Mono", "Consolas", "SF Mono",
              ui-monospace, monospace;
-
-  /* LA FORME, ET POURQUOI ELLE CHANGE.
-   *
-   * L'interface d'avant etait faite d'angles DROITS et de filets d'un
-   * pixel : des cadres poses sur le fond, jamais des surfaces. C'est un
-   * langage coherent — celui d'un instrument — mais c'est exactement celui
-   * d'EverGreen, et repeindre ses filets en violet donnait le meme
-   * launcher d'une autre couleur.
-   *
-   * Oryven empile des CARTES : un fond plein, un rayon franc, un filet
-   * discret par-dessus. Trois rayons suffisent, et ils ne se melangent
-   * pas — une carte, une commande, une pastille :
-   *
+  /* LA FORME. Quatre rayons, et ils ne se melangent pas :
+   *   --radius-l   la carte d'accueil, les fenetres modales
    *   --radius     les cartes et les panneaux
-   *   --radius-s   les boutons, les champs, les cases du rail
-   *   --radius-xs  les pastilles et les petits marqueurs
-   *
-   * Le rayon plein (999px) est reserve aux pastilles RONDES qui ne portent
-   * qu'un chiffre. Un bouton entierement arrondi ne dit plus ou il
-   * commence. */
-  --radius:    14px;
-  --radius-s:  10px;
-  --radius-xs: 8px;
-
-  --rail-w:  76px;
-  --pad:     clamp(20px, 3vw, 38px);
+   *   --radius-s   les boutons, les champs, les entrees de menu
+   *   --radius-xs  les touches, les marqueurs
+   * Le rayon plein (999px) est reserve aux pastilles. */
+  --radius-l:  22px;
+  --radius:    16px;
+  --radius-s:  11px;
+  --radius-xs: 7px;
+  --rail-w:  236px;
+  --top-h:   58px;
+  --pad:     clamp(20px, 3vw, 40px);
+  --shadow:  0 22px 60px -12px rgba(0, 0, 0, .65);
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -121,1031 +104,60 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
 button { cursor: pointer; border: 0; background: none; }
 svg { width: 100%; height: 100%; fill: currentColor; display: block; }
 
-/* Les regles d'auteur ci-dessous fixent display sur des elements masques par
-   l'attribut hidden (.prog notamment). Sans ce garde-fou, hidden n'a plus
-   aucun effet et la barre de progression reste visible en permanence. */
+/* `[hidden]` doit rester plus fort que n'importe quel `display:` posé
+   ailleurs : sans cela, donner `display: grid` a un voile le rendrait
+   visible en permanence — le piege classique. */
 [hidden] { display: none !important; }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-t);
   outline-offset: 2px;
 }
 
-/* ------------------------------- Fond ----------------------------------- */
+/* ------------------------------ Fond ------------------------------------ */
 
 #bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; }
-
-/* LE FOND N'EST PLUS UNE PHOTOGRAPHIE, ET C'EST LE POINT DE LA BASCULE.
- *
- * C'etait une foret en 4K, plus son 1080p : huit megaoctets, un decodage a
- * chaque demarrage, et la derniere chose franchement EverGreen de
- * l'interface. Un launcher aux jetons violets pose sur une photo de sapins
- * aurait eu l'air a moitie basculé — la moitie la plus visible.
- *
- * Le champ est donc CALCULE, pas peint : trois degrades et un aplat. Ce
- * n'est pas un repli, c'est strictement mieux ici — zero octet livre, zero
- * decodage, net a toutes les densites, et il suit la fenetre exactement, la
- * ou une image se degradait des que l'echelle n'etait pas entiere.
- *
- * On s'inspire du site Oryven sans le recopier : lui pose un aplat et une
- * carte en degrade, on garde l'aplat et on y met un ANNEAU immense, repris
- * de la marque, a neuf pour cent d'opacite. Il ne se remarque pas ; il se
- * remarquerait s'il n'y etait pas.
- *
- * Les deux JPEG restent dans assets/ sans plus aucun lecteur. Ils ne sont
- * pas supprimes ici : c'est au proprietaire de dire s'il veut pouvoir
- * revenir a une photo. */
 
 .bg-layer {
   position: absolute; inset: -5%;
   background: center/cover no-repeat;
   will-change: transform;
   transform: translate3d(0, 0, 0);
+  /* Parallaxe : app.js pose --px et --py selon le pointeur. */
   translate: var(--px, 0) var(--py, 0);
 }
 
+/* Le champ Oryven : trois degrades et un aplat, calcules. Aucune image —
+   le fond d'avant portait une photographie de foret. */
 #bgChamp {
-  /* L'ordre compte : en CSS, la PREMIERE couche est la plus haute.
-     L'anneau passe donc devant les lueurs, et l'aplat ferme la pile.
-
-     L'anneau est dimensionne en vmax et non en pourcentage : un pourcentage
-     suit les deux cotes de la fenetre et l'aurait rendu ovale a chaque
-     redimensionnement. Il est volontairement plus grand que la fenetre —
-     la courbure se lit mieux quand on n'en voit qu'un arc. */
   background:
     radial-gradient(circle 44vmax at 74% 24%,
       transparent 0 54%,
       rgba(124, 92, 255, .065) 58%,
       transparent 62%),
-    /* La lueur de la marque, en haut a droite : la seule chose chaude du
-       champ, et elle ne porte aucun texte — le contenu vit a gauche. */
     radial-gradient(118% 92% at 86% 6%, rgba(124, 92, 255, .16), transparent 58%),
-    /* Le contrepoids cyan, deux fois plus discret que le violet : c'est un
-       second accent, pas un second accent principal. */
     radial-gradient(92% 82% at 6% 98%, rgba(34, 211, 238, .075), transparent 60%),
     var(--bg);
   animation: drift 140s ease-in-out infinite alternate;
 }
-
-/* Derive lente. Portee par transform, seule propriete composee par le GPU :
-   animer background-position forcerait un recalcul de mise en page a chaque
-   image et ferait tomber la fluidite. */
 @keyframes drift {
   from { transform: translate3d(0, 0, 0) scale(1.03); }
   to   { transform: translate3d(-1.4%, -0.9%, 0) scale(1.08); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .bg-layer { animation: none; translate: none; }
-}
-
-/* LE VOILE A DISPARU AVEC LA PHOTO.
- *
- * Il existait pour une seule raison, et son propre commentaire la disait :
- * « la photo doit rester lisible en tant qu'image » tout en ne passant pas
- * devant le texte. Un voile a .48–.62 par-dessus un champ deja presque noir
- * n'aurait plus rien a tamiser : il aurait seulement ecrase les deux lueurs
- * qui font tout le fond, et on aurait remonte leur opacite pour compenser un
- * voile qui ne servait plus a rien.
- *
- * Son second role — une lueur ambre en haut a droite — est repris par la
- * lueur violette du champ, a sa place et dans la bonne couleur.
- *
- * #bgScrim reste : son role est different et toujours valable. Il suit la
- * MISE EN PAGE (sombre a gauche, ou le contenu vit ; transparent a droite),
- * ce que ni une photo ni un champ ne savent faire. Ses opacites sont
- * divisees par deux, parce qu'il n'a plus une photographie a couvrir mais un
- * aplat. */
-
-/* ------------------------------ Ossature -------------------------------- */
-
-.shell {
-  position: relative; z-index: 1;
-  display: flex; height: 100%;
-}
-
-/* Rail */
-
-.rail {
-  width: var(--rail-w);
-  flex: 0 0 var(--rail-w);
-  display: flex; flex-direction: column; align-items: center;
-  gap: 5px;
-  padding: 12px 0 14px;
-  background: rgba(11,12,17,.96);
-  border-right: 1px solid var(--line);
-  backdrop-filter: blur(14px);
-}
-
-.mark {
-  width: 30px; height: 30px;
-  color: var(--accent);
-  margin-bottom: 14px;
-  -webkit-app-region: no-drag;
-}
-
-/* L'orbite passe DERRIERE l'anneau sans s'en distinguer si elle a la meme
-   densite : a trente pixels, deux formes pleines de la meme couleur qui se
-   croisent ne font qu'une tache. On la pose donc a moitie transparente —
-   c'est le seul moyen, sans contour, de rendre un croisement lisible. */
-.mark-orbit { opacity: .5; }
-
-/* Le point : la seconde couleur de l'identite, et le seul endroit du
-   launcher qui la porte. --cyan existe aussi en jeu (Draw.CYAN), et c'est
-   tests/palette-commune.test.js qui tient les deux valeurs ensemble. */
-.mark-dot { fill: var(--cyan); }
-
-.rail-gap { flex: 1; }
-
-/* LES CASES DU RAIL.
- *
- * L'onglet actif se signalait par un TRAIT de deux pixels colle au bord
- * gauche du rail, a douze pixels de son icone. Il fallait le chercher, et
- * sur un rail de huit entrees il se confondait avec la bordure du rail
- * lui-meme.
- *
- * Il devient une CASE PLEINE : la surface change, pas un ornement a cote.
- * C'est le meme geste que les cartes — on remplit au lieu de cerner — et
- * ca se lit du coin de l'oeil, ce qu'un filet de deux pixels ne fait pas.
- *
- * LE LIBELLE EST ECRIT, PAS SURVOLE. Il existait depuis toujours, en
- * `data-label`, mais seul un `::after` au survol le montrait — et un
- * `content:` d'un pseudo-element n'est pas du texte : les dix boutons
- * n'avaient AUCUN nom accessible, un lecteur d'ecran annoncait dix fois
- * « bouton ». Dix pictogrammes dessines a la main qu'il faut apprendre, et
- * dont on ne peut demander le nom qu'en passant la souris dessus un par
- * un. Le libelle descend donc sous l'icone, en vrai texte dans le
- * document : le rail s'elargit de dix pixels et cesse d'etre un rebus. */
-.nav {
-  position: relative;
-  width: 62px;
-  display: flex; flex-direction: column; align-items: center; gap: 5px;
-  padding: 8px 2px 7px;
-  color: var(--muted);
-  border: 1px solid transparent;
-  border-radius: var(--radius-s);
-  transition: color .16s, background .16s, border-color .16s;
-}
-
-.nav svg { width: 20px; height: 20px; }
-
-/* Le libelle sous l'icone. Minuscule et tres espace : il NOMME, il
-   n'attire pas — l'icone reste ce qu'on vise, le mot ce qu'on lit la
-   premiere fois et la fois ou l'on doute. */
-.nav-label {
-  font-family: var(--display);
-  font-size: 9px; font-weight: 600;
-  letter-spacing: .1em; text-transform: uppercase;
-  line-height: 1;
-}
-
-.nav:hover { color: var(--text); background: rgba(124,92,255,.09); }
-
-.nav.on {
-  color: var(--accent-t);
-  background: rgba(124,92,255,.14);
-  border-color: rgba(124,92,255,.34);
-}
-
-/* Colonne principale */
-
-.main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-
-.topbar {
-  height: 46px; flex: 0 0 46px;
-  display: flex; align-items: center; justify-content: space-between;
-  padding-left: var(--pad);
-  border-bottom: 1px solid var(--line);
-  -webkit-app-region: drag;
-}
-
-.wordmark {
-  font-family: var(--display);
-  font-size: 16px; font-weight: 600;
-  letter-spacing: .22em; text-transform: uppercase;
-  color: var(--text);
-}
-.wordmark span { color: var(--accent); }
-
-.topbar-right {
-  display: flex; align-items: stretch; gap: 14px;
-  height: 100%;
-  -webkit-app-region: no-drag;
-}
-
-.acct {
-  display: flex; align-items: center; gap: 9px;
-  padding: 0 12px;
-  border-left: 1px solid var(--line);
-  border-right: 1px solid var(--line);
-  transition: background .16s;
-}
-.acct:hover { background: rgba(124,92,255,.06); }
-
-.acct-face {
-  width: 22px; height: 22px;
-  background: var(--surface2);
-  border: 1px solid var(--line);
-  flex: 0 0 22px;
-  /* La tete est decoupee a meme la planche de skin — voir peindreTete().
-     Sans `pixelated`, le navigateur lisse huit pixels sur vingt-deux et la
-     tete devient une tache. */
-  background-repeat: no-repeat;
-  image-rendering: pixelated;
-}
-
-.acct-wrap { position: relative; display: flex; }
-.acct-caret { color: var(--text2); font-size: 10px; margin-left: 2px; }
-
-/* Le menu du compte.
- *
- * Ancre sur .acct-wrap et non sur la barre : il doit suivre la pastille,
- * dont la largeur change avec la longueur du pseudo. */
-.acct-menu {
-  position: absolute; top: calc(100% + 6px); right: 0; z-index: 60;
-  min-width: 246px;
-  background: var(--surface2);
-  border: 1px solid var(--line);
-  box-shadow: 0 14px 34px rgba(0,0,0,.46);
-  padding: 5px;
-  display: flex; flex-direction: column;
-}
-
-.acct-item {
-  display: flex; align-items: center; gap: 10px;
-  width: 100%; padding: 8px 10px;
-  font-size: 13.5px; color: var(--text2);
-  text-align: left;
-  transition: background .12s, color .12s;
-}
-.acct-item:hover { background: rgba(124,92,255,.09); color: var(--text); }
-.acct-item.danger:hover { background: rgba(255,107,107,.16); color: #FFD7D7; }
-.acct-item[disabled] { opacity: .4; pointer-events: none; }
-
-.am-ic { width: 16px; text-align: center; font-size: 13px; color: var(--accent); }
-.am-lab { flex: 1; }
-.am-val { font-size: 12px; color: var(--muted); }
-
-/* La pastille de statut : verte en ligne, creuse en invisible. C'est le seul
-   endroit ou l'etat se lit sans ouvrir de sous-menu. */
-.am-dot {
-  width: 9px; height: 9px; margin-left: 4px; margin-right: 3px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 2px rgba(124,92,255,.18);
-}
-.am-dot.invisible { background: transparent; border: 1.5px solid var(--muted); box-shadow: none; }
-
-.acct-sep { height: 1px; background: var(--line); margin: 5px 2px; }
-
-.acct-text { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.25; }
-.acct-name { font-size: 13.5px; font-weight: 600; }
-.acct-state { font-size: 12px; color: var(--text2); }
-
-.wctl { display: flex; }
-
-.wc {
-  width: 42px;
-  color: var(--text2);
-  font-size: 16px;
-  transition: background .14s, color .14s;
-}
-.wc:hover { background: rgba(242,243,245,.09); color: var(--text); }
-.wc.danger:hover { background: var(--danger); color: #fff; }
-
-/* Scene */
-
-.stage { flex: 1; overflow: hidden; position: relative; }
-
-.view {
+/* Teinte du fond de boutique equipe. `screen` et non `color` : `color`
+   garde la luminance, donc ne fait RIEN sur un aplat presque noir — les
+   seize fonds payants seraient devenus invisibles. */
+#bgTint {
   position: absolute; inset: 0;
-  overflow-y: auto; overflow-x: hidden;
-  padding: var(--pad);
-  display: none;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .5s ease, background .5s ease;
+  mix-blend-mode: screen;
 }
-.view.on { display: block; }
+#bgTint.on { opacity: .22; }
 
-.view::-webkit-scrollbar { width: 9px; }
-.view::-webkit-scrollbar-track { background: transparent; }
-.view::-webkit-scrollbar-thumb { background: var(--surface2); }
-.view::-webkit-scrollbar-thumb:hover { background: var(--line); }
-
-/* ------------------------- Elements typographiques ---------------------- */
-
-.eyebrow {
-  display: block;
-  font-family: var(--display);
-  font-size: 12px; font-weight: 600;
-  letter-spacing: .3em; text-transform: uppercase;
-  color: var(--accent);
-  margin-bottom: 10px;
-}
-
-h1 {
-  font-family: var(--display);
-  font-size: clamp(26px, 3.4vw, 38px);
-  font-weight: 600;
-  letter-spacing: .05em; text-transform: uppercase;
-  line-height: 1;
-}
-
-.lead { color: var(--text2); font-size: 14.5px; margin-top: 7px; max-width: 56ch; }
-
-/* Le titre de section perd son filet.
-   Il en portait un sur toute la largeur, ce qui avait un sens quand la
-   section etait une LISTE sans contour : le filet lui servait de bord.
-   Les sections sont faites de cartes maintenant, et chaque carte a le
-   sien — deux bords pour une separation en font un de trop. */
-.sec {
-  font-family: var(--display);
-  font-size: 11.5px; font-weight: 600;
-  letter-spacing: .22em; text-transform: uppercase;
-  color: var(--muted);
-  margin-bottom: 12px;
-}
-
-.head {
-  display: flex; align-items: flex-end; justify-content: space-between;
-  gap: 20px; flex-wrap: wrap;
-  margin-bottom: 26px;
-}
-
-.head-tools { display: flex; align-items: center; gap: 9px; }
-
-/* Boutons */
-
-/* Les boutons secondaires. Meme rayon que les cases du rail et que les
-   pastilles de la carte de lancement : trois familles, un seul rayon pour
-   tout ce qui se CLIQUE, un autre pour tout ce qui CONTIENT. */
-.btn {
-  font-family: var(--display);
-  font-size: 13.5px; font-weight: 600;
-  letter-spacing: .13em; text-transform: uppercase;
-  padding: 10px 17px;
-  border: 1px solid var(--line2);
-  border-radius: var(--radius-s);
-  color: var(--text);
-  transition: background .16s, border-color .16s, color .16s;
-}
-.btn.tight { padding: 7px 12px; font-size: 13px; }
-
-.btn.ghost:hover { border-color: var(--accent-d); color: var(--accent); }
-
-.btn.solid {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #08090D;
-}
-.btn.solid:hover { background: var(--text); border-color: var(--text); }
-
-/* Un bouton ARME, qui attend un second clic.
- *
- * « Tout retirer » vide treize emplacements d'un geste, et les remettre en
- * demanderait treize. Il s'arme donc au premier clic. Changer son seul
- * libelle ne suffisait pas : on vient de cliquer la, le regard est ailleurs,
- * et le second clic part avant d'avoir lu. La teinte d'alarme, elle, se voit
- * en peripherie. */
-.btn.armed {
-  border-color: var(--danger);
-  color: #FFD7D7;
-  background: rgba(255, 107, 107, .14);
-}
-.btn.armed:hover { background: var(--danger); color: #fff; }
-
-/* ------------------------------- Accueil -------------------------------- */
-
-/* LA CARTE DE LANCEMENT.
- *
- * Ce n'est plus un cadre transparent pose sur le decor : c'est une SURFACE,
- * avec sa propre lumiere. La lueur violette naît dans son coin haut-droit
- * et s'eteint vers le texte, qui vit en bas a gauche — donc la ou la carte
- * est la plus sombre. C'est ce qui permet de se passer du voile epais
- * qu'il fallait avant pour rattraper une photographie.
- *
- * L'image que le launcher pose parfois sur cet element (un fond equipe)
- * reste peinte PAR-DESSUS ce degrade, puisqu'elle arrive en
- * `background-image` depuis le script : le degrade est alors son fond, et
- * non un concurrent. */
-.hero {
-  position: relative;
-  min-height: clamp(200px, 28vh, 268px);
-  display: flex; align-items: stretch;
-  padding: clamp(22px, 3vw, 32px);
-  border: 1px solid var(--line2);
-  border-radius: var(--radius);
-  overflow: hidden;
-  margin-bottom: 26px;
-  background:
-    radial-gradient(118% 150% at 92% -22%, rgba(124, 92, 255, .40), transparent 60%),
-    radial-gradient(70% 120% at 100% 6%, rgba(34, 211, 238, .10), transparent 58%),
-    linear-gradient(118deg, var(--surface) 0%, #12101f 52%, #191338 100%);
-  background-size: cover;
-  background-position: center 38%;
-  background-repeat: no-repeat;
-}
-
-/* Le voile ne tamise plus une photo — il n'y en a plus. Il ne reste que
-   pour le cas ou un fond EQUIPE est pose sur la carte : la, le texte a de
-   nouveau besoin qu'on lui fasse de la place. Sans image, il est presque
-   invisible, et c'est voulu : la carte est deja sombre la ou on lit. */
-.hero-shade {
-  position: absolute; inset: 0;
-  background:
-    linear-gradient(to top, rgba(11,12,17,.52) 0%, rgba(11,12,17,.16) 44%, transparent 72%),
-    linear-gradient(to right, rgba(11,12,17,.34), transparent 56%);
-}
-
-.hero-body {
-  position: relative;
-  width: 100%;
-  display: flex; flex-direction: column; justify-content: flex-end;
-}
-
-/* LA CARTE A DEUX MOITIES.
- *
- * Elle n'en avait qu'une : tout le contenu tenait dans 640 px a gauche, et
- * les six cents pixels de droite etaient un degrade violet et rien. C'est
- * ce vide qui faisait dire que la refonte n'en etait pas une — on avait
- * repeint une colonne, pas redessine un ecran.
- *
- * A droite va ce que la gauche ne dit pas : trois chiffres de l'etat du
- * client, qui vivaient jusqu'ici dans une colonne separee a cote des
- * actualites. La bande se place en BAS et a DROITE, alignee sur la ligne
- * du bouton, pour que l'oeil descende le titre puis traverse. */
-.hero-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: clamp(20px, 4vw, 56px);
-  align-items: end;
-}
-
-.hero-main { min-width: 0; }
-
-/* Les chiffres. Chacun se lit de haut en bas : la valeur d'abord, son nom
-   dessous en petit. L'inverse — cle puis valeur sur une ligne — etait un
-   tableau ; celui-ci est un tableau de bord. */
-.hero-stats {
-  display: flex;
-  gap: clamp(18px, 2.6vw, 38px);
-  padding-left: clamp(18px, 2.6vw, 38px);
-  border-left: 1px solid var(--line2);
-}
-
-.stat { display: flex; flex-direction: column; gap: 5px; white-space: nowrap; }
-
-.stat-val {
-  font-family: var(--data);
-  font-size: clamp(17px, 1.8vw, 21px);
-  font-weight: 600;
-  line-height: 1;
-  color: var(--text);
-}
-.stat-val.good { color: var(--accent-t); }
-.stat-val.warn { color: var(--warn); }
-.stat-val.bad  { color: var(--danger); }
-
-.stat-key {
-  font-family: var(--display);
-  font-size: 10px; font-weight: 600;
-  letter-spacing: .18em; text-transform: uppercase;
-  color: var(--muted);
-}
-
-/* Sous 980 px, la bande passerait a deux chiffres par ligne et pousserait
-   la carte en hauteur. Elle se range alors SOUS le bouton, filet en haut
-   plutot qu'a gauche : meme information, meme ordre de lecture. */
-@media (max-width: 980px) {
-  .hero-grid { grid-template-columns: 1fr; gap: 22px; }
-  .hero-stats {
-    padding-left: 0; padding-top: 20px;
-    border-left: 0; border-top: 1px solid var(--line2);
-  }
-}
-
-/* Le libelle au-dessus du titre. Il dit ce que le titre EST, ce qu'un
-   numero de version seul ne dit pas quand on ouvre le launcher pour la
-   premiere fois. */
-.hero-label {
-  display: block;
-  font-family: var(--display);
-  font-size: 11px; font-weight: 600;
-  letter-spacing: .26em; text-transform: uppercase;
-  color: var(--muted);
-  margin-bottom: 8px;
-}
-
-/* Le TITRE de la carte, et non plus une pastille : c'est la chose que
-   l'ecran annonce. Il reste cliquable — il mene au choix de version — et
-   le chevron le dit. */
-.verchip {
-  display: inline-flex; align-items: center; gap: 10px;
-  margin-bottom: 20px;
-  padding: 0;
-  color: var(--text);
-  transition: color .16s;
-}
-.verchip:hover { color: var(--accent-t); }
-.verchip svg { width: 20px; height: 20px; opacity: .5; }
-
-.vc-num {
-  font-family: var(--display);
-  font-size: clamp(27px, 3.4vw, 38px);
-  font-weight: 600; letter-spacing: -.005em;
-  line-height: 1;
-}
-
-/* La ligne des commandes : le bouton, puis ce qui part avec lui. */
-.hero-row {
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-}
-
-/* Les pastilles d'information. Elles ne sont PAS cliquables, et leur forme
-   le dit : pas de survol, pas de curseur de main. Une pastille qui
-   ressemble a un bouton sans en etre un est une promesse en l'air. */
-.hero-pill {
-  display: inline-flex; align-items: center;
-  padding: 9px 14px;
-  border: 1px solid var(--line2);
-  border-radius: var(--radius-s);
-  background: rgba(11, 12, 17, .55);
-  font-size: 13px;
-  color: var(--text2);
-  white-space: nowrap;
-}
-
-/* L'etat, sous la ligne : « Pret · 1.8.9 », « Connecte un compte »…
-   Il etait DANS le bouton, en petit sous le libelle. Un bouton desactive
-   portait donc sa propre explication a l'interieur de lui-meme, la ou on
-   ne la lit qu'apres avoir essaye de cliquer. */
-.hero-stat {
-  display: block;
-  margin-top: 14px;
-  font-family: var(--data);
-  font-size: 12.5px;
-  color: var(--muted);
-}
-
-/* La seule surface PLEINE de l'interface.
- *
- * Elle etait « le seul element chaud » : un bouton ambre dans une interface
- * verte. Ce commentaire est tombe faux le jour ou l'accent est devenu
- * violet, et il le disait encore.
- *
- * LE BOUTON N'OCCUPE PLUS TOUTE LA LARGEUR. Il faisait 100 % de la carte,
- * sur deux lignes, avec son etat ecrit dedans. Un bouton large de six
- * cents pixels pour un mot ne se lit pas plus vite ; il dit seulement
- * qu'on n'a rien trouve d'autre a mettre a cote. Il y a quelque chose a
- * mettre a cote : ce qui part avec lui.
- *
- * LE LIBELLE EST SOMBRE, PAS BLANC, ET C'EST UNE MESURE. Sur --accent, du
- * blanc tient 4,35:1 — sous le plancher de 4,5 — et du quasi-noir 4,58:1.
- * Le site Oryven fait l'inverse, violet clair et texte blanc ; on s'en
- * inspire sans reprendre ce manque-la.
- *
- * Le survol n'eclaircit donc PAS le fond : il ajoute un anneau et une
- * lueur. Changer la teinte du fond ferait bouger ce 4,58 dans un sens ou
- * dans l'autre, et un etat de survol illisible reste illisible le temps
- * qu'il dure. */
-.launch {
-  display: inline-flex; align-items: center;
-  padding: 11px 30px;
-  background: var(--accent);
-  color: #08090D;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-s);
-  transition: border-color .18s, box-shadow .18s, opacity .18s;
-}
-.launch:hover:not(:disabled) {
-  border-color: var(--accent-t);
-  box-shadow: 0 0 0 1px var(--accent-t), 0 10px 30px -8px rgba(124,92,255,.55);
-}
-.launch:disabled {
-  background: transparent;
-  border-color: var(--line2);
-  color: var(--muted);
-  cursor: not-allowed;
-}
-
-.lb-main {
-  font-family: var(--display);
-  font-size: 15px; font-weight: 600;
-  letter-spacing: .14em; text-transform: uppercase;
-}
-
-.prog { margin-top: 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.prog-track {
-  flex: 1; min-width: 130px; height: 4px;
-  background: var(--line2);
-  border-radius: 999px;
-  overflow: hidden;
-}
-.prog-fill { height: 100%; width: 0; background: var(--accent); transition: width .3s ease; }
-.prog-label { font-family: var(--data); font-size: 13px; color: var(--text2); }
-
-/* LES ACTUALITES SONT DES CARTES, PLUS UNE LISTE.
- *
- * C'etaient des lignes separees par un filet, avec la date dans une
- * colonne de soixante-quatorze pixels a gauche. Une liste se PARCOURT du
- * regard ; des cartes se PRENNENT une par une, ce qui est le geste juste
- * ici : des annonces independantes, dont aucune ne continue la
- * precedente.
- *
- * La date passe au-dessus du texte et en petit : elle situe, elle ne
- * classe pas. Lui donner une colonne entiere lui donnait le poids d'un
- * critere de tri qu'elle n'est pas.
- *
- * DEUX COLONNES, depuis que le tableau d'etat est entre dans la carte de
- * lancement : la grille `.cols` qui reservait 268 px a droite n'a plus de
- * second occupant, et des cartes de huit cents pixels de large pour trois
- * lignes de texte seraient des bandeaux. `auto-fit` plutot qu'un nombre
- * fixe : sous 760 px la colonne redevient unique sans regle de plus. */
-.news {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
-  gap: 12px;
-  align-items: start;
-}
-
-.news-item {
-  display: block;
-  padding: 14px 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-  transition: border-color .16s, background .16s;
-}
-.news-item:hover { border-color: var(--line2); background: var(--surface2); }
-
-.news-date {
-  display: block;
-  font-family: var(--data); font-size: 11.5px;
-  letter-spacing: .08em; text-transform: uppercase;
-  color: var(--muted);
-  margin-bottom: 5px;
-}
-.news-text { font-size: 14px; line-height: 1.55; color: var(--text2); }
-
-/* ---- Signature : tableau de poste ---- */
-
-.board {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-  overflow: hidden;
-}
-
-.board-row {
-  display: flex; align-items: baseline; justify-content: space-between;
-  gap: 12px;
-  padding: 11px 14px;
-  border-bottom: 1px solid var(--line);
-}
-.board-row:last-child { border-bottom: 0; }
-
-.board-key {
-  font-family: var(--display);
-  font-size: 12px; font-weight: 600;
-  letter-spacing: .1em; text-transform: uppercase;
-  color: var(--text2);
-}
-
-.board-val {
-  font-family: var(--data);
-  font-size: 13.5px;
-  color: var(--text);
-  text-align: right;
-}
-.board-val.good { color: var(--accent); }
-.board-val.warn { color: var(--warn); }
-.board-val.bad  { color: var(--danger); }
-
-/* ------------------------------ Versions -------------------------------- */
-
-.verlayout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 290px;
-  gap: 28px;
-  align-items: start;
-}
-
-.vergrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
-  gap: 8px;
-}
-
-.vertile {
-  position: relative;
-  aspect-ratio: 1;
-  border: 1px solid var(--line);
-  display: flex; flex-direction: column;
-  align-items: center; justify-content: center;
-  gap: 3px;
-  overflow: hidden;
-  transition: border-color .16s, transform .16s;
-}
-.vertile:hover { border-color: var(--accent-d); transform: translateY(-2px); }
-.vertile.on { border-color: var(--accent); }
-.vertile.on::after {
-  content: ""; position: absolute; inset: 0;
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
-
-.vertile-wash { position: absolute; inset: 0; opacity: .34; }
-
-.vertile-num {
-  position: relative;
-  font-family: var(--display);
-  font-size: 21px; font-weight: 600; letter-spacing: .03em;
-}
-.vertile-sub {
-  position: relative;
-  font-family: var(--data);
-  font-size: 11px; color: var(--text2);
-}
-
-.verinfo { border: 1px solid var(--line); padding: 18px; }
-.verinfo h3 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
-.verinfo .vi-date { font-family: var(--data); font-size: 13px; color: var(--muted); margin: 5px 0 15px; }
-.verinfo ul { list-style: none; display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; }
-.verinfo li { font-size: 14px; color: #C9CEDB; padding-left: 13px; position: relative; line-height: 1.45; }
-.verinfo li::before {
-  content: ""; position: absolute; left: 0; top: 7px;
-  width: 5px; height: 1px; background: var(--accent-d);
-}
-.verinfo .vi-empty { font-size: 14px; color: var(--text2); line-height: 1.55; margin-bottom: 18px; }
-
-/* -------------------------------- Mods ---------------------------------- */
-
-.tally { font-family: var(--data); font-size: 13px; color: var(--accent); }
-
-/* Profils de mods.
- *
- * Une barre, pas une liste deroulante : trois ou quatre profils se lisent
- * d'un regard, la ou un menu demande un clic pour savoir ce qu'il contient.
- * Elle se replie sur plusieurs lignes plutot que de deborder. */
-.modprofils {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-  margin-bottom: 18px;
-}
-.modprofils:empty { display: none; }
-
-.modprofils-lead {
-  font-size: 12px; color: var(--muted);
-  letter-spacing: .14em; text-transform: uppercase;
-  margin-right: 4px;
-}
-
-.profil {
-  display: inline-flex; align-items: center; gap: 7px;
-  padding: 5px 11px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  background: transparent;
-  color: var(--text2);
-  font-size: 13px;
-  cursor: pointer;
-  transition: border-color .12s, color .12s, background .12s;
-}
-.profil:hover { border-color: var(--accent); color: var(--text); }
-
-.profil.on {
-  border-color: var(--accent);
-  color: var(--text);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-}
-
-/* Le NOM du profil. La classe etait posee par app.js et ne recevait aucune
- * regle : la couleur heritee du bouton etait deja la bonne, mais rien ne
- * bornait la largeur. Un profil nomme longuement etirait donc la pastille
- * jusqu'a repousser les suivantes hors de la ligne.
- *
- * On ne redit PAS la couleur : l'heriter est ce qu'on veut, puisque
- * `.profil:hover` et `.profil.on` la changent pour toute la pastille. */
-.profil-nom {
-  max-width: 14ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.profil-n {
-  font-family: var(--data); font-size: 11px; color: var(--muted);
-}
-.profil.on .profil-n { color: var(--accent); }
-
-.profil.ghost { color: var(--muted); border-style: dashed; }
-.profil.ghost:hover { color: var(--text); border-style: solid; }
-
-.modbody { padding-bottom: 8px; }
-
-.modgroup { margin-bottom: 30px; }
-
-.modgroup-head {
-  display: flex; align-items: baseline; gap: 12px;
-  padding-bottom: 9px;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 14px;
-}
-.modgroup-head h4 {
-  font-family: var(--display);
-  font-size: 14.5px; font-weight: 600;
-  letter-spacing: .18em; text-transform: uppercase;
-}
-.modgroup-head span { font-size: 13px; color: var(--muted); }
-
-.modgrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(224px, 1fr));
-  gap: 8px;
-}
-
-.mod {
-  display: flex; align-items: flex-start; gap: 11px;
-  padding: 13px;
-  border: 1px solid var(--line);
-  text-align: left;
-  transition: border-color .16s, background .16s;
-}
-.mod:hover { border-color: var(--accent-d); }
-.mod.on { background: rgba(124,92,255,.05); border-color: var(--accent-d); }
-
-.mod-box {
-  width: 13px; height: 13px; flex: 0 0 13px;
-  margin-top: 2px;
-  border: 1px solid var(--dim);
-  transition: background .16s, border-color .16s;
-}
-.mod.on .mod-box { background: var(--accent); border-color: var(--accent); }
-
-.mod-name { font-size: 14.5px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
-.mod-star { color: var(--gold); font-size: 12px; }
-.mod-desc { font-size: 13px; color: var(--text2); margin-top: 3px; line-height: 1.4; }
-
-/* ------------------------------ Serveurs -------------------------------- */
-
-.addrow { display: flex; gap: 8px; margin-bottom: 22px; max-width: 520px; }
-
-/* `input[type=number]` n'etait pas couvert : il arrivait avec l'apparence du
-   systeme — fond blanc, bordure bleue — au milieu d'une interface sombre. Le
-   selecteur ne nommait que `text` et `select`, et la resolution du jeu est le
-   premier champ numerique de l'interface. */
-input[type="text"], input[type="number"], select {
-  flex: 1;
-  padding: 10px 13px;
-  background: var(--bg2);
-  border: 1px solid var(--line);
-  color: var(--text);
-  outline: none;
-  transition: border-color .16s;
-}
-input[type="text"]:focus, input[type="number"]:focus, select:focus { border-color: var(--accent-d); }
-input[type="text"]::placeholder { color: var(--muted); }
-select { cursor: pointer; }
-
-.srvlist { display: flex; flex-direction: column; }
-
-.srv {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
-  align-items: center; gap: 16px;
-  padding: 14px 2px;
-  border-bottom: 1px solid var(--line);
-}
-.srv:first-child { border-top: 1px solid var(--line); }
-
-.srv-addr { font-size: 14.5px; font-weight: 600; }
-.srv-motd { font-size: 13px; color: var(--text2); margin-top: 3px; }
-.srv-stat { font-family: var(--data); font-size: 13.5px; text-align: right; }
-.srv-stat.good { color: var(--accent); }
-.srv-stat.mid  { color: var(--warn); }
-.srv-stat.bad  { color: var(--danger); }
-.srv-players { font-size: 12px; color: var(--muted); margin-top: 3px; }
-
-.srv-del {
-  width: 26px; height: 26px;
-  color: var(--muted); font-size: 16px;
-  transition: color .14s;
-}
-.srv-del:hover { color: var(--danger); }
-
-/* ------------------------------- Journal -------------------------------- */
-
-/* Le journal remplit la hauteur restante : plus fiable qu'un calc() qui
-   suppose la hauteur exacte de l'en-tete. */
-#journal.on { display: flex; flex-direction: column; }
-#journal .head { flex: 0 0 auto; }
-
-.console {
-  flex: 1;
-  min-height: 200px;
-  overflow-y: auto;
-  padding: 15px;
-  background: rgba(8,9,13,.95);
-  border: 1px solid var(--line);
-  font-family: var(--data);
-  font-size: 13px;
-  line-height: 1.65;
-  user-select: text;
-}
-.console::-webkit-scrollbar { width: 9px; }
-.console::-webkit-scrollbar-thumb { background: var(--surface2); }
-
-.log { display: flex; gap: 11px; }
-.log-t { color: var(--muted); flex: 0 0 auto; }
-.log-m { color: #C9CEDB; white-space: pre-wrap; word-break: break-word; }
-.log.err .log-m { color: var(--danger); }
-.log.sys .log-m { color: var(--accent); }
-
-/* ------------------------------- Options -------------------------------- */
-
-.fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(268px, 1fr));
-  gap: 24px;
-  max-width: 880px;
-}
-.field.wide { grid-column: 1 / -1; }
-
-.field label {
-  display: block;
-  font-family: var(--display);
-  font-size: 13px; font-weight: 600;
-  letter-spacing: .1em; text-transform: uppercase;
-  margin-bottom: 5px;
-}
-.field .hint {
-  font-size: 13px; color: var(--text2);
-  margin: 2px 0 10px; line-height: 1.55; max-width: 62ch;
-}
-
-/* Un avertissement qui compte des gigaoctets reels, et qui ne s'allume que
-   quand il a quelque chose a dire — voir majEtiquetteRam(). */
-.field .hint.warn { color: var(--warn); }
-.field input, .field select { width: 100%; }
-
-.foot { display: flex; align-items: center; gap: 14px; margin-top: 30px; }
-.saved { font-family: var(--data); font-size: 13px; color: var(--accent); }
-
-/* ------------------------------ Securite -------------------------------- */
-
-
-/* LES CONTROLES SONT DES CARTES, COMME LES ACTUALITES.
- *
- * C'etaient six lignes pleine largeur separees par un filet. Sur une
- * fenetre large, le nom du controle etait a gauche et son verdict a huit
- * cents pixels de la, a droite : pour lire « Signature de l'executable :
- * a verifier » il fallait traverser l'ecran des yeux, six fois de suite.
- * Un verdict se lit SOUS son objet, pas a l'autre bout d'une ligne. */
-.audit {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 12px;
-  align-items: start;
-}
-
-.check {
-  display: grid; grid-template-columns: 18px 1fr;
-  align-items: start; gap: 11px;
-  padding: 14px 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-}
-
-.check-dot { font-family: var(--data); font-size: 13.5px; line-height: 1.4; }
-.check-dot.good { color: var(--accent-t); }
-.check-dot.warn { color: var(--warn); }
-.check-dot.bad  { color: var(--danger); }
-
-.check-name { font-size: 14.5px; }
-.check-note { font-size: 13px; color: var(--text2); margin-top: 3px; line-height: 1.45; }
-
-/* Le verdict passe SOUS la note, dans la colonne du nom : il appartient a
-   ce controle-la, et la colonne du point reste au point. */
-.check-state {
-  display: block;
-  grid-column: 2;
-  margin-top: 9px;
-  font-family: var(--data);
-  font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
-  color: var(--muted);
-}
-
-.disclaimer {
-  margin-top: 22px; max-width: 640px;
-  font-size: 13px; color: var(--muted); line-height: 1.6;
-  padding-left: 13px;
-  border-left: 1px solid var(--line);
-}
-
-/* Ecran de lecture.
-   Renforce le voile la ou l'interface pose ses titres et ses descriptions,
-   et s'efface vers la droite pour laisser voir la photo. Mesure a l'appui :
-   sur la zone la plus claire de l'image traitee (177/255), il faut une
-   couverture de 0,75 pour que le texte clair tienne le seuil de 4,5 pour 1.
-   Le voile seul est a 0,55 ; cet ecran ajoute ce qu'il manque. */
-
+/* Ecran de lecture : un voile leger, plus dense a gauche ou l'on lit. */
 #bgScrim {
   position: absolute; inset: 0;
   pointer-events: none;
@@ -1158,136 +170,264 @@ select { cursor: pointer; }
     rgba(11,12,17,0)   90%);
 }
 
-/* -------------------------------- Vide ---------------------------------- */
+/* ------------------------------ Cadre ----------------------------------- */
 
-.empty {
-  border: 1px solid var(--line);
-  padding: 40px;
-  max-width: 520px;
+.shell {
+  position: relative; z-index: 1;
+  display: flex; height: 100%;
 }
-.empty h3 {
+
+/* LA BARRE LATERALE.
+ * Elle etait un rail de 76 px : dix pictogrammes et un libelle de neuf
+ * pixels dessous. Elle est une colonne large — chaque entree se lit sans
+ * qu'on ait a la deviner, rangee par usage, et le compte du joueur est en
+ * bas. Son nom de classe reste `rail` : le theme equipe et les tests de
+ * navigation le visent. */
+.rail {
+  position: relative; z-index: 5;
+  width: var(--rail-w);
+  flex: 0 0 var(--rail-w);
+  display: flex; flex-direction: column;
+  gap: 2px;
+  padding: 16px 12px 14px;
+  background: rgba(11, 12, 17, .78);
+  border-right: 1px solid var(--line);
+  backdrop-filter: blur(22px);
+}
+.rail.themed { box-shadow: inset -1px 0 0 var(--theme-a, transparent); }
+
+.brand {
+  display: flex; align-items: center; gap: 12px;
+  padding: 2px 8px 18px;
+  -webkit-app-region: drag;
+}
+
+.mark {
+  width: 38px; height: 38px; flex: 0 0 38px;
+  padding: 7px;
+  color: var(--accent-t);
+  border-radius: 12px;
+  background: linear-gradient(145deg, rgba(124, 92, 255, .30), rgba(34, 211, 238, .10));
+  box-shadow: inset 0 0 0 1px rgba(124, 92, 255, .38);
+  -webkit-app-region: no-drag;
+}
+/* L'orbite passe DERRIERE l'anneau sans s'en distinguer si elle a la meme
+   densite : on la pose a moitie transparente — le seul moyen, sans contour,
+   de rendre un croisement lisible. */
+.mark-orbit { opacity: .5; }
+/* Le point : la seconde couleur de l'identite, et le seul endroit de
+   l'interface qui la porte en aplat. */
+.mark-dot { fill: var(--cyan); }
+
+.wordmark {
   font-family: var(--display);
-  font-size: 18.5px; font-weight: 600;
-  letter-spacing: .1em; text-transform: uppercase;
-  margin-bottom: 10px;
+  font-size: 20px; font-weight: 700;
+  letter-spacing: -.03em;
+  color: var(--text);
 }
-.empty p { font-size: 14.5px; color: var(--text2); line-height: 1.6; margin-bottom: 20px; }
 
-/* ------------------------------- Modale --------------------------------- */
+.nav-group { display: flex; flex-direction: column; gap: 2px; }
 
-#ov {
-  position: fixed; inset: 0; z-index: 60;
-  display: none;
-  align-items: center; justify-content: center;
-  background: rgba(8,9,13,.93);
-  backdrop-filter: blur(4px);
-}
-#ov.on { display: flex; }
-
-.sheet {
-  width: min(430px, calc(100vw - 40px));
-  padding: 28px;
-  background: var(--bg2);
-  border: 1px solid var(--line);
-}
-.sheet h3 {
+.nav-sec {
+  padding: 16px 12px 6px;
   font-family: var(--display);
-  font-size: 21px; font-weight: 600;
-  letter-spacing: .06em; text-transform: uppercase;
+  font-size: 11px; font-weight: 600;
+  letter-spacing: .14em; text-transform: uppercase;
+  color: var(--muted);
 }
-.sheet-sub { font-size: 14px; color: var(--text2); margin-top: 7px; line-height: 1.5; }
 
-.coderow { display: flex; align-items: center; gap: 10px; margin: 20px 0 16px; }
-.code {
-  flex: 1;
-  font-family: var(--data);
-  font-size: 26px; letter-spacing: .3em;
-  text-align: center;
-  padding: 13px;
-  background: var(--bg);
+.rail-gap { flex: 1; min-height: 8px; }
+
+/* Une entree : l'icone, son NOM ECRIT. Le libelle existait en `data-label`
+   mais seul un `::after` au survol le montrait — et le contenu d'un
+   pseudo-element n'est pas du texte : les boutons n'avaient aucun nom
+   accessible. */
+.nav {
+  position: relative;
+  display: flex; align-items: center; gap: 13px;
+  width: 100%;
+  padding: 10px 12px;
+  color: var(--muted);
+  text-align: left;
+  border-radius: var(--radius-s);
+  transition: color .16s, background .16s, box-shadow .16s;
+}
+.nav svg { width: 20px; height: 20px; flex: 0 0 20px; }
+.nav-label {
+  font-family: var(--body);
+  font-size: 14.5px; font-weight: 600;
+  letter-spacing: 0;
+}
+.nav:hover { color: var(--text); background: rgba(255, 255, 255, .045); }
+.nav.on {
+  color: var(--text);
+  background: linear-gradient(90deg, rgba(124, 92, 255, .24), rgba(124, 92, 255, .07));
+  box-shadow: inset 0 0 0 1px rgba(124, 92, 255, .34);
+}
+.nav.on svg { color: var(--accent-t); }
+
+/* Le compte : en bas de la barre, comme dans toute application qui a un
+   profil. Son menu s'ouvre VERS LE HAUT, faute de place dessous. */
+.acct-wrap { position: relative; margin-top: 10px; }
+
+.acct {
+  display: flex; align-items: center; gap: 11px;
+  width: 100%;
+  padding: 9px 11px 9px 9px;
+  text-align: left;
+  background: var(--surface);
   border: 1px solid var(--line);
-  color: var(--accent);
-  user-select: text;
+  border-radius: var(--radius);
+  transition: background .16s, border-color .16s;
+}
+.acct:hover { background: var(--surface2); border-color: var(--line2); }
+
+/* 36 px : app.js place les regions de la tete en multiples de cette valeur
+   (TETE_PX). Changer l'une sans l'autre decale la tete dans sa pastille. */
+.acct-face {
+  width: 36px; height: 36px; flex: 0 0 36px;
+  background-color: var(--surface2);
+  background-repeat: no-repeat;
+  border-radius: 10px;
+  image-rendering: pixelated;
+  overflow: hidden;
+}
+.acct-text {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; align-items: flex-start;
+  line-height: 1.3;
+}
+.acct-name {
+  max-width: 100%;
+  font-size: 14px; font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.acct-state {
+  max-width: 100%;
+  font-size: 12px; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.acct-caret { color: var(--muted); font-size: 11px; flex: 0 0 auto; }
+
+.acct-menu {
+  position: absolute; left: 0; bottom: calc(100% + 10px); z-index: 80;
+  width: 268px;
+  display: flex; flex-direction: column;
+  padding: 6px;
+  background: var(--surface2);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.acct-item {
+  display: flex; align-items: center; gap: 11px;
+  width: 100%; padding: 9px 11px;
+  font-size: 14px; color: var(--text2);
+  text-align: left;
+  border-radius: var(--radius-s);
+  transition: background .12s, color .12s;
+}
+.acct-item:hover { background: rgba(124, 92, 255, .12); color: var(--text); }
+.acct-item.danger:hover { background: rgba(255, 107, 107, .16); color: #FFD7D7; }
+.acct-item[disabled] { opacity: .4; pointer-events: none; }
+.am-ic { width: 16px; text-align: center; font-size: 13px; color: var(--accent-t); }
+.am-lab { flex: 1; }
+.am-val { font-size: 12px; color: var(--muted); }
+.am-dot {
+  width: 9px; height: 9px; margin-left: 4px; margin-right: 3px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px rgba(124, 92, 255, .22);
+}
+.am-dot.invisible { background: transparent; border: 1.5px solid var(--muted); box-shadow: none; }
+.acct-sep { height: 1px; background: var(--line); margin: 6px 4px; }
+
+/* ------------------------------ Colonne principale ---------------------- */
+
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+
+.topbar {
+  height: var(--top-h); flex: 0 0 var(--top-h);
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px;
+  padding-left: var(--pad);
+  border-bottom: 1px solid var(--line);
+  background: rgba(8, 9, 13, .38);
+  backdrop-filter: blur(14px);
+  -webkit-app-region: drag;
+  /* Au-dessus de la scene : le menu des notifications descend SUR le contenu,
+     et sans cela la carte d accueil le recouvrait. */
+  position: relative; z-index: 30;
+}
+.topbar-right {
+  display: flex; align-items: center; gap: 10px;
+  height: 100%;
+  -webkit-app-region: no-drag;
 }
 
-.steps { list-style: none; counter-reset: s; display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px; }
-.steps li {
-  counter-increment: s;
-  font-size: 14px; color: #C9CEDB;
-  padding-left: 24px; position: relative;
+/* La recherche est un CHAMP, plus une icone : le raccourci est dit dedans. */
+.search {
+  display: flex; align-items: center; gap: 10px;
+  width: min(440px, 40vw); height: 38px;
+  padding: 0 8px 0 13px;
+  text-align: left;
+  color: var(--muted);
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  -webkit-app-region: no-drag;
+  transition: background .16s, border-color .16s, color .16s;
 }
-.steps li::before {
-  content: counter(s);
-  position: absolute; left: 0; top: 0;
-  font-family: var(--data); font-size: 13px;
-  color: var(--accent);
+.search:hover { background: rgba(255, 255, 255, .065); border-color: var(--line2); color: var(--text2); }
+.search-ic { width: 16px; height: 16px; flex: 0 0 16px; }
+.search-txt {
+  flex: 1; min-width: 0;
+  font-size: 13.5px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.steps b { color: var(--text); user-select: text; }
-
-.sheet-row { display: flex; gap: 9px; }
-.sheet-status { font-family: var(--data); font-size: 13px; margin-top: 14px; color: var(--text2); }
-.sheet-status.bad { color: var(--danger); }
-.sheet-status.good { color: var(--accent); }
-
-/* ------------------------------ Adaptatif ------------------------------- */
-
-/* La grille `.cols` a disparu de l'accueil avec le tableau d'etat, parti
-   dans la carte de lancement ; `.col-side` avec elle. Les regles qui les
-   repliaient ici sont restees plusieurs passes apres — du CSS qui range des
-   elements que plus rien n'ecrit. Seule `.verlayout` existe encore. */
-@media (max-width: 1080px) {
-  .verlayout { grid-template-columns: minmax(0, 1fr); }
-  .verinfo { order: -1; }
-}
-
-@media (max-width: 760px) {
-  /* Le rail garde ses libelles : c'est dans une fenetre etroite qu'on a le
-     plus besoin de savoir ou l'on va. Il ne perd que son air. */
-  :root { --rail-w: 64px; }
-  .nav { width: 54px; padding: 7px 1px 6px; }
-  .nav svg { width: 18px; height: 18px; }
-  .acct-text { display: none; }
-
-  /* Le titre de la carte RETRECIT ici, il ne grossit pas. La regle posait
-     34px fixes la ou la formule donne 27px : l'exception rendait le titre
-     plus gros dans la fenetre la plus etroite, exactement a l'envers. */
-  .vc-num { font-size: 25px; }
+.search-kbd {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  font-family: var(--data); font-size: 11px; font-weight: 600;
+  color: var(--muted);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-xs);
+  background: rgba(255, 255, 255, .03);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  #bgChamp { animation: none; }
-  * { transition-duration: .01ms !important; }
+.enligne {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 38px; padding: 0 13px 0 12px;
+  font-size: 12.5px; white-space: nowrap;
+  color: var(--muted);
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
 }
-
-/* ==========================================================================
-   Boutique — ajoutee en v1.5.0
-   Aucun jeton nouveau : tout reprend la palette et la typographie existantes,
-   pour que la page ne se lise pas comme une piece rapportee.
-   ========================================================================== */
-
-/* --- Solde dans la barre superieure --- */
+.enligne-dot {
+  width: 7px; height: 7px; border-radius: 999px;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px rgba(60, 207, 142, .18);
+}
+.enligne-n   { color: var(--text); font-variant-numeric: tabular-nums; font-weight: 600; }
+.enligne-lab { opacity: .85; }
 
 .coins {
-  display: flex; align-items: center; gap: 7px;
-  padding: 6px 12px 6px 9px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  background: var(--bg2);
+  display: flex; align-items: center; gap: 8px;
+  height: 38px; padding: 0 14px 0 11px;
+  background: rgba(245, 196, 81, .07);
+  border: 1px solid rgba(245, 196, 81, .22);
+  border-radius: var(--radius-s);
   transition: border-color .16s, background .16s;
 }
-.coins:hover { border-color: var(--accent-d); background: var(--surface); }
-
-.coins-ic { width: 15px; height: 15px; fill: var(--gold); flex: 0 0 auto; }
-
+.coins:hover { border-color: rgba(245, 196, 81, .5); background: rgba(245, 196, 81, .12); }
+.coins-ic { width: 16px; height: 16px; fill: var(--gold); flex: 0 0 auto; }
 .coins-n {
   font-family: var(--data);
-  font-size: 13px;
+  font-size: 13.5px; font-weight: 600;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
-
-/* Pulsation breve au credit. Le mouvement attire l'oeil sans deplacer la
-   mise en page : une variation de taille decalerait tout ce qui suit. */
 .coins.bump .coins-n { animation: coin-bump .5s ease-out; }
 @keyframes coin-bump {
   0%   { color: var(--text); }
@@ -1295,235 +435,1281 @@ select { cursor: pointer; }
   100% { color: var(--text); }
 }
 
-/* --- Barre de filtres --- */
-
-.shopbar {
-  display: flex; flex-wrap: wrap; gap: 8px;
-  margin-bottom: 18px;
-}
-
-.shop-search {
-  flex: 1 1 220px; min-width: 180px;
-  padding: 8px 11px;
-  background: var(--bg2);
+.notif-wrap { position: relative; }
+.notif-btn {
+  position: relative;
+  display: grid; place-items: center;
+  width: 38px; height: 38px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, .04);
   border: 1px solid var(--line);
-  border-radius: 3px;
-  color: var(--text);
-  font-size: 13px;
+  border-radius: var(--radius-s);
+  transition: color .15s, border-color .15s, background .15s;
 }
-.shop-search:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.notif-btn:hover, .notif-btn.has { color: var(--text); border-color: var(--line2); background: rgba(255, 255, 255, .065); }
+.notif-ic { width: 17px; height: 17px; fill: currentColor; }
+.notif-dot {
+  position: absolute; top: -5px; right: -5px;
+  min-width: 16px; height: 16px; padding: 0 4px;
+  display: grid; place-items: center;
+  border-radius: 999px;
+  background: var(--warn);
+  color: #08090D;
+  font-size: 9.5px; font-weight: 700; line-height: 1;
+}
+.notif-menu {
+  position: absolute; top: calc(100% + 10px); right: 0; z-index: 60;
+  width: min(350px, 78vw);
+  background: var(--surface2);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.notif-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.notif-title { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.notif-clear {
+  padding: 3px 8px;
+  font-size: 12px; color: var(--muted);
+  border-radius: var(--radius-xs);
+}
+.notif-clear:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
+.notif-list { max-height: min(60vh, 420px); overflow-y: auto; }
+.notif-vide { padding: 26px 14px; text-align: center; color: var(--muted); font-size: 13px; }
+.notif-item {
+  display: flex; gap: 11px; align-items: flex-start;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--line);
+  border-left: 2px solid transparent;
+}
+.notif-item:last-child { border-bottom: 0; }
+.notif-item.neuve { background: rgba(255, 255, 255, .03); border-left-color: var(--warn); }
+.notif-item.good.neuve { border-left-color: var(--accent); }
+.notif-item.bad.neuve  { border-left-color: var(--danger); }
+.notif-ic-t { font-size: 14px; line-height: 1.25; flex: 0 0 auto; }
+.notif-corps { min-width: 0; }
+.notif-t { font-size: 13px; color: var(--text); }
+.notif-n { font-size: 12px; color: var(--text2); margin-top: 2px; word-break: break-word; }
+.notif-d { font-size: 10.5px; color: var(--muted); margin-top: 4px; }
 
-.shopbar select {
-  padding: 8px 10px;
-  background: var(--bg2);
-  border: 1px solid var(--line);
-  border-radius: 3px;
+.wctl { display: flex; height: 100%; margin-left: 6px; }
+.wc {
+  width: 46px; height: 100%;
   color: var(--text2);
-  font-size: 13px;
+  font-size: 16px;
+  transition: background .14s, color .14s;
 }
-.shopbar select:hover { border-color: var(--accent-d); color: var(--text); }
+.wc:hover { background: rgba(242, 243, 245, .09); color: var(--text); }
+.wc.danger:hover { background: var(--danger); color: #fff; }
 
-/* --- Grille de pieces --- */
+/* ------------------------------ Vues ------------------------------------ */
+
+.stage { flex: 1; overflow: hidden; position: relative; }
+
+/* Le contenu est BORNE et centre : sur un ecran de 1920 px, des cartes de
+   neuf cents pixels de large pour trois lignes de texte ne se lisent pas, et
+   la moitie basse d'un accueil resterait vide. */
+.view {
+  position: absolute; inset: 0;
+  overflow-y: auto; overflow-x: hidden;
+  padding: 30px max(var(--pad), calc((100% - 1320px) / 2)) 64px;
+  display: none;
+}
+.view.on { display: block; }
+.view::-webkit-scrollbar { width: 10px; }
+.view::-webkit-scrollbar-track { background: transparent; }
+.view::-webkit-scrollbar-thumb {
+  background: var(--surface2);
+  border: 3px solid transparent; background-clip: content-box;
+  border-radius: 999px;
+}
+.view::-webkit-scrollbar-thumb:hover { background: var(--line2); background-clip: content-box; }
+
+/* ------------------------------ Typographie ----------------------------- */
+
+/* Le surtitre : le seul endroit ou les capitales espacees restent, avec les
+   cles de tableau. Elles disent la RUBRIQUE, pas le contenu. */
+.eyebrow {
+  display: block;
+  font-family: var(--display);
+  font-size: 12px; font-weight: 600;
+  letter-spacing: .16em; text-transform: uppercase;
+  color: var(--accent-t);
+  margin-bottom: 9px;
+}
+
+/* Titre de page : gras, serre, en casse normale — comme sur le site. */
+h1 {
+  font-family: var(--display);
+  font-size: clamp(30px, 3.2vw, 40px);
+  font-weight: 700;
+  letter-spacing: -.035em;
+  line-height: 1.05;
+}
+.lead { color: var(--text2); font-size: 15px; line-height: 1.55; margin-top: 9px; max-width: 62ch; }
+
+.sec {
+  font-family: var(--display);
+  font-size: 12px; font-weight: 600;
+  letter-spacing: .14em; text-transform: uppercase;
+  color: var(--muted);
+  margin: 6px 0 14px;
+}
+
+.head {
+  display: flex; align-items: flex-end; justify-content: space-between;
+  gap: 20px; flex-wrap: wrap;
+  margin-bottom: 30px;
+}
+.head-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tally {
+  padding: 5px 12px;
+  font-family: var(--data); font-size: 12.5px; font-weight: 600;
+  color: var(--accent-t);
+  background: rgba(124, 92, 255, .12);
+  border-radius: 999px;
+}
+
+.hint { font-size: 13.5px; color: var(--text2); line-height: 1.55; max-width: 62ch; }
+
+/* ------------------------------ Boutons --------------------------------- */
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 10px 19px;
+  font-family: var(--body);
+  font-size: 14px; font-weight: 600;
+  letter-spacing: 0;
+  color: var(--text);
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-s);
+  transition: background .16s, border-color .16s, color .16s, box-shadow .16s, filter .16s;
+}
+.btn:hover { background: rgba(255, 255, 255, .08); border-color: var(--dim); }
+.btn.tight { padding: 7px 14px; font-size: 13px; }
+.btn.ghost:hover { border-color: rgba(124, 92, 255, .55); color: var(--accent-t); background: rgba(124, 92, 255, .09); }
+
+/* Le bouton plein. Le libelle est SOMBRE, pas blanc, et c'est une mesure :
+   sur --accent, du blanc tient 4,35:1 — sous le plancher de 4,5 — et du
+   quasi-noir 4,58:1. Le survol n'eclaircit donc pas le fond : il ajoute une
+   lueur. */
+.btn.solid, .btn.primary {
+  background: linear-gradient(180deg, #8c71ff 0%, var(--accent) 100%);
+  border-color: var(--accent);
+  color: #08090D;
+  box-shadow: 0 8px 22px -8px rgba(124, 92, 255, .7);
+}
+.btn.solid:hover, .btn.primary:hover {
+  background: linear-gradient(180deg, #9a82ff 0%, #8266ff 100%);
+  border-color: var(--accent-t);
+  box-shadow: 0 10px 28px -8px rgba(124, 92, 255, .9);
+}
+.btn.solid:disabled, .btn.primary:disabled {
+  background: rgba(255, 255, 255, .04);
+  border-color: var(--line2);
+  color: var(--muted);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.btn.armed {
+  border-color: var(--danger);
+  color: #FFD7D7;
+  background: rgba(255, 107, 107, .14);
+}
+.btn.armed:hover { background: var(--danger); color: #fff; }
+
+/* ------------------------------ Champs ---------------------------------- */
+
+input[type="text"], input[type="number"], select {
+  flex: 1;
+  height: 42px;
+  padding: 0 14px;
+  background: var(--bg2);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-s);
+  color: var(--text);
+  outline: none;
+  transition: border-color .16s, box-shadow .16s;
+}
+input[type="text"]:focus, input[type="number"]:focus, select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(124, 92, 255, .2);
+}
+input[type="text"]::placeholder { color: var(--muted); }
+/* La fleche du menu : un chevron en donnee incorporee — la politique de
+   securite autorise `data:` pour les images, rien d'autre n'est charge. */
+select {
+  appearance: none;
+  padding-right: 38px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%239AA0AD' d='M6 9l6 6 6-6z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  background-size: 18px;
+}
+select:hover { border-color: var(--dim); }
+option { background: var(--surface2); color: var(--text); }
+input[type="range"] { accent-color: var(--accent); background: transparent; }
+
+/* ------------------------------ Accueil --------------------------------- */
+
+/* LA CARTE DE LANCEMENT. Une seule chose a faire sur cet ecran : partir.
+   Sa hauteur suit celle de la fenetre — sur un ecran de 1080 px, une carte
+   de 270 px laissait le bas de l'accueil vide. A gauche : la session, la
+   version en titre, le bouton. A droite : l'etat du client, dans une vitre. */
+.hero {
+  position: relative; isolation: isolate;
+  min-height: clamp(300px, 42vh, 430px);
+  display: flex; align-items: stretch;
+  padding: clamp(28px, 3.6vw, 54px);
+  border: 1px solid rgba(124, 92, 255, .30);
+  border-radius: var(--radius-l);
+  overflow: hidden;
+  margin-bottom: 34px;
+  background:
+    radial-gradient(62% 100% at 90% -8%, rgba(124, 92, 255, .50), transparent 62%),
+    radial-gradient(44% 80% at 104% 108%, rgba(34, 211, 238, .16), transparent 60%),
+    linear-gradient(118deg, #0f1018 0%, #15112b 52%, #1e1648 100%);
+  box-shadow: 0 34px 90px -46px rgba(124, 92, 255, .65);
+}
+
+/* Les anneaux : l'ecriture graphique de la marque, repetee en filigrane. */
+.hero::before {
+  content: "";
+  position: absolute; z-index: -1;
+  right: -12%; top: 50%;
+  width: 64%; aspect-ratio: 1;
+  transform: translateY(-50%);
+  background: repeating-radial-gradient(circle at center,
+    transparent 0 54px, rgba(168, 151, 255, .11) 55px 56px);
+  -webkit-mask-image: radial-gradient(circle, #000 18%, transparent 68%);
+  mask-image: radial-gradient(circle, #000 18%, transparent 68%);
+  pointer-events: none;
+}
+
+.hero-shade {
+  position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(to right, rgba(11, 12, 17, .38), transparent 58%);
+}
+
+.hero-body {
+  position: relative;
+  width: 100%;
+  display: flex; flex-direction: column; justify-content: flex-end;
+}
+.hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(250px, 310px);
+  gap: clamp(22px, 4vw, 64px);
+  align-items: end;
+}
+.hero-main { min-width: 0; }
+
+.hero-label {
+  display: block;
+  font-family: var(--display);
+  font-size: 12px; font-weight: 600;
+  letter-spacing: .14em; text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+/* Le TITRE de la carte : la version entiere. Il reste cliquable — il mene au
+   choix de version — et le chevron le dit. */
+.verchip {
+  display: inline-flex; align-items: center; gap: 12px;
+  margin-bottom: 26px;
+  padding: 0;
+  color: var(--text);
+  text-align: left;
+  transition: color .16s;
+}
+.verchip:hover { color: var(--accent-t); }
+.verchip svg { width: 24px; height: 24px; opacity: .5; flex: 0 0 24px; }
+.vc-num {
+  font-family: var(--display);
+  font-size: clamp(36px, 4.8vw, 64px);
+  font-weight: 700; letter-spacing: -.04em;
+  line-height: 1;
+}
+
+.hero-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+/* Les pastilles d'information ne sont PAS cliquables, et leur forme le dit :
+   pas de survol, pas de curseur de main. */
+.hero-pill {
+  display: inline-flex; align-items: center;
+  padding: 10px 17px;
+  font-size: 13.5px; color: var(--text2);
+  background: rgba(255, 255, 255, .06);
+  border: 1px solid rgba(255, 255, 255, .10);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.hero-stat {
+  display: block;
+  margin-top: 16px;
+  font-family: var(--data); font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* La seule surface PLEINE et lumineuse de l'ecran. Libelle sombre, pas
+   blanc : sur --accent, du blanc tient 4,35:1, du quasi-noir 4,58:1. */
+.launch {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 56px; padding: 0 44px;
+  background: linear-gradient(180deg, #8c71ff 0%, var(--accent) 100%);
+  color: #08090D;
+  border: 1px solid var(--accent);
+  border-radius: 16px;
+  box-shadow: 0 14px 36px -10px rgba(124, 92, 255, .85);
+  transition: box-shadow .18s, border-color .18s, transform .18s, filter .18s;
+}
+.launch:hover:not(:disabled) {
+  border-color: var(--accent-t);
+  box-shadow: 0 0 0 1px var(--accent-t), 0 18px 44px -10px rgba(124, 92, 255, 1);
+  transform: translateY(-1px);
+}
+.launch:active:not(:disabled) { transform: translateY(0); }
+.launch:disabled {
+  background: rgba(255, 255, 255, .04);
+  border-color: var(--line2);
+  color: var(--muted);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.lb-main {
+  font-family: var(--display);
+  font-size: 17px; font-weight: 700;
+  letter-spacing: .01em;
+}
+
+.prog { margin-top: 20px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.prog-track {
+  flex: 1; min-width: 140px; height: 6px;
+  background: rgba(255, 255, 255, .10);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.prog-fill {
+  height: 100%; width: 0;
+  background: linear-gradient(90deg, var(--accent), var(--cyan));
+  border-radius: 999px;
+  transition: width .3s ease;
+}
+.prog-label { font-family: var(--data); font-size: 13px; color: var(--text2); }
+
+/* L'etat du client, DANS la carte : trois lignes que rien d'autre ne dit
+   (la version et le compte sont deja le titre et le surtitre). */
+.hero-stats {
+  display: flex; flex-direction: column;
+  padding: 6px 0;
+  background: rgba(8, 9, 13, .52);
+  border: 1px solid rgba(255, 255, 255, .09);
+  border-radius: var(--radius);
+  backdrop-filter: blur(14px);
+}
+/* La valeur vient avant la cle dans le document — c'est elle qu'on cherche —
+   et la ligne est inversee pour que la cle reste a gauche. */
+.stat {
+  display: flex; flex-direction: row-reverse;
+  align-items: baseline; justify-content: space-between;
+  gap: 22px;
+  padding: 13px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, .06);
+}
+.stat:last-child { border-bottom: 0; }
+.stat-val {
+  font-family: var(--data);
+  font-size: 15px; font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+.stat-val.good { color: var(--accent-t); }
+.stat-val.warn { color: var(--warn); }
+.stat-val.bad  { color: var(--danger); }
+.stat-key { font-size: 13.5px; color: var(--muted); }
+
+/* LES ACTUALITES. La premiere est mise en avant sur deux colonnes : une
+   grille ou toutes les cartes pesent pareil ne dit pas ce qui compte. */
+.news {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+.news-item {
+  display: flex; flex-direction: column; align-items: flex-start;
+  padding: 20px 22px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  transition: border-color .16s, background .16s, transform .16s;
+}
+.news-item:first-child {
+  grid-column: span 2; grid-row: span 2;
+  justify-content: center;
+  padding: 30px 32px;
+  background:
+    radial-gradient(90% 140% at 100% 0%, rgba(124, 92, 255, .14), transparent 60%),
+    var(--surface);
+  border-color: rgba(124, 92, 255, .28);
+}
+.news-item:first-child .news-text { font-size: 22px; line-height: 1.5; font-weight: 600; letter-spacing: -.015em; color: var(--text); }
+.news-item:hover { border-color: var(--line2); background-color: var(--surface2); transform: translateY(-1px); }
+.news-date {
+  display: inline-flex;
+  padding: 3px 11px; margin-bottom: 13px;
+  font-family: var(--data); font-size: 11.5px; font-weight: 600;
+  letter-spacing: .04em;
+  color: var(--accent-t);
+  background: rgba(124, 92, 255, .13);
+  border-radius: 999px;
+}
+.news-text { font-size: 14.5px; line-height: 1.6; color: var(--text2); }
+
+/* ------------------------------ Tableaux d'etat ------------------------- */
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+/* Une tuile par mesure : la cle au-dessus, la valeur dessous. Quatre lignes
+   de 1300 px, la cle a un bord et la valeur a l autre, ne se lisaient pas. */
+.board-row {
+  display: flex; flex-direction: column; align-items: flex-start;
+  gap: 8px;
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.board-key {
+  font-family: var(--display);
+  font-size: 12px; font-weight: 600;
+  letter-spacing: .1em; text-transform: uppercase;
+  color: var(--muted);
+}
+.board-val {
+  font-family: var(--data);
+  font-size: 17px; font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.board-val.good { color: var(--accent-t); }
+.board-val.warn { color: var(--warn); }
+.board-val.bad  { color: var(--danger); }
+
+/* ------------------------------ Versions -------------------------------- */
+
+.verlayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 26px;
+  align-items: start;
+}
+.vergrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 18px;
+}
+
+/* Une version est une GRANDE carte, plus une tuile de 84 px : il n'y en a que
+   deux, et elles portent chacune une epoque, un numero, un etat. La couleur
+   de l'epoque est posee en ligne par app.js sur `.vertile-wash`. */
+.vertile {
+  position: relative;
+  min-height: clamp(240px, 36vh, 360px);
+  display: flex; flex-direction: column;
+  align-items: flex-start; justify-content: flex-end;
+  gap: 5px;
+  padding: 24px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  transition: border-color .16s, transform .16s, box-shadow .16s;
+}
+.vertile:hover { border-color: rgba(124, 92, 255, .5); transform: translateY(-3px); }
+.vertile.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), 0 22px 50px -22px rgba(124, 92, 255, .75);
+}
+.vertile-wash { position: absolute; inset: 0; opacity: .55; }
+/* Un degrade de lecture, sous le texte et au-dessus de la couleur d'epoque. */
+.vertile::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(to top, rgba(8, 9, 13, .72), transparent 62%);
+  pointer-events: none;
+}
+.vertile.on::before {
+  content: "Retenue";
+  position: absolute; top: 18px; left: 22px; z-index: 2;
+  padding: 3px 11px;
+  font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  color: #08090D; background: var(--accent);
+  border-radius: 999px;
+}
+.vertile-num {
+  position: relative; z-index: 1;
+  font-family: var(--display);
+  font-size: 46px; font-weight: 700; letter-spacing: -.04em;
+  line-height: 1;
+}
+.vertile-sub {
+  position: relative; z-index: 1;
+  font-family: var(--data); font-size: 13.5px;
+  color: var(--text2);
+}
+.vertile-gear {
+  position: absolute; top: 14px; right: 14px; z-index: 3;
+  width: 34px; height: 34px;
+  font-size: 14px; color: var(--text);
+  background: rgba(8, 9, 13, .55);
+  border: 1px solid rgba(242, 243, 245, .16);
+  border-radius: 10px;
+  opacity: 0; transition: opacity .14s, background .14s, color .14s;
+}
+.vertile:hover .vertile-gear, .vertile.on .vertile-gear { opacity: 1; }
+.vertile-gear:hover { background: var(--accent); color: #08090D; }
+
+.verinfo {
+  padding: 26px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.verinfo h3 {
+  font-family: var(--display);
+  font-size: 26px; font-weight: 700; letter-spacing: -.03em;
+  line-height: 1.1;
+}
+.verinfo .vi-date { font-family: var(--data); font-size: 13px; color: var(--muted); margin: 8px 0 20px; }
+.verinfo ul { list-style: none; display: flex; flex-direction: column; gap: 11px; margin-bottom: 24px; }
+.verinfo li { font-size: 14.5px; color: var(--text2); padding-left: 20px; position: relative; line-height: 1.5; }
+.verinfo li::before {
+  content: ""; position: absolute; left: 2px; top: 8px;
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--accent);
+}
+.verinfo .vi-empty { font-size: 14.5px; color: var(--text2); line-height: 1.6; margin-bottom: 20px; }
+
+/* ------------------------------ Mods ------------------------------------ */
+
+.modprofils {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin-bottom: 26px;
+}
+.modprofils:empty { display: none; }
+.modprofils-lead {
+  font-size: 12px; font-weight: 600; color: var(--muted);
+  letter-spacing: .12em; text-transform: uppercase;
+  margin-right: 6px;
+}
+.profil {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 7px 15px;
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid var(--line2);
+  border-radius: 999px;
+  color: var(--text2);
+  font-size: 13.5px; font-weight: 500;
+  transition: border-color .14s, color .14s, background .14s;
+}
+.profil:hover { border-color: rgba(124, 92, 255, .6); color: var(--text); }
+.profil.on {
+  border-color: var(--accent);
+  color: var(--text);
+  background: rgba(124, 92, 255, .18);
+}
+.profil-nom { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profil-n { font-family: var(--data); font-size: 11.5px; color: var(--muted); }
+.profil.on .profil-n { color: var(--accent-t); }
+.profil.ghost { color: var(--muted); border-style: dashed; background: transparent; }
+.profil.ghost:hover { color: var(--text); border-style: solid; }
+
+.fabric-act { display: flex; align-items: center; gap: 12px; margin: 14px 0 22px; }
+.fabric-act:empty { display: none; }
+.fabric-note { font-size: 13.5px; color: var(--text2); line-height: 1.55; max-width: 62ch; }
+
+.modbody { padding-bottom: 8px; }
+.modgroup { margin-bottom: 38px; }
+.modgroup-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 16px; }
+.modgroup-head h4 {
+  font-family: var(--display);
+  font-size: 20px; font-weight: 700; letter-spacing: -.025em;
+}
+.modgroup-head span { font-size: 14px; color: var(--muted); }
+.modgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 12px;
+}
+
+/* Une carte de mod, et son INTERRUPTEUR : la case a cocher de treize pixels
+   etait une boite d'un autre age. Le bouton est cree avant le texte par
+   app.js ; `order` le passe a droite sans toucher au script. */
+.mod {
+  display: flex; align-items: flex-start; gap: 14px;
+  padding: 17px 18px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  transition: border-color .16s, background .16s, transform .16s;
+}
+/* Le corps de la carte est un <span>, pas un <div> : app.js le cree ainsi. */
+.mod > span:not(.mod-box) { flex: 1; min-width: 0; display: block; }
+.mod:hover { border-color: rgba(124, 92, 255, .5); transform: translateY(-1px); }
+.mod.on {
+  background:
+    linear-gradient(135deg, rgba(124, 92, 255, .16), rgba(124, 92, 255, .04)),
+    var(--surface);
+  border-color: rgba(124, 92, 255, .55);
+}
+.mod-box {
+  order: 2;
+  position: relative;
+  flex: 0 0 42px; width: 42px; height: 25px;
+  margin-top: 1px;
+  background: var(--line2);
+  border-radius: 999px;
+  transition: background .18s;
+}
+.mod-box::after {
+  content: "";
+  position: absolute; top: 3px; left: 3px;
+  width: 19px; height: 19px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform .18s, background .18s;
+}
+.mod.on .mod-box { background: var(--accent); }
+.mod.on .mod-box::after { transform: translateX(17px); background: #fff; }
+.mod-name { font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 7px; }
+.mod-star { color: var(--gold); font-size: 13px; }
+.mod-desc { display: block; font-size: 13.5px; color: var(--text2); margin-top: 4px; line-height: 1.45; }
+
+/* Un mod absent de cet arbre, ou sans effet : la carte reste LISIBLE et dit
+   pourquoi, mais cesse de repondre. */
+.mod.unavailable { cursor: default; opacity: .55; }
+.mod.unavailable:hover { background: var(--surface); border-color: var(--line); transform: none; }
+.mod-unavailable {
+  display: block;
+  margin-top: 6px;
+  font-size: 12.5px; color: var(--muted);
+}
+
+/* ------------------------------ Boutique -------------------------------- */
+
+/* Huit commandes (la recherche et sept filtres) sur une grille de quatre :
+   deux rangees PLEINES, au lieu d une ligne qui se disperse a des largeurs
+   differentes. Un neuvieme filtre ferait une rangee orpheline. */
+.shopbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 20px; }
+.shop-search { min-width: 0; }
+.shopbar select { width: 100%; min-width: 0; height: 42px; font-size: 13.5px; color: var(--text2); }
+.shopbar select:hover { color: var(--text); }
+.shop-resume {
+  margin: 0 0 14px;
+  font-size: 13px; color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
 
 .shopgrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(178px, 1fr));
-  gap: 11px;
-  padding-bottom: 24px;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px;
+  padding-bottom: 28px;
 }
-
-/* Sentinelle du rendu par lots : invisible, mais elle doit occuper TOUTE la
-   largeur de la grille. Sans `grid-column`, elle prendrait une cellule et
-   creuserait un trou dans la derniere rangee. */
-.shop-resume {
-  margin: 0 0 10px;
-  font-size: 12px;
-  color: var(--muted);
-  letter-spacing: .01em;
-  font-variant-numeric: tabular-nums;
-}
-
-.shop-sentinelle {
-  grid-column: 1 / -1;
-  height: 1px;
-}
+.shop-sentinelle { grid-column: 1 / -1; height: 1px; }
+.shopgrid > .empty { grid-column: 1 / -1; max-width: none; }
 
 .piece {
   display: flex; flex-direction: column;
-  padding: 13px;
-  background: var(--bg2);
+  padding: 18px;
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: var(--radius);
   transition: border-color .16s, background .16s, transform .16s;
 }
-.piece:hover { border-color: var(--accent-d); background: var(--surface); transform: translateY(-1px); }
-
-.piece.owned { border-color: var(--accent-d); }
-.piece.on    { border-color: var(--accent); background: rgba(168,151,255,.05); }
-
-.piece-top { display: flex; align-items: flex-start; gap: 10px; }
-
+.piece:hover { border-color: rgba(124, 92, 255, .5); background: var(--surface2); transform: translateY(-2px); }
+.piece.owned { border-color: rgba(124, 92, 255, .4); }
+.piece.on { border-color: var(--accent); background: rgba(124, 92, 255, .09); }
+.piece-top { display: flex; align-items: flex-start; gap: 13px; }
 .piece-ic {
-  width: 42px; height: 42px; flex: 0 0 auto;
+  width: 52px; height: 52px; flex: 0 0 auto;
   display: flex; align-items: center; justify-content: center;
-  background: var(--bg);
-  border-radius: 3px;
+  background: radial-gradient(100% 100% at 50% 0%, rgba(124, 92, 255, .14), transparent 70%), var(--bg);
+  border-radius: 14px;
 }
-.piece-ic svg { width: 30px; height: 30px; }
-
+.piece-ic svg { width: 34px; height: 34px; }
 .piece-id { flex: 1 1 auto; min-width: 0; }
-
 .piece-name {
   font-family: var(--display);
-  font-size: 13.5px; font-weight: 600;
+  font-size: 14.5px; font-weight: 600;
   color: var(--text);
-  letter-spacing: .02em;
   line-height: 1.25;
 }
-
-.piece-rar {
-  font-size: 12px;
-  margin-top: 2px;
-  letter-spacing: .05em;
-  text-transform: uppercase;
-}
-
-.piece-desc {
-  font-size: 12.5px;
-  color: var(--text2);
-  line-height: 1.45;
-  margin: 9px 0 11px;
-  flex: 1 1 auto;
-}
-
+.piece-rar { font-size: 11.5px; font-weight: 600; margin-top: 4px; letter-spacing: .08em; text-transform: uppercase; }
+.piece-desc { font-size: 13px; color: var(--text2); line-height: 1.5; margin: 12px 0 14px; flex: 1 1 auto; }
+.piece-ingame { font-size: 12px; margin-top: 6px; color: var(--muted); }
+.piece-ingame.ok { color: var(--accent-t); }
 .piece-foot {
   display: flex; align-items: center; justify-content: space-between;
-  gap: 8px;
-  padding-top: 10px;
+  gap: 10px;
+  padding-top: 13px;
   border-top: 1px solid var(--line);
 }
-
-.piece-price {
-  font-family: var(--data);
-  font-size: 13px;
-  color: var(--gold);
-  font-variant-numeric: tabular-nums;
-}
+.piece-price { font-family: var(--data); font-size: 13.5px; font-weight: 600; color: var(--gold); font-variant-numeric: tabular-nums; }
 .piece-price.short { color: var(--muted); }
-.piece-price.done  { color: var(--accent); }
-
+.piece-price.done  { color: var(--accent-t); }
 .piece-act {
-  padding: 5px 11px;
-  font-size: 12.5px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
+  padding: 7px 14px;
+  font-size: 13px; font-weight: 600;
   color: var(--text2);
-  background: transparent;
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid var(--line2);
+  border-radius: 999px;
   transition: border-color .14s, color .14s, background .14s;
 }
-.piece-act:hover:not(:disabled) {
-  border-color: var(--accent); color: var(--accent); background: rgba(168,151,255,.07);
-}
+.piece-act:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-t); background: rgba(124, 92, 255, .12); }
 .piece-act:disabled { opacity: .4; cursor: default; }
-.piece-act.primary { border-color: var(--accent-d); color: var(--accent-t); }
-.piece-act.primary:hover:not(:disabled) {
-  border-color: var(--accent); background: rgba(124,92,255,.10); color: var(--accent-t);
+.piece-act.primary { border-color: rgba(124, 92, 255, .6); color: var(--accent-t); background: rgba(124, 92, 255, .12); }
+.piece-act.primary:hover:not(:disabled) { background: rgba(124, 92, 255, .22); color: var(--text); }
+
+.locker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 24px;
+  align-items: start;
+}
+.locker-list { min-width: 0; }
+.locker-list .shopgrid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.locker-preview {
+  position: sticky; top: 0;
+  display: flex; flex-direction: column;
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+}
+#lockerCanvas {
+  width: 100%; height: 340px;
+  border-radius: var(--radius);
+  background:
+    radial-gradient(120% 100% at 50% 20%, rgba(124, 92, 255, .14), transparent 62%),
+    var(--bg);
+  cursor: grab;
+  touch-action: none;
+}
+#lockerCanvas:active { cursor: grabbing; }
+.locker-hint { text-align: center; font-size: 12px; color: var(--muted); margin: 9px 0 16px; }
+.locker-skins { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; }
+.locker-skins-label { font-size: 12.5px; color: var(--muted); }
+.locker-skins select { flex: 1; min-width: 0; height: 38px; }
+.locker-info { border-top: 1px solid var(--line); padding-top: 16px; }
+.locker-name { font-family: var(--display); font-size: 17px; font-weight: 700; letter-spacing: -.02em; color: var(--text); }
+.locker-rarity { font-size: 11.5px; font-weight: 600; margin-top: 4px; letter-spacing: .08em; text-transform: uppercase; }
+.locker-desc { font-size: 13.5px; color: var(--text2); line-height: 1.55; margin-top: 10px; }
+.locker-actions {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px; padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+#lockerAction:disabled { opacity: .5; cursor: default; }
+.claim-count { font-size: 12.5px; color: var(--muted); margin-top: 9px; }
+
+/* ------------------------------ Shaders --------------------------------- */
+
+.shaderlist { display: flex; flex-direction: column; gap: 10px; padding-bottom: 28px; }
+.shader {
+  display: flex; align-items: center; gap: 16px;
+  padding: 16px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  transition: border-color .16s, background .16s;
+}
+.shader:hover { border-color: rgba(124, 92, 255, .5); background: var(--surface2); }
+.shader.on { border-color: var(--accent); background: rgba(124, 92, 255, .09); }
+.shader-id { flex: 1 1 auto; min-width: 0; }
+.shader-name { font-family: var(--display); font-size: 15.5px; font-weight: 600; color: var(--text); }
+.shader-meta { font-family: var(--data); font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+.shader-acts { display: flex; gap: 8px; flex: 0 0 auto; }
+
+/* ------------------------------ Serveurs -------------------------------- */
+
+.addrow { display: flex; gap: 10px; margin-bottom: 26px; max-width: 580px; }
+.srvlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 12px; }
+.srvlist > .empty { grid-column: 1 / -1; }
+.srv {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center; gap: 18px;
+  padding: 17px 22px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  transition: border-color .16s, background .16s;
+}
+.srv:hover { border-color: var(--line2); background: var(--surface2); }
+.srv-addr { font-size: 15.5px; font-weight: 600; }
+.srv-motd { font-size: 13.5px; color: var(--text2); margin-top: 4px; }
+.srv-stat { font-family: var(--data); font-size: 14px; font-weight: 600; text-align: right; }
+.srv-stat.good { color: var(--ok); }
+.srv-stat.mid  { color: var(--warn); }
+.srv-stat.bad  { color: var(--danger); }
+.srv-players { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+.srv-del {
+  width: 34px; height: 34px;
+  color: var(--muted); font-size: 17px;
+  border-radius: 10px;
+  transition: color .14s, background .14s;
+}
+.srv-del:hover { color: var(--danger); background: rgba(255, 107, 107, .12); }
+
+/* ------------------------------ Amis ------------------------------------ */
+
+/* Deux volets qui remplissent la hauteur de la vue, plutot qu'une hauteur
+   calculee en dur sur la barre du haut : changer celle-ci ne doit pas
+   decaler celui-la. */
+#friends.on { display: flex; flex-direction: column; }
+.fr {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: 330px minmax(0, 1fr);
+  gap: 20px;
+  min-height: 440px;
+}
+.fr-col, .fr-detail {
+  display: flex; flex-direction: column; min-height: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+}
+.fr-detail { overflow-y: auto; }
+
+/* Deux onglets en SEGMENTS, dans une gouttiere : un choix a deux positions
+   se lit comme un interrupteur, pas comme deux boutons. */
+.fr-tabs {
+  display: flex; gap: 4px;
+  margin: 14px 14px 0; padding: 4px;
+  background: var(--bg2);
+  border-radius: 13px;
+}
+.fr-tab {
+  flex: 1;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 9px 8px;
+  font-size: 13.5px; font-weight: 600; color: var(--muted);
+  border-radius: 10px;
+  transition: background .14s, color .14s;
+}
+.fr-tab:hover { color: var(--text); }
+.fr-tab.on { color: var(--text); background: var(--surface2); box-shadow: 0 1px 0 rgba(255, 255, 255, .05) inset; }
+.fr-count {
+  min-width: 20px; padding: 1px 6px;
+  font-family: var(--data); font-size: 11px; font-weight: 700;
+  color: #08090D; background: var(--accent);
+  text-align: center;
+  border-radius: 999px;
+}
+.fr-tab:not(.on) .fr-count { color: var(--text2); background: rgba(242, 243, 245, .12); }
+.fr-count.zero { display: none; }
+
+.fr-search { display: flex; gap: 8px; padding: 14px; }
+.fr-search input { flex: 1; min-width: 0; }
+.fr-plus {
+  flex: 0 0 42px; width: 42px; height: 42px;
+  font-size: 20px; line-height: 1; color: #08090D;
+  background: var(--accent);
+  border-radius: var(--radius-s);
+  transition: filter .14s;
+}
+.fr-plus:hover { filter: brightness(1.12); }
+
+.fr-list { flex: 1; overflow-y: auto; padding: 0 10px 12px; }
+.fr-row {
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; padding: 10px 11px;
+  text-align: left;
+  border-radius: var(--radius-s);
+  transition: background .13s;
+}
+.fr-row:hover { background: rgba(255, 255, 255, .04); }
+.fr-row.on { background: rgba(124, 92, 255, .14); }
+.fr-face {
+  position: relative;
+  width: 36px; height: 36px; flex: 0 0 36px;
+  background: var(--bg2);
+  border-radius: 11px;
+}
+.fr-dot {
+  position: absolute; right: -3px; bottom: -3px;
+  width: 11px; height: 11px; border-radius: 50%;
+  background: var(--dim);
+  border: 2px solid var(--surface);
+}
+.fr-dot.on { background: var(--ok); }
+.fr-row.on .fr-dot { border-color: #1b1740; }
+.fr-face.gros { width: 52px; height: 52px; flex: 0 0 52px; border-radius: 15px; }
+.fr-face.gros .fr-dot { width: 15px; height: 15px; right: -4px; bottom: -4px; border-width: 3px; }
+.fr-id { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.fr-name { font-size: 14.5px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fr-sub { font-size: 12.5px; color: var(--muted); }
+.fr-sub.live { color: var(--ok); }
+
+.fr-void { margin: auto; padding: 44px 30px; text-align: center; max-width: 400px; }
+.fr-void-ic {
+  width: 72px; height: 72px; margin: 0 auto 20px;
+  border-radius: 22px;
+  background: linear-gradient(145deg, rgba(124, 92, 255, .22), rgba(34, 211, 238, .08));
+  border: 1px solid rgba(124, 92, 255, .3);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 28px; color: var(--accent-t);
+}
+.fr-void h3 { font-family: var(--display); font-size: 19px; font-weight: 700; letter-spacing: -.02em; color: var(--text); margin-bottom: 8px; }
+.fr-void p { font-size: 14px; color: var(--text2); line-height: 1.6; }
+
+.fr-head {
+  display: flex; align-items: center; gap: 16px;
+  padding: 26px 28px;
+  border-bottom: 1px solid var(--line);
+}
+.fr-head .fr-face { width: 60px; height: 60px; flex: 0 0 60px; border-radius: 17px; }
+.fr-head .fr-dot { width: 16px; height: 16px; right: -4px; bottom: -4px; }
+.fr-head-id { display: flex; flex-direction: column; gap: 4px; }
+.fr-head-name { font-family: var(--display); font-size: 23px; font-weight: 700; letter-spacing: -.03em; color: var(--text); }
+.fr-head-sub { font-size: 14px; color: var(--muted); }
+.fr-head-sub.live { color: var(--ok); }
+.fr-body { padding: 24px 28px; display: flex; flex-direction: column; gap: 20px; }
+.fr-acts { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* ------------------------------ Skins ----------------------------------- */
+
+.sk { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 30px; align-items: start; }
+.sk-vue {
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+}
+.sk-canvas {
+  width: 100%; height: 360px; display: block;
+  background:
+    radial-gradient(120% 100% at 50% 20%, rgba(124, 92, 255, .14), transparent 62%),
+    var(--bg);
+  border-radius: var(--radius);
+  cursor: grab;
+}
+.sk-canvas:active { cursor: grabbing; }
+.sk-cmd { max-width: 660px; }
+.sk-cmd .sec { margin-top: 30px; }
+.sk-cmd .sec:first-child { margin-top: 0; }
+.sk-cmd .field { margin-top: 16px; max-width: 440px; padding: 0; background: none; border: 0; border-radius: 0; }
+.sk-acts { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.sk-capes { display: flex; gap: 12px; flex-wrap: wrap; }
+.sk-cape {
+  display: flex; flex-direction: column; align-items: center; gap: 9px;
+  padding: 13px 14px; min-width: 112px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  transition: border-color .14s, background .14s;
+}
+.sk-cape:hover { border-color: rgba(124, 92, 255, .5); }
+.sk-cape.on { border-color: var(--accent); background: rgba(124, 92, 255, .1); }
+.sk-cape-vue {
+  width: 40px; height: 64px;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.sk-cape-nom { font-size: 12.5px; color: var(--text2); text-align: center; }
+.sk-cape.on .sk-cape-nom { color: var(--text); }
+
+.empty {
+  padding: 40px;
+  max-width: 540px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+}
+.empty h3 { font-family: var(--display); font-size: 21px; font-weight: 700; letter-spacing: -.025em; margin-bottom: 10px; }
+.empty p { font-size: 14.5px; color: var(--text2); line-height: 1.6; margin-bottom: 22px; }
+
+/* ------------------------------ Journal --------------------------------- */
+
+#journal.on { display: flex; flex-direction: column; }
+#journal .head { flex: 0 0 auto; }
+
+.jr-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.jr-search { position: relative; flex: 1; min-width: 220px; }
+.jr-search input { width: 100%; padding-right: 36px; }
+.jr-x {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  width: 26px; height: 26px;
+  color: var(--text2); font-size: 15px;
+  border-radius: 8px;
+}
+.jr-x:hover { color: var(--text); background: rgba(255, 255, 255, .08); }
+
+/* Trois niveaux en segments, comme les onglets des amis : meme geste, meme
+   forme. */
+.jr-levels { display: flex; gap: 4px; padding: 4px; background: var(--bg2); border-radius: 13px; }
+.jr-lvl {
+  padding: 7px 14px;
+  font-size: 13px; font-weight: 600; color: var(--muted);
+  border-radius: 10px;
+  transition: color .13s, background .13s;
+}
+.jr-lvl:hover { color: var(--text2); }
+.jr-lvl.on { color: var(--text); background: var(--surface2); }
+.jr-lvl[data-niveau="err"].on { color: #FFD7D7; background: rgba(255, 107, 107, .18); }
+
+.jr-tools { display: flex; gap: 6px; }
+.jr-tool {
+  width: 40px; height: 40px;
+  font-size: 14px; color: var(--text2);
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  transition: color .13s, background .13s, border-color .13s;
+}
+.jr-tool:hover { color: var(--text); background: rgba(124, 92, 255, .12); border-color: var(--line2); }
+.jr-tool.on { color: #08090D; background: var(--accent); border-color: var(--accent); }
+.jr-tool.danger:hover { background: var(--danger); color: #fff; border-color: var(--danger); }
+
+.jr-state {
+  display: flex; align-items: center; gap: 16px;
+  margin-bottom: 10px;
+  font-family: var(--data); font-size: 12px; color: var(--muted);
+}
+.jr-live { display: flex; align-items: center; gap: 7px; color: var(--ok); }
+.jr-live.off { color: var(--muted); }
+.jr-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--ok);
+  animation: jr-pouls 1.8s ease-in-out infinite;
+}
+.jr-live.off .jr-dot { background: var(--muted); animation: none; }
+@keyframes jr-pouls {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: .25; }
 }
 
-/* --- Modale : le voile et la carte ---
- *
- * Ces quatre classes n'avaient AUCUNE regle. Le mot « modal » n'apparaissait
- * qu'une fois dans cette feuille, et c'etait dans la prose d'un commentaire.
- *
- * Les styles INTERIEURS existaient pourtant — .claim-input, .claim-state,
- * .claim-count juste en dessous — donc seule l'enveloppe manquait. Le
- * resultat : un bloc ordinaire, en bas du document, sans fond ni contour, a
- * la suite de toutes les vues.
- *
- * Et l'interaction supposait l'enveloppe absente. app.js ferme la modale
- * ainsi :
- *
- *     if (e.target === $("claimModal")) closeClaim();
- *
- * c'est-a-dire « on a clique sur le VOILE, pas sur la carte ». Sans voile
- * plein ecran, cette ligne ne pouvait se declencher que dans la mince marge
- * autour de la carte.
- *
- * Le commentaire de l'en-tete de la boutique affirme que la fonction « N'A
- * PAS disparu » et se rejoint par Ctrl+K puis « code ». C'etait vrai du code
- * et faux de l'experience : on y arrivait, et il n'y avait rien a voir.
- *
- * Meme construction que .pal, la palette Ctrl+K, qui marche : voile fixe,
- * flou leger, carte centree. `[hidden]` est deja neutralise globalement avec
- * `!important` (voir le haut du fichier), donc poser `display` ici ne rend
- * pas la modale visible en permanence — le piege classique est deja ferme.
- */
+.console {
+  flex: 1;
+  min-height: 220px;
+  overflow-y: auto;
+  padding: 18px 20px;
+  background: rgba(8, 9, 13, .88);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-family: var(--data);
+  font-size: 13px;
+  line-height: 1.7;
+  user-select: text;
+}
+.console::-webkit-scrollbar { width: 10px; }
+.console::-webkit-scrollbar-thumb { background: var(--surface2); border-radius: 999px; }
+.log { display: flex; gap: 12px; }
+.log-t { color: var(--muted); flex: 0 0 auto; }
+.log-m { color: var(--text2); white-space: pre-wrap; word-break: break-word; }
+.log.err .log-m { color: var(--danger); }
+.log.sys .log-m { color: var(--accent-t); }
+.console.dense .log { padding: 1px 0; line-height: 1.35; font-size: 11.5px; }
+.console.wrap .log-m { white-space: pre-wrap; word-break: break-word; }
+.log-hit { background: rgba(245, 196, 81, .28); color: var(--text); border-radius: 3px; }
+.jr-vide { padding: 24px 4px; font-family: var(--data); font-size: 12.5px; color: var(--muted); }
 
+/* ------------------------------ Options --------------------------------- */
+
+/* Chaque reglage est une CARTE : un titre, ce qu'il fait, son controle. Les
+   six reglages n'etaient que des paragraphes alignes sur une grille. */
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 16px;
+}
+.field {
+  padding: 22px 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.field.wide { grid-column: 1 / -1; }
+.field label {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 12px;
+  font-family: var(--display);
+  font-size: 15.5px; font-weight: 600; letter-spacing: -.01em;
+  margin-bottom: 6px;
+}
+.field .hint { margin: 2px 0 14px; }
+.field .hint.warn { color: var(--warn); }
+.field input, .field select { width: 100%; }
+.field input[type="range"] { height: auto; }
+.field .board { margin-bottom: 0; }
+.field .board-row { background: var(--bg2); }
+.ram-val { color: var(--accent-t); font-family: var(--data); font-size: 14px; font-variant-numeric: tabular-nums; }
+.foot { display: flex; align-items: center; gap: 16px; margin-top: 30px; }
+.saved { font-family: var(--data); font-size: 13px; color: var(--ok); }
+
+/* ------------------------------ Securite -------------------------------- */
+
+/* Les controles sont des cartes : un verdict se lit SOUS son objet, pas a
+   l'autre bout d'une ligne de huit cents pixels. */
+.audit {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.check {
+  display: grid; grid-template-columns: 18px 1fr;
+  align-items: start; gap: 12px;
+  padding: 18px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.check-dot { font-family: var(--data); font-size: 13.5px; line-height: 1.45; }
+.check-dot.good { color: var(--ok); }
+.check-dot.warn { color: var(--warn); }
+.check-dot.bad  { color: var(--danger); }
+.check-name { font-size: 15px; font-weight: 600; }
+.check-note { font-size: 13.5px; color: var(--text2); margin-top: 4px; line-height: 1.5; }
+.check-state {
+  display: block; grid-column: 2;
+  margin-top: 11px;
+  font-family: var(--data); font-size: 11px; font-weight: 600;
+  letter-spacing: .12em; text-transform: uppercase;
+  color: var(--muted);
+}
+.disclaimer {
+  margin-top: 26px; max-width: 660px;
+  font-size: 13.5px; color: var(--muted); line-height: 1.65;
+  padding-left: 16px;
+  border-left: 2px solid var(--line2);
+}
+
+/* ------------------------------ Fenetres -------------------------------- */
+
+/* Connexion Microsoft et barrage de licence : meme habillage, un joueur sans
+   licence arrive juste apres la fenetre de connexion. */
+#ov, #licGate {
+  position: fixed; inset: 0;
+  display: none;
+  align-items: center; justify-content: center;
+  background: rgba(8, 9, 13, .86);
+  backdrop-filter: blur(10px);
+}
+#ov { z-index: 60; }
+#ov.on { display: flex; }
+#licGate { z-index: 70; }
+#licGate.on { display: flex; }
+
+.sheet {
+  width: min(450px, calc(100vw - 40px));
+  padding: 32px;
+  background: var(--surface);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow);
+}
+.sheet h3 { font-family: var(--display); font-size: 24px; font-weight: 700; letter-spacing: -.03em; }
+.sheet-sub { font-size: 14.5px; color: var(--text2); margin-top: 9px; line-height: 1.55; }
+.coderow { display: flex; align-items: center; gap: 12px; margin: 22px 0 18px; }
+.code {
+  flex: 1;
+  padding: 14px;
+  font-family: var(--data); font-size: 27px; letter-spacing: .3em;
+  text-align: center;
+  color: var(--accent-t);
+  background: var(--bg);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  user-select: text;
+}
+.steps { list-style: none; counter-reset: s; display: flex; flex-direction: column; gap: 10px; margin-bottom: 22px; }
+.steps li { counter-increment: s; font-size: 14.5px; color: var(--text2); padding-left: 32px; position: relative; }
+.steps li::before {
+  content: counter(s);
+  position: absolute; left: 0; top: -1px;
+  width: 22px; height: 22px;
+  display: grid; place-items: center;
+  font-family: var(--data); font-size: 12px; font-weight: 700;
+  color: var(--accent-t);
+  background: rgba(124, 92, 255, .16);
+  border-radius: 50%;
+}
+.steps b { color: var(--text); user-select: text; }
+.sheet-row { display: flex; gap: 10px; }
+.sheet-status { font-family: var(--data); font-size: 13px; margin-top: 16px; color: var(--text2); }
+.sheet-status.bad { color: var(--danger); }
+.sheet-status.good { color: var(--ok); }
+
+.lic-id { margin: 20px 0 6px; border: 1px solid var(--line2); border-radius: var(--radius); background: var(--bg); overflow: hidden; }
+.lic-id-row { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 11px 15px; font-size: 13.5px; }
+.lic-id-row + .lic-id-row { border-top: 1px solid var(--line); }
+.lic-id-row span { color: var(--muted); letter-spacing: .08em; text-transform: uppercase; font-size: 11px; }
+.lic-id-row strong {
+  font-family: var(--data); color: var(--text); font-weight: 500;
+  user-select: text; overflow-wrap: anywhere; text-align: right;
+}
+.lic-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 22px; }
+#licGate.outage .sheet { border-color: var(--warn-d); }
+
+/* Fenetre generique (codes promotionnels). Le voile COUVRE l'ecran :
+   app.js ferme la fenetre sur un clic dont la cible est le voile lui-meme,
+   ce qui n'a de sens que plein ecran. */
 .modal {
   position: fixed; inset: 0; z-index: 125;
   display: grid; place-items: center;
   padding: 24px;
-  background: rgba(8, 9, 13, .62);
-  backdrop-filter: blur(3px);
+  background: rgba(8, 9, 13, .7);
+  backdrop-filter: blur(6px);
 }
-
 .modal-card {
-  width: min(430px, 92vw);
-  padding: 18px 20px 16px;
-  border: 1px solid var(--line);
-  background: var(--bg2);
-  box-shadow: 0 20px 56px rgba(0, 0, 0, .6);
+  width: min(450px, 92vw);
+  padding: 26px 28px 22px;
+  background: var(--surface);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow);
 }
-
-.modal-card h2 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.modal-lead {
-  margin: 8px 0 0;
-  font-size: 12.5px;
-  line-height: 1.55;
-  color: var(--text2);
-}
-
-/* Les actions a DROITE, et « Fermer » avant « Reclamer » : l'action qui
-   engage se place en dernier, la ou le regard et le curseur finissent. */
-.modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 14px;
-}
-
-/* --- Champ de code --- */
-
+.modal-card h2 { margin: 0; font-family: var(--display); font-size: 20px; font-weight: 700; letter-spacing: -.025em; color: var(--text); }
+.modal-lead { margin: 10px 0 0; font-size: 14px; line-height: 1.6; color: var(--text2); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 .claim-input {
   width: 100%;
-  margin: 14px 0 10px;
-  padding: 10px 12px;
+  margin: 18px 0 12px;
+  padding: 12px 14px;
   background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 3px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-s);
   color: var(--text);
-  font-family: var(--data);
-  font-size: 13px;
-  /* Les codes font 250 caracteres : sans coupure, le champ deborde. */
+  font-family: var(--data); font-size: 13.5px;
   word-break: break-all;
 }
-.claim-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-
-.claim-state { min-height: 19px; font-size: 13px; color: var(--text2); }
-.claim-state.ok  { color: var(--accent); }
+.claim-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(124, 92, 255, .2); }
+.claim-state { min-height: 20px; font-size: 13.5px; color: var(--text2); }
+.claim-state.ok  { color: var(--ok); }
 .claim-state.bad { color: var(--danger); }
-
-/* Balayage pendant la verification : indique que quelque chose se passe
-   sans promettre une duree, contrairement a une barre de progression. */
 .claim-input.checking {
   background:
-    linear-gradient(100deg, transparent 30%, rgba(168,151,255,.10) 50%, transparent 70%)
+    linear-gradient(100deg, transparent 30%, rgba(168, 151, 255, .12) 50%, transparent 70%)
     var(--bg);
   background-size: 220% 100%;
   animation: claim-sweep 1.1s linear infinite;
@@ -1533,801 +1719,190 @@ select { cursor: pointer; }
   to   { background-position: -80% 0; }
 }
 
-/* --- Notifications --- */
-
+/* Notifications transitoires. */
 .toasts {
   position: fixed; z-index: 60;
-  right: 20px; bottom: 20px;
-  display: flex; flex-direction: column-reverse; gap: 9px;
+  right: 22px; bottom: 26px;
+  display: flex; flex-direction: column-reverse; gap: 10px;
   pointer-events: none;
 }
-
 .toast {
-  display: flex; align-items: flex-start; gap: 10px;
-  min-width: 250px; max-width: 380px;
-  padding: 12px 14px;
-  background: rgba(11,12,17,.97);
-  border: 1px solid var(--line);
-  border-left: 2px solid var(--accent);
-  border-radius: 3px;
-  box-shadow: 0 6px 22px rgba(0,0,0,.45);
-  animation: toast-in .22s cubic-bezier(.2,.8,.3,1);
+  display: flex; align-items: flex-start; gap: 12px;
+  min-width: 270px; max-width: 400px;
+  padding: 14px 16px;
+  background: rgba(21, 24, 33, .96);
+  border: 1px solid var(--line2);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(12px);
+  animation: toast-in .22s cubic-bezier(.2, .8, .3, 1);
   pointer-events: auto;
 }
 .toast.bad  { border-left-color: var(--danger); }
 .toast.warn { border-left-color: var(--warn); }
 .toast.out  { animation: toast-out .18s ease-in forwards; }
-
 .toast-txt   { flex: 1 1 auto; }
-.toast-title { font-size: 13.5px; color: var(--text); font-weight: 600; }
-.toast-note  { font-size: 12.5px; color: var(--text2); margin-top: 3px; line-height: 1.4; }
-
+.toast-title { font-size: 14px; color: var(--text); font-weight: 600; }
+.toast-note  { font-size: 13px; color: var(--text2); margin-top: 4px; line-height: 1.45; }
 @keyframes toast-in  { from { opacity: 0; transform: translateX(16px); } }
 @keyframes toast-out { to   { opacity: 0; transform: translateX(16px); } }
 
-@media (prefers-reduced-motion: reduce) {
-  .toast, .coins.bump .coins-n, .claim-input.checking { animation: none; }
-}
-
-/* --- Teinte de fond apportee par un cosmetique equipe ------------------
-   Une teinte plutot que seize images : generer un fond 4K par style
-   pesserait plusieurs dizaines de megaoctets pour un resultat qu'une
-   superposition coloree obtient a cout nul.
-
-   LE MODE DE FUSION A CHANGE AVEC LE FOND, ET IL FALLAIT Y PENSER. C'etait
-   `color`, qui garde la LUMINANCE du fond et ne lui prend que la teinte :
-   parfait sur une photographie, et parfaitement nul sur un aplat presque
-   noir — #08090D reste #08090D quelle que soit la couleur posee dessus. Les
-   seize fonds de la boutique, qui sont payants, auraient cesse de se voir
-   sans qu'aucun test ne puisse le dire : la classe `on` est bien posee, le
-   degrade bien ecrit, et l'ecran ne change pas.
-
-   `screen` ECLAIRCIT vers la couleur, donc il agit sur du noir. L'opacite
-   descend de .55 a .22 en consequence : a .55 un fond equipe effacait le
-   champ au lieu de le teinter. */
-
-#bgTint {
-  position: absolute; inset: 0;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity .5s ease, background .5s ease;
-  mix-blend-mode: screen;
-}
-#bgTint.on { opacity: .22; }
-
-/* Liseré discret rappelant la piece equipee, le long du rail. */
-.rail.themed { box-shadow: inset -1px 0 0 var(--theme-a, transparent); }
-
-/* ==========================================================================
-   Locker — panneau d'apercu 3D, ajoute en v1.9.0
-   Reprend les jetons existants ; aucune nouvelle couleur introduite.
-   ========================================================================== */
-
-.locker {
-  display: grid;
-  grid-template-columns: 1fr 340px;
-  gap: 16px;
-  align-items: start;
-}
-
-.locker-list { min-width: 0; }
-
-.locker-preview {
-  position: sticky; top: 0;
-  display: flex; flex-direction: column;
-  padding: 16px;
-  background: var(--bg2);
-  border: 1px solid var(--line);
-  border-radius: 3px;
-}
-
-#lockerCanvas {
-  width: 100%; height: 300px;
-  border-radius: 3px;
-  background:
-    radial-gradient(120% 100% at 50% 20%, rgba(168,151,255,.06), transparent 60%),
-    var(--bg);
-  cursor: grab;
-  touch-action: none;
-}
-#lockerCanvas:active { cursor: grabbing; }
-
-.locker-hint {
-  text-align: center;
-  font-size: 11.5px;
-  color: var(--muted);
-  margin: 7px 0 14px;
-  letter-spacing: .04em;
-}
-
-.locker-info { border-top: 1px solid var(--line); padding-top: 12px; }
-
-.locker-name {
-  font-family: var(--display);
-  font-size: 15px; font-weight: 600;
-  color: var(--text);
-}
-
-.locker-rarity {
-  font-size: 12px;
-  margin-top: 2px;
-  letter-spacing: .05em;
-  text-transform: uppercase;
-}
-
-.locker-desc {
-  font-size: 12.5px;
-  color: var(--text2);
-  line-height: 1.5;
-  margin-top: 8px;
-}
-
-.locker-actions {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: 10px;
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-}
-
-#lockerAction:disabled { opacity: .5; cursor: default; }
-
-/* La grille de la boutique passe en une colonne plus etroite : la place
-   est desormais partagee avec le panneau d'apercu. */
-.locker-list .shopgrid {
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-}
-
-@media (max-width: 980px) {
-  .locker { grid-template-columns: 1fr; }
-  .locker-preview { position: static; }
-}
-
-.claim-count {
-  font-size: 12px;
-  color: var(--muted);
-  margin-top: 8px;
-}
-
-/* --- Bibliotheque de shaders ------------------------------------------ */
-
-.shaderlist {
-  display: flex; flex-direction: column; gap: 8px;
-  padding-bottom: 24px;
-}
-
-.shader {
-  display: flex; align-items: center; gap: 12px;
-  padding: 12px 14px;
-  background: var(--bg2);
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  transition: border-color .16s, background .16s;
-}
-.shader:hover { border-color: var(--accent-d); background: var(--surface); }
-.shader.on { border-color: var(--accent); background: rgba(168,151,255,.05); }
-
-.shader-id { flex: 1 1 auto; min-width: 0; }
-
-.shader-name {
-  font-family: var(--display);
-  font-size: 14px; font-weight: 600;
-  color: var(--text);
-}
-
-.shader-meta {
-  font-family: var(--data);
-  font-size: 12px;
-  color: var(--muted);
-  margin-top: 3px;
-}
-
-.shader-acts { display: flex; gap: 8px; flex: 0 0 auto; }
-
-/* --- Etat du chargeur de mods ------------------------------------------ */
-
-.fabric-act {
-  display: flex; align-items: center; gap: 10px;
-  margin: 12px 0 20px;
-}
-.fabric-act:empty { display: none; }
-
-.fabric-note {
-  font-size: 12.5px;
-  color: var(--text2);
-  line-height: 1.5;
-  max-width: 60ch;
-}
-
-/* --- Mention « visible en jeu » sur les cartes de cosmetiques ---------- */
-
-.piece-ingame {
-  font-size: 11.5px;
-  margin-top: 4px;
-  color: var(--muted);
-  letter-spacing: .03em;
-}
-.piece-ingame.ok { color: var(--accent); }
-
-/* --- Mods toujours actifs : AUCUNE REGLE, ET C'EST LE POINT ------------
- *
- * Il y en avait deux, `.mod.locked` et `.mod-lock`, avec un commentaire
- * qui disait au present : « Ils sont montres actifs et non cliquables.
- * Laisser la carte cliquable donnerait une bascule sans effet. »
- *
- * L'ecran ne les montre plus du tout. `renderMods` les retire de la liste
- * avant de peindre — `group.items.filter((m) => !estPermanent(m.id))` —
- * parce qu'une carte inerte au milieu de cartes reglables suggere quand
- * meme un reglage. Les deux classes n'etaient posees nulle part : du style
- * qu'aucun element ne peut atteindre, sous une explication qui decrivait
- * un ecran disparu depuis des passes. Qui lisait la feuille pour savoir a
- * quoi ressemble un mod permanent obtenait une reponse fausse.
- *
- * Le comportement reel se lit dans `renderMods`, la ou il est decide. */
-
-/* --- Mods pas encore portes sur cette version --------------------------
-   Rien ne tourne encore : la carte garde le gris d'un etat inactif et
-   cesse de repondre au survol. (Ce commentaire opposait autrefois ce gris
-   au « vert du verrou » des mods permanents — un contraste avec un etat
-   qui n'existe plus.) */
-
-.mod.unavailable {
-  cursor: default;
-  opacity: .55;
-}
-.mod.unavailable:hover { background: none; }
-
-.mod-unavailable {
-  display: block;
-  margin-top: 4px;
-  font-size: 11.5px;
-  color: var(--muted);
-  letter-spacing: .03em;
-}
-
-/* -------------------------------------------------------------------------
-   Barrage de licence
-
-   Meme habillage que #ov (voile sombre + .sheet) : c'est deja le motif de
-   la fenetre de connexion, et un joueur sans licence arrive juste apres
-   elle. Reutiliser evite une seconde grammaire visuelle pour un ecran vu
-   une fois.
-   ------------------------------------------------------------------------- */
-
-#licGate {
-  position: fixed; inset: 0; z-index: 70;   /* au-dessus de #ov (60) */
-  display: none;
-  align-items: center; justify-content: center;
-  background: rgba(8, 9, 13, .95);
-  backdrop-filter: blur(4px);
-}
-#licGate.on { display: flex; }
-
-/* Identifiants a transmettre a l'administrateur. Selectionnables : ils ne
-   servent a rien si on ne peut pas les copier. */
-.lic-id {
-  margin: 18px 0 4px;
-  border: 1px solid var(--line);
-  background: var(--bg);
-}
-.lic-id-row {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
-  padding: 9px 12px;
-  font-size: 13px;
-}
-.lic-id-row + .lic-id-row { border-top: 1px solid var(--line); }
-.lic-id-row span { color: var(--muted); letter-spacing: .04em; text-transform: uppercase; font-size: 11px; }
-.lic-id-row strong {
-  font-family: var(--data);
-  color: var(--text);
-  font-weight: 500;
-  user-select: text;               /* a copier, donc selectionnable */
-  overflow-wrap: anywhere;         /* un UUID ne doit pas elargir la carte */
-  text-align: right;
-}
-
-.lic-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
-
-/* Panne du relais : ce n'est pas un refus, et le ton ne doit pas le
-   suggerer. Le liseré passe a l'ambre plutot qu'au rouge. */
-#licGate.outage .sheet { border-color: var(--warn-d); }
-
-/* Valeur courante du curseur de memoire, a cote de son intitule : un
-   curseur seul indique une position, pas une quantite. */
-.ram-val {
-  float: right;
-  color: var(--accent);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Le curseur lui-meme. Sans mise en forme, un input[type=range] arrive avec
-   l'apparence du systeme, etrangere au reste de l'ecran. */
-.field input[type="range"] {
-  width: 100%;
-  accent-color: var(--accent);
-  background: transparent;
-}
-
-
-/* Selecteur de skin d'apercu.
-   Essayer une piece sur son propre skin ne dit pas comment elle rend : on le
-   connait par coeur, et l'oeil ne voit plus que lui. */
-.locker-skins {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 6px 0 10px;
-}
-.locker-skins-label {
-  font-size: 11px;
-  color: var(--text2, #C9CEDB);
-  letter-spacing: .02em;
-}
-.locker-skins select {
-  flex: 1;
-  min-width: 0;
-}
-
-
-/* =========================================================================
-   Amis — deux colonnes
-   =========================================================================
-
-   La liste a gauche, ce qu'on a choisi a droite. La page empilait quatre
-   sections verticales dont trois etaient vides la plupart du temps : on
-   faisait defiler des titres sans contenu pour atteindre une liste de deux
-   lignes.
-   ========================================================================= */
-
-.fr {
-  display: grid;
-  grid-template-columns: 286px 1fr;
-  gap: 16px;
-  /* La vue occupe la hauteur disponible et c'est CHAQUE colonne qui defile,
-     pas la page : sinon choisir un ami en bas de liste fait remonter le
-     panneau de detail hors de l'ecran. */
-  height: calc(100vh - 46px - var(--pad) * 2);
-  min-height: 420px;
-}
-
-.fr-col {
-  display: flex; flex-direction: column; min-height: 0;
-  background: var(--surface2);
-  border: 1px solid var(--line);
-}
-
-.fr-tabs { display: flex; padding: 8px 8px 0; gap: 6px; }
-
-.fr-tab {
-  flex: 1;
-  display: flex; align-items: center; justify-content: center; gap: 7px;
-  padding: 9px 8px;
-  font-size: 13px; font-weight: 600; color: var(--text2);
-  border: 1px solid transparent;
-  transition: background .14s, color .14s, border-color .14s;
-}
-.fr-tab:hover { color: var(--text); background: rgba(124,92,255,.06); }
-.fr-tab.on { color: var(--text); background: var(--bg); border-color: var(--line); }
-
-.fr-count {
-  min-width: 19px; padding: 1px 5px;
-  font-family: var(--data); font-size: 11px;
-  color: var(--bg2); background: var(--accent);
-  text-align: center;
-}
-.fr-tab:not(.on) .fr-count { color: var(--text2); background: rgba(242,243,245,.11); }
-/* Zero demande : la pastille n'a rien a annoncer, et une pastille a zero
-   attire l'oeil pour rien. */
-.fr-count.zero { display: none; }
-
-.fr-search { display: flex; gap: 6px; padding: 10px 8px; }
-.fr-search input { flex: 1; min-width: 0; }
-
-.fr-plus {
-  flex: 0 0 34px; width: 34px;
-  font-size: 18px; line-height: 1; color: var(--bg2);
-  background: var(--accent);
-  transition: filter .14s;
-}
-.fr-plus:hover { filter: brightness(1.12); }
-
-.fr-list { flex: 1; overflow-y: auto; padding: 0 8px 10px; }
-
-.fr-row {
-  display: flex; align-items: center; gap: 10px;
-  width: 100%; padding: 9px 9px;
-  border: 1px solid transparent;
-  text-align: left;
-  transition: background .13s, border-color .13s;
-}
-.fr-row:hover { background: rgba(124,92,255,.06); }
-.fr-row.on { background: var(--bg); border-color: var(--line); }
-
-.fr-face {
-  position: relative;
-  width: 30px; height: 30px; flex: 0 0 30px;
-  background: var(--bg2); border: 1px solid var(--line);
-}
-
-/* Pastille de presence, posee sur le coin de l'avatar — elle repond a la
-   premiere question qu'on se pose devant une liste d'amis. */
-.fr-dot {
-  position: absolute; right: -3px; bottom: -3px;
-  width: 10px; height: 10px; border-radius: 50%;
-  background: var(--muted);
-  border: 2px solid var(--surface2);
-}
-.fr-dot.on { background: var(--accent); }
-
-/* L'avatar en GRAND, dans l'en-tete du detail d'un ami.
- *
- * `frFace(f, true)` pose cette classe depuis toujours, et aucune regle ne la
- * recevait : l'avatar du detail faisait donc exactement la taille de celui de
- * la liste, et l'en-tete ne se distinguait pas de la ligne qu'on venait de
- * cliquer. Un seul appel dans tout le fichier, et c'etait le seul endroit ou
- * cette classe pouvait se voir — ou plutot ne pas se voir.
- *
- * La pastille suit l'echelle : laissee a dix pixels sur un avatar de
- * quarante-huit, elle aurait l'air d'une poussiere au lieu d'un etat. */
-.fr-face.gros { width: 48px; height: 48px; flex: 0 0 48px; }
-.fr-face.gros .fr-dot {
-  width: 14px; height: 14px;
-  right: -4px; bottom: -4px;
-  border-width: 3px;
-}
-
-.fr-row.on .fr-dot { border-color: var(--bg); }
-
-.fr-id { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
-.fr-name {
-  font-size: 13.5px; font-weight: 600; color: var(--text);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.fr-sub { font-size: 12px; color: var(--text2); }
-.fr-sub.live { color: var(--accent); }
-
-.fr-detail {
-  display: flex; flex-direction: column; min-height: 0;
-  background: var(--surface2);
-  border: 1px solid var(--line);
-  overflow-y: auto;
-}
-
-/* L'etat vide occupe la colonne entiere et se centre : c'est ce qu'on voit
-   en arrivant, et un bloc colle en haut a gauche ressemble a un rendu
-   inacheve. */
-.fr-void {
-  margin: auto; padding: 40px 30px;
-  text-align: center; max-width: 380px;
-}
-.fr-void-ic {
-  width: 64px; height: 64px; margin: 0 auto 18px;
-  border-radius: 50%;
-  background: var(--bg); border: 1px solid var(--line);
-  display: flex; align-items: center; justify-content: center;
-  font-size: 26px; color: var(--accent);
-}
-.fr-void h3 { font-size: 16px; color: var(--text); margin-bottom: 7px; }
-.fr-void p { font-size: 13px; color: var(--text2); line-height: 1.6; }
-
-.fr-head {
-  display: flex; align-items: center; gap: 14px;
-  padding: 22px 24px;
-  border-bottom: 1px solid var(--line);
-}
-.fr-head .fr-face { width: 54px; height: 54px; flex: 0 0 54px; }
-.fr-head .fr-dot { width: 14px; height: 14px; right: -4px; bottom: -4px; }
-.fr-head-id { display: flex; flex-direction: column; gap: 3px; }
-.fr-head-name { font-family: var(--display); font-size: 20px; color: var(--text); }
-.fr-head-sub { font-size: 13px; color: var(--text2); }
-.fr-head-sub.live { color: var(--accent); }
-
-.fr-body { padding: 20px 24px; display: flex; flex-direction: column; gap: 18px; }
-.fr-acts { display: flex; gap: 9px; flex-wrap: wrap; }
-
-
-/* =========================================================================
-   Reglages d'une version
-   =========================================================================
-
-   Le dossier du jeu, la memoire et la resolution vivaient dans l'onglet
-   Options, melanges a ce qui concerne le launcher lui-meme. Ils ne parlent
-   pourtant que de la PARTIE qu'on va lancer : on les atteint donc la ou on
-   choisit la version.
-   ========================================================================= */
-
+/* Reglages de version. */
 .vs {
   position: fixed; inset: 0; z-index: 90;
-  background: rgba(8,9,13,.66);
+  background: rgba(8, 9, 13, .74);
+  backdrop-filter: blur(6px);
   display: flex; align-items: center; justify-content: center;
   padding: 26px;
 }
-
 .vs-box {
-  width: min(880px, 100%); max-height: 100%;
+  width: min(900px, 100%); max-height: 100%;
   display: flex; flex-direction: column;
-  background: var(--surface2);
-  border: 1px solid var(--line);
-  box-shadow: 0 26px 70px rgba(0,0,0,.55);
+  background: var(--surface);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow);
+  overflow: hidden;
 }
-
-.vs-head {
-  position: relative;
-  padding: 18px 22px 15px;
-  border-bottom: 1px solid var(--line);
-}
+.vs-head { position: relative; padding: 24px 28px 18px; border-bottom: 1px solid var(--line); }
 .vs-eyebrow {
   display: block;
-  font-family: var(--data); font-size: 11px; letter-spacing: .12em;
-  text-transform: uppercase; color: var(--muted);
+  font-family: var(--data); font-size: 11.5px; font-weight: 600; letter-spacing: .12em;
+  text-transform: uppercase; color: var(--accent-t);
 }
-.vs-head h2 { font-family: var(--display); font-size: 19px; color: var(--text); }
-
+.vs-head h2 { font-family: var(--display); font-size: 23px; font-weight: 700; letter-spacing: -.03em; color: var(--text); margin-top: 4px; }
 .vs-x {
-  position: absolute; top: 12px; right: 12px;
-  width: 30px; height: 30px;
-  font-size: 18px; color: var(--text2);
+  position: absolute; top: 18px; right: 18px;
+  width: 34px; height: 34px;
+  font-size: 19px; color: var(--text2);
+  border-radius: 10px;
   transition: background .13s, color .13s;
 }
 .vs-x:hover { background: var(--danger); color: #fff; }
-
-.vs-body { display: grid; grid-template-columns: 208px 1fr; min-height: 0; flex: 1; }
-
-.vs-nav {
-  display: flex; flex-direction: column; gap: 3px;
-  padding: 12px 10px;
-  border-right: 1px solid var(--line);
+.vs-prof {
+  display: flex; align-items: center; gap: 10px;
+  padding: 13px 28px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg2);
 }
+.vs-prof label { font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.vs-prof select { flex: 1; min-width: 0; max-width: 280px; height: 38px; }
+.vs-body { display: grid; grid-template-columns: 220px 1fr; min-height: 0; flex: 1; }
+.vs-nav { display: flex; flex-direction: column; gap: 3px; padding: 14px 12px; border-right: 1px solid var(--line); overflow-y: auto; }
 .vs-tab {
-  padding: 9px 11px;
-  font-size: 13px; color: var(--text2); text-align: left;
-  border: 1px solid transparent;
-  transition: background .13s, color .13s, border-color .13s;
+  padding: 10px 13px;
+  font-size: 14px; font-weight: 500; color: var(--text2); text-align: left;
+  border-radius: var(--radius-s);
+  transition: background .13s, color .13s;
 }
-.vs-tab:hover { color: var(--text); background: rgba(124,92,255,.06); }
-.vs-tab.on { color: var(--text); background: var(--bg); border-color: var(--line); }
-
-.vs-pane { padding: 20px 24px; overflow-y: auto; min-height: 260px; }
-
+.vs-tab:hover { color: var(--text); background: rgba(255, 255, 255, .04); }
+.vs-tab.on { color: var(--text); background: rgba(124, 92, 255, .16); }
+.vs-pane { padding: 24px 28px; overflow-y: auto; min-height: 270px; }
 .vs-page { display: none; }
 .vs-page.on { display: block; }
-.vs-page h3 { font-size: 14px; color: var(--text); margin-bottom: 4px; }
-.vs-page .vs-h2 { margin-top: 26px; }
-.vs-page .hint {
-  font-size: 12.5px; color: var(--text2);
-  margin: 2px 0 12px; line-height: 1.55; max-width: 62ch;
-}
+.vs-page h3 { font-family: var(--display); font-size: 16px; font-weight: 700; letter-spacing: -.015em; color: var(--text); margin-bottom: 5px; }
+.vs-page .vs-h2 { margin-top: 28px; }
+.vs-page .hint { margin: 2px 0 14px; }
 .vs-page .hint.warn { color: var(--warn); }
-
 .vs-path {
   font-family: var(--data); font-size: 12.5px; color: var(--text);
   background: var(--bg); border: 1px solid var(--line);
-  padding: 10px 12px; margin-bottom: 12px;
+  border-radius: var(--radius-s);
+  padding: 11px 14px; margin-bottom: 14px;
   word-break: break-all;
 }
-
-.vs-acts { display: flex; gap: 9px; flex-wrap: wrap; margin-bottom: 9px; }
-
-.vs-ramrow { display: flex; align-items: center; gap: 14px; }
-.vs-ramval {
-  flex: 0 0 82px;
-  font-family: var(--data); font-size: 15px; color: var(--accent);
-}
-/* Meme traitement que le curseur des Options : sans `accent-color`, le
-   curseur arrive en bleu systeme au milieu d'une interface verte. */
-.vs-ramrow input[type="range"] {
-  flex: 1;
-  accent-color: var(--accent);
-  background: transparent;
-}
-
-.vs-res { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
-.vs-res label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text2); }
-.vs-res input[type="number"] { width: 92px; }
-.vs-res select { width: auto; min-width: 150px; }
+.vs-acts { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.vs-ramrow { display: flex; align-items: center; gap: 16px; }
+.vs-ramval { flex: 0 0 82px; font-family: var(--data); font-size: 15px; font-weight: 600; color: var(--accent-t); }
+.vs-ramrow input[type="range"] { flex: 1; height: auto; }
+.vs-res { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.vs-res label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text2); }
+.vs-res input[type="number"] { width: 96px; }
+.vs-res select { width: auto; min-width: 160px; }
 .vs-x2 { color: var(--muted); }
-
-.vs-check {
-  display: flex; align-items: center; gap: 8px;
-  margin-top: 14px; font-size: 13px; color: var(--text2);
-}
+.vs-check { display: flex; align-items: center; gap: 10px; margin-top: 16px; font-size: 14px; color: var(--text2); }
 .vs-check input { width: auto; }
-
-.vs-foot {
-  display: flex; align-items: center; justify-content: flex-end; gap: 14px;
-  padding: 13px 22px;
-  border-top: 1px solid var(--line);
-}
-
-/* Le crayon sur la tuile de version : la seconde porte vers ce panneau,
-   pour qui a deja choisi sa version et veut seulement la regler. */
-.vertile-gear {
-  position: absolute; top: 7px; right: 7px; z-index: 2;
-  width: 26px; height: 26px;
-  font-size: 13px; color: var(--text);
-  background: rgba(8,9,13,.5);
-  border: 1px solid rgba(242,243,245,.16);
-  opacity: 0; transition: opacity .14s, background .14s;
-}
-.vertile:hover .vertile-gear, .vertile.on .vertile-gear { opacity: 1; }
-.vertile-gear:hover { background: var(--accent); color: var(--bg2); }
-
-
-/* =========================================================================
-   Skins
-   ========================================================================= */
-
-.sk { display: grid; grid-template-columns: 300px 1fr; gap: 26px; align-items: start; }
-
-.sk-vue {
-  background: var(--surface2);
-  border: 1px solid var(--line);
-  padding: 12px;
-}
-.sk-canvas {
-  width: 100%; height: 340px; display: block;
-  background: var(--bg);
-  /* Le curseur dit que ca tourne. Sans lui, personne n'essaie — c'est ce
-     qui rendait l'apercu du Locker muet avant qu'on y mette la meme
-     mention. */
-  cursor: grab;
-}
-.sk-canvas:active { cursor: grabbing; }
-
-.sk-cmd { max-width: 620px; }
-/* Les titres de section se collaient au paragraphe precedent : la page se
-   lisait comme un seul bloc, sans respiration entre « changer de skin » et
-   « capes Mojang ». */
-.sk-cmd .sec { margin-top: 26px; }
-.sk-cmd .sec:first-child { margin-top: 0; }
-.sk-cmd .field { margin-top: 14px; max-width: 420px; }
-.sk-acts { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
-
-.sk-capes { display: flex; gap: 10px; flex-wrap: wrap; }
-
-.sk-cape {
-  display: flex; flex-direction: column; align-items: center; gap: 7px;
-  padding: 10px 12px; min-width: 104px;
-  background: var(--surface2);
-  border: 1px solid var(--line);
-  transition: border-color .14s, background .14s;
-}
-.sk-cape:hover { border-color: var(--accent-d); }
-.sk-cape.on { border-color: var(--accent); background: var(--bg); }
-
-/* La vignette montre le DOS de la cape, pas la planche entiere : une
-   texture de cape contient aussi son revers et sa tranche, et les afficher
-   ensemble ne ressemble a rien. */
-.sk-cape-vue {
-  width: 40px; height: 64px;
-  background-repeat: no-repeat;
-  image-rendering: pixelated;
-  border: 1px solid var(--line);
-}
-.sk-cape-nom { font-size: 12px; color: var(--text2); text-align: center; }
-.sk-cape.on .sk-cape-nom { color: var(--text); }
-
-
-/* =========================================================================
-   Journal
-   =========================================================================
-
-   Il etait un mur de lignes sans prise. Quand quelque chose se passe mal,
-   c'est pourtant le seul endroit ou regarder — et un telechargement y ecrit
-   deux mille lignes en une minute.
-   ========================================================================= */
-
-.jr-bar {
-  display: flex; align-items: center; gap: 10px;
-  margin-bottom: 8px; flex-wrap: wrap;
-}
-
-.jr-search { position: relative; flex: 1; min-width: 200px; }
-.jr-search input { width: 100%; padding-right: 32px; }
-
-.jr-x {
-  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
-  width: 22px; height: 22px;
-  color: var(--text2); font-size: 15px;
-}
-.jr-x:hover { color: var(--text); }
-
-.jr-levels { display: flex; gap: 4px; }
-
-.jr-lvl {
-  padding: 8px 12px;
-  font-size: 12.5px; color: var(--muted);
-  background: var(--surface2);
-  border: 1px solid var(--line);
-  transition: color .13s, background .13s, border-color .13s;
-}
-.jr-lvl:hover { color: var(--text2); }
-/* Un filtre ACTIF se voit ; un filtre eteint se voit aussi, et c'est le
-   point : sans cela, on cherche une ligne qu'on a soi-meme masquee. */
-.jr-lvl.on { color: var(--text); background: var(--bg); border-color: var(--accent-d); }
-.jr-lvl[data-niveau="err"].on { border-color: var(--danger); color: #FFD7D7; }
-
-.jr-tools { display: flex; gap: 4px; }
-
-.jr-tool {
-  width: 34px; height: 34px;
-  font-size: 14px; color: var(--text2);
-  background: var(--surface2);
-  border: 1px solid var(--line);
-  transition: color .13s, background .13s;
-}
-.jr-tool:hover { color: var(--text); background: rgba(124,92,255,.09); }
-.jr-tool.on { color: var(--bg2); background: var(--accent); border-color: var(--accent); }
-.jr-tool.danger:hover { background: var(--danger); color: #fff; border-color: var(--danger); }
-
-.jr-state {
-  display: flex; align-items: center; gap: 14px;
-  margin-bottom: 8px;
-  font-family: var(--data); font-size: 11.5px; color: var(--muted);
-}
-
-.jr-live { display: flex; align-items: center; gap: 6px; color: var(--accent); }
-.jr-live.off { color: var(--muted); }
-
-.jr-dot {
-  width: 7px; height: 7px; border-radius: 50%;
-  background: var(--accent);
-  animation: jr-pouls 1.8s ease-in-out infinite;
-}
-.jr-live.off .jr-dot { background: var(--muted); animation: none; }
-
-@keyframes jr-pouls {
-  0%, 100% { opacity: 1; }
-  50%      { opacity: .25; }
-}
-
-/* Densite resserree : de quoi voir deux fois plus de lignes quand on
-   cherche quelque chose plutot que de suivre ce qui arrive. */
-.console.dense .log { padding: 1px 0; line-height: 1.35; font-size: 11.5px; }
-
-/* Lignes coupees plutot que tronquees : une trace de pile ne se lit pas a
-   moitie. Eteint par defaut — une ligne par ligne reste plus facile a
-   parcourir. */
-.console.wrap .log-m { white-space: pre-wrap; word-break: break-word; }
-
-/* La portion qui correspond a la recherche. Le fond plutot que la couleur :
-   les lignes ont deja la leur, et repeindre le texte effacerait le niveau. */
-.log-hit { background: rgba(245,196,81,.28); color: var(--text); }
-
-.jr-vide {
-  padding: 22px 4px;
-  font-family: var(--data); font-size: 12px; color: var(--muted);
-}
-
-
-/* Barre de profil, en tete du panneau de version. Tout ce qui suit lui
-   appartient — sans elle, on reglerait la memoire sans savoir pour quoi. */
-.vs-prof {
-  display: flex; align-items: center; gap: 8px;
-  padding: 11px 22px;
+.vs-foot { display: flex; align-items: center; justify-content: flex-end; gap: 14px; padding: 16px 28px; border-top: 1px solid var(--line); }
+.vs-sep { height: 1px; margin: 9px 0; background: var(--line); }
+.vs-liste { max-height: min(46vh, 330px); overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius-s); margin-bottom: 12px; }
+.vs-vide { padding: 20px 14px; text-align: center; color: var(--muted); font-size: 13px; }
+.vs-item {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 14px; padding: 9px 14px;
   border-bottom: 1px solid var(--line);
-  background: var(--bg);
+  border-left: 2px solid transparent;
 }
-.vs-prof label {
-  font-family: var(--data); font-size: 11px; letter-spacing: .1em;
-  text-transform: uppercase; color: var(--muted);
+.vs-item:last-child { border-bottom: 0; }
+.vs-item.bad { border-left-color: var(--danger); }
+.vs-item-g { min-width: 0; }
+.vs-item-n { font-size: 13px; color: var(--text); word-break: break-word; }
+.vs-item-s { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.vs-item-d { font-size: 11.5px; color: var(--text2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vs-groupe {
+  padding: 8px 14px 6px;
+  font-size: 10.5px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--muted);
+  background: rgba(255, 255, 255, .03);
+  border-bottom: 1px solid var(--line);
 }
-.vs-prof select { flex: 1; min-width: 0; max-width: 260px; }
+.vs-galerie {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 10px;
+  max-height: min(46vh, 330px);
+  overflow-y: auto;
+  margin-bottom: 12px;
+}
+.vs-shot { margin: 0; border: 1px solid var(--line); border-radius: var(--radius-s); background: rgba(0, 0, 0, .25); overflow: hidden; }
+.vs-shot img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #0B0C11; }
+.vs-shot figcaption { padding: 5px 8px; font-size: 10.5px; color: var(--muted); text-align: center; }
 
-/* --------------------------------------------------------------------
-   Mention legale
-   --------------------------------------------------------------------
+/* Palette de commandes (Ctrl+K). */
+.pal {
+  position: fixed; inset: 0; z-index: 120;
+  display: grid; place-items: start center;
+  padding-top: 13vh;
+  background: rgba(8, 9, 13, .66);
+  backdrop-filter: blur(6px);
+}
+.pal-card {
+  width: min(600px, 92vw);
+  background: var(--surface);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.pal-top { display: flex; align-items: center; gap: 12px; padding: 15px 18px; border-bottom: 1px solid var(--line); }
+.pal-ic { width: 18px; height: 18px; fill: var(--muted); flex: 0 0 auto; }
+.pal-top input { flex: 1 1 auto; min-width: 0; height: auto; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; color: var(--text); font: inherit; font-size: 16px; }
+.pal-top input:focus { box-shadow: none; }
+.pal-top input::placeholder { color: var(--muted); }
+.pal-esc { flex: 0 0 auto; font-family: var(--data); font-size: 10.5px; font-weight: 600; padding: 3px 7px; border: 1px solid var(--line2); border-radius: var(--radius-xs); color: var(--muted); }
+.pal-list { max-height: min(46vh, 360px); overflow-y: auto; padding: 6px; }
+.pal-vide { padding: 24px 14px; text-align: center; color: var(--muted); font-size: 13.5px; }
+.pal-item {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 14px; padding: 11px 13px;
+  cursor: pointer;
+  border-radius: var(--radius-s);
+}
+.pal-item:hover { background: rgba(255, 255, 255, .04); }
+.pal-item.on { background: rgba(124, 92, 255, .18); }
+.pal-lab { font-size: 14px; color: var(--text); }
+.pal-ou  { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.pal-foot { display: flex; gap: 18px; padding: 10px 18px; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); }
+.pal-foot kbd { border: 1px solid var(--line2); border-radius: 5px; padding: 1px 6px; margin-right: 5px; font-size: 10.5px; font-family: var(--data); }
 
-   Fixe en bas, au-dessus de tout — y compris des modales et du barrage de
-   licence, qui couvrent la page entiere. Elle doit rester lisible sans
-   jamais intercepter un clic : `pointer-events: none` garantit qu'elle ne
-   bloque aucun bouton qui passerait dessous. */
+/* Mention legale : discrete, mais toujours la. Elle commence APRES la barre
+   laterale, pour ne pas passer sur le compte du joueur. */
 .legal {
   position: fixed;
-  left: 0; right: 0; bottom: 0;
+  left: var(--rail-w); right: 0; bottom: 0;
   z-index: 9999;
   pointer-events: none;
-  padding: 4px 10px;
+  padding: 5px 10px;
   text-align: center;
   font-size: 10px;
   line-height: 1.35;
@@ -2337,238 +1912,57 @@ select { cursor: pointer; }
   text-shadow: 0 1px 2px rgba(0, 0, 0, .8);
 }
 
-/* --------------------------------------------------------------------
-   Centre de notifications
-   -------------------------------------------------------------------- */
-.notif-wrap { position: relative; }
+/* ------------------------------ Adaptation ------------------------------ */
 
-.notif-btn {
-  position: relative;
-  display: grid; place-items: center;
-  width: 34px; height: 34px;
-  border: 1px solid var(--line);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  transition: color .15s, border-color .15s;
-}
-.notif-btn:hover, .notif-btn.has { color: var(--text); border-color: var(--line); }
-.notif-ic { width: 17px; height: 17px; fill: currentColor; }
-
-/* La pastille ne s'allume que pour du non-lu : allumee en permanence, elle
-   cesserait d'etre lue. */
-.notif-dot {
-  position: absolute; top: -5px; right: -5px;
-  min-width: 15px; height: 15px; padding: 0 3px;
-  display: grid; place-items: center;
-  border-radius: 999px;
-  background: var(--warn, #F0A84A);
-  color: #08090D;
-  font-size: 9px; font-weight: 700; line-height: 1;
+/* Fenetre moyenne : la barre laterale se replie sur ses icones. Les noms
+   restent dans le document (aria-label, title) et dans la palette. */
+@media (max-width: 1060px) {
+  :root { --rail-w: 76px; }
+  .rail { padding: 14px 10px; align-items: center; }
+  .brand { padding: 2px 0 14px; }
+  .wordmark, .nav-label, .nav-sec, .acct-caret { display: none; }
+  /* Le nom du joueur reste LISIBLE par un lecteur d ecran : le bouton du
+     compte n a pas d aria-label, il tire son nom de ce texte. */
+  .acct-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .nav { width: 52px; justify-content: center; padding: 12px 0; }
+  .nav-group { align-items: center; }
+  .acct { width: 52px; justify-content: center; padding: 8px; }
+  .acct-menu { left: 4px; }
+  .search { width: min(340px, 34vw); }
 }
 
-.notif-menu {
-  position: absolute; top: calc(100% + 8px); right: 0;
-  width: min(330px, 78vw);
-  z-index: 60;
-  border: 1px solid var(--line);
-  background: var(--bg2);
-  box-shadow: 0 14px 34px rgba(0,0,0,.5);
+@media (max-width: 1100px) {
+  .verlayout, .locker { grid-template-columns: minmax(0, 1fr); }
+  .verinfo { order: -1; }
+  .locker-preview { position: static; }
+  .sk { grid-template-columns: minmax(0, 1fr); }
+  .news { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .news-item:first-child { grid-column: 1 / -1; grid-row: auto; padding: 24px 26px; }
+  .news-item:first-child .news-text { font-size: 19px; }
 }
 
-.notif-head {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: 10px; padding: 9px 11px;
-  border-bottom: 1px solid var(--line);
-}
-.notif-title { font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
-.notif-clear {
-  border: 0; background: transparent; cursor: pointer;
-  color: var(--muted); font-size: 11px; padding: 2px 4px;
-}
-.notif-clear:hover { color: var(--text); text-decoration: underline; }
-
-/* Borne la hauteur : trente notifications ne doivent pas pousser le menu
-   hors de l'ecran. */
-.notif-list { max-height: min(60vh, 420px); overflow-y: auto; }
-
-.notif-vide { padding: 22px 12px; text-align: center; color: var(--muted); font-size: 12px; }
-
-.notif-item {
-  display: flex; gap: 9px; align-items: flex-start;
-  padding: 9px 11px;
-  border-bottom: 1px solid var(--line);
-  border-left: 2px solid transparent;
-}
-.notif-item:last-child { border-bottom: 0; }
-.notif-item.neuve { background: rgba(255,255,255,.03); border-left-color: var(--warn, #F0A84A); }
-.notif-item.good.neuve { border-left-color: var(--accent, #7C5CFF); }
-.notif-item.bad.neuve  { border-left-color: #FF6B6B; }
-
-.notif-ic-t { font-size: 14px; line-height: 1.25; flex: 0 0 auto; }
-.notif-corps { min-width: 0; }
-.notif-t { font-size: 12.5px; color: var(--text); }
-.notif-n { font-size: 11.5px; color: var(--text2); margin-top: 1px; word-break: break-word; }
-.notif-d { font-size: 10px; color: var(--text2); opacity: .72; margin-top: 3px; }
-
-/* --------------------------------------------------------------------
-   Palette de navigation
-   -------------------------------------------------------------------- */
-.pal {
-  position: fixed; inset: 0; z-index: 120;
-  display: grid; place-items: start center;
-  padding-top: 14vh;
-  background: rgba(8, 9, 13, .6);
-  backdrop-filter: blur(3px);
+@media (max-width: 860px) {
+  .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .hero-stats { flex-direction: row; }
+  .stat { flex: 1; flex-direction: column-reverse; align-items: flex-start; gap: 6px; border-bottom: 0; border-right: 1px solid rgba(255, 255, 255, .06); }
+  .stat:last-child { border-right: 0; }
+  .fr { grid-template-columns: 270px minmax(0, 1fr); }
+  .news { grid-template-columns: minmax(0, 1fr); }
+  .news-item:first-child { grid-column: auto; }
+  .vs-body { grid-template-columns: 170px 1fr; }
 }
 
-.pal-card {
-  width: min(560px, 92vw);
-  border: 1px solid var(--line);
-  background: var(--bg2);
-  box-shadow: 0 20px 56px rgba(0,0,0,.6);
+/* Fenetre basse : sans les intitules de groupe, la barre laterale tient en
+   560 px de haut. */
+@media (max-height: 720px) {
+  .nav-sec { display: none; }
+  .nav { padding-top: 8px; padding-bottom: 8px; }
+  .brand { padding-bottom: 8px; }
 }
 
-.pal-top {
-  display: flex; align-items: center; gap: 9px;
-  padding: 11px 13px;
-  border-bottom: 1px solid var(--line);
+@media (prefers-reduced-motion: reduce) {
+  #bgChamp { animation: none; }
+  .bg-layer { translate: none; }
+  .toast, .coins.bump .coins-n, .claim-input.checking, .jr-dot { animation: none; }
+  * { transition-duration: .01ms !important; }
 }
-.pal-ic { width: 16px; height: 16px; fill: var(--muted); flex: 0 0 auto; }
-.pal-top input {
-  flex: 1 1 auto; min-width: 0;
-  border: 0; background: transparent; outline: none;
-  color: var(--text); font: inherit; font-size: 14px;
-}
-.pal-top input::placeholder { color: var(--muted); }
-.pal-esc {
-  flex: 0 0 auto;
-  font-size: 9.5px; padding: 2px 5px;
-  border: 1px solid var(--line); color: var(--muted);
-}
-
-/* Borne la hauteur : dix resultats au plus, mais la fenetre peut etre
-   courte et la liste ne doit jamais pousser le pied hors de l'ecran. */
-.pal-list { max-height: min(46vh, 340px); overflow-y: auto; }
-
-.pal-vide { padding: 20px 13px; text-align: center; color: var(--muted); font-size: 12.5px; }
-
-.pal-item {
-  display: flex; align-items: baseline; justify-content: space-between;
-  gap: 12px; padding: 9px 13px;
-  cursor: pointer;
-  border-left: 2px solid transparent;
-}
-.pal-item:hover { background: rgba(255,255,255,.03); }
-.pal-item.on {
-  background: rgba(255,255,255,.06);
-  border-left-color: var(--accent, #7C5CFF);
-}
-.pal-lab { font-size: 13px; color: var(--text); }
-.pal-ou  { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
-
-.pal-foot {
-  display: flex; gap: 16px;
-  padding: 7px 13px;
-  border-top: 1px solid var(--line);
-  font-size: 10px; color: var(--muted);
-}
-.pal-foot kbd {
-  border: 1px solid var(--line); padding: 1px 4px; margin-right: 4px;
-  font-size: 9.5px; font-family: inherit;
-}
-
-/* --------------------------------------------------------------------
-   Joueurs en ligne
-   -------------------------------------------------------------------- */
-.enligne {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 0 9px 0 8px; height: 34px;
-  border: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 11.5px; white-space: nowrap;
-}
-.enligne-dot {
-  width: 7px; height: 7px; border-radius: 999px;
-  background: var(--accent, #7C5CFF);
-  box-shadow: 0 0 0 3px rgba(124, 92, 255, .16);
-}
-.enligne-n   { color: var(--text); font-variant-numeric: tabular-nums; }
-.enligne-lab { opacity: .78; }
-
-/* La barre d'en-tete porte desormais cinq elements ; sous 760px de large,
-   l'etiquette « en ligne » part la premiere : le chiffre et la pastille
-   suffisent a se comprendre. */
-@media (max-width: 760px) {
-  .enligne-lab { display: none; }
-}
-
-/* --------------------------------------------------------------------
-   Contenu du dossier de jeu, dans le panneau de version
-   -------------------------------------------------------------------- */
-.vs-sep {
-  height: 1px; margin: 7px 0;
-  background: var(--line);
-}
-
-/* Borne la hauteur : un joueur assidu a des centaines de mondes et de
-   captures, et la liste ne doit jamais pousser le pied du panneau dehors. */
-.vs-liste {
-  max-height: min(46vh, 330px);
-  overflow-y: auto;
-  border: 1px solid var(--line);
-  margin-bottom: 10px;
-}
-
-.vs-vide {
-  padding: 18px 12px; text-align: center;
-  color: var(--muted); font-size: 12px;
-}
-
-.vs-item {
-  display: flex; align-items: baseline; justify-content: space-between;
-  gap: 12px; padding: 7px 11px;
-  border-bottom: 1px solid var(--line);
-  border-left: 2px solid transparent;
-}
-.vs-item:last-child { border-bottom: 0; }
-.vs-item.bad { border-left-color: #FF6B6B; }
-.vs-item-g { min-width: 0; }
-.vs-item-n { font-size: 12.5px; color: var(--text); word-break: break-word; }
-.vs-item-s { font-size: 10.5px; color: var(--muted); margin-top: 1px; }
-.vs-item-d {
-  font-size: 11px; color: var(--text2); white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Le monde qui porte les data packs : un data pack appartient a UNE partie,
-   et le groupement le dit sans avoir a l'ecrire. */
-.vs-groupe {
-  padding: 7px 11px 5px;
-  font-size: 10px; letter-spacing: .09em; text-transform: uppercase;
-  color: var(--muted);
-  background: rgba(255,255,255,.03);
-  border-bottom: 1px solid var(--line);
-}
-
-.vs-galerie {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
-  gap: 8px;
-  max-height: min(46vh, 330px);
-  overflow-y: auto;
-  margin-bottom: 10px;
-}
-.vs-shot { margin: 0; border: 1px solid var(--line); background: rgba(0,0,0,.25); }
-.vs-shot img {
-  display: block; width: 100%; aspect-ratio: 16 / 9;
-  object-fit: cover; background: #0B0C11;
-}
-.vs-shot figcaption {
-  padding: 3px 6px; font-size: 9.5px; color: var(--muted);
-  text-align: center;
-}
-
-/* La barre d'onglets porte desormais neuf entrees : elle defile plutot que
-   de deborder, et garde sa largeur pour que le contenu ne saute pas. */
-.vs-nav { overflow-y: auto; }

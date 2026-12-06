@@ -75,8 +75,16 @@
 
 <div class="shell">
 
-  <!-- Rail de navigation -->
-  <nav class="rail">
+  <!-- BARRE LATERALE.
+       Elle etait un rail de 76 px : dix pictogrammes dessines a la main avec
+       un libelle de neuf pixels dessous. Elle devient une colonne LARGE, ou
+       chaque entree se lit sans qu'on ait a la deviner, rangee par usage, et
+       porte en bas le compte du joueur — qui etait coince dans la barre du
+       haut, entre la cloche et le bouton « fermer ».
+       Le nom de classe `rail` reste : le theme equipe (`.rail.themed`) et les
+       tests de navigation le visent, et rien ne justifiait de les renommer. -->
+  <nav class="rail" aria-label="Navigation principale">
+
     <!-- La marque Oryven : un anneau, son orbite, et le point qui la porte.
          Trois formes PLEINES et non des traits : la feuille de style pose
          `fill: currentColor` sur tout svg et n'affecte aucun `stroke`, si
@@ -85,91 +93,152 @@
          `fill-rule="evenodd"`. Le point est la seule chose de l'interface
          qui porte le cyan : c'est la seconde couleur de l'identite, et elle
          ne sert qu'a ca. -->
-    <div class="mark" title="Oryven">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path fill-rule="evenodd"
-              d="M 12 3 A 9 9 0 0 0 12 21 A 9 9 0 0 0 12 3 Z
-                 M 12 5.2 A 6.8 6.8 0 0 1 12 18.8 A 6.8 6.8 0 0 1 12 5.2 Z"/>
-        <g transform="rotate(-40 12 12)">
-          <path class="mark-orbit" fill-rule="evenodd"
-                d="M 2 12 A 10 3.6 0 0 0 22 12 A 10 3.6 0 0 0 2 12 Z
-                   M 3.1 12 A 8.9 2.5 0 0 1 20.9 12 A 8.9 2.5 0 0 1 3.1 12 Z"/>
-        </g>
-        <!-- (19,85 ; 7,61) n'est pas un chiffre rond : c'est l'intersection
-             CALCULEE de l'orbite et de l'anneau, a 8,99 du centre pour un
-             anneau qui va de 6,8 a 9. Pose a vue, le point flottait a cote
-             de l'anneau ou le chevauchait ; la, il le touche. -->
-        <circle class="mark-dot" cx="19.85" cy="7.61" r="1.9"/>
-      </svg>
+    <div class="brand">
+      <div class="mark" title="Oryven">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path fill-rule="evenodd"
+                d="M 12 3 A 9 9 0 0 0 12 21 A 9 9 0 0 0 12 3 Z
+                   M 12 5.2 A 6.8 6.8 0 0 1 12 18.8 A 6.8 6.8 0 0 1 12 5.2 Z"/>
+          <g transform="rotate(-40 12 12)">
+            <path class="mark-orbit" fill-rule="evenodd"
+                  d="M 2 12 A 10 3.6 0 0 0 22 12 A 10 3.6 0 0 0 2 12 Z
+                     M 3.1 12 A 8.9 2.5 0 0 1 20.9 12 A 8.9 2.5 0 0 1 3.1 12 Z"/>
+          </g>
+          <!-- (19,85 ; 7,61) n'est pas un chiffre rond : c'est l'intersection
+               CALCULEE de l'orbite et de l'anneau, a 8,99 du centre pour un
+               anneau qui va de 6,8 a 9. Pose a vue, le point flottait a cote
+               de l'anneau ou le chevauchait ; la, il le touche. -->
+          <circle class="mark-dot" cx="19.85" cy="7.61" r="1.9"/>
+        </svg>
+      </div>
+      <div class="wordmark">Oryven</div>
     </div>
 
-    <button class="nav on" data-go="home" data-label="Jouer" aria-label="Jouer">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 L19 12 L8 19 Z"/></svg>
-      <span class="nav-label">Jouer</span>
-    </button>
-    <button class="nav" data-go="mods" data-label="Mods" aria-label="Mods">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z"/></svg>
-      <span class="nav-label">Mods</span>
-    </button>
-    <button class="nav" data-go="shop" data-label="Boutique" aria-label="Boutique">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l-1 12H7z M9 8V6a3 3 0 016 0v2h-2V6a1 1 0 00-2 0v2z"/></svg>
-      <span class="nav-label">Boutique</span>
-    </button>
-    <button class="nav" data-go="shaders" data-label="Shaders" aria-label="Shaders">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 5v8l-8 5-8-5V8z M12 3v18 M4 8l8 5 8-5"/></svg>
-      <span class="nav-label">Shaders</span>
-    </button>
-    <button class="nav" data-go="servers" data-label="Serveurs" aria-label="Serveurs">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v6H3z M3 14h18v6H3z"/></svg>
-      <span class="nav-label">Serveurs</span>
-    </button>
-    <button class="nav" data-go="friends" data-label="Amis" aria-label="Amis">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7z M3 20c0-3.5 2.7-5.5 6-5.5s6 2 6 5.5z M17 11a3 3 0 100-6 3 3 0 000 6z M15.2 14.6c2.4.4 4.8 2 4.8 5.4h-3.4"/></svg>
-      <span class="nav-label">Amis</span>
-    </button>
-    <button class="nav" data-go="skins" data-label="Skins" aria-label="Skins">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v4h4v6h-4v8H9v-8H5V7h4z"/></svg>
-      <span class="nav-label">Skins</span>
-    </button>
-    <button class="nav" data-go="journal" data-label="Journal" aria-label="Journal">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v3H4z M4 9h16v2H4z M4 13h11v2H4z M4 17h11v2H4z"/></svg>
-      <span class="nav-label">Journal</span>
-    </button>
+    <div class="nav-group">
+      <span class="nav-sec">Jeu</span>
+      <button class="nav on" data-go="home" data-label="Jouer" aria-label="Jouer" title="Jouer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 L19 12 L8 19 Z"/></svg>
+        <span class="nav-label">Jouer</span>
+      </button>
+      <button class="nav" data-go="mods" data-label="Mods" aria-label="Mods" title="Mods">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z"/></svg>
+        <span class="nav-label">Mods</span>
+      </button>
+      <button class="nav" data-go="shaders" data-label="Shaders" aria-label="Shaders" title="Shaders">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 5v8l-8 5-8-5V8z M12 3v18 M4 8l8 5 8-5"/></svg>
+        <span class="nav-label">Shaders</span>
+      </button>
+      <button class="nav" data-go="servers" data-label="Serveurs" aria-label="Serveurs" title="Serveurs">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v6H3z M3 14h18v6H3z"/></svg>
+        <span class="nav-label">Serveurs</span>
+      </button>
+    </div>
+
+    <div class="nav-group">
+      <span class="nav-sec">Personnalisation</span>
+      <button class="nav" data-go="shop" data-label="Boutique" aria-label="Boutique" title="Boutique">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l-1 12H7z M9 8V6a3 3 0 016 0v2h-2V6a1 1 0 00-2 0v2z"/></svg>
+        <span class="nav-label">Boutique</span>
+      </button>
+      <button class="nav" data-go="skins" data-label="Skins" aria-label="Skins" title="Skins">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v4h4v6h-4v8H9v-8H5V7h4z"/></svg>
+        <span class="nav-label">Skins</span>
+      </button>
+    </div>
+
+    <div class="nav-group">
+      <span class="nav-sec">Communaute</span>
+      <button class="nav" data-go="friends" data-label="Amis" aria-label="Amis" title="Amis">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7z M3 20c0-3.5 2.7-5.5 6-5.5s6 2 6 5.5z M17 11a3 3 0 100-6 3 3 0 000 6z M15.2 14.6c2.4.4 4.8 2 4.8 5.4h-3.4"/></svg>
+        <span class="nav-label">Amis</span>
+      </button>
+    </div>
 
     <div class="rail-gap"></div>
 
-    <button class="nav" data-go="security" data-label="Securite" aria-label="Securite">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 5v7c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V5z"/></svg>
-      <span class="nav-label">Securite</span>
-    </button>
-    <button class="nav" data-go="options" data-label="Options" aria-label="Options">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10v2H4z M18 6h2v2h-2z M4 11h4v2H4z M12 11h8v2h-8z M4 16h13v2H4z"/></svg>
-      <span class="nav-label">Options</span>
-    </button>
+    <div class="nav-group">
+      <button class="nav" data-go="journal" data-label="Journal" aria-label="Journal" title="Journal">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v3H4z M4 9h16v2H4z M4 13h11v2H4z M4 17h11v2H4z"/></svg>
+        <span class="nav-label">Journal</span>
+      </button>
+      <button class="nav" data-go="security" data-label="Securite" aria-label="Securite" title="Securite">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 5v7c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V5z"/></svg>
+        <span class="nav-label">Securite</span>
+      </button>
+      <button class="nav" data-go="options" data-label="Options" aria-label="Options" title="Options">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10v2H4z M18 6h2v2h-2z M4 11h4v2H4z M12 11h8v2h-8z M4 16h13v2H4z"/></svg>
+        <span class="nav-label">Options</span>
+      </button>
+    </div>
+
+    <div class="acct-wrap">
+      <button class="acct" id="acct" aria-haspopup="menu" aria-expanded="false">
+        <span class="acct-face" id="acctFace"></span>
+        <span class="acct-text">
+          <span class="acct-name" id="acctName">Non connecte</span>
+          <span class="acct-state" id="acctState">Mode hors-ligne</span>
+        </span>
+        <span class="acct-caret" aria-hidden="true">&#9652;</span>
+      </button>
+
+      <!--
+        Le clic sur la pastille DECONNECTAIT, sans rien demander.
+        Un geste irreversible au premier clic, a deux pixels du bouton
+        « agrandir la fenetre ». Il ouvre desormais ce menu, et la
+        deconnexion y est une ligne parmi d'autres, tout en bas.
+        Le compte vit maintenant en bas de la barre latérale : le menu
+        s'ouvre donc VERS LE HAUT, faute de place dessous.
+      -->
+      <div class="acct-menu" id="acctMenu" role="menu" hidden>
+        <button class="acct-item" id="amStatut" role="menuitem">
+          <span class="am-dot" id="amDot"></span>
+          <span class="am-lab">Changer le statut</span>
+          <span class="am-val" id="amStatutVal">En ligne</span>
+        </button>
+        <button class="acct-item" id="amCompte" role="menuitem">
+          <span class="am-ic" aria-hidden="true">&#8644;</span>
+          <span class="am-lab">Changer de compte</span>
+        </button>
+        <div class="acct-sep"></div>
+        <button class="acct-item" id="amSkin" role="menuitem">
+          <span class="am-ic" aria-hidden="true">&#9998;</span>
+          <span class="am-lab">Changer de skin / cape</span>
+        </button>
+        <button class="acct-item" id="amShots" role="menuitem">
+          <span class="am-ic" aria-hidden="true">&#9635;</span>
+          <span class="am-lab">Captures d'ecran</span>
+        </button>
+        <button class="acct-item" id="amParams" role="menuitem">
+          <span class="am-ic" aria-hidden="true">&#9881;</span>
+          <span class="am-lab">Parametres du compte</span>
+        </button>
+        <div class="acct-sep"></div>
+        <button class="acct-item danger" id="amOut" role="menuitem">
+          <span class="am-ic" aria-hidden="true">&#8677;</span>
+          <span class="am-lab">Se deconnecter</span>
+        </button>
+      </div>
+    </div>
   </nav>
 
   <div class="main">
 
-    <!-- Barre supérieure -->
+    <!-- Barre superieure : la recherche a gauche, les compteurs et les
+         commandes de la fenetre a droite. Plus de marque ni de compte — ils
+         ont rejoint la barre latérale. -->
     <header class="topbar">
-      <div class="wordmark"><span>O</span>RYVEN</div>
+      <!-- Recherche : un CHAMP, plus une icone. Le raccourci est dit dans le
+           champ lui-meme, parce qu'un raccourci que personne ne decouvre
+           n'existe pas. -->
+      <button class="search" id="palBtn" title="Rechercher (Ctrl+K)">
+        <svg class="search-ic" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M10.5 3a7.5 7.5 0 105.1 13l4.2 4.2 1.4-1.4-4.2-4.2A7.5 7.5 0 0010.5 3zm0 2a5.5 5.5 0 110 11 5.5 5.5 0 010-11z"/>
+        </svg>
+        <span class="search-txt">Rechercher une page, un reglage...</span>
+        <kbd class="search-kbd">Ctrl K</kbd>
+      </button>
 
       <div class="topbar-right">
-        <button class="coins" id="coinsBtn" title="Ever Coins — 5 par heure de jeu">
-          <svg class="coins-ic" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 3a9 9 0 100 18 9 9 0 000-18zm0 3.2l1.6 3.3 3.6.5-2.6 2.5.6 3.6-3.2-1.7-3.2 1.7.6-3.6L6.8 10l3.6-.5z"/>
-          </svg>
-          <span class="coins-n" id="coinsN">0</span>
-        </button>
-        <!--
-          Notifications.
-
-          Le relais n'annonce rien de lui-meme : une licence accordee, un
-          bannissement leve, un credit recu se decouvrent en comparant. Ce
-          bouton montre le resultat de ces comparaisons, et la pastille ne
-          s'allume que pour du non-lu — une pastille toujours allumee cesse
-          d'etre lue.
-        -->
         <!-- Joueurs en ligne. Masque tant que le relais n'a pas repondu :
              afficher « 0 en ligne » serait une affirmation, et une panne
              n'en est pas une. -->
@@ -179,15 +248,22 @@
           <span class="enligne-lab">en ligne</span>
         </span>
 
-        <!-- Recherche : meme gabarit que la cloche, pour que les deux se
-             lisent comme une paire. Le raccourci est rappele dans l'infobulle,
-             parce qu'un raccourci que personne ne decouvre n'existe pas. -->
-        <button class="notif-btn" id="palBtn" title="Rechercher (Ctrl+K)">
-          <svg class="notif-ic" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M10.5 3a7.5 7.5 0 105.1 13l4.2 4.2 1.4-1.4-4.2-4.2A7.5 7.5 0 0010.5 3zm0 2a5.5 5.5 0 110 11 5.5 5.5 0 010-11z"/>
+        <button class="coins" id="coinsBtn" title="Ever Coins — 5 par heure de jeu">
+          <svg class="coins-ic" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3a9 9 0 100 18 9 9 0 000-18zm0 3.2l1.6 3.3 3.6.5-2.6 2.5.6 3.6-3.2-1.7-3.2 1.7.6-3.6L6.8 10l3.6-.5z"/>
           </svg>
+          <span class="coins-n" id="coinsN">0</span>
         </button>
 
+        <!--
+          Notifications.
+
+          Le relais n'annonce rien de lui-meme : une licence accordee, un
+          bannissement leve, un credit recu se decouvrent en comparant. Ce
+          bouton montre le resultat de ces comparaisons, et la pastille ne
+          s'allume que pour du non-lu — une pastille toujours allumee cesse
+          d'etre lue.
+        -->
         <div class="notif-wrap">
           <button class="notif-btn" id="notifBtn" aria-haspopup="menu"
                   aria-expanded="false" title="Notifications">
@@ -206,52 +282,6 @@
           </div>
         </div>
 
-        <div class="acct-wrap">
-          <button class="acct" id="acct" aria-haspopup="menu" aria-expanded="false">
-            <span class="acct-face" id="acctFace"></span>
-            <span class="acct-text">
-              <span class="acct-name" id="acctName">Non connecte</span>
-              <span class="acct-state" id="acctState">Mode hors-ligne</span>
-            </span>
-            <span class="acct-caret" aria-hidden="true">&#9662;</span>
-          </button>
-
-          <!--
-            Le clic sur la pastille DECONNECTAIT, sans rien demander.
-            Un geste irreversible au premier clic, a deux pixels du bouton
-            « agrandir la fenetre ». Il ouvre desormais ce menu, et la
-            deconnexion y est une ligne parmi d'autres, tout en bas.
-          -->
-          <div class="acct-menu" id="acctMenu" role="menu" hidden>
-            <button class="acct-item" id="amStatut" role="menuitem">
-              <span class="am-dot" id="amDot"></span>
-              <span class="am-lab">Changer le statut</span>
-              <span class="am-val" id="amStatutVal">En ligne</span>
-            </button>
-            <button class="acct-item" id="amCompte" role="menuitem">
-              <span class="am-ic" aria-hidden="true">&#8644;</span>
-              <span class="am-lab">Changer de compte</span>
-            </button>
-            <div class="acct-sep"></div>
-            <button class="acct-item" id="amSkin" role="menuitem">
-              <span class="am-ic" aria-hidden="true">&#9998;</span>
-              <span class="am-lab">Changer de skin / cape</span>
-            </button>
-            <button class="acct-item" id="amShots" role="menuitem">
-              <span class="am-ic" aria-hidden="true">&#9635;</span>
-              <span class="am-lab">Captures d'ecran</span>
-            </button>
-            <button class="acct-item" id="amParams" role="menuitem">
-              <span class="am-ic" aria-hidden="true">&#9881;</span>
-              <span class="am-lab">Parametres du compte</span>
-            </button>
-            <div class="acct-sep"></div>
-            <button class="acct-item danger" id="amOut" role="menuitem">
-              <span class="am-ic" aria-hidden="true">&#8677;</span>
-              <span class="am-lab">Se deconnecter</span>
-            </button>
-          </div>
-        </div>
         <div class="wctl">
           <button class="wc" id="wMin" title="Reduire" aria-label="Reduire">&#8211;</button>
           <button class="wc" id="wMax" title="Agrandir" aria-label="Agrandir"><span id="wMaxIc">&#9744;</span></button>
@@ -333,6 +363,7 @@
       <section id="versions" class="view">
         <div class="head">
           <div>
+            <span class="eyebrow">Bibliotheque</span>
             <h1>Versions</h1>
             <p class="lead">Chaque version telecharge ses propres fichiers depuis Mojang.</p>
           </div>
@@ -348,6 +379,7 @@
       <section id="mods" class="view">
         <div class="head">
           <div>
+            <span class="eyebrow">Personnalisation</span>
             <h1>Mods</h1>
             <!--
               La phrase porte la VERSION decrite, ecrite par renderMods().
@@ -382,6 +414,7 @@
       <section id="shop" class="view">
         <div class="head">
           <div>
+            <span class="eyebrow">Personnalisation</span>
             <h1>Boutique</h1>
             <p class="lead">Cosmetiques debloquables avec les Ever Coins gagnes en jouant. Aucun achat reel.</p>
           </div>
@@ -488,6 +521,7 @@
       <section id="shaders" class="view">
         <div class="head">
           <div>
+            <span class="eyebrow">Personnalisation</span>
             <h1>Shaders</h1>
             <p class="lead">Packs de shaders pour Minecraft, via Iris. Le launcher gere ta bibliotheque et le pack actif.</p>
           </div>
@@ -507,6 +541,7 @@
       <section id="servers" class="view">
         <div class="head">
           <div>
+            <span class="eyebrow">Communaute</span>
             <h1>Serveurs</h1>
             <p class="lead">La latence est mesuree en direct depuis ta machine.</p>
           </div>
@@ -564,6 +599,7 @@
         -->
         <div class="head">
           <div>
+            <span class="eyebrow">Personnalisation</span>
             <h1>Skins</h1>
             <p class="lead">Ton apparence chez Mojang — elle te suit sur tous les
                serveurs et dans tous les launchers, pas seulement ici.</p>
@@ -619,6 +655,7 @@
         -->
         <div class="head">
           <div>
+            <span class="eyebrow">Diagnostic</span>
             <h1>Journal</h1>
             <p class="lead">Sortie brute du jeu et du telechargement.</p>
           </div>
@@ -664,6 +701,7 @@
       <section id="options" class="view">
         <div class="head">
           <div>
+            <span class="eyebrow">Reglages</span>
             <h1>Options</h1>
             <p class="lead">Reglages de lancement et de compte.</p>
           </div>
@@ -748,6 +786,7 @@
       <section id="security" class="view">
         <div class="head">
           <div>
+            <span class="eyebrow">Reglages</span>
             <h1>Securite</h1>
             <p class="lead">Controles actifs sur cette installation.</p>
           </div>
