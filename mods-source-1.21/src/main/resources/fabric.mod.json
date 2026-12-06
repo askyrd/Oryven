@@ -3,7 +3,7 @@
   "id": "evergreen_mods",
   "version": "${version}",
   "name": "EverGreen Mods",
-  "description": "Modules d'affichage et de confort du launcher EverGreen Client.",
+  "description": "Modules d'affichage et de confort du launcher Oryven Client.",
   "authors": ["OscarSonata"],
   "contact": {},
   "license": "MIT",

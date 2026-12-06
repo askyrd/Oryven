@@ -7,7 +7,7 @@
  * ------------------------------------------------------------------------
  *
  * Le joueur ne lance pas les sources : il double-clique
- * « dist/EverGreen Client-win32-x64/EverGreen Client.exe ». Ce dossier est
+ * « dist/Oryven Client-win32-x64/Oryven Client.exe ». Ce dossier est
  * une COPIE, figee au dernier `npm run dist`.
  *
  * Quatre jours de corrections ont ete ecrites, construites, testees et

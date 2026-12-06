@@ -2036,10 +2036,10 @@ eg.onCosmetiquesResync((d) => {
       + " hors ligne " + (horsLigne.length > 1 ? "ne sont" : "n'est")
       + " pas rattachee" + (horsLigne.length > 1 ? "s" : "") + " a ton compte."
       + (rendu > 0 ? " " + rendu.toLocaleString("fr-FR")
-                     + " Ever Coins rendus a ton portefeuille hors ligne." : ""));
+                     + " Ory Coins rendus a ton portefeuille hors ligne." : ""));
     pushLog("Achats hors ligne non rattaches au compte : "
       + horsLigne.map((x) => x && x.id).join(", ")
-      + " — " + rendu + " EC rendus au portefeuille hors ligne.", "sys");
+      + " — " + rendu + " OC rendus au portefeuille hors ligne.", "sys");
   }
 
   /* Redessiner seulement l'ecran regarde : refaire la boutique alors que le
@@ -3529,7 +3529,7 @@ function notify(title, note, kind) {
 }
 
 /* =========================================================================
-   Ever Coins
+   Ory Coins
    ========================================================================= */
 
 let wallet = { balance: 0 };
@@ -3567,7 +3567,7 @@ if (eg.onCoinsChanged) {
     paintCoins(d.delta > 0);
 
     if (d.delta > 0 && d.reason === "temps de jeu") {
-      notify("+" + d.delta + " Ever Coins", "Temps de jeu");
+      notify("+" + d.delta + " Ory Coins", "Temps de jeu");
     }
     if (currentView() === "shop") renderShop();
   });
@@ -3890,7 +3890,7 @@ function resumeBoutique(items) {
   if (possedees) morceaux.push(possedees + " deja a toi");
   if (aAcquerir.length) {
     morceaux.push(abordables + " dans ton budget");
-    morceaux.push("reste " + cout.toLocaleString("fr-FR") + " EC");
+    morceaux.push("reste " + cout.toLocaleString("fr-FR") + " OC");
   }
   cible.textContent = morceaux.join("  ·  ");
 }
@@ -4050,7 +4050,7 @@ function pieceCard(it) {
     price.textContent = it.equipped ? "Equipe" : "Acquis";
     price.classList.add("done");
   } else {
-    price.textContent = it.price.toLocaleString("fr-FR") + " EC";
+    price.textContent = it.price.toLocaleString("fr-FR") + " OC";
     if (!it.affordable) price.classList.add("short");
   }
   foot.appendChild(price);
@@ -4084,7 +4084,7 @@ async function buyPiece(it, btn) {
     if (r.ok) {
       wallet.balance = r.balance;
       paintCoins(false);
-      notify(r.message, it.rarityName + " \u00b7 " + it.price.toLocaleString("fr-FR") + " EC");
+      notify(r.message, it.rarityName + " \u00b7 " + it.price.toLocaleString("fr-FR") + " OC");
       await refreshWallet();
       await renderShop();
       if (lockerSelected && lockerSelected.id === it.id) {
@@ -4466,7 +4466,7 @@ async function selectLockerPiece(it) {
     btn.disabled = false;
     btn.onclick = () => (it.equipped ? unequipPiece(it) : equipPiece(it));
   } else {
-    price.textContent = it.price.toLocaleString("fr-FR") + " EC";
+    price.textContent = it.price.toLocaleString("fr-FR") + " OC";
     price.classList.toggle("short", !it.affordable);
     btn.textContent = "Acheter";
     btn.disabled = !it.affordable;

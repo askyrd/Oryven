@@ -329,7 +329,7 @@ const U3 = "33333333-3333-4333-8333-333333333333";
          * Ce double etait synchrone, et c'est ce qui a laisse passer un
          * `onBoutique()` appele sans `await` cote serveur : la promesse
          * partait telle quelle, `etat.items` valait undefined, et le joueur
-         * voyait « Catalogue vide » et « 0 EverCoins » — sans la moindre
+         * voyait « Catalogue vide » et « 0 Ory Coins » — sans la moindre
          * erreur, ni ici ni la-bas.
          *
          * Un double qui ne ressemble pas a la vraie chose ne teste que
@@ -346,7 +346,7 @@ const U3 = "33333333-3333-4333-8333-333333333333";
           ],
         }),
         onAchat: (id) => (id === "ailes_dragon"
-          ? { ok: false, error: "solde_insuffisant", message: "Il te manque 225 Ever Coins." }
+          ? { ok: false, error: "solde_insuffisant", message: "Il te manque 225 Ory Coins." }
           : { ok: true, balance: 625, message: "achetee" }),
         onEquiper: (id) => ({ ok: true, message: "equipee" }),
       });
@@ -397,7 +397,7 @@ const U3 = "33333333-3333-4333-8333-333333333333";
          arriver tel quel, pas se transformer en « erreur 400 ». */
       rb = await posteB("/v1/shop/buy", { id: "ailes_dragon" }, JETON);
       const refus = await rb.json();
-      ok(rb.status === 400 && refus.message === "Il te manque 225 Ever Coins.",
+      ok(rb.status === 400 && refus.message === "Il te manque 225 Ory Coins.",
          "un refus garde son message pour le joueur : " + refus.message);
 
       rb = await posteB("/v1/shop/equip", { id: "cape_ombre" }, JETON);

@@ -336,7 +336,7 @@ class Notifications {
          deux sans avoir a les distinguer a la source. */
       const gagne = vu.coins - avant.coins;
       if (gagne >= SEUIL_CREDIT) {
-        this.ajouter("coins", gagne.toLocaleString("fr-FR") + " Ever Coins recus",
+        this.ajouter("coins", gagne.toLocaleString("fr-FR") + " Ory Coins recus",
           "Credit d'un administrateur.", "good");
       }
     }

@@ -1,5 +1,5 @@
 /**
- * EverGreen Client - Authentification Microsoft / Xbox Live / Minecraft
+ * Oryven Client - Authentification Microsoft / Xbox Live / Minecraft
  * Flux OAuth 2.0 "device code" complet.
  *
  * Chaine complete :

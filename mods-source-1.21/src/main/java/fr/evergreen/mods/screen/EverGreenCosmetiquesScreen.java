@@ -120,7 +120,7 @@ public class EverGreenCosmetiquesScreen extends Screen {
         Draw.text(ctx, "COSMETIQUES", PAD, PAD, Draw.TEXT);
         Map<String, CosmeticState.Piece> equipes = CosmeticState.equipes();
         Draw.text(ctx, equipes.size() + " equipe(s)  ·  "
-                       + CosmeticState.coins() + " Ever Coins",
+                       + CosmeticState.coins() + " Ory Coins",
                   PAD, PAD + 12, Draw.TEXT2);
         Draw.rect(ctx, PAD, PAD + 26, width - PAD * 2, 1, Draw.LINE);
 

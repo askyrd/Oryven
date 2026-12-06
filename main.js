@@ -17,6 +17,17 @@ let cancelAuth = false;
 /* ================================================================== */
 
 const DATA_DIR = path.join(app.getPath("appData"), "EverGreenClient");
+
+/* Le dossier ou Electron range SES propres donnees, et il en contient une
+   qui ne se remplace pas : « Local State », ou vit la cle avec laquelle
+   safeStorage chiffre le jeton Microsoft (session.bin, ci-dessous).
+   Electron nomme ce dossier d'apres le produit. Le renommage « EverGreen
+   Client » -> « Oryven Client » l'aurait donc deplace : nouvelle cle,
+   session.bin indechiffrable, et chaque joueur deconnecte sans un mot.
+   On le fixe a son nom d'origine, avant tout acces ; le nom AFFICHE, lui,
+   a change. tests/renommage-oryven-client.test.js tient cette ligne. */
+app.setPath("userData", path.join(app.getPath("appData"), "EverGreen Client"));
+
 const CFG_FILE = path.join(DATA_DIR, "config.json");
 const SECRET_FILE = path.join(DATA_DIR, "session.bin");
 const STATE_FILE = path.join(DATA_DIR, "window.json");
@@ -2118,7 +2129,7 @@ async function acheterPiece(id) {
       deja_possede: "Tu possèdes déjà cette pièce.",
       piece_inconnue: "Cette pièce n'existe pas.",
       solde_insuffisant: r.missing != null
-        ? `Il te manque ${r.missing.toLocaleString("fr-FR")} Ever Coins.`
+        ? `Il te manque ${r.missing.toLocaleString("fr-FR")} Ory Coins.`
         : "Solde insuffisant.",
     }[r.error] || "L'achat a échoué.";
     return { ok: false, error: r.error, missing: r.missing, message };
@@ -2299,7 +2310,7 @@ ipcMain.handle("promo-redeem", async (_e, code) => {
       ok: true,
       coins: r.credited,
       balance: r.coins,
-      message: `+${Number(r.credited).toLocaleString("fr-FR")} Ever Coins`,
+      message: `+${Number(r.credited).toLocaleString("fr-FR")} Ory Coins`,
     };
   }
 
@@ -3533,7 +3544,7 @@ async function reconcileServerCosmetics(uuid, forcer) {
       + (horsLigne.length
           ? " ; " + horsLigne.length + " achat(s) hors ligne efface(s) : "
             + horsLigne.map((x) => x.id).join(", ")
-            + " — " + rendu + " EC rendus au portefeuille local"
+            + " — " + rendu + " OC rendus au portefeuille local"
           : ""));
     saveMgr.flush();
 

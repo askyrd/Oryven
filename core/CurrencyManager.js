@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * CurrencyManager — solde d'Ever Coins.
+ * CurrencyManager — solde d'Ory Coins.
  *
  * Toute variation passe par ici. Aucun autre module n'ecrit dans
  * state.coins : centraliser permet de garantir qu'un solde ne devient jamais
@@ -70,7 +70,7 @@ class CurrencyManager {
 
     st.coins += n;
 
-    this.log.info(`+${n} EC (${reason}) — solde ${st.coins}`);
+    this.log.info(`+${n} OC (${reason}) — solde ${st.coins}`);
     this.save.touch();
     this._emit(n, reason);
     return { ok: true, balance: st.coins };
@@ -93,7 +93,7 @@ class CurrencyManager {
     }
 
     st.coins -= n;
-    this.log.info(`-${n} EC (${reason}) — solde ${st.coins}`);
+    this.log.info(`-${n} OC (${reason}) — solde ${st.coins}`);
     this.save.touch();
     this._emit(-n, reason);
     return { ok: true, balance: st.coins };
@@ -105,7 +105,7 @@ class CurrencyManager {
 /**
  * PlaytimeManager — comptabilise le temps de jeu et verse les coins.
  *
- * Taux : 5 Ever Coins par heure de jeu.
+ * Taux : 5 Ory Coins par heure de jeu.
  *
  * Le versement se calcule a partir du temps total cumule, pas par
  * increments : on garde en memoire combien de coins ont deja ete verses, et
@@ -226,7 +226,7 @@ class PlaytimeManager {
      * localement, et la moindre bascule vers le hors-ligne la versait d'un
      * coup. Mesure faite avant correction, sur ces memes classes : 100 h
      * jouees en mode Microsoft puis bascule en hors-ligne SANS rejouer une
-     * minute -> 500 EC verses localement, pour un temps que le serveur avait
+     * minute -> 500 OC verses localement, pour un temps que le serveur avait
      * deja paye.
      *
      * `coinsAwarded` compte donc le temps DEJA REGLE, par le portefeuille qui
@@ -243,7 +243,7 @@ class PlaytimeManager {
     const r = this.currency.credit(owed, "temps de jeu");
     if (!r || r.ok !== true) {
       this.log.warn(
-        `Versement de ${owed} EC (temps de jeu) refuse : ${(r && r.error) || "motif inconnu"}. `
+        `Versement de ${owed} OC (temps de jeu) refuse : ${(r && r.error) || "motif inconnu"}. `
         + "Le temps reste du et sera reproposé au prochain calcul.");
       return;
     }

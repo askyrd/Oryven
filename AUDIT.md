@@ -7935,3 +7935,63 @@ Plus anciens :
 
 `npm test` : vert, sortie 0. `npm run dist` relancé. La livraison contient les
 deux JPEG dans `app.asar.unpacked/assets/` et les deux jars reconstruits.
+
+# Cinquante-cinquième passe — Oryven Client, Ory Coins
+
+*6 décembre 2026.*
+
+Demande du propriétaire : le launcher s'appelle **Oryven Client**, et pas
+seulement « Oryven » ; l'exe et l'entrée du menu Démarrer suivent ; les Ever
+Coins deviennent des **Ory Coins**.
+
+## Ce qui a changé de nom
+
+- **Le produit.** `productName`, le nom de l'exe et du dossier produits par
+  l'empaqueteur, les métadonnées de l'exe (éditeur « Oryven »), le titre de la
+  fenêtre, le nom dans la barre latérale, la description des deux mods.
+- **La CI.** Elle zippe désormais `Oryven Client-win32-x64` sous le nom
+  `Oryven-Client-<version>-win32-x64.zip`. Le dépôt public des releases garde
+  son nom, `EverGreen-Client-Releases` : le renommer casserait chaque lien
+  déjà publié.
+- **La monnaie.** 41 « Ever Coins » ou « EverCoins » et 40 « EC » deviennent
+  « Ory Coins » et « OC » : launcher, cœur, menus en jeu des deux versions,
+  messages et tests. Les deux jars ont été reconstruits.
+
+## Ce qui n'a PAS changé, exprès
+
+- `appData/EverGreenClient` : la configuration, les profils et la session de
+  chaque joueur.
+- **Le dossier d'Electron**, `appData/EverGreen Client`. C'est le piège de ce
+  renommage. Electron nomme ce dossier d'après le produit, et il contient
+  « Local State », où vit la clé avec laquelle safeStorage chiffre le jeton
+  Microsoft. Changer le `productName` sans rien d'autre déplaçait le
+  dossier : nouvelle clé, `session.bin` indéchiffrable, et chaque joueur
+  déconnecté sans un message. `main.js` fixe donc ce dossier à son nom
+  d'origine, avant tout usage.
+- Le relais déployé, les paquets Java `fr.evergreen.*` et l'en-tête
+  `X-EverGreen-*` : ce sont des contrats, pas des noms affichés.
+
+`tests/renommage-oryven-client.test.js` tient les deux moitiés. Vérifié par
+mutation : sans la ligne qui fixe le dossier, il échoue.
+
+## La livraison locale
+
+Elle sort maintenant dans `dist/Oryven Client-win32-x64/`. Le raccourci du
+Bureau du propriétaire pointait vers l'ancien dossier : il aurait lancé, sans
+rien dire, une version périmée. Il est redirigé et renommé « Oryven
+Client ». L'ancien dossier est parti à la corbeille, pas supprimé.
+`livraison-a-jour` contrôle chaque build présent dans `dist/` et l'aurait
+signalé.
+
+## Ce qui reste
+
+- **L'icône.** L'image annoncée par le propriétaire n'est pas arrivée ; l'exe
+  porte encore le sapin.
+- **La session après renommage.** Elle n'a pas été vérifiée dans
+  l'application : à la première ouverture d'« Oryven Client », le compte
+  Microsoft doit être déjà connecté.
+- La refonte validée sur maquette n'est pas encore appliquée.
+
+## État des tests
+
+`npm test` : vert, sortie 0. `npm run dist` relancé.

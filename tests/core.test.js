@@ -291,7 +291,7 @@ function fresh() {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 
-  console.log("\n=== Temps de jeu : 5 EC par heure ===");
+  console.log("\n=== Temps de jeu : 5 OC par heure ===");
   {
     const { dir, save, currency } = fresh();
     const pt = new PlaytimeManager(save, currency, quiet);
@@ -299,12 +299,12 @@ function fresh() {
     // Une heure pile
     save.get().playtimeMs = 3600000;
     pt._award();
-    ok(currency.balance === 5, "1 h -> 5 EC : " + currency.balance);
+    ok(currency.balance === 5, "1 h -> 5 OC : " + currency.balance);
 
     // Une deuxieme heure, sans double versement de la premiere
     save.get().playtimeMs = 7200000;
     pt._award();
-    ok(currency.balance === 10, "2 h -> 10 EC : " + currency.balance);
+    ok(currency.balance === 10, "2 h -> 10 OC : " + currency.balance);
 
     // Rappel sur un etat inchange : rien ne doit bouger
     pt._award(); pt._award();
@@ -313,7 +313,7 @@ function fresh() {
     // Fraction d'heure
     save.get().playtimeMs = 7200000 + 3600000 * 0.5;
     pt._award();
-    ok(currency.balance === 12, "2 h 30 -> 12 EC : " + currency.balance);
+    ok(currency.balance === 12, "2 h 30 -> 12 OC : " + currency.balance);
 
     // Veille : intervalle demesure plafonne
     pt.sessionStart = Date.now();
@@ -394,7 +394,7 @@ function fresh() {
     const manifest = require(ROOT + "/core/promo-hashes.json");
     ok(manifest.entries.length === 5, "5 empreintes livrees : " + manifest.entries.length);
     ok(manifest.entries.every((e) => /^[0-9a-f]{64}$/.test(e.hash)), "toutes en SHA-256");
-    ok(manifest.entries.every((e) => e.coins === 25000), "25 000 EC chacun");
+    ok(manifest.entries.every((e) => e.coins === 25000), "25 000 OC chacun");
     ok(new Set(manifest.entries.map((e) => e.hash)).size === 5, "empreintes distinctes");
 
     const raw = fs.readFileSync(ROOT + "/core/promo-hashes.json", "utf8");

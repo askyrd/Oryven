@@ -342,7 +342,7 @@ function createApi(options = {}) {
    * nul, donc `r.ok !== true` est vrai, donc la route repond 400 « refuse »
    * a une action qui a parfaitement reussi. C'est exactement ce qui est
    * arrive a `/v1/shop` avec `onBoutique` : boutique vide et zero
-   * EverCoins, sans une seule erreur nulle part.
+   * Ory Coins, sans une seule erreur nulle part.
    *
    * `await` sur une valeur qui n'est pas une promesse la rend telle quelle.
    * Le prix est nul ; la garantie cesse de dependre d'un fichier voisin. */
@@ -943,7 +943,7 @@ function createApi(options = {}) {
          * nul, donc rien ne levait : `etat.items` etait undefined,
          * `Array.isArray(undefined)` faux, et la reponse partait avec un
          * catalogue vide et zero piece. Cote joueur, « Catalogue vide » et
-         * « 0 EverCoins » — indiscernables d'une boutique reellement vide et
+         * « 0 Ory Coins » — indiscernables d'une boutique reellement vide et
          * d'un portefeuille reellement a zero.
          *
          * Le test ne l'a pas vu parce que son double etait SYNCHRONE, la ou
@@ -1008,7 +1008,7 @@ function createApi(options = {}) {
 
       if (!r || r.ok !== true) {
         /* Le message du launcher est deja redige pour un joueur (« Il te
-           manque 120 Ever Coins ») : on le transmet tel quel plutot que de
+           manque 120 Ory Coins ») : on le transmet tel quel plutot que de
            le remplacer par un motif technique. */
         return json(res, 400, {
           error: (r && r.error) || "refuse",

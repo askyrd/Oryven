@@ -4,7 +4,7 @@
  * Ce qui s'est passe
  * ------------------------------------------------------------------------
  *
- * Le proprietaire lisait vingt-huit EverCoins dans le launcher et dans le
+ * Le proprietaire lisait vingt-huit Ory Coins dans le launcher et dans le
  * menu en jeu, quinze mille dans la boutique — trois ecrans du meme client,
  * au meme instant, pour le meme compte.
  *
@@ -73,7 +73,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "eg-solde-"));
     /* On cherche une piece hors de portee du local mais largement dans celle
        du portefeuille serveur. C'est tout le cas qui nous occupe. */
     const cher = shop.list({}).find((i) => i.price > 28 && i.price < 15000);
-    ok(!!cher, "une piece existe entre les deux soldes (" + (cher && cher.price) + " EC)");
+    ok(!!cher, "une piece existe entre les deux soldes (" + (cher && cher.price) + " OC)");
 
     ok(cher.affordable === false,
        "hors ligne, elle est bien hors de portee");

@@ -18,20 +18,20 @@
  * Note sur l'equilibre economique
  * ------------------------------------------------------------------------
  *
- * Le gain est de 5 Ever Coins par heure de jeu.
+ * Le gain est de 5 Ory Coins par heure de jeu.
  *
- * Un premier calibrage placait le catalogue entier a 24 500 EC : un seul code
+ * Un premier calibrage placait le catalogue entier a 24 500 OC : un seul code
  * promotionnel l'achetait en totalite, et la boutique perdait tout interet
  * des la premiere minute. Le coefficient a ete releve jusqu'a ce qu'un code
  * represente environ un cinquieme du catalogue.
  *
- *   Commun       70 -  200 EC     14 a  40 heures
- *   Rare        210 -  550 EC     42 a 110 heures
- *   Epique      575 - 1200 EC    115 a 240 heures
- *   Legendaire 1250 - 1950 EC    250 a 390 heures
+ *   Commun       70 -  200 OC     14 a  40 heures
+ *   Rare        210 -  550 OC     42 a 110 heures
+ *   Epique      575 - 1200 OC    115 a 240 heures
+ *   Legendaire 1250 - 1950 OC    250 a 390 heures
  *
- * Valeur totale : environ 115 700 EC, soit 23 000 heures pour tout debloquer
- * par le jeu seul. Un code (25 000 EC) en represente 22 %.
+ * Valeur totale : environ 115 700 OC, soit 23 000 heures pour tout debloquer
+ * par le jeu seul. Un code (25 000 OC) en represente 22 %.
  */
 
 /* ---------------------------------------------------------------------- */

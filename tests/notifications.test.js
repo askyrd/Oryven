@@ -115,20 +115,20 @@ console.log("\n=== La meme notification n'apparait jamais deux fois ===");
   /* Le filet de securite, en plus des conditions propres a chaque
      evenement. Celles-ci PEUVENT se tromper — celle du solde s'est trompee. */
   const n = neuf();
-  n.ajouter("coins", "14 322 Ever Coins recus", "Credit d'un administrateur.", "good");
-  n.ajouter("coins", "14 322 Ever Coins recus", "Credit d'un administrateur.", "good");
-  n.ajouter("coins", "14 322 Ever Coins recus", "Credit d'un administrateur.", "good");
+  n.ajouter("coins", "14 322 Ory Coins recus", "Credit d'un administrateur.", "good");
+  n.ajouter("coins", "14 322 Ory Coins recus", "Credit d'un administrateur.", "good");
+  n.ajouter("coins", "14 322 Ory Coins recus", "Credit d'un administrateur.", "good");
 
   ok(n.etat().liste.length === 1, "trois ajouts identiques -> une seule entree");
 
   /* Un doublon separe par autre chose reste un doublon : le journal entier
      est balaye, pas seulement la derniere entree. */
   n.ajouter("ami", "Demande d'ami", "Bob veut t'ajouter.");
-  n.ajouter("coins", "14 322 Ever Coins recus", "Credit d'un administrateur.", "good");
+  n.ajouter("coins", "14 322 Ory Coins recus", "Credit d'un administrateur.", "good");
   ok(n.etat().liste.length === 2, "meme intercale, le doublon ne revient pas");
 
   /* Ce qui DIFFERE passe : deux montants distincts sont deux evenements. */
-  n.ajouter("coins", "500 Ever Coins recus", "Credit d'un administrateur.", "good");
+  n.ajouter("coins", "500 Ory Coins recus", "Credit d'un administrateur.", "good");
   ok(n.etat().liste.length === 3, "un montant different est bien un autre evenement");
 }
 
@@ -139,10 +139,10 @@ console.log("\n=== Le refus du doublon survit au redemarrage ===");
      reparerait donc rien. */
   const d = dossier();
   const a = neuf(d);
-  a.ajouter("coins", "14 322 Ever Coins recus", "Credit d'un administrateur.", "good");
+  a.ajouter("coins", "14 322 Ory Coins recus", "Credit d'un administrateur.", "good");
 
   const b = neuf(d);
-  b.ajouter("coins", "14 322 Ever Coins recus", "Credit d'un administrateur.", "good");
+  b.ajouter("coins", "14 322 Ory Coins recus", "Credit d'un administrateur.", "good");
   ok(b.etat().liste.length === 1,
      "relancer le launcher ne fait pas revenir la meme annonce");
 }

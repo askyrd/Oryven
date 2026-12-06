@@ -189,7 +189,7 @@ public final class CosmeticState {
      * le lui dit sur le menu. C'est consigne dans AUDIT.md.
      */
 
-    /** Solde d'Ever Coins au dernier lancement. Indicatif seulement. */
+    /** Solde d'Ory Coins au dernier lancement. Indicatif seulement. */
     public static int coins() {
         if (!loaded) load();
         return coins;

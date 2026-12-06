@@ -6,7 +6,7 @@
  * Le defaut que ce fichier existe pour empecher
  * ------------------------------------------------------------------------
  *
- * Hors ligne, le launcher verse des Ever Coins pour le temps de jeu et
+ * Hors ligne, le launcher verse des Ory Coins pour le temps de jeu et
  * laisse acheter avec. A la premiere connexion Microsoft,
  * `reconcileServerCosmetics` retire du coffre tout ce que le serveur ne
  * connait pas — et il a RAISON de le faire : accepter l'inverse laisserait
@@ -83,7 +83,7 @@ console.log("\n=== L'origine d'un achat hors ligne est notee ===");
   const piece = payante(shop);
 
   ok(shop.buy(piece.id).ok, "achat hors ligne de " + piece.id
-     + " (" + piece.price + " EC)");
+     + " (" + piece.price + " OC)");
   ok(cosmetics.owns(piece.id), "la piece est au coffre");
   ok(cosmetics.achatLocal(piece.id) === true,
      "et elle est marquee comme octroyee par le launcher seul");
@@ -154,12 +154,12 @@ console.log("\n=== retirer() rend les coins d'un achat local, et seulement ceux-
   const avantAchat = currency.balance;
   shop.buy(locale.id);
   ok(currency.balance === avantAchat - locale.price,
-     "l'achat a debite " + locale.price + " EC (" + avantAchat
+     "l'achat a debite " + locale.price + " OC (" + avantAchat
      + " -> " + currency.balance + ")");
 
   const r = shop.retirer(locale.id);
   ok(r.ok && r.local === true && r.rembourse === locale.price,
-     "le retrait rend " + r.rembourse + " EC sur " + locale.price + " dus");
+     "le retrait rend " + r.rembourse + " OC sur " + locale.price + " dus");
   ok(currency.balance === avantAchat,
      "le solde est revenu a son point de depart : " + currency.balance
      + " (etait " + avantAchat + ")");

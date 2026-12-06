@@ -253,13 +253,13 @@ class PromoCodeManager {
     }
 
     this.save.flush();
-    this.log.info(`Code accepte (${result.label || "sans libelle"}) — +${result.coins} EC`);
+    this.log.info(`Code accepte (${result.label || "sans libelle"}) — +${result.coins} OC`);
 
     return {
       ok: true,
       coins: result.coins,
       balance: credited.balance,
-      message: `+${result.coins.toLocaleString("fr-FR")} Ever Coins`,
+      message: `+${result.coins.toLocaleString("fr-FR")} Ory Coins`,
     };
   }
 

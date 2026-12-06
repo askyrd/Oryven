@@ -459,7 +459,7 @@ class ShopManager {
         ok: false,
         error: "solde",
         missing: debited.missing,
-        message: `Il te manque ${debited.missing.toLocaleString("fr-FR")} Ever Coins.`,
+        message: `Il te manque ${debited.missing.toLocaleString("fr-FR")} Ory Coins.`,
       };
     }
 
@@ -478,7 +478,7 @@ class ShopManager {
     }
 
     this.save.flush();
-    this.log.info(`Achat : ${item.name} (${item.price} EC)`);
+    this.log.info(`Achat : ${item.name} (${item.price} OC)`);
 
     return {
       ok: true,

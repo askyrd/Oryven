@@ -1,7 +1,7 @@
 package fr.evergreen.mods;
 
 /**
- * Le solde d'EverCoins affiche en jeu, et quand il est relu.
+ * Le solde d'Ory Coins affiche en jeu, et quand il est relu.
  *
  * ------------------------------------------------------------------------
  * Le probleme qu'on repare

@@ -361,7 +361,7 @@ jobs:
       - name: Compresser
         run: |
           cd dist
-          zip -rq "EverGreen-Client-win32-x64.zip" "EverGreen Client-win32-x64"
+          zip -rq "Oryven-Client-win32-x64.zip" "Oryven Client-win32-x64"
           ls -lh *.zip
 
       # Cette archive pese pres de deux cents megaoctets. Conservee quatre-
@@ -375,8 +375,8 @@ jobs:
       # elles vivent hors du quota d'artefacts et restent permanentes.
       - uses: actions/upload-artifact@v4
         with:
-          name: EverGreen-Client-windows
-          path: dist/EverGreen-Client-win32-x64.zip
+          name: Oryven-Client-windows
+          path: dist/Oryven-Client-win32-x64.zip
           if-no-files-found: error
           retention-days: 5
 
@@ -428,16 +428,16 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: EverGreen-Client-windows
+          name: Oryven-Client-windows
           path: livraison
 
-      # Le nom porte la version : un fichier « EverGreen-Client-win32-x64.zip »
+      # Le nom porte la version : un fichier « Oryven-Client-win32-x64.zip »
       # dans le dossier de telechargements ne dit pas laquelle on a prise.
       - name: Nommer l'archive
         run: |
           version="${GITHUB_REF_NAME#v}"
-          mv livraison/EverGreen-Client-win32-x64.zip \
-             "livraison/EverGreen-Client-${version}-win32-x64.zip"
+          mv livraison/Oryven-Client-win32-x64.zip \
+             "livraison/Oryven-Client-${version}-win32-x64.zip"
           ls -lh livraison/
 
       # L'empreinte, calculee ICI et nulle part ailleurs.
@@ -460,7 +460,7 @@ jobs:
         id: empreinte
         run: |
           version="${GITHUB_REF_NAME#v}"
-          archive="EverGreen-Client-${version}-win32-x64.zip"
+          archive="Oryven-Client-${version}-win32-x64.zip"
           cd livraison
           sha256sum "$archive" > "$archive.sha256"
           cat "$archive.sha256"
@@ -527,7 +527,7 @@ jobs:
           # l'etape d'installation du jar.
           gh release create "$GITHUB_REF_NAME" \
             --repo "$DEPOT_PUBLIC" \
-            --title "EverGreen Client ${GITHUB_REF_NAME#v}" \
+            --title "Oryven Client ${GITHUB_REF_NAME#v}" \
             --notes-file "$notes" \
             "livraison/${{ steps.empreinte.outputs.archive }}" \
             "livraison/${{ steps.empreinte.outputs.archive }}.sha256"

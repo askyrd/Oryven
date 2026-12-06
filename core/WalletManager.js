@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Client du portefeuille EverGreen (Ever Coins), via le meme relais que la
+ * Client du portefeuille EverGreen (Ory Coins), via le meme relais que la
  * licence et les amis. Voir tools/license-worker/worker.js pour le detail.
  *
  * ------------------------------------------------------------------------
@@ -42,7 +42,7 @@ function createWalletClient(postJson, baseUrl = DEFAULT_BASE_URL) {
     },
 
     /**
-     * Reclame les Ever Coins gagnes en jouant.
+     * Reclame les Ory Coins gagnes en jouant.
      * @param {number} playedMs duree jouee depuis le dernier versement
      */
     claimPlaytime(playedMs) {

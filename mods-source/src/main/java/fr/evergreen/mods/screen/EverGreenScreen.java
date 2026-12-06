@@ -676,10 +676,10 @@ public class EverGreenScreen extends Screen {
             Draw.pastilleCompte(ctx, PAD, 20, COIN_H, pseudo, true);
         }
 
-        /* « EverCoins » en toutes lettres : « EC » n'a de sens que pour qui
+        /* « Ory Coins » en toutes lettres : « OC » n'a de sens que pour qui
            connait deja la monnaie, c'est-a-dire pas le joueur qui la
            decouvre au premier lancement. */
-        String pieces = PortefeuilleEverGreen.solde() + " EverCoins";
+        String pieces = PortefeuilleEverGreen.solde() + " Ory Coins";
         int cw  = Draw.width(pieces) + 16;
         int cxp = width - PAD - cw;
         Draw.roundRect(ctx, cxp, 20, cw, COIN_H, 3, Draw.alpha(Draw.BG2, 200));

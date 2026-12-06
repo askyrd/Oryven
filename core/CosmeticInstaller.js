@@ -116,7 +116,7 @@ const LAUNCHER_SLOTS = new Set(["background"]);
  *
  * La boutique n'en connaissait que deux : « Visible en jeu » ou « Launcher
  * seulement ». Le second etait FAUX pour soixante-quatre pieces sur
- * quatre-vingts. Un joueur achetait un chapeau quatre cents Ever Coins, lisait
+ * quatre-vingts. Un joueur achetait un chapeau quatre cents Ory Coins, lisait
  * « Launcher seulement », et ne voyait rien — ni en jeu, ni dans le launcher.
  * Il n'avait aucun moyen de savoir que la piece etait inerte.
  *

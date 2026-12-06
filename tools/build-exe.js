@@ -10,7 +10,7 @@
  *
  * Lancer le client demandait « npm start », donc Node, npm et une console
  * ouverte en permanence derriere le jeu. Ce script produit un dossier
- * autonome contenant « EverGreen Client.exe » : il embarque sa propre copie
+ * autonome contenant « Oryven Client.exe » : il embarque sa propre copie
  * d'Electron, ne depend d'aucun outil installe sur la machine, et se lance
  * d'un double-clic.
  *
@@ -158,10 +158,10 @@ function verify(appDir) {
  * Sans ces « fusibles », contourner la verification de licence ne demandait
  * meme pas de modifier un fichier :
  *
- *   ELECTRON_RUN_AS_NODE=1 "EverGreen Client.exe"
+ *   ELECTRON_RUN_AS_NODE=1 "Oryven Client.exe"
  *       donnait un interpreteur Node complet, avec le runtime livre ;
  *
- *   "EverGreen Client.exe" --inspect=9229
+ *   "Oryven Client.exe" --inspect=9229
  *       ouvrait un port de debogage sur le PROCESSUS PRINCIPAL — celui qui
  *       porte la verification. On s'y attache avec les outils de Chrome et
  *       l'on remplace checkLicense() en memoire, sans toucher au disque,
@@ -307,18 +307,18 @@ async function signer(exe) {
     asar: { unpack: "**/assets/**" },
     ignore: IGNORE,
     /* Sans cela, le nom du dossier reprend « evergreen-client ». */
-    name: "EverGreen Client",
+    name: "Oryven Client",
     appVersion: require(path.join(ROOT, "package.json")).version,
     win32metadata: {
-      CompanyName: "EverGreen",
-      FileDescription: "EverGreen Client — launcher Minecraft",
-      ProductName: "EverGreen Client",
-      OriginalFilename: "EverGreen Client.exe",
+      CompanyName: "Oryven",
+      FileDescription: "Oryven Client — launcher Minecraft",
+      ProductName: "Oryven Client",
+      OriginalFilename: "Oryven Client.exe",
     },
   });
 
   for (const p of paths) {
-    const exe = path.join(p, "EverGreen Client.exe");
+    const exe = path.join(p, "Oryven Client.exe");
     console.log("\nApplication construite :");
     console.log("  " + p);
     console.log(fs.existsSync(exe)
@@ -344,7 +344,7 @@ async function signer(exe) {
   if (code === "EBUSY" || code === "EPERM" || code === "EACCES") {
     console.error("\nEchec de l'empaquetage : « dist » est verrouille.");
     console.error("  Le launcher empaquete est probablement encore ouvert.");
-    console.error("  Ferme « EverGreen Client » puis relance `npm run dist`.");
+    console.error("  Ferme « Oryven Client » puis relance `npm run dist`.");
     console.error("\n  (" + code + " sur " + (e.path || "dist") + ")");
     process.exit(1);
   }

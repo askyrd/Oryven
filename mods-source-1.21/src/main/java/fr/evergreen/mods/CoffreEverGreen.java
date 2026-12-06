@@ -199,7 +199,7 @@ public final class CoffreEverGreen {
      * ------------------------------------------------------------------------
      *
      * Elle portait un nom, une rarete et un prix. « Empreintes Foudre, rare,
-     * 440 EC » ne dit ni ce que ca fait ni ou ca se voit — et c'est
+     * 440 OC » ne dit ni ce que ca fait ni ou ca se voit — et c'est
      * precisement la question qu'on se pose avant d'acheter. Le joueur a pose
      * exactement celle-la : « les cosmetiques, rien n'est fait ? », alors que
      * les treize emplacements sont rendus depuis longtemps. Ce qui manquait

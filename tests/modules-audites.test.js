@@ -32,7 +32,7 @@ console.log("\n=== Bascule Microsoft -> hors-ligne : pas de double paiement ==="
      joueur est connecte en Microsoft. `_award()` sortait alors SANS avancer
      son repere, creant une ardoise : la moindre bascule vers le hors-ligne
      la versait d'un coup. Mesure avant correction : 100 h jouees en mode
-     Microsoft puis bascule -> 500 EC verses localement sans rejouer. */
+     Microsoft puis bascule -> 500 OC verses localement sans rejouer. */
   const { save } = coffre();
   const cur = new CurrencyManager(save, quiet);
   let microsoft = true;
@@ -50,13 +50,13 @@ console.log("\n=== Bascule Microsoft -> hors-ligne : pas de double paiement ==="
   pt._award();
   ok(cur.balance === 0,
     "apres bascule en hors-ligne SANS rejouer, rien n'est verse (vu : "
-    + cur.balance + " EC)");
+    + cur.balance + " OC)");
 
   /* Et le temps joue APRES la bascule, lui, doit bien etre paye. */
   save.get().playtimeMs += 2 * 3600000;
   pt._award();
   ok(cur.balance === 2 * COINS_PER_HOUR,
-    "le temps joue en hors-ligne est paye normalement (vu : " + cur.balance + " EC)");
+    "le temps joue en hors-ligne est paye normalement (vu : " + cur.balance + " OC)");
 }
 
 console.log("\n=== Un versement refuse ne perd pas les coins ===");
@@ -81,7 +81,7 @@ console.log("\n=== Un versement refuse ne perd pas les coins ===");
   refuser = false;
   pt._award();
   ok(cur.balance === 10 * COINS_PER_HOUR,
-    "au passage suivant, le temps est bien paye (vu : " + cur.balance + " EC)");
+    "au passage suivant, le temps est bien paye (vu : " + cur.balance + " OC)");
 }
 
 console.log("\n=== Un profil reparable n'est plus detruit ===");

@@ -398,7 +398,7 @@ def main():
     par_rarete = collections.Counter(e["rarity"] for e in entrees)
     print(f"{len(entrees)} capes ecrites dans {OUT_TEX}")
     print("  " + ", ".join(f"{k} x{v}" for k, v in sorted(par_rarete.items())))
-    print(f"  valeur totale : {sum(e['price'] for e in entrees)} EC")
+    print(f"  valeur totale : {sum(e['price'] for e in entrees)} OC")
     print(f"  catalogue : {OUT_PACK} ({os.path.getsize(OUT_PACK)} octets)")
 
     if soucis_total:

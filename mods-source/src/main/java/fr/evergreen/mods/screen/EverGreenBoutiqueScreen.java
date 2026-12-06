@@ -264,7 +264,7 @@ public class EverGreenBoutiqueScreen extends Screen {
         Draw.text(ctx, coffre ? "COSMETIQUES" : "BOUTIQUE", PAD, 24, Draw.TEXT);
 
         if (etat != null) {
-            String solde = etat.coins + " EverCoins";
+            String solde = etat.coins + " Ory Coins";
             Draw.text(ctx, solde, width - PAD - Draw.width(solde), 24, Draw.GOLD);
 
             int total = visible().size();
@@ -703,7 +703,7 @@ public class EverGreenBoutiqueScreen extends Screen {
         String ligne = ou.length() == 0 ? p.rarete : (p.rarete + " · " + ou);
         Draw.text(ctx, Draw.truncate(ligne, largeurTexte), tx, y + 20, Draw.MUTED);
 
-        String prix = p.possedee ? "possedee" : (p.prix + " EC");
+        String prix = p.possedee ? "possedee" : (p.prix + " OC");
         Draw.text(ctx, prix, tx, y + 32, p.possedee ? Draw.ACCENT : Draw.GOLD);
 
         /* L'action en bas a droite, en petit : la carte entiere est la zone

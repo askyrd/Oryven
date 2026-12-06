@@ -60,7 +60,7 @@ const eg = {
                             redeemedCodes: 2, totalCodes: 5 }),
   promoRedeem: async (code) =>
     code && code.length > 200
-      ? { ok: true, coins: 25000, balance: 25000, message: "+25 000 Ever Coins" }
+      ? { ok: true, coins: 25000, balance: 25000, message: "+25 000 Ory Coins" }
       : { ok: false, code: "invalide", message: "Code invalide." },
 };
 

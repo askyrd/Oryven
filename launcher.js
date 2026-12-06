@@ -1,5 +1,5 @@
 /**
- * EverGreen Client - Telechargement et lancement reel de Minecraft
+ * Oryven Client - Telechargement et lancement reel de Minecraft
  *
  * Verifie le SHA-1 de CHAQUE fichier officiel contre le manifeste Mojang.
  * Cela sert a la fois d'integrite (fichier corrompu) et d'anti-falsification

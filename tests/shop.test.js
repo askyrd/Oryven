@@ -54,7 +54,7 @@ const req = (p, body, token = T_ALICE) => relayReq(p, body, token);
 
   const catalog = buildCatalog();
   const cheap = catalog.find((i) => i.id === "crosshairs.nature");
-  ok(!!cheap, "piece de reference trouvee dans le vrai catalogue : " + (cheap && cheap.price + " EC"));
+  ok(!!cheap, "piece de reference trouvee dans le vrai catalogue : " + (cheap && cheap.price + " OC"));
 
   console.log("\n=== Achat refuse faute de fonds ===");
   {
@@ -66,7 +66,7 @@ const req = (p, body, token = T_ALICE) => relayReq(p, body, token);
 
   console.log("\n=== Le prix du client est ignore ===");
   {
-    // Meme en creditant juste assez pour le FAUX prix envoye (1 EC), l'achat
+    // Meme en creditant juste assez pour le FAUX prix envoye (1 OC), l'achat
     // doit se faire au vrai prix et donc encore echouer.
     await approvisionner(ALICE, "Alice", 1, T_ALICE);
 

@@ -38,7 +38,7 @@ import java.util.List;
  * c'est exactement le genre d'ecart qu'on ne remarque qu'apres coup.
  *
  * Le refus du launcher est transmis avec son message tel quel : « Il te
- * manque 120 Ever Coins » vaut mieux qu'un motif technique reformule ici.
+ * manque 120 Ory Coins » vaut mieux qu'un motif technique reformule ici.
  */
 public final class BoutiqueEverGreen {
 

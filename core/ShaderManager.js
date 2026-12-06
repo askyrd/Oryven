@@ -443,7 +443,7 @@ class ShaderManager {
       .sort()
       .join("\n");
 
-    const header = "# Genere par EverGreen Client\n"
+    const header = "# Genere par Oryven Client\n"
                  + "# Les cles non gerees par le launcher sont preservees.\n";
 
     try {
