@@ -321,6 +321,7 @@ function createApi(options = {}) {
   const onModOption = typeof options.onModOption === "function"
     ? options.onModOption : null;
   const onServeur = typeof options.onServeur === "function" ? options.onServeur : null;
+  const onServeurRetrait = typeof options.onServeurRetrait === "function" ? options.onServeurRetrait : null;
   const onShaders = typeof options.onShaders === "function" ? options.onShaders : null;
   const onShaderChoix = typeof options.onShaderChoix === "function" ? options.onShaderChoix : null;
   const onBoutique = typeof options.onBoutique === "function" ? options.onBoutique : null;
@@ -1123,6 +1124,39 @@ function createApi(options = {}) {
         return json(res, 400, { error: (r && r.error) || "refuse" });
       }
       return json(res, 200, { ok: true, address: adresse, deja: r.deja === true });
+    }
+
+    /* --- Retrait d'un serveur, demande depuis l'ecran multijoueur en jeu ---
+       Meme garde que l'ajout : la route ECRIT dans le config.json du
+       launcher, donc jeton obligatoire. On ne retire que ce qui est dans la
+       liste ; le launcher en decide, la route ne fait que transmettre. */
+    if (req.method === "POST" && url.pathname === "/v1/settings/server/remove") {
+      if (!jetonValide(req.headers["x-evergreen-local"])) {
+        store.stats.rejected++;
+        return json(res, 401, { error: "jeton local invalide" });
+      }
+      if (!onServeurRetrait) {
+        return json(res, 501, { error: "aucun launcher a l'ecoute" });
+      }
+
+      let body;
+      try {
+        body = JSON.parse(await readBody(req, 4096));
+      } catch (e) {
+        if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
+        return json(res, 400, { error: "corps illisible" });
+      }
+
+      const adresse = typeof body.address === "string" ? body.address.trim() : "";
+      if (!adresse || adresse.length > 120) {
+        return json(res, 400, { error: "adresse invalide" });
+      }
+
+      const r = await onServeurRetrait(adresse);
+      if (!r || r.ok !== true) {
+        return json(res, 400, { error: (r && r.error) || "refuse" });
+      }
+      return json(res, 200, { ok: true, address: adresse });
     }
 
     json(res, 404, { error: "route inconnue" });

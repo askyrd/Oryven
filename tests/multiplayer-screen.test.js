@@ -187,10 +187,43 @@ console.log("\n=== La mise en page suit le langage visuel du client ===");
   ok(/pseudoCourant/.test(src), "une pastille de compte est affichee");
   ok(/drawPied/.test(src), "la version figure en pied d'ecran");
 
-  /* Le fond doit garder ses couches : un simple vGradient laisserait un
-     aplat sans profondeur, ce qui est exactement ce qu'on corrigeait. */
-  ok(/hGradient/.test(src) && /glow/.test(src),
-     "le fond a une vignette et une lueur, pas seulement un degrade");
+  /* Le fond : un aplat et une vignette, SANS lueur. La lueur derriere le
+     titre a ete retiree le 06/12/2026 avec toutes celles du launcher — le
+     proprietaire les range parmi ce qui « fait IA ». */
+  const actifSrc = sansCommentaires(src);
+  ok(/hGradient/.test(actifSrc) && !/Draw\.glow\(/.test(actifSrc),
+     "le fond a une vignette, et plus aucune lueur");
+}
+
+console.log("\n=== Ajouter et retirer un serveur sans quitter le jeu ===");
+{
+  /* Le proprietaire, en jeu : « je peux rien faire ». Le champ d'ajout
+     n'etait dessine qu'a cote d'un serveur choisi — donc jamais avec une
+     liste vide — et rien ne retirait un serveur. */
+  for (const [arbre, rel] of [["1.8.9", "mods-source"], ["1.21.11", "mods-source-1.21"]]) {
+    const ecran = sansCommentaires(fs.readFileSync(path.join(ROOT, rel,
+      "src/main/java/fr/evergreen/mods/screen/EverGreenMultiplayerScreen.java"), "utf8"));
+    const mm = fs.readFileSync(path.join(ROOT, rel,
+      "src/main/java/fr/evergreen/mods/ModManager.java"), "utf8");
+
+    const vide = ecran.indexOf("isEmpty()", ecran.indexOf("void drawPanneau"));
+    const branche = ecran.slice(vide, ecran.indexOf("return;", vide));
+    ok(vide > 0 && /drawAjout\(/.test(branche),
+       arbre + " : liste vide, le champ d'ajout est quand meme dessine");
+    ok(/ModManager\.ajouterServeur\(/.test(ecran) && /ModManager\.retirerServeur\(/.test(ecran),
+       arbre + " : l'ecran sait ajouter ET retirer");
+    ok(/retraitArme/.test(ecran),
+       arbre + " : le retrait se fait en deux temps, jamais d'un seul clic");
+    ok(/"\/v1\/settings\/server\/remove"/.test(mm) && /X-EverGreen-Local/.test(mm),
+       arbre + " : le retrait passe par l'API locale, avec le jeton");
+  }
+
+  const main = fs.readFileSync(path.join(ROOT, "main.js"), "utf8");
+  ok(/onServeurRetrait:\s*\(adresse\)\s*=>\s*appliquerRetraitServeur\(adresse\)/.test(main),
+     "le launcher branche la route de retrait sur sa liste");
+  const corps = main.slice(main.indexOf("function appliquerRetraitServeur"));
+  ok(/servers-changed/.test(corps.slice(0, 1600)),
+     "et previent l'onglet Serveurs, qui se repeint tout seul");
 }
 
 console.log("\n=== Le pseudo vient du launcher, pas d'une API devinee ===");

@@ -1012,6 +1012,23 @@ public final class ModManager {
      * fichier n'aurait finalement pas accepte.
      */
     public static String ajouterServeur(String adresse) {
+        return envoyerServeur("/v1/settings/server", adresse, "Adresse refusee par le launcher.");
+    }
+
+    /**
+     * Demande au launcher de RETIRER un serveur de sa liste.
+     *
+     * Meme chemin que l'ajout, meme jeton, meme relecture : le launcher fait
+     * foi, et l'onglet Serveurs se met a jour tout seul (il ecoute
+     * « servers-changed »). Rend null si c'est fait, sinon le message.
+     */
+    public static String retirerServeur(String adresse) {
+        return envoyerServeur("/v1/settings/server/remove", adresse,
+                              "Ce serveur n'est plus dans la liste.");
+    }
+
+    /** Envoi commun a l'ajout et au retrait : une seule facon de parler au launcher. */
+    private static String envoyerServeur(String route, String adresse, String refus) {
         if (adresse == null || adresse.trim().length() == 0) {
             return "Adresse vide.";
         }
@@ -1025,7 +1042,7 @@ public final class ModManager {
         java.net.HttpURLConnection conn = null;
         try {
             conn = (java.net.HttpURLConnection)
-                new java.net.URL(localApi + "/v1/settings/server").openConnection();
+                new java.net.URL(localApi + route).openConnection();
             conn.setRequestMethod("POST");
             conn.setConnectTimeout(2000);
             conn.setReadTimeout(2000);
@@ -1050,14 +1067,14 @@ public final class ModManager {
                 loadConfig();
                 return null;
             }
-            if (code == 400) return "Adresse refusee par le launcher.";
+            if (code == 400) return refus;
             return "Le launcher a refuse (HTTP " + code + ").";
 
         } catch (IOException e) {
             return "Launcher injoignable.";
         } catch (RuntimeException e) {
-            EverGreenModsEntrypoint.LOGGER.error("Ajout de serveur non transmis.", e);
-            return "Ajout impossible.";
+            EverGreenModsEntrypoint.LOGGER.error("Demande de serveur non transmise.", e);
+            return "Demande impossible.";
         } finally {
             if (conn != null) conn.disconnect();
         }

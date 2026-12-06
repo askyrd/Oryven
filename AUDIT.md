@@ -8077,3 +8077,65 @@ n'est téléchargé : le rendu passe par l'Edge de la machine.
 `npm test` : vert, sortie 0. `npm run dist` relancé, jars reconstruits.
 Un garde (`ingame-menu`) relisait le texte de l’ancien rendu en sections ; il
 vérifie maintenant que la catégorie est une colonne de chaque ligne.
+
+# Cinquante-septième passe — gérer ses serveurs et ses mods depuis le jeu
+
+*6 décembre 2026.*
+
+Le propriétaire, devant l'écran Multijoueur de la 1.8.9 : « je peux rien
+faire, c'est problématique ». Il avait raison, et la cause était précise.
+
+## La cause
+
+`drawPanneau` rendait la main dès que la liste était vide, **avant** de
+dessiner le champ d'ajout. Sans serveur, il n'y avait donc ni liste ni champ,
+seulement « Actualiser ». Et nulle part, dans aucune des deux versions, un
+moyen de retirer un serveur.
+
+## Ce qui change
+
+- **Le launcher reste la source de vérité** : une route
+  `POST /v1/settings/server/remove` (jeton `X-EverGreen-Local`, 401 sans
+  lui, 413/400 sur un corps absurde, 501 sans gestionnaire) et une fonction
+  `appliquerRetraitServeur` dans `main.js`, qui compare sans tenir compte
+  de la casse, écrit `config.json` et avertit l'onglet Serveurs
+  (`servers-changed`). Retirer un serveur absent est refusé, pas ignoré.
+- Les deux `ModManager` parlent au launcher par la même fonction
+  (`envoyerServeur`) : ajout et retrait. La 1.21 n'avait même pas l'ajout.
+- Les deux écrans Multijoueur sont réécrits dans la même composition :
+  rail de serveurs à gauche, ligne « + Ajouter un serveur », panneau du
+  serveur choisi à droite, **Rejoindre** en blanc, retrait en **deux
+  temps** (« Retirer » puis « Confirmer ? » pendant quatre secondes), et un
+  état vide qui propose le champ d'ajout au lieu de le cacher.
+- Le bloc **Collection** du menu titre disparaît (1.8.9) ; `CosmeticState.count()`
+  avec lui.
+- Les écrans **Mods** en jeu passent de la grille de cartes à la **table du
+  launcher**, dans les deux arbres : interrupteur blanc, nom et description,
+  catégorie, « Régler » / « Sans effet » / « Toujours actif ». La 1.8.9 gagne
+  aussi la recherche et les filtres Tous / Actifs / Inactifs / Indisponibles.
+  Côté 1.21, l'interrupteur est posé **avant** la ligne : le premier clic
+  touché gagne.
+
+## Les gardes
+
+`multiplayer-screen` : état vide qui appelle `drawAjout`, retrait en deux
+temps, route et jeton, câblage de `main.js`, plus aucune lueur.
+`ecrans-en-jeu-1-21`, `panneau-mods-jeu` et `mods-screen` relisent la table
+au lieu de la grille. `api` couvre la route de retrait.
+
+## Ce qui reste
+
+- **Les images des versions** (cartes à la Lunar) : ce sont les illustrations
+  officielles de Mojang. Les télécharger demande l'accord du propriétaire et
+  soulève la question des droits ; des captures prises dans le jeu règlent
+  les deux. Non fait.
+- Aucun de ces écrans ne se lance hors du jeu : la vérification est la
+  compilation et la lecture du source. Le verdict reste à celui qui joue.
+- Le cahier des charges fonctionnel : journal en historique, serveur de
+  chaque ami, suppression et version des mods, multi-comptes, libellés du
+  bouton Jouer, revue de sécurité complète.
+
+## État des tests
+
+`npm test` : vert. Jars reconstruits (JDK 21 / JDK 25), `npm run dist`
+relancé, aucun processus Oryven ni EverGreen en cours.

@@ -63,27 +63,14 @@ public class EverGreenModsScreen extends Screen {
 
     private static final int PAD = 24;
 
-    /* Trois colonnes : deux gaspillent la largeur, quatre reduisent les
-       cartes au point qu'un nom de mod n'y tient plus. */
-    /* Le nombre de colonnes se DEDUIT de la largeur, il n est plus fige.
-     *
-     * Trois etait le bon compte sur la fenetre du jour ou la grille a ete
-     * ecrite. Depuis, les ecrans EverGreen visent une largeur de composition
-     * constante (voir Echelle) : trois cartes y laissent des cartes de plus
-     * de trois cents pixels pour un nom et deux lignes de description, et
-     * la moitie d un ecran large reste vide.
-     *
-     * On vise donc une LARGEUR DE CARTE et on en tire le compte. Deux au
-     * minimum : une colonne unique redonnerait la liste qu on a remplacee. */
-    private static final int CARTE_L_VISEE = 230;
-
-    private int colonnes() {
-        int dispo = width - PAD * 2 + GAP;
-        return Math.max(2, Math.min(5, dispo / (CARTE_L_VISEE + GAP)));
-    }
-
-    private static final int CARTE_H = 62;
-    private static final int GAP = 8;
+    /* Une TABLE, comme le launcher : un mod par ligne, l'interrupteur a gauche,
+       sa categorie et l'entree vers ses reglages a droite. La grille de cartes
+       cachait la moitie de ce qu'on veut savoir (a quoi sert le mod, ou il
+       se range) derriere une barre ACTIVE / DESACTIVE. */
+    private static final int ROW_H = 30;
+    private static final int HEAD_H = 18;
+    private static final int TOGGLE_W = 22;
+    private static final int TOGGLE_H = 12;
 
     private final Screen parent;
 
@@ -618,125 +605,127 @@ public class EverGreenModsScreen extends Screen {
         return x + w + 4;
     }
 
-    private int grilleY() {
+    private int listeY() {
         return PAD + 52;
     }
 
-    private int rangeesVisibles() {
-        int dispo = height - grilleY() - 34;   // 34 : la place du pied
-        return Math.max(1, dispo / (CARTE_H + GAP));
+    private int lignesVisibles() {
+        int dispo = height - listeY() - HEAD_H - 34;   // 34 : la place du pied
+        return Math.max(1, dispo / ROW_H);
+    }
+
+    /** La categorie d'un mod : la section du launcher qui le nomme. */
+    private static String nomCategorie(String id) {
+        for (ModManager.Section sec : ModManager.sections()) {
+            if (sec.ids().contains(id)) {
+                String t = sec.titre();
+                return t.isEmpty() ? "" : t.charAt(0) + t.substring(1).toLowerCase();
+            }
+        }
+        return "Autres";
     }
 
     private void drawGrille(DrawContext ctx, int mouseX, int mouseY) {
         final List<String> ids = visibles();
+        final int x = PAD;
+        final int w = width - PAD * 2;
+        final int colCat = x + w - 230;
+        final int colEtat = x + w - 100;
+        int y = listeY();
+
+        Draw.textNoShadow(ctx, "MOD", x + TOGGLE_W + 22, y + 5, Draw.MUTED);
+        Draw.textNoShadow(ctx, "CATEGORIE", colCat, y + 5, Draw.MUTED);
+        Draw.textNoShadow(ctx, "REGLAGES", colEtat, y + 5, Draw.MUTED);
+        Draw.rect(ctx, x, y + HEAD_H - 1, w, 1, Draw.LINE);
+        y += HEAD_H;
 
         if (ids.isEmpty()) {
-            /* Une recherche sans resultat doit se dire. Une grille vide,
-               sans un mot, laisse croire que les mods ont disparu. */
-            Draw.centered(ctx,
+            /* Une recherche sans resultat doit se dire. Une table vide, sans
+               un mot, laisse croire que les mods ont disparu. */
+            Draw.textNoShadow(ctx,
                 recherche.isEmpty() ? "Aucun mod dans cette categorie."
                                     : "Aucun mod ne correspond a « " + recherche + " »",
-                width / 2, grilleY() + 20, Draw.MUTED);
+                x + 8, y + 14, Draw.MUTED);
             return;
         }
-
-        final int cols = colonnes();
-        final int larg = (width - PAD * 2 - GAP * (cols - 1)) / cols;
-        final int rangees = (ids.size() + cols - 1) / cols;
-        final int visiblesR = rangeesVisibles();
 
         /* Bornage a chaque rendu, pas seulement au defilement : la fenetre
            peut etre redimensionnee, et un offset calcule pour une hauteur
-           qui n'existe plus laisserait une grille vide sous les yeux. */
-        int max = Math.max(0, rangees - visiblesR);
+           qui n'existe plus laisserait une table vide sous les yeux. */
+        final int n = lignesVisibles();
+        int max = Math.max(0, ids.size() - n);
         if (offset > max) offset = max;
         if (offset < 0) offset = 0;
 
-        for (int r = offset; r < rangees && r < offset + visiblesR; r++) {
-            for (int c = 0; c < cols; c++) {
-                int i = r * cols + c;
-                if (i >= ids.size()) break;
-
-                int x = PAD + c * (larg + GAP);
-                int y = grilleY() + (r - offset) * (CARTE_H + GAP);
-                drawCarte(ctx, ids.get(i), x, y, larg, mouseX, mouseY);
-            }
+        for (int i = offset; i < ids.size() && i < offset + n; i++) {
+            drawCarte(ctx, ids.get(i), x, y, w, colCat, colEtat, mouseX, mouseY);
+            y += ROW_H;
         }
 
-        if (rangees > visiblesR) {
-            String pos = ids.size() + " mods  ·  rangee " + (offset + 1)
-                       + " / " + rangees;
-            Draw.text(ctx, pos, width - PAD - Draw.width(pos), PAD + 12, Draw.MUTED);
+        if (ids.size() > n) {
+            String pos = (offset + 1) + "-" + Math.min(ids.size(), offset + n)
+                       + " sur " + ids.size() + "  ·  molette";
+            Draw.textNoShadow(ctx, pos, width - PAD - Draw.width(pos), PAD + 13, Draw.MUTED);
         }
     }
 
+    /**
+     * Une ligne : l'interrupteur, le nom et ce que fait le mod, sa categorie,
+     * et l'entree vers ses reglages. L'INTERRUPTEUR bascule, le reste de la
+     * ligne ouvre le detail.
+     */
     private void drawCarte(DrawContext ctx, final String id, int x, int y, int w,
-                           int mouseX, int mouseY) {
+                           int colCat, int colEtat, int mouseX, int mouseY) {
         final boolean actif = ModManager.isModEnabled(id);
         final boolean reglable = ModManager.reglable(id);
-        final boolean survol = Draw.hover(mouseX, mouseY, x, y, w, CARTE_H);
+        final boolean survol = Draw.hover(mouseX, mouseY, x, y, w, ROW_H);
 
-        Draw.roundRect(ctx, x, y, w, CARTE_H, 2,
-            Draw.alpha(survol && reglable ? Draw.SURFACE : Draw.BG2, survol ? 230 : 190));
-        Draw.outline(ctx, x, y, w, CARTE_H,
-            actif ? Draw.alpha(Draw.ACCENT_T, 160) : Draw.alpha(Draw.LINE, 120));
+        if (survol) Draw.rect(ctx, x, y, w, ROW_H - 1, Draw.SURFACE);
+        Draw.rect(ctx, x, y + ROW_H - 1, w, 1, Draw.alpha(Draw.LINE, 160));
 
-        Draw.text(ctx, Draw.truncate(ModManager.nomMod(id), w - 16), x + 8, y + 8,
-                  actif ? Draw.TEXT : Draw.TEXT2);
+        final int tx = x + 8;
+        final int ty = y + (ROW_H - TOGGLE_H) / 2;
+        if (reglable) {
+            Draw.roundRect(ctx, tx, ty, TOGGLE_W, TOGGLE_H, 4, actif ? Draw.TEXT : Draw.LINE);
+            int kx = actif ? tx + TOGGLE_W - TOGGLE_H + 2 : tx + 2;
+            Draw.roundRect(ctx, kx, ty + 2, TOGGLE_H - 4, TOGGLE_H - 4, 2,
+                           actif ? Draw.BG : Draw.MUTED);
+        } else {
+            Draw.roundRect(ctx, tx, ty, TOGGLE_W, TOGGLE_H, 4, Draw.alpha(Draw.LINE, 90));
+        }
 
-        /* La description, sur deux lignes au plus : le nom seul obligeait a
-           deviner ce que « Tab Editor » ou « Hit Delay » font, ou a ouvrir
-           le launcher pour le lire. */
+        final int nx = x + TOGGLE_W + 22;
+        final int nw = colCat - nx - 16;
+        Draw.text(ctx, Draw.truncate(ModManager.nomMod(id), nw), nx, y + 6,
+                  reglable ? Draw.TEXT : Draw.MUTED);
         String desc = ModManager.descMod(id);
         if (!desc.isEmpty()) {
-            List<String> lignes = couper(desc, w - 16, 2);
-            int ly = y + 21;
-            for (String l : lignes) {
-                Draw.text(ctx, l, x + 8, ly, Draw.MUTED);
-                ly += 10;
-            }
+            Draw.textNoShadow(ctx, Draw.truncate(desc, nw), nx, y + 17, Draw.MUTED);
         }
 
-        /* La barre d'etat occupe toute la largeur du bas : c'est elle qu'on
-           vise, et une pastille de soixante pixels demandait de la chercher. */
-        final int bh = 15;
-        final int by = y + CARTE_H - bh - 4;
-        final int bx = x + 4;
-        final int bw = w - 8;
+        Draw.textNoShadow(ctx, Draw.truncate(nomCategorie(id), colEtat - colCat - 12),
+                          colCat, y + 11, reglable ? Draw.TEXT2 : Draw.MUTED);
 
+        /* DEUX raisons de ne pas etre reglable, et elles n'ont rien a voir.
+           « Toujours actif » dit qu'il tourne quoi qu'il arrive ; le porter
+           sur un mod inerte serait le mensonge exactement inverse. */
+        String etat;
+        int couleur;
         if (!reglable) {
-            /* Marque plutot que masquee : un joueur qui cherche pourquoi il
-               ne peut pas retirer le badge du TAB doit trouver la reponse
-               ici, pas une absence.
-
-               DEUX raisons de ne pas etre reglable, et elles n'ont rien a
-               voir. « TOUJOURS » dit qu'il tourne quoi qu'il arrive ; le
-               porter sur un mod inerte serait le mensonge exactement
-               inverse — il ne tourne jamais. */
-            Draw.roundRect(ctx, bx, by, bw, bh, 2, Draw.alpha(Draw.LINE, 70));
-            Draw.centered(ctx, ModManager.indisponible(id) ? "SANS EFFET" : "TOUJOURS",
-                          bx + bw / 2, by + 3, Draw.MUTED);
-            /* Inerte a basculer, pas a consulter : c'est precisement sur ces
-               mods-la qu'on vient chercher POURQUOI, et la reponse est dans
-               le detail. */
-            hotspots.add(new Hotspot(x, y, w, CARTE_H - bh - 6, () -> ouvrir(id)));
-            return;
+            etat = ModManager.indisponible(id) ? "Sans effet" : "Toujours actif";
+            couleur = ModManager.indisponible(id) ? Draw.WARN : Draw.MUTED;
+        } else {
+            etat = "Regler  »";
+            couleur = survol ? Draw.TEXT : Draw.MUTED;
         }
+        Draw.textNoShadow(ctx, etat, colEtat, y + 11, couleur);
 
-        Draw.roundRect(ctx, bx, by, bw, bh, 2,
-            actif ? Draw.alpha(Draw.ACCENT_T, 90) : Draw.alpha(Draw.BG, 200));
-        Draw.outline(ctx, bx, by, bw, bh, actif ? Draw.ACCENT_T : Draw.LINE);
-        Draw.centered(ctx, actif ? "ACTIVE" : "DESACTIVE", bx + bw / 2, by + 3,
-                      actif ? Draw.TEXT : Draw.MUTED);
-
-        /* Deux gestes, deux resultats, et une frontiere visible : la BARRE
-           du bas bascule, le reste de la carte ouvre le detail.
-
-           La carte entiere basculait. C'etait suffisant tant qu'il n'y avait
-           rien d'autre a faire d'un mod ; maintenant qu'il porte ses propres
-           reglages, il faut pouvoir y entrer. */
-        hotspots.add(new Hotspot(x, y, w, CARTE_H - bh - 6, () -> ouvrir(id)));
-        hotspots.add(new Hotspot(bx, by, bw, bh, () -> basculer(id)));
+        /* Ici le PREMIER hotspot touche gagne : l'interrupteur se pose AVANT
+           la ligne, sinon elle l'avalerait. */
+        if (reglable) {
+            hotspots.add(new Hotspot(x, y, TOGGLE_W + 18, ROW_H, () -> basculer(id)));
+        }
+        hotspots.add(new Hotspot(x, y, w, ROW_H, () -> ouvrir(id)));
     }
 
     /**

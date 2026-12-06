@@ -587,6 +587,60 @@ public final class ModManager {
         }
     }
 
+    /**
+     * Demande au launcher d'ajouter un serveur a SA liste, celle de l'onglet
+     * Serveurs : il n'y a qu'une liste, le config.json du launcher. Rend null
+     * si c'est fait, sinon le message a montrer au joueur.
+     */
+    public static String ajouterServeur(String adresse) {
+        return envoyerServeur("/v1/settings/server", adresse, "Adresse refusee par le launcher.");
+    }
+
+    /** Demande au launcher de retirer un serveur de sa liste. Null si c'est fait. */
+    public static String retirerServeur(String adresse) {
+        return envoyerServeur("/v1/settings/server/remove", adresse,
+                              "Ce serveur n'est plus dans la liste.");
+    }
+
+    /**
+     * Envoi commun a l'ajout et au retrait. Synchrone, comme persister() : il
+     * part d'un clic dans un ecran en pause, sur la boucle locale, avec un
+     * delai court. On relit ensuite la configuration plutot que de modifier
+     * la liste en memoire : c'est le launcher qui fait foi.
+     */
+    private static String envoyerServeur(String route, String adresse, String refus) {
+        if (adresse == null || adresse.isBlank()) return "Adresse vide.";
+        final String brut = adresse.trim();
+        String api = localApi();
+        String jeton = localToken();
+        if (api.isEmpty() || jeton.isEmpty()) return "Launcher injoignable.";
+
+        try {
+            String corps = "{\"address\":\"" + echapper(brut) + "\"}";
+            java.net.http.HttpRequest req =
+                java.net.http.HttpRequest.newBuilder(java.net.URI.create(api + route))
+                    .timeout(java.time.Duration.ofSeconds(3))
+                    .header("content-type", "application/json")
+                    .header("X-EverGreen-Local", jeton)
+                    .POST(java.net.http.HttpRequest.BodyPublishers.ofString(corps))
+                    .build();
+            java.net.http.HttpResponse<String> res = java.net.http.HttpClient.newBuilder()
+                .connectTimeout(java.time.Duration.ofSeconds(3))
+                .build()
+                .send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
+
+            int code = res.statusCode();
+            if (code == 200) {
+                loadConfig();
+                return null;
+            }
+            if (code == 400) return refus;
+            return "Le launcher a refuse (HTTP " + code + ").";
+        } catch (Exception e) {
+            return "Launcher injoignable.";
+        }
+    }
+
     /** Adresse de l'API locale du launcher, ou chaine vide. */
     public static String localApi() {
         return localApi;

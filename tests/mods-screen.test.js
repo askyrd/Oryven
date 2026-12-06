@@ -278,9 +278,12 @@ console.log("\n=== Les mods permanents sont montres, pas caches ===");
      Ici l'ecran sert aussi a consulter ce que le client fait tourner — un
      joueur qui cherche « pourquoi je ne peux pas retirer le badge du TAB »
      doit trouver la reponse, pas une absence. */
-  ok(/TOUJOURS/.test(ecran), "un mod permanent est affiche et marque");
-  ok(/if \(!reglable\)/.test(ecran) && ecran.indexOf("if (!reglable)") < ecran.indexOf("hotspots.add"),
-     "et il n'est pas cliquable : la zone n'est meme pas creee");
+  ok(/Toujours actif/.test(ecran), "un mod permanent est affiche et marque");
+  /* Depuis la table, la LIGNE ouvre le detail pour tous (c'est la que se
+     lit POURQUOI un mod ne se regle pas) ; ce qui reste interdit, c'est
+     l'interrupteur : sa zone n'est creee que pour un mod reglable. */
+  ok(/if \(reglable\) \{\s*(\/\/[^\n]*\n\s*)?hotspots\.add/.test(ecran),
+     "et son interrupteur n'est pas cliquable : la zone n'est meme pas creee");
 }
 
 console.log("\n=== La liste d'amis agit, mais jamais par identifiant ===");

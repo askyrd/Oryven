@@ -192,47 +192,16 @@ console.log("\n=== Les mods arrivent groupes et expliques ===");
   ok(/recherche\.length\(\) > 0 \|\| ModManager\.sections\(\)\.isEmpty\(\)/.test(ec189),
      "1.8.9 : et retombe sur la liste plate en recherche ou sans sections");
 
-  /* Cette assertion disait l'inverse, et pour une raison fausse.
-   *
-   * Elle exigeait que la 1.8.9 reste une LISTE, au motif qu'« elle dessine
-   * dans un repere agrandi ou trois colonnes laisseraient des noms coupes a
-   * mi-mot ». Le facteur se lit dans Echelle : FACTEUR = 0.6f, applique par
-   * GlStateManager.scale. Il REDUIT le dessin, donc AGRANDIT le repere
-   * virtuel — this.width vaut largeurReelle / 0.6, soit une fois et demie
-   * plus. Sur une fenetre dont l'interface fait 960, la grille dispose de
-   * 1600 : trois colonnes y sont plus au large qu'en 1.21, pas moins.
-   *
-   * On verifie donc ce qui compte reellement — que la colonne reste assez
-   * large pour un nom — plutot que d'interdire la grille. */
-  ok(/private int colonnes\(\)/.test(ec189),
-     "1.8.9 : l'ecran des mods est une grille de cartes, comme la 1.21");
-
-  /* Le nombre de colonnes etait FIGE a trois.
-   *
-   * C'etait le bon compte sur la fenetre du jour ou la grille a ete ecrite.
-   * Depuis, les ecrans visent une largeur de composition constante (voir
-   * Echelle) : trois cartes y font plus de trois cents pixels pour un nom et
-   * deux lignes, et la moitie d'un ecran large reste vide.
-   *
-   * On ne verifie donc plus le NOMBRE — il depend de la fenetre — mais ce
-   * qu'il produit : une carte assez large pour un nom au cas le plus etroit,
-   * et jamais une colonne unique, qui redonnerait la liste qu'on a
-   * remplacee. */
-  const visee = /CARTE_L_VISEE = (\d+)/.exec(ec189);
-  ok(visee !== null, "1.8.9 : la largeur de carte visee est lisible");
-  if (visee) {
-    const PAD = 24, GAP = 8;
-    const LARGEUR = Number(visee[1]);
-
-    for (const fenetre of [420, 800, 1100, 1600, 2400]) {
-      const dispo = fenetre - PAD * 2 + GAP;
-      const cols = Math.max(2, Math.min(5, Math.floor(dispo / (LARGEUR + GAP))));
-      const carte = (fenetre - PAD * 2 - GAP * (cols - 1)) / cols;
-      ok(cols >= 2 && carte >= 100,
-         "1.8.9 : a " + fenetre + " de large, " + cols + " colonnes de "
-         + Math.round(carte) + " px");
-    }
-  }
+  /* Depuis le 06/12/2026 la 1.8.9 affiche une TABLE, comme le launcher : un
+     mod par ligne, l'interrupteur a gauche, la categorie et l'entree vers les
+     reglages a droite. La grille de cartes et son calcul de colonnes ont
+     disparu. */
+  ok(/ROW_H\s*=\s*30/.test(ec189) && /private void drawLigne\(/.test(ec189),
+     "1.8.9 : l'ecran des mods est une table, une ligne par mod");
+  ok(!/private int colonnes\(\)/.test(ec189) && !/CARTE_L_VISEE/.test(ec189),
+     "1.8.9 : plus de grille de cartes");
+  ok(/"Regler  »"/.test(ec189) && /"Sans effet"/.test(ec189) && /"Toujours actif"/.test(ec189),
+     "1.8.9 : la derniere colonne dit ce qu'on peut faire du mod");
 
   /* La liste etait refiltree a chaque image. */
   ok(/private List<String> visibles = null;/.test(ecran)
@@ -256,10 +225,12 @@ console.log("\n=== Les mods arrivent groupes et expliques ===");
 
   /* Une grille, pas une liste : trois colonnes font tenir quinze mods la ou
      la liste en montrait sept. */
-  ok(/private int colonnes\(\)/.test(ecran) && /private void drawCarte\(/.test(ecran),
-     "les mods s'affichent en cartes, dont le nombre suit la largeur");
-  ok(/"ACTIVE" : "DESACTIVE"/.test(ecran),
-     "chaque carte porte une barre d'etat sur toute sa largeur");
+  ok(/ROW_H\s*=\s*30/.test(ecran) && !/private int colonnes\(\)/.test(ecran),
+     "1.21 : les mods s'affichent en table, une ligne par mod");
+  ok(/"Regler  »"/.test(ecran) && /"Sans effet"/.test(ecran) && /"Toujours actif"/.test(ecran),
+     "1.21 : la derniere colonne dit ce qu'on peut faire du mod");
+  ok(ecran.indexOf("() -> basculer(id)") < ecran.indexOf("() -> ouvrir(id)", ecran.indexOf("private void drawCarte")),
+     "1.21 : l'interrupteur est pose avant la ligne, le premier clic touche gagne");
 }
 
 /* ===================================================================== */

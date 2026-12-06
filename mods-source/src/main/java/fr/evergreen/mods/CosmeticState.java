@@ -209,11 +209,6 @@ public final class CosmeticState {
         return ids;
     }
 
-    public static int count() {
-        if (!loaded) load();
-        return equipped.size();
-    }
-
     /** Solde d'Ory Coins au dernier lancement. Indicatif seulement. */
     public static int coins() {
         if (!loaded) load();

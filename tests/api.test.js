@@ -565,6 +565,67 @@ const U3 = "33333333-3333-4333-8333-333333333333";
       await new Promise((rr) => apiS.server.close(rr));
     }
 
+    console.log("\n=== Retrait d'un serveur depuis le jeu ===");
+    {
+      /* La route ECRIT dans la liste du joueur : memes gardes que l'ajout.
+         Sans jeton, n'importe quoi tournant sur la machine viderait sa
+         liste de serveurs. */
+      const retires = [];
+      const apiR = createApi({
+        logger: quiet,
+        token: JETON,
+        onServeurRetrait: (adresse) => {
+          if (adresse === "absent.example") return { ok: false, error: "serveur absent de la liste" };
+          retires.push(adresse);
+          return { ok: true };
+        },
+      });
+      await new Promise((rr) => apiR.server.listen(0, rr));
+      const br = "http://127.0.0.1:" + apiR.server.address().port;
+      const posteR = (corps, jeton) => fetch(br + "/v1/settings/server/remove", {
+        method: "POST",
+        headers: Object.assign({ "content-type": "application/json" },
+                               jeton === null ? {} : { "x-evergreen-local": jeton }),
+        body: JSON.stringify(corps),
+      });
+
+      let rs = await posteR({ address: "play.exemple.fr" }, null);
+      ok(rs.status === 401, "sans jeton : refuse (" + rs.status + ")");
+      rs = await posteR({ address: "play.exemple.fr" }, "c".repeat(64));
+      ok(rs.status === 401, "avec un mauvais jeton : refuse (" + rs.status + ")");
+
+      for (const [quoi, corps] of [
+        ["adresse vide",      { address: "" }],
+        ["adresse absente",   {}],
+        ["adresse non texte", { address: 42 }],
+        ["adresse demesuree", { address: "x".repeat(200) }],
+      ]) {
+        const rr = await posteR(corps, JETON);
+        ok(rr.status === 400, quoi + " : refuse (" + rr.status + ")");
+      }
+      ok(retires.length === 0, "rien n'a atteint le launcher avant le bon appel : " + retires.length);
+
+      rs = await posteR({ address: "  play.exemple.fr " }, JETON);
+      ok(rs.status === 200 && retires[0] === "play.exemple.fr",
+         "avec le bon jeton : transmis, nettoye (" + rs.status + ", " + JSON.stringify(retires) + ")");
+
+      rs = await posteR({ address: "absent.example" }, JETON);
+      ok(rs.status === 400 && (await rs.json()).error === "serveur absent de la liste",
+         "retirer un serveur qui n'est pas dans la liste est un refus, pas un succes");
+
+      const apiSeuleR = createApi({ logger: quiet, token: JETON });
+      await new Promise((rr) => apiSeuleR.server.listen(0, rr));
+      const rr3 = await fetch("http://127.0.0.1:" + apiSeuleR.server.address().port
+                              + "/v1/settings/server/remove", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-evergreen-local": JETON },
+        body: JSON.stringify({ address: "play.exemple.fr" }),
+      });
+      ok(rr3.status === 501, "sans launcher a l'ecoute : 501 (" + rr3.status + ")");
+      await new Promise((rr) => apiSeuleR.server.close(rr));
+      await new Promise((rr) => apiR.server.close(rr));
+    }
+
     /* Et le controle d'hote s'applique AUSSI a cette route : le jeton et le
        garde de reliaison se cumulent, ils ne se remplacent pas. */
     const http2 = require("http");

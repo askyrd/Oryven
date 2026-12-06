@@ -330,7 +330,6 @@ public class EverGreenScreen extends Screen {
         drawMarque(ctx);
         drawPile(ctx, mouseX, mouseY);
         drawCoinHautDroit(ctx, mouseX, mouseY);
-        drawCarteCosmetiques(ctx);
         drawPied(ctx);
     }
 
@@ -714,35 +713,10 @@ public class EverGreenScreen extends Screen {
         return (n == null || n.length() == 0) ? null : n;
     }
 
-    /* ------------------------------------------------------------------ */
-    /* Carte des cosmetiques, en bas a droite                              */
-    /* ------------------------------------------------------------------ */
-
-    /**
-     * A la place de la carte promotionnelle du mockup : le meme bloc, au
-     * meme endroit, mais avec des chiffres vrais plutot qu'une image.
-     *
-     * On n'affiche rien si le joueur n'a aucune piece — une carte qui
-     * annonce zero occupe de la place pour ne rien dire.
-     */
-    private void drawCarteCosmetiques(DrawContext ctx) {
-        int n = CosmeticState.count();
-        if (n <= 0) return;
-
-        int w = 150, h = 52;
-        int x = width - PAD - w;
-        int y = height - 34 - h;
-
-        Draw.roundRect(ctx, x, y, w, h, 3, Draw.alpha(Draw.BG2, 215));
-        Draw.outline(ctx, x, y, w, h, Draw.LINE);
-        Draw.rect(ctx, x, y, 2, h, Draw.ACCENT_T);
-
-        Draw.text(ctx, "COLLECTION", x + 12, y + 11, Draw.ACCENT_T);
-        Draw.textNoShadow(ctx, n + (n > 1 ? " pieces" : " piece"), x + 12, y + 25, Draw.TEXT);
-        Draw.textNoShadow(ctx,
-            CosmeticState.has("cape") ? "Cape equipee" : "Aucune cape",
-            x + 12, y + 37, Draw.MUTED);
-    }
+    /* La carte « COLLECTION » qui occupait le coin bas droit a ete retiree
+       a la demande du proprietaire (06/12/2026) : elle redisait, sur le
+       menu, ce que l'ecran Cosmetiques montre en entier. La 1.21 ne l'a
+       jamais eue ; les deux menus se ressemblent maintenant sur ce point. */
 
     /* ------------------------------------------------------------------ */
     /* Pied de page                                                        */

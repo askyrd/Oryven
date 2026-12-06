@@ -178,15 +178,12 @@ public final class CosmeticState {
 
     /* Pas de `count()` dans cet arbre, et c'est un constat, pas un oubli.
      *
-     * La 1.8.9 l'emploie pour sa carte « COLLECTION », en bas a droite du
-     * menu. Cet arbre n'a pas cette carte : les deux panneaux de droite ont
-     * ete retires de sa mise en page (voir drawIdentite dans
-     * EverGreenScreen), et plus rien n'appelait la methode.
-     *
-     * Elle est donc retiree plutot que gardee « au cas ou ». Reste une
-     * question de mise en page, qui n'appartient pas au code : le joueur en
-     * 1.21 ne voit nulle part combien de pieces il possede, la ou la 1.8.9
-     * le lui dit sur le menu. C'est consigne dans AUDIT.md.
+     * La 1.8.9 l'employait pour sa carte « COLLECTION », en bas a droite
+     * du menu, retiree depuis (06/12/2026). Cet arbre n'a jamais eu cette
+     * carte : les deux panneaux de droite ont ete retires de sa mise en page
+     * (voir drawIdentite dans EverGreenScreen), et plus rien n'appelait la
+     * methode. Elle est donc retiree plutot que gardee « au cas ou ». Le
+     * menu n'affiche plus ce nombre dans aucune des deux versions.
      */
 
     /** Solde d'Ory Coins au dernier lancement. Indicatif seulement. */

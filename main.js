@@ -219,6 +219,7 @@ const localApi = new LocalApi(console, {
   onHudPosition: (id, x, y, c, e, m) => appliquerPositionHud(id, x, y, c, e, m),
   onModOption: (id, k, v) => appliquerOptionMod(id, k, v),
   onServeur: (adresse) => appliquerAjoutServeur(adresse),
+  onServeurRetrait: (adresse) => appliquerRetraitServeur(adresse),
 
   /* Shaders : le jeu consulte et choisit, le launcher ecrit. Le mod de
      shaders lit sa configuration au DEMARRAGE — le choix vaut donc pour
@@ -734,6 +735,33 @@ function appliquerAjoutServeur(adresse) {
 
   for (const w of BrowserWindow.getAllWindows()) {
     if (!w.isDestroyed()) w.webContents.send("servers-changed", { servers: liste });
+  }
+  return { ok: true };
+}
+
+/**
+ * Retire un serveur de la liste, a la demande de l'ecran multijoueur en jeu.
+ *
+ * Le jeu ne peut retirer QUE ce qui est deja dans la liste : il envoie une
+ * adresse, on cherche la meme (sans tenir compte de la casse ni des espaces,
+ * comme l'ajout pour les doublons), et rien d'autre ne bouge. Une adresse
+ * absente est un refus explicite, pas un succes silencieux : l'ecran en jeu
+ * afficherait sinon « retire » pour un serveur qui n'a jamais ete la.
+ */
+function appliquerRetraitServeur(adresse) {
+  if (typeof adresse !== "string") return { ok: false, error: "adresse invalide" };
+  const brut = adresse.trim().toLowerCase();
+  if (!brut || brut.length > 120) return { ok: false, error: "adresse invalide" };
+
+  const liste = Array.isArray(cfg.servers) ? cfg.servers.slice() : [];
+  const reste = liste.filter((s) => String(s).trim().toLowerCase() !== brut);
+  if (reste.length === liste.length) return { ok: false, error: "serveur absent de la liste" };
+
+  cfg.servers = reste;
+  writeCfg(cfg);
+
+  for (const w of BrowserWindow.getAllWindows()) {
+    if (!w.isDestroyed()) w.webContents.send("servers-changed", { servers: reste });
   }
   return { ok: true };
 }

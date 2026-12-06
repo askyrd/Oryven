@@ -30,7 +30,7 @@ console.log("\n=== La recherche filtre la liste, pas seulement l'affichage ===")
      et un AUTRE mod basculerait. */
   ok(/private java\.util\.List<String> filtres\(\)/.test(ecranC),
      "filtres() existe");
-  ok(/final List<String> ids = filtres\(\);/.test(ecranC),
+  ok(/final List<String> ids = lignes\(\);/.test(ecranC) && /plan\(\)/.test(ecranC),
      "et c'est elle que la liste dessine, pas modsConnus() directement");
   ok(!/final List<String> ids = ModManager\.modsConnus\(\);/.test(ecranC),
      "la liste complete n'est plus dessinee telle quelle");
@@ -99,10 +99,9 @@ console.log("\n=== La bascule groupee ne touche QUE ce qui est visible ===");
 console.log("\n=== Le compte affiche est calcule, jamais ecrit en dur ===");
 {
   ok(/private int\[\] compte\(\)/.test(ecranC), "compte() existe");
-  const bloc = ecranC.slice(ecranC.indexOf("private void drawEntete"),
-                            ecranC.indexOf("private int listeY"));
-  ok(/for \(String id : ModManager\.modsConnus\(\)\)/.test(bloc),
-     "l'entete parcourt la liste reelle");
+  const bloc = ecranC.slice(ecranC.indexOf("private int[] compte()"));
+  ok(/ModManager\.modsConnus\(\)/.test(bloc) && /isModEnabled\(id\)/.test(bloc),
+     "le compte parcourt la liste reelle");
 }
 
 console.log("\n=== La barre de recherche dit qu'elle ecoute ===");
