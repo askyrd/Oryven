@@ -7800,3 +7800,138 @@ d'`appData/EverGreenClient`), la sécurité, la bascule de Base44 vers WebStrato
 
 `npm test` : vert, sortie 0. `npm run dist` relancé et la livraison contrôlée.
 Aucun arbre Java n'a changé : les jars livrés sont ceux de la passe 51.
+
+# Cinquante-quatrième passe — Mesa : retirer ce qui faisait « IA »
+
+*6 décembre 2026.*
+
+Le propriétaire a jugé la passe 53 d'une phrase : *les couleurs, c'est IA ;
+l'interface globale, c'est IA*. Deux directions lui ont été montrées en
+maquette, « Mesa » et « Graphite ». Il a gardé la carte d'accueil de Mesa (*je
+la trouve jolie*) et a donné un cahier des charges : interface très sombre,
+panneaux gris très foncé, un accent chaud et discret, des filets fins, des
+coins légèrement arrondis. Pas de lueur, pas de verre dépoli, pas de dégradés
+appuyés, pas de décoration sans fonction.
+
+Cette passe pose cette direction dans le dépôt, sur tous les écrans.
+
+## La palette
+
+Les douze jetons partagés avec `Draw.java` ont changé dans les trois fichiers.
+L'accent violet devient un **ocre**, `#E8692A`, et le second accent un **bleu
+ciel**, `#6FB6E8`. Les deux sont relevés sur la capture du jeu qui porte
+l'accueil : c'est ce qui rattache l'interface à Minecraft plutôt qu'à un
+nuancier. Les fonds passent d'un noir bleuté à un noir légèrement chaud.
+
+Les teintes écrites en dur suivent :
+
+- 53 triplets `rgba` violets ;
+- 17 noirs bleutés et 8 `#08090D` ;
+- l'ancien rouge (4 fois) et l'ancien vert ;
+- le chevron des menus déroulants.
+
+Mesures sur `--surface` : texte 15,35:1, texte courant 11,35:1, texte discret
+6,50:1. Sur un bouton plein, le libellé quasi noir tient 5,95:1, là où le
+blanc ne tiendrait que 3,2:1.
+
+## Ce qui a été retiré
+
+- **Le fond.** Trois dégradés, un anneau et une dérive de 140 secondes ; il
+  reste un aplat et une seule nuance.
+- **La carte d'accueil.** Le dégradé violet, les anneaux en filigrane et la
+  lueur dessous.
+- **Les boutons pleins et le bouton Jouer.** Leur dégradé et leur lueur ; ce
+  sont désormais des aplats, plus clairs au survol, plus sombres à l'appui.
+- **L'onglet actif.** Son dégradé et son cadre lumineux deviennent une teinte
+  légère et un filet d'accent à gauche.
+- **Six flous d'arrière-plan** (`backdrop-filter`) : barre latérale, barre du
+  haut, panneau d'état, notifications transitoires, voiles des fenêtres.
+- **Huit autres dégradés décoratifs** : barre de progression, actualité
+  principale, cartes de mod, icônes de la boutique, deux aperçus 3D, icône de
+  la liste d'amis vide. Plus l'ombre portée du texte de la mention légale.
+- **La pastille autour des dates** des actualités.
+
+Ce qui reste a une fonction : le voile de lecture de la carte d'accueil, celui
+des tuiles de version, le balayage du champ de code pendant sa vérification,
+le voile `#bgScrim` des fonds de boutique. Les couleurs propres à chaque
+version de Minecraft restent aussi : ce sont des données, pas de l'habillage.
+
+## La carte d'accueil
+
+Elle porte une vraie capture du jeu : un paysage de mesa, un lac, des cactus.
+Elle est réclamée par `image-set`, la 1080p en `1x` et la 4K en `2x`. La carte
+fait jusqu'à 1320 px de large, soit 2640 pixels réels sur un écran à 200 % : la
+1080p y serait agrandie. La 4K était livrée sans servir ; elle sert.
+`tests/pont-config.test.js` vérifie les deux fichiers et leur ordre. Le voile
+ne sert qu'à lire : dense à gauche, sous le titre et le bouton, presque nul à
+droite.
+
+## Trois chaînes réparées en passant
+
+- **La couleur de la fenêtre.** `main.js` peignait `#050806` avant la page :
+  le vert-noir de la palette forêt, deux palettes plus tôt. Chaque ouverture
+  commençait par un éclair d'un autre produit.
+  `tests/palette-commune.test.js` compare désormais cette couleur à `--bg`.
+- **Le test de palette mesurait sur une surface disparue.** Le contraste du
+  trio des seuils et des trois niveaux de texte était calculé sur `0B0C11`,
+  écrit en dur — l'ancien `--bg2`. Après Mesa, plus rien ne peint cette
+  couleur. Il lit maintenant `BG2` dans `Draw.java` et `--surface` dans
+  `:root`. Ce sont les surfaces que citent les commentaires.
+- **Les surtitres contredisaient la barre latérale.** *Mods*, *Shaders* et
+  *Serveurs* étaient annoncés « Personnalisation » ou « Communauté », alors que
+  la barre les range sous *Jeu*.
+
+Et trois retouches :
+
+- le groupe du bas porte l'intitulé *Autres* que demande le cahier des charges ;
+- le compteur de la boutique reste caché tant qu'il n'a rien à compter (un
+  tiret seul ne disait rien) ;
+- le jeton `--cyan-d`, défini et jamais lu, est retiré ;
+- le libellé des aplats d'accent était un littéral, `#14110E`, alors que
+  trois commentaires annonçaient 5,95:1. Mesuré : 5,81:1. Le 5,95:1 est
+  celui de `#100E0C`, c'est-à-dire `--bg`. Les huit libellés lisent
+  désormais `var(--bg)`, et le chiffre devient vrai au lieu d'être corrigé.
+  Même relecture dans `Draw.java` : « ACCENT vaut 4,50:1 » datait du violet.
+  Mesuré sur `BG2`, c'est 5,81:1, et 9,07:1 pour `ACCENT_T`.
+
+## Les jars
+
+`Draw.java` a changé dans les deux arbres. Les deux jars ont été reconstruits
+(JDK 21 pour la 1.8.9, JDK 25 pour la 1.21) et recopiés dans `assets/mods/`.
+`mods-jar` et `mods-jar-1-21` confirment qu'ils correspondent aux sources.
+
+## Ce qui n'a pas été vu
+
+- **Les trois captures de référence** citées dans le cahier des charges n'ont
+  jamais été jointes. La direction vient de sa description écrite et de la
+  maquette qu'il a gardée.
+- **Le rendu dans Electron.** Tout a été vu dans Edge sans fenêtre, à
+  1920×1080, 1240×780 et 900×600. L'image passe par le même chemin que la
+  photo de forêt d'avant la bascule (`assets/` hors de l'archive), mais pas
+  sous les yeux.
+- **Le jeu.** Les couleurs des menus en jeu ont changé avec `Draw.java` ;
+  Minecraft n'a pas été lancé pour les voir.
+
+## Ce qui reste à faire de la demande
+
+Le cahier des charges va au-delà de l'habillage. Restent :
+
+- le Journal en vrai historique d'événements (date, heure, type, description) ;
+- les Amis avec le serveur où chacun joue ;
+- la gestion des mods : supprimer, chercher, version, compatibilité ;
+- plusieurs comptes ;
+- les états nommés du bouton Jouer ;
+- des actualités avec titre et description ;
+- la revue de sécurité complète.
+
+Plus anciens :
+
+- le paysage du menu en jeu (`FondEverGreen.java`) et sa constante `VIOLET` ;
+- le nom de l'exe ;
+- la bascule vers WebStrator ;
+- la police Geist.
+
+## État des tests
+
+`npm test` : vert, sortie 0. `npm run dist` relancé. La livraison contient les
+deux JPEG dans `app.asar.unpacked/assets/` et les deux jars reconstruits.

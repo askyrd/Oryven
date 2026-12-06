@@ -3556,6 +3556,7 @@ async function refreshWallet() {
     const t = $("shopTally");
     if (t && wallet.collection) {
       t.textContent = wallet.collection.owned + " / " + wallet.collection.total;
+      t.hidden = false;   // cachee tant qu'il n'y a rien a compter : un tiret seul ne dit rien
     }
   } catch { /* le solde restera a sa derniere valeur connue */ }
 }

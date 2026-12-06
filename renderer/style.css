@@ -1,67 +1,70 @@
 /* ==========================================================================
-   Oryven — direction visuelle v2 : un launcher, pas un tableau de bord.
+   Oryven — direction « Mesa » : un launcher, pas une demonstration.
 
-   La premiere refonte avait change les COULEURS et la forme de quelques
-   cartes. Le proprietaire a regarde et dit : c'est exactement la meme chose.
-   Il avait raison — meme rail, meme typographie en capitales espacees, memes
-   boites a angles droits sur sept ecrans. Cette version change ce que
-   l'oeil lit en premier :
+   Trois refontes avant celle-ci. La premiere changeait les couleurs, la
+   deuxieme la disposition ; le proprietaire a juge les deux d'un mot : on
+   dirait de l'IA. Il avait raison, et le violet en etait la signature — un
+   accent violet sur fond noir bleute, des degrades lumineux, des lueurs
+   sous les boutons, des anneaux en filigrane. Tout cela est parti.
 
-     - une barre laterale LARGE, avec ses libelles, ses groupes et le compte
-       du joueur en bas ;
-     - une typographie de site, pas de signaletique : sans-serif gras, serre,
-       en casse normale. Les capitales espacees ne restent que sur les
-       micro-libelles (surtitres, cles de tableau) ;
-     - des SURFACES : fonds pleins, rayons francs, un filet discret. Plus
-       aucune boite a angle droit ;
-     - un contenu CENTRE et borne en largeur, qui ne s'etale plus d'un bord
-       a l'autre d'un ecran de 1920 px.
+   Ce qui reste, et pourquoi :
 
-   Deux fonds seulement : le champ (degrades calcules, plus bas) et les
-   surfaces. Une seule couleur d'identite — le violet de la marque — et du
-   cyan en second, repris de l'anneau du logo.
+     - un fond presque noir, LEGEREMENT chaud, et des panneaux gris tres
+       fonce. Des filets fins plutot que des ombres ;
+     - UN accent, l'ocre du paysage de la carte d'accueil (#E8692A). Il est
+       pris dans la capture du jeu, pas dans un nuancier : c'est ce qui le
+       rattache a Minecraft plutot qu'a un modele de site ;
+     - une image du jeu qui porte l'ecran d'accueil, sous un voile sombre
+       qui ne sert qu'a lire le texte ;
+     - pas de degrade decoratif, pas de lueur, pas de flou derriere les
+       panneaux. Des rayons moderes (14 / 10 / 8 / 5 px).
 
-   Les noms disent le ROLE, jamais la matiere : un jeton « lichen » portant
-   du violet serait le defaut que ce depot traque, un nom qui ment a son
-   contenu.
+   La disposition de la version precedente est conservee : barre laterale
+   large a libelles, contenu centre et borne a 1320 px, casse normale.
+
+   Les noms disent le ROLE, jamais la matiere : un jeton « violet » portant
+   de l'ocre serait le defaut que ce depot traque.
    ========================================================================== */
 :root {
-  /* Surfaces — noir bleute, jamais neutre */
-  --bg:       #08090D;
-  --bg2:      #0B0C11;
-  --surface:  #101218;
-  --surface2: #151821;
-  --line:     #1E212B;
-  --line2:    #2A2E3A;
+  /* Surfaces — noir legerement chaud, jamais bleute. Le chaud vient de
+     l'image d'accueil ; un noir bleute a cote d'un paysage ocre se lirait
+     comme deux produits. */
+  --bg:       #100E0C;
+  --bg2:      #14110E;
+  --surface:  #1A1613;
+  --surface2: #221D19;
+  --line:     #2D2620;
+  --line2:    #3B322A;
   /* Texte — trois niveaux, et ils se distinguent reellement.
    *
-   * Mesures sur --surface : 16,9:1 / 11,9:1 / 7,1:1. Les rapports d'un
-   * niveau au suivant sont de 1,42 et 1,67 : la hierarchie se VOIT. */
-  --text:   #F2F3F5;   /* titres et valeurs vives */
-  --text2:  #C9CEDB;   /* texte courant */
-  --muted:  #9AA0AD;   /* texte discret — 7,1:1 */
-  --dim:    #6B7180;   /* filets et bordures UNIQUEMENT, jamais du texte :
-                          3,8:1, sous le seuil, et c'est assume */
-  /* Identite — le violet de la marque.
+   * Mesures sur --surface : 15,4:1 / 11,4:1 / 6,5:1. Les rapports d'un
+   * niveau au suivant sont de 1,35 et 1,75 : la hierarchie se VOIT. */
+  --text:   #F3ECE4;   /* titres et valeurs vives — un blanc casse */
+  --text2:  #D6CCC0;   /* texte courant */
+  --muted:  #A8998B;   /* texte discret — 6,5:1 */
+  --dim:    #75685C;   /* filets et bordures UNIQUEMENT, jamais du texte :
+                          3,3:1, sous le seuil, et c'est assume */
+  /* Identite — l'ocre du paysage d'accueil.
    *
    * DEUX jetons pour une seule teinte, et ce n'est pas un doublon.
-   * --accent vaut 4,31:1 sur --surface : au-dessous du seuil. Il REMPLIT
-   * (boutons, barres, pastilles) et ne porte jamais de texte. Quand
-   * l'accent doit etre lu — un lien, une valeur, un libelle actif — c'est
-   * --accent-t qui sert, a 7,61:1. */
-  --accent:   #7C5CFF;   /* remplissages */
-  --accent-d: #6A48F5;   /* enfonce */
-  --accent-t: #A897FF;   /* l'accent quand il porte du TEXTE — 7,6:1 */
-  /* Second accent — le cyan de l'anneau du logo. Rare, decoratif. */
-  --cyan:   #22D3EE;
-  --cyan-d: #0FB6CF;
+   * --accent vaut 5,6:1 sur --surface : il peut porter du texte, mais il
+   * sert d'abord a REMPLIR (bouton Jouer, interrupteurs, barre de l'onglet
+   * actif). Sur un bouton plein, le libelle est presque noir : 5,95:1, la
+   * ou le blanc ne tiendrait que 3,2:1. --accent-t est sa version claire,
+   * pour une valeur ou un lien qu'il faut lire vite : 8,7:1. */
+  --accent:   #E8692A;   /* remplissages */
+  --accent-d: #CF5A1F;   /* enfonce */
+  --accent-t: #FF9B63;   /* l'accent quand il porte du TEXTE — 8,7:1 */
+  /* Second accent — le ciel de la meme image. Rare : l'anneau du logo,
+     une information secondaire. */
+  --cyan:   #6FB6E8;
   /* Etats. L'or reste de l'or : une piece qui coute 250 ne se compte pas
-     en violet. */
-  --ok:      #3CCF8E;   /* verifie, chiffre, en ligne */
-  --warn:    #F0A84A;   /* avertissement */
+     en ocre, qui est deja la couleur des actions. */
+  --ok:      #6FCF8B;   /* verifie, chiffre, en ligne */
+  --warn:    #F0B04A;   /* avertissement */
   --warn-d:  #C97F28;
   --gold:    #F5C451;   /* monnaie et favoris */
-  --danger:  #FF6B6B;   /* erreur */
+  --danger:  #FF6B5E;   /* erreur */
   /* Typographie : une grotesque pour l'interface, une chasse fixe pour
      toute valeur. Geist et Inter passent d'abord s'ils sont installes ;
      sinon Segoe UI Variable, presente sur Windows 11. */
@@ -77,10 +80,10 @@
    *   --radius-s   les boutons, les champs, les entrees de menu
    *   --radius-xs  les touches, les marqueurs
    * Le rayon plein (999px) est reserve aux pastilles. */
-  --radius-l:  22px;
-  --radius:    16px;
-  --radius-s:  11px;
-  --radius-xs: 7px;
+  --radius-l:  14px;
+  --radius:    10px;
+  --radius-s:  8px;
+  --radius-xs: 5px;
   --rail-w:  236px;
   --top-h:   58px;
   --pad:     clamp(20px, 3vw, 40px);
@@ -127,22 +130,14 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
   translate: var(--px, 0) var(--py, 0);
 }
 
-/* Le champ Oryven : trois degrades et un aplat, calcules. Aucune image —
-   le fond d'avant portait une photographie de foret. */
+/* Le champ : un aplat presque noir et UNE nuance, a peine plus chaude en
+   haut a droite. Il portait trois degrades, un anneau et une derive de
+   cent quarante secondes — de la decoration qu'on remarquait avant le
+   contenu. L'image du jeu est sur la carte d'accueil, pas derriere tout. */
 #bgChamp {
   background:
-    radial-gradient(circle 44vmax at 74% 24%,
-      transparent 0 54%,
-      rgba(124, 92, 255, .065) 58%,
-      transparent 62%),
-    radial-gradient(118% 92% at 86% 6%, rgba(124, 92, 255, .16), transparent 58%),
-    radial-gradient(92% 82% at 6% 98%, rgba(34, 211, 238, .075), transparent 60%),
+    radial-gradient(120% 90% at 88% 0%, rgba(232, 105, 42, .05), transparent 60%),
     var(--bg);
-  animation: drift 140s ease-in-out infinite alternate;
-}
-@keyframes drift {
-  from { transform: translate3d(0, 0, 0) scale(1.03); }
-  to   { transform: translate3d(-1.4%, -0.9%, 0) scale(1.08); }
 }
 
 /* Teinte du fond de boutique equipe. `screen` et non `color` : `color`
@@ -163,11 +158,11 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
   pointer-events: none;
   background: linear-gradient(
     100deg,
-    rgba(11,12,17,.30) 0%,
-    rgba(11,12,17,.29) 40%,
-    rgba(11,12,17,.27) 58%,
-    rgba(11,12,17,.10) 76%,
-    rgba(11,12,17,0)   90%);
+    rgba(16, 14, 12,.30) 0%,
+    rgba(16, 14, 12,.29) 40%,
+    rgba(16, 14, 12,.27) 58%,
+    rgba(16, 14, 12,.10) 76%,
+    rgba(16, 14, 12,0)   90%);
 }
 
 /* ------------------------------ Cadre ----------------------------------- */
@@ -190,9 +185,8 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
   display: flex; flex-direction: column;
   gap: 2px;
   padding: 16px 12px 14px;
-  background: rgba(11, 12, 17, .78);
+  background: var(--bg2);
   border-right: 1px solid var(--line);
-  backdrop-filter: blur(22px);
 }
 .rail.themed { box-shadow: inset -1px 0 0 var(--theme-a, transparent); }
 
@@ -205,10 +199,10 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
 .mark {
   width: 38px; height: 38px; flex: 0 0 38px;
   padding: 7px;
-  color: var(--accent-t);
-  border-radius: 12px;
-  background: linear-gradient(145deg, rgba(124, 92, 255, .30), rgba(34, 211, 238, .10));
-  box-shadow: inset 0 0 0 1px rgba(124, 92, 255, .38);
+  color: var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line2);
   -webkit-app-region: no-drag;
 }
 /* L'orbite passe DERRIERE l'anneau sans s'en distinguer si elle a la meme
@@ -259,10 +253,12 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
   letter-spacing: 0;
 }
 .nav:hover { color: var(--text); background: rgba(255, 255, 255, .045); }
+/* L'onglet actif : une teinte a peine posee et un filet d'accent a gauche.
+   Pas de cadre lumineux — la barre dit OU l'on est, elle n'a rien a vendre. */
 .nav.on {
   color: var(--text);
-  background: linear-gradient(90deg, rgba(124, 92, 255, .24), rgba(124, 92, 255, .07));
-  box-shadow: inset 0 0 0 1px rgba(124, 92, 255, .34);
+  background: rgba(232, 105, 42, .12);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 .nav.on svg { color: var(--accent-t); }
 
@@ -327,8 +323,8 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
   border-radius: var(--radius-s);
   transition: background .12s, color .12s;
 }
-.acct-item:hover { background: rgba(124, 92, 255, .12); color: var(--text); }
-.acct-item.danger:hover { background: rgba(255, 107, 107, .16); color: #FFD7D7; }
+.acct-item:hover { background: rgba(232, 105, 42, .12); color: var(--text); }
+.acct-item.danger:hover { background: rgba(255, 107, 94, .16); color: #FFD7D7; }
 .acct-item[disabled] { opacity: .4; pointer-events: none; }
 .am-ic { width: 16px; text-align: center; font-size: 13px; color: var(--accent-t); }
 .am-lab { flex: 1; }
@@ -337,7 +333,7 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
   width: 9px; height: 9px; margin-left: 4px; margin-right: 3px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 0 2px rgba(124, 92, 255, .22);
+  box-shadow: 0 0 0 2px rgba(232, 105, 42, .22);
 }
 .am-dot.invisible { background: transparent; border: 1.5px solid var(--muted); box-shadow: none; }
 .acct-sep { height: 1px; background: var(--line); margin: 6px 4px; }
@@ -352,8 +348,7 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
   gap: 16px;
   padding-left: var(--pad);
   border-bottom: 1px solid var(--line);
-  background: rgba(8, 9, 13, .38);
-  backdrop-filter: blur(14px);
+  background: var(--bg);
   -webkit-app-region: drag;
   /* Au-dessus de la scene : le menu des notifications descend SUR le contenu,
      et sans cela la carte d accueil le recouvrait. */
@@ -407,7 +402,7 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
 .enligne-dot {
   width: 7px; height: 7px; border-radius: 999px;
   background: var(--ok);
-  box-shadow: 0 0 0 3px rgba(60, 207, 142, .18);
+  box-shadow: 0 0 0 3px rgba(111, 207, 139, .18);
 }
 .enligne-n   { color: var(--text); font-variant-numeric: tabular-nums; font-weight: 600; }
 .enligne-lab { opacity: .85; }
@@ -454,7 +449,7 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
   display: grid; place-items: center;
   border-radius: 999px;
   background: var(--warn);
-  color: #08090D;
+  color: var(--bg);
   font-size: 9.5px; font-weight: 700; line-height: 1;
 }
 .notif-menu {
@@ -503,7 +498,7 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
   font-size: 16px;
   transition: background .14s, color .14s;
 }
-.wc:hover { background: rgba(242, 243, 245, .09); color: var(--text); }
+.wc:hover { background: rgba(243, 236, 228, .09); color: var(--text); }
 .wc.danger:hover { background: var(--danger); color: #fff; }
 
 /* ------------------------------ Vues ------------------------------------ */
@@ -570,7 +565,7 @@ h1 {
   padding: 5px 12px;
   font-family: var(--data); font-size: 12.5px; font-weight: 600;
   color: var(--accent-t);
-  background: rgba(124, 92, 255, .12);
+  background: rgba(232, 105, 42, .12);
   border-radius: 999px;
 }
 
@@ -592,22 +587,24 @@ h1 {
 }
 .btn:hover { background: rgba(255, 255, 255, .08); border-color: var(--dim); }
 .btn.tight { padding: 7px 14px; font-size: 13px; }
-.btn.ghost:hover { border-color: rgba(124, 92, 255, .55); color: var(--accent-t); background: rgba(124, 92, 255, .09); }
+.btn.ghost:hover { border-color: rgba(232, 105, 42, .55); color: var(--accent-t); background: rgba(232, 105, 42, .09); }
 
-/* Le bouton plein. Le libelle est SOMBRE, pas blanc, et c'est une mesure :
-   sur --accent, du blanc tient 4,35:1 — sous le plancher de 4,5 — et du
-   quasi-noir 4,58:1. Le survol n'eclaircit donc pas le fond : il ajoute une
-   lueur. */
+/* Le bouton plein : un aplat, sans degrade ni lueur. Le libelle est SOMBRE,
+   pas blanc, et c'est une mesure : sur --accent, du blanc ne tient que
+   3,2:1 et le quasi-noir 5,95:1. Le survol eclaircit le fond (--accent-t),
+   ce qui ne coute rien au libelle : il y gagne. */
 .btn.solid, .btn.primary {
-  background: linear-gradient(180deg, #8c71ff 0%, var(--accent) 100%);
+  background: var(--accent);
   border-color: var(--accent);
-  color: #08090D;
-  box-shadow: 0 8px 22px -8px rgba(124, 92, 255, .7);
+  color: var(--bg);
 }
 .btn.solid:hover, .btn.primary:hover {
-  background: linear-gradient(180deg, #9a82ff 0%, #8266ff 100%);
+  background: var(--accent-t);
   border-color: var(--accent-t);
-  box-shadow: 0 10px 28px -8px rgba(124, 92, 255, .9);
+}
+.btn.solid:active, .btn.primary:active {
+  background: var(--accent-d);
+  border-color: var(--accent-d);
 }
 .btn.solid:disabled, .btn.primary:disabled {
   background: rgba(255, 255, 255, .04);
@@ -619,7 +616,7 @@ h1 {
 .btn.armed {
   border-color: var(--danger);
   color: #FFD7D7;
-  background: rgba(255, 107, 107, .14);
+  background: rgba(255, 107, 94, .14);
 }
 .btn.armed:hover { background: var(--danger); color: #fff; }
 
@@ -638,7 +635,7 @@ input[type="text"], input[type="number"], select {
 }
 input[type="text"]:focus, input[type="number"]:focus, select:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(124, 92, 255, .2);
+  box-shadow: 0 0 0 3px rgba(232, 105, 42, .2);
 }
 input[type="text"]::placeholder { color: var(--muted); }
 /* La fleche du menu : un chevron en donnee incorporee — la politique de
@@ -647,7 +644,7 @@ select {
   appearance: none;
   padding-right: 38px;
   cursor: pointer;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%239AA0AD' d='M6 9l6 6 6-6z'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23A8998B' d='M6 9l6 6 6-6z'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 11px center;
   background-size: 18px;
@@ -659,42 +656,39 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 /* ------------------------------ Accueil --------------------------------- */
 
 /* LA CARTE DE LANCEMENT. Une seule chose a faire sur cet ecran : partir.
-   Sa hauteur suit celle de la fenetre — sur un ecran de 1080 px, une carte
-   de 270 px laissait le bas de l'accueil vide. A gauche : la session, la
-   version en titre, le bouton. A droite : l'etat du client, dans une vitre. */
+   Elle porte une VRAIE image du jeu — un paysage de mesa sous shaders,
+   capture dans Minecraft — et c'est elle qui donne sa couleur au reste :
+   l'ocre de l'accent et le ciel du second accent en sont tires. Le
+   proprietaire l'a vue et l'a gardee (06/12/2026).
+   Sa hauteur suit celle de la fenetre ; `center 58%` garde l'horizon et le
+   lac dans le cadre quand la carte s'aplatit. L'aplat --surface sous
+   l'image est ce qu'on voit si elle manque.
+   Deux tailles, et le moteur choisit : la carte fait jusqu'a 1320 px de
+   large, soit 2640 pixels reels sur un ecran a 200 % — la version 1080p y
+   serait agrandie et floue. La 4K etait deja livree ; elle sert enfin. */
 .hero {
   position: relative; isolation: isolate;
-  min-height: clamp(300px, 42vh, 430px);
+  min-height: clamp(380px, 54vh, 540px);
   display: flex; align-items: stretch;
   padding: clamp(28px, 3.6vw, 54px);
-  border: 1px solid rgba(124, 92, 255, .30);
+  border: 1px solid var(--line);
   border-radius: var(--radius-l);
   overflow: hidden;
   margin-bottom: 34px;
-  background:
-    radial-gradient(62% 100% at 90% -8%, rgba(124, 92, 255, .50), transparent 62%),
-    radial-gradient(44% 80% at 104% 108%, rgba(34, 211, 238, .16), transparent 60%),
-    linear-gradient(118deg, #0f1018 0%, #15112b 52%, #1e1648 100%);
-  box-shadow: 0 34px 90px -46px rgba(124, 92, 255, .65);
+  background: var(--surface) center 58% / cover no-repeat;
+  background-image: image-set(
+    url("../assets/background_1080p.jpg") 1x,
+    url("../assets/background.jpg") 2x);
 }
 
-/* Les anneaux : l'ecriture graphique de la marque, repetee en filigrane. */
-.hero::before {
-  content: "";
-  position: absolute; z-index: -1;
-  right: -12%; top: 50%;
-  width: 64%; aspect-ratio: 1;
-  transform: translateY(-50%);
-  background: repeating-radial-gradient(circle at center,
-    transparent 0 54px, rgba(168, 151, 255, .11) 55px 56px);
-  -webkit-mask-image: radial-gradient(circle, #000 18%, transparent 68%);
-  mask-image: radial-gradient(circle, #000 18%, transparent 68%);
-  pointer-events: none;
-}
-
+/* Le voile : il ne sert qu'a LIRE. Dense a gauche, ou sont le titre et le
+   bouton ; presque nul a droite, ou l'image doit rester une image. */
 .hero-shade {
   position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(to right, rgba(11, 12, 17, .38), transparent 58%);
+  background: linear-gradient(90deg,
+    rgba(16, 14, 12, .82) 0%,
+    rgba(16, 14, 12, .36) 52%,
+    rgba(16, 14, 12, .06) 100%);
 }
 
 .hero-body {
@@ -758,24 +752,27 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   color: var(--muted);
 }
 
-/* La seule surface PLEINE et lumineuse de l'ecran. Libelle sombre, pas
-   blanc : sur --accent, du blanc tient 4,35:1, du quasi-noir 4,58:1. */
+/* La seule surface PLEINE de l'ecran, et un aplat. Libelle sombre, pas
+   blanc : sur --accent, du blanc ne tient que 3,2:1, le quasi-noir 5,95:1. */
 .launch {
   display: inline-flex; align-items: center; justify-content: center;
   height: 56px; padding: 0 44px;
-  background: linear-gradient(180deg, #8c71ff 0%, var(--accent) 100%);
-  color: #08090D;
+  background: var(--accent);
+  color: var(--bg);
   border: 1px solid var(--accent);
-  border-radius: 16px;
-  box-shadow: 0 14px 36px -10px rgba(124, 92, 255, .85);
-  transition: box-shadow .18s, border-color .18s, transform .18s, filter .18s;
+  border-radius: var(--radius-l);
+  transition: background .16s, border-color .16s, transform .16s;
 }
 .launch:hover:not(:disabled) {
+  background: var(--accent-t);
   border-color: var(--accent-t);
-  box-shadow: 0 0 0 1px var(--accent-t), 0 18px 44px -10px rgba(124, 92, 255, 1);
   transform: translateY(-1px);
 }
-.launch:active:not(:disabled) { transform: translateY(0); }
+.launch:active:not(:disabled) {
+  background: var(--accent-d);
+  border-color: var(--accent-d);
+  transform: translateY(0);
+}
 .launch:disabled {
   background: rgba(255, 255, 255, .04);
   border-color: var(--line2);
@@ -798,21 +795,22 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 }
 .prog-fill {
   height: 100%; width: 0;
-  background: linear-gradient(90deg, var(--accent), var(--cyan));
+  background: var(--accent);
   border-radius: 999px;
   transition: width .3s ease;
 }
 .prog-label { font-family: var(--data); font-size: 13px; color: var(--text2); }
 
 /* L'etat du client, DANS la carte : trois lignes que rien d'autre ne dit
-   (la version et le compte sont deja le titre et le surtitre). */
+   (la version et le compte sont deja le titre et le surtitre). Un panneau
+   sombre et opaque a 78 % : il se pose sur la partie CLAIRE de l'image, et
+   un flou derriere lui aurait ete la vitre qu'on a retiree partout. */
 .hero-stats {
   display: flex; flex-direction: column;
   padding: 6px 0;
-  background: rgba(8, 9, 13, .52);
-  border: 1px solid rgba(255, 255, 255, .09);
+  background: rgba(16, 14, 12, .78);
+  border: 1px solid rgba(243, 236, 228, .14);
   border-radius: var(--radius);
-  backdrop-filter: blur(14px);
 }
 /* La valeur vient avant la cle dans le document — c'est elle qu'on cherche —
    et la ligne est inversee pour que la cle reste a gauche. */
@@ -855,21 +853,18 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   grid-column: span 2; grid-row: span 2;
   justify-content: center;
   padding: 30px 32px;
-  background:
-    radial-gradient(90% 140% at 100% 0%, rgba(124, 92, 255, .14), transparent 60%),
-    var(--surface);
-  border-color: rgba(124, 92, 255, .28);
 }
 .news-item:first-child .news-text { font-size: 22px; line-height: 1.5; font-weight: 600; letter-spacing: -.015em; color: var(--text); }
 .news-item:hover { border-color: var(--line2); background-color: var(--surface2); transform: translateY(-1px); }
+/* La date est une LIGNE, plus une pastille : une capsule teintee par
+   article faisait une rangee de badges au-dessus de textes qui n'en
+   demandaient pas. */
 .news-date {
-  display: inline-flex;
-  padding: 3px 11px; margin-bottom: 13px;
-  font-family: var(--data); font-size: 11.5px; font-weight: 600;
+  display: block;
+  margin-bottom: 12px;
+  font-family: var(--data); font-size: 12px; font-weight: 600;
   letter-spacing: .04em;
   color: var(--accent-t);
-  background: rgba(124, 92, 255, .13);
-  border-radius: 999px;
 }
 .news-text { font-size: 14.5px; line-height: 1.6; color: var(--text2); }
 
@@ -938,16 +933,16 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   overflow: hidden;
   transition: border-color .16s, transform .16s, box-shadow .16s;
 }
-.vertile:hover { border-color: rgba(124, 92, 255, .5); transform: translateY(-3px); }
+.vertile:hover { border-color: rgba(232, 105, 42, .5); transform: translateY(-2px); }
 .vertile.on {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent), 0 22px 50px -22px rgba(124, 92, 255, .75);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 .vertile-wash { position: absolute; inset: 0; opacity: .55; }
 /* Un degrade de lecture, sous le texte et au-dessus de la couleur d'epoque. */
 .vertile::after {
   content: ""; position: absolute; inset: 0;
-  background: linear-gradient(to top, rgba(8, 9, 13, .72), transparent 62%);
+  background: linear-gradient(to top, rgba(16, 14, 12, .72), transparent 62%);
   pointer-events: none;
 }
 .vertile.on::before {
@@ -955,7 +950,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   position: absolute; top: 18px; left: 22px; z-index: 2;
   padding: 3px 11px;
   font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
-  color: #08090D; background: var(--accent);
+  color: var(--bg); background: var(--accent);
   border-radius: 999px;
 }
 .vertile-num {
@@ -973,13 +968,13 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   position: absolute; top: 14px; right: 14px; z-index: 3;
   width: 34px; height: 34px;
   font-size: 14px; color: var(--text);
-  background: rgba(8, 9, 13, .55);
-  border: 1px solid rgba(242, 243, 245, .16);
+  background: rgba(16, 14, 12, .55);
+  border: 1px solid rgba(243, 236, 228, .16);
   border-radius: 10px;
   opacity: 0; transition: opacity .14s, background .14s, color .14s;
 }
 .vertile:hover .vertile-gear, .vertile.on .vertile-gear { opacity: 1; }
-.vertile-gear:hover { background: var(--accent); color: #08090D; }
+.vertile-gear:hover { background: var(--accent); color: var(--bg); }
 
 .verinfo {
   padding: 26px;
@@ -1024,11 +1019,11 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   font-size: 13.5px; font-weight: 500;
   transition: border-color .14s, color .14s, background .14s;
 }
-.profil:hover { border-color: rgba(124, 92, 255, .6); color: var(--text); }
+.profil:hover { border-color: rgba(232, 105, 42, .6); color: var(--text); }
 .profil.on {
   border-color: var(--accent);
   color: var(--text);
-  background: rgba(124, 92, 255, .18);
+  background: rgba(232, 105, 42, .18);
 }
 .profil-nom { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profil-n { font-family: var(--data); font-size: 11.5px; color: var(--muted); }
@@ -1068,12 +1063,12 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 }
 /* Le corps de la carte est un <span>, pas un <div> : app.js le cree ainsi. */
 .mod > span:not(.mod-box) { flex: 1; min-width: 0; display: block; }
-.mod:hover { border-color: rgba(124, 92, 255, .5); transform: translateY(-1px); }
+.mod:hover { border-color: rgba(232, 105, 42, .5); transform: translateY(-1px); }
+/* Un mod actif : l'interrupteur dit deja « oui » ; la carte se contente
+   d'un filet d'accent et d'une teinte a peine posee. */
 .mod.on {
-  background:
-    linear-gradient(135deg, rgba(124, 92, 255, .16), rgba(124, 92, 255, .04)),
-    var(--surface);
-  border-color: rgba(124, 92, 255, .55);
+  background: rgba(232, 105, 42, .07);
+  border-color: rgba(232, 105, 42, .5);
 }
 .mod-box {
   order: 2;
@@ -1140,15 +1135,16 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   border-radius: var(--radius);
   transition: border-color .16s, background .16s, transform .16s;
 }
-.piece:hover { border-color: rgba(124, 92, 255, .5); background: var(--surface2); transform: translateY(-2px); }
-.piece.owned { border-color: rgba(124, 92, 255, .4); }
-.piece.on { border-color: var(--accent); background: rgba(124, 92, 255, .09); }
+.piece:hover { border-color: rgba(232, 105, 42, .5); background: var(--surface2); transform: translateY(-2px); }
+.piece.owned { border-color: rgba(232, 105, 42, .4); }
+.piece.on { border-color: var(--accent); background: rgba(232, 105, 42, .09); }
 .piece-top { display: flex; align-items: flex-start; gap: 13px; }
 .piece-ic {
   width: 52px; height: 52px; flex: 0 0 auto;
   display: flex; align-items: center; justify-content: center;
-  background: radial-gradient(100% 100% at 50% 0%, rgba(124, 92, 255, .14), transparent 70%), var(--bg);
-  border-radius: 14px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
 }
 .piece-ic svg { width: 34px; height: 34px; }
 .piece-id { flex: 1 1 auto; min-width: 0; }
@@ -1180,10 +1176,10 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   border-radius: 999px;
   transition: border-color .14s, color .14s, background .14s;
 }
-.piece-act:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-t); background: rgba(124, 92, 255, .12); }
+.piece-act:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-t); background: rgba(232, 105, 42, .12); }
 .piece-act:disabled { opacity: .4; cursor: default; }
-.piece-act.primary { border-color: rgba(124, 92, 255, .6); color: var(--accent-t); background: rgba(124, 92, 255, .12); }
-.piece-act.primary:hover:not(:disabled) { background: rgba(124, 92, 255, .22); color: var(--text); }
+.piece-act.primary { border-color: rgba(232, 105, 42, .6); color: var(--accent-t); background: rgba(232, 105, 42, .12); }
+.piece-act.primary:hover:not(:disabled) { background: rgba(232, 105, 42, .22); color: var(--text); }
 
 .locker {
   display: grid;
@@ -1204,9 +1200,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 #lockerCanvas {
   width: 100%; height: 340px;
   border-radius: var(--radius);
-  background:
-    radial-gradient(120% 100% at 50% 20%, rgba(124, 92, 255, .14), transparent 62%),
-    var(--bg);
+  background: var(--bg2);
   cursor: grab;
   touch-action: none;
 }
@@ -1239,8 +1233,8 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   border-radius: var(--radius);
   transition: border-color .16s, background .16s;
 }
-.shader:hover { border-color: rgba(124, 92, 255, .5); background: var(--surface2); }
-.shader.on { border-color: var(--accent); background: rgba(124, 92, 255, .09); }
+.shader:hover { border-color: rgba(232, 105, 42, .5); background: var(--surface2); }
+.shader.on { border-color: var(--accent); background: rgba(232, 105, 42, .09); }
 .shader-id { flex: 1 1 auto; min-width: 0; }
 .shader-name { font-family: var(--display); font-size: 15.5px; font-weight: 600; color: var(--text); }
 .shader-meta { font-family: var(--data); font-size: 12.5px; color: var(--muted); margin-top: 4px; }
@@ -1275,7 +1269,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   border-radius: 10px;
   transition: color .14s, background .14s;
 }
-.srv-del:hover { color: var(--danger); background: rgba(255, 107, 107, .12); }
+.srv-del:hover { color: var(--danger); background: rgba(255, 107, 94, .12); }
 
 /* ------------------------------ Amis ------------------------------------ */
 
@@ -1319,18 +1313,18 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 .fr-count {
   min-width: 20px; padding: 1px 6px;
   font-family: var(--data); font-size: 11px; font-weight: 700;
-  color: #08090D; background: var(--accent);
+  color: var(--bg); background: var(--accent);
   text-align: center;
   border-radius: 999px;
 }
-.fr-tab:not(.on) .fr-count { color: var(--text2); background: rgba(242, 243, 245, .12); }
+.fr-tab:not(.on) .fr-count { color: var(--text2); background: rgba(243, 236, 228, .12); }
 .fr-count.zero { display: none; }
 
 .fr-search { display: flex; gap: 8px; padding: 14px; }
 .fr-search input { flex: 1; min-width: 0; }
 .fr-plus {
   flex: 0 0 42px; width: 42px; height: 42px;
-  font-size: 20px; line-height: 1; color: #08090D;
+  font-size: 20px; line-height: 1; color: var(--bg);
   background: var(--accent);
   border-radius: var(--radius-s);
   transition: filter .14s;
@@ -1346,7 +1340,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   transition: background .13s;
 }
 .fr-row:hover { background: rgba(255, 255, 255, .04); }
-.fr-row.on { background: rgba(124, 92, 255, .14); }
+.fr-row.on { background: rgba(232, 105, 42, .14); }
 .fr-face {
   position: relative;
   width: 36px; height: 36px; flex: 0 0 36px;
@@ -1360,7 +1354,10 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   border: 2px solid var(--surface);
 }
 .fr-dot.on { background: var(--ok); }
-.fr-row.on .fr-dot { border-color: #1b1740; }
+/* Le cerne du point d'etat prend la couleur de la ligne qui le porte, pour
+   le DECOUPER sur l'avatar. Sur une ligne choisie, c'est --surface sous
+   l'accent a 14 % : (26,22,19) + 0,14 x (206,83,23) = #372216. */
+.fr-row.on .fr-dot { border-color: #372216; }
 .fr-face.gros { width: 52px; height: 52px; flex: 0 0 52px; border-radius: 15px; }
 .fr-face.gros .fr-dot { width: 15px; height: 15px; right: -4px; bottom: -4px; border-width: 3px; }
 .fr-id { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
@@ -1371,9 +1368,9 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 .fr-void { margin: auto; padding: 44px 30px; text-align: center; max-width: 400px; }
 .fr-void-ic {
   width: 72px; height: 72px; margin: 0 auto 20px;
-  border-radius: 22px;
-  background: linear-gradient(145deg, rgba(124, 92, 255, .22), rgba(34, 211, 238, .08));
-  border: 1px solid rgba(124, 92, 255, .3);
+  border-radius: var(--radius-l);
+  background: var(--surface2);
+  border: 1px solid var(--line2);
   display: flex; align-items: center; justify-content: center;
   font-size: 28px; color: var(--accent-t);
 }
@@ -1405,9 +1402,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 }
 .sk-canvas {
   width: 100%; height: 360px; display: block;
-  background:
-    radial-gradient(120% 100% at 50% 20%, rgba(124, 92, 255, .14), transparent 62%),
-    var(--bg);
+  background: var(--bg2);
   border-radius: var(--radius);
   cursor: grab;
 }
@@ -1426,8 +1421,8 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   border-radius: var(--radius);
   transition: border-color .14s, background .14s;
 }
-.sk-cape:hover { border-color: rgba(124, 92, 255, .5); }
-.sk-cape.on { border-color: var(--accent); background: rgba(124, 92, 255, .1); }
+.sk-cape:hover { border-color: rgba(232, 105, 42, .5); }
+.sk-cape.on { border-color: var(--accent); background: rgba(232, 105, 42, .1); }
 .sk-cape-vue {
   width: 40px; height: 64px;
   background-repeat: no-repeat;
@@ -1475,7 +1470,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 }
 .jr-lvl:hover { color: var(--text2); }
 .jr-lvl.on { color: var(--text); background: var(--surface2); }
-.jr-lvl[data-niveau="err"].on { color: #FFD7D7; background: rgba(255, 107, 107, .18); }
+.jr-lvl[data-niveau="err"].on { color: #FFD7D7; background: rgba(255, 107, 94, .18); }
 
 .jr-tools { display: flex; gap: 6px; }
 .jr-tool {
@@ -1486,8 +1481,8 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   border-radius: var(--radius-s);
   transition: color .13s, background .13s, border-color .13s;
 }
-.jr-tool:hover { color: var(--text); background: rgba(124, 92, 255, .12); border-color: var(--line2); }
-.jr-tool.on { color: #08090D; background: var(--accent); border-color: var(--accent); }
+.jr-tool:hover { color: var(--text); background: rgba(232, 105, 42, .12); border-color: var(--line2); }
+.jr-tool.on { color: var(--bg); background: var(--accent); border-color: var(--accent); }
 .jr-tool.danger:hover { background: var(--danger); color: #fff; border-color: var(--danger); }
 
 .jr-state {
@@ -1513,7 +1508,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   min-height: 220px;
   overflow-y: auto;
   padding: 18px 20px;
-  background: rgba(8, 9, 13, .88);
+  background: rgba(16, 14, 12, .88);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   font-family: var(--data);
@@ -1612,8 +1607,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   position: fixed; inset: 0;
   display: none;
   align-items: center; justify-content: center;
-  background: rgba(8, 9, 13, .86);
-  backdrop-filter: blur(10px);
+  background: rgba(16, 14, 12, .9);
 }
 #ov { z-index: 60; }
 #ov.on { display: flex; }
@@ -1651,7 +1645,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   display: grid; place-items: center;
   font-family: var(--data); font-size: 12px; font-weight: 700;
   color: var(--accent-t);
-  background: rgba(124, 92, 255, .16);
+  background: rgba(232, 105, 42, .16);
   border-radius: 50%;
 }
 .steps b { color: var(--text); user-select: text; }
@@ -1678,8 +1672,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   position: fixed; inset: 0; z-index: 125;
   display: grid; place-items: center;
   padding: 24px;
-  background: rgba(8, 9, 13, .7);
-  backdrop-filter: blur(6px);
+  background: rgba(16, 14, 12, .8);
 }
 .modal-card {
   width: min(450px, 92vw);
@@ -1703,13 +1696,13 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   font-family: var(--data); font-size: 13.5px;
   word-break: break-all;
 }
-.claim-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(124, 92, 255, .2); }
+.claim-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(232, 105, 42, .2); }
 .claim-state { min-height: 20px; font-size: 13.5px; color: var(--text2); }
 .claim-state.ok  { color: var(--ok); }
 .claim-state.bad { color: var(--danger); }
 .claim-input.checking {
   background:
-    linear-gradient(100deg, transparent 30%, rgba(168, 151, 255, .12) 50%, transparent 70%)
+    linear-gradient(100deg, transparent 30%, rgba(255, 155, 99, .12) 50%, transparent 70%)
     var(--bg);
   background-size: 220% 100%;
   animation: claim-sweep 1.1s linear infinite;
@@ -1730,12 +1723,11 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   display: flex; align-items: flex-start; gap: 12px;
   min-width: 270px; max-width: 400px;
   padding: 14px 16px;
-  background: rgba(21, 24, 33, .96);
+  background: var(--surface2);
   border: 1px solid var(--line2);
   border-left: 3px solid var(--accent);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  backdrop-filter: blur(12px);
   animation: toast-in .22s cubic-bezier(.2, .8, .3, 1);
   pointer-events: auto;
 }
@@ -1751,8 +1743,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 /* Reglages de version. */
 .vs {
   position: fixed; inset: 0; z-index: 90;
-  background: rgba(8, 9, 13, .74);
-  backdrop-filter: blur(6px);
+  background: rgba(16, 14, 12, .82);
   display: flex; align-items: center; justify-content: center;
   padding: 26px;
 }
@@ -1797,7 +1788,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   transition: background .13s, color .13s;
 }
 .vs-tab:hover { color: var(--text); background: rgba(255, 255, 255, .04); }
-.vs-tab.on { color: var(--text); background: rgba(124, 92, 255, .16); }
+.vs-tab.on { color: var(--text); background: rgba(232, 105, 42, .16); }
 .vs-pane { padding: 24px 28px; overflow-y: auto; min-height: 270px; }
 .vs-page { display: none; }
 .vs-page.on { display: block; }
@@ -1855,7 +1846,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   margin-bottom: 12px;
 }
 .vs-shot { margin: 0; border: 1px solid var(--line); border-radius: var(--radius-s); background: rgba(0, 0, 0, .25); overflow: hidden; }
-.vs-shot img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #0B0C11; }
+.vs-shot img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--bg); }
 .vs-shot figcaption { padding: 5px 8px; font-size: 10.5px; color: var(--muted); text-align: center; }
 
 /* Palette de commandes (Ctrl+K). */
@@ -1863,8 +1854,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   position: fixed; inset: 0; z-index: 120;
   display: grid; place-items: start center;
   padding-top: 13vh;
-  background: rgba(8, 9, 13, .66);
-  backdrop-filter: blur(6px);
+  background: rgba(16, 14, 12, .76);
 }
 .pal-card {
   width: min(600px, 92vw);
@@ -1889,7 +1879,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   border-radius: var(--radius-s);
 }
 .pal-item:hover { background: rgba(255, 255, 255, .04); }
-.pal-item.on { background: rgba(124, 92, 255, .18); }
+.pal-item.on { background: rgba(232, 105, 42, .18); }
 .pal-lab { font-size: 14px; color: var(--text); }
 .pal-ou  { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
 .pal-foot { display: flex; gap: 18px; padding: 10px 18px; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); }
@@ -1907,9 +1897,9 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   font-size: 10px;
   line-height: 1.35;
   letter-spacing: .02em;
-  color: rgba(242, 243, 245, .42);
-  background: linear-gradient(to top, rgba(8, 9, 13, .62), transparent);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, .8);
+  color: var(--muted);
+  background: var(--bg);
+  border-top: 1px solid var(--line);
 }
 
 /* ------------------------------ Adaptation ------------------------------ */
@@ -1961,7 +1951,6 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #bgChamp { animation: none; }
   .bg-layer { translate: none; }
   .toast, .coins.bump .coins-n, .claim-input.checking, .jr-dot { animation: none; }
   * { transition-duration: .01ms !important; }

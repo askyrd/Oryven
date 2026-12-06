@@ -207,10 +207,16 @@ console.log("=== Le trio des seuils est ACCORDE ===");
    * trois se voit nettement moins que les autres, il porte une information
    * qu'on n'a pas voulu lui donner — et c'etait le cas de l'alarme, la seule
    * des trois qu'on ne peut pas se permettre de manquer. */
-  const SURFACE = "0B0C11";          // bg2, le fond des panneaux du HUD
   const TOLERANCE = 1.35;            // ecart maximal accepte entre les trois
 
   for (const a of ARBRES) {
+    /* Le fond des panneaux du HUD, LU dans Draw.java. Il etait ecrit ici en
+       dur (0B0C11) : la bascule Mesa a change BG2, et ce test aurait continue
+       de mesurer sur une surface que plus rien ne peint. */
+    const fond = jetonsJava[a.nom].get("BG2");
+    ok(fond !== undefined, a.nom + " : BG2 est declare, on mesure dessus");
+    if (!fond) continue;
+    const SURFACE = fond.rgb;
     const trio = ["VERT", "AMBRE", "ROUGE"].map((n) => {
       const v = jetonsJava[a.nom].get(n);
       return { n, rgb: v && v.rgb };
@@ -246,7 +252,10 @@ console.log("=== Les trois niveaux de texte restent distincts ===");
      canal, « deux noms pour un seul gris, qui ne pouvaient donc pas porter
      deux niveaux ». On mesure, pour que le rapprochement ne puisse pas
      revenir. */
-  const SURFACE = "0B0C11";
+  /* --surface, LU dans :root : c'est la que le texte se pose (cartes,
+     panneaux), et c'est la surface que cite le commentaire des niveaux. */
+  const SURFACE = jetonsCss.get("surface");
+  ok(SURFACE !== undefined, "--surface existe, on mesure dessus");
   const niveaux = ["text", "text2", "muted"].map((n) => ({
     n, rgb: jetonsCss.get(n), c: contraste(jetonsCss.get(n), SURFACE),
   }));
@@ -272,6 +281,22 @@ console.log("=== Les trois niveaux de texte restent distincts ===");
      justifie. */
   ok(niveaux[2].c >= 4.5,
      "--muted tient " + niveaux[2].c.toFixed(2) + ":1 sur panneau");
+}
+
+console.log("");
+console.log("=== La fenetre peint le meme fond que la page ===");
+{
+  /* main.js donne a la fenetre une couleur de fond, peinte AVANT que la page
+     n'ait charge et a chaque redimensionnement. Elle valait #050806 — le
+     vert-noir de la palette foret — deux palettes apres : chaque ouverture
+     du launcher commencait par un eclair d'un autre produit. */
+  const main = lire("main.js");
+  const m = /backgroundColor:\s*"#([0-9A-Fa-f]{6})"/.exec(main);
+  ok(m !== null, "main.js declare une couleur de fond de fenetre");
+  if (m) {
+    ok(m[1].toUpperCase() === jetonsCss.get("bg"),
+       "fenetre #" + m[1].toUpperCase() + "  ===  --bg #" + jetonsCss.get("bg"));
+  }
 }
 
 console.log("");

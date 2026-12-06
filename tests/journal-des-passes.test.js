@@ -141,7 +141,7 @@ console.log("=== Les passes sont numerotees sans trou ===");
     "vingt-deuxieme", "vingt-troisieme", "vingt-quatrieme", "vingt-cinquieme",
     "vingt-sixieme", "vingt-septieme", "vingt-huitieme", "vingt-neuvieme",
     "trentieme", "trente-et-unieme", "trente-deuxieme", "trente-troisieme",
-    "trente-quatrieme", "trente-cinquieme", "trente-sixieme", "trente-septieme", "trente-huitieme", "trente-neuvieme", "quarantieme", "quarante-et-unieme", "quarante-deuxieme", "quarante-troisieme", "quarante-quatrieme", "quarante-cinquieme", "quarante-sixieme", "quarante-septieme", "quarante-huitieme", "quarante-neuvieme", "cinquantieme", "cinquante-et-unieme", "cinquante-deuxieme", "cinquante-troisieme",
+    "trente-quatrieme", "trente-cinquieme", "trente-sixieme", "trente-septieme", "trente-huitieme", "trente-neuvieme", "quarantieme", "quarante-et-unieme", "quarante-deuxieme", "quarante-troisieme", "quarante-quatrieme", "quarante-cinquieme", "quarante-sixieme", "quarante-septieme", "quarante-huitieme", "quarante-neuvieme", "cinquantieme", "cinquante-et-unieme", "cinquante-deuxieme", "cinquante-troisieme", "cinquante-quatrieme",
   ];
 
   /* Sans accents ni casse : le document ecrit « Vingtième », « Dix-neuvième ». */

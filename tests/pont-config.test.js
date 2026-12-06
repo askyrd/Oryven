@@ -402,8 +402,19 @@ console.log("\n=== Les trois defauts d'origine, nommes ===");
    * Les deux JPEG restent dans assets/ et ce controle ne s'en plaint pas :
    * revenir a une photo est une decision du proprietaire, pas un oubli. Ce
    * qu'on refuse, c'est qu'une image soit CHARGEE sans etre livree, ou
-   * qu'une photo revienne en douce dans le champ. */
+   * qu'une photo revienne en douce dans le champ.
+   *
+   * Et la decision est venue (direction « Mesa », 06/12/2026) : la photo
+   * revient, mais sur la CARTE D'ACCUEIL, pas derriere toute l'interface. Le
+   * champ reste calcule. La carte reclame les deux JPEG par image-set — la
+   * 1080p en 1x, la 4K en 2x — ce qui rend sa question a la passe 50 : un
+   * fichier livre doit etre demande, et dans le bon ordre. */
   const css = lire("renderer/style.css");
+
+  const hero = css.slice(css.indexOf(".hero {"), css.indexOf("}", css.indexOf(".hero {")));
+  ok(hero.length > 100, "le bloc .hero est bien localise");
+  ok(/image-set\(\s*url\("\.\.\/assets\/background_1080p\.jpg"\)\s*1x,\s*url\("\.\.\/assets\/background\.jpg"\)\s*2x\s*\)/.test(hero),
+     "la carte d'accueil demande la 1080p en 1x et la 4K en 2x");
 
   const champ = css.slice(css.indexOf("#bgChamp {"),
                           css.indexOf("}", css.indexOf("#bgChamp {")));

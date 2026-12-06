@@ -46,7 +46,7 @@ public final class Draw {
        trait pour trait, le defaut que ce depot traque.
 
        DEUX NOMS POUR UNE TEINTE, ET CE N'EST PAS UN DOUBLON. ACCENT vaut
-       4,50:1 sur panneau, ACCENT_T 7,94:1. Le premier REMPLIT, le second se
+       5,81:1 sur panneau (BG2), ACCENT_T 9,07:1. Le premier REMPLIT, le second se
        LIT. Le renommage a CROISE les suffixes a dessein : LICHEN etait le
        vert CLAIR et LICHEN_D le sourd, donc LICHEN -> ACCENT_T et
        LICHEN_D -> ACCENT. Chaque site d'appel deja ecrit garde ainsi
@@ -68,18 +68,18 @@ public final class Draw {
        est declaree ici plutot qu'ecrite en litteral parce que le launcher
        la porte aussi (--cyan) et que la table de palette-commune.test.js
        est le seul endroit qui puisse tenir les deux ensemble. */
-    public static final int BG      = 0xFF08090D;
-    public static final int BG2     = 0xFF0B0C11;
-    public static final int SURFACE = 0xFF101218;
-    public static final int LINE    = 0xFF1E212B;
-    public static final int ACCENT  = 0xFF7C5CFF;
-    public static final int ACCENT_T= 0xFFA897FF;
-    public static final int CYAN    = 0xFF22D3EE;
-    public static final int WARN    = 0xFFF0A84A;
+    public static final int BG      = 0xFF100E0C;
+    public static final int BG2     = 0xFF14110E;
+    public static final int SURFACE = 0xFF1A1613;
+    public static final int LINE    = 0xFF2D2620;
+    public static final int ACCENT  = 0xFFE8692A;
+    public static final int ACCENT_T= 0xFFFF9B63;
+    public static final int CYAN    = 0xFF6FB6E8;
+    public static final int WARN    = 0xFFF0B04A;
     public static final int GOLD    = 0xFFF5C451;
-    public static final int TEXT    = 0xFFF2F3F5;
-    public static final int TEXT2   = 0xFFC9CEDB;
-    public static final int MUTED   = 0xFF9AA0AD;
+    public static final int TEXT    = 0xFFF3ECE4;
+    public static final int TEXT2   = 0xFFD6CCC0;
+    public static final int MUTED   = 0xFFA8998B;
 
     /* ------------------------------------------------------------------ */
     /* Teintes de SENS                                                     */

@@ -1082,7 +1082,10 @@ function createWindow() {
     height: st ? st.height : Math.min(760, work.height - 120),
     minWidth: 900, minHeight: 560,
     resizable: true, maximizable: true, fullscreenable: true,
-    frame: false, backgroundColor: "#050806", show: false,
+    // La couleur que la fenetre peint AVANT la page : le --bg de style.css,
+    // sinon un eclair d'une autre teinte a chaque ouverture et a chaque
+    // redimensionnement. tests/palette-commune.test.js compare les deux.
+    frame: false, backgroundColor: "#100E0C", show: false,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,      // interface isolee du contexte Node
