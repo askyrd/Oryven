@@ -1153,8 +1153,15 @@ function buildVersionGrid() {
     tile.dataset.major = entry.m;
     tile.dataset.id = entry.latest;
 
+    /* Une image par version majeure, choisie par le proprietaire et rangee
+       dans assets/versions. La classe porte l'image (la CSP interdit les
+       styles en ligne venus du HTML, pas ceux de la feuille) ; une version
+       sans image garde la couleur de son epoque. */
+    const IMAGES_VERSIONS = { "1.8": "v-1-8", "1.21": "v-1-21" };
     const wash = el("div", "vertile-wash");
-    if (era) {
+    if (IMAGES_VERSIONS[entry.m]) {
+      wash.classList.add("vertile-img", IMAGES_VERSIONS[entry.m]);
+    } else if (era) {
       wash.style.background = "linear-gradient(150deg," + era.c[0] + "," + era.c[1] + ")";
     } else {
       wash.style.background = "linear-gradient(150deg,#3a4a44,#1d2724)";

@@ -933,6 +933,16 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   box-shadow: 0 0 0 1px var(--accent);
 }
 .vertile-wash { position: absolute; inset: 0; opacity: .55; }
+/* Les images des versions : pleine opacite, cadrees au centre, un leger zoom
+   au survol pour dire que la carte se clique. */
+.vertile-img {
+  opacity: 1;
+  background-size: cover; background-position: center;
+  transition: transform .4s ease;
+}
+.vertile:hover .vertile-img { transform: scale(1.04); }
+.vertile-img.v-1-8  { background-image: url("../assets/versions/version-1-8.webp"); }
+.vertile-img.v-1-21 { background-image: url("../assets/versions/version-1-21.png"); }
 /* Un degrade de lecture, sous le texte et au-dessus de la couleur d'epoque. */
 .vertile::after {
   content: ""; position: absolute; inset: 0;
