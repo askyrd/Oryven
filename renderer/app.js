@@ -1099,7 +1099,10 @@ function totalMods() {
  */
 function availableMods() {
   const t = modsDeLaVersion();
-  return t.connue ? t.reglables.length : totalMods();
+  /* Le numerateur (modCount) compte les mods permanents : ils tournent. Le
+     denominateur doit donc les compter aussi, sinon on affichait « 42 / 38 »
+     — plus de mods actifs qu'il n'en existe. */
+  return t.connue ? t.reglables.length + t.permanents.length : totalMods();
 }
 
 function renderBoard() {
@@ -1157,7 +1160,7 @@ function buildVersionGrid() {
        dans assets/versions. La classe porte l'image (la CSP interdit les
        styles en ligne venus du HTML, pas ceux de la feuille) ; une version
        sans image garde la couleur de son epoque. */
-    const IMAGES_VERSIONS = { "1.8": "v-1-8", "1.21": "v-1-21" };
+    const IMAGES_VERSIONS = { "1.8": "v-1-8", "1.21": "v-1-21" };   // memes classes sur .vc-ic
     const wash = el("div", "vertile-wash");
     if (IMAGES_VERSIONS[entry.m]) {
       wash.classList.add("vertile-img", IMAGES_VERSIONS[entry.m]);
@@ -1952,6 +1955,15 @@ function refreshLaunch() {
   $("vcName").textContent = picked
     ? picked + (era ? " · " + era.n : "")
     : "Choisir une version";
+
+  /* Le carre de la pastille montre l'image de la version, la meme que sur
+     sa carte ; sans image connue, il reste le bloc d'herbe. */
+  const ic = document.querySelector("#verChip .vc-ic");
+  if (ic) {
+    const m = picked ? majorOf(picked) : "";
+    ic.classList.toggle("v-1-8", m === "1.8");
+    ic.classList.toggle("v-1-21", m === "1.21");
+  }
 
   const btn = $("launchBtn");
   const hasAccount = !!(cfg.account && cfg.account.name);

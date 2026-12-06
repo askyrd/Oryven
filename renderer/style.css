@@ -941,8 +941,9 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   transition: transform .4s ease;
 }
 .vertile:hover .vertile-img { transform: scale(1.04); }
-.vertile-img.v-1-8  { background-image: url("../assets/versions/version-1-8.webp"); }
-.vertile-img.v-1-21 { background-image: url("../assets/versions/version-1-21.png"); }
+.vertile-img.v-1-8, .vc-ic.v-1-8  { background-image: url("../assets/versions/version-1-8.webp"); }
+.vertile-img.v-1-21, .vc-ic.v-1-21 { background-image: url("../assets/versions/version-1-21.png"); }
+.vc-ic.v-1-8, .vc-ic.v-1-21 { background-size: cover; background-position: center; }
 /* Un degrade de lecture, sous le texte et au-dessus de la couleur d'epoque. */
 .vertile::after {
   content: ""; position: absolute; inset: 0;
