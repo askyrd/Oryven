@@ -295,69 +295,72 @@
 
       <!-- ACCUEIL -->
       <section id="home" class="view on">
-        <!-- LA CARTE DE LANCEMENT.
-             Une seule chose a faire sur cet ecran : partir. Tout ce qui
-             sert a partir est donc dans une seule carte, et ce qui n'y
-             sert pas n'y est pas. L'ancienne disposition empilait le
-             libelle, la pastille de version et un bouton pleine largeur
-             sur quatre niveaux ; ici la version TITRE la carte et les
-             trois commandes tiennent sur une ligne. -->
+        <!-- L'IMAGE PORTE L'ECRAN.
+             Elle etait une carte posee dans la page, bornee, encadree, avec
+             l'etat du client flottant dessus. Elle va desormais d'un bord a
+             l'autre de la colonne : c'est une capture du jeu, et c'est elle
+             qu'on doit voir en ouvrant le launcher. Le texte s'y pose en bas
+             a gauche, sur un voile qui ne sert qu'a le lire. -->
         <div class="hero">
           <div class="hero-shade"></div>
-          <div class="hero-body">
-            <div class="hero-grid">
-              <div class="hero-main">
-                <span class="eyebrow" id="heroEyebrow">Session</span>
-
-                <span class="hero-label">Version retenue</span>
-                <button class="verchip" id="verChip" title="Changer de version">
-                  <span class="vc-num" id="vcNum">Aucune version</span>
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6z"/></svg>
-                </button>
-
-                <div class="hero-row">
-                  <button class="launch" id="launchBtn" disabled>
-                    <span class="lb-main">Jouer</span>
-                  </button>
-                  <!-- La pastille dit CE QUI PARTIRA : l'epoque, que le
-                       numero de version seul ne dit pas. Elle n'est pas
-                       decorative — c'est une part de la reponse a
-                       « qu'est-ce que je lance au juste ? », posee juste a
-                       cote du bouton qui le fait. L'autre part — combien de
-                       modules tournent — est dans la bande ci-contre. -->
-                  <span class="hero-pill" id="vcName">Choisir une version</span>
-                </div>
-
-                <span class="hero-stat" id="launchSub">Selectionne une version</span>
-              </div>
-
-              <!-- L'ETAT DU CLIENT EST ENTRE DANS LA CARTE.
-                   Il occupait une colonne de 268 px a droite des
-                   actualites, sous un titre de section, en lignes
-                   cle/valeur. Deux de ses cinq lignes — la version et le
-                   compte — redisaient mot pour mot ce que le titre de
-                   cette carte et son surtitre annoncaient deja : une
-                   verite a deux endroits, qui est exactement la facon dont
-                   ce depot se trompe. Les trois qui restent sont celles
-                   que rien d'autre ne dit, et elles remplissent la moitie
-                   droite de la carte, qui etait vide. -->
-              <div class="hero-stats" id="board"></div>
-            </div>
-
-            <div class="prog" id="prog" hidden>
-              <div class="prog-track"><div class="prog-fill" id="progFill"></div></div>
-              <span class="prog-label" id="progLabel"></span>
-              <button class="btn ghost tight" id="killBtn" hidden>Forcer l'arret</button>
-            </div>
+          <div class="hero-text">
+            <span class="eyebrow" id="heroEyebrow">Session</span>
+            <h1 class="hero-title" id="vcNum">Aucune version</h1>
           </div>
         </div>
 
-        <!-- Les actualites prennent toute la largeur, en deux colonnes de
-             cartes. Elles tenaient dans une colonne unique parce qu'une
-             autre colonne leur prenait 268 px ; cette colonne est dans la
-             carte, et la place revient a ce qui se lit. -->
-        <h2 class="sec">Actualites</h2>
-        <div class="news" id="news"></div>
+        <!-- LA BARRE DE LANCEMENT.
+             Tout ce qu'on regarde avant de partir, sur une ligne : la version
+             (et le moyen d'en changer), l'etat du client, ce qui se passe, et
+             le bouton. La progression s'ouvre DANS la barre, sous la ligne,
+             pour que le bouton et ce qu'il declenche restent ensemble. -->
+        <div class="launchbar">
+          <div class="lb-row">
+            <button class="verchip" id="verChip" title="Changer de version">
+              <span class="vc-ic" aria-hidden="true"></span>
+              <span class="vc-t">
+                <span class="vc-k">Version</span>
+                <span class="vc-v" id="vcName">Choisir une version</span>
+              </span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+
+            <!-- Rempli par renderBoard() : mods actifs, memoire, client. -->
+            <div class="hero-stats" id="board"></div>
+
+            <div class="lb-go">
+              <span class="hero-stat" id="launchSub">Selectionne une version</span>
+              <button class="launch" id="launchBtn" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>
+                <span class="lb-main">Jouer</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="prog" id="prog" hidden>
+            <div class="prog-track"><div class="prog-fill" id="progFill"></div></div>
+            <span class="prog-label" id="progLabel"></span>
+            <button class="btn ghost tight" id="killBtn" hidden>Forcer l'arret</button>
+          </div>
+        </div>
+
+        <!-- Sous la barre : les actualites en LISTE (une principale, les
+             autres en lignes), et les amis a droite — qui joue, d'un coup
+             d'oeil, sans ouvrir l'onglet. -->
+        <div class="home-below">
+          <div class="home-news">
+            <div class="h2row"><h2 class="h2">Actualites</h2></div>
+            <div class="news" id="news"></div>
+          </div>
+          <aside class="home-friends">
+            <div class="h2row">
+              <h2 class="h2">Amis</h2>
+              <span class="h2-n" id="homeAmisN"></span>
+            </div>
+            <div class="home-fr-list" id="homeAmis"></div>
+            <button class="btn ghost tight home-fr-all" data-go="friends">Ouvrir les amis</button>
+          </aside>
+        </div>
       </section>
 
       <!-- VERSIONS -->
@@ -408,6 +411,24 @@
         -->
         <div class="modprofils" id="modProfils"></div>
 
+        <!-- Chercher et trier : avec quarante-cinq mods, une liste qu'on ne
+             peut que faire defiler ne se gere pas, elle se subit. -->
+        <div class="modtools">
+          <div class="modsearch">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+            <input type="search" id="modSearch" placeholder="Chercher un mod" autocomplete="off" spellcheck="false" maxlength="40" aria-label="Chercher un mod">
+          </div>
+          <div class="seg" id="modFiltre" role="group" aria-label="Filtrer les mods">
+            <button class="seg-b on" data-filtre="tous">Tous<i id="modNTous"></i></button>
+            <button class="seg-b" data-filtre="actifs">Actifs<i id="modNActifs"></i></button>
+            <button class="seg-b" data-filtre="inactifs">Inactifs<i id="modNInactifs"></i></button>
+            <button class="seg-b" data-filtre="indispo">Indisponibles<i id="modNIndispo"></i></button>
+          </div>
+        </div>
+
+        <div class="modhead" aria-hidden="true">
+          <span></span><span>Mod</span><span>Categorie</span><span>Minecraft</span>
+        </div>
         <div class="modbody" id="modBody"></div>
       </section>
 

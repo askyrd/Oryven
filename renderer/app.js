@@ -43,13 +43,23 @@ const ERA = [
   { k:"1.21", n:"Tricky Trials",     d:"13/06/2024", c:["#5c6ea8","#2a3358"], f:["Trial chambers","Breeze et bogged","Masse (arme lourde)","Cuivre taille et tuff"] },
 ];
 
+/* Les actualites : une DATE, une CATEGORIE, un TITRE, une phrase.
+ *
+ * Elles n'avaient qu'une date et un paragraphe, dans le desordre (un article
+ * de juillet entre deux de novembre) : on ne pouvait ni les survoler ni
+ * savoir laquelle etait la derniere. renderNews() les trie par date, la plus
+ * recente en tete, et montre la premiere en entier, les autres en lignes. */
 const NEWS = [
-  { d: "04/11/2026", t: "Deux versions desormais : 1.8.9 (LegacyFabric) et 1.21.11 (Fabric). Le selecteur de version est revenu — chaque arbre de mods est compile separement, et la case d'un mod absent d'une version y est grisee avec sa raison." },
-  { d: "04/11/2026", t: "45 mods en 1.8.9, 46 en 1.21.11. Cape, badge, menu-titre et chat ne sont plus grises : ils fonctionnent. Seul « replay » reste sans effet, faute d'enregistrement pour la relecture." },
-  { d: "30/07/2026", t: "Interface refondue : rail de navigation permanent, tableau d'etat du client, lancement en une action." },
-  { d: "30/07/2026", t: "Lancement reel du jeu : telechargement officiel Mojang, verification SHA-1 de chaque fichier, detection automatique de Java." },
-  { d: "04/11/2026", t: "Ecran Mods : 46 modules de confort et d'affichage, chacun avec ses propres reglages. Aucun mod de triche." },
-  { d: "29/07/2026", t: "Fenetre redimensionnable, plein ecran par F11, taille memorisee entre les sessions." },
+  { d: "06/12/2026", c: "Launcher", titre: "Oryven Client",
+    t: "Nouveau nom, nouvelle interface : l'image du jeu en grand, tout ce qu'il faut pour partir sur une seule barre, les mods en tableau avec recherche et filtres. La monnaie s'appelle desormais Ory Coins." },
+  { d: "04/11/2026", c: "Mise a jour", titre: "Deux versions : 1.8.9 et 1.21.11",
+    t: "1.8.9 sous LegacyFabric, 1.21.11 sous Fabric. Chaque arbre de mods est compile separement, et un mod absent d'une version y est grise avec sa raison." },
+  { d: "04/11/2026", c: "Mods", titre: "45 mods en 1.8.9, 46 en 1.21.11",
+    t: "Cape, badge, menu-titre et chat ne sont plus grises : ils fonctionnent. Seul replay reste sans effet, faute d'enregistrement pour la relecture." },
+  { d: "30/07/2026", c: "Lancement", titre: "Lancement reel du jeu",
+    t: "Telechargement officiel Mojang, verification SHA-1 de chaque fichier, detection automatique de Java." },
+  { d: "29/07/2026", c: "Fenetre", titre: "Fenetre redimensionnable",
+    t: "Plein ecran par F11, taille memorisee entre les sessions." },
 ];
 
 /* Catalogue des mods.
@@ -130,6 +140,7 @@ function go(id) {
   if (id === "mods") renderFabric();
   if (id === "friends") renderFriends();
   if (id === "skins") renderSkins();
+  if (id === "home") renderHomeFriends();
 }
 
 document.addEventListener("click", (e) => {
@@ -982,13 +993,67 @@ async function deconnecter({ silencieux }) {
    Actualites
    ------------------------------------------------------------------------- */
 
+/* "jj/mm/aaaa" -> nombre comparable aaaammjj. */
+function cleDate(d) {
+  const m = String(d).match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  return m ? Number(m[3] + m[2] + m[1]) : 0;
+}
+
 function renderNews() {
   const box = $("news");
   box.textContent = "";
-  NEWS.forEach((n) => {
-    const row = el("div", "news-item");
-    row.appendChild(el("span", "news-date", n.d));
-    row.appendChild(el("p", "news-text", n.t));
+  const triees = NEWS.slice().sort((a, b) => cleDate(b.d) - cleDate(a.d));
+  triees.forEach((n, i) => {
+    /* La premiere est l'article : titre en grand, phrase entiere. Les
+       suivantes sont des lignes — titre puis debut de phrase — qu'on
+       parcourt d'un coup d'oeil. */
+    const row = el("div", "news-item" + (i === 0 ? " une" : ""));
+    const quand = el("div", "news-date");
+    if (i === 0) quand.appendChild(el("span", "news-cat", n.c));
+    quand.appendChild(el("span", null, n.d));
+    row.appendChild(quand);
+    const corps = el("div", "news-body");
+    corps.appendChild(el(i === 0 ? "h3" : "h4", "news-title", n.titre));
+    corps.appendChild(el("p", "news-text", n.t));
+    row.appendChild(corps);
+    box.appendChild(row);
+  });
+}
+
+/* -------------------------------------------------------------------------
+   Amis, sur l'accueil : qui est la, sans ouvrir l'onglet.
+   La meme source que l'onglet Amis (eg.friendsList), en lecture seule ;
+   les demandes et les actions restent dans l'onglet.
+   ------------------------------------------------------------------------- */
+
+async function renderHomeFriends() {
+  const box = $("homeAmis");
+  const compte = $("homeAmisN");
+  if (!box) return;
+  let res = null;
+  try { res = await eg.friendsList(); } catch { res = null; }
+  box.textContent = "";
+  if (!res || res.ok !== true) {
+    compte.textContent = "";
+    box.appendChild(el("p", "home-fr-vide", "Liste indisponible pour l'instant."));
+    return;
+  }
+  const amis = (res.friends || []).slice()
+    .sort((a, b) => (b.online ? 1 : 0) - (a.online ? 1 : 0)
+      || String(a.other_pseudo || "").localeCompare(String(b.other_pseudo || "")));
+  const enLigne = amis.filter((f) => f.online).length;
+  compte.textContent = amis.length ? enLigne + " / " + amis.length + " en jeu" : "";
+  if (!amis.length) {
+    box.appendChild(el("p", "home-fr-vide", "Aucun ami pour l'instant. Ajoute un pseudo depuis l'onglet Amis."));
+    return;
+  }
+  amis.slice(0, 6).forEach((f) => {
+    const row = el("div", "home-fr" + (f.online ? "" : " off"));
+    row.appendChild(frFace(f));
+    const t = el("div", "home-fr-t");
+    t.appendChild(el("span", "home-fr-nom", f.other_pseudo || "?"));
+    t.appendChild(el("span", "home-fr-etat", f.online ? "En jeu" : "Hors ligne"));
+    row.appendChild(t);
     box.appendChild(row);
   });
 }
@@ -1878,7 +1943,7 @@ function refreshLaunch() {
   /* La pastille porte l'EPOQUE, qui est ce que le numero ne dit pas.
      Sans version retenue elle redevient l'invitation a en choisir une. */
   $("vcName").textContent = picked
-    ? (era ? era.n : picked)
+    ? picked + (era ? " · " + era.n : "")
     : "Choisir une version";
 
   const btn = $("launchBtn");
@@ -2398,74 +2463,148 @@ function renderMods() {
       : "Modules de confort et d'affichage. Aucun mod de triche.";
   }
 
+  /* UNE TABLE, plus des cartes par categorie.
+   *
+   * Les mods etaient des cartes rangees sous des titres de groupe : on les
+   * regardait, on ne les gerait pas. Ce sont maintenant des lignes, avec la
+   * categorie et les versions de Minecraft ou le mod tourne en colonnes, et
+   * une recherche et quatre filtres au-dessus. Chaque ligne reste un
+   * button.mod : l'interrupteur se clique sur toute la ligne, au clavier
+   * comme a la souris.
+   *
+   * Les mods forces sur CETTE version n'apparaissent pas du tout, plutot
+   * qu'une ligne verrouillee qu'on pourrait confondre avec un reglage. */
+  const lignes = [];
   MOD_CATALOG.forEach((group) => {
-    // Les mods forces sur CETTE version n'ont rien a decider : ils
-    // n'apparaissent pas du tout, plutot qu'une carte verrouillee qu'on
-    // pourrait confondre avec un reglage. Un groupe qui n'a plus rien a
-    // montrer une fois ce filtre applique ne s'affiche pas non plus \u2014 un
-    // titre de section sans aucune carte en dessous serait juste un bug.
-    const visible = group.items.filter((m) => !estPermanent(m.id));
-    if (visible.length === 0) return;
-
-    const sec = el("div", "modgroup");
-
-    const head = el("div", "modgroup-head");
-    head.appendChild(el("h4", null, group.cat));
-    head.appendChild(el("span", null, group.note));
-    sec.appendChild(head);
-
-    const grid = el("div", "modgrid");
-    visible.forEach((m) => {
+    group.items.filter((m) => !estPermanent(m.id)).forEach((m) => {
       /* DEUX raisons de ne pas etre reglable, et le joueur doit savoir
          laquelle : un mod inerte le restera sur toutes les versions, un mod
-         absent de cet arbre-ci marche peut-etre sur l'autre. L'ancien
-         message disait \u00AB Pas encore disponible en 1.8.9 \u00BB dans les deux cas
-         \u2014 donc a tort pour trois mods sur quatre, et a tort tout court quand
-         la version choisie n'etait pas la 1.8.9. */
+         absent de cet arbre-ci marche peut-etre sur l'autre. */
       const absent = estAbsent(m.id);
       const unavailable = absent || estSansEffet(m.id);
       const on = !unavailable && !!(cfg.mods && cfg.mods[m.id]);
-
-      const card = el("button", "mod" + (on ? " on" : "") + (unavailable ? " unavailable" : ""));
-      card.appendChild(el("span", "mod-box"));
-
-      const body = el("span");
-      const name = el("span", "mod-name");
-      name.appendChild(el("span", null, m.n));
-      if (m.star) name.appendChild(el("span", "mod-star", "\u25C6"));
-      body.appendChild(name);
-      body.appendChild(el("span", "mod-desc", m.d));
-      if (unavailable) {
-        body.appendChild(el("span", "mod-unavailable",
-          absent ? "Pas disponible en " + picked
-                 : "Sans effet : ce mod ne fait rien pour l'instant"));
-      }
-      card.appendChild(body);
-
-      if (unavailable) {
-        // Un mod indisponible n'a rien a activer : une carte cliquable
-        // sans effet est pire qu'une carte inerte qui dit pourquoi.
-        card.disabled = true;
-      } else {
-        card.addEventListener("click", async () => {
-          cfg.mods = cfg.mods || {};
-          cfg.mods[m.id] = !cfg.mods[m.id];
-          card.classList.toggle("on", cfg.mods[m.id]);
-          await enregistrerMods();
-          updateTally();
-          renderBoard();
-        });
-      }
-
-      grid.appendChild(card);
+      lignes.push({ m, cat: group.cat, absent, unavailable, on });
     });
+  });
 
-    sec.appendChild(grid);
-    box.appendChild(sec);
+  const compte = {
+    tous: lignes.length,
+    actifs: lignes.filter((l) => l.on).length,
+    inactifs: lignes.filter((l) => !l.on && !l.unavailable).length,
+    indispo: lignes.filter((l) => l.unavailable).length,
+  };
+  $("modNTous").textContent = compte.tous;
+  $("modNActifs").textContent = compte.actifs;
+  $("modNInactifs").textContent = compte.inactifs;
+  $("modNIndispo").textContent = compte.indispo;
+  document.querySelectorAll("#modFiltre [data-filtre]").forEach((b) =>
+    b.classList.toggle("on", b.dataset.filtre === modFiltre));
+
+  const q = sansAccents(modRecherche);
+  const montrees = lignes.filter((l) => {
+    if (modFiltre === "actifs" && !l.on) return false;
+    if (modFiltre === "inactifs" && (l.on || l.unavailable)) return false;
+    if (modFiltre === "indispo" && !l.unavailable) return false;
+    if (!q) return true;
+    return sansAccents(l.m.n + " " + l.m.d + " " + l.cat).includes(q);
+  });
+
+  if (!montrees.length) {
+    box.appendChild(el("p", "mod-vide", q
+      ? "Aucun mod ne correspond a \u00AB " + modRecherche + " \u00BB."
+      : "Aucun mod dans ce filtre."));
+  }
+
+  montrees.forEach(({ m, cat, absent, unavailable, on }) => {
+    const card = el("button", "mod" + (on ? " on" : "") + (unavailable ? " unavailable" : ""));
+    card.appendChild(el("span", "mod-box"));
+
+    const body = el("span", "mod-main");
+    const name = el("span", "mod-name");
+    name.appendChild(el("span", null, m.n));
+    if (m.star) name.appendChild(el("span", "mod-star", "\u25C6"));
+    body.appendChild(name);
+    body.appendChild(el("span", "mod-desc", m.d));
+    card.appendChild(body);
+
+    card.appendChild(el("span", "mod-cat", cat));
+
+    /* La colonne Minecraft dit OU le mod tourne, version par version, et
+       pourquoi il ne tourne pas ici quand c'est le cas. */
+    const mc = el("span", "mod-mc");
+    if (unavailable) {
+      mc.appendChild(el("span", "mod-unavailable",
+        absent ? "Pas disponible en " + picked
+               : "Sans effet : ce mod ne fait rien pour l'instant"));
+    } else {
+      const ou = versionsDuMod(m.id);
+      mc.textContent = ou.length ? ou.join(" \u00B7 ") : "\u2014";
+    }
+    card.appendChild(mc);
+
+    if (unavailable) {
+      // Un mod indisponible n'a rien a activer : une ligne cliquable
+      // sans effet est pire qu'une ligne inerte qui dit pourquoi.
+      card.disabled = true;
+    } else {
+      card.addEventListener("click", async () => {
+        cfg.mods = cfg.mods || {};
+        cfg.mods[m.id] = !cfg.mods[m.id];
+        card.classList.toggle("on", cfg.mods[m.id]);
+        await enregistrerMods();
+        updateTally();
+        renderBoard();
+        /* Sous un filtre Actifs ou Inactifs, la ligne vient de changer de
+           camp : on repeint pour qu'elle quitte la liste et que les
+           compteurs suivent. */
+        if (modFiltre !== "tous") renderMods();
+        else majComptesMods();
+      });
+    }
+
+    box.appendChild(card);
   });
 
   updateTally();
 }
+
+let modFiltre = "tous";
+let modRecherche = "";
+
+function sansAccents(s) {
+  return String(s || "").normalize("NFD").replace(/[\u0300-\u036F]/g, "").toLowerCase().trim();
+}
+
+/** Les versions de Minecraft ou ce mod tourne vraiment (ni absent, ni inerte). */
+function versionsDuMod(id) {
+  return Object.keys(MODS_VERSIONS)
+    .filter((v) => {
+      const t = MODS_VERSIONS[v];
+      return t && Array.isArray(t.mods) && t.mods.includes(id)
+        && !(t.sansEffet || []).includes(id);
+    })
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
+/* Apres un clic sous le filtre Tous : seuls les compteurs changent. */
+function majComptesMods() {
+  const boutons = [...document.querySelectorAll("#modBody .mod")];
+  const actifs = boutons.filter((b) => b.classList.contains("on")).length;
+  const indispo = boutons.filter((b) => b.classList.contains("unavailable")).length;
+  $("modNActifs").textContent = actifs;
+  $("modNInactifs").textContent = boutons.length - actifs - indispo;
+}
+
+$("modSearch").addEventListener("input", (e) => {
+  modRecherche = e.target.value.slice(0, 40);
+  renderMods();
+});
+$("modFiltre").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-filtre]");
+  if (!b) return;
+  modFiltre = b.dataset.filtre;
+  renderMods();
+});
 
 function updateTally() {
   $("modTally").textContent = modCount() + " actif" + (modCount() > 1 ? "s" : "");
@@ -3317,6 +3456,7 @@ document.addEventListener("keydown", (e) => {
   startPointerParallax();
   renderAccount();
   renderNews();
+  renderHomeFriends();
   renderMods();
   fillOptions();
   renderBoard();

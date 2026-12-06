@@ -7995,3 +7995,85 @@ signalé.
 ## État des tests
 
 `npm test` : vert, sortie 0. `npm run dist` relancé.
+
+# Cinquante-sixième passe — Graphite : une autre disposition, pas une autre couleur
+
+*6 décembre 2026.*
+
+Le propriétaire avait rejeté la passe 54 dans l'application réelle : *« c'est
+exactement pareil… l'interface la même, c'est pas la couleur que je veux »*.
+La leçon, la même que pour les passes 51 et 52 : **repeindre une disposition
+ne compte pas comme un nouveau design**. Cette fois, une maquette a été
+montrée AVANT de toucher au dépôt (écrans Jouer et Mods), il l'a validée,
+et c'est elle qui est appliquée ici.
+
+## Ce qui change à l'écran
+
+- **Jouer.** L'image du jeu va d'un bord à l'autre de la colonne, sans
+  cadre ni marge ; la version s'y écrit en grand, en bas à gauche. Dessous,
+  **une barre de lancement** porte tout ce qu'on regarde avant de partir :
+  le bouton de version, l'état du client (mods actifs, mémoire, version du
+  client) en colonnes séparées par des filets, l'état du lancement, et le
+  bouton **Jouer, blanc**. La progression s'ouvre dans cette barre.
+- **Actualités en liste.** La plus récente en article (catégorie, date,
+  titre, phrase entière), les autres en lignes : date, titre, début de
+  phrase. Chaque actualité a désormais un **titre** et une **catégorie**, et
+  elles sont **triées par date** — l'ancien tableau mettait un article de
+  juillet entre deux de novembre.
+- **Amis sur l'accueil.** Une colonne à droite des actualités : qui est en
+  jeu, les hors-ligne en retrait, et le lien vers l'onglet. Même source que
+  l'onglet (`eg.friendsList`), en lecture seule.
+- **Mods en table.** Une ligne par mod : interrupteur, nom et description,
+  catégorie, **versions de Minecraft où il tourne** (calculées depuis la
+  table par version du cœur, pas écrites à la main). Au-dessus, **une
+  recherche** (insensible aux accents) et **quatre filtres** avec leurs
+  comptes : Tous, Actifs, Inactifs, Indisponibles. Un mod indisponible dit
+  pourquoi dans la colonne Minecraft.
+- **Le cadre.** Barre latérale sur le fond de la page, onglet actif en gris
+  un cran plus clair (plus de filet d'accent), compte séparé par un filet
+  plutôt que posé dans une carte ; barre du haut sans cadres autour des
+  pastilles ; rayons réduits à 10 / 8 / 6 / 4 px ; corps à 14 px.
+
+## La palette
+
+Un noir **neutre** (`#0D0D0E`), quatre gris proches, et un seul accent, le
+bleu du ciel de la capture (`#7DB8EB`, texte `#A9D3F5`). Les boutons pleins
+sont **blancs** : c'est la seule surface claire, donc la première vue. Les
+mêmes douze couleurs sont dans les deux `Draw.java` (jars reconstruits),
+et la fenêtre Electron s'ouvre sur le même `--bg`. Contrastes mesurés sur
+`--surface` : texte 16,3:1, courant 11,5:1, discret 6,6:1 ; l'accent 8,5:1.
+
+## L'icône
+
+`tools/generer-icone.js` dessine la marque envoyée par le propriétaire —
+anneau, orbite, point, dégradé du cyan à l'indigo relevé sur son image — en
+vecteur, à chacune des sept tailles du `.ico`, sur une tuile sombre. Rien
+n'est téléchargé : le rendu passe par l'Edge de la machine.
+
+## Deux pièges évités
+
+- La première actualité devait porter la classe `lead` : c'est déjà celle
+  du paragraphe d'introduction de chaque écran (marge, largeur bornée). Elle
+  s'appelle `une`.
+- En réécrivant la phrase sur cape, badge, menu-titre et chat, la négation
+  « ne sont plus grisés » était tombée : `actualites-exactes` l'a lue comme
+  une annonce de fonctions indisponibles, ce qu'elle serait devenue pour un
+  lecteur pressé. La phrase d'origine est revenue.
+
+## Ce qui reste
+
+- Le verdict du propriétaire **dans l'application réelle** : la refonte n'a
+  été vue que dans Edge sans fenêtre.
+- La session Microsoft après le renommage de la passe 55 n'a toujours pas
+  été vérifiée à l'ouverture.
+- Les autres écrans ont la palette et le cadre, pas encore une composition
+  propre à chacun.
+- Le cahier des charges fonctionnel : journal en historique d'événements,
+  serveur de chaque ami, suppression et version des mods, multi-comptes,
+  libellés d'état du bouton Jouer, revue de sécurité complète.
+
+## État des tests
+
+`npm test` : vert, sortie 0. `npm run dist` relancé, jars reconstruits.
+Un garde (`ingame-menu`) relisait le texte de l’ancien rendu en sections ; il
+vérifie maintenant que la catégorie est une colonne de chaque ligne.

@@ -526,8 +526,12 @@ console.log("\n=== Mods toujours actifs : les deux listes s'accordent ===");
   // vestige visible et suggererait un reglage la ou il n'y en a pas.
   ok(/estPermanent\(m\.id\)/.test(app),
      "le rendu du catalogue filtre les mods obligatoires");
-  ok(/visible\.length === 0\) return/.test(app),
-     "un groupe entierement obligatoire ne laisse pas un titre de section vide");
+  /* Passe 56 : les mods sont une table, et la categorie est une COLONNE de
+     chaque ligne. Il n'y a plus de titre de section qui pourrait rester
+     seul quand tous les mods d'un groupe sont obligatoires : on verifie que
+     le rendu n'en fabrique plus, et que la categorie suit bien la ligne. */
+  ok(!/"modgroup-head"/.test(app) && /el\("span", "mod-cat", cat\)/.test(app),
+     "aucun titre de section ne peut rester vide : la categorie est une colonne de chaque ligne");
 
   // Un mod simplement indisponible (pas encore porte), lui, doit rester
   // visible et explique — desactiver le clic, pas la carte entiere.

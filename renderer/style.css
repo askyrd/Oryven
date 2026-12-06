@@ -1,70 +1,64 @@
 /* ==========================================================================
-   Oryven — direction « Mesa » : un launcher, pas une demonstration.
+   Oryven Client — direction « Graphite ».
 
-   Trois refontes avant celle-ci. La premiere changeait les couleurs, la
-   deuxieme la disposition ; le proprietaire a juge les deux d'un mot : on
-   dirait de l'IA. Il avait raison, et le violet en etait la signature — un
-   accent violet sur fond noir bleute, des degrades lumineux, des lueurs
-   sous les boutons, des anneaux en filigrane. Tout cela est parti.
+   Quatre refontes avant celle-ci, et la lecon des quatre : repeindre ne
+   compte pas. Le proprietaire a juge les couleurs ocre « IA », et surtout
+   la DISPOSITION identique d'une passe a l'autre. Celle-ci change les deux,
+   d'apres une maquette qu'il a validee :
 
-   Ce qui reste, et pourquoi :
+     - un noir NEUTRE, ni chaud ni bleute, et des gris tres proches : ce sont
+       les filets qui separent, pas des cartes posees sur des cartes ;
+     - le bouton Jouer est BLANC. C'est la seule surface claire de l'ecran,
+       donc la premiere chose qu'on voit ; une couleur d'accent sur un bouton
+       plein est exactement ce qui faisait « modele de site » ;
+     - un seul accent, un bleu ciel pris dans le ciel de la capture, pour le
+       texte qu'on doit reperer (surtitres, dates, liens) et le focus ;
+     - l'image du jeu d'un bord a l'autre de l'accueil, la barre de
+       lancement dessous, et des LISTES (actualites, amis, mods) plutot que
+       des mosaiques de cartes ;
+     - des rayons petits (10 / 8 / 6 / 4 px), pas de degrade decoratif, pas
+       de lueur, pas de flou.
 
-     - un fond presque noir, LEGEREMENT chaud, et des panneaux gris tres
-       fonce. Des filets fins plutot que des ombres ;
-     - UN accent, l'ocre du paysage de la carte d'accueil (#E8692A). Il est
-       pris dans la capture du jeu, pas dans un nuancier : c'est ce qui le
-       rattache a Minecraft plutot qu'a un modele de site ;
-     - une image du jeu qui porte l'ecran d'accueil, sous un voile sombre
-       qui ne sert qu'a lire le texte ;
-     - pas de degrade decoratif, pas de lueur, pas de flou derriere les
-       panneaux. Des rayons moderes (14 / 10 / 8 / 5 px).
-
-   La disposition de la version precedente est conservee : barre laterale
-   large a libelles, contenu centre et borne a 1320 px, casse normale.
-
-   Les noms disent le ROLE, jamais la matiere : un jeton « violet » portant
-   de l'ocre serait le defaut que ce depot traque.
+   Les noms disent le ROLE, jamais la matiere : un jeton « ocre » portant du
+   bleu serait le defaut que ce depot traque.
    ========================================================================== */
 :root {
-  /* Surfaces — noir legerement chaud, jamais bleute. Le chaud vient de
-     l'image d'accueil ; un noir bleute a cote d'un paysage ocre se lirait
-     comme deux produits. */
-  --bg:       #100E0C;
-  --bg2:      #14110E;
-  --surface:  #1A1613;
-  --surface2: #221D19;
-  --line:     #2D2620;
-  --line2:    #3B322A;
+  /* Surfaces — un noir neutre. Quatre marches, de --bg a --surface2, chacune
+     a peine plus claire que la precedente : on doit les distinguer cote a
+     cote, pas les remarquer. */
+  --bg:       #0D0D0E;
+  --bg2:      #111113;
+  --surface:  #17171A;
+  --surface2: #1E1E22;
+  --line:     #26262B;
+  --line2:    #34343B;
   /* Texte — trois niveaux, et ils se distinguent reellement.
    *
-   * Mesures sur --surface : 15,4:1 / 11,4:1 / 6,5:1. Les rapports d'un
-   * niveau au suivant sont de 1,35 et 1,75 : la hierarchie se VOIT. */
-  --text:   #F3ECE4;   /* titres et valeurs vives — un blanc casse */
-  --text2:  #D6CCC0;   /* texte courant */
-  --muted:  #A8998B;   /* texte discret — 6,5:1 */
-  --dim:    #75685C;   /* filets et bordures UNIQUEMENT, jamais du texte :
-                          3,3:1, sous le seuil, et c'est assume */
-  /* Identite — l'ocre du paysage d'accueil.
+   * Mesures sur --surface : 16,3:1 / 11,5:1 / 6,6:1. D'un niveau au suivant :
+   * 1,41 puis 1,76 — la hierarchie se VOIT. */
+  --text:   #F4F4F5;   /* titres, valeurs, et le fond du bouton Jouer */
+  --text2:  #CFCFD6;   /* texte courant */
+  --muted:  #9C9CA6;   /* texte discret — 6,6:1 */
+  --dim:    #6E6E78;   /* filets et marques UNIQUEMENT, jamais du texte :
+                          3,6:1, sous le seuil, et c'est assume */
+  /* Identite — le bleu du ciel de la capture d'accueil.
    *
-   * DEUX jetons pour une seule teinte, et ce n'est pas un doublon.
-   * --accent vaut 5,6:1 sur --surface : il peut porter du texte, mais il
-   * sert d'abord a REMPLIR (bouton Jouer, interrupteurs, barre de l'onglet
-   * actif). Sur un bouton plein, le libelle est presque noir : 5,95:1, la
-   * ou le blanc ne tiendrait que 3,2:1. --accent-t est sa version claire,
-   * pour une valeur ou un lien qu'il faut lire vite : 8,7:1. */
-  --accent:   #E8692A;   /* remplissages */
-  --accent-d: #CF5A1F;   /* enfonce */
-  --accent-t: #FF9B63;   /* l'accent quand il porte du TEXTE — 8,7:1 */
-  /* Second accent — le ciel de la meme image. Rare : l'anneau du logo,
-     une information secondaire. */
-  --cyan:   #6FB6E8;
+   * --accent vaut 8,5:1 sur --surface : il marque (interrupteur, onglet,
+   * barre de progression, focus). --accent-t, plus clair, porte le texte
+   * qu'on doit reperer vite : 11,4:1. Sur un aplat d'accent, le libelle est
+   * --bg : 9,2:1. */
+  --accent:   #7DB8EB;
+  --accent-d: #5E9FD8;   /* enfonce */
+  --accent-t: #A9D3F5;   /* l'accent quand il porte du TEXTE */
+  /* Le cyan du logo. Rare : le point de la marque, et rien d'autre. */
+  --cyan:   #5CC8F0;
   /* Etats. L'or reste de l'or : une piece qui coute 250 ne se compte pas
-     en ocre, qui est deja la couleur des actions. */
-  --ok:      #6FCF8B;   /* verifie, chiffre, en ligne */
+     dans la couleur des alertes. */
+  --ok:      #5FD39A;   /* verifie, chiffre, en ligne */
   --warn:    #F0B04A;   /* avertissement */
   --warn-d:  #C97F28;
   --gold:    #F5C451;   /* monnaie et favoris */
-  --danger:  #FF6B5E;   /* erreur */
+  --danger:  #FF6B6B;   /* erreur */
   /* Typographie : une grotesque pour l'interface, une chasse fixe pour
      toute valeur. Geist et Inter passent d'abord s'ils sont installes ;
      sinon Segoe UI Variable, presente sur Windows 11. */
@@ -80,12 +74,15 @@
    *   --radius-s   les boutons, les champs, les entrees de menu
    *   --radius-xs  les touches, les marqueurs
    * Le rayon plein (999px) est reserve aux pastilles. */
-  --radius-l:  14px;
-  --radius:    10px;
-  --radius-s:  8px;
-  --radius-xs: 5px;
-  --rail-w:  236px;
-  --top-h:   58px;
+  --radius-l:  10px;
+  --radius:    8px;
+  --radius-s:  6px;
+  --radius-xs: 4px;
+  --rail-w:  224px;
+  --top-h:   52px;
+  /* Le retrait gauche de l'accueil : le titre, la barre de lancement et
+     les actualites s'alignent sur lui. */
+  --home-x:  clamp(24px, 3.2vw, 48px);
   --pad:     clamp(20px, 3vw, 40px);
   --shadow:  0 22px 60px -12px rgba(0, 0, 0, .65);
 }
@@ -98,7 +95,7 @@ html, body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--body);
-  font-size: 15px;
+  font-size: 14px;
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }
@@ -136,7 +133,7 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
    contenu. L'image du jeu est sur la carte d'accueil, pas derriere tout. */
 #bgChamp {
   background:
-    radial-gradient(120% 90% at 88% 0%, rgba(232, 105, 42, .05), transparent 60%),
+    radial-gradient(120% 90% at 88% 0%, rgba(125, 184, 235, .05), transparent 60%),
     var(--bg);
 }
 
@@ -158,11 +155,11 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
   pointer-events: none;
   background: linear-gradient(
     100deg,
-    rgba(16, 14, 12,.30) 0%,
-    rgba(16, 14, 12,.29) 40%,
-    rgba(16, 14, 12,.27) 58%,
-    rgba(16, 14, 12,.10) 76%,
-    rgba(16, 14, 12,0)   90%);
+    rgba(13, 13, 14,.30) 0%,
+    rgba(13, 13, 14,.29) 40%,
+    rgba(13, 13, 14,.27) 58%,
+    rgba(13, 13, 14,.10) 76%,
+    rgba(13, 13, 14,0)   90%);
 }
 
 /* ------------------------------ Cadre ----------------------------------- */
@@ -183,9 +180,9 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
   width: var(--rail-w);
   flex: 0 0 var(--rail-w);
   display: flex; flex-direction: column;
-  gap: 2px;
-  padding: 16px 12px 14px;
-  background: var(--bg2);
+  gap: 1px;
+  padding: 14px 10px 12px;
+  background: var(--bg);
   border-right: 1px solid var(--line);
 }
 .rail.themed { box-shadow: inset -1px 0 0 var(--theme-a, transparent); }
@@ -197,25 +194,21 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
 }
 
 .mark {
-  width: 38px; height: 38px; flex: 0 0 38px;
-  padding: 7px;
-  color: var(--accent);
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line2);
+  width: 24px; height: 24px; flex: 0 0 24px;
+  color: var(--text);
   -webkit-app-region: no-drag;
 }
 /* L'orbite passe DERRIERE l'anneau sans s'en distinguer si elle a la meme
    densite : on la pose a moitie transparente — le seul moyen, sans contour,
    de rendre un croisement lisible. */
-.mark-orbit { opacity: .5; }
+.mark-orbit { opacity: .45; }
 /* Le point : la seconde couleur de l'identite, et le seul endroit de
    l'interface qui la porte en aplat. */
 .mark-dot { fill: var(--cyan); }
 
 .wordmark {
   font-family: var(--display);
-  font-size: 20px; font-weight: 700;
+  font-size: 17px; font-weight: 700;
   letter-spacing: -.03em;
   color: var(--text);
 }
@@ -223,10 +216,10 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
 .nav-group { display: flex; flex-direction: column; gap: 2px; }
 
 .nav-sec {
-  padding: 16px 12px 6px;
+  padding: 14px 12px 6px;
   font-family: var(--display);
   font-size: 11px; font-weight: 600;
-  letter-spacing: .14em; text-transform: uppercase;
+  letter-spacing: .08em; text-transform: uppercase;
   color: var(--muted);
 }
 
@@ -240,27 +233,25 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
   position: relative;
   display: flex; align-items: center; gap: 13px;
   width: 100%;
-  padding: 10px 12px;
+  height: 34px; padding: 0 12px;
   color: var(--muted);
   text-align: left;
   border-radius: var(--radius-s);
   transition: color .16s, background .16s, box-shadow .16s;
 }
-.nav svg { width: 20px; height: 20px; flex: 0 0 20px; }
+.nav svg { width: 17px; height: 17px; flex: 0 0 17px; }
 .nav-label {
   font-family: var(--body);
-  font-size: 14.5px; font-weight: 600;
+  font-size: 14px; font-weight: 500;
   letter-spacing: 0;
 }
 .nav:hover { color: var(--text); background: rgba(255, 255, 255, .045); }
-/* L'onglet actif : une teinte a peine posee et un filet d'accent a gauche.
-   Pas de cadre lumineux — la barre dit OU l'on est, elle n'a rien a vendre. */
+/* L'onglet actif : un gris un cran plus clair, et c'est tout. Pas de filet
+   d'accent, pas de cadre — la barre dit OU l'on est, elle n'a rien a vendre. */
 .nav.on {
   color: var(--text);
-  background: rgba(232, 105, 42, .12);
-  box-shadow: inset 3px 0 0 var(--accent);
+  background: var(--surface2);
 }
-.nav.on svg { color: var(--accent-t); }
 
 /* Le compte : en bas de la barre, comme dans toute application qui a un
    profil. Son menu s'ouvre VERS LE HAUT, faute de place dessous. */
@@ -269,14 +260,15 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
 .acct {
   display: flex; align-items: center; gap: 11px;
   width: 100%;
-  padding: 9px 11px 9px 9px;
+  padding: 10px 10px 8px;
   text-align: left;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
   transition: background .16s, border-color .16s;
 }
-.acct:hover { background: var(--surface2); border-color: var(--line2); }
+.acct:hover { background: var(--surface); }
 
 /* 36 px : app.js place les regions de la tete en multiples de cette valeur
    (TETE_PX). Changer l'une sans l'autre decale la tete dans sa pastille. */
@@ -323,8 +315,8 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
   border-radius: var(--radius-s);
   transition: background .12s, color .12s;
 }
-.acct-item:hover { background: rgba(232, 105, 42, .12); color: var(--text); }
-.acct-item.danger:hover { background: rgba(255, 107, 94, .16); color: #FFD7D7; }
+.acct-item:hover { background: rgba(125, 184, 235, .12); color: var(--text); }
+.acct-item.danger:hover { background: rgba(255, 107, 107, .16); color: #FFD7D7; }
 .acct-item[disabled] { opacity: .4; pointer-events: none; }
 .am-ic { width: 16px; text-align: center; font-size: 13px; color: var(--accent-t); }
 .am-lab { flex: 1; }
@@ -333,7 +325,7 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
   width: 9px; height: 9px; margin-left: 4px; margin-right: 3px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 0 2px rgba(232, 105, 42, .22);
+  box-shadow: 0 0 0 2px rgba(125, 184, 235, .22);
 }
 .am-dot.invisible { background: transparent; border: 1.5px solid var(--muted); box-shadow: none; }
 .acct-sep { height: 1px; background: var(--line); margin: 6px 4px; }
@@ -363,11 +355,11 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
 /* La recherche est un CHAMP, plus une icone : le raccourci est dit dedans. */
 .search {
   display: flex; align-items: center; gap: 10px;
-  width: min(440px, 40vw); height: 38px;
+  width: min(380px, 36vw); height: 32px;
   padding: 0 8px 0 13px;
   text-align: left;
   color: var(--muted);
-  background: rgba(255, 255, 255, .04);
+  background: var(--bg2);
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
   -webkit-app-region: no-drag;
@@ -392,30 +384,29 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
 
 .enligne {
   display: inline-flex; align-items: center; gap: 8px;
-  height: 38px; padding: 0 13px 0 12px;
+  height: 32px; padding: 0 11px;
   font-size: 12.5px; white-space: nowrap;
   color: var(--muted);
-  background: rgba(255, 255, 255, .04);
-  border: 1px solid var(--line);
+  background: transparent;
+  border: 0;
   border-radius: var(--radius-s);
 }
 .enligne-dot {
   width: 7px; height: 7px; border-radius: 999px;
   background: var(--ok);
-  box-shadow: 0 0 0 3px rgba(111, 207, 139, .18);
 }
 .enligne-n   { color: var(--text); font-variant-numeric: tabular-nums; font-weight: 600; }
 .enligne-lab { opacity: .85; }
 
 .coins {
   display: flex; align-items: center; gap: 8px;
-  height: 38px; padding: 0 14px 0 11px;
-  background: rgba(245, 196, 81, .07);
-  border: 1px solid rgba(245, 196, 81, .22);
+  height: 32px; padding: 0 11px;
+  background: transparent;
+  border: 1px solid transparent;
   border-radius: var(--radius-s);
   transition: border-color .16s, background .16s;
 }
-.coins:hover { border-color: rgba(245, 196, 81, .5); background: rgba(245, 196, 81, .12); }
+.coins:hover { border-color: var(--line2); background: var(--surface); }
 .coins-ic { width: 16px; height: 16px; fill: var(--gold); flex: 0 0 auto; }
 .coins-n {
   font-family: var(--data);
@@ -498,7 +489,7 @@ svg { width: 100%; height: 100%; fill: currentColor; display: block; }
   font-size: 16px;
   transition: background .14s, color .14s;
 }
-.wc:hover { background: rgba(243, 236, 228, .09); color: var(--text); }
+.wc:hover { background: rgba(244, 244, 245, .09); color: var(--text); }
 .wc.danger:hover { background: var(--danger); color: #fff; }
 
 /* ------------------------------ Vues ------------------------------------ */
@@ -565,7 +556,7 @@ h1 {
   padding: 5px 12px;
   font-family: var(--data); font-size: 12.5px; font-weight: 600;
   color: var(--accent-t);
-  background: rgba(232, 105, 42, .12);
+  background: rgba(125, 184, 235, .12);
   border-radius: 999px;
 }
 
@@ -575,36 +566,34 @@ h1 {
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  padding: 10px 19px;
+  padding: 8px 16px;
   font-family: var(--body);
   font-size: 14px; font-weight: 600;
   letter-spacing: 0;
   color: var(--text);
-  background: rgba(255, 255, 255, .04);
+  background: var(--surface);
   border: 1px solid var(--line2);
   border-radius: var(--radius-s);
   transition: background .16s, border-color .16s, color .16s, box-shadow .16s, filter .16s;
 }
-.btn:hover { background: rgba(255, 255, 255, .08); border-color: var(--dim); }
+.btn:hover { background: var(--surface2); border-color: var(--dim); }
 .btn.tight { padding: 7px 14px; font-size: 13px; }
-.btn.ghost:hover { border-color: rgba(232, 105, 42, .55); color: var(--accent-t); background: rgba(232, 105, 42, .09); }
+.btn.ghost:hover { border-color: var(--dim); color: var(--text); background: var(--surface2); }
 
-/* Le bouton plein : un aplat, sans degrade ni lueur. Le libelle est SOMBRE,
-   pas blanc, et c'est une mesure : sur --accent, du blanc ne tient que
-   3,2:1 et le quasi-noir 5,95:1. Le survol eclaircit le fond (--accent-t),
-   ce qui ne coute rien au libelle : il y gagne. */
+/* Le bouton plein : BLANC, comme Jouer, libelle --bg (17,7:1). Un aplat,
+   sans degrade ni lueur. Le blanc veut dire « l'action de cet ecran ». */
 .btn.solid, .btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--text);
+  border-color: var(--text);
   color: var(--bg);
 }
 .btn.solid:hover, .btn.primary:hover {
-  background: var(--accent-t);
-  border-color: var(--accent-t);
+  background: #FFFFFF;
+  border-color: #FFFFFF;
 }
 .btn.solid:active, .btn.primary:active {
-  background: var(--accent-d);
-  border-color: var(--accent-d);
+  background: var(--text2);
+  border-color: var(--text2);
 }
 .btn.solid:disabled, .btn.primary:disabled {
   background: rgba(255, 255, 255, .04);
@@ -616,7 +605,7 @@ h1 {
 .btn.armed {
   border-color: var(--danger);
   color: #FFD7D7;
-  background: rgba(255, 107, 94, .14);
+  background: rgba(255, 107, 107, .14);
 }
 .btn.armed:hover { background: var(--danger); color: #fff; }
 
@@ -624,8 +613,8 @@ h1 {
 
 input[type="text"], input[type="number"], select {
   flex: 1;
-  height: 42px;
-  padding: 0 14px;
+  height: 38px;
+  padding: 0 12px;
   background: var(--bg2);
   border: 1px solid var(--line2);
   border-radius: var(--radius-s);
@@ -635,7 +624,7 @@ input[type="text"], input[type="number"], select {
 }
 input[type="text"]:focus, input[type="number"]:focus, select:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(232, 105, 42, .2);
+  box-shadow: 0 0 0 3px rgba(125, 184, 235, .2);
 }
 input[type="text"]::placeholder { color: var(--muted); }
 /* La fleche du menu : un chevron en donnee incorporee — la politique de
@@ -644,7 +633,7 @@ select {
   appearance: none;
   padding-right: 38px;
   cursor: pointer;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23A8998B' d='M6 9l6 6 6-6z'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%239C9CA6' d='M6 9l6 6 6-6z'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 11px center;
   background-size: 18px;
@@ -655,129 +644,130 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 
 /* ------------------------------ Accueil --------------------------------- */
 
-/* LA CARTE DE LANCEMENT. Une seule chose a faire sur cet ecran : partir.
-   Elle porte une VRAIE image du jeu — un paysage de mesa sous shaders,
-   capture dans Minecraft — et c'est elle qui donne sa couleur au reste :
-   l'ocre de l'accent et le ciel du second accent en sont tires. Le
-   proprietaire l'a vue et l'a gardee (06/12/2026).
-   Sa hauteur suit celle de la fenetre ; `center 58%` garde l'horizon et le
-   lac dans le cadre quand la carte s'aplatit. L'aplat --surface sous
-   l'image est ce qu'on voit si elle manque.
-   Deux tailles, et le moteur choisit : la carte fait jusqu'a 1320 px de
-   large, soit 2640 pixels reels sur un ecran a 200 % — la version 1080p y
-   serait agrandie et floue. La 4K etait deja livree ; elle sert enfin. */
+/* L'accueil n'est plus borne a 1320 px ni pose dans une marge : l'image va
+   d'un bord a l'autre de la colonne, la barre de lancement aussi. Le reste
+   des ecrans garde leur colonne centree. */
+#home.view { padding: 0; }
+#home.view.on { display: flex; flex-direction: column; }
+
+/* L'IMAGE. Une vraie capture du jeu — un paysage de mesa sous shaders — que
+   le proprietaire a choisie et gardee (06/12/2026). Sa hauteur suit celle de
+   la fenetre ; `center 60%` garde l'horizon et le lac quand elle s'aplatit.
+   L'aplat --surface est ce qu'on voit si elle manque.
+   Deux tailles, et le moteur choisit : l'image fait toute la largeur, soit
+   plus de 3000 pixels reels sur un ecran a 200 % — la version 1080p y serait
+   agrandie et floue. */
 .hero {
   position: relative; isolation: isolate;
-  min-height: clamp(380px, 54vh, 540px);
-  display: flex; align-items: stretch;
-  padding: clamp(28px, 3.6vw, 54px);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-l);
-  overflow: hidden;
-  margin-bottom: 34px;
-  background: var(--surface) center 58% / cover no-repeat;
+  flex: 0 0 auto;
+  height: clamp(260px, 52vh, 580px);
+  display: flex; align-items: flex-end;
+  padding: 0 var(--home-x) clamp(24px, 3.6vh, 40px);
+  background: var(--surface) center 60% / cover no-repeat;
   background-image: image-set(
     url("../assets/background_1080p.jpg") 1x,
     url("../assets/background.jpg") 2x);
 }
 
-/* Le voile : il ne sert qu'a LIRE. Dense a gauche, ou sont le titre et le
-   bouton ; presque nul a droite, ou l'image doit rester une image. */
+/* Le voile : il ne sert qu'a LIRE le titre, en bas a gauche. Deux pentes
+   courtes, rien a droite : l'image doit rester une image. */
 .hero-shade {
   position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(90deg,
-    rgba(16, 14, 12, .82) 0%,
-    rgba(16, 14, 12, .36) 52%,
-    rgba(16, 14, 12, .06) 100%);
+  background:
+    linear-gradient(90deg, rgba(13, 13, 14, .78) 0%, rgba(13, 13, 14, .30) 45%, rgba(13, 13, 14, 0) 75%),
+    linear-gradient(0deg, rgba(13, 13, 14, .55) 0%, rgba(13, 13, 14, 0) 38%);
 }
 
-.hero-body {
-  position: relative;
-  width: 100%;
-  display: flex; flex-direction: column; justify-content: flex-end;
-}
-.hero-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(250px, 310px);
-  gap: clamp(22px, 4vw, 64px);
-  align-items: end;
-}
-.hero-main { min-width: 0; }
-
-.hero-label {
-  display: block;
+.hero-text { max-width: 680px; }
+.hero-text .eyebrow { margin-bottom: 12px; letter-spacing: .12em; }
+.hero-title {
   font-family: var(--display);
-  font-size: 12px; font-weight: 600;
-  letter-spacing: .14em; text-transform: uppercase;
-  color: var(--muted);
-  margin-bottom: 10px;
-}
-
-/* Le TITRE de la carte : la version entiere. Il reste cliquable — il mene au
-   choix de version — et le chevron le dit. */
-.verchip {
-  display: inline-flex; align-items: center; gap: 12px;
-  margin-bottom: 26px;
-  padding: 0;
-  color: var(--text);
-  text-align: left;
-  transition: color .16s;
-}
-.verchip:hover { color: var(--accent-t); }
-.verchip svg { width: 24px; height: 24px; opacity: .5; flex: 0 0 24px; }
-.vc-num {
-  font-family: var(--display);
-  font-size: clamp(36px, 4.8vw, 64px);
-  font-weight: 700; letter-spacing: -.04em;
+  font-size: clamp(38px, 4.6vw, 68px);
+  font-weight: 700;
+  letter-spacing: -.035em;
   line-height: 1;
 }
 
-.hero-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+/* LA BARRE DE LANCEMENT. Une ligne : la version et le moyen d'en changer,
+   l'etat du client, ce qui se passe, le bouton. */
+.launchbar {
+  flex: 0 0 auto;
+  padding: 18px 24px 18px var(--home-x);
+  background: var(--bg2);
+  border-bottom: 1px solid var(--line);
+}
+.lb-row { display: flex; align-items: center; gap: 18px 34px; flex-wrap: wrap; }
 
-/* Les pastilles d'information ne sont PAS cliquables, et leur forme le dit :
-   pas de survol, pas de curseur de main. */
-.hero-pill {
-  display: inline-flex; align-items: center;
-  padding: 10px 17px;
-  font-size: 13.5px; color: var(--text2);
-  background: rgba(255, 255, 255, .06);
-  border: 1px solid rgba(255, 255, 255, .10);
-  border-radius: 999px;
+.verchip {
+  display: inline-flex; align-items: center; gap: 14px;
+  height: 52px; padding: 0 16px 0 12px;
+  color: var(--text);
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-s);
+  transition: border-color .16s, background .16s;
+}
+.verchip:hover { border-color: var(--dim); background: var(--surface2); }
+.verchip svg {
+  width: 14px; height: 14px; flex: 0 0 14px; margin-left: 6px;
+  fill: none; stroke: var(--muted); stroke-width: 2;
+}
+/* Un bloc d'herbe en deux aplats : on reconnait Minecraft avant de lire. */
+.vc-ic {
+  width: 28px; height: 28px; flex: 0 0 28px;
+  border-radius: var(--radius-xs);
+  background: linear-gradient(#6B8F3F 0 45%, #4B6B2E 45% 100%);
+}
+.vc-t { display: flex; flex-direction: column; line-height: 1.25; }
+.vc-k { font-size: 11.5px; color: var(--muted); }
+.vc-v { font-size: 14.5px; font-weight: 600; white-space: nowrap; }
+
+/* L'etat du client, en colonnes separees par des filets : la cle au-dessus,
+   la valeur dessous. La valeur vient AVANT la cle dans le document — c'est
+   elle qu'on cherche — d'ou `column-reverse`. */
+.hero-stats { display: flex; align-items: center; }
+.stat {
+  display: flex; flex-direction: column-reverse;
+  gap: 2px;
+  padding: 0 26px;
+  border-left: 1px solid var(--line);
+  line-height: 1.3;
+}
+.stat:first-child { border-left: 0; padding-left: 0; }
+.stat-val {
+  font-family: var(--data);
+  font-size: 15px; font-weight: 600;
+  color: var(--text);
   white-space: nowrap;
 }
-.hero-stat {
-  display: block;
-  margin-top: 16px;
-  font-family: var(--data); font-size: 12.5px;
-  color: var(--muted);
-}
+.stat-val.good { color: var(--text); }
+.stat-val.warn { color: var(--warn); }
+.stat-val.bad  { color: var(--danger); }
+.stat-key { font-size: 11.5px; color: var(--muted); }
 
-/* La seule surface PLEINE de l'ecran, et un aplat. Libelle sombre, pas
-   blanc : sur --accent, du blanc ne tient que 3,2:1, le quasi-noir 5,95:1. */
+.lb-go { margin-left: auto; display: flex; align-items: center; gap: 22px; }
+.hero-stat { font-size: 13px; color: var(--text2); white-space: nowrap; }
+
+/* LE BOUTON. Blanc, et la seule surface claire de l'ecran : c'est lui qu'on
+   voit en premier. Un aplat, sans degrade ni lueur ; le libelle est --bg,
+   17,7:1. */
 .launch {
-  display: inline-flex; align-items: center; justify-content: center;
-  height: 56px; padding: 0 44px;
-  background: var(--accent);
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  height: 52px; min-width: 208px; padding: 0 28px;
+  background: var(--text);
   color: var(--bg);
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-l);
-  transition: background .16s, border-color .16s, transform .16s;
+  border: 1px solid var(--text);
+  border-radius: var(--radius-s);
+  transition: background .14s, border-color .14s;
 }
-.launch:hover:not(:disabled) {
-  background: var(--accent-t);
-  border-color: var(--accent-t);
-  transform: translateY(-1px);
-}
-.launch:active:not(:disabled) {
-  background: var(--accent-d);
-  border-color: var(--accent-d);
-  transform: translateY(0);
-}
+.launch svg { width: 14px; height: 14px; flex: 0 0 14px; }
+.launch:hover:not(:disabled) { background: #FFFFFF; border-color: #FFFFFF; }
+.launch:active:not(:disabled) { background: var(--text2); border-color: var(--text2); }
 .launch:disabled {
-  background: rgba(255, 255, 255, .04);
+  background: var(--surface);
   border-color: var(--line2);
   color: var(--muted);
-  box-shadow: none;
   cursor: not-allowed;
 }
 .lb-main {
@@ -786,10 +776,12 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   letter-spacing: .01em;
 }
 
-.prog { margin-top: 20px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+/* La progression s'ouvre DANS la barre, sous la ligne : le bouton et ce
+   qu'il declenche restent ensemble. */
+.prog { margin-top: 16px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .prog-track {
-  flex: 1; min-width: 140px; height: 6px;
-  background: rgba(255, 255, 255, .10);
+  flex: 1; min-width: 140px; height: 4px;
+  background: var(--line);
   border-radius: 999px;
   overflow: hidden;
 }
@@ -799,74 +791,76 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   border-radius: 999px;
   transition: width .3s ease;
 }
-.prog-label { font-family: var(--data); font-size: 13px; color: var(--text2); }
+.prog-label { font-family: var(--data); font-size: 12.5px; color: var(--text2); }
 
-/* L'etat du client, DANS la carte : trois lignes que rien d'autre ne dit
-   (la version et le compte sont deja le titre et le surtitre). Un panneau
-   sombre et opaque a 78 % : il se pose sur la partie CLAIRE de l'image, et
-   un flou derriere lui aurait ete la vitre qu'on a retiree partout. */
-.hero-stats {
-  display: flex; flex-direction: column;
-  padding: 6px 0;
-  background: rgba(16, 14, 12, .78);
-  border: 1px solid rgba(243, 236, 228, .14);
-  border-radius: var(--radius);
-}
-/* La valeur vient avant la cle dans le document — c'est elle qu'on cherche —
-   et la ligne est inversee pour que la cle reste a gauche. */
-.stat {
-  display: flex; flex-direction: row-reverse;
-  align-items: baseline; justify-content: space-between;
-  gap: 22px;
-  padding: 13px 20px;
-  border-bottom: 1px solid rgba(255, 255, 255, .06);
-}
-.stat:last-child { border-bottom: 0; }
-.stat-val {
-  font-family: var(--data);
-  font-size: 15px; font-weight: 600;
-  color: var(--text);
-  white-space: nowrap;
-}
-.stat-val.good { color: var(--accent-t); }
-.stat-val.warn { color: var(--warn); }
-.stat-val.bad  { color: var(--danger); }
-.stat-key { font-size: 13.5px; color: var(--muted); }
-
-/* LES ACTUALITES. La premiere est mise en avant sur deux colonnes : une
-   grille ou toutes les cartes pesent pareil ne dit pas ce qui compte. */
-.news {
+/* SOUS LA BARRE : les actualites a gauche, les amis a droite. Des listes a
+   filets, pas des cartes. */
+.home-below {
+  flex: 1 0 auto;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  align-items: stretch;
+  grid-template-columns: minmax(0, 1fr) 360px;
 }
+.home-news {
+  min-width: 0;
+  padding: 26px 40px 32px var(--home-x);
+  border-right: 1px solid var(--line);
+}
+.home-friends { min-width: 0; padding: 26px 24px 32px 28px; display: flex; flex-direction: column; }
+
+.h2row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  margin-bottom: 16px;
+}
+.h2 { font-family: var(--display); font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+.h2-n { font-family: var(--data); font-size: 12px; color: var(--muted); }
+
+/* La premiere actualite est l'article : titre et phrase entiere. Les autres
+   sont des lignes. Une colonne de dates a gauche, la meme pour toutes : on
+   lit la chronologie de haut en bas sans chercher. */
+.news { display: flex; flex-direction: column; }
 .news-item {
-  display: flex; flex-direction: column; align-items: flex-start;
-  padding: 20px 22px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  transition: border-color .16s, background .16s, transform .16s;
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 24px;
+  align-items: baseline;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
 }
-.news-item:first-child {
-  grid-column: span 2; grid-row: span 2;
-  justify-content: center;
-  padding: 30px 32px;
-}
-.news-item:first-child .news-text { font-size: 22px; line-height: 1.5; font-weight: 600; letter-spacing: -.015em; color: var(--text); }
-.news-item:hover { border-color: var(--line2); background-color: var(--surface2); transform: translateY(-1px); }
-/* La date est une LIGNE, plus une pastille : une capsule teintee par
-   article faisait une rangee de badges au-dessus de textes qui n'en
-   demandaient pas. */
+.news-item.une { padding: 0 0 20px; }
 .news-date {
-  display: block;
-  margin-bottom: 12px;
-  font-family: var(--data); font-size: 12px; font-weight: 600;
-  letter-spacing: .04em;
-  color: var(--accent-t);
+  display: flex; flex-direction: column; gap: 2px;
+  font-family: var(--data); font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
 }
-.news-text { font-size: 14.5px; line-height: 1.6; color: var(--text2); }
+.news-cat { font-family: var(--body); font-size: 12px; font-weight: 600; color: var(--accent-t); }
+.news-body { min-width: 0; }
+.news-title { display: inline; font-size: 14px; font-weight: 600; color: var(--text); }
+.news-item .news-text {
+  display: inline; margin-left: 10px;
+  font-size: 13.5px; color: var(--muted);
+}
+.news-item.une .news-title {
+  display: block; margin-bottom: 6px;
+  font-family: var(--display);
+  font-size: 20px; letter-spacing: -.015em;
+}
+.news-item.une .news-text {
+  display: block; margin-left: 0;
+  font-size: 14px; line-height: 1.55; color: var(--text2);
+  max-width: 72ch;
+}
+
+/* Les amis : qui est la. Les hors-ligne restent, en retrait. */
+.home-fr-list { display: flex; flex-direction: column; }
+.home-fr { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+.home-fr.off { opacity: .55; }
+.home-fr .fr-face { width: 30px; height: 30px; flex: 0 0 30px; }
+.home-fr-t { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.home-fr-nom { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-fr-etat { font-size: 12.5px; color: var(--muted); }
+.home-fr-vide { font-size: 13px; color: var(--muted); line-height: 1.5; }
+.home-fr-all { margin-top: 14px; align-self: stretch; }
 
 /* ------------------------------ Tableaux d'etat ------------------------- */
 
@@ -933,7 +927,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   overflow: hidden;
   transition: border-color .16s, transform .16s, box-shadow .16s;
 }
-.vertile:hover { border-color: rgba(232, 105, 42, .5); transform: translateY(-2px); }
+.vertile:hover { border-color: rgba(125, 184, 235, .5); transform: translateY(-2px); }
 .vertile.on {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
@@ -942,7 +936,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 /* Un degrade de lecture, sous le texte et au-dessus de la couleur d'epoque. */
 .vertile::after {
   content: ""; position: absolute; inset: 0;
-  background: linear-gradient(to top, rgba(16, 14, 12, .72), transparent 62%);
+  background: linear-gradient(to top, rgba(13, 13, 14, .72), transparent 62%);
   pointer-events: none;
 }
 .vertile.on::before {
@@ -968,8 +962,8 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   position: absolute; top: 14px; right: 14px; z-index: 3;
   width: 34px; height: 34px;
   font-size: 14px; color: var(--text);
-  background: rgba(16, 14, 12, .55);
-  border: 1px solid rgba(243, 236, 228, .16);
+  background: rgba(13, 13, 14, .55);
+  border: 1px solid rgba(244, 244, 245, .16);
   border-radius: 10px;
   opacity: 0; transition: opacity .14s, background .14s, color .14s;
 }
@@ -1001,33 +995,33 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 
 .modprofils {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-  margin-bottom: 26px;
+  margin-bottom: 18px;
 }
 .modprofils:empty { display: none; }
 .modprofils-lead {
   font-size: 12px; font-weight: 600; color: var(--muted);
-  letter-spacing: .12em; text-transform: uppercase;
+  letter-spacing: .08em; text-transform: uppercase;
   margin-right: 6px;
 }
 .profil {
   display: inline-flex; align-items: center; gap: 8px;
-  padding: 7px 15px;
-  background: rgba(255, 255, 255, .04);
+  height: 32px; padding: 0 13px;
+  background: var(--surface);
   border: 1px solid var(--line2);
-  border-radius: 999px;
+  border-radius: var(--radius-s);
   color: var(--text2);
-  font-size: 13.5px; font-weight: 500;
+  font-size: 13px; font-weight: 500;
   transition: border-color .14s, color .14s, background .14s;
 }
-.profil:hover { border-color: rgba(232, 105, 42, .6); color: var(--text); }
+.profil:hover { border-color: var(--dim); color: var(--text); }
 .profil.on {
-  border-color: var(--accent);
+  border-color: var(--text);
   color: var(--text);
-  background: rgba(232, 105, 42, .18);
+  background: var(--surface2);
 }
 .profil-nom { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profil-n { font-family: var(--data); font-size: 11.5px; color: var(--muted); }
-.profil.on .profil-n { color: var(--accent-t); }
+.profil.on .profil-n { color: var(--text2); }
 .profil.ghost { color: var(--muted); border-style: dashed; background: transparent; }
 .profil.ghost:hover { color: var(--text); border-style: solid; }
 
@@ -1035,73 +1029,113 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 .fabric-act:empty { display: none; }
 .fabric-note { font-size: 13.5px; color: var(--text2); line-height: 1.55; max-width: 62ch; }
 
-.modbody { padding-bottom: 8px; }
-.modgroup { margin-bottom: 38px; }
-.modgroup-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 16px; }
-.modgroup-head h4 {
-  font-family: var(--display);
-  font-size: 20px; font-weight: 700; letter-spacing: -.025em;
-}
-.modgroup-head span { font-size: 14px; color: var(--muted); }
-.modgrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
-  gap: 12px;
-}
-
-/* Une carte de mod, et son INTERRUPTEUR : la case a cocher de treize pixels
-   etait une boite d'un autre age. Le bouton est cree avant le texte par
-   app.js ; `order` le passe a droite sans toucher au script. */
-.mod {
-  display: flex; align-items: flex-start; gap: 14px;
-  padding: 17px 18px;
-  text-align: left;
-  background: var(--surface);
+/* Chercher, filtrer. */
+.modtools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.modsearch {
+  display: flex; align-items: center; gap: 9px;
+  width: min(320px, 100%); height: 34px;
+  padding: 0 11px;
+  color: var(--muted);
+  background: var(--bg2);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  transition: border-color .16s, background .16s, transform .16s;
+  border-radius: var(--radius-s);
+  transition: border-color .14s;
 }
-/* Le corps de la carte est un <span>, pas un <div> : app.js le cree ainsi. */
-.mod > span:not(.mod-box) { flex: 1; min-width: 0; display: block; }
-.mod:hover { border-color: rgba(232, 105, 42, .5); transform: translateY(-1px); }
-/* Un mod actif : l'interrupteur dit deja « oui » ; la carte se contente
-   d'un filet d'accent et d'une teinte a peine posee. */
-.mod.on {
-  background: rgba(232, 105, 42, .07);
-  border-color: rgba(232, 105, 42, .5);
+.modsearch:focus-within { border-color: var(--accent); }
+.modsearch svg { width: 14px; height: 14px; flex: 0 0 14px; fill: none; stroke: currentColor; stroke-width: 2; }
+.modsearch input {
+  flex: 1; min-width: 0; height: 100%;
+  background: transparent; border: 0; outline: none;
+  font-size: 13px; color: var(--text);
 }
+.modsearch input::placeholder { color: var(--muted); }
+.modsearch input::-webkit-search-cancel-button { filter: invert(.7); }
+
+.seg {
+  display: flex; height: 34px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  overflow: hidden;
+}
+.seg-b {
+  display: flex; align-items: center; gap: 7px;
+  padding: 0 13px;
+  font-size: 13px; color: var(--muted);
+  border-left: 1px solid var(--line);
+  transition: background .14s, color .14s;
+}
+.seg-b:first-child { border-left: 0; }
+.seg-b:hover { color: var(--text); }
+.seg-b.on { background: var(--surface2); color: var(--text); }
+.seg-b i { font-style: normal; font-family: var(--data); font-size: 11px; color: var(--dim); }
+.seg-b.on i { color: var(--muted); }
+
+/* LA TABLE. Une ligne par mod : l'interrupteur, le nom et ce qu'il fait,
+   la categorie, les versions ou il tourne. Les colonnes de l'en-tete et des
+   lignes sont dans la meme regle : elles ne peuvent pas se decaler. */
+.modhead, .mod {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 150px 190px;
+  align-items: center;
+  column-gap: 14px;
+}
+.modhead {
+  padding: 10px 14px;
+  font-size: 11.5px; font-weight: 600;
+  letter-spacing: .04em; text-transform: uppercase;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+.modbody { padding-bottom: 8px; }
+.mod {
+  width: 100%;
+  min-height: 58px;
+  padding: 9px 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  transition: background .12s;
+}
+.mod:hover { background: var(--surface); }
+
+/* L'interrupteur. Blanc quand il est mis, comme le bouton Jouer : le blanc
+   veut dire « ceci est actif ». */
 .mod-box {
-  order: 2;
   position: relative;
-  flex: 0 0 42px; width: 42px; height: 25px;
-  margin-top: 1px;
+  width: 34px; height: 20px;
   background: var(--line2);
   border-radius: 999px;
-  transition: background .18s;
+  transition: background .16s;
 }
 .mod-box::after {
   content: "";
   position: absolute; top: 3px; left: 3px;
-  width: 19px; height: 19px;
+  width: 14px; height: 14px;
   border-radius: 50%;
   background: var(--muted);
-  transition: transform .18s, background .18s;
+  transition: transform .16s, background .16s;
 }
-.mod.on .mod-box { background: var(--accent); }
-.mod.on .mod-box::after { transform: translateX(17px); background: #fff; }
-.mod-name { font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 7px; }
-.mod-star { color: var(--gold); font-size: 13px; }
-.mod-desc { display: block; font-size: 13.5px; color: var(--text2); margin-top: 4px; line-height: 1.45; }
+.mod.on .mod-box { background: var(--text); }
+.mod.on .mod-box::after { transform: translateX(14px); background: var(--bg); }
 
-/* Un mod absent de cet arbre, ou sans effet : la carte reste LISIBLE et dit
-   pourquoi, mais cesse de repondre. */
-.mod.unavailable { cursor: default; opacity: .55; }
-.mod.unavailable:hover { background: var(--surface); border-color: var(--line); transform: none; }
-.mod-unavailable {
-  display: block;
-  margin-top: 6px;
-  font-size: 12.5px; color: var(--muted);
+.mod-main { display: flex; flex-direction: column; min-width: 0; }
+.mod-name { font-size: 14px; font-weight: 600; color: var(--text); display: flex; align-items: center; gap: 7px; }
+.mod-star { color: var(--gold); font-size: 11px; }
+.mod-desc {
+  font-size: 12.5px; color: var(--muted); margin-top: 2px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.mod-cat { font-size: 13px; color: var(--text2); }
+.mod-mc { font-family: var(--data); font-size: 12px; color: var(--ok); }
+
+/* Un mod absent de cet arbre, ou sans effet : la ligne reste LISIBLE et dit
+   pourquoi, mais cesse de repondre. */
+.mod.unavailable { cursor: default; }
+.mod.unavailable:hover { background: transparent; }
+.mod.unavailable .mod-box { opacity: .35; }
+.mod.unavailable .mod-name { color: var(--muted); }
+.mod.unavailable .mod-cat { color: var(--muted); }
+.mod-unavailable { font-family: var(--body); font-size: 12px; color: var(--warn); line-height: 1.35; }
+.mod-vide { padding: 28px 14px; font-size: 13.5px; color: var(--muted); }
 
 /* ------------------------------ Boutique -------------------------------- */
 
@@ -1135,9 +1169,9 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   border-radius: var(--radius);
   transition: border-color .16s, background .16s, transform .16s;
 }
-.piece:hover { border-color: rgba(232, 105, 42, .5); background: var(--surface2); transform: translateY(-2px); }
-.piece.owned { border-color: rgba(232, 105, 42, .4); }
-.piece.on { border-color: var(--accent); background: rgba(232, 105, 42, .09); }
+.piece:hover { border-color: rgba(125, 184, 235, .5); background: var(--surface2); transform: translateY(-2px); }
+.piece.owned { border-color: rgba(125, 184, 235, .4); }
+.piece.on { border-color: var(--accent); background: rgba(125, 184, 235, .09); }
 .piece-top { display: flex; align-items: flex-start; gap: 13px; }
 .piece-ic {
   width: 52px; height: 52px; flex: 0 0 auto;
@@ -1176,10 +1210,10 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   border-radius: 999px;
   transition: border-color .14s, color .14s, background .14s;
 }
-.piece-act:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-t); background: rgba(232, 105, 42, .12); }
+.piece-act:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-t); background: rgba(125, 184, 235, .12); }
 .piece-act:disabled { opacity: .4; cursor: default; }
-.piece-act.primary { border-color: rgba(232, 105, 42, .6); color: var(--accent-t); background: rgba(232, 105, 42, .12); }
-.piece-act.primary:hover:not(:disabled) { background: rgba(232, 105, 42, .22); color: var(--text); }
+.piece-act.primary { border-color: rgba(125, 184, 235, .6); color: var(--accent-t); background: rgba(125, 184, 235, .12); }
+.piece-act.primary:hover:not(:disabled) { background: rgba(125, 184, 235, .22); color: var(--text); }
 
 .locker {
   display: grid;
@@ -1233,8 +1267,8 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   border-radius: var(--radius);
   transition: border-color .16s, background .16s;
 }
-.shader:hover { border-color: rgba(232, 105, 42, .5); background: var(--surface2); }
-.shader.on { border-color: var(--accent); background: rgba(232, 105, 42, .09); }
+.shader:hover { border-color: rgba(125, 184, 235, .5); background: var(--surface2); }
+.shader.on { border-color: var(--accent); background: rgba(125, 184, 235, .09); }
 .shader-id { flex: 1 1 auto; min-width: 0; }
 .shader-name { font-family: var(--display); font-size: 15.5px; font-weight: 600; color: var(--text); }
 .shader-meta { font-family: var(--data); font-size: 12.5px; color: var(--muted); margin-top: 4px; }
@@ -1269,7 +1303,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   border-radius: 10px;
   transition: color .14s, background .14s;
 }
-.srv-del:hover { color: var(--danger); background: rgba(255, 107, 94, .12); }
+.srv-del:hover { color: var(--danger); background: rgba(255, 107, 107, .12); }
 
 /* ------------------------------ Amis ------------------------------------ */
 
@@ -1317,7 +1351,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   text-align: center;
   border-radius: 999px;
 }
-.fr-tab:not(.on) .fr-count { color: var(--text2); background: rgba(243, 236, 228, .12); }
+.fr-tab:not(.on) .fr-count { color: var(--text2); background: rgba(244, 244, 245, .12); }
 .fr-count.zero { display: none; }
 
 .fr-search { display: flex; gap: 8px; padding: 14px; }
@@ -1340,7 +1374,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   transition: background .13s;
 }
 .fr-row:hover { background: rgba(255, 255, 255, .04); }
-.fr-row.on { background: rgba(232, 105, 42, .14); }
+.fr-row.on { background: rgba(125, 184, 235, .14); }
 .fr-face {
   position: relative;
   width: 36px; height: 36px; flex: 0 0 36px;
@@ -1421,8 +1455,8 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   border-radius: var(--radius);
   transition: border-color .14s, background .14s;
 }
-.sk-cape:hover { border-color: rgba(232, 105, 42, .5); }
-.sk-cape.on { border-color: var(--accent); background: rgba(232, 105, 42, .1); }
+.sk-cape:hover { border-color: rgba(125, 184, 235, .5); }
+.sk-cape.on { border-color: var(--accent); background: rgba(125, 184, 235, .1); }
 .sk-cape-vue {
   width: 40px; height: 64px;
   background-repeat: no-repeat;
@@ -1470,7 +1504,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 }
 .jr-lvl:hover { color: var(--text2); }
 .jr-lvl.on { color: var(--text); background: var(--surface2); }
-.jr-lvl[data-niveau="err"].on { color: #FFD7D7; background: rgba(255, 107, 94, .18); }
+.jr-lvl[data-niveau="err"].on { color: #FFD7D7; background: rgba(255, 107, 107, .18); }
 
 .jr-tools { display: flex; gap: 6px; }
 .jr-tool {
@@ -1481,7 +1515,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   border-radius: var(--radius-s);
   transition: color .13s, background .13s, border-color .13s;
 }
-.jr-tool:hover { color: var(--text); background: rgba(232, 105, 42, .12); border-color: var(--line2); }
+.jr-tool:hover { color: var(--text); background: rgba(125, 184, 235, .12); border-color: var(--line2); }
 .jr-tool.on { color: var(--bg); background: var(--accent); border-color: var(--accent); }
 .jr-tool.danger:hover { background: var(--danger); color: #fff; border-color: var(--danger); }
 
@@ -1508,7 +1542,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   min-height: 220px;
   overflow-y: auto;
   padding: 18px 20px;
-  background: rgba(16, 14, 12, .88);
+  background: rgba(13, 13, 14, .88);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   font-family: var(--data);
@@ -1607,7 +1641,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   position: fixed; inset: 0;
   display: none;
   align-items: center; justify-content: center;
-  background: rgba(16, 14, 12, .9);
+  background: rgba(13, 13, 14, .9);
 }
 #ov { z-index: 60; }
 #ov.on { display: flex; }
@@ -1645,7 +1679,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   display: grid; place-items: center;
   font-family: var(--data); font-size: 12px; font-weight: 700;
   color: var(--accent-t);
-  background: rgba(232, 105, 42, .16);
+  background: rgba(125, 184, 235, .16);
   border-radius: 50%;
 }
 .steps b { color: var(--text); user-select: text; }
@@ -1672,7 +1706,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   position: fixed; inset: 0; z-index: 125;
   display: grid; place-items: center;
   padding: 24px;
-  background: rgba(16, 14, 12, .8);
+  background: rgba(13, 13, 14, .8);
 }
 .modal-card {
   width: min(450px, 92vw);
@@ -1696,7 +1730,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   font-family: var(--data); font-size: 13.5px;
   word-break: break-all;
 }
-.claim-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(232, 105, 42, .2); }
+.claim-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(125, 184, 235, .2); }
 .claim-state { min-height: 20px; font-size: 13.5px; color: var(--text2); }
 .claim-state.ok  { color: var(--ok); }
 .claim-state.bad { color: var(--danger); }
@@ -1743,7 +1777,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 /* Reglages de version. */
 .vs {
   position: fixed; inset: 0; z-index: 90;
-  background: rgba(16, 14, 12, .82);
+  background: rgba(13, 13, 14, .82);
   display: flex; align-items: center; justify-content: center;
   padding: 26px;
 }
@@ -1788,7 +1822,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   transition: background .13s, color .13s;
 }
 .vs-tab:hover { color: var(--text); background: rgba(255, 255, 255, .04); }
-.vs-tab.on { color: var(--text); background: rgba(232, 105, 42, .16); }
+.vs-tab.on { color: var(--text); background: rgba(125, 184, 235, .16); }
 .vs-pane { padding: 24px 28px; overflow-y: auto; min-height: 270px; }
 .vs-page { display: none; }
 .vs-page.on { display: block; }
@@ -1854,7 +1888,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   position: fixed; inset: 0; z-index: 120;
   display: grid; place-items: start center;
   padding-top: 13vh;
-  background: rgba(16, 14, 12, .76);
+  background: rgba(13, 13, 14, .76);
 }
 .pal-card {
   width: min(600px, 92vw);
@@ -1879,7 +1913,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   border-radius: var(--radius-s);
 }
 .pal-item:hover { background: rgba(255, 255, 255, .04); }
-.pal-item.on { background: rgba(232, 105, 42, .18); }
+.pal-item.on { background: rgba(125, 184, 235, .18); }
 .pal-lab { font-size: 14px; color: var(--text); }
 .pal-ou  { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
 .pal-foot { display: flex; gap: 18px; padding: 10px 18px; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); }
@@ -1914,7 +1948,7 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   /* Le nom du joueur reste LISIBLE par un lecteur d ecran : le bouton du
      compte n a pas d aria-label, il tire son nom de ce texte. */
   .acct-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .nav { width: 52px; justify-content: center; padding: 12px 0; }
+  .nav { width: 52px; height: 40px; justify-content: center; padding: 0; }
   .nav-group { align-items: center; }
   .acct { width: 52px; justify-content: center; padding: 8px; }
   .acct-menu { left: 4px; }
@@ -1926,19 +1960,30 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   .verinfo { order: -1; }
   .locker-preview { position: static; }
   .sk { grid-template-columns: minmax(0, 1fr); }
-  .news { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .news-item:first-child { grid-column: 1 / -1; grid-row: auto; padding: 24px 26px; }
-  .news-item:first-child .news-text { font-size: 19px; }
+  /* Les amis passent SOUS les actualites ; la table des mods perd sa
+     colonne Categorie, la moins utile des quatre. */
+  .home-below { grid-template-columns: minmax(0, 1fr); }
+  .home-news { border-right: 0; border-bottom: 1px solid var(--line); }
+  .home-friends { padding-left: var(--home-x); }
+  .modhead, .mod { grid-template-columns: 48px minmax(0, 1fr) 170px; }
+  .mod-cat, .modhead span:nth-child(3) { display: none; }
 }
 
 @media (max-width: 860px) {
-  .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
-  .hero-stats { flex-direction: row; }
-  .stat { flex: 1; flex-direction: column-reverse; align-items: flex-start; gap: 6px; border-bottom: 0; border-right: 1px solid rgba(255, 255, 255, .06); }
-  .stat:last-child { border-right: 0; }
+  /* La barre de lancement passe sur deux lignes : version et bouton en
+     haut, l etat du client dessous. */
+  .hero-stats { order: 3; width: 100%; }
+  .lb-go { gap: 14px; }
+  .hero-stat { white-space: normal; }
+  .launch { min-width: 0; }
+  .news-item { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .news-date { flex-direction: row; gap: 10px; }
+  .modhead, .mod { grid-template-columns: 48px minmax(0, 1fr); }
+  /* Les versions passent sous le nom plutot que de disparaitre : c est
+     la que s ecrit pourquoi un mod est indisponible. */
+  .mod-mc { grid-column: 2; margin-top: 4px; }
+  .modhead span:nth-child(4) { display: none; }
   .fr { grid-template-columns: 270px minmax(0, 1fr); }
-  .news { grid-template-columns: minmax(0, 1fr); }
-  .news-item:first-child { grid-column: auto; }
   .vs-body { grid-template-columns: 170px 1fr; }
 }
 
