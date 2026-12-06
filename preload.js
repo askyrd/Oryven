@@ -144,4 +144,7 @@ contextBridge.exposeInMainWorld("eg", {
   openExternal:  (u)     => ipcRenderer.invoke("open-external", u),
   appInfo:       ()      => ipcRenderer.invoke("app-info"),
   versionCheck:  ()      => ipcRenderer.invoke("version-check"),
+
+  /* Demarrage : les donnees sont la, la fenetre de chargement peut partir. */
+  interfacePrete: ()     => ipcRenderer.send("interface-prete"),
 });

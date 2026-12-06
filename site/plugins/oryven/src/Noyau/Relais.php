@@ -163,6 +163,15 @@ final class Relais
                     return [401, ['ok' => false, 'error' => 'non_authentifie']];
                 }
                 $id = $vu['identity'];
+
+                /* Un bannissement prend effet TOUT DE SUITE. Les sessions
+                   (12 h) emises avant le ban ouvraient encore boutique, amis
+                   et jeton de presence jusqu'a leur expiration. Seule la
+                   licence repond quand meme : c'est elle qui dit au launcher
+                   « banni », avec le motif. Revue du 06/12/2026. */
+                if ($gestionnaire !== 'verifierLicence' && $this->estBanni($id['uuid'])) {
+                    return [403, ['ok' => false, 'error' => 'banni']];
+                }
             }
 
             return $this->{$gestionnaire}($corps, $entetes, $id);
@@ -187,6 +196,13 @@ final class Relais
     private static function mauvaisJson(): array
     {
         return [400, ['ok' => false, 'error' => 'bad_json']];
+    }
+
+    private function estBanni(string $uuid): bool
+    {
+        $j = $this->d->un('SELECT banni FROM joueurs WHERE uuid = ?', [$uuid]);
+
+        return $j !== null && (int) $j['banni'] === 1;
     }
 
     /** Menage occasionnel des tables a duree de vie, sans tache planifiee. */
@@ -803,6 +819,13 @@ final class Relais
         }
         if (! Regles::estPseudo($id['name'])) {
             return [400, ['ok' => false, 'error' => 'invalid_name']];
+        }
+        /* Le jeton de presence vit lui aussi plusieurs heures : un joueur
+           banni ne s'affiche plus, ni lui ni ses cosmetiques. */
+        if ($this->estBanni($id['uuid'])) {
+            $this->d->executer('DELETE FROM presences WHERE uuid = ?', [$id['uuid']]);
+
+            return [403, ['ok' => false, 'error' => 'banni']];
         }
 
         $version = mb_substr((string) ($b['version'] ?? ''), 0, 24);

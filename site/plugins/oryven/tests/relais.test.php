@@ -278,7 +278,15 @@ egal([true, 'Fondateur', true], [$c['licensed'] ?? null, $c['licence'] ?? null, 
 $g->bannir(ALICE, 'triche');
 [, $c] = appel($r, 'POST', '/check-license', [], bearer('jeton-alice'));
 egal([false, 'banned', 'triche'], [$c['licensed'] ?? null, $c['status'] ?? null, $c['motif'] ?? null], 'le bannissement prime sur la licence');
+/* Revue du 06/12/2026 : le ban coupe aussi ce que la session deja emise
+   ouvrait encore (portefeuille, amis, jeton de presence). */
+[$st, $c] = appel($r, 'POST', '/wallet/get', [], bearer('jeton-alice'));
+egal([403, 'banni'], [$st, $c['error'] ?? null], 'banni : le portefeuille est ferme tout de suite');
+[$st] = appel($r, 'POST', '/v1/presence-token', [], bearer('jeton-alice'));
+egal(403, $st, 'banni : plus de jeton de presence');
 $g->debannir(ALICE);
+[$st] = appel($r, 'POST', '/wallet/get', [], bearer('jeton-alice'));
+egal(200, $st, 'debanni : le portefeuille rouvre');
 [, $c] = appel($r, 'POST', '/check-license', [], bearer('jeton-alice'));
 egal(true, $c['licensed'] ?? null, 'debanni');
 

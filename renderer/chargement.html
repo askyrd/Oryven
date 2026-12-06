@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<!-- Fenetre de chargement du demarrage (voir creerFenetreChargement dans
+     main.js). Aucun script : elle ne fait qu'attendre que la fenetre
+     principale ait ses donnees, et c'est le processus principal qui la
+     retire. Meme politique que index.html, sans rien d'autre que le style. -->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none';">
+<title>Oryven Client</title>
+<link rel="stylesheet" href="chargement.css">
+</head>
+<body>
+  <main class="carte">
+    <div class="marque">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <linearGradient id="sat-bandes" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#C9A56B"/><stop offset=".22" stop-color="#E8D3A2"/>
+            <stop offset=".34" stop-color="#D2B079"/><stop offset=".5" stop-color="#F0DFB4"/>
+            <stop offset=".64" stop-color="#C79A5E"/><stop offset=".78" stop-color="#E2C690"/>
+            <stop offset="1" stop-color="#A9824F"/>
+          </linearGradient>
+          <radialGradient id="sat-ombre" cx=".35" cy=".3" r=".8">
+            <stop offset=".55" stop-color="#000" stop-opacity="0"/>
+            <stop offset="1" stop-color="#000" stop-opacity=".38"/>
+          </radialGradient>
+          <clipPath id="sat-avant"><rect x="0" y="32" width="64" height="40"/></clipPath>
+          <clipPath id="sat-disque"><circle cx="32" cy="32" r="16"/></clipPath>
+          <!-- Taches et tempetes sur UNE largeur de disque (x de 16 a 48).
+               Deux copies cote a cote defilent d'une largeur, puis la boucle
+               reprend sans saut : c'est la rotation de la planete. -->
+          <g id="sat-taches">
+            <ellipse cx="22" cy="25" rx="4"   ry="1.2" fill="#FBF3DA" opacity=".75"/>
+            <ellipse cx="34" cy="36" rx="3"   ry="1.4" fill="#7A5631" opacity=".6"/>
+            <ellipse cx="42" cy="29" rx="5"   ry=".9"  fill="#FBF3DA" opacity=".6"/>
+            <ellipse cx="28" cy="41" rx="3.5" ry="1"   fill="#8A6236" opacity=".5"/>
+            <ellipse cx="45" cy="38" rx="2"   ry=".8"  fill="#FBF3DA" opacity=".65"/>
+            <ellipse cx="30" cy="20" rx="2.5" ry=".7"  fill="#8A6236" opacity=".45"/>
+          </g>
+        </defs>
+        <g transform="rotate(-24 32 32)">
+          <ellipse cx="32" cy="32" rx="29.5" ry="8.5" fill="none" stroke="#B89B6E" stroke-width="3.6"/>
+          <ellipse cx="32" cy="32" rx="29.5" ry="8.5" fill="none" stroke="#EADBB8" stroke-width="1.6"/>
+          <g clip-path="url(#sat-disque)">
+            <circle cx="32" cy="32" r="16" fill="url(#sat-bandes)"/>
+            <g class="rotation">
+              <use href="#sat-taches"/>
+              <use href="#sat-taches" x="32"/>
+            </g>
+          </g>
+          <!-- L'ombre ne tourne pas : c'est elle qui donne le relief de
+               sphere, et les taches qui passent dessous s'y assombrissent. -->
+          <circle cx="32" cy="32" r="16" fill="url(#sat-ombre)"/>
+          <g clip-path="url(#sat-avant)">
+            <ellipse cx="32" cy="32" rx="29.5" ry="8.5" fill="none" stroke="#B89B6E" stroke-width="3.6"/>
+            <ellipse cx="32" cy="32" rx="29.5" ry="8.5" fill="none" stroke="#EADBB8" stroke-width="1.6"/>
+          </g>
+        </g>
+        <circle cx="53" cy="10" r="3" fill="#EADBB8"/>
+      </svg>
+      <span class="nom">Oryven Client</span>
+    </div>
+
+    <p class="message" role="status">Chargement / Vérification des mises à jour</p>
+
+    <div class="barre" aria-hidden="true"><span></span></div>
+  </main>
+</body>
+</html>

@@ -1112,6 +1112,90 @@ function isOnScreen(st) {
   });
 }
 
+/* ------------------------------------------------------------------ */
+/* Fenetre de chargement                                               */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Le launcher s'ouvrait aussitot, puis passait trois ou quatre secondes a
+ * remplir ses cases : solde, version, joueurs en ligne, compte. Il avait
+ * l'air pret et ne l'etait pas.
+ *
+ * Une petite fenetre « Chargement / Verification des mises a jour »
+ * s'affiche desormais d'abord. Ce n'est PAS un delai : pendant qu'elle est
+ * la, la reprise de session, la version publiee et le compteur en ligne sont
+ * deja en route (lancerRepriseDuDemarrage, precharger), et la page principale
+ * se construit, cachee. Elle disparait des que l'interface annonce qu'elle a
+ * ses donnees.
+ *
+ * Deux bornes :
+ *  - un minimum court, pour qu'un demarrage rapide ne fasse pas clignoter
+ *    une fenetre qu'on n'a pas le temps de lire ;
+ *  - un maximum, pour qu'un reseau mort n'enferme jamais le joueur derriere
+ *    l'ecran de chargement. Passe ce delai, le launcher s'ouvre avec ce
+ *    qu'il a, et finit de charger sous ses yeux comme avant.
+ */
+const CHARGEMENT_MIN_MS = 700;
+const CHARGEMENT_MAX_MS = 8000;
+
+let fenetreChargement = null;
+let chargementDepuis = 0;
+let etatInitial = null;
+let principaleAffichee = false;
+
+function creerFenetreChargement() {
+  chargementDepuis = Date.now();
+  fenetreChargement = new BrowserWindow({
+    width: 380, height: 210,
+    frame: false, resizable: false, maximizable: false, minimizable: false,
+    fullscreenable: false, movable: true, center: true, show: false,
+    skipTaskbar: false, alwaysOnTop: false,
+    title: "Oryven Client",
+    backgroundColor: "#0D0D0E",
+    webPreferences: {
+      contextIsolation: true, nodeIntegration: false, sandbox: true,
+      webviewTag: false, spellcheck: false,
+    },
+  });
+  fenetreChargement.loadFile(path.join(__dirname, "renderer", "chargement.html"));
+  fenetreChargement.once("ready-to-show", () => {
+    if (fenetreChargement && !fenetreChargement.isDestroyed() && !principaleAffichee) {
+      fenetreChargement.show();
+    }
+  });
+  fenetreChargement.webContents.on("will-navigate", (e) => e.preventDefault());
+  fenetreChargement.on("closed", () => {
+    fenetreChargement = null;
+    /* Fermee par le joueur (Alt+F4) avant la fin : on n'abandonne pas le
+       lancement, on montre le launcher tel qu'il est. */
+    if (!principaleAffichee) afficherPrincipale();
+  });
+
+  setTimeout(() => afficherPrincipale(), CHARGEMENT_MAX_MS);
+}
+
+/** Montre la fenetre principale et retire celle de chargement. Une seule fois. */
+function afficherPrincipale() {
+  if (principaleAffichee || !win || win.isDestroyed()) return;
+  principaleAffichee = true;
+
+  const st = etatInitial;
+  if (st && st.fullscreen) win.setFullScreen(true);
+  else if (st && st.maximized) win.maximize();
+  win.show();
+  win.focus();
+
+  if (fenetreChargement && !fenetreChargement.isDestroyed()) fenetreChargement.destroy();
+  fenetreChargement = null;
+}
+
+ipcMain.on("interface-prete", (e) => {
+  if (!win || win.isDestroyed() || e.sender !== win.webContents) return;
+  const reste = CHARGEMENT_MIN_MS - (Date.now() - chargementDepuis);
+  if (reste > 0) setTimeout(afficherPrincipale, reste);
+  else afficherPrincipale();
+});
+
 function createWindow() {
   const st = loadState();
   const work = screen.getPrimaryDisplay().workAreaSize;
@@ -1158,11 +1242,11 @@ function createWindow() {
   win = new BrowserWindow(opts);
   win.loadFile(path.join(__dirname, "renderer", "index.html"));
 
-  win.once("ready-to-show", () => {
-    if (st && st.fullscreen) win.setFullScreen(true);
-    else if (st && st.maximized) win.maximize();
-    win.show();
-  });
+  /* La fenetre principale reste cachee tant que l'interface n'a pas dit
+     qu'elle etait prete (`interface-prete`), c'est-a-dire tant que compte,
+     solde, licence, version et joueurs en ligne ne sont pas charges. La
+     fenetre de chargement occupe l'ecran pendant ce temps. */
+  etatInitial = st;
 
   const notify = () => win && !win.isDestroyed() &&
     win.webContents.send("win-state", { maximized: win.isMaximized(), fullscreen: win.isFullScreen() });
@@ -1336,6 +1420,13 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
 
+  /* D'abord la petite fenetre, puis tout ce qui prend du temps EN MEME
+     TEMPS : reprise de session, version publiee, joueurs en ligne, et la
+     page principale qui se construit cachee. */
+  creerFenetreChargement();
+  lancerRepriseDuDemarrage();
+  precharger("version-check", verifierVersion);
+  precharger("en-ligne", lireEnLigne);
   createWindow();
 });
 
@@ -1355,7 +1446,15 @@ app.on("window-all-closed", () => {
 
   if (process.platform !== "darwin") app.quit();
 });
-app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+app.on("activate", () => {
+  if (BrowserWindow.getAllWindows().length === 0) {
+    principaleAffichee = false;
+    createWindow();
+    /* Plus de fenetre de chargement a ce stade : on montre des que la page
+       est peinte, comme avant. */
+    win.once("ready-to-show", () => afficherPrincipale());
+  }
+});
 app.on("before-quit", () => {
   /* .kill() sur l'objet ChildProcess lui-meme, pas process.kill(pid) : Node
      sait deja si ce processus precis s'est termine (son gestionnaire interne
@@ -1373,7 +1472,15 @@ app.on("before-quit", () => {
 
 /* Une seule instance */
 if (!app.requestSingleInstanceLock()) app.quit();
-app.on("second-instance", () => { if (win) { win.restore(); win.focus(); } });
+app.on("second-instance", () => {
+  /* Pendant le chargement, la fenetre principale est encore cachee :
+     c'est la fenetre de chargement qu'on ramene devant. */
+  if (!principaleAffichee && fenetreChargement && !fenetreChargement.isDestroyed()) {
+    fenetreChargement.focus();
+    return;
+  }
+  if (win) { win.restore(); win.focus(); }
+});
 
 /* ================================================================== */
 /* IPC : fenetre                                                       */
@@ -1729,8 +1836,15 @@ ipcMain.handle("cfg-set", (_e, patch) => {
       if (brut.length > 512) continue;
       if (/[;&|`$\n\r<>"']/.test(brut)) continue;
       if (!path.isAbsolute(brut)) continue;
+      /* Un chemin RESEAU (\\hote\partage\java.exe, ou WebDAV via
+         \\hote@SSL\...) passait : absolu, bon nom de fichier. Le binaire
+         n'avait alors meme pas besoin d'exister sur cette machine, et la
+         sonde « java -version » l'executait des le clic sur Jouer. On exige
+         un fichier LOCAL et present. */
+      if (cheminReseau(brut)) continue;
       const base = path.basename(brut).toLowerCase();
       if (base !== "java" && base !== "java.exe" && base !== "javaw.exe") continue;
+      try { if (!fs.statSync(brut).isFile()) continue; } catch { continue; }
       cfg.javaPath = brut;
       continue;
     }
@@ -1750,6 +1864,10 @@ ipcMain.handle("cfg-set", (_e, patch) => {
          « .. » a trouver, et le controle ne controlait rien. Ce qu'on veut
          refuser, c'est l'intention d'echapper, pas seulement son resultat. */
       if (brut.split(/[/\\]/).includes("..")) continue;
+      /* Un dossier de jeu sur le partage d'un tiers lui donnerait les
+         profils de version, lus sans empreinte : la classe principale et
+         les bibliotheques seraient les siennes. */
+      if (cheminReseau(brut)) continue;
       cfg.gameDir = brut;
       continue;
     }
@@ -1796,7 +1914,11 @@ ipcMain.handle("cfg-set", (_e, patch) => {
                     || u.hostname === "[::1]"
                     || u.hostname === "::1";
 
-      if (u.protocol === "https:" || (u.protocol === "http:" && loopback)) {
+      /* https, mais seulement vers NOTRE relais : le jeton de presence, l'UUID
+         et le serveur courant partent a cette adresse. N'importe quel hote
+         en https les aurait recus. Revue de securite du 06/12/2026. */
+      const notreHote = u.hostname === new URL(relais.ORIGINE).hostname;
+      if ((u.protocol === "https:" && notreHote) || (u.protocol === "http:" && loopback)) {
         cfg.apiEndpoint = raw;
       }
       // Sinon : rejet silencieux cote modele. L'interface signale le refus,
@@ -2360,7 +2482,27 @@ ipcMain.handle("promo-redeem", async (_e, code) => {
    pas une. */
 const EN_LIGNE_URL = relais.url("/v1/en-ligne");
 
-ipcMain.handle("en-ligne", async () => {
+/* Ce que le demarrage demande d'avance.
+ *
+ * Version publiee et joueurs en ligne sont lus des le lancement, pendant que
+ * la fenetre de chargement s'affiche, au lieu d'attendre que l'interface
+ * soit construite pour les demander. Le premier appel de l'interface recoit
+ * la reponse deja en route ; les suivants interrogent a nouveau. */
+const prechargement = new Map();
+
+function precharger(nom, fn) {
+  prechargement.set(nom, Promise.resolve().then(fn));
+}
+
+function premierAppel(nom, fn) {
+  const p = prechargement.get(nom);
+  if (p) { prechargement.delete(nom); return p; }
+  return fn();
+}
+
+ipcMain.handle("en-ligne", () => premierAppel("en-ligne", lireEnLigne));
+
+async function lireEnLigne() {
   try {
     const r = await auth.getJson(EN_LIGNE_URL);
     if (!r || r.ok !== true || !Number.isFinite(r.enLigne)) {
@@ -2371,7 +2513,7 @@ ipcMain.handle("en-ligne", async () => {
     console.warn("Joueurs en ligne indisponible : " + (e && e.message));
     return { ok: false };
   }
-});
+}
 
 ipcMain.handle("app-info", () => ({
   version: app.getVersion(),
@@ -2416,7 +2558,9 @@ function comparerVersions(a, b) {
   return 0;
 }
 
-ipcMain.handle("version-check", async () => {
+ipcMain.handle("version-check", () => premierAppel("version-check", verifierVersion));
+
+async function verifierVersion() {
   const courante = app.getVersion();
   try {
     const r = await auth.getJson(VERSION_URL);
@@ -2449,7 +2593,7 @@ ipcMain.handle("version-check", async () => {
        le joueur. */
     return { ok: true, courante, aJour: true, indisponible: true, error: e.message };
   }
-});
+}
 /* ================================================================== */
 /* IPC : authentification                                              */
 /* ================================================================== */
@@ -2629,7 +2773,32 @@ function stopPlaytimeClaims() {
   claimPlaytime("fin de partie").catch(() => {});
 }
 
+/* Reprise lancee des le demarrage, AVANT que l'interface soit chargee.
+ *
+ * La chaine Microsoft -> Xbox -> Mojang -> relais est la plus longue attente
+ * du lancement. L'interface la demandait une fois peinte, si bien que le
+ * joueur voyait un launcher ouvert mais vide pendant plusieurs secondes.
+ * Lancee ici, elle avance pendant que la fenetre de chargement s'affiche et
+ * que la page se construit ; le premier `auth-restore` recoit cette promesse
+ * deja entamee au lieu d'en commencer une. Une seule fois : les suivants
+ * (reconnexion, bouton) refont une reprise fraiche. */
+let repriseDuDemarrage = null;
+
+function lancerRepriseDuDemarrage() {
+  if ((cfg.authMode || "offline") !== "msa" || !fs.existsSync(SECRET_FILE)) return;
+  repriseDuDemarrage = reprendreSession().catch((e) => ({ ok: false, error: e && e.message }));
+}
+
 ipcMain.handle("auth-restore", async () => {
+  if (repriseDuDemarrage) {
+    const p = repriseDuDemarrage;
+    repriseDuDemarrage = null;
+    return p;
+  }
+  return reprendreSession();
+});
+
+async function reprendreSession() {
   if (cfg.account && cfg.account.mode === "offline") return { ok: true, account: cfg.account };
   const rt = loadSecret();
   if (!rt) {
@@ -2668,7 +2837,7 @@ ipcMain.handle("auth-restore", async () => {
     console.error("Reprise de session : rafraichissement refuse — " + e.message);
     return { ok: false, error: e.message };
   }
-});
+}
 
 ipcMain.handle("auth-logout", () => {
   delete cfg.account;
@@ -2788,7 +2957,10 @@ async function lancerPartie(versionId) {
    * aussi pour la 1.21.11, et rien ne permettait de garder deux dossiers de
    * jeu separes. Le repli sur le global reste, pour une configuration
    * ecrite avant les profils. */
-  if (typeof versionId !== "string" || !/^[\w.\-+]{1,64}$/.test(versionId)) {
+  /* « .. » refuse en plus : la classe de caracteres admet le point, et
+     l'identifiant sert a construire versions/<id>/<id>.json. */
+  if (typeof versionId !== "string" || !/^[\w.\-+]{1,64}$/.test(versionId)
+      || versionId.includes("..")) {
     return { ok: false, error: "Identifiant de version invalide." };
   }
   if (child) return { ok: false, error: "Une partie est deja en cours." };
@@ -2811,7 +2983,7 @@ async function lancerPartie(versionId) {
     }
     sess = liveSession;
 
-    const lic = await auth.checkLicense(jetonRelais());
+    const lic = await auth.checkLicense(await jetonRelais());
     adminVerifie = lic.licensed === true && lic.admin === true;
 
     if (!lic.licensed) {
@@ -3363,7 +3535,7 @@ ipcMain.handle("game-kill", () => {
  */
 function relayPost(url, body) {
   if (!liveSession) return Promise.resolve({ status: 401, body: { ok: false, error: "non_authentifie" } });
-  return auth.postJson(url, body, auth.bearer(jetonRelais()));
+  return jetonRelais().then((j) => auth.postJson(url, body, auth.bearer(j)));
 }
 
 /**
@@ -3400,9 +3572,35 @@ async function idAmitieParPseudo(pseudo, ou) {
   return trouve ? trouve.id || trouve.friendship_id || null : null;
 }
 
-function jetonRelais() {
+/**
+ * Le jeton presente au relais : TOUJOURS la session du relais (ss1).
+ *
+ * Il y avait un repli sur le jeton Minecraft quand la preuve par
+ * certificat avait echoue. Ce jeton ouvre le compte Mojang lui-meme (skin,
+ * cape, pseudo) : l'envoyer a notre site, c'etait faire d'une intrusion sur
+ * l'hebergement un vol de comptes. Revue de securite du 06/12/2026.
+ *
+ * A la place, on retente la preuve une fois (au plus toutes les 30 s) ; si
+ * elle echoue encore, les fonctions en ligne repondent « non connecte »
+ * plutot que de confier le compte a un tiers.
+ */
+let derniereTentativeRelais = 0;
+async function jetonRelais() {
   if (!liveSession) return "";
-  return liveSession.relayToken || liveSession.accessToken;
+  if (liveSession.relayToken) return liveSession.relayToken;
+  if (liveSession.type !== "msa" || !liveSession.accessToken) return "";
+  const maintenant = Date.now();
+  if (maintenant - derniereTentativeRelais < 30000) return "";
+  derniereTentativeRelais = maintenant;
+  await poserSessionRelais({ mcToken: liveSession.accessToken, profile: { uuid: liveSession.uuid } });
+  return (liveSession && liveSession.relayToken) || "";
+}
+
+/* Chemin reseau ou de peripherique Windows : \\hote\..., //hote/...,
+   \\?\..., \\.\... Un reglage qui designe un executable ou une racine de
+   fichiers n'a aucune raison legitime d'en etre un. */
+function cheminReseau(p) {
+  return /^[\\/]{2}/.test(String(p || ""));
 }
 
 /* `auth.getJson` en troisieme argument : le launcher resout lui-meme le
@@ -3660,7 +3858,7 @@ ipcMain.handle("license-status", async () => {
   if (!liveSession) {
     return { ok: false, applicable: true, licensed: false, status: "signed_out" };
   }
-  const lic = await auth.checkLicense(jetonRelais());
+  const lic = await auth.checkLicense(await jetonRelais());
   // Le droit au hors-ligne se gagne ici aussi : c'est le premier controle
   // de la session, bien avant que le joueur clique sur Jouer.
   adminVerifie = lic.licensed === true && lic.admin === true;

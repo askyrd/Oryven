@@ -890,6 +890,40 @@ const FORBIDDEN_JVM_COMMUN = [
   /^-XX:VMOptionsFile/i,
   /^-Djava\.class\.path/i,
   /^-Dsun\.boot\.class\.path/i,
+
+  /* Revue de securite du 06/12/2026 : la liste ci-dessus oubliait les
+     options qui EXECUTENT une commande ou chargent du code sans passer par
+     un agent.
+       -XX:OnOutOfMemoryError= / -XX:OnError=  la JVM lance la commande
+                         donnee ; un -Xmx minuscule garantit le declencheur.
+       -Dfabric.addMods= et voisines  Fabric charge un jar pris hors du
+                         dossier mods, donc hors de scanModsFolder.
+       -Dorg.lwjgl.librarypath=  LWJGL y charge ses bibliotheques natives :
+                         meme effet que detourner java.library.path.
+       -Dlog4j.configurationFile=  une configuration log4j fournie par
+                         l'attaquant (le launcher n'en pose aucune).
+     Aucun profil Mojang, Fabric ou LegacyFabric ne les emploie. */
+  /^-XX:On(Error|OutOfMemoryError)/i,
+  /^-Dfabric\.(addMods|classPathGroups|remapClasspathFile|gameJarPath)/i,
+  /^-Dorg\.lwjgl\.(librarypath|system\.SharedLibraryExtractPath)/i,
+  /^-Dlog4j2?\.configurationFile/i,
+];
+
+/* Cote UTILISATEUR, une liste noire ne suffit pas : chaque option HotSpot
+   oubliee est une porte. Ce que le joueur peut ajouter se limite donc a des
+   formes sans chemin ni commande possibles :
+     -XX:+Option / -XX:-Option        un interrupteur ;
+     -XX:Option=123[k|m|g|%]          une valeur NUMERIQUE ;
+     -Dnom.propriete=valeur           une valeur sans barre, deux-points ni
+                                      espace (donc ni chemin ni URL) ;
+     -Xmx4G, -Xms2G, -Xmn512M, -Xss1M une taille memoire, chiffres seulement.
+   Forcer un manque de memoire ne sert plus a rien : l'option qui en faisait
+   un declencheur de commande (-XX:OnOutOfMemoryError) est refusee plus haut. */
+const USER_JVM_AUTORISES = [
+  /^-XX:[+-][A-Za-z][A-Za-z0-9]{0,63}$/,
+  /^-XX:[A-Za-z][A-Za-z0-9]{0,63}=\d{1,12}[kKmMgG%]?$/,
+  /^-D[A-Za-z][A-Za-z0-9_.-]{0,63}=[A-Za-z0-9_.,+@-]{0,128}$/,
+  /^-X(mx|ms|mn|ss)\d{1,9}[kKmMgG]?$/,
 ];
 
 /* ------------------------------------------------------------------------
@@ -929,6 +963,7 @@ function screenJvmArgs(list) {
   const kept = [];
   for (const a of list) {
     if (FORBIDDEN_JVM_PATTERNS.some((re) => re.test(a))) rejected.push(a);
+    else if (!USER_JVM_AUTORISES.some((re) => re.test(a))) rejected.push(a);
     else kept.push(a);
   }
   return { kept, rejected };

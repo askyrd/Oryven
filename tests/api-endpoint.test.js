@@ -64,14 +64,21 @@ function accepteLauncher(raw) {
                 || u.hostname === "[::1]"
                 || u.hostname === "::1";
 
-  return u.protocol === "https:" || (u.protocol === "http:" && loopback);
+  const notreHote = u.hostname === "oryven-client.com";
+  return (u.protocol === "https:" && notreHote) || (u.protocol === "http:" && loopback);
+}
+
+console.log("\n=== Seul notre relais recoit l'identite (revue du 06/12/2026) ===");
+{
+  const block = mainSrc.slice(mainSrc.indexOf('if (k === "apiEndpoint")'));
+  ok(/notreHote/.test(block.slice(0, 1400)) && /relais\.ORIGINE/.test(block.slice(0, 1400)),
+     "l'hote https est compare a celui du relais");
 }
 
 console.log("\n=== Adresses acceptees ===");
 {
   const bonnes = [
     "https://oryven-client.com/api/oryven",
-    "https://example.com/api",
     "http://127.0.0.1:8765",          // API locale du launcher
     "http://localhost:8765",
     "",                                // champ vide : pas de reglage
@@ -86,6 +93,9 @@ console.log("\n=== Adresses refusees ===");
   const mauvaises = [
     // Le cas qui motive tout : identite du joueur en clair sur le reseau.
     "http://oryven-client.com/api/oryven",
+    // https, mais chez un tiers : il recevrait le jeton de presence.
+    "https://example.com/api",
+    "https://oryven-client.com.attaquant.test/api",
     "http://192.168.1.50:8080",       // clair, hors machine
     "http://exemple.test/api",        // clair, hors machine
     "file:///etc/passwd",

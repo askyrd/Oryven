@@ -56,10 +56,19 @@ console.log("\n=== Les trois reglages sont traites a part ===");
   /* La regression exacte a eviter : que le branchement disparaisse et que
      la valeur retombe dans `cfg[k] = v`, qui ne controle que la longueur. */
   const bloc = mainSrc.slice(mainSrc.indexOf('if (k === "javaPath")'));
-  ok(/path\.isAbsolute/.test(bloc.slice(0, 900)),
+  ok(/path\.isAbsolute/.test(bloc.slice(0, 1600)),
      "javaPath : un chemin absolu est exige");
-  ok(/basename/.test(bloc.slice(0, 900)),
+  ok(/basename/.test(bloc.slice(0, 1600)),
      "javaPath : le nom du binaire est verifie");
+  /* Revue du 06/12/2026 : \\hote\partage\java.exe passait, et s'executait
+     sans meme exister sur cette machine. */
+  ok(/cheminReseau\(brut\)/.test(bloc.slice(0, 1600)),
+     "javaPath : un chemin reseau est refuse");
+  ok(/statSync\(brut\)\.isFile\(\)/.test(bloc.slice(0, 1600)),
+     "javaPath : le fichier doit exister sur cette machine");
+  const blocDossier = mainSrc.slice(mainSrc.indexOf('if (k === "gameDir")'));
+  ok(/cheminReseau\(brut\)/.test(blocDossier.slice(0, 1600)),
+     "gameDir : un chemin reseau est refuse");
 }
 
 /* ------------------------------------------------------------------ */
@@ -77,6 +86,9 @@ function accepteJava(v) {
   if (brut.length > 512) return false;
   if (/[;&|`$\n\r<>"']/.test(brut)) return false;
   if (!path.isAbsolute(brut)) return false;
+  if (/^[\\/]{2}/.test(brut)) return false;      // chemin reseau
+  /* L'existence du fichier, exigee aussi par cfg-set, n'est pas rejouee
+     ici : les chemins d'exemple n'existent pas sur la machine de test. */
   const base = path.basename(brut).toLowerCase();
   return base === "java" || base === "java.exe" || base === "javaw.exe";
 }
@@ -88,6 +100,7 @@ function accepteDossier(v) {
   if (brut.length > 512) return false;
   if (/[;&|`$\n\r<>"']/.test(brut)) return false;
   if (!path.isAbsolute(brut)) return false;
+  if (/^[\\/]{2}/.test(brut)) return false;      // chemin reseau
   return !brut.split(/[/\\]/).includes("..");
 }
 
@@ -120,6 +133,9 @@ console.log("\n=== javaPath : ce qui est refuse ===");
     ["/usr/bin/curl", "un binaire quelconque"],
     ["java", "un nom nu, resolu par le PATH — donc detournable"],
     ["./java", "un chemin relatif"],
+    ["\\\\hote@SSL\\DavWWWRoot\\bin\\java.exe", "un chemin reseau WebDAV"],
+    ["\\\\hote\\partage\\java.exe", "un partage reseau"],
+    ["//hote/partage/java", "un partage reseau, barres obliques"],
     ["/usr/bin/java; rm -rf /", "une injection de commande"],
     ["/usr/bin/java && evil", "un enchainement"],
     ["/usr/bin/java\nevil", "un saut de ligne"],

@@ -157,6 +157,14 @@ class FabricInstaller {
    * installation faite par l'un soit reconnue par l'autre.
    */
   profileName(mcVersion, loaderVersion) {
+    /* Le nom devient un dossier sous versions/ : une version venue du
+       service Fabric ne doit pas pouvoir y glisser « .. » ni un separateur.
+       Revue de securite du 06/12/2026. */
+    for (const v of [mcVersion, loaderVersion]) {
+      if (typeof v !== "string" || !/^[\w.+-]{1,64}$/.test(v) || v.includes("..")) {
+        throw new Error("Version Fabric invalide : " + String(v).slice(0, 64));
+      }
+    }
     return `fabric-loader-${loaderVersion}-${mcVersion}`;
   }
 

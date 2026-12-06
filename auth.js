@@ -315,12 +315,20 @@ async function completeFromMicrosoftToken(msTokens) {
   const xsts = await authXSTS(xbl.token);
   const mc = await loginMinecraft(xsts.uhs, xsts.token);
 
-  const owns = await checkEntitlements(mc.token);
-  if (!owns) {
+  /* Possession et profil ne dependent que du jeton Minecraft : demandes
+     ENSEMBLE, ils coutent un aller-retour au lieu de deux au demarrage.
+     Le refus de possession reste prioritaire — un compte sans le jeu n'a
+     souvent pas de profil, et c'est la possession qu'il faut annoncer. */
+  const [owns, profil] = await Promise.allSettled([
+    checkEntitlements(mc.token),
+    fetchProfile(mc.token),
+  ]);
+  if (owns.status === "rejected") throw owns.reason;
+  if (!owns.value) {
     throw new Error("Ce compte Microsoft ne possede pas Minecraft: Java Edition.");
   }
-
-  const profile = await fetchProfile(mc.token);
+  if (profil.status === "rejected") throw profil.reason;
+  const profile = profil.value;
 
   return {
     profile,
@@ -483,23 +491,39 @@ const PROFIL_URL = "https://sessionserver.mojang.com/session/minecraft/profile/"
 async function obtenirSessionRelais(mcToken, uuid) {
   const crypto = require("crypto");
 
-  const d = await postJson(RELAY_BASE + "/v1/defi", {});
+  /* Les trois pieces de la preuve sont independantes : le defi du relais,
+     le certificat de Mojang et le profil signe. Demandees ENSEMBLE, elles
+     coutent un aller-retour au lieu de trois — c'etait la plus grosse part
+     de l'attente au demarrage. Le defi vit deux minutes : largement assez.
+
+     Le profil signe est public : pas d'en-tete d'autorisation, et
+     `unsigned=false` est indispensable — sans lui Mojang renvoie le profil
+     SANS signature, donc sans rien de verifiable. */
+  const sansTirets = String(uuid).replace(/-/g, "");
+  const [d, c, pr] = await Promise.all([
+    postJson(RELAY_BASE + "/v1/defi", {}),
+    postJson(CERT_URL, {}, bearer(mcToken)),
+    request(PROFIL_URL + sansTirets + "?unsigned=false", { method: "GET" }),
+  ]);
+
   if (d.status !== 200 || !d.body || !d.body.defi) {
     throw new Error("Le relais n'a pas delivre de defi (HTTP " + d.status + ").");
   }
   const defi = d.body.defi;
+  /* La cle signe ici avec la meme cle de profil que le chat signe en jeu.
+     On ne signe donc QUE la forme d'un defi du relais (d1.<base64url>.<hmac
+     hex>, voir Jetons.php) : un relais compromis ne peut pas s'en servir
+     pour faire signer autre chose au nom du joueur. Revue du 06/12/2026. */
+  if (typeof defi !== "string" || defi.length > 512
+      || !/^d1\.[A-Za-z0-9_-]+\.[0-9a-f]{64}$/.test(defi)) {
+    throw new Error("Le relais a delivre un defi de forme inattendue.");
+  }
 
-  const c = await postJson(CERT_URL, {}, bearer(mcToken));
   if (c.status !== 200 || !c.body || !c.body.keyPair) {
     throw new Error("Mojang n'a pas delivre de certificat (HTTP " + c.status + ").");
   }
   const cert = c.body;
 
-  /* Le profil signe est public : pas d'en-tete d'autorisation, et
-     `unsigned=false` est indispensable — sans lui Mojang renvoie le profil
-     SANS signature, donc sans rien de verifiable. */
-  const sansTirets = String(uuid).replace(/-/g, "");
-  const pr = await request(PROFIL_URL + sansTirets + "?unsigned=false", { method: "GET" });
   if (pr.status !== 200 || !pr.body) {
     throw new Error("Profil signe introuvable (HTTP " + pr.status + ").");
   }

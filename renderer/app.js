@@ -391,7 +391,9 @@ async function rafraichirEnLigne(force) {
   }
 }
 
-rafraichirEnLigne(true);
+/* Gardee : le demarrage attend ce premier releve avant de montrer la
+   fenetre (voir start()). */
+const premierEnLigne = rafraichirEnLigne(true);
 window.addEventListener("focus", () => rafraichirEnLigne(false));
 document.addEventListener("click", (e) => {
   /* Un changement de vue est le moment ou le joueur regarde l'en-tete. */
@@ -546,6 +548,13 @@ function renderAccount() {
  */
 const TETE_PX = 36;      // la pastille, en pixels — voir .acct-face
 
+/* Une adresse placee dans un url() CSS, entre guillemets et echappee : une
+   adresse venue du reseau ne doit pas pouvoir fermer la parenthese et
+   ajouter ses propres declarations. Revue de securite du 06/12/2026. */
+function urlCss(u) {
+  return "url(\"" + String(u).replace(/[\\"]/g, "\\$&").replace(/[\n\r\f]/g, "") + "\")";
+}
+
 function peindreTete() {
   const face = $("acctFace");
   if (!face) return;
@@ -570,7 +579,7 @@ function peindreTete() {
   const k = TETE_PX;
   const planche = k * 8;
 
-  face.style.backgroundImage = "url(\"" + url + "\"), url(\"" + url + "\")";
+  face.style.backgroundImage = urlCss(url) + ", " + urlCss(url);
   face.style.backgroundSize = planche + "px " + planche + "px, "
                             + planche + "px " + planche + "px";
   /* Le chapeau d'abord : en CSS, la premiere image est celle du dessus. */
@@ -2717,13 +2726,17 @@ async function renderServers() {
     return { addr, node: r };
   });
 
-  for (const item of rows) {
+  /* Tous les serveurs interroges EN MEME TEMPS. Un par un, dix serveurs
+     dont un injoignable faisaient attendre chacun son tour derriere le
+     delai du precedent ; chaque ligne se remplit maintenant des que SA
+     reponse arrive. */
+  await Promise.all(rows.map(async (item) => {
     try {
       const res = await eg.serverPing(item.addr);
       const fresh = serverRow(item.addr, res);
       if (item.node.parentNode) item.node.replaceWith(fresh);
     } catch { /* laisse l'etat en attente */ }
-  }
+  }));
 }
 
 $("srvAdd").addEventListener("click", async () => {
@@ -3129,7 +3142,7 @@ function carteCape(cape, active) {
        a cote. On ne montre que le dos — la region (1,1)-(11,17) du patron —
        en agrandissant la planche et en la decalant. Afficher l'image entiere
        ne ressemblerait a rien. */
-    vue.style.backgroundImage = "url(" + cape.url + ")";
+    vue.style.backgroundImage = urlCss(cape.url);
     vue.style.backgroundSize = "256px 128px";
     vue.style.backgroundPosition = "-4px -4px";
   } else {
@@ -3443,14 +3456,30 @@ document.addEventListener("keydown", (e) => {
    Demarrage
    ------------------------------------------------------------------------- */
 
+/* Plafond cote interface : passe ce delai, la fenetre s'ouvre avec ce
+   qu'elle a, et le reste arrive en place. Le processus principal a le sien
+   (CHARGEMENT_MAX_MS), plus long, au cas ou cette page ne repondrait plus. */
+const DEMARRAGE_PLAFOND_MS = 5000;
+
 (async function start() {
-  cfg = await eg.cfgGet();
-  try { info = await eg.appInfo(); } catch { info = {}; }
+  /* Ce que la fenetre doit avoir AVANT de se montrer. Le demarrage l'attend,
+     puis previent le processus principal, qui retire la fenetre de
+     chargement. Tout ce qui n'y est pas continue en arriere-plan. */
+  const essentiel = [premierEnLigne.catch(() => {})];
+  try {
+  /* Quatre lectures locales independantes : demandees ensemble, et non
+     plus l'une apres l'autre (quatre allers-retours IPC en file). */
+  const [lu, inf, cat, mv] = await Promise.allSettled([
+    eg.cfgGet(), eg.appInfo(), eg.modCatalog(), eg.modsVersions(),
+  ]);
+  if (lu.status === "rejected") throw lu.reason;
+  cfg = lu.value;
+  info = inf.status === "fulfilled" && inf.value ? inf.value : {};
 
   /* Avant tout rendu : renderMods() et totalMods() le lisent, et un
      catalogue vide afficherait un ecran Mods vide sans la moindre erreur —
      panne muette, la pire a diagnostiquer. */
-  try { MOD_CATALOG = await eg.modCatalog(); } catch { MOD_CATALOG = []; }
+  MOD_CATALOG = cat.status === "fulfilled" ? cat.value : [];
   if (!Array.isArray(MOD_CATALOG) || !MOD_CATALOG.length) {
     /* Le `catch` ne rattrape qu'un REJET. Un catalogue qui arrive bien mais
        n'est pas un tableau — core/mod-catalog.json corrompu ou tronque, il
@@ -3469,7 +3498,7 @@ document.addEventListener("keydown", (e) => {
      partout : aucune carte n'est alors declaree forcee ni absente, et
      l'ecran reste utilisable au lieu de tout griser sur une panne de pont.
      C'est le comportement d'avant cette table — degrade, pas casse. */
-  try { MODS_VERSIONS = await eg.modsVersions(); } catch { MODS_VERSIONS = {}; }
+  MODS_VERSIONS = mv.status === "fulfilled" ? mv.value : {};
   if (!MODS_VERSIONS || typeof MODS_VERSIONS !== "object") MODS_VERSIONS = {};
 
   startPointerParallax();
@@ -3491,8 +3520,12 @@ document.addEventListener("keydown", (e) => {
      On informe, on ne met pas a jour tout seul : tant que l'executable
      n'est pas signe, suivre une adresse de telechargement dictee par une
      reponse reseau donnerait la machine du joueur a quiconque prendrait le
-     controle de cette reponse. */
-  eg.versionCheck().then((v) => {
+     controle de cette reponse.
+
+     La requete est deja partie : le processus principal l'a lancee des le
+     demarrage, pendant la fenetre de chargement. Cet appel en recoit le
+     resultat au lieu d'en refaire une. */
+  essentiel.push(eg.versionCheck().then((v) => {
     if (!v || v.indisponible) return;
 
     if (v.obsolete) {
@@ -3503,22 +3536,28 @@ document.addEventListener("keydown", (e) => {
         + " (tu es en v" + v.courante + ").", "sys");
     }
     if ((v.obsolete || !v.aJour) && v.notes) pushLog(v.notes, "sys");
-  }).catch(() => { /* jamais bloquant : une panne de relais ne regarde pas le joueur */ });
+  }).catch(() => { /* jamais bloquant : une panne de relais ne regarde pas le joueur */ }));
+
+  /* N'attend pas la session : la liste de Mojang n'en depend pas. Elle
+     partait apres la reprise, donc apres toute la chaine Microsoft. */
+  essentiel.push(loadVersions().then(() => renderBoard()));
 
   if (cfg.authMode === "msa" && cfg.hasSecret) {
+    essentiel.push((async () => {
     try {
+      /* Deja en cours depuis le lancement (voir lancerRepriseDuDemarrage
+         cote principal) : on en attend la fin, on ne la relance pas. */
       const r = await eg.authRestore();
       if (r && r.ok) {
         cfg = await eg.cfgGet();
         renderAccount();
         pushLog("Session Microsoft restauree.", "sys");
-        // Des la session retrouvee, pas au clic sur Jouer.
-        checkLicenceGate();
+        // Le skin du casier peut arriver apres l'ouverture.
         syncLockerSkin();
-        /* La page est peinte AVANT la reprise de session : la pastille
-           montrait donc le portefeuille hors-ligne, et plus rien ne venait
-           la detromper de toute la session. */
-        refreshWallet();
+        /* Licence et solde en meme temps, et attendus : la fenetre s'ouvre
+           avec les vrais Coins, pas le portefeuille hors-ligne corrige une
+           seconde plus tard. */
+        await Promise.allSettled([checkLicenceGate(), refreshWallet()]);
       } else {
         /* L'echec etait avale : ni `else`, ni message. Le joueur voyait
            « Session Microsoft absente. Reconnecte-toi » sans savoir qu'une
@@ -3536,6 +3575,7 @@ document.addEventListener("keydown", (e) => {
       pushLog("Reprise de la session Microsoft interrompue : "
         + (e && e.message ? e.message : "cause inconnue") + ".", "err");
     }
+    })());
   } else if ((cfg.authMode || "offline") !== "msa" && !cfg.account) {
     // Auparavant : connexion automatique et silencieuse sous « Joueur ».
     // Le compte etait cree avant que quiconque puisse choisir, et rien
@@ -3548,8 +3588,19 @@ document.addEventListener("keydown", (e) => {
     pushLog("Pseudo par defaut detecte — clique sur ton compte pour le changer.", "sys");
   }
 
-  await loadVersions();
-  renderBoard();
+  /* Tout en parallele, avec un plafond : un relais lent ne doit pas tenir
+     le joueur devant la fenetre de chargement. */
+  await Promise.race([
+    Promise.allSettled(essentiel),
+    new Promise((ok) => setTimeout(ok, DEMARRAGE_PLAFOND_MS)),
+  ]);
+  } catch (e) {
+    pushLog("Demarrage incomplet : " + (e && e.message ? e.message : e) + ".", "err");
+  } finally {
+    /* TOUJOURS envoye, panne ou pas : sans lui la fenetre principale ne se
+       montrerait qu'au plafond du processus principal. */
+    if (eg.interfacePrete) eg.interfacePrete();
+  }
 })();
 
 /* =========================================================================

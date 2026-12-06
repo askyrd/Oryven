@@ -138,8 +138,13 @@ function assainir(brut) {
        une entree de configuration comme une autre, et le fait qu'il vienne
        d'un fichier plutot que de l'interface ne le rend pas plus digne de
        confiance. */
+    /* Le commentaire ci-dessus le promettait, le code ne le faisait pas :
+       ni chemin absolu exige, ni traversee refusee, ni partage reseau. */
     if (typeof p.gameDir === "string" && p.gameDir.length <= 512
-        && !/[;&|`$\n\r<>"']/.test(p.gameDir)) {
+        && !/[;&|`$\n\r<>"']/.test(p.gameDir)
+        && require("path").isAbsolute(p.gameDir)
+        && !p.gameDir.split(/[/\\]/).includes("..")
+        && !/^[\\/]{2}/.test(p.gameDir)) {
       propre.gameDir = p.gameDir;
     }
     if (typeof p.ramMax === "string" && /^\d{1,6}[MG]$/.test(p.ramMax)) {
