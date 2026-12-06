@@ -2,7 +2,7 @@
 
 /**
  * Client du portefeuille EverGreen (Ory Coins), via le meme relais que la
- * licence et les amis. Voir tools/license-worker/worker.js pour le detail.
+ * licence et les amis. Voir site/plugins/oryven/src/Noyau/Relais.php pour le detail.
  *
  * ------------------------------------------------------------------------
  * L'UUID ne circule plus

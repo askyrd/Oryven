@@ -44,7 +44,7 @@ let fails = 0;
 const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
 
 const lire = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
-const worker = lire("tools/license-worker/worker.js");
+const worker = lire("tests/helpers/relais-reference.mjs");
 
 /* ------------------------------------------------------------------ */
 /* La table ROUTES du relais                                           */
@@ -150,7 +150,7 @@ console.log("\n=== Les routes relais appelees depuis main.js existent ===");
 
   /* Et l'origine ne se recopie plus : c'est ce qui rend le marqueur fiable.
      Une dixieme copie reintroduite rendrait ce bloc aveugle a ses appels. */
-  const ORIG = /evergreen-license-relay\.[a-z0-9.-]*workers\.dev/i;
+  const ORIG = /evergreen-license-relay\.[a-z0-9.-]*workers\.dev|oryven-client\.com\/api\/oryven/i;
   const copies = [];
   for (const f of ["main.js", "auth.js", "launcher.js", "preload.js",
                    "core/WalletManager.js", "core/FriendsManager.js",

@@ -35,8 +35,8 @@ licence:
   # serveur, lui, est le seul passage oblige.
   enabled: false
 
-  # Cle partagee avec le relais. Cote relais :
-  #   npx wrangler secret put SERVER_KEY
+  # Cle partagee avec le relais. Elle se genere dans l'admin du site :
+  #   Oryven Client > Relais et reglages > Generer une cle de serveur
   # Elle doit etre longue et aleatoire, et ne jamais etre distribuee aux
   # joueurs.
   #

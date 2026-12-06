@@ -45,7 +45,7 @@ const BOB   = "22222222-2222-4222-8222-222222222222";
 
 (async () => {
   const realFetch = global.fetch;
-  const moduleRelais = await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href);
+  const moduleRelais = await import(pathToFileURL(path.join(ROOT, "tests/helpers/relais-reference.mjs")).href);
   const worker = moduleRelais.default;
   const ctx = { waitUntil: (p) => p };
 

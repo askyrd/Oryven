@@ -9,25 +9,19 @@
 # possibles ferme le serveur a tout le monde :
 #
 #   1. le jar de mods      -> assets/mods/, puis embarque dans le launcher
-#   2. le Worker Cloudflare-> le relais de licence, de monnaie et de presence
+#   2. le relais du site   -> licence, monnaie et presence, dans le plugin
+#                             Azuriom site/plugins/oryven (oryven-client.com)
 #   3. le plugin serveur   -> le controle d'acces cote Minecraft
 #   4. le launcher .exe    -> ce que le joueur installe
 #
-# Le piege est entre 2 et 3. Depuis le durcissement du controle de licence,
-# le plugin n'accepte un verdict que s'il porte une signature HMAC que seul
-# un Worker a jour sait produire :
+# Le relais ne se deploie pas d'ici : il s'envoie par le WebFTP de
+# WebStrator (zip de site/plugins/oryven, puis « Extraire »). L'ancien
+# Worker Cloudflare a ete supprime le 06/12/2026.
 #
-#   Worker a jour + plugin ancien  ->  l'ancien plugin ignore la signature,
-#                                      tout fonctionne.
-#   Worker ancien + plugin A JOUR  ->  le plugin ne peut authentifier aucun
-#                                      verdict, les traite comme une panne
-#                                      du relais, et avec `strict: true`
-#                                      PLUS AUCUN JOUEUR N'ENTRE.
-#
-# Ce script impose donc l'ordre, et refuse de livrer le plugin si le Worker
-# n'a pas ete deploye pendant la meme execution. C'est tout son objet : la
-# consigne « deployer le Worker d'abord » est facile a lire et facile a
-# oublier, et l'oublier coute une panne totale du serveur.
+# Le piege est entre 2 et 3. Le plugin n'accepte un verdict que s'il porte
+# une signature HMAC du relais. Un relais injoignable, avec `strict: true`,
+# ferme le serveur a tout le monde. Ce script verifie donc que le relais
+# repond avant de preparer le plugin.
 #
 # ------------------------------------------------------------------------
 # Ce qu'il ne fait pas, et ne peut pas faire
@@ -37,7 +31,7 @@
 # de savoir ou il tourne. Il te donne le jar et te dit ou le poser.
 #
 # Usage :
-#   ./deploy.sh              tout, avec confirmation avant le Worker
+#   ./deploy.sh              tout
 #   ./deploy.sh --sans-mods  saute la reconstruction du jar de mods
 #   ./deploy.sh --oui        sans confirmation (pour un enchainement)
 
@@ -63,7 +57,8 @@ demander() {
     [ "$r" = "o" ] || [ "$r" = "O" ]
 }
 
-WORKER_DEPLOYE=0
+RELAIS="https://oryven-client.com/api/oryven"
+RELAIS_OK=0
 
 # ---------------------------------------------------------------- 1. mods
 if [ "$SANS_MODS" = "0" ]; then
@@ -90,7 +85,7 @@ etape "2/4  Suite de tests"
 # signifie qu'on ne doit rien livrer du tout.
 #
 # `test:jar` ne verifie qu'une chose : que le jar de mods livre correspond
-# bien a mods-source/. Un echec la ne concerne QUE le launcher — le Worker
+# bien a mods-source/. Un echec la ne concerne QUE le launcher — le relais
 # et le plugin n'embarquent aucun mod. Refuser de deployer un correctif de
 # securite du relais parce qu'un jar de mods est en retard serait une
 # mauvaise hierarchie des urgences : c'est exactement la situation ou le
@@ -109,37 +104,32 @@ if ! npm run test:jar; then
     echo "----------------------------------------------------------------"
     echo "  Le jar de mods livre est EN RETARD sur mods-source/."
     echo
-    echo "  Le Worker et le plugin peuvent etre deployes : ils n'embarquent"
+    echo "  Le relais et le plugin peuvent etre deployes : ils n'embarquent"
     echo "  aucun mod. Le LAUNCHER, lui, ne sera pas empaquete — le livrer"
     echo "  reviendrait a distribuer des menus qui ne sont pas ceux du code."
     echo "----------------------------------------------------------------"
 fi
 
-# -------------------------------------------------------------- 3. worker
-etape "3/4  Worker Cloudflare"
-echo "Le relais porte la licence, la monnaie, la boutique, les amis et la"
-echo "presence. Le deployer met a jour un service EN PRODUCTION."
+# -------------------------------------------------------------- 3. relais
+etape "3/4  Relais du site"
+echo "Le relais tourne dans le plugin Azuriom du site. Si site/plugins/oryven"
+echo "a change, envoie-le d'abord par le WebFTP de WebStrator."
 echo
-if demander "Deployer le Worker maintenant ?"; then
-    ( cd tools/license-worker && npx --yes wrangler deploy )
-    WORKER_DEPLOYE=1
-    echo
-    echo "Worker deploye."
+if curl -fsS --max-time 15 "$RELAIS/v1/health" | grep -q '"ok":true'; then
+    RELAIS_OK=1
+    echo "Relais joignable : $RELAIS"
 else
-    echo
-    echo "Worker NON deploye."
+    echo "Relais INJOIGNABLE : $RELAIS/v1/health ne repond pas ok."
 fi
 
 # -------------------------------------------------------------- 4. plugin
 etape "4/4  Plugin serveur"
-if [ "$WORKER_DEPLOYE" = "0" ]; then
-    echo "REFUS de preparer le plugin : le Worker n'a pas ete deploye."
+if [ "$RELAIS_OK" = "0" ]; then
+    echo "REFUS de preparer le plugin : le relais ne repond pas."
     echo
-    echo "Le plugin a jour exige des verdicts signes. Contre un Worker qui ne"
-    echo "les signe pas encore, il traite chaque reponse comme une panne du"
-    echo "relais — et avec licence.strict: true, plus aucun joueur n'entre."
-    echo
-    echo "Deploie le Worker, puis relance ce script."
+    echo "Le plugin exige des verdicts signes par le relais. Sans relais, il"
+    echo "traite chaque connexion comme une panne — et avec licence.strict: true,"
+    echo "plus aucun joueur n'entre."
 else
     ( cd plugin && sh build.sh >/dev/null 2>&1 )
     JAR="plugin/build/libs/evergreen-plugin-1.0.0.jar"
@@ -150,7 +140,9 @@ else
         echo "  1. copier ce jar dans le dossier plugins/ du serveur"
         echo "  2. verifier dans plugins/EverGreen/config.yml :"
         echo "       api.endpoint       en https:// (obligatoire desormais)"
-        echo "       licence.server_key identique au secret SERVER_KEY du Worker"
+        echo "       licence.endpoint   $RELAIS"
+        echo "       licence.server_key la cle generee dans le panneau du site"
+        echo "                          (Oryven Client > Relais et reglages)"
         echo "       licence.grace_seconds  (900 par defaut)"
         echo "  3. redemarrer le serveur"
         echo
@@ -181,8 +173,8 @@ echo "=============================================="
 [ "$SANS_MODS" = "0" ] && echo "  jar de mods   reconstruit" || echo "  jar de mods   inchange (--sans-mods)"
 [ "$JAR_A_JOUR" = "1" ] && echo "  jar vs source coherent" || echo "  jar vs source EN RETARD"
 echo "  tests         au vert"
-[ "$WORKER_DEPLOYE" = "1" ] && echo "  Worker        deploye" || echo "  Worker        NON deploye"
-[ "$WORKER_DEPLOYE" = "1" ] && echo "  plugin        jar pret, a copier a la main" || echo "  plugin        non prepare (Worker manquant)"
+[ "$RELAIS_OK" = "1" ] && echo "  relais        joignable" || echo "  relais        INJOIGNABLE"
+[ "$RELAIS_OK" = "1" ] && echo "  plugin        jar pret, a copier a la main" || echo "  plugin        non prepare (relais injoignable)"
 [ "$JAR_A_JOUR" = "1" ] && echo "  launcher      dist/EverGreen Client-win32-x64/" \
                        || echo "  launcher      NON empaquete (jar perime)"
 echo

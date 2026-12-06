@@ -158,7 +158,7 @@ public class ContractTest {
          * fermerait alors a tout le monde, sans que rien n'indique pourquoi.
          *
          * Les vecteurs ci-dessous sont produits par le vrai code du Worker
-         * (tools/license-worker/worker.js) et rejoues ici. C'est le seul
+         * (tests/helpers/relais-reference.mjs) et rejoues ici. C'est le seul
          * moyen de verifier que les deux moities s'accordent, puisqu'elles
          * sont ecrites dans deux langages et testees separement.
          * ---------------------------------------------------------------- */

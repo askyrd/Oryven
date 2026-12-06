@@ -35,7 +35,7 @@ const req = (p, body, token = T_ALICE) => relayReq(p, body, token);
   const fake = createFakeBase44();
   global.fetch = createRelayFetch(mojang, fake);
 
-  const worker = (await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href)).default;
+  const worker = (await import(pathToFileURL(path.join(ROOT, "tests/helpers/relais-reference.mjs")).href)).default;
   const env = { BASE44_API_KEY: "test", PRESENCE_SECRET: "secret-de-presence-pour-les-tests", PRESENCE: createFakeKv() };
   const ctx = { waitUntil: (p) => p };
 

@@ -8139,3 +8139,69 @@ au lieu de la grille. `api` couvre la route de retrait.
 
 `npm test` : vert. Jars reconstruits (JDK 21 / JDK 25), `npm run dist`
 relancé, aucun processus Oryven ni EverGreen en cours.
+
+
+# Cinquante-huitième passe — le relais déménage sur le site, et le panneau des joueurs
+
+*6 décembre 2026.*
+
+Le propriétaire : « j'aimerais gérer les joueurs, leur licence, bannir des
+joueurs, gérer les Ory Coins, leur cosmétique ». Et, depuis le 13 septembre,
+le relais Cloudflare ne pouvait plus vérifier un jeton : Mojang répond 403
+en HTML aux Workers.
+
+## La preuve qui décide
+
+Une sonde PHP déposée quelques secondes sur l'hébergement du site
+(WebStrator, puis supprimée) : `api.minecraftservices.com` répond **401 en
+JSON** à un jeton absent, ce qui est la réponse normale, et `api.mojang.com`
+répond 200. Le blocage vise Cloudflare, pas l'hébergeur. Le relais part donc
+sur le site.
+
+## Ce qui change
+
+- **`site/plugins/oryven`**, un plugin Azuriom. `Noyau/Relais.php` réécrit
+  le Worker route par route : mêmes chemins, mêmes corps, mêmes codes
+  d'erreur. Il porte les jetons `ss1`/`pt1`/`d1`, la preuve par certificat
+  Mojang, le verdict d'accès signé pour le plugin du serveur, le portefeuille
+  et la boutique dans des transactions `FOR UPDATE`, et l'écrêtage par
+  empreinte d'IP. Les données sont dans la base MySQL **Oryven**, fermée à
+  l'extérieur (`localhost` seulement) ; son mot de passe n'est que dans le
+  `.env` du site.
+- **Le panneau** se trouve dans l'admin du site, menu « Oryven Client » :
+  - les joueurs, avec leurs filtres et une recherche ;
+  - la fiche d'un joueur : licence (accorder, refuser, réglage détaillé), **bannissement du compte
+  Microsoft** avec motif obligatoire, Ory Coins (ajouter, retirer, jamais sous
+  zéro, motif obligatoire), cosmétiques (donner depuis le catalogue,
+  retirer), historique ;
+  - les versions du launcher ;
+  - le journal de chaque action d'administration ;
+  - l'état du relais, avec la sonde Mojang et la clé du serveur Minecraft, affichée une seule fois.
+- **`core/Relais.js`** : l'origine devient `https://oryven-client.com/api/oryven`.
+- `tools/exporter-catalogue-relais.js` dérive `data/catalogue.json` et
+  `data/promo-hashes.json` : le PHP ne peut pas importer le catalogue JS.
+
+## Les gardes
+
+- `site/plugins/oryven/tests/relais.test.php` : 106 vérifications. Il tourne sur SQLite en mémoire avec un faux
+  Mojang. La preuve par certificat est vérifiée à la fois par le PHP et par
+  `core/CertificatMojang.js`, sur les mêmes octets.
+- `relais-php-catalogue` (nouveau, dans `npm test`) :
+  - le catalogue et les promos dérivés égalent la source ;
+  - aucun code n'y figure en clair ;
+  - les routes et méthodes du PHP égalent celles du Worker.
+- `chaines-relais` cherche désormais la nouvelle origine.
+
+## Ce qui reste
+
+- Le propriétaire ajoute `ORYVEN_DB_PASSWORD` au `.env` du site, puis
+  active le plugin. Ensuite, on importe les données Base44 : 1 joueur,
+  23 cosmétiques, 23 mouvements, 1 version.
+- `npm run dist` et la release : seulement **après** l'activation. D'ici là,
+  `livraison-a-jour` signale à juste titre `core/Relais.js` en retard.
+- Ensuite seulement : retirer le Worker et Base44.
+
+## État des tests
+
+`npm run test:base` : vert, sauf `livraison-a-jour`, en retard de
+`core/Relais.js` par choix. Relais PHP : 106/106.

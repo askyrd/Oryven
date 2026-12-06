@@ -10,7 +10,7 @@
  * tests/formes-ipc.test.js la pose de part et d'autre du pont Electron.
  * Ici, le pont CHANGE DE LANGUE : des mods Java appellent des routes
  * ecrites en JavaScript — l'API locale du launcher (api/server.js) et le
- * relais Cloudflare (tools/license-worker/worker.js).
+ * relais Cloudflare (tests/helpers/relais-reference.mjs).
  *
  * C'est l'endroit ou ce defaut vit le plus longtemps. Dans un meme fichier,
  * on finit par voir les deux lignes ensemble. De part et d'autre d'un pont,
@@ -118,7 +118,7 @@ const ajouter = (route, champs) => {
 };
 
 /* --- le relais : table ROUTES -> gestionnaire nomme --- */
-const worker = code("tools/license-worker/worker.js");
+const worker = code("tests/helpers/relais-reference.mjs");
 const tableWorker = bloc(worker, worker.indexOf("{", worker.indexOf("const ROUTES = {")));
 let routesWorker = 0, gestionnairesVus = 0;
 for (const m of (tableWorker || "").matchAll(/"(\/[^"]+)":\s*\{([^}]*)\}/g)) {

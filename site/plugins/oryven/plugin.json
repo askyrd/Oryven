@@ -1,0 +1,15 @@
+{
+    "id": "oryven",
+    "name": "Oryven",
+    "description": "Relais du launcher Oryven Client et gestion des joueurs : licences, bannissements, Ory Coins, cosmetiques, versions.",
+    "version": "1.0.0",
+    "url": "https://oryven-client.com",
+    "authors": [
+        "Askyrd"
+    ],
+    "azuriom_api": "1.2.0",
+    "providers": [
+        "\\Azuriom\\Plugin\\Oryven\\Providers\\OryvenServiceProvider",
+        "\\Azuriom\\Plugin\\Oryven\\Providers\\RouteServiceProvider"
+    ]
+}

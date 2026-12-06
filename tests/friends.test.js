@@ -5,7 +5,7 @@ const ROOT = path.resolve(__dirname, "..");
 const { createFakeBase44 } = require("./helpers/fake-base44");
 const { createFakeKv, createFakeMojang, createRelayFetch, relayReq } = require("./helpers/fake-relay");
 
-/* Le relais (tools/license-worker/worker.js) tourne sur Cloudflare, jamais
+/* Le relais (tests/helpers/relais-reference.mjs) tourne sur Cloudflare, jamais
    ici. On teste donc le code reel du worker (import direct, pas une copie)
    contre un faux Base44 en memoire (tests/helpers/fake-base44.js) qui
    repond au meme format que la vraie REST API. */
@@ -30,7 +30,7 @@ function req(pathname, body, token) {
   const fake = createFakeBase44();
   global.fetch = createRelayFetch(mojang, fake);
 
-  const worker = (await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href)).default;
+  const worker = (await import(pathToFileURL(path.join(ROOT, "tests/helpers/relais-reference.mjs")).href)).default;
   const env = { BASE44_API_KEY: "test", PRESENCE_SECRET: "secret-de-presence-pour-les-tests", PRESENCE: createFakeKv() };
   const ctx = { waitUntil: (p) => p };
 

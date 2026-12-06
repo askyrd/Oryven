@@ -49,7 +49,7 @@ function req(pathname, body, method = "POST", headers = {}) {
 }
 
 (async () => {
-  const worker = (await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href)).default;
+  const worker = (await import(pathToFileURL(path.join(ROOT, "tests/helpers/relais-reference.mjs")).href)).default;
   const env = { BASE44_API_KEY: "test", PRESENCE_SECRET: "secret-de-presence-pour-les-tests", PRESENCE: createFakeKV() };
   const ctx = { waitUntil: (p) => p };
 
@@ -139,7 +139,7 @@ function req(pathname, body, method = "POST", headers = {}) {
        identite — et c'est la premiere fois dans ce systeme qu'un secret
        remplace un stockage. */
     const { frapperJetonPresence, lireJetonPresence } = await import(
-      pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href);
+      pathToFileURL(path.join(ROOT, "tests/helpers/relais-reference.mjs")).href);
 
     const SECRET = env.PRESENCE_SECRET;
     const bon = await frapperJetonPresence(SECRET, ALICE, "Alice", Date.now() + 60000);

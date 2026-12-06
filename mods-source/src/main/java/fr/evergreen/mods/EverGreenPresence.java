@@ -74,7 +74,7 @@ import java.util.concurrent.TimeUnit;
 public final class EverGreenPresence {
 
     /* Renouvellement de l'annonce. Le relais oublie au bout de
-       PRESENCE_TTL_SEC = 330 s (tools/license-worker/worker.js) : les deux
+       PRESENCE_TTL_SEC = 330 s (site/plugins/oryven/src/Noyau/Relais.php) : les deux
        valeurs doivent rester d'accord.
 
        C'etait 45 s pour un TTL de 90 s. Chaque annonce est une ecriture
@@ -82,7 +82,7 @@ public final class EverGreenPresence {
        gratuit — et le launcher annonce lui aussi, en parallele. Le quota
        d'une journee partait donc en six heures de jeu a un seul joueur. */
     /* Doit rester d'accord avec PRESENCE_TTL_SEC (900 s) et
-       PRESENCE_REFRESH_MS dans tools/license-worker/worker.js, et avec
+       PRESENCE_REFRESH_MS dans site/plugins/oryven/src/Noyau/Relais.php, et avec
        RENEW_MS dans core/ApiManager.js. Chaque annonce est une ecriture
        Cloudflare KV, dont le plan gratuit plafonne a un millier par jour ;
        le relais ignore desormais une annonce identique et recente, si bien

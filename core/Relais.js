@@ -31,8 +31,14 @@
  * appauvrit le message qu'on montre au joueur. C'est l'ORDRE qui etait faux.
  */
 
-/** L'origine du relais. Une seule fois dans tout le depot. */
-const ORIGINE = "https://evergreen-license-relay.asevergreenstudio.workers.dev";
+/** L'origine du relais. Une seule fois dans tout le depot.
+ *
+ * Depuis le 06/12/2026, le relais tourne sur le site, dans le plugin Azuriom
+ * `site/plugins/oryven`, avec la base MySQL Oryven : Mojang refusait les
+ * requetes venues de Cloudflare (403 HTML), pas celles de l'hebergeur du
+ * site. Meme contrat de routes que l'ancien Worker
+ * (tests/relais-php-catalogue.test.js). */
+const ORIGINE = "https://oryven-client.com/api/oryven";
 
 /** Une adresse du relais, sans double barre oblique possible. */
 function url(chemin) {

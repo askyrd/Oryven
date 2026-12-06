@@ -1,4 +1,22 @@
 /**
+ * FAUX SERVEUR DE TEST — ne se deploie plus nulle part.
+ *
+ * C'est le code de l'ancien Worker Cloudflare (tools/license-worker/worker.js),
+ * supprime de Cloudflare le 06/12/2026 avec Base44. Le vrai relais est
+ * desormais site/plugins/oryven (PHP, base MySQL Oryven), teste par
+ * site/plugins/oryven/tests/relais.test.php.
+ *
+ * Il reste ici pour une seule raison : les tests du LAUNCHER (amis,
+ * portefeuille, boutique, presence, preuve par certificat...) ont besoin d'un
+ * relais qui reponde, et celui-ci tient le meme contrat que le PHP
+ * (tests/relais-php-catalogue.test.js verifie que les routes concordent).
+ * Il tourne en memoire, contre tests/helpers/fake-base44.js : aucun secret,
+ * aucun reseau.
+ *
+ * ------------------------------------------------------------------------
+ * Texte d'origine
+ * ------------------------------------------------------------------------
+ *
  * Relais de verification de licence — EverGreen Client.
  *
  * ------------------------------------------------------------------------

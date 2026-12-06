@@ -25,7 +25,7 @@ const CLE = "cle-de-serveur-longue-et-aleatoire";
 
 (async () => {
   const realFetch = global.fetch;
-  const mod = await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href);
+  const mod = await import(pathToFileURL(path.join(ROOT, "tests/helpers/relais-reference.mjs")).href);
   const worker = mod.default;
   /* Le VRAI signataire du relais, pas une reimplementation : un test qui
      recalculerait la signature de son cote ne verifierait que lui-meme. */

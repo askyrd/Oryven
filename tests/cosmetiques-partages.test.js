@@ -50,7 +50,7 @@ const UUID = "11111111-2222-3333-4444-555555555555";
 const PSEUDO = "Porteur";
 
 (async () => {
-  const worker = (await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href)).default;
+  const worker = (await import(pathToFileURL(path.join(ROOT, "tests/helpers/relais-reference.mjs")).href)).default;
 
   /* ------------------------------------------------------------------ */
   console.log("\n=== Le relais ne relaie qu'une piece reelle et possedee ===");

@@ -32,7 +32,7 @@ const ALICE = "11111111-1111-4111-8111-111111111111";
 
 (async () => {
   const realFetch = global.fetch;
-  const moduleRelais = await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href);
+  const moduleRelais = await import(pathToFileURL(path.join(ROOT, "tests/helpers/relais-reference.mjs")).href);
   const worker = moduleRelais.default;
   const ctx = { waitUntil: (p) => p };
 

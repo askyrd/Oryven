@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Outils pour tester le relais authentifie (tools/license-worker/worker.js).
+ * Outils pour tester le relais authentifie (tests/helpers/relais-reference.mjs).
  *
  * Depuis que le relais derive l'identite du jeton Minecraft, trois choses
  * lui sont necessaires et n'existaient pas dans les tests :

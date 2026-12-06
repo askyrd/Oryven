@@ -10,7 +10,7 @@
  * production, et ContractTest verifie que le Java les reproduit. Un test
  * qui reimplementerait la chaine de son cote ne prouverait rien du tout.
  */
-import { chaineSignee, signerVerdict } from "../../tools/license-worker/worker.js";
+import { chaineSignee, signerVerdict } from "../../tests/helpers/relais-reference.mjs";
 import { writeFileSync } from "fs";
 
 const SECRET = "cle-de-serveur-de-test-longue-et-aleatoire";

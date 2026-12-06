@@ -76,7 +76,7 @@ const UUID_RE_TEST = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0
 
 (async () => {
   const realFetch = global.fetch;
-  const worker = (await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href)).default;
+  const worker = (await import(pathToFileURL(path.join(ROOT, "tests/helpers/relais-reference.mjs")).href)).default;
   const ctx = { waitUntil: (p) => p };
 
   function relaisNeuf() {
@@ -264,7 +264,7 @@ const UUID_RE_TEST = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0
     /* Et chaque annonceur doit rester nettement sous le TTL du relais,
        sinon le joueur clignote. */
     const ttl = Number(/PRESENCE_TTL_SEC = (\d+)/.exec(
-      fs.readFileSync(path.join(ROOT, "tools/license-worker/worker.js"), "utf8"))[1]);
+      fs.readFileSync(path.join(ROOT, "tests/helpers/relais-reference.mjs"), "utf8"))[1]);
     ok(annonceMod * 2 <= ttl && annonceLauncher * 2 <= ttl,
        "les deux annonceurs tolerent une annonce perdue (mod " + annonceMod
        + " s, launcher " + annonceLauncher + " s, ttl " + ttl + " s)");

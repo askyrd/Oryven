@@ -397,7 +397,7 @@ function ouvrirDossierJeu(quoi) {
 
 /* Par defaut, le badge passe desormais par le relais EverGreen (meme Worker
    que la licence et les amis, protocole /v1/presence + /v1/check inchange —
-   voir tools/license-worker/worker.js) : c'est ce qui permet de voir le
+   voir site/plugins/oryven/src/Noyau/Relais.php) : c'est ce qui permet de voir le
    badge des AUTRES joueurs, pas seulement le sien, sans que personne n'ait
    a renseigner quoi que ce soit dans les options. Une adresse saisie
    manuellement garde la priorite ; l'API purement locale reste un dernier

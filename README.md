@@ -189,7 +189,7 @@ Le binaire produit n'est pas signé. Pour le signer, poser `EVERGREEN_SIGN_PFX`
 | **Ajout d'un serveur en jeu** | fonctionnel |
 | Ailes et cape rendues sur les **autres** joueurs | livré depuis le 13/09, **jamais vu en jeu** |
 | Liste d'amis consultable en jeu | **exige une session Microsoft** |
-| Relais Cloudflare (licence, monnaie, amis, présence) | **déployé et vivant** |
+| Relais du site oryven-client.com (licence, monnaie, amis, présence) | **déployé et vivant** ; Worker Cloudflare et Base44 supprimés le 06/12/2026 |
 | Application Azure | configurée et valide |
 | Connexion Microsoft | **fonctionnelle** — approuvée par Mojang le 13/09/2026 |
 | Plugin serveur | non installé |
@@ -265,11 +265,12 @@ quitte cette liste le jour où le mod fonctionne réellement.
 surtout que **les portes fermées le sont** : le relais répond (`/v1/health`),
 les routes de crédit et de débit retirées renvoient bien `404 not_found`, et
 les routes authentifiées refusent en `401 non_authentifie` quand aucun jeton
-n'est présenté. À lancer après chaque `wrangler deploy` :
+n'est présenté. À lancer après chaque envoi du plugin `site/plugins/oryven`
+sur le site :
 
 ```bash
-node tools/smoke-relay.js                        # relais par défaut
-node tools/smoke-relay.js https://mon-relais.workers.dev
+node tools/smoke-relay.js                        # relais par défaut (oryven-client.com)
+node tools/smoke-relay.js https://autre-site.example/api/oryven
 ```
 
 Ce qu'il ne fait pas : vérifier qu'un vrai joueur peut jouer. Cela demande un

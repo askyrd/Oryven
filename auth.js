@@ -378,7 +378,7 @@ async function refresh(clientId, refreshToken) {
  * Le launcher ne parle jamais a Base44 directement : la cle de service qui
  * lit la table des licences n'existe que cote relais, jamais dans ce
  * fichier ni dans quoi que ce soit livre au joueur. Voir
- * tools/license-worker/worker.js pour le detail de ce que fait ce relais.
+ * site/plugins/oryven/src/Noyau/Relais.php pour le detail de ce que fait ce relais.
  */
 const LICENSE_RELAY_URL = require("./core/Relais").url("/check-license");
 

@@ -1,0 +1,297 @@
+<?php
+
+namespace Azuriom\Plugin\Oryven\Noyau;
+
+use PDO;
+use Throwable;
+
+/**
+ * Acces a la base Oryven.
+ *
+ * Volontairement sur PDO brut, et non sur l'ORM d'Azuriom : tout le relais
+ * doit pouvoir tourner hors de Laravel, contre une base SQLite en memoire,
+ * pour etre teste sur la machine de developpement. La base de production est
+ * MySQL ; les rares ecarts de dialecte (cle auto-incrementee, verrou de
+ * ligne, insertion-ou-mise-a-jour) sont tous ranges ici, nulle part ailleurs.
+ */
+final class Depot
+{
+    public function __construct(private PDO $pdo)
+    {
+        $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    }
+
+    public function pdo(): PDO
+    {
+        return $this->pdo;
+    }
+
+    public function mysql(): bool
+    {
+        return $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+    }
+
+    public function un(string $sql, array $p = []): ?array
+    {
+        $st = $this->pdo->prepare($sql);
+        $st->execute($p);
+        $ligne = $st->fetch(PDO::FETCH_ASSOC);
+
+        return $ligne === false ? null : $ligne;
+    }
+
+    public function tous(string $sql, array $p = []): array
+    {
+        $st = $this->pdo->prepare($sql);
+        $st->execute($p);
+
+        return $st->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function executer(string $sql, array $p = []): int
+    {
+        $st = $this->pdo->prepare($sql);
+        $st->execute($p);
+
+        return $st->rowCount();
+    }
+
+    public function inserer(string $table, array $ligne): int
+    {
+        $cols = array_keys($ligne);
+        $sql = 'INSERT INTO '.$table.' ('.implode(', ', $cols).') VALUES ('
+            .implode(', ', array_fill(0, count($cols), '?')).')';
+        $this->executer($sql, array_values($ligne));
+
+        return (int) $this->pdo->lastInsertId();
+    }
+
+    /** INSERT qui ne fait rien si la cle existe deja. Rend vrai si une ligne est nee. */
+    public function insererSiAbsent(string $table, array $ligne): bool
+    {
+        $cols = array_keys($ligne);
+        $verbe = $this->mysql() ? 'INSERT IGNORE INTO ' : 'INSERT OR IGNORE INTO ';
+        $sql = $verbe.$table.' ('.implode(', ', $cols).') VALUES ('
+            .implode(', ', array_fill(0, count($cols), '?')).')';
+
+        return $this->executer($sql, array_values($ligne)) > 0;
+    }
+
+    /** Insertion, ou mise a jour des colonnes hors cle si la cle existe. */
+    public function remplacer(string $table, array $ligne, array $cles): void
+    {
+        $cols = array_keys($ligne);
+        $autres = array_values(array_diff($cols, $cles));
+        $sql = 'INSERT INTO '.$table.' ('.implode(', ', $cols).') VALUES ('
+            .implode(', ', array_fill(0, count($cols), '?')).')';
+
+        if ($this->mysql()) {
+            $sql .= ' ON DUPLICATE KEY UPDATE '
+                .implode(', ', array_map(fn ($c) => $c.' = VALUES('.$c.')', $autres ?: $cles));
+        } else {
+            $sql .= ' ON CONFLICT('.implode(', ', $cles).') DO UPDATE SET '
+                .implode(', ', array_map(fn ($c) => $c.' = excluded.'.$c, $autres ?: $cles));
+        }
+
+        $this->executer($sql, array_values($ligne));
+    }
+
+    /** Suffixe de verrou de ligne. SQLite verrouille la base entiere a BEGIN IMMEDIATE. */
+    public function pourMaj(): string
+    {
+        return $this->mysql() ? ' FOR UPDATE' : '';
+    }
+
+    /**
+     * Execute $travail dans une transaction ecrivante.
+     *
+     * C'est ce qui remplace le verrou de portefeuille du Worker (objet durable
+     * puis KV) : sous MySQL, `SELECT ... FOR UPDATE` dans la transaction fait
+     * attendre la seconde requete au lieu de la laisser lire un solde perime.
+     */
+    public function transaction(callable $travail): mixed
+    {
+        if ($this->mysql()) {
+            $this->pdo->beginTransaction();
+        } else {
+            $this->pdo->exec('BEGIN IMMEDIATE');
+        }
+
+        try {
+            $r = $travail($this);
+            if ($this->mysql()) {
+                $this->pdo->commit();
+            } else {
+                $this->pdo->exec('COMMIT');
+            }
+
+            return $r;
+        } catch (Throwable $e) {
+            try {
+                if ($this->mysql()) {
+                    $this->pdo->rollBack();
+                } else {
+                    $this->pdo->exec('ROLLBACK');
+                }
+            } catch (Throwable) {
+                // la transaction est deja perdue ; l'erreur d'origine compte seule
+            }
+            throw $e;
+        }
+    }
+
+    public function reglage(string $cle): ?string
+    {
+        $l = $this->un('SELECT valeur FROM reglages WHERE cle = ?', [$cle]);
+
+        return $l === null ? null : (string) $l['valeur'];
+    }
+
+    public function poserReglage(string $cle, string $valeur): void
+    {
+        $this->remplacer('reglages', ['cle' => $cle, 'valeur' => $valeur], ['cle']);
+    }
+
+    /**
+     * Les tables. Idempotent : rejouable sans rien casser.
+     *
+     * Chaque table porte la meme description pour les deux moteurs ; seules
+     * la cle auto-incrementee et la facon de declarer les index changent.
+     */
+    public function installerSchema(): void
+    {
+        $id = $this->mysql()
+            ? 'id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY'
+            : 'id INTEGER PRIMARY KEY AUTOINCREMENT';
+
+        $tables = [
+            'joueurs' => [[
+                'uuid VARCHAR(36) NOT NULL PRIMARY KEY',
+                "pseudo VARCHAR(32) NOT NULL DEFAULT ''",
+                'premiere_vue VARCHAR(25) NULL',
+                'derniere_vue VARCHAR(25) NULL',
+                'tentatives INT NOT NULL DEFAULT 0',
+                'banni TINYINT NOT NULL DEFAULT 0',
+                'motif_ban VARCHAR(255) NULL',
+                'banni_le VARCHAR(25) NULL',
+            ], ['pseudo']],
+            'licences' => [[
+                'uuid VARCHAR(36) NOT NULL PRIMARY KEY',
+                "pseudo VARCHAR(32) NOT NULL DEFAULT ''",
+                "licence VARCHAR(64) NOT NULL DEFAULT 'Standard'",
+                "statut VARCHAR(16) NOT NULL DEFAULT 'en_attente'",
+                'actif TINYINT NOT NULL DEFAULT 0',
+                'date_expiration VARCHAR(32) NULL',
+                'motif_refus VARCHAR(255) NULL',
+                'admin TINYINT NOT NULL DEFAULT 0',
+                'derniere_connexion VARCHAR(25) NULL',
+                'cree_le VARCHAR(25) NULL',
+                'maj_le VARCHAR(25) NULL',
+            ], []],
+            'portefeuilles' => [[
+                'uuid VARCHAR(36) NOT NULL PRIMARY KEY',
+                "pseudo VARCHAR(32) NOT NULL DEFAULT ''",
+                'coins BIGINT NOT NULL DEFAULT 0',
+                'playtime_ms BIGINT NOT NULL DEFAULT 0',
+                'last_claim_at BIGINT NULL',
+                'codes TEXT NULL',
+            ], []],
+            'transactions' => [[
+                $id,
+                'uuid VARCHAR(36) NOT NULL',
+                "pseudo VARCHAR(32) NOT NULL DEFAULT ''",
+                'montant BIGINT NOT NULL',
+                'type VARCHAR(16) NOT NULL',
+                "description VARCHAR(200) NOT NULL DEFAULT ''",
+                "auteur VARCHAR(64) NOT NULL DEFAULT 'relais'",
+                'cree_le VARCHAR(25) NOT NULL',
+            ], ['uuid']],
+            'cosmetiques' => [[
+                'uuid VARCHAR(36) NOT NULL',
+                'cosmetic_id VARCHAR(64) NOT NULL',
+                "pseudo VARCHAR(32) NOT NULL DEFAULT ''",
+                "origine VARCHAR(16) NOT NULL DEFAULT 'achat'",
+                'acquis_le VARCHAR(25) NOT NULL',
+                'PRIMARY KEY (uuid, cosmetic_id)',
+            ], []],
+            'amities' => [[
+                $id,
+                'requester_id VARCHAR(36) NOT NULL',
+                "requester_pseudo VARCHAR(32) NOT NULL DEFAULT ''",
+                'addressee_id VARCHAR(36) NOT NULL',
+                "addressee_pseudo VARCHAR(32) NOT NULL DEFAULT ''",
+                "status VARCHAR(16) NOT NULL DEFAULT 'pending'",
+                'cree_le VARCHAR(25) NOT NULL',
+            ], ['requester_id', 'addressee_id']],
+            'connexions' => [[
+                $id,
+                'uuid VARCHAR(36) NOT NULL',
+                "pseudo VARCHAR(32) NOT NULL DEFAULT ''",
+                'horodatage VARCHAR(25) NOT NULL',
+                'resultat VARCHAR(16) NOT NULL',
+                "licence_au_moment VARCHAR(64) NOT NULL DEFAULT ''",
+            ], ['uuid']],
+            'presences' => [[
+                'uuid VARCHAR(36) NOT NULL PRIMARY KEY',
+                "name VARCHAR(32) NOT NULL DEFAULT ''",
+                "version VARCHAR(24) NOT NULL DEFAULT ''",
+                "server VARCHAR(255) NOT NULL DEFAULT ''",
+                'cos TEXT NULL',
+                'seen BIGINT NOT NULL',
+                'expire BIGINT NOT NULL',
+            ], ['expire']],
+            'defis_utilises' => [[
+                'nonce VARCHAR(48) NOT NULL PRIMARY KEY',
+                'expire BIGINT NOT NULL',
+            ], []],
+            'identites' => [[
+                'empreinte CHAR(64) NOT NULL PRIMARY KEY',
+                'uuid VARCHAR(36) NOT NULL',
+                "name VARCHAR(32) NOT NULL DEFAULT ''",
+                'expire BIGINT NOT NULL',
+            ], []],
+            'debits' => [[
+                'cle VARCHAR(96) NOT NULL PRIMARY KEY',
+                'compteur INT NOT NULL DEFAULT 0',
+                'fenetre BIGINT NOT NULL',
+            ], ['fenetre']],
+            'versions' => [[
+                $id,
+                'version VARCHAR(32) NOT NULL',
+                "minimum VARCHAR(32) NOT NULL DEFAULT ''",
+                "url VARCHAR(500) NOT NULL DEFAULT ''",
+                'notes TEXT NULL',
+                'publie_le VARCHAR(25) NOT NULL',
+            ], []],
+            'actions_admin' => [[
+                $id,
+                'admin VARCHAR(64) NOT NULL',
+                "cible_uuid VARCHAR(36) NOT NULL DEFAULT ''",
+                "cible_pseudo VARCHAR(32) NOT NULL DEFAULT ''",
+                'action VARCHAR(32) NOT NULL',
+                "detail VARCHAR(255) NOT NULL DEFAULT ''",
+                "motif VARCHAR(255) NOT NULL DEFAULT ''",
+                'cree_le VARCHAR(25) NOT NULL',
+            ], ['cible_uuid']],
+            'reglages' => [[
+                'cle VARCHAR(64) NOT NULL PRIMARY KEY',
+                'valeur TEXT NULL',
+            ], []],
+        ];
+
+        foreach ($tables as $nom => [$colonnes, $index]) {
+            if ($this->mysql()) {
+                foreach ($index as $col) {
+                    $colonnes[] = 'INDEX idx_'.$nom.'_'.$col.' ('.$col.')';
+                }
+                $this->pdo->exec('CREATE TABLE IF NOT EXISTS '.$nom.' ('.implode(', ', $colonnes)
+                    .') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+            } else {
+                $this->pdo->exec('CREATE TABLE IF NOT EXISTS '.$nom.' ('.implode(', ', $colonnes).')');
+                foreach ($index as $col) {
+                    $this->pdo->exec('CREATE INDEX IF NOT EXISTS idx_'.$nom.'_'.$col.' ON '.$nom.' ('.$col.')');
+                }
+            }
+        }
+    }
+}

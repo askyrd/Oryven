@@ -113,7 +113,7 @@ function faireBase44(opts = {}) {
    * finit toujours par etre appelee ailleurs. */
   let compteur = 0;
   async function relaisNeuf() {
-    const href = pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href;
+    const href = pathToFileURL(path.join(ROOT, "tests/helpers/relais-reference.mjs")).href;
     return import(href + "?instance=" + (++compteur));
   }
 
@@ -281,7 +281,7 @@ function faireBase44(opts = {}) {
      * demanderait de simuler un cycle d'amitie entier, pour verifier une
      * propriete qui se lit en une ligne. */
     const fs = require("fs");
-    const src = fs.readFileSync(path.join(ROOT, "tools/license-worker/worker.js"), "utf8");
+    const src = fs.readFileSync(path.join(ROOT, "tests/helpers/relais-reference.mjs"), "utf8");
 
     for (const nom of ["base44Get", "base44Post", "base44Patch", "base44Delete"]) {
       const i = src.indexOf("async function " + nom);

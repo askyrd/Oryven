@@ -19,7 +19,7 @@ const ROOT = path.resolve(__dirname, "..");
 let fails = 0;
 const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
 
-const src = fs.readFileSync(path.join(ROOT, "tools/license-worker/worker.js"), "utf8");
+const src = fs.readFileSync(path.join(ROOT, "tests/helpers/relais-reference.mjs"), "utf8");
 
 /* Le worker est un module ES qu'on ne peut pas `require`. On extrait donc la
    fonction et ses deux constantes, et on les exerce avec un KV simule — le

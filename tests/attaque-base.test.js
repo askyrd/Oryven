@@ -36,7 +36,7 @@ const VICTIME     = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
 (async () => {
   const realFetch = global.fetch;
-  const worker = (await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href)).default;
+  const worker = (await import(pathToFileURL(path.join(ROOT, "tests/helpers/relais-reference.mjs")).href)).default;
   const ctx = { waitUntil: (p) => p };
 
   const table = (fake, nom) => [...(fake.entities[nom] || new Map()).values()];
@@ -125,7 +125,7 @@ const VICTIME     = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
   console.log("\n=== La resolution passe par Mojang, pas par le journal (structure) ===");
   {
     const fs = require("fs");
-    const src = fs.readFileSync(path.join(ROOT, "tools/license-worker/worker.js"), "utf8")
+    const src = fs.readFileSync(path.join(ROOT, "tests/helpers/relais-reference.mjs"), "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ");
     const i = src.indexOf("async function findUuidByPseudo");
     const fn = src.slice(i, i + 900);

@@ -72,8 +72,8 @@ https://github.com/askyrd/EverGreen-Client-Releases/releases/latest
 
 ## 4. Le dire au launcher
 
-Dans le panneau Base44, page **Versions du launcher** → *Publier une
-version* :
+Dans l'admin du site (oryven-client.com/admin), menu **Oryven Client** →
+**Versions du launcher** :
 
 | Champ | Valeur |
 |---|---|
@@ -85,11 +85,11 @@ version* :
 Vérifie ensuite :
 
 ```
-https://evergreen-license-relay.asevergreenstudio.workers.dev/v1/version
+https://oryven-client.com/api/oryven/v1/version
 ```
 
-⚠ La réponse est **mise en cache cinq minutes** côté relais. Si elle n'a pas
-changé tout de suite, ce n'est pas un échec.
+Le relais lit la base à chaque appel : la nouvelle version apparaît tout de
+suite.
 
 ---
 

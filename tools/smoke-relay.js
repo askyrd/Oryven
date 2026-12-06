@@ -3,10 +3,10 @@
 /**
  * Verification du relais deploye.
  *
- * A lancer apres chaque `wrangler deploy` :
+ * A lancer apres chaque envoi du plugin site/plugins/oryven sur le site :
  *
  *     node tools/smoke-relay.js
- *     node tools/smoke-relay.js https://mon-relais.workers.dev
+ *     node tools/smoke-relay.js https://autre-site.example/api/oryven
  *
  * Ecrit en Node plutot qu'en curl : les memes commandes tournent sous
  * PowerShell, cmd, bash et zsh sans se battre avec l'echappement des
@@ -69,7 +69,7 @@ async function attendre({ titre, methode = "POST", chemin, corps, jeton, status,
      repondent eux-memes, souvent par un 403 ou un 502 uniforme. Sans ce
      controle, les douze verifications suivantes echouaient toutes et le
      script accusait le deploiement — alors que rien n'avait quitte la
-     machine. Le Worker, lui, repond TOUJOURS en JSON : une reponse qui n'en
+     machine. Le relais, lui, repond TOUJOURS en JSON : une reponse qui n'en
      est pas ne vient pas de lui. */
 
   let sante;
@@ -83,7 +83,7 @@ async function attendre({ titre, methode = "POST", chemin, corps, jeton, status,
   }
 
   if (!sante.body || typeof sante.body.ok !== "boolean") {
-    console.log("  Reponse HTTP " + sante.status + ", mais elle ne vient pas du Worker :");
+    console.log("  Reponse HTTP " + sante.status + ", mais elle ne vient pas du relais :");
     console.log("  celui-ci repond toujours en JSON. Un proxy ou un pare-feu s'est");
     console.log("  interpose.");
     console.log("\n  Rien n'a pu etre verifie. Relance ce script depuis une machine");
@@ -95,8 +95,8 @@ async function attendre({ titre, methode = "POST", chemin, corps, jeton, status,
        sante.status === 200 ? "200" : "attendu 200, vu " + sante.status);
 
   /* --- Les routes a montant libre ont disparu ---
-     Si l'une des deux repond autre chose que 404, c'est l'ANCIEN Worker qui
-     sert encore : le deploiement n'a pas pris. */
+     Si l'une des deux repond autre chose que 404, c'est une ANCIENNE version
+     du relais qui sert encore : le deploiement n'a pas pris. */
 
   await attendre({
     titre: "/wallet/credit retiree (frappe monetaire fermee)",
@@ -160,7 +160,7 @@ async function attendre({ titre, methode = "POST", chemin, corps, jeton, status,
   } else {
     console.log("\n  " + echecs + " verification(s) en echec.");
     console.log("  Un /wallet/credit qui repond autre chose que 404 signifie que");
-    console.log("  l'ancien Worker sert encore : relance `npx wrangler deploy`.\n");
+    console.log("  une ancienne version du relais sert encore : renvoie site/plugins/oryven.\n");
   }
   process.exit(echecs === 0 ? 0 : 1);
 })();

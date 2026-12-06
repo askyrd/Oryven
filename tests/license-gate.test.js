@@ -25,7 +25,7 @@ const UUID_NEW = "22222222-2222-4222-8222-222222222222";
 
 (async () => {
   const realFetch = global.fetch;
-  const worker = (await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href)).default;
+  const worker = (await import(pathToFileURL(path.join(ROOT, "tests/helpers/relais-reference.mjs")).href)).default;
   const ctx = { waitUntil: (p) => p };
 
   function relaisNeuf() {

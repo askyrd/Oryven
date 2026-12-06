@@ -1,0 +1,534 @@
+<?php
+
+/**
+ * Tests du relais Oryven, hors Laravel, sur SQLite en memoire.
+ *
+ *     php site/plugins/oryven/tests/relais.test.php
+ *
+ * Mojang est simule ; ses cles de signature sont remplacees par des cles
+ * fabriquees ici, seul moyen de produire une preuve VALIDE (celle de Mojang
+ * n'est detenue que par Mojang). Sans cela, on ne testerait que des refus, et
+ * un relais qui refuse tout le monde passerait.
+ */
+
+use Azuriom\Plugin\Oryven\Noyau\Catalogue;
+use Azuriom\Plugin\Oryven\Noyau\Certificat;
+use Azuriom\Plugin\Oryven\Noyau\Depot;
+use Azuriom\Plugin\Oryven\Noyau\Gestion;
+use Azuriom\Plugin\Oryven\Noyau\Jetons;
+use Azuriom\Plugin\Oryven\Noyau\Regles;
+use Azuriom\Plugin\Oryven\Noyau\Relais;
+
+spl_autoload_register(function ($classe) {
+    $prefixe = 'Azuriom\\Plugin\\Oryven\\';
+    if (str_starts_with($classe, $prefixe)) {
+        require __DIR__.'/../src/'.str_replace('\\', '/', substr($classe, strlen($prefixe))).'.php';
+    }
+});
+
+$echecs = 0;
+$passes = 0;
+function verifier(bool $cond, string $nom): void
+{
+    global $echecs, $passes;
+    if ($cond) {
+        $passes++;
+    } else {
+        $echecs++;
+        fwrite(STDERR, "ECHEC : $nom\n");
+    }
+}
+function egal(mixed $attendu, mixed $vu, string $nom): void
+{
+    verifier($attendu === $vu, $nom.' (attendu '.json_encode($attendu).', vu '.json_encode($vu).')');
+}
+
+/* ---------------------------------------------------------------- */
+/* Monde de test                                                     */
+/* ---------------------------------------------------------------- */
+
+const ALICE = '11111111-2222-4333-8444-555555555555';
+const BOB = '66666666-7777-4888-8999-aaaaaaaaaaaa';
+const CODE_PROMO = 'ORYVENTESTCODE0001';
+
+$horloge = 1_800_000_000_000;
+$appelsMojang = 0;
+$mojangEtat = 'ok';     // ok | refus | bloque | panne
+
+$dossier = sys_get_temp_dir().'/oryven-test-'.bin2hex(random_bytes(4));
+mkdir($dossier);
+copy(__DIR__.'/../data/catalogue.json', $dossier.'/catalogue.json');
+file_put_contents($dossier.'/promo-hashes.json', json_encode(['entries' => [
+    ['label' => 'TEST', 'hash' => hash('sha256', CODE_PROMO), 'coins' => 500],
+]]));
+$catalogue = new Catalogue($dossier);
+$cape = null;
+$autreCape = null;
+foreach ($catalogue->tout() as $p) {
+    if ($p['slot'] === 'cape') {
+        if ($cape === null) {
+            $cape = $p;
+        } elseif ($autreCape === null) {
+            $autreCape = $p;
+        }
+    }
+}
+verifier($cape !== null && $autreCape !== null, 'le catalogue contient des capes');
+
+/* Cles « Mojang » de test */
+$cleMojang = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+$pubMojangDer = Certificat::derDepuisPem(openssl_pkey_get_details($cleMojang)['key']);
+$clesTest = [base64_encode($pubMojangDer)];
+
+function nouveauDepot(): Depot
+{
+    $d = new Depot(new PDO('sqlite::memory:'));
+    $d->installerSchema();
+    $d->installerSchema();   // idempotent
+
+    return $d;
+}
+
+function nouveauRelais(Depot $d): Relais
+{
+    global $catalogue, $clesTest;
+
+    return new Relais($d, $catalogue, [
+        'horloge' => function () { global $horloge; return $horloge; },
+        'mojangProfil' => function (string $jeton) {
+            global $appelsMojang, $mojangEtat;
+            $appelsMojang++;
+            if ($mojangEtat === 'panne') {
+                throw new RuntimeException('reseau coupe');
+            }
+            if ($mojangEtat === 'bloque') {
+                return ['statut' => 403, 'corps' => '<html>blocked</html>'];
+            }
+            $comptes = ['jeton-alice' => [ALICE, 'Alice'], 'jeton-bob' => [BOB, 'Bob_2']];
+            if ($mojangEtat === 'refus' || ! isset($comptes[$jeton])) {
+                return ['statut' => 401, 'corps' => '{}'];
+            }
+            [$u, $n] = $comptes[$jeton];
+
+            return ['statut' => 200, 'corps' => json_encode(['id' => str_replace('-', '', $u), 'name' => $n])];
+        },
+        'mojangNom' => function (string $p) {
+            return strtolower($p) === 'bob_2'
+                ? ['statut' => 200, 'corps' => json_encode(['id' => str_replace('-', '', BOB), 'name' => 'Bob_2'])]
+                : ['statut' => 404, 'corps' => ''];
+        },
+        'sonde' => fn () => ['test' => ['statut' => 401, 'type' => 'application/json', 'bloque' => false]],
+        'clesCertificat' => $clesTest,
+        'clesProfil' => $clesTest,
+    ]);
+}
+
+$ipCompteur = 0;
+function appel(Relais $r, string $methode, string $chemin, mixed $corps = [], array $entetes = [], ?string $ip = null): array
+{
+    global $ipCompteur;
+    $brut = is_string($corps) ? $corps : json_encode($corps);
+    [$statut, $donnees] = $r->traiter($methode, $chemin, $entetes, $brut, $ip ?? ('10.0.0.'.(++$ipCompteur % 250)));
+
+    /* Passage par JSON : c'est ce que recoit le client, objets vides compris. */
+    return [$statut, json_decode(json_encode($donnees), true), json_encode($donnees)];
+}
+function bearer(string $j): array
+{
+    return ['Authorization' => 'Bearer '.$j];
+}
+
+/* ---------------------------------------------------------------- */
+/* Jetons et regles                                                  */
+/* ---------------------------------------------------------------- */
+
+$s = str_repeat('ab', 32);
+$j = Jetons::frapper($s, Jetons::SESSION, ['u' => ALICE, 'n' => 'Alice', 'x' => $horloge + 1000]);
+egal(ALICE, Jetons::identite($s, Jetons::SESSION, $j, $horloge)['uuid'] ?? null, 'jeton de session relu');
+egal(null, Jetons::identite($s, Jetons::SESSION, $j, $horloge + 1000), 'jeton perime refuse');
+egal(null, Jetons::identite($s, Jetons::PRESENCE, $j, $horloge), 'un jeton de session ne vaut pas jeton de presence');
+egal(null, Jetons::identite('autre'.$s, Jetons::SESSION, $j, $horloge), 'mauvais secret refuse');
+$parts = explode('.', $j);
+$falsifie = $parts[0].'.'.Jetons::b64url(json_encode(['u' => BOB, 'n' => 'Bob', 'x' => $horloge + 1000])).'.'.$parts[2];
+egal(null, Jetons::identite($s, Jetons::SESSION, $falsifie, $horloge), 'charge falsifiee refusee');
+
+verifier(! Regles::estExpiree(null), 'expiration vide = illimitee');
+verifier(! Regles::estExpiree('2027-01-01', strtotime('2027-01-01T12:00:00Z') * 1000), 'date nue valable toute la journee');
+verifier(Regles::estExpiree('2027-01-01', strtotime('2027-01-02T00:00:01Z') * 1000), 'date nue expiree le lendemain');
+verifier(Regles::estExpiree('demain'), 'date illisible = expiree');
+verifier(Regles::estExpiree('2027-13-45'), 'date impossible = expiree');
+verifier(! Regles::licenceValide(['statut' => 'acceptee', 'actif' => 0]), 'acceptee mais inactive = invalide');
+verifier(Regles::licenceValide(['statut' => 'acceptee', 'actif' => 1, 'date_expiration' => null]), 'acceptee + active = valide');
+egal('refused', Regles::etatLicence(['statut' => 'refusee', 'actif' => 0]), 'etat refusee');
+egal('11111111-2222-4333-8444-555555555555', Regles::uuidCanonique('11111111222243338444555555555555'), 'uuid sans tirets');
+
+/* ---------------------------------------------------------------- */
+/* Preuve par certificat                                             */
+/* ---------------------------------------------------------------- */
+
+function preuve(string $uuid, string $nom, string $defi, $cleMojang, int $expireMs, bool $profilDUnAutre = false): array
+{
+    $joueur = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+    $pubPem = openssl_pkey_get_details($joueur)['key'];
+    $der = Certificat::derDepuisPem($pubPem);
+    $expiresAt = gmdate('Y-m-d\TH:i:s', intdiv($expireMs, 1000)).'.'.sprintf('%03d', $expireMs % 1000).'456Z';
+    openssl_sign(Certificat::chargeSigneeV2($uuid, $expireMs, $der), $sigMojang, $cleMojang, OPENSSL_ALGO_SHA1);
+    openssl_sign($defi, $sigDefi, $joueur, OPENSSL_ALGO_SHA256);
+    $doc = base64_encode(json_encode(['profileId' => str_replace('-', '', $profilDUnAutre ? BOB : $uuid), 'profileName' => $nom]));
+    openssl_sign($doc, $sigProfil, $cleMojang, OPENSSL_ALGO_SHA1);
+
+    return [
+        'defi' => $defi, 'uuid' => $uuid, 'expiresAt' => $expiresAt,
+        /* Mojang etiquette la cle « RSA PUBLIC KEY » alors que c'est du SPKI. */
+        'publicKey' => str_replace('PUBLIC KEY', 'RSA PUBLIC KEY', $pubPem),
+        'signatureMojang' => base64_encode($sigMojang), 'signatureDefi' => base64_encode($sigDefi),
+        'profil' => ['value' => $doc, 'signature' => base64_encode($sigProfil)],
+    ];
+}
+
+$expire = $horloge + 48 * 3600 * 1000 + 789;
+$p = preuve(ALICE, 'Alice', 'defi-x', $cleMojang, $expire);
+egal(['ok' => true, 'uuid' => ALICE], Certificat::verifierPreuve($p, $clesTest, $horloge), 'preuve valide acceptee');
+egal('signature_mojang_invalide', Certificat::verifierPreuve(array_merge($p, ['uuid' => BOB]), $clesTest, $horloge)['motif'] ?? null,
+    'certificat presente sous un autre UUID');
+egal('signature_mojang_invalide', Certificat::verifierPreuve($p, Certificat::CLES_CERTIFICAT, $horloge)['motif'] ?? null,
+    'cle de test refusee par les vraies cles Mojang');
+egal('defi_mal_signe', Certificat::verifierPreuve(array_merge($p, ['defi' => 'autre-defi']), $clesTest, $horloge)['motif'] ?? null,
+    'defi substitue');
+egal('certificat_expire', Certificat::verifierPreuve($p, $clesTest, $expire + 61000)['motif'] ?? null, 'certificat expire');
+egal('expiration_illisible', Certificat::verifierPreuve(array_merge($p, ['expiresAt' => 'bientot']), $clesTest, $horloge)['motif'] ?? null,
+    'expiration illisible');
+egal(['ok' => true, 'name' => 'Alice'], Certificat::verifierProfilSigne($p['profil'], ALICE, $clesTest), 'profil signe');
+egal('profil_d_un_autre_compte', Certificat::verifierProfilSigne(preuve(ALICE, 'Bob', 'd', $cleMojang, $expire, true)['profil'], ALICE, $clesTest)['motif'] ?? null,
+    'profil d un autre compte');
+
+/* Accord avec la version JavaScript du launcher (core/CertificatMojang.js) :
+   la meme preuve doit etre acceptee des deux cotes. */
+$fichier = $dossier.'/preuve.json';
+file_put_contents($fichier, json_encode(['preuve' => $p, 'cles' => $clesTest, 'maintenant' => $horloge]));
+$script = __DIR__.'/verifier-preuve-js.cjs';
+$sortie = shell_exec('node '.escapeshellarg($script).' '.escapeshellarg($fichier).' 2>&1');
+egal('{"ok":true,"uuid":"'.ALICE.'"}', trim((string) $sortie), 'meme verdict que core/CertificatMojang.js');
+
+/* ---------------------------------------------------------------- */
+/* Relais : licence, identite                                        */
+/* ---------------------------------------------------------------- */
+
+$d = nouveauDepot();
+$r = nouveauRelais($d);
+$g = new Gestion($d, $catalogue, 'Askyrd', ['horloge' => function () { global $horloge; return $horloge; },
+    'mojangNom' => fn ($p) => ['statut' => 200, 'corps' => json_encode(['id' => str_replace('-', '', BOB), 'name' => 'Bob_2'])]]);
+
+[$st, $c] = appel($r, 'GET', '/inexistant');
+egal(404, $st, 'route inconnue');
+[$st] = appel($r, 'GET', '/check-license');
+egal(405, $st, 'mauvaise methode');
+[$st, $c] = appel($r, 'POST', '/check-license');
+egal([401, 'non_authentifie'], [$st, $c['error'] ?? null], 'sans jeton');
+[$st] = appel($r, 'POST', '/check-license', [], bearer('jeton-inconnu'));
+egal(401, $st, 'jeton refuse par Mojang');
+
+$mojangEtat = 'bloque';
+[$st, $c] = appel($r, 'POST', '/check-license', [], bearer('jeton-alice'));
+egal([503, 'verification_indisponible', 403], [$st, $c['error'] ?? null, $c['amont'] ?? null], '403 Mojang = indisponible, pas refus');
+$mojangEtat = 'panne';
+[$st, $c, $brut] = appel($r, 'POST', '/check-license', [], bearer('jeton-alice'));
+egal(503, $st, 'Mojang injoignable');
+verifier(! array_key_exists('detail', $c) && ! str_contains($brut, 'reseau coupe'), 'le message d erreur interne ne sort pas du serveur');
+$mojangEtat = 'ok';
+
+/* Poivre : le secret des jetons depend aussi de la cle APP_KEY du site.
+   Qui a vole la base seule (donc `secret_jetons`) ne peut pas forger de
+   session. */
+$dPoivre = nouveauDepot();
+$sansPoivre = nouveauRelais($dPoivre);
+$avecPoivre = new Relais($dPoivre, $catalogue, ['horloge' => function () { global $horloge; return $horloge; }, 'poivre' => 'base64:cle-du-site']);
+$secretBrut = $dPoivre->reglage('secret_jetons') ?? $sansPoivre->secret();
+verifier($avecPoivre->secret() !== $secretBrut && strlen($avecPoivre->secret()) === 64, 'le poivre change le secret effectif');
+$forge = Jetons::frapper($secretBrut, Jetons::SESSION, ['u' => ALICE, 'n' => 'Alice', 'x' => $horloge + 60000]);
+[$st] = appel($avecPoivre, 'POST', '/check-license', [], bearer($forge));
+egal(401, $st, 'jeton forge avec le seul secret de la base : refuse');
+$vrai = Jetons::frapper($avecPoivre->secret(), Jetons::SESSION, ['u' => ALICE, 'n' => 'Alice', 'x' => $horloge + 60000]);
+[$st] = appel($avecPoivre, 'POST', '/check-license', [], bearer($vrai));
+egal(200, $st, 'jeton signe avec le secret poivre : accepte');
+
+$appelsMojang = 0;
+[$st, $c] = appel($r, 'POST', '/check-license', [], bearer('jeton-alice'));
+egal([200, false, 'pending'], [$st, $c['licensed'] ?? null, $c['status'] ?? null], 'joueur inconnu : en attente');
+appel($r, 'POST', '/check-license', [], bearer('jeton-alice'));
+egal(1, $appelsMojang, 'identite mise en cache : un seul appel a Mojang');
+$joueur = $d->un('SELECT * FROM joueurs WHERE uuid = ?', [ALICE]);
+egal(['Alice', 2], [$joueur['pseudo'] ?? null, (int) ($joueur['tentatives'] ?? 0)], 'registre des comptes vus');
+egal(2, count($d->tous('SELECT * FROM connexions WHERE uuid = ?', [ALICE])), 'journal des connexions');
+verifier($d->un('SELECT * FROM licences WHERE uuid = ?', [ALICE]) === null, 'aucune licence creee par le relais');
+verifier(! str_contains(json_encode($d->tous('SELECT * FROM identites')), 'jeton-alice'), 'le jeton n est jamais stocke en clair');
+
+$g->accorder(ALICE, 'beta');
+[$st, $c] = appel($r, 'POST', '/check-license', [], bearer('jeton-alice'));
+egal([true, 'active', 'Standard', false], [$c['licensed'] ?? null, $c['status'] ?? null, $c['licence'] ?? null, $c['admin'] ?? null], 'licence accordee');
+verifier($d->un('SELECT derniere_connexion FROM licences WHERE uuid = ?', [ALICE])['derniere_connexion'] !== null, 'derniere connexion notee');
+
+$g->reglerLicence(ALICE, ['statut' => 'acceptee', 'actif' => true, 'licence' => 'Fondateur', 'date_expiration' => '2020-01-01', 'admin' => true]);
+[, $c] = appel($r, 'POST', '/check-license', [], bearer('jeton-alice'));
+egal([false, 'expired'], [$c['licensed'] ?? null, $c['status'] ?? null], 'licence expiree');
+$g->reglerLicence(ALICE, ['statut' => 'acceptee', 'actif' => true, 'licence' => 'Fondateur', 'date_expiration' => '', 'admin' => true]);
+[, $c] = appel($r, 'POST', '/check-license', [], bearer('jeton-alice'));
+egal([true, 'Fondateur', true], [$c['licensed'] ?? null, $c['licence'] ?? null, $c['admin'] ?? null], 'licence nommee + admin');
+
+$g->bannir(ALICE, 'triche');
+[, $c] = appel($r, 'POST', '/check-license', [], bearer('jeton-alice'));
+egal([false, 'banned', 'triche'], [$c['licensed'] ?? null, $c['status'] ?? null, $c['motif'] ?? null], 'le bannissement prime sur la licence');
+$g->debannir(ALICE);
+[, $c] = appel($r, 'POST', '/check-license', [], bearer('jeton-alice'));
+egal(true, $c['licensed'] ?? null, 'debanni');
+
+$g->refuser(ALICE, 'compte partage');
+[, $c] = appel($r, 'POST', '/check-license', [], bearer('jeton-alice'));
+egal(['refused', 'compte partage'], [$c['status'] ?? null, $c['motif'] ?? null], 'refus motive');
+$g->accorder(ALICE);
+
+/* ---------------------------------------------------------------- */
+/* Session par certificat                                            */
+/* ---------------------------------------------------------------- */
+
+[$st, $c] = appel($r, 'POST', '/v1/defi');
+$defi = $c['defi'] ?? '';
+egal(200, $st, 'defi delivre');
+$p = preuve(ALICE, 'Alice', $defi, $cleMojang, $expire);
+[$st, $c] = appel($r, 'POST', '/v1/session', $p);
+egal([200, ALICE, 'Alice'], [$st, $c['uuid'] ?? null, $c['name'] ?? null], 'session obtenue par preuve');
+$session = $c['token'] ?? '';
+verifier(str_starts_with($session, 'ss1.'), 'jeton de session ss1');
+[$st, $c] = appel($r, 'POST', '/v1/session', $p);
+egal([401, 'defi_deja_utilise'], [$st, $c['error'] ?? null], 'une preuve ne sert qu une fois');
+[$st, $c] = appel($r, 'POST', '/v1/session', array_merge(preuve(ALICE, 'Alice', 'd1.faux.'.str_repeat('0', 64), $cleMojang, $expire)));
+egal([401, 'defi_inconnu_ou_expire'], [$st, $c['error'] ?? null], 'defi forge');
+[, $c] = appel($r, 'POST', '/v1/defi');
+[$st, $c] = appel($r, 'POST', '/v1/session', preuve(ALICE, 'Bob', $c['defi'], $cleMojang, $expire, true));
+egal([401, 'profil_refuse'], [$st, $c['error'] ?? null], 'pseudo d un autre refuse');
+
+$mojangEtat = 'bloque';
+$appelsMojang = 0;
+[$st, $c] = appel($r, 'POST', '/check-license', [], bearer($session));
+egal([200, true, 0], [$st, $c['licensed'] ?? null, $appelsMojang], 'la session se passe de Mojang');
+$mojangEtat = 'ok';
+
+/* ---------------------------------------------------------------- */
+/* Portefeuille, codes, boutique                                     */
+/* ---------------------------------------------------------------- */
+
+$A = bearer('jeton-alice');
+[, $c] = appel($r, 'POST', '/wallet/get', [], $A);
+egal([true, 0], [$c['ok'] ?? null, $c['coins'] ?? null], 'portefeuille neuf');
+$horloge += 2 * 3600 * 1000;
+[, $c] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => 3 * 3600 * 1000], $A);
+egal([10, 10], [$c['credited'] ?? null, $c['coins'] ?? null], 'temps de jeu plafonne par l horloge serveur (2 h = 10)');
+[, $c] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => 3 * 3600 * 1000], $A);
+egal(0, $c['credited'] ?? null, 'rien de plus en rappelant aussitot');
+$horloge += 3600 * 1000;
+[, $c] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => 1800 * 1000], $A);
+egal(2, $c['credited'] ?? null, 'le temps declare ne fait que reduire');
+[$st] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => -5], $A);
+egal(400, $st, 'temps negatif refuse');
+
+[$st, $c] = appel($r, 'POST', '/promo/redeem', ['code' => 'pas-un-code'], $A);
+egal([400, 'code_invalide'], [$st, $c['error'] ?? null], 'code mal forme');
+[$st, $c] = appel($r, 'POST', '/promo/redeem', ['code' => "ORYVEN\u{00A0}TESTCODE0001"], $A);
+egal([200, 500, 512], [$st, $c['credited'] ?? null, $c['coins'] ?? null], 'code valide (espace insecable ignore)');
+[$st, $c] = appel($r, 'POST', '/promo/redeem', ['code' => CODE_PROMO], $A);
+egal([409, 'deja_utilise'], [$st, $c['error'] ?? null], 'code deja utilise');
+
+[$st, $c] = appel($r, 'POST', '/shop/buy', ['cosmetic_id' => 'n-existe-pas'], $A);
+egal(404, $st, 'piece inconnue');
+$g->ajusterCoins(ALICE, -500, 'test');
+[$st, $c] = appel($r, 'POST', '/shop/buy', ['cosmetic_id' => $cape['id'], 'price' => 1], $A);
+egal([409, 'solde_insuffisant', $cape['price'] - 12], [$st, $c['error'] ?? null, $c['missing'] ?? null], 'solde insuffisant (le prix du client est ignore)');
+$g->ajusterCoins(ALICE, 5000, 'cadeau');
+[$st, $c] = appel($r, 'POST', '/shop/buy', ['cosmetic_id' => $cape['id']], $A);
+egal([200, 5012 - $cape['price']], [$st, $c['coins'] ?? null], 'achat');
+[$st, $c] = appel($r, 'POST', '/shop/buy', ['cosmetic_id' => $cape['id']], $A);
+egal([409, 'deja_possede'], [$st, $c['error'] ?? null], 'deja possede');
+[, $c] = appel($r, 'POST', '/shop/owned', [], $A);
+egal([$cape['id']], $c['owned'] ?? null, 'pieces possedees');
+$types = array_column($d->tous('SELECT type FROM transactions WHERE uuid = ? ORDER BY id', [ALICE]), 'type');
+egal(['reward', 'reward', 'reward', 'admin', 'admin', 'purchase'], $types, 'historique des mouvements');
+
+$erreur = '';
+try {
+    $g->ajusterCoins(ALICE, -1000000, 'trop');
+} catch (InvalidArgumentException $e) {
+    $erreur = $e->getMessage();
+}
+verifier(str_contains($erreur, 'Solde insuffisant'), 'retrait au-dela du solde refuse');
+egal(5012 - $cape['price'], (int) $d->un('SELECT coins FROM portefeuilles WHERE uuid = ?', [ALICE])['coins'], 'solde intact apres refus');
+
+/* ---------------------------------------------------------------- */
+/* Presence                                                          */
+/* ---------------------------------------------------------------- */
+
+[, $c] = appel($r, 'POST', '/v1/presence-token', [], $A);
+$pt = $c['token'] ?? '';
+verifier(str_starts_with($pt, 'pt1.'), 'jeton de presence');
+[$st] = appel($r, 'POST', '/check-license', [], bearer($pt));
+egal(401, $st, 'un jeton de presence n est pas une identite');
+[$st] = appel($r, 'POST', '/v1/presence', ['version' => '1.21'], []);
+egal(401, $st, 'presence sans jeton');
+[$st] = appel($r, 'POST', '/v1/presence', ['version' => '1.21', 'server' => 'Play.Exemple.fr:25565',
+    'cos' => [$cape['id'], $autreCape['id'], 'faux']], ['X-EverGreen-Presence' => $pt]);
+egal(200, $st, 'annonce');
+[, $c, $brut] = appel($r, 'POST', '/v1/check', ['uuids' => [ALICE, BOB, 'pas-un-uuid']]);
+egal([1, [ALICE], [$cape['id']]], [$c['count'] ?? null, $c['users'] ?? null, $c['cosmetics'][ALICE] ?? null],
+    'presence vue, seules les pieces possedees');
+egal('play.exemple.fr', $d->un('SELECT server FROM presences WHERE uuid = ?', [ALICE])['server'], 'serveur normalise');
+appel($r, 'POST', '/v1/presence', ['version' => '1.21'], ['X-EverGreen-Presence' => $pt]);
+egal('play.exemple.fr', $d->un('SELECT server FROM presences WHERE uuid = ?', [ALICE])['server'], 'une annonce sans serveur garde le serveur connu');
+[, $c] = appel($r, 'GET', '/v1/en-ligne');
+egal(1, $c['enLigne'] ?? null, 'en ligne');
+appel($r, 'DELETE', '/v1/presence', '', ['X-EverGreen-Presence' => $pt]);
+[, $c, $brut] = appel($r, 'POST', '/v1/check', ['uuids' => [ALICE]]);
+egal(0, $c['count'] ?? null, 'depart');
+verifier(str_contains($brut, '"cosmetics":{}'), 'cosmetics reste un objet JSON meme vide');
+
+/* ---------------------------------------------------------------- */
+/* Amis                                                              */
+/* ---------------------------------------------------------------- */
+
+$B = bearer('jeton-bob');
+[$st, $c] = appel($r, 'POST', '/friends/request', ['target_pseudo' => 'Alice'], $A);
+egal([400, 'soi_meme'], [$st, $c['error'] ?? null], 'pas d ami avec soi-meme');
+[$st, $c] = appel($r, 'POST', '/friends/request', ['target_pseudo' => 'Inconnu'], $A);
+egal(404, $st, 'pseudo introuvable');
+[$st, $c] = appel($r, 'POST', '/friends/request', ['target_pseudo' => 'Bob_2'], $A);
+egal([200, 'pending'], [$st, $c['friendship']['status'] ?? null], 'demande par pseudo (Mojang)');
+$idAmitie = $c['friendship']['id'] ?? '';
+[$st, $c] = appel($r, 'POST', '/friends/request', ['target_pseudo' => 'Bob_2', 'target_uuid' => BOB], $A);
+egal([409, 'demande_en_attente'], [$st, $c['error'] ?? null], 'demande en double');
+[$st] = appel($r, 'POST', '/friends/respond', ['friendship_id' => $idAmitie, 'action' => 'accept'], $A);
+egal(403, $st, 'seul le destinataire repond');
+[, $c] = appel($r, 'POST', '/friends/list', [], $B);
+egal([1, 'Alice', ALICE], [count($c['incoming'] ?? []), $c['incoming'][0]['other_pseudo'] ?? null, $c['incoming'][0]['other_uuid'] ?? null], 'demande recue');
+[$st, $c] = appel($r, 'POST', '/friends/respond', ['friendship_id' => $idAmitie, 'action' => 'accept'], $B);
+egal([200, 'accepted'], [$st, $c['status'] ?? null], 'acceptee');
+[, $c] = appel($r, 'POST', '/friends/list', [], $A);
+egal(['Bob_2'], array_column($c['friends'] ?? [], 'other_pseudo'), 'amis');
+[$st] = appel($r, 'POST', '/friends/remove', ['friendship_id' => $idAmitie], $A);
+egal(200, $st, 'retrait');
+[$st] = appel($r, 'POST', '/friends/remove', ['friendship_id' => '../ApiKey'], $A);
+egal(400, $st, 'identifiant hostile refuse');
+
+/* ---------------------------------------------------------------- */
+/* Acces serveur, version, diagnostic, ecretage                      */
+/* ---------------------------------------------------------------- */
+
+[$st] = appel($r, 'POST', '/v1/access', ['uuid' => ALICE], ['X-EverGreen-Server-Key' => '']);
+egal(401, $st, 'acces ferme sans cle configuree');
+$d->poserReglage('cle_serveur', 'cle-de-test');
+[$st] = appel($r, 'POST', '/v1/access', ['uuid' => ALICE], ['X-EverGreen-Server-Key' => 'mauvaise']);
+egal(401, $st, 'mauvaise cle');
+[$st, $c] = appel($r, 'POST', '/v1/access', ['uuid' => ALICE, 'nonce' => 'abc'], ['X-EverGreen-Server-Key' => 'cle-de-test']);
+egal([200, true, false], [$st, $c['licensed'] ?? null, $c['banned'] ?? null], 'verdict unitaire');
+egal(hash_hmac('sha256', 'v1|abc|'.ALICE.'|1|0|'.$c['emis_a'], 'cle-de-test'), $c['sig'] ?? null, 'signature du verdict');
+$g->ajouterParPseudo('Bob_2');
+$g->bannir(BOB, 'test');
+[, $c] = appel($r, 'POST', '/v1/access', ['uuids' => [ALICE, BOB, 'x'], 'nonce' => 'n'], ['X-EverGreen-Server-Key' => 'cle-de-test']);
+egal([true, true], [$c['results'][ALICE]['licensed'] ?? null, $c['results'][BOB]['banned'] ?? null], 'verdicts groupes');
+
+[, $c] = appel($r, 'GET', '/v1/version');
+verifier(array_key_exists('version', $c) && $c['version'] === null, 'aucune version publiee');
+$g->publierVersion('1.25.0', '1.24.0', 'https://oryven-client.com/telecharger', 'Nouveau relais');
+[, $c] = appel($r, 'GET', '/v1/version');
+egal(['1.25.0', '1.24.0'], [$c['version'] ?? null, $c['minimum'] ?? null], 'version publiee');
+$erreur = '';
+try {
+    $g->publierVersion('1.26.0', '', 'http://exemple.fr/x.exe', '');
+} catch (InvalidArgumentException $e) {
+    $erreur = $e->getMessage();
+}
+verifier(str_contains($erreur, 'https://'), 'lien non https refuse');
+
+[$st] = appel($r, 'POST', '/v1/diagnostic', [], $A);
+egal(403, $st, 'un refus retire le droit d administration');
+$g->reglerLicence(ALICE, ['statut' => 'acceptee', 'actif' => true, 'admin' => true]);
+[$st, $c] = appel($r, 'POST', '/v1/diagnostic', [], $A);
+egal([200, true], [$st, $c['ok'] ?? null], 'diagnostic pour un admin');
+[$st] = appel($r, 'POST', '/v1/diagnostic', [], $B);
+egal(403, $st, 'diagnostic refuse a un joueur');
+
+for ($i = 0; $i < 20; $i++) {
+    appel($r, 'POST', '/v1/defi', [], [], '9.9.9.9');
+}
+[$st] = appel($r, 'POST', '/v1/defi', [], [], '9.9.9.9');
+egal(429, $st, 'ecretage des routes de preuve');
+verifier(! str_contains(json_encode($d->tous('SELECT * FROM debits')), '9.9.9.9'), 'l adresse IP n est pas stockee en clair');
+
+/* ---------------------------------------------------------------- */
+/* Panneau                                                           */
+/* ---------------------------------------------------------------- */
+
+$liste = $g->lister('bannis');
+egal([1, BOB], [$liste['total'], $liste['lignes'][0]['uuid'] ?? null], 'filtre bannis');
+egal(1, $g->lister('tous', 'ali')['total'], 'recherche par pseudo');
+egal(0, $g->lister('tous', '%')['total'], 'le % de la recherche est litteral');
+$f = $g->fiche(ALICE);
+egal(['active', 1], [$f['etat'] ?? null, count($f['cosmetiques'] ?? [])], 'fiche joueur');
+$g->donnerCosmetique(ALICE, $autreCape['id'], 'cadeau');
+$g->retirerCosmetique(ALICE, $cape['id'], 'remboursement');
+[, $c] = appel($r, 'POST', '/shop/owned', [], $A);
+egal([$autreCape['id']], $c['owned'] ?? null, 'cosmetiques donnes et retires depuis le panneau');
+verifier(count($g->journal()) >= 10, 'journal des actions');
+egal('Askyrd', $g->journal(1)[0]['admin'] ?? null, 'l auteur est trace');
+
+/* Effacement RGPD */
+$reste = function (string $u) use ($d): array {
+    $n = [];
+    foreach (['joueurs', 'licences', 'portefeuilles', 'transactions', 'cosmetiques', 'connexions', 'presences', 'identites'] as $t) {
+        $n[$t] = (int) $d->un("SELECT COUNT(*) AS n FROM $t WHERE uuid = ?", [$u])['n'];
+    }
+    $n['amities'] = (int) $d->un('SELECT COUNT(*) AS n FROM amities WHERE requester_id = ? OR addressee_id = ?', [$u, $u])['n'];
+
+    return array_filter($n);
+};
+verifier(count($reste(ALICE)) >= 4, 'avant effacement, Alice a des donnees partout ('.implode(', ', array_keys($reste(ALICE))).')');
+$export = $g->exporter(ALICE);
+egal([ALICE, true, true], [$export['joueur']['uuid'] ?? null, count($export['cosmetiques']) > 0, count($export['mouvements_ory_coins']) > 0],
+    'l export contient le joueur, ses cosmetiques et ses mouvements');
+verifier(! str_contains(json_encode($export), 'codes') && ! array_key_exists('identites', $export), 'l export ne livre rien d interne');
+egal('export', $g->journal(1)[0]['action'] ?? null, 'l export est trace');
+egal(false, $g->effacer(ALICE, 'demande par e-mail'), 'joueur non banni : rien n est conserve');
+egal([], $reste(ALICE), 'plus aucune ligne au nom d Alice');
+egal(null, $g->fiche(ALICE), 'sa fiche a disparu');
+egal(0, (int) $d->un("SELECT COUNT(*) AS n FROM actions_admin WHERE cible_uuid = ? AND cible_pseudo <> ''", [ALICE])['n'],
+    'le journal ne garde plus son pseudo');
+egal('effacement', $g->journal(1)[0]['action'] ?? null, 'l effacement est trace');
+
+egal(true, $g->effacer(BOB, 'demande'), 'joueur banni : la trace du ban est conservee');
+egal(['joueurs' => 1], $reste(BOB), 'seule la ligne du joueur reste');
+$b = $d->un('SELECT * FROM joueurs WHERE uuid = ?', [BOB]);
+egal([1, 'test', ''], [(int) $b['banni'], $b['motif_ban'], $b['pseudo']], 'ban, motif conserves, pseudo efface');
+[, $c] = appel($r, 'POST', '/v1/access', ['uuid' => BOB, 'nonce' => 'z'], ['X-EverGreen-Server-Key' => 'cle-de-test']);
+egal(true, $c['banned'] ?? null, 'il reste banni apres effacement');
+
+/* Durees de conservation appliquees */
+$tp = $horloge + 10 * 86400000;
+$vieux = Regles::iso($tp - 4 * 365 * 86400000);
+$recent = Regles::iso($tp - 30 * 86400000);
+$inactif = '11111111-2222-4333-8444-555555555555';
+$actif = '66666666-7777-4888-9999-000000000000';
+$d->inserer('joueurs', ['uuid' => $inactif, 'pseudo' => 'Dormeur', 'premiere_vue' => $vieux, 'derniere_vue' => $vieux, 'tentatives' => 3, 'banni' => 0]);
+$d->inserer('portefeuilles', ['uuid' => $inactif, 'pseudo' => 'Dormeur', 'coins' => 50, 'playtime_ms' => 0, 'codes' => '[]']);
+$d->inserer('joueurs', ['uuid' => $actif, 'pseudo' => 'Eveille', 'premiere_vue' => $vieux, 'derniere_vue' => $recent, 'tentatives' => 9, 'banni' => 0]);
+$d->inserer('connexions', ['uuid' => $actif, 'pseudo' => 'Eveille', 'horodatage' => $vieux, 'resultat' => 'autorise']);
+$d->inserer('connexions', ['uuid' => $actif, 'pseudo' => 'Eveille', 'horodatage' => $recent, 'resultat' => 'autorise']);
+egal(1, $r->purgerConservation($tp), 'un compte inactif depuis plus de 3 ans est efface');
+egal([], $reste($inactif), 'plus rien au nom du compte inactif');
+egal(['joueurs' => 1, 'connexions' => 1], $reste($actif), 'le compte actif reste, son journal de plus de 12 mois part');
+egal(['joueurs' => 1], $reste(BOB), 'le compte banni n est jamais purge');
+egal('purge automatique', $g->journal(1)[0]['admin'] ?? null, 'la purge est tracee');
+$d->inserer('joueurs', ['uuid' => $inactif, 'pseudo' => 'Dormeur', 'premiere_vue' => $vieux, 'derniere_vue' => $vieux, 'tentatives' => 1, 'banni' => 0]);
+egal(0, $r->purgerConservation($tp + 3600000), 'une seule purge par jour');
+
+array_map('unlink', glob($dossier.'/*'));
+rmdir($dossier);
+
+echo "$passes verifications, $echecs echec(s)\n";
+exit($echecs === 0 ? 0 : 1);

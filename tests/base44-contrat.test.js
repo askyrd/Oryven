@@ -34,7 +34,7 @@ const PSEUDO = "Contrat";
 
 (async () => {
   const realFetch = global.fetch;
-  const worker = (await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href)).default;
+  const worker = (await import(pathToFileURL(path.join(ROOT, "tests/helpers/relais-reference.mjs")).href)).default;
   const ctx = { waitUntil: (p) => p };
 
   function relais() {

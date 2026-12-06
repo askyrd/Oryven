@@ -98,7 +98,7 @@ function signerDefi(j, defi) {
 }
 
 (async () => {
-  const moduleRelais = await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href);
+  const moduleRelais = await import(pathToFileURL(path.join(ROOT, "tests/helpers/relais-reference.mjs")).href);
   const worker = moduleRelais.default;
   const ctx = { waitUntil: (p) => p };
 
@@ -440,7 +440,7 @@ function signerDefi(j, defi) {
     /* Sans elles, le relais deploye ne verifierait rien du tout : la
        surcharge d'environnement n'existe que pour les tests. */
     const src = require("fs").readFileSync(
-      path.join(ROOT, "tools/license-worker/worker.js"), "utf8");
+      path.join(ROOT, "tests/helpers/relais-reference.mjs"), "utf8");
     const certs = /const CLES_CERTIFICAT_MOJANG = \[([\s\S]*?)\];/.exec(src);
     const profs = /const CLES_PROFIL_MOJANG = \[([\s\S]*?)\];/.exec(src);
     ok(certs !== null && (certs[1].match(/"/g) || []).length >= 2,

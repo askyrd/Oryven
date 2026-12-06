@@ -47,7 +47,7 @@ const { URL } = require("url");
 
    Trois valeurs doivent rester d'accord, et celle-ci nettement sous le
    TTL : PRESENCE_TTL_SEC et PRESENCE_REFRESH_MS dans
-   tools/license-worker/worker.js, et ANNOUNCE_SEC dans
+   site/plugins/oryven/src/Noyau/Relais.php, et ANNOUNCE_SEC dans
    mods-source/.../EverGreenPresence.java. Le rapport 900/300 tolere deux
    annonces perdues avant l'oubli. */
 const RENEW_MS = 300000;

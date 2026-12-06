@@ -4,7 +4,7 @@
  * Client d'achat de cosmetiques cote serveur, meme relais que licence/amis/
  * portefeuille. Ni le prix ni l'UUID ne sont envoyes : le relais prend le
  * premier dans son propre exemplaire du catalogue, et derive le second du
- * jeton Minecraft (voir tools/license-worker/worker.js).
+ * jeton Minecraft (voir site/plugins/oryven/src/Noyau/Relais.php).
  */
 
 const { ORIGINE, appel } = require("./Relais");

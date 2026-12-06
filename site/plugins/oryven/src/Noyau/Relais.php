@@ -1,0 +1,1073 @@
+<?php
+
+namespace Azuriom\Plugin\Oryven\Noyau;
+
+use Throwable;
+
+/**
+ * Le relais Oryven, porte du Worker Cloudflare vers le site.
+ *
+ * Pourquoi ici. Depuis le 13/09/2026, Mojang rend 403 et une page HTML a
+ * toute requete venue d'un Worker Cloudflare. Depuis l'hebergement WebStrator,
+ * la meme requete rend 401 et du JSON (verifie le 06/12/2026) : le relais peut
+ * de nouveau valider un jeton Minecraft aupres de Mojang. Les donnees, elles,
+ * quittent Base44 pour la base MySQL « Oryven », geree depuis /admin.
+ *
+ * Contrat : memes chemins, memes corps, memes codes d'erreur que le Worker
+ * Cloudflare, supprime le 06/12/2026 (copie de test :
+ * tests/helpers/relais-reference.mjs). Le launcher et les mods n'ont que
+ * l'adresse a changer (core/Relais.js).
+ *
+ * Independant de Laravel : traiter() prend une requete deja decomposee et
+ * rend [statut HTTP, corps]. C'est ce qui permet de le tester sur SQLite.
+ */
+final class Relais
+{
+    public const IDENTITE_TTL_MS = 300000;
+    public const SESSION_TTL_SEC = 43200;
+    public const DEFI_TTL_SEC = 120;
+    public const PRESENCE_TOKEN_TTL_SEC = 43200;
+    public const PRESENCE_TTL_SEC = 900;
+    public const PRESENCE_CHECK_MAX = 100;
+    public const PRESENCE_COS_MAX = 12;
+    public const ACCESS_LOT_MAX = 200;
+
+    public const MAX_BALANCE = 1000000000000;
+    public const MS_PAR_COIN = 720000;          // 5 Ory Coins par heure de jeu
+    public const MAX_CLAIM_MS = 86400000;       // un versement ne couvre jamais plus d'un jour
+    public const PROMO_MIN_LEN = 16;
+
+    public const PLAFONDS = ['normal' => 60, 'lecture' => 240, 'preuve' => 20];
+
+    /** chemin => [classe d'ecretage, authentifiee ?, [methode => gestionnaire]] */
+    private const ROUTES = [
+        '/v1/access' => ['lecture', false, ['POST' => 'acces']],
+        '/v1/presence-token' => ['normal', true, ['POST' => 'jetonPresence']],
+        '/check-license' => ['normal', true, ['POST' => 'verifierLicence']],
+        '/friends/request' => ['normal', true, ['POST' => 'amiDemander']],
+        '/friends/respond' => ['normal', true, ['POST' => 'amiRepondre']],
+        '/friends/remove' => ['normal', true, ['POST' => 'amiRetirer']],
+        '/friends/list' => ['normal', true, ['POST' => 'amiLister']],
+        '/wallet/get' => ['normal', true, ['POST' => 'portefeuille']],
+        '/wallet/claim-playtime' => ['normal', true, ['POST' => 'versementTempsDeJeu']],
+        '/promo/redeem' => ['normal', true, ['POST' => 'codePromo']],
+        '/shop/buy' => ['normal', true, ['POST' => 'acheter']],
+        '/shop/owned' => ['normal', true, ['POST' => 'possedes']],
+        '/v1/presence' => ['lecture', false, ['POST' => 'presenceAnnonce', 'DELETE' => 'presenceDepart']],
+        '/v1/check' => ['lecture', false, ['POST' => 'presenceVerifier']],
+        '/v1/health' => ['lecture', false, ['GET' => 'sante']],
+        '/v1/joignable' => ['preuve', false, ['GET' => 'joignable']],
+        '/v1/en-ligne' => ['lecture', false, ['GET' => 'enLigne']],
+        '/v1/defi' => ['preuve', false, ['POST' => 'defi']],
+        '/v1/session' => ['preuve', false, ['POST' => 'session']],
+        '/v1/version' => ['lecture', false, ['GET' => 'version']],
+        '/v1/diagnostic' => ['normal', true, ['POST' => 'diagnostic']],
+    ];
+
+    /** @var callable(string): array{statut:int, corps:string} */
+    private $mojangProfil;
+
+    /** @var callable(string): array{statut:int, corps:string} */
+    private $mojangNom;
+
+    /** @var callable(): array */
+    private $sonde;
+
+    /** @var callable(): int */
+    private $horloge;
+
+    private array $clesCertificat;
+
+    private array $clesProfil;
+
+    public function __construct(private Depot $d, private Catalogue $catalogue, array $options = [])
+    {
+        $this->mojangProfil = $options['mojangProfil'] ?? [Mojang::class, 'profil'];
+        $this->mojangNom = $options['mojangNom'] ?? [Mojang::class, 'parNom'];
+        $this->sonde = $options['sonde'] ?? [Mojang::class, 'sonder'];
+        $this->horloge = $options['horloge'] ?? [Jetons::class, 'maintenantMs'];
+        $this->clesCertificat = $options['clesCertificat'] ?? Certificat::CLES_CERTIFICAT;
+        $this->clesProfil = $options['clesProfil'] ?? Certificat::CLES_PROFIL;
+        $this->poivre = (string) ($options['poivre'] ?? '');
+    }
+
+    /**
+     * Seconde moitie du secret des jetons, hors de la base (la cle APP_KEY
+     * du .env du site). Une copie volee de la base seule ne suffit donc pas
+     * a fabriquer une session au nom d'un joueur.
+     */
+    private string $poivre;
+
+    private function maintenant(): int
+    {
+        return ($this->horloge)();
+    }
+
+    /**
+     * Le secret qui signe sessions, jetons de presence et defis.
+     *
+     * Tire au sort a la premiere utilisation et range dans la base : personne
+     * n'a a le saisir, et il n'apparait nulle part ailleurs. Le regenerer
+     * deconnecte tous les launchers, qui refont simplement leur preuve.
+     */
+    public function secret(): string
+    {
+        $s = $this->d->reglage('secret_jetons');
+        if ($s === null || strlen($s) < 64) {
+            $this->d->insererSiAbsent('reglages', ['cle' => 'secret_jetons', 'valeur' => bin2hex(random_bytes(32))]);
+            $s = (string) $this->d->reglage('secret_jetons');
+        }
+
+        return $this->poivre === '' ? $s : hash_hmac('sha256', $s, 'oryven-jetons|'.$this->poivre);
+    }
+
+    /**
+     * @param array<string,string> $entetes
+     * @return array{0:int, 1:array|object}
+     */
+    public function traiter(string $methode, string $chemin, array $entetes, string $corps, string $ip): array
+    {
+        $entetes = array_change_key_case($entetes, CASE_LOWER);
+        $route = self::ROUTES[$chemin] ?? null;
+        if ($route === null) {
+            return [404, ['ok' => false, 'error' => 'not_found']];
+        }
+        [$classe, $auth, $methodes] = $route;
+        $gestionnaire = $methodes[strtoupper($methode)] ?? null;
+        if ($gestionnaire === null) {
+            return [405, ['ok' => false, 'error' => 'method_not_allowed']];
+        }
+
+        try {
+            if ($this->ecrete($ip, $classe)) {
+                return [429, ['ok' => false, 'error' => 'trop_de_requetes']];
+            }
+
+            $id = null;
+            if ($auth) {
+                $vu = $this->identifier($entetes);
+                if (! $vu['ok']) {
+                    if ($vu['cause'] === 'injoignable') {
+                        /* Le detail (message d'erreur, debut de reponse de
+                           Mojang) va au journal du site, pas au client. */
+                        error_log('oryven relais: verification Mojang indisponible ('
+                            .($vu['statut'] ?? '-').') '.($vu['detail'] ?? ''));
+
+                        return [503, [
+                            'ok' => false,
+                            'error' => 'verification_indisponible',
+                            'amont' => $vu['statut'] ?? null,
+                        ]];
+                    }
+
+                    return [401, ['ok' => false, 'error' => 'non_authentifie']];
+                }
+                $id = $vu['identity'];
+            }
+
+            return $this->{$gestionnaire}($corps, $entetes, $id);
+        } catch (Throwable $e) {
+            error_log('oryven relais '.$chemin.': '.$e->getMessage());
+
+            return [502, ['ok' => false, 'error' => 'backend_unreachable']];
+        }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Outils                                                              */
+    /* ------------------------------------------------------------------ */
+
+    private static function json(string $corps): ?array
+    {
+        $b = json_decode($corps, true);
+
+        return is_array($b) ? $b : null;
+    }
+
+    private static function mauvaisJson(): array
+    {
+        return [400, ['ok' => false, 'error' => 'bad_json']];
+    }
+
+    /** Menage occasionnel des tables a duree de vie, sans tache planifiee. */
+    private function peutEtrePurger(): void
+    {
+        if (random_int(1, 50) !== 1) {
+            return;
+        }
+        $t = $this->maintenant();
+        $this->d->executer('DELETE FROM presences WHERE expire < ?', [$t]);
+        $this->d->executer('DELETE FROM identites WHERE expire < ?', [$t]);
+        $this->d->executer('DELETE FROM defis_utilises WHERE expire < ?', [$t]);
+        $this->d->executer('DELETE FROM debits WHERE fenetre < ?', [intdiv($t, 60000) - 1]);
+        $this->purgerConservation($t);
+    }
+
+    /** Journaux de lancement gardes 12 mois. */
+    public const CONSERVATION_JOURNAUX_MS = 365 * 86400000;
+
+    /** Compte sans aucun lancement depuis 3 ans : efface (sauf trace d'un ban). */
+    public const INACTIVITE_MS = 3 * 365 * 86400000;
+
+    /**
+     * Les durees de conservation annoncees dans la politique de
+     * confidentialite, appliquees pour de vrai. Au plus une fois par jour.
+     */
+    public function purgerConservation(int $t): int
+    {
+        $jour = gmdate('Y-m-d', intdiv($t, 1000));
+        if ($this->d->reglage('derniere_purge') === $jour) {
+            return 0;
+        }
+        $this->d->poserReglage('derniere_purge', $jour);
+
+        $this->d->executer('DELETE FROM connexions WHERE horodatage < ?', [Regles::iso($t - self::CONSERVATION_JOURNAUX_MS)]);
+
+        $inactifs = $this->d->tous('SELECT uuid FROM joueurs WHERE banni = 0 AND derniere_vue IS NOT NULL AND derniere_vue < ? LIMIT 200',
+            [Regles::iso($t - self::INACTIVITE_MS)]);
+        foreach ($inactifs as $j) {
+            $this->d->transaction(function () use ($j, $t) {
+                Gestion::effacerDonnees($this->d, $j['uuid'], false);
+                $this->d->inserer('actions_admin', [
+                    'admin' => 'purge automatique', 'cible_uuid' => $j['uuid'], 'cible_pseudo' => '', 'action' => 'effacement',
+                    'detail' => 'compte inactif depuis plus de 3 ans', 'motif' => '', 'cree_le' => Regles::iso($t),
+                ]);
+            });
+        }
+
+        return count($inactifs);
+    }
+
+    /**
+     * Ecretage par adresse, avant toute authentification.
+     *
+     * L'adresse n'est pas conservee en clair : seule son empreinte sert de
+     * cle, et la ligne disparait au menage suivant.
+     */
+    private function ecrete(string $ip, string $classe): bool
+    {
+        $fenetre = intdiv($this->maintenant(), 60000);
+        $cle = substr(hash('sha256', $ip), 0, 40).':'.$classe.':'.$fenetre;
+        $sql = $this->d->mysql()
+            ? 'INSERT INTO debits (cle, compteur, fenetre) VALUES (?, 1, ?) ON DUPLICATE KEY UPDATE compteur = compteur + 1'
+            : 'INSERT INTO debits (cle, compteur, fenetre) VALUES (?, 1, ?) ON CONFLICT(cle) DO UPDATE SET compteur = compteur + 1';
+        $this->d->executer($sql, [$cle, $fenetre]);
+        $n = (int) ($this->d->un('SELECT compteur FROM debits WHERE cle = ?', [$cle])['compteur'] ?? 0);
+
+        return $n > self::PLAFONDS[$classe];
+    }
+
+    /**
+     * Rend ['ok'=>true, 'identity'=>[uuid,name]] ou ['ok'=>false, 'cause'=>...].
+     *
+     * Trois voies : la session du relais (ss1, delivree apres preuve par
+     * certificat), et le jeton Minecraft, valide chez Mojang puis garde
+     * cinq minutes sous son empreinte — jamais le jeton lui-meme.
+     */
+    private function identifier(array $entetes): array
+    {
+        $h = trim((string) ($entetes['authorization'] ?? ''));
+        if (! preg_match('/^Bearer\s+(.+)$/i', $h, $m)) {
+            return ['ok' => false, 'cause' => 'absent'];
+        }
+        $jeton = trim($m[1]);
+        if ($jeton === '' || strlen($jeton) > 4096) {
+            return ['ok' => false, 'cause' => 'absent'];
+        }
+
+        if (str_starts_with($jeton, Jetons::SESSION.'.')) {
+            $id = Jetons::identite($this->secret(), Jetons::SESSION, $jeton, $this->maintenant());
+
+            return $id ? ['ok' => true, 'identity' => $id] : ['ok' => false, 'cause' => 'refuse'];
+        }
+        /* Un jeton de presence n'est pas une identite : refus immediat, sans
+           aller demander quoi que ce soit a Mojang. */
+        if (str_starts_with($jeton, Jetons::PRESENCE.'.') || str_starts_with($jeton, Jetons::DEFI.'.')) {
+            return ['ok' => false, 'cause' => 'refuse'];
+        }
+
+        $empreinte = hash('sha256', $jeton);
+        $vu = $this->d->un('SELECT uuid, name FROM identites WHERE empreinte = ? AND expire > ?',
+            [$empreinte, $this->maintenant()]);
+        if ($vu !== null) {
+            return ['ok' => true, 'identity' => ['uuid' => $vu['uuid'], 'name' => $vu['name']]];
+        }
+
+        try {
+            $r = ($this->mojangProfil)($jeton);
+        } catch (Throwable $e) {
+            return ['ok' => false, 'cause' => 'injoignable', 'detail' => mb_substr($e->getMessage(), 0, 120)];
+        }
+
+        /* 401 SEULEMENT vaut refus du jeton. Un 403 de Mojang signifie
+           « client refuse » (blocage d'adresse) : c'est l'erreur qui a coute
+           le plus de temps le 13/09/2026. */
+        if ($r['statut'] === 401) {
+            return ['ok' => false, 'cause' => 'refuse'];
+        }
+        if ($r['statut'] < 200 || $r['statut'] >= 300) {
+            return ['ok' => false, 'cause' => 'injoignable', 'statut' => $r['statut'],
+                'detail' => mb_substr((string) $r['corps'], 0, 200) ?: null];
+        }
+
+        $profil = json_decode((string) $r['corps'], true);
+        $uuid = Regles::uuidCanonique($profil['id'] ?? '');
+        $nom = mb_substr((string) ($profil['name'] ?? ''), 0, 32);
+        if ($uuid === '' || $nom === '') {
+            return ['ok' => false, 'cause' => 'injoignable', 'detail' => 'profil incomplet'];
+        }
+
+        $this->d->remplacer('identites', [
+            'empreinte' => $empreinte, 'uuid' => $uuid, 'name' => $nom,
+            'expire' => $this->maintenant() + self::IDENTITE_TTL_MS,
+        ], ['empreinte']);
+        $this->peutEtrePurger();
+
+        return ['ok' => true, 'identity' => ['uuid' => $uuid, 'name' => $nom]];
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Licence                                                             */
+    /* ------------------------------------------------------------------ */
+
+    private function verifierLicence(string $corps, array $e, array $id): array
+    {
+        $uuid = $id['uuid'];
+        $pseudo = $id['name'];
+
+        /* Le bannissement prime, y compris sur une licence encore active. */
+        $joueur = $this->d->un('SELECT * FROM joueurs WHERE uuid = ?', [$uuid]);
+        if ($joueur !== null && (int) $joueur['banni'] === 1) {
+            $this->noterTentative($joueur, $uuid, $pseudo);
+            $this->journal($uuid, $pseudo, 'refuse', 'banni');
+
+            return [200, ['ok' => true, 'licensed' => false, 'status' => 'banned',
+                'motif' => $joueur['motif_ban'] ?: null]];
+        }
+
+        $lic = $this->d->un('SELECT * FROM licences WHERE uuid = ?', [$uuid]);
+        $t = $this->maintenant();
+        $valide = Regles::licenceValide($lic, $t);
+
+        /* Le registre des comptes vus : tout joueur qui essaie, licencie ou
+           non. C'est la file d'attente du panneau, et ce qui permet de bannir
+           un compte qui n'a jamais eu de licence. Aucune licence n'est creee
+           ici : seul un administrateur en accorde. */
+        $this->noterTentative($joueur, $uuid, $pseudo);
+        $this->journal($uuid, $pseudo, $valide ? 'autorise' : 'refuse', $lic['licence'] ?? '');
+
+        if ($valide) {
+            $this->d->executer('UPDATE licences SET derniere_connexion = ?, pseudo = ? WHERE uuid = ?',
+                [Regles::iso($t), $pseudo, $uuid]);
+        }
+
+        return [200, [
+            'ok' => true,
+            'licensed' => $valide,
+            'status' => Regles::etatLicence($lic, $t),
+            'licence' => $valide ? $lic['licence'] : null,
+            'motif' => (! $valide && $lic !== null && Regles::statutLicence($lic) === 'refusee')
+                ? ($lic['motif_refus'] ?: null) : null,
+            'admin' => $valide && (int) $lic['admin'] === 1,
+        ]];
+    }
+
+    private function noterTentative(?array $joueur, string $uuid, string $pseudo): void
+    {
+        $iso = Regles::iso($this->maintenant());
+        try {
+            if ($joueur !== null) {
+                $this->d->executer(
+                    'UPDATE joueurs SET pseudo = ?, derniere_vue = ?, tentatives = tentatives + 1 WHERE uuid = ?',
+                    [$pseudo, $iso, $uuid]);
+            } else {
+                $this->d->insererSiAbsent('joueurs', [
+                    'uuid' => $uuid, 'pseudo' => $pseudo, 'premiere_vue' => $iso,
+                    'derniere_vue' => $iso, 'tentatives' => 1, 'banni' => 0,
+                ]);
+            }
+        } catch (Throwable $e) {
+            error_log('oryven registre: '.$e->getMessage());
+        }
+    }
+
+    private function journal(string $uuid, string $pseudo, string $resultat, ?string $licence): void
+    {
+        try {
+            $this->d->inserer('connexions', [
+                'uuid' => $uuid, 'pseudo' => $pseudo, 'horodatage' => Regles::iso($this->maintenant()),
+                'resultat' => $resultat, 'licence_au_moment' => (string) $licence,
+            ]);
+        } catch (Throwable $e) {
+            error_log('oryven journal: '.$e->getMessage());
+        }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Amis                                                                */
+    /* ------------------------------------------------------------------ */
+
+    private static function amitie(array $r): array
+    {
+        return [
+            'id' => (string) $r['id'],
+            'requester_id' => $r['requester_id'],
+            'requester_pseudo' => $r['requester_pseudo'],
+            'addressee_id' => $r['addressee_id'],
+            'addressee_pseudo' => $r['addressee_pseudo'],
+            'status' => $r['status'],
+            'created_date' => $r['cree_le'],
+        ];
+    }
+
+    private function amiDemander(string $corps, array $e, array $id): array
+    {
+        $b = self::json($corps);
+        if ($b === null) {
+            return self::mauvaisJson();
+        }
+        $uuid = $id['uuid'];
+        $cible = mb_substr(trim((string) ($b['target_pseudo'] ?? '')), 0, 32);
+        if ($cible === '') {
+            return [400, ['ok' => false, 'error' => 'target_pseudo_manquant']];
+        }
+        if (strtolower($cible) === strtolower($id['name'])) {
+            return [400, ['ok' => false, 'error' => 'soi_meme']];
+        }
+
+        $fourni = array_key_exists('target_uuid', $b) && $b['target_uuid'] !== null && (string) $b['target_uuid'] !== '';
+        $cibleUuid = '';
+        if ($fourni) {
+            $cibleUuid = Regles::uuidCanonique($b['target_uuid']);
+            if ($cibleUuid === '') {
+                return [400, ['ok' => false, 'error' => 'target_uuid_invalide']];
+            }
+        } elseif (Regles::estPseudo($cible)) {
+            try {
+                $r = ($this->mojangNom)($cible);
+            } catch (Throwable) {
+                $r = ['statut' => 0, 'corps' => ''];
+            }
+            if ($r['statut'] >= 200 && $r['statut'] < 300 && $r['statut'] !== 204) {
+                $cibleUuid = Regles::uuidCanonique(json_decode((string) $r['corps'], true)['id'] ?? '');
+            } elseif ($r['statut'] !== 204 && $r['statut'] !== 404) {
+                return [502, ['ok' => false, 'error' => 'resolution_pseudo_indisponible']];
+            }
+        }
+
+        if ($cibleUuid === '') {
+            return [404, ['ok' => false, 'error' => 'joueur_introuvable']];
+        }
+        if ($cibleUuid === $uuid) {
+            return [400, ['ok' => false, 'error' => 'soi_meme']];
+        }
+
+        $existe = $this->d->un(
+            'SELECT * FROM amities WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)',
+            [$uuid, $cibleUuid, $cibleUuid, $uuid]);
+        if ($existe !== null) {
+            $refus = ['accepted' => [409, 'deja_ami'], 'pending' => [409, 'demande_en_attente'], 'blocked' => [403, 'bloque']];
+            if (isset($refus[$existe['status']])) {
+                [$code, $err] = $refus[$existe['status']];
+
+                return [$code, ['ok' => false, 'error' => $err]];
+            }
+        }
+
+        $ligne = [
+            'requester_id' => $uuid, 'requester_pseudo' => $id['name'],
+            'addressee_id' => $cibleUuid, 'addressee_pseudo' => $cible,
+            'status' => 'pending', 'cree_le' => Regles::iso($this->maintenant()),
+        ];
+        $ligne['id'] = $this->d->inserer('amities', $ligne);
+
+        return [200, ['ok' => true, 'friendship' => self::amitie($ligne)]];
+    }
+
+    private function amitieParId(mixed $brut): ?array
+    {
+        $s = (string) $brut;
+        if (! preg_match('/^\d{1,18}$/', $s)) {
+            return null;
+        }
+
+        return $this->d->un('SELECT * FROM amities WHERE id = ?', [(int) $s]);
+    }
+
+    private function amiRepondre(string $corps, array $e, array $id): array
+    {
+        $b = self::json($corps);
+        if ($b === null) {
+            return self::mauvaisJson();
+        }
+        $action = (string) ($b['action'] ?? '');
+        if (! preg_match('/^[A-Za-z0-9_-]{1,64}$/', (string) ($b['friendship_id'] ?? ''))
+            || ! in_array($action, ['accept', 'decline', 'block'], true)) {
+            return [400, ['ok' => false, 'error' => 'requete_invalide']];
+        }
+        $r = $this->amitieParId($b['friendship_id']);
+        if ($r === null) {
+            return [404, ['ok' => false, 'error' => 'introuvable']];
+        }
+        if ($r['addressee_id'] !== $id['uuid']) {
+            return [403, ['ok' => false, 'error' => 'non_autorise']];
+        }
+        if ($action === 'decline') {
+            $this->d->executer('DELETE FROM amities WHERE id = ?', [$r['id']]);
+
+            return [200, ['ok' => true, 'removed' => true]];
+        }
+        $statut = $action === 'accept' ? 'accepted' : 'blocked';
+        $this->d->executer('UPDATE amities SET status = ? WHERE id = ?', [$statut, $r['id']]);
+
+        return [200, ['ok' => true, 'status' => $statut]];
+    }
+
+    private function amiRetirer(string $corps, array $e, array $id): array
+    {
+        $b = self::json($corps);
+        if ($b === null) {
+            return self::mauvaisJson();
+        }
+        if (! preg_match('/^[A-Za-z0-9_-]{1,64}$/', (string) ($b['friendship_id'] ?? ''))) {
+            return [400, ['ok' => false, 'error' => 'requete_invalide']];
+        }
+        $r = $this->amitieParId($b['friendship_id']);
+        if ($r === null) {
+            return [404, ['ok' => false, 'error' => 'introuvable']];
+        }
+        if ($r['requester_id'] !== $id['uuid'] && $r['addressee_id'] !== $id['uuid']) {
+            return [403, ['ok' => false, 'error' => 'non_autorise']];
+        }
+        $this->d->executer('DELETE FROM amities WHERE id = ?', [$r['id']]);
+
+        return [200, ['ok' => true, 'removed' => true]];
+    }
+
+    private function amiLister(string $corps, array $e, array $id): array
+    {
+        $uuid = $id['uuid'];
+        $lignes = $this->d->tous('SELECT * FROM amities WHERE requester_id = ? OR addressee_id = ? ORDER BY id', [$uuid, $uuid]);
+
+        $tous = array_map(function ($r) use ($uuid) {
+            $a = self::amitie($r);
+            $moi = $r['requester_id'] === $uuid;
+            $a['other_uuid'] = $moi ? $r['addressee_id'] : $r['requester_id'];
+            $a['other_pseudo'] = $moi ? $r['addressee_pseudo'] : $r['requester_pseudo'];
+
+            return $a;
+        }, $lignes);
+
+        return [200, [
+            'ok' => true,
+            'friends' => array_values(array_filter($tous, fn ($f) => $f['status'] === 'accepted')),
+            'incoming' => array_values(array_filter($tous, fn ($f) => $f['status'] === 'pending' && $f['addressee_id'] === $uuid)),
+            'outgoing' => array_values(array_filter($tous, fn ($f) => $f['status'] === 'pending' && $f['requester_id'] === $uuid)),
+        ]];
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Portefeuille, codes, boutique                                       */
+    /* ------------------------------------------------------------------ */
+
+    public static function creerPortefeuille(Depot $d, string $uuid, string $pseudo, int $maintenant): void
+    {
+        $d->insererSiAbsent('portefeuilles', [
+            'uuid' => $uuid, 'pseudo' => $pseudo, 'coins' => 0, 'playtime_ms' => 0,
+            'last_claim_at' => $maintenant, 'codes' => '[]',
+        ]);
+    }
+
+    /** Ligne de portefeuille verrouillee jusqu'a la fin de la transaction. */
+    private function portefeuilleVerrouille(string $uuid): array
+    {
+        return $this->d->un('SELECT * FROM portefeuilles WHERE uuid = ?'.$this->d->pourMaj(), [$uuid]);
+    }
+
+    public static function ecrireMouvement(Depot $d, string $uuid, string $pseudo, int $montant, string $type,
+        string $description, string $auteur, int $maintenant): void
+    {
+        if ($montant === 0) {
+            return;
+        }
+        $d->inserer('transactions', [
+            'uuid' => $uuid, 'pseudo' => $pseudo, 'montant' => $montant, 'type' => $type,
+            'description' => mb_substr($description, 0, 200), 'auteur' => mb_substr($auteur, 0, 64),
+            'cree_le' => Regles::iso($maintenant),
+        ]);
+    }
+
+    private function portefeuille(string $corps, array $e, array $id): array
+    {
+        self::creerPortefeuille($this->d, $id['uuid'], $id['name'], $this->maintenant());
+        $w = $this->d->un('SELECT * FROM portefeuilles WHERE uuid = ?', [$id['uuid']]);
+
+        return [200, [
+            'ok' => true,
+            'coins' => (int) $w['coins'],
+            'money' => 0,
+            'playtime_ms' => (int) $w['playtime_ms'],
+            'redeemed_codes' => count(json_decode((string) $w['codes'], true) ?: []),
+        ]];
+    }
+
+    /**
+     * Ory Coins gagnes en jouant. Le temps declare par le client ne peut que
+     * REDUIRE le versement : le plafond vient de l'horloge du serveur, depuis
+     * `last_claim_at`, que seul le relais ecrit. Mille appels rapportent
+     * exactement autant qu'un seul.
+     */
+    private function versementTempsDeJeu(string $corps, array $e, array $id): array
+    {
+        $b = self::json($corps);
+        if ($b === null) {
+            return self::mauvaisJson();
+        }
+        $declare = $b['played_ms'] ?? null;
+        if (! (is_int($declare) || is_float($declare)) || ! is_finite((float) $declare) || $declare < 0) {
+            return [400, ['ok' => false, 'error' => 'requete_invalide']];
+        }
+
+        return $this->d->transaction(function () use ($id, $declare) {
+            $t = $this->maintenant();
+            self::creerPortefeuille($this->d, $id['uuid'], $id['name'], $t);
+            $w = $this->portefeuilleVerrouille($id['uuid']);
+            $avant = (int) $w['coins'];
+
+            if ($w['last_claim_at'] === null) {
+                $this->d->executer('UPDATE portefeuilles SET last_claim_at = ? WHERE uuid = ?', [$t, $id['uuid']]);
+
+                return [200, ['ok' => true, 'credited' => 0, 'coins' => $avant, 'reason' => 'reference_posee']];
+            }
+
+            $dernier = (int) $w['last_claim_at'];
+            $ecoule = min(max(0, $t - $dernier), self::MAX_CLAIM_MS);
+            $accorde = min($ecoule, (int) floor((float) $declare));
+            $coins = intdiv($accorde, self::MS_PAR_COIN);
+            if ($coins <= 0) {
+                return [200, ['ok' => true, 'credited' => 0, 'coins' => $avant]];
+            }
+
+            $consomme = $coins * self::MS_PAR_COIN;
+            $apres = min($avant + $coins, self::MAX_BALANCE);
+            $this->d->executer(
+                'UPDATE portefeuilles SET coins = ?, playtime_ms = playtime_ms + ?, last_claim_at = ?, pseudo = ? WHERE uuid = ?',
+                [$apres, $consomme, $dernier + $consomme, $id['name'], $id['uuid']]);
+            self::ecrireMouvement($this->d, $id['uuid'], $id['name'], $apres - $avant, 'reward', 'temps de jeu', 'relais', $t);
+
+            return [200, ['ok' => true, 'credited' => $apres - $avant, 'coins' => $apres]];
+        });
+    }
+
+    private function codePromo(string $corps, array $e, array $id): array
+    {
+        $b = self::json($corps);
+        if ($b === null) {
+            return self::mauvaisJson();
+        }
+        /* Meme normalisation que core/PromoCodeManager.js : un copier-coller
+           ramene espaces insecables et caracteres de largeur nulle. */
+        $code = preg_replace('/[\s\x{00A0}\x{200B}-\x{200D}\x{FEFF}]/u', '', (string) ($b['code'] ?? '')) ?? '';
+        if (strlen($code) < self::PROMO_MIN_LEN || strlen($code) > 4096 || ! preg_match('/^[A-Za-z0-9]+$/', $code)) {
+            return [400, ['ok' => false, 'error' => 'code_invalide']];
+        }
+        $empreinte = hash('sha256', $code);
+        $entree = $this->catalogue->promo($empreinte);
+        if ($entree === null) {
+            return [404, ['ok' => false, 'error' => 'code_invalide']];
+        }
+
+        return $this->d->transaction(function () use ($id, $empreinte, $entree) {
+            $t = $this->maintenant();
+            self::creerPortefeuille($this->d, $id['uuid'], $id['name'], $t);
+            $w = $this->portefeuilleVerrouille($id['uuid']);
+            $deja = json_decode((string) $w['codes'], true) ?: [];
+            if (in_array($empreinte, $deja, true)) {
+                return [409, ['ok' => false, 'error' => 'deja_utilise', 'coins' => (int) $w['coins']]];
+            }
+
+            $avant = (int) $w['coins'];
+            $apres = min($avant + max(0, (int) ($entree['coins'] ?? 0)), self::MAX_BALANCE);
+            $deja[] = $empreinte;
+            /* L'empreinte part dans la MEME ecriture que le solde : sinon une
+               panne entre les deux permettrait de rejouer le code. */
+            $this->d->executer('UPDATE portefeuilles SET coins = ?, codes = ? WHERE uuid = ?',
+                [$apres, json_encode($deja), $id['uuid']]);
+            self::ecrireMouvement($this->d, $id['uuid'], $id['name'], $apres - $avant, 'reward',
+                'code '.($entree['label'] ?? 'sans libelle'), 'relais', $t);
+
+            return [200, ['ok' => true, 'credited' => $apres - $avant, 'coins' => $apres, 'label' => $entree['label'] ?? null]];
+        });
+    }
+
+    /** Le prix vient du catalogue, jamais du client. Debit et attribution sont une seule transaction. */
+    private function acheter(string $corps, array $e, array $id): array
+    {
+        $b = self::json($corps);
+        if ($b === null) {
+            return self::mauvaisJson();
+        }
+        $piece = $this->catalogue->piece((string) ($b['cosmetic_id'] ?? ''));
+        if ($piece === null) {
+            return [404, ['ok' => false, 'error' => 'piece_inconnue']];
+        }
+
+        return $this->d->transaction(function () use ($id, $piece) {
+            $t = $this->maintenant();
+            self::creerPortefeuille($this->d, $id['uuid'], $id['name'], $t);
+            $w = $this->portefeuilleVerrouille($id['uuid']);
+
+            if ($this->d->un('SELECT 1 AS x FROM cosmetiques WHERE uuid = ? AND cosmetic_id = ?', [$id['uuid'], $piece['id']])) {
+                return [409, ['ok' => false, 'error' => 'deja_possede']];
+            }
+            $avant = (int) $w['coins'];
+            $prix = (int) $piece['price'];
+            if ($avant < $prix) {
+                return [409, ['ok' => false, 'error' => 'solde_insuffisant', 'missing' => $prix - $avant, 'coins' => $avant]];
+            }
+
+            $apres = $avant - $prix;
+            $this->d->executer('UPDATE portefeuilles SET coins = ? WHERE uuid = ?', [$apres, $id['uuid']]);
+            $this->d->inserer('cosmetiques', [
+                'uuid' => $id['uuid'], 'cosmetic_id' => $piece['id'], 'pseudo' => $id['name'],
+                'origine' => 'achat', 'acquis_le' => Regles::iso($t),
+            ]);
+            self::ecrireMouvement($this->d, $id['uuid'], $id['name'], -$prix, 'purchase', 'achat '.$piece['id'], 'relais', $t);
+
+            return [200, ['ok' => true, 'item' => $piece, 'coins' => $apres]];
+        });
+    }
+
+    private function possedes(string $corps, array $e, array $id): array
+    {
+        $lignes = $this->d->tous('SELECT cosmetic_id FROM cosmetiques WHERE uuid = ? ORDER BY acquis_le', [$id['uuid']]);
+
+        return [200, ['ok' => true, 'owned' => array_column($lignes, 'cosmetic_id')]];
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Presence (badge dans le TAB, cosmetiques vus par les autres)        */
+    /* ------------------------------------------------------------------ */
+
+    private function jetonPresence(string $corps, array $e, array $id): array
+    {
+        $jeton = Jetons::frapper($this->secret(), Jetons::PRESENCE, [
+            'u' => $id['uuid'], 'n' => $id['name'],
+            'x' => $this->maintenant() + self::PRESENCE_TOKEN_TTL_SEC * 1000,
+        ]);
+
+        return [200, ['ok' => true, 'token' => $jeton, 'ttl' => self::PRESENCE_TOKEN_TTL_SEC]];
+    }
+
+    private function identitePresence(array $e): ?array
+    {
+        return Jetons::identite($this->secret(), Jetons::PRESENCE,
+            trim((string) ($e['x-evergreen-presence'] ?? '')), $this->maintenant());
+    }
+
+    /**
+     * Le corps n'annonce que des IDENTIFIANTS de pieces, filtres par le
+     * catalogue puis par la possession reelle : un client modifie ne peut ni
+     * inventer une piece, ni montrer une cape qu'il n'a pas payee.
+     */
+    private function cosmetiquesAnnonces(array $b, string $uuid): array
+    {
+        $brut = is_array($b['cos'] ?? null) ? array_slice($b['cos'], 0, self::PRESENCE_COS_MAX) : [];
+        $parEmplacement = [];
+        foreach ($brut as $x) {
+            $p = $this->catalogue->piece((string) $x);
+            if ($p !== null && ! isset($parEmplacement[$p['slot']])) {
+                $parEmplacement[$p['slot']] = $p['id'];
+            }
+        }
+        $demandes = array_values($parEmplacement);
+        if (! $demandes) {
+            return [];
+        }
+        $possede = array_column($this->d->tous('SELECT cosmetic_id FROM cosmetiques WHERE uuid = ?', [$uuid]), 'cosmetic_id');
+        $garde = array_values(array_intersect($demandes, $possede));
+        sort($garde);
+
+        return $garde;
+    }
+
+    private function presenceAnnonce(string $corps, array $e): array
+    {
+        $id = $this->identitePresence($e);
+        if ($id === null) {
+            return [401, ['ok' => false, 'error' => 'non_authentifie']];
+        }
+        $b = self::json($corps);
+        if ($b === null) {
+            return self::mauvaisJson();
+        }
+        if (! Regles::estPseudo($id['name'])) {
+            return [400, ['ok' => false, 'error' => 'invalid_name']];
+        }
+
+        $version = mb_substr((string) ($b['version'] ?? ''), 0, 24);
+        $serveur = preg_replace('/:25565$/', '', strtolower(trim(mb_substr((string) ($b['server'] ?? ''), 0, 255))));
+
+        /* Une annonce sans serveur ne dit pas « aucun serveur », elle ne dit
+           rien : le launcher l'ignore, le mod le sait. On garde ce qu'on savait. */
+        $avant = $this->d->un('SELECT server FROM presences WHERE uuid = ? AND expire > ?', [$id['uuid'], $this->maintenant()]);
+        if ($serveur === '' && $avant !== null) {
+            $serveur = (string) $avant['server'];
+        }
+
+        $t = $this->maintenant();
+        $this->d->remplacer('presences', [
+            'uuid' => $id['uuid'], 'name' => $id['name'], 'version' => $version, 'server' => $serveur,
+            'cos' => json_encode($this->cosmetiquesAnnonces($b, $id['uuid'])),
+            'seen' => $t, 'expire' => $t + self::PRESENCE_TTL_SEC * 1000,
+        ], ['uuid']);
+        $this->peutEtrePurger();
+
+        return [200, ['ok' => true, 'ttl' => self::PRESENCE_TTL_SEC, 'refreshed' => true]];
+    }
+
+    private function presenceDepart(string $corps, array $e): array
+    {
+        $id = $this->identitePresence($e);
+        if ($id === null) {
+            return [401, ['ok' => false, 'error' => 'non_authentifie']];
+        }
+        $this->d->executer('DELETE FROM presences WHERE uuid = ?', [$id['uuid']]);
+
+        return [200, ['ok' => true, 'removed' => true]];
+    }
+
+    private function presenceVerifier(string $corps): array
+    {
+        $b = self::json($corps);
+        if ($b === null) {
+            return self::mauvaisJson();
+        }
+        $demandes = is_array($b['uuids'] ?? null) ? array_slice($b['uuids'], 0, self::PRESENCE_CHECK_MAX) : [];
+        $valides = array_values(array_unique(array_filter(
+            array_map(fn ($u) => strtolower(trim((string) $u)), $demandes), [Regles::class, 'estUuid'])));
+
+        $users = [];
+        $cosmetiques = [];
+        if ($valides) {
+            $lignes = $this->d->tous(
+                'SELECT uuid, cos FROM presences WHERE expire > ? AND uuid IN ('.implode(',', array_fill(0, count($valides), '?')).')',
+                array_merge([$this->maintenant()], $valides));
+            foreach ($lignes as $l) {
+                $users[] = $l['uuid'];
+                $cos = json_decode((string) $l['cos'], true);
+                if (is_array($cos) && $cos) {
+                    $cosmetiques[$l['uuid']] = $cos;
+                }
+            }
+        }
+
+        /* `users` reste tel quel pour les jars deja distribues ; `cosmetics`
+           est un OBJET, meme vide. */
+        return [200, ['count' => count($users), 'users' => $users, 'cosmetics' => (object) $cosmetiques]];
+    }
+
+    private function sante(): array
+    {
+        return [200, ['ok' => true, 'persistence' => 'MySQL Oryven, ttl '.self::PRESENCE_TTL_SEC.'s']];
+    }
+
+    private function enLigne(): array
+    {
+        $n = (int) ($this->d->un('SELECT COUNT(*) AS n FROM presences WHERE expire > ?', [$this->maintenant()])['n'] ?? 0);
+
+        return [200, ['ok' => true, 'enLigne' => $n, 'complet' => true, 'fenetre' => self::PRESENCE_TTL_SEC]];
+    }
+
+    private function joignable(): array
+    {
+        return [200, ['ok' => true, 'depuis' => 'WebStrator (oryven-client.com)', 'cibles' => (object) ($this->sonde)()]];
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Preuve par certificat                                               */
+    /* ------------------------------------------------------------------ */
+
+    private function defi(): array
+    {
+        $defi = Jetons::frapperDefi($this->secret(), $this->maintenant() + self::DEFI_TTL_SEC * 1000);
+
+        return [200, ['ok' => true, 'defi' => $defi, 'ttl' => self::DEFI_TTL_SEC]];
+    }
+
+    private function session(string $corps): array
+    {
+        $b = self::json($corps);
+        if ($b === null) {
+            return self::mauvaisJson();
+        }
+        $secret = $this->secret();
+        $t = $this->maintenant();
+        $defi = (string) ($b['defi'] ?? '');
+
+        $vu = Jetons::lireDefi($secret, $defi, $t);
+        if ($vu === null) {
+            return [401, ['ok' => false, 'error' => 'defi_inconnu_ou_expire']];
+        }
+
+        $verdict = Certificat::verifierPreuve([
+            'uuid' => $b['uuid'] ?? null,
+            'expiresAt' => $b['expiresAt'] ?? null,
+            'publicKey' => $b['publicKey'] ?? null,
+            'signatureMojang' => $b['signatureMojang'] ?? null,
+            'defi' => $defi,
+            'signatureDefi' => $b['signatureDefi'] ?? null,
+        ], $this->clesCertificat, $t);
+        if (! $verdict['ok']) {
+            return [401, ['ok' => false, 'error' => 'preuve_refusee', 'motif' => $verdict['motif']]];
+        }
+
+        $uuid = Regles::uuidCanonique($verdict['uuid']);
+        $profil = Certificat::verifierProfilSigne($b['profil'] ?? null, $uuid, $this->clesProfil);
+        if (! $profil['ok']) {
+            return [401, ['ok' => false, 'error' => 'profil_refuse', 'motif' => $profil['motif']]];
+        }
+
+        /* Non-rejeu : la cle primaire rend la marque ATOMIQUE, ce que KV ne
+           savait pas faire. Une meme preuve ne sert qu'une fois. */
+        if (! $this->d->insererSiAbsent('defis_utilises', ['nonce' => $vu['nonce'], 'expire' => $vu['expireA']])) {
+            return [401, ['ok' => false, 'error' => 'defi_deja_utilise']];
+        }
+        $this->peutEtrePurger();
+
+        $jeton = Jetons::frapper($secret, Jetons::SESSION, [
+            'u' => $uuid, 'n' => $profil['name'], 'x' => $t + self::SESSION_TTL_SEC * 1000,
+        ]);
+
+        return [200, ['ok' => true, 'token' => $jeton, 'ttl' => self::SESSION_TTL_SEC, 'uuid' => $uuid, 'name' => $profil['name']]];
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Version publiee, acces serveur, diagnostic                          */
+    /* ------------------------------------------------------------------ */
+
+    private function version(): array
+    {
+        $v = $this->d->un('SELECT * FROM versions ORDER BY publie_le DESC, id DESC LIMIT 1');
+        if ($v === null) {
+            return [200, ['ok' => true, 'version' => null]];
+        }
+
+        return [200, [
+            'ok' => true,
+            'version' => mb_substr($v['version'], 0, 32),
+            'minimum' => mb_substr((string) $v['minimum'], 0, 32),
+            'url' => mb_substr((string) $v['url'], 0, 500),
+            'notes' => mb_substr((string) $v['notes'], 0, 2000),
+        ]];
+    }
+
+    /** Verdict d'acces d'un UUID : licencie ? banni ? Leve si la base est injoignable. */
+    public static function verdict(Depot $d, string $uuid, int $maintenant): array
+    {
+        $j = $d->un('SELECT banni, motif_ban FROM joueurs WHERE uuid = ?', [$uuid]);
+        if ($j !== null && (int) $j['banni'] === 1) {
+            return ['licensed' => false, 'banned' => true, 'motif' => $j['motif_ban'] ?: null];
+        }
+        $l = $d->un('SELECT * FROM licences WHERE uuid = ?', [$uuid]);
+
+        return ['licensed' => Regles::licenceValide($l, $maintenant), 'banned' => false, 'motif' => null];
+    }
+
+    /**
+     * Le serveur Minecraft demande pour AUTRUI : il s'authentifie par la cle
+     * de serveur, et chaque verdict est signe (HMAC sur un alea fourni par le
+     * plugin) pour qu'un faux relais ne puisse pas repondre « oui ».
+     */
+    private function acces(string $corps, array $e): array
+    {
+        $attendue = (string) $this->d->reglage('cle_serveur');
+        $fournie = (string) ($e['x-evergreen-server-key'] ?? '');
+        if ($attendue === '' || ! hash_equals($attendue, $fournie)) {
+            return [401, ['ok' => false, 'error' => 'unauthorized']];
+        }
+        $b = self::json($corps);
+        if ($b === null) {
+            return self::mauvaisJson();
+        }
+        $nonce = preg_replace('/[^A-Za-z0-9_-]/', '', mb_substr((string) ($b['nonce'] ?? ''), 0, 64));
+
+        if (is_array($b['uuids'] ?? null)) {
+            $uuids = [];
+            foreach (array_slice($b['uuids'], 0, self::ACCESS_LOT_MAX) as $u) {
+                $u = strtolower(trim((string) $u));
+                if (Regles::estUuid($u) && ! in_array($u, $uuids, true)) {
+                    $uuids[] = $u;
+                }
+            }
+            if (! $uuids) {
+                return [400, ['ok' => false, 'error' => 'invalid_uuid']];
+            }
+            $resultats = [];
+            foreach ($uuids as $u) {
+                $resultats[$u] = $this->verdictSigne($attendue, $nonce, $u);
+            }
+
+            return [200, ['ok' => true, 'results' => (object) $resultats]];
+        }
+
+        $uuid = strtolower(trim((string) ($b['uuid'] ?? '')));
+        if (! Regles::estUuid($uuid)) {
+            return [400, ['ok' => false, 'error' => 'invalid_uuid']];
+        }
+
+        return [200, array_merge(['ok' => true], $this->verdictSigne($attendue, $nonce, $uuid))];
+    }
+
+    private function verdictSigne(string $cle, string $nonce, string $uuid): array
+    {
+        $t = $this->maintenant();
+        $v = self::verdict($this->d, $uuid, $t);
+
+        return [
+            'licensed' => $v['licensed'], 'banned' => $v['banned'], 'motif' => $v['motif'],
+            'emis_a' => $t,
+            'sig' => Jetons::signerVerdict($cle, $nonce, $uuid, $v['licensed'], $v['banned'], $t),
+        ];
+    }
+
+    private function diagnostic(string $corps, array $e, array $id): array
+    {
+        $l = $this->d->un('SELECT * FROM licences WHERE uuid = ?', [$id['uuid']]);
+        if (! (Regles::licenceValide($l, $this->maintenant()) && (int) $l['admin'] === 1)) {
+            return [403, ['ok' => false, 'error' => 'reserve_administrateur']];
+        }
+
+        $lectures = [];
+        foreach (['joueurs', 'licences', 'portefeuilles', 'transactions', 'cosmetiques', 'amities', 'connexions', 'actions_admin'] as $table) {
+            try {
+                $n = (int) ($this->d->un('SELECT COUNT(*) AS n FROM '.$table)['n'] ?? 0);
+                $lectures[$table] = ['ok' => true, 'lignes' => $n];
+            } catch (Throwable $ex) {
+                $lectures[$table] = ['ok' => false, 'erreur' => $ex->getMessage()];
+            }
+        }
+        try {
+            $ligne = $this->d->inserer('actions_admin', [
+                'admin' => 'relais', 'cible_uuid' => $id['uuid'], 'cible_pseudo' => $id['name'],
+                'action' => 'diagnostic', 'detail' => 'controle d acces en ecriture', 'motif' => '',
+                'cree_le' => Regles::iso($this->maintenant()),
+            ]);
+            $ecriture = ['ok' => true, 'id' => $ligne];
+        } catch (Throwable $ex) {
+            $ecriture = ['ok' => false, 'erreur' => $ex->getMessage()];
+        }
+        $ko = array_keys(array_filter($lectures, fn ($x) => ! $x['ok']));
+
+        return [200, [
+            'ok' => $ecriture['ok'] && ! $ko,
+            'demande_par' => ['uuid' => $id['uuid'], 'pseudo' => $id['name']],
+            'horodatage' => Regles::iso($this->maintenant()),
+            'lectures' => $lectures,
+            'ecriture' => $ecriture,
+            'conclusion' => $ecriture['ok'] && ! $ko
+                ? 'Le relais lit et ecrit la base Oryven sans obstacle.'
+                : 'Probleme d acces a la base Oryven : '.($ko ? implode(', ', $ko).' illisible(s)' : 'ecriture refusee').'.',
+        ]];
+    }
+}

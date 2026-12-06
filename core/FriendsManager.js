@@ -3,7 +3,7 @@
 /**
  * Client de la liste d'amis EverGreen.
  *
- * Meme relais que la licence (tools/license-worker/worker.js) : le launcher
+ * Meme relais que la licence (site/plugins/oryven/src/Noyau/Relais.php) : le launcher
  * ne parle jamais directement a Base44, seulement a ce relais. Amis
  * disponible uniquement pour un compte Microsoft.
  *

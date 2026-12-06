@@ -3,7 +3,7 @@
 /**
  * Double du backend REST de Base44, en memoire.
  *
- * Sert a tester le vrai code du relais (tools/license-worker/worker.js,
+ * Sert a tester le vrai code du relais (tests/helpers/relais-reference.mjs,
  * import direct, jamais une copie) sans jamais toucher au vrai Base44.
  * Generique : toute entite suit le meme schema REST que celui que le worker
  * appelle deja — liste/creation sur /entities/{Entity}, lecture/mise a

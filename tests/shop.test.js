@@ -31,7 +31,7 @@ const req = (p, body, token = T_ALICE) => relayReq(p, body, token);
   const fake = createFakeBase44();
   global.fetch = createRelayFetch(mojang, fake);
 
-  const worker = (await import(pathToFileURL(path.join(ROOT, "tools/license-worker/worker.js")).href)).default;
+  const worker = (await import(pathToFileURL(path.join(ROOT, "tests/helpers/relais-reference.mjs")).href)).default;
   const env = { BASE44_API_KEY: "test", PRESENCE_SECRET: "secret-de-presence-pour-les-tests", PRESENCE: createFakeKv() };
   const ctx = { waitUntil: (p) => p };
 
@@ -238,7 +238,7 @@ const req = (p, body, token = T_ALICE) => relayReq(p, body, token);
        805 Ko par isolat et renvoyait six kilo-octets d'icone au client a
        chaque achat, pour une image qu'il possede deja. */
     const w = fs.readFileSync(path.resolve(__dirname, "..")
-      + "/tools/license-worker/worker.js", "utf8");
+      + "/tests/helpers/relais-reference.mjs", "utf8");
     const i = w.indexOf("const CATALOG_BY_ID");
     const bloc = w.slice(i, i + 600);
     /* Formulation d'origine : « le bloc ne contient pas le mot icon ». Elle

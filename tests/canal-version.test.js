@@ -38,7 +38,7 @@ const ROOT = path.resolve(__dirname, "..");
 let fails = 0;
 const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
 
-const worker = fs.readFileSync(ROOT + "/tools/license-worker/worker.js", "utf8");
+const worker = fs.readFileSync(ROOT + "/tests/helpers/relais-reference.mjs", "utf8");
 const main = fs.readFileSync(ROOT + "/main.js", "utf8");
 
 /* Le corps du handler, delimite par ses accolades : une fenetre de taille

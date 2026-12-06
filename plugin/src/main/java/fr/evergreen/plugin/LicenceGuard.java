@@ -312,7 +312,7 @@ public class LicenceGuard implements Listener {
 
     /**
      * Chaine canonique signee. Doit rester le miroir EXACT de chaineSignee()
-     * dans tools/license-worker/worker.js : un separateur de plus, un ordre
+     * dans site/plugins/oryven/src/Noyau/Relais.php : un separateur de plus, un ordre
      * different, un booleen ecrit autrement, et plus aucune signature ne
      * concorde — le serveur se fermerait alors a tout le monde.
      */

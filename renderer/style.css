@@ -1945,8 +1945,11 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 @media (max-width: 1060px) {
   :root { --rail-w: 76px; }
   .rail { padding: 14px 10px; align-items: center; }
-  .brand { padding: 2px 0 14px; }
-  .wordmark, .nav-label, .nav-sec, .acct-caret { display: none; }
+  /* Le nom reste LISIBLE, sous le logo, sur deux lignes : replie, la barre
+     ne montrait plus qu'une icone, et le launcher n'avait plus de nom. */
+  .brand { flex-direction: column; gap: 6px; padding: 2px 0 14px; }
+  .wordmark { font-size: 11px; line-height: 1.1; text-align: center; letter-spacing: -.01em; width: 56px; }
+  .nav-label, .nav-sec, .acct-caret { display: none; }
   /* Le nom du joueur reste LISIBLE par un lecteur d ecran : le bouton du
      compte n a pas d aria-label, il tire son nom de ce texte. */
   .acct-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

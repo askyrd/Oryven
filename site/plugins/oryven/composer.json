@@ -1,0 +1,10 @@
+{
+    "name": "oryven/azuriom-plugin",
+    "description": "Relais et gestion des joueurs d'Oryven Client",
+    "type": "azuriom-plugin",
+    "autoload": {
+        "psr-4": {
+            "Azuriom\\Plugin\\Oryven\\": "src/"
+        }
+    }
+}

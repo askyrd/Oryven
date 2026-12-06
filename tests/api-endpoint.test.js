@@ -70,7 +70,7 @@ function accepteLauncher(raw) {
 console.log("\n=== Adresses acceptees ===");
 {
   const bonnes = [
-    "https://evergreen-license-relay.asevergreenstudio.workers.dev",
+    "https://oryven-client.com/api/oryven",
     "https://example.com/api",
     "http://127.0.0.1:8765",          // API locale du launcher
     "http://localhost:8765",
@@ -85,7 +85,7 @@ console.log("\n=== Adresses refusees ===");
 {
   const mauvaises = [
     // Le cas qui motive tout : identite du joueur en clair sur le reseau.
-    "http://evergreen-license-relay.asevergreenstudio.workers.dev",
+    "http://oryven-client.com/api/oryven",
     "http://192.168.1.50:8080",       // clair, hors machine
     "http://exemple.test/api",        // clair, hors machine
     "file:///etc/passwd",
@@ -107,7 +107,7 @@ console.log("\n=== L'ancien comportement aurait tout accepte ===");
      exactement ce que le filtre refuse maintenant. */
   const ancien = (v) => !(typeof v === "string" && v.length > 2000);
 
-  const clair = "http://evergreen-license-relay.asevergreenstudio.workers.dev";
+  const clair = "http://oryven-client.com/api/oryven";
   ok(ancien(clair) === true && accepteLauncher(clair) === false,
      "reproduction : l'ancien acceptait le http en clair, le nouveau le refuse");
 
