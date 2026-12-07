@@ -909,6 +909,64 @@ const U3 = "33333333-3333-4333-8333-333333333333";
     api.server.close();
   }
 
+  console.log("\n=== Une page web ne peut rien ecrire (requete simple, sans preflight) ===");
+  {
+    /* Attaque du lot 4 (07/12/2026) : une page visitee pendant que le
+       launcher tourne envoyait
+         fetch("http://127.0.0.1:8787/v1/presence",
+               { method: "POST", mode: "no-cors", body: "{...}" })
+       Le navigateur l'expedie sans preflight, Host = 127.0.0.1 : le filtre
+       anti-reliaison laissait passer, et la route sans jeton ECRIVAIT la
+       presence forgee. On rejoue les en-tetes exacts d'un navigateur. */
+    const http3 = require("http");
+    const { server: srv, store: st } = createApi({ logger: quiet, token: "e".repeat(64) });
+    await new Promise((rr) => srv.listen(0, "127.0.0.1", rr));
+    const port = srv.address().port;
+    const U9 = "99999999-9999-4999-8999-999999999999";
+    const corps = JSON.stringify({ uuid: U9, name: "Notch", version: "x", server: "mc.exemple.net" });
+
+    const envoyer = (entetes, methode = "POST", chemin = "/v1/presence") => new Promise((resolve, reject) => {
+      const rq = http3.request({ host: "127.0.0.1", port, path: chemin, method: methode,
+        headers: Object.assign({ Host: "127.0.0.1:" + port }, entetes) },
+        (rs) => { rs.resume(); resolve(rs.statusCode); });
+      rq.on("error", reject);
+      rq.end(methode === "POST" ? corps : undefined);
+    });
+
+    let s = await envoyer({ Origin: "https://site-piege.example",
+      "Content-Type": "text/plain;charset=UTF-8",
+      "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Site": "cross-site" });
+    ok(s === 403, "fetch no-cors d'une page web : refuse (" + s + ")");
+
+    /* Meme avec le bon type : un navigateur pose Origin sur tout POST. */
+    s = await envoyer({ Origin: "https://site-piege.example", "Content-Type": "application/json" });
+    ok(s === 403, "POST portant une Origin, meme JSON : refuse (" + s + ")");
+
+    /* Origin « null » : page file://, iframe en bac a sable. */
+    s = await envoyer({ Origin: "null", "Content-Type": "application/json" });
+    ok(s === 403, "Origin null (file://, bac a sable) : refuse (" + s + ")");
+
+    /* Formulaire HTML, ou navigateur qui omettrait Origin : le type seul
+       suffit a refuser. */
+    s = await envoyer({ "Content-Type": "application/x-www-form-urlencoded" });
+    ok(s === 415, "formulaire sans Origin : type refuse (" + s + ")");
+    s = await envoyer({ "Content-Type": "text/plain" });
+    ok(s === 415, "text/plain sans Origin : type refuse (" + s + ")");
+
+    /* Une lecture par <img> ou <script> porte Sec-Fetch-Site sans Origin. */
+    s = await envoyer({ "Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "no-cors" },
+                      "GET", "/v1/server?address=mc.exemple.net");
+    ok(s === 403, "lecture inter-sites sans Origin : refusee (" + s + ")");
+
+    ok(!st.sessions.has(U9), "aucune presence forgee n'a ete enregistree");
+
+    /* Le client legitime (mod Java, launcher Node) passe toujours. */
+    s = await envoyer({ "Content-Type": "application/json; charset=utf-8" });
+    ok(s === 200 && st.sessions.has(U9), "le mod, sans Origin et en JSON, passe : " + s);
+
+    await new Promise((rr) => srv.close(rr));
+  }
+
   server.close();
   console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
   process.exitCode = fails ? 1 : 0;

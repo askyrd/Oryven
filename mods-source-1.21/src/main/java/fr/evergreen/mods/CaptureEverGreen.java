@@ -46,6 +46,24 @@ import java.nio.file.Path;
  */
 public final class CaptureEverGreen {
 
+    /* Un SERVEUR peut envoyer un message portant un ClickEvent RunCommand
+     * « /evergreen-capture supprimer <nom> ». En 1.21.11, Fabric execute les
+     * commandes CLIENT d'un clic en tete de runClickEventCommand, sans l'ecran
+     * de confirmation de vanilla (fabric-command-api-v2,
+     * ClientPacketListenerMixin) : un clic sur un lien piege effacait une
+     * capture — ou tout fichier du dossier screenshots — que le joueur
+     * n'avait jamais montree. La 1.8.9 a ete corrigee ainsi ; cet arbre ne
+     * l'etait pas.
+     *
+     * La suppression exige donc deux choses que seul ce client connait : un
+     * jeton tire au hasard pour la session, que le serveur ne voit jamais
+     * (une commande client ne part pas au serveur), et un nom de capture que
+     * le client a lui-meme produite pendant la session. */
+    private static final String JETON =
+        new java.math.BigInteger(80, new java.security.SecureRandom()).toString(36);
+    private static final java.util.Set<String> PRODUITES =
+        java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+
     private CaptureEverGreen() {
     }
 
@@ -61,6 +79,8 @@ public final class CaptureEverGreen {
      */
     public static Text enrichir(Text original, Path fichier) {
         if (fichier == null) return original;
+
+        PRODUITES.add(fichier.getFileName().toString());
 
         MutableText out = Text.empty().append(original);
         out.append(Text.literal("\n"));
@@ -84,7 +104,7 @@ public final class CaptureEverGreen {
 
         out.append(action("✖ Supprimer", Formatting.RED,
             "Supprimer definitivement cette capture",
-            "/evergreen-capture supprimer " + fichier.getFileName()));
+            "/evergreen-capture supprimer " + JETON + " " + fichier.getFileName()));
 
         return out;
     }
@@ -148,13 +168,29 @@ public final class CaptureEverGreen {
         }
     }
 
-    /** Supprime la capture. Irreversible, et le message le dit. */
-    public static String supprimer(String nom) {
+    /**
+     * Supprime la capture. Irreversible, et le message le dit.
+     *
+     * @param jetonEtNom « <jeton de session> <nom> », tel que enrichir() l'a
+     *                   pose dans le lien ; toute autre forme est refusee.
+     */
+    public static String supprimer(String jetonEtNom) {
+        if (jetonEtNom == null) return "Suppression refusee.";
+        String brut = jetonEtNom.trim();
+        int espace = brut.indexOf(' ');
+        if (espace <= 0) return "Suppression refusee.";
+        String jeton = brut.substring(0, espace);
+        String nom = brut.substring(espace + 1).trim();
+        if (!JETON.equals(jeton) || !PRODUITES.contains(nom)) {
+            return "Suppression refusee : ce lien ne vient pas de ce client.";
+        }
+
         Path p = resoudre(nom);
         if (p == null) return "Capture introuvable.";
 
         try {
             Files.delete(p);
+            PRODUITES.remove(nom);
             return "Capture supprimee.";
         } catch (Exception e) {
             return "Suppression impossible : " + e.getMessage();

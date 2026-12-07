@@ -308,14 +308,20 @@ public final class EverGreenPresence {
             sb.append("]}");
             if (n == 0) return;
 
-            HttpResponse<String> res = http.send(requete("/v1/check")
+            /* Corps lu en flux et PLAFONNE : voir corpsBorne(). */
+            HttpResponse<java.io.InputStream> res = http.send(requete("/v1/check")
                 .POST(HttpRequest.BodyPublishers.ofString(sb.toString())).build(),
-                HttpResponse.BodyHandlers.ofString());
-            if (res.statusCode() != 200) { noteFailure("interrogation " + res.statusCode(), null); return; }
+                HttpResponse.BodyHandlers.ofInputStream());
+            if (res.statusCode() != 200) {
+                try { res.body().close(); } catch (Exception ignore) { }
+                noteFailure("interrogation " + res.statusCode(), null);
+                return;
+            }
+            final String corps = corpsBorne(res.body());
 
             Set<UUID> fresh = new HashSet<>();
-            JsonObject root = JsonParser.parseString(res.body()).getAsJsonObject();
-            for (String raw : readUsers(res.body())) {
+            JsonObject root = JsonParser.parseString(corps).getAsJsonObject();
+            for (String raw : readUsers(corps)) {
                 try {
                     fresh.add(UUID.fromString(raw));
                 } catch (IllegalArgumentException ignored) {
@@ -442,6 +448,34 @@ public final class EverGreenPresence {
         String jeton = ModManager.presenceToken();
         if (jeton != null && !jeton.isEmpty()) b.header("X-EverGreen-Presence", jeton);
         return b;
+    }
+
+    /**
+     * Plafond d'une reponse du relais, en octets.
+     *
+     * Une reponse legitime a /v1/check tient en quelques dizaines de
+     * kilo-octets. BodyHandlers.ofString() n'a aucune borne, et le delai de
+     * la requete ne couvre que l'arrivee des en-tetes : un relais usurpe qui
+     * « goutte » un corps sans fin remplissait la memoire du jeu jusqu'a
+     * l'OutOfMemoryError. Meme plafond que la 1.8.9 (EverGreenPresence.CORPS_MAX).
+     */
+    static final int CORPS_MAX = 1 << 20;
+
+    /** Lit un corps de reponse, en refusant tout ce qui depasse CORPS_MAX. */
+    static String corpsBorne(java.io.InputStream in) throws java.io.IOException {
+        try (in) {
+            java.io.ByteArrayOutputStream tout = new java.io.ByteArrayOutputStream();
+            byte[] tampon = new byte[8192];
+            int n;
+            while ((n = in.read(tampon)) != -1) {
+                if (tout.size() + n > CORPS_MAX) {
+                    throw new java.io.IOException(
+                        "reponse du relais au-dela de " + CORPS_MAX + " octets");
+                }
+                tout.write(tampon, 0, n);
+            }
+            return tout.toString(java.nio.charset.StandardCharsets.UTF_8);
+        }
     }
 
     private static String escape(String s) {

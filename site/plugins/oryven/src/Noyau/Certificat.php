@@ -35,6 +35,11 @@ final class Certificat
        valide chez le joueur ne doit pas produire un refus incomprehensible. */
     public const TOLERANCE_MS = 60000;
 
+    /* Age maximal du profil signe presente avec la preuve. Large expres
+       (le launcher le demande a la seconde) : un cache de Mojang ou une
+       horloge decalee ne doivent jamais bloquer une connexion. */
+    public const PROFIL_AGE_MAX_MS = 86400000;
+
     /** Corps DER d'une cle PEM, quel que soit l'en-tete annonce. */
     public static function derDepuisPem(string $pem): string|false
     {
@@ -151,8 +156,9 @@ final class Certificat
      *
      * @return array{ok:bool, name?:string, motif?:string}
      */
-    public static function verifierProfilSigne(mixed $profil, string $uuidProuve, array $clesProfil): array
+    public static function verifierProfilSigne(mixed $profil, string $uuidProuve, array $clesProfil, ?int $maintenant = null): array
     {
+        $maintenant ??= Jetons::maintenantMs();
         if (! is_array($profil) || ! is_string($profil['value'] ?? null) || ! is_string($profil['signature'] ?? null)
             || $profil['value'] === '' || $profil['signature'] === '') {
             return ['ok' => false, 'motif' => 'profil_incomplet'];
@@ -183,6 +189,20 @@ final class Certificat
         $idProuve = strtolower(str_replace('-', '', $uuidProuve));
         if ($idProfil === '' || $idProfil !== $idProuve) {
             return ['ok' => false, 'motif' => 'profil_d_un_autre_compte'];
+        }
+
+        /* Fraicheur. La signature de Mojang ne perime jamais : un blob
+           « textures » garde d'avant un renommage rendait l'ANCIEN pseudo,
+           peut-etre repris depuis par un autre joueur, et la session portait
+           son nom (demandes d'ami, presence, registre du panneau). Le
+           launcher demande le profil juste avant la preuve (auth.js) : son
+           horodatage a quelques secondes. Attaque du 07/12/2026. */
+        $horodatage = $doc['timestamp'] ?? null;
+        if (! is_int($horodatage) && ! (is_float($horodatage) && is_finite($horodatage))) {
+            return ['ok' => false, 'motif' => 'profil_sans_date'];
+        }
+        if ($horodatage < $maintenant - self::PROFIL_AGE_MAX_MS || $horodatage > $maintenant + 5 * self::TOLERANCE_MS) {
+            return ['ok' => false, 'motif' => 'profil_perime'];
         }
 
         $nom = mb_substr((string) ($doc['profileName'] ?? ''), 0, 32);

@@ -429,6 +429,21 @@ const gradle = fs.readFileSync(path.join(ROOT, "mods-source/build.gradle"), "utf
          : "ni aucun lien vers le depot prive");
   }
 
+  console.log("\n=== Chaque action est epinglee par empreinte, pas par etiquette ===");
+  {
+    /* Revue d'attaque du 07/12/2026 (lot 4). Une etiquette « @v4 » se
+       deplace : qui ecrit dans le depot de l'action fait tourner son code ici,
+       jusque dans la tache qui recoit RELEASES_TOKEN. Seule une empreinte de
+       commit de quarante caracteres designe un contenu fixe. */
+    const usages = [...wf.matchAll(/^\s*-?\s*uses:\s*(\S+)/gm)].map((m) => m[1]);
+    ok(usages.length >= 10, usages.length + " actions trouvees (une liste vide ferait tout passer)");
+    const flottantes = usages.filter((u) => !/^[\w.-]+\/[\w.\/-]+@[0-9a-f]{40}$/.test(u));
+    ok(flottantes.length === 0,
+       flottantes.length
+         ? "action(s) non epinglee(s) : " + flottantes.join(", ")
+         : "toutes les actions sont epinglees par empreinte de commit");
+  }
+
   console.log(fails ? "\n" + fails + " echec(s)" : "\nTous les tests passent");
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log("  ECHEC  scenario rompu : " + (e && e.stack || e)); process.exit(1); });

@@ -31,6 +31,8 @@ final class Relais
     public const PRESENCE_CHECK_MAX = 100;
     public const PRESENCE_COS_MAX = 12;
     public const ACCESS_LOT_MAX = 200;
+    public const AMIS_DEMANDES_MAX = 50;        // demandes sortantes en attente
+    public const AMIS_MAX = 300;                // amis acceptes
 
     public const MAX_BALANCE = 1000000000000;
     public const MS_PAR_COIN = 720000;          // 5 Ory Coins par heure de jeu
@@ -490,6 +492,24 @@ final class Relais
             }
         }
 
+        /* Quotas. target_uuid n'est pas verifie aupres de Mojang (le relais
+           ne peut pas toujours le joindre) : sans borne, un seul compte
+           semait des milliers de demandes vers des UUID inventes, une ligne
+           chacune, et gonflait sa liste a chaque appel. On ne compte que ce
+           que le demandeur controle lui-meme : ses demandes sortantes et ses
+           amis acceptes, jamais les demandes RECUES, qu'un tiers pourrait
+           accumuler pour bloquer sa victime. Attaque du 07/12/2026. */
+        $sortantes = (int) ($this->d->un("SELECT COUNT(*) AS n FROM amities WHERE requester_id = ? AND status = 'pending'",
+            [$uuid])['n'] ?? 0);
+        if ($sortantes >= self::AMIS_DEMANDES_MAX) {
+            return [429, ['ok' => false, 'error' => 'trop_de_demandes_en_attente']];
+        }
+        $amis = (int) ($this->d->un("SELECT COUNT(*) AS n FROM amities WHERE status = 'accepted' AND (requester_id = ? OR addressee_id = ?)",
+            [$uuid, $uuid])['n'] ?? 0);
+        if ($amis >= self::AMIS_MAX) {
+            return [409, ['ok' => false, 'error' => 'liste_amis_pleine']];
+        }
+
         $ligne = [
             'requester_id' => $uuid, 'requester_pseudo' => $id['name'],
             'addressee_id' => $cibleUuid, 'addressee_pseudo' => $cible,
@@ -661,7 +681,13 @@ final class Relais
                 return [200, ['ok' => true, 'credited' => 0, 'coins' => $avant, 'reason' => 'reference_posee']];
             }
 
-            $dernier = (int) $w['last_claim_at'];
+            /* Au-dela d'un jour, le reliquat est PERDU, pas mis de cote. Sans
+               ce recalage, `last_claim_at` n'avancait que du temps consomme :
+               un mois sans jouer se vidait en trente appels d'affilee (3600
+               coins), et le plafond « un jour par versement » ne plafonnait
+               rien. Le launcher verse en cours de partie : un joueur reel ne
+               laisse jamais un jour entier en attente. Attaque du 07/12/2026. */
+            $dernier = max((int) $w['last_claim_at'], $t - self::MAX_CLAIM_MS);
             $ecoule = min(max(0, $t - $dernier), self::MAX_CLAIM_MS);
             $accorde = min($ecoule, (int) floor((float) $declare));
             $coins = intdiv($accorde, self::MS_PAR_COIN);
@@ -951,7 +977,7 @@ final class Relais
         }
 
         $uuid = Regles::uuidCanonique($verdict['uuid']);
-        $profil = Certificat::verifierProfilSigne($b['profil'] ?? null, $uuid, $this->clesProfil);
+        $profil = Certificat::verifierProfilSigne($b['profil'] ?? null, $uuid, $this->clesProfil, $t);
         if (! $profil['ok']) {
             return [401, ['ok' => false, 'error' => 'profil_refuse', 'motif' => $profil['motif']]];
         }

@@ -377,15 +377,14 @@ public final class AmisEverGreen {
         }
     }
 
-    private static String lire(InputStream in) throws IOException {
-        BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+    /* Meme plafond que la presence, et pour la meme raison : /v1/check part
+       au relais distant, et un relais usurpe qui ne ferme jamais sa reponse
+       remplissait la memoire du jeu. Voir EverGreenPresence.CORPS_MAX. */
+    static String lire(InputStream in) throws IOException {
         try {
-            StringBuilder sb = new StringBuilder();
-            String ligne;
-            while ((ligne = r.readLine()) != null) sb.append(ligne);
-            return sb.toString();
+            return EverGreenPresence.readAll(in);
         } finally {
-            r.close();
+            in.close();
         }
     }
 }

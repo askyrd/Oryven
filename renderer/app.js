@@ -2900,7 +2900,12 @@ let frDonnees = { friends: [], incoming: [], outgoing: [] };
  * vignette de trente pixels. La couleur, elle, est stable et immediate :
  * le meme pseudo donne toujours la meme, ce qui suffit a distinguer une
  * ligne d'une autre du coin de l'oeil. */
-function frTeinte(pseudo) {
+function frTeinte(brut) {
+  /* Le pseudo vient du relais, tel quel : un nombre ou un objet portant un
+     `length` y faisait lever `charCodeAt`, et la liste d'amis (onglet ET
+     accueil) s'arretait a la ligne fautive. Attaque du 07/12/2026, voir
+     tests/renderer-hostile.test.js. */
+  const pseudo = String(brut);
   let h = 0;
   for (let i = 0; i < pseudo.length; i++) h = (h * 31 + pseudo.charCodeAt(i)) % 360;
   return "hsl(" + h + " 26% 32%)";
@@ -3152,6 +3157,8 @@ $("friendAdd").addEventListener("click", async () => {
       demande_en_attente: "Une demande est deja en attente.",
       soi_meme: "Impossible de s'ajouter soi-meme.",
       bloque: "Cette relation est bloquee.",
+      trop_de_demandes_en_attente: "Trop de demandes sans reponse : attends qu'on te reponde.",
+      liste_amis_pleine: "Ta liste d'amis est pleine (300 au plus).",
     }[res && res.error] || (res && res.error) || "Erreur inconnue.", "bad");
     return;
   }

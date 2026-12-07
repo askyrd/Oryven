@@ -220,10 +220,16 @@ public final class AmisEverGreen {
                 .header("content-type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(corps.toString()))
                 .build();
-            HttpResponse<String> rep = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
-            if (rep.statusCode() != 200) return out;
+            /* Le relais est DISTANT : corps plafonne, comme pour la presence
+               (EverGreenPresence.corpsBorne). */
+            HttpResponse<java.io.InputStream> rep =
+                HTTP.send(req, HttpResponse.BodyHandlers.ofInputStream());
+            if (rep.statusCode() != 200) {
+                rep.body().close();
+                return out;
+            }
 
-            JsonArray users = JsonParser.parseString(rep.body())
+            JsonArray users = JsonParser.parseString(EverGreenPresence.corpsBorne(rep.body()))
                 .getAsJsonObject().getAsJsonArray("users");
             if (users != null) {
                 for (var e : users) out.add(e.getAsString().toLowerCase(Locale.ROOT));

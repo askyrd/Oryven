@@ -296,6 +296,25 @@ public final class ModManager {
                 catch (RuntimeException ignored) { localToken = ""; }
             }
 
+            /* Les adresses sont ANALYSEES avant de porter un jeton, comme en
+             * 1.8.9 (voir AdresseLocale). Cet arbre les prenait telles quelles :
+             * « http://127.0.0.1:8787@evil.example.com » passait pour l'API
+             * locale, et URI.create en tire host = evil.example.com — le jeton
+             * local (achats, reglages, ouverture de dossiers) partait chez
+             * l'attaquant. Meme chose pour l'adresse de presence, qui porte le
+             * jeton de presence : https, ou http sur la boucle seulement. */
+            if (!localApi.isEmpty() && !AdresseLocale.estBoucleLocale(localApi)) {
+                EverGreenModsEntrypoint.LOGGER.warn(
+                    "Adresse d'API locale hors boucle refusee — reglages en jeu desactives.");
+                localApi = "";
+                localToken = "";
+            }
+            if (!apiEndpoint.isEmpty() && !AdresseLocale.estRelaisAcceptable(apiEndpoint)) {
+                EverGreenModsEntrypoint.LOGGER.warn(
+                    "Adresse de presence refusee (ni https, ni boucle locale) — badges desactives.");
+                apiEndpoint = "";
+            }
+
             /* Remis a vide quand la cle est absente, jamais conserve : le
                launcher la RETIRE des qu il n a pas de jeton valide, et garder
                le precedent ferait echouer chaque annonce en 401 sans que rien

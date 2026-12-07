@@ -354,6 +354,9 @@ public class EverGreenPlugin extends JavaPlugin implements Listener {
         Player player = event.getPlayer();
         if (player == null || player.getUniqueId() == null) return;
         badged.remove(player.getUniqueId());
+        /* Le delai entre emotes ne sert plus a un joueur parti : sans cela la
+           table gardait une entree par compte venu depuis le demarrage. */
+        derniereEmote.remove(player.getUniqueId());
     }
 
     /* ------------------------------------------------------------------ */

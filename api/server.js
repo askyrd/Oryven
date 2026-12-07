@@ -483,6 +483,37 @@ function createApi(options = {}) {
       return json(res, 403, { error: "hote non autorise" });
     }
 
+    /* Requetes venues d'une PAGE WEB : refusees, meme adressees a 127.0.0.1.
+     *
+     * Le filtre Host ci-dessus arrete la reliaison DNS, pas la requete
+     * « simple » : une page quelconque peut envoyer, sans preflight,
+     *   fetch("http://127.0.0.1:8787/v1/presence",
+     *         { method: "POST", mode: "no-cors", body: "{...}" })
+     * Host vaut alors bien 127.0.0.1, et la route sans jeton ecrivait la
+     * presence forgee (attaque du lot 4, 07/12/2026). Le jeton local
+     * protege les autres routes, mais une seule route d'ecriture ouverte au
+     * web suffit, et la prochaine qui oublierait son jeton le serait aussi.
+     *
+     * Aucun appelant legitime n'est un navigateur : le mod et le plugin
+     * (Java), le launcher (Node) n'envoient ni Origin ni Sec-Fetch-*. Un
+     * navigateur, lui, les pose sur toute requete inter-sites — Origin sur
+     * chaque POST, Sec-Fetch-Site sur tout, <img> compris. */
+    if (req.headers.origin !== undefined || req.headers["sec-fetch-site"] !== undefined) {
+      store.stats.rejected++;
+      return json(res, 403, { error: "requete de navigateur refusee" });
+    }
+
+    /* Et un POST doit se declarer JSON. text/plain, x-www-form-urlencoded et
+       multipart sont les trois types qu'un navigateur envoie sans preflight :
+       les refuser ferme la porte aux formulaires et au no-cors meme d'un
+       navigateur qui n'enverrait pas les en-tetes ci-dessus. Tous nos clients
+       posent deja application/json. */
+    if (req.method === "POST"
+        && !/^application\/json\s*(;|$)/i.test(String(req.headers["content-type"] || ""))) {
+      store.stats.rejected++;
+      return json(res, 415, { error: "corps JSON attendu" });
+    }
+
     if (!limiter.allow(ip)) {
       store.stats.rejected++;
       return json(res, 429, { error: "trop de requetes" });

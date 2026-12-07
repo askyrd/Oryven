@@ -2065,6 +2065,12 @@ ipcMain.handle("cfg-set", (_e, patch) => {
       continue;
     }
 
+    /* Le fourre-tout ne garde que des chaines bornees et des booleens.
+       Toutes les cles qui portent un objet ont leur branchement ci-dessus ;
+       ici, un objet ou un tableau (clientId, lastVersion, extraJvm...) etait
+       ecrit SANS borne de taille ni de profondeur dans config.json, que le
+       mod Java relit. Revue d'attaque du 07/12/2026. */
+    if (typeof v !== "string" && typeof v !== "boolean") continue;
     if (typeof v === "string" && v.length > 2000) continue;
     cfg[k] = v;
   }
@@ -4589,8 +4595,13 @@ ipcMain.handle("server-ping", async (_e, address) => {
         const reponse = {
           ok: true,
           motd: flatMotd(j.description).replace(/\u00a7./g, "").split("\n")[0].slice(0, 120),
-          online: j.players ? j.players.online : null,
-          max: j.players ? j.players.max : null,
+          /* Des NOMBRES, ou rien. Le serveur pinge est un tiers : il
+             renvoyait jusqu'a 256 Ko de texte libre a la place du compte de
+             joueurs, affiche tel quel sous son adresse — de quoi y ecrire
+             n'importe quel message au nom du launcher. Attaque du
+             07/12/2026, voir tests/renderer-hostile.test.js. */
+          online: j.players && Number.isSafeInteger(j.players.online) ? j.players.online : null,
+          max: j.players && Number.isSafeInteger(j.players.max) ? j.players.max : null,
           ping: Date.now() - t0,
         };
 

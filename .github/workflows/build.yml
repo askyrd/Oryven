@@ -50,6 +50,16 @@ on:
 permissions:
   contents: read
 
+# Chaque action est epinglee par l'EMPREINTE de son commit, l'etiquette en
+# commentaire. Une etiquette « v4 » se deplace : quiconque obtient le droit
+# d'ecrire dans le depot de l'action la fait pointer ou il veut, et ce code
+# tournerait ici a la poussee suivante — dans la tache qui recoit
+# RELEASES_TOKEN, ou dans celle qui a « actions: write ». Une empreinte, elle,
+# ne designe qu'un seul contenu. Pour monter de version : relever le nouveau
+# commit (git ls-remote https://github.com/actions/<nom> refs/tags/v4) et
+# remplacer l'empreinte. tests/chaine-livraison.test.js refuse toute action
+# non epinglee. Revue d'attaque du 07/12/2026 (lot 4).
+
 jobs:
   # --------------------------------------------------------------------------
   # Le quota de stockage, avant tout le reste
@@ -80,7 +90,7 @@ jobs:
       # artefact, rien du contenu du depot.
       actions: write
     steps:
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
             const JOURS = 5;
@@ -126,10 +136,10 @@ jobs:
     # La place d'abord : sans elle, l'envoi du jar echoue et tout s'arrete.
     needs: menage
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: "21"
@@ -137,7 +147,7 @@ jobs:
       # Loom telecharge beaucoup et lentement. Le cache evite de refaire
       # l'integralite a chaque poussee.
       - name: Cache Gradle
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.gradle/caches
@@ -186,7 +196,7 @@ jobs:
       # launcher se serait retrouve avec deux jars au meme prefixe et en
       # aurait installe un au hasard du tri — exactement le danger que le
       # commentaire de l'etape d'installation decrit.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: evergreen-mods-jar
           path: |
@@ -203,7 +213,7 @@ jobs:
     name: Jar des mods (1.21.11)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # JDK 25, et non 21 comme la 1.8.9 : fabric-loom 1.18.2 ne se resout
       # meme pas sous une machine virtuelle plus ancienne. Le message est
@@ -214,13 +224,13 @@ jobs:
       # C'est bien le JDK qui FAIT TOURNER Gradle, pas la cible de
       # compilation du mod : celle-ci reste decidee par build.gradle.
       - name: JDK 25
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: "25"
 
       - name: Cache Gradle
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.gradle/caches
@@ -259,7 +269,7 @@ jobs:
             exit 1
           }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: evergreen-mods-jar-121
           path: |
@@ -275,9 +285,9 @@ jobs:
     # c'est leur fraicheur qui permet a tests/mods-jar*.test.js de passer.
     needs: [jar, jar121]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: npm
@@ -287,7 +297,7 @@ jobs:
       # Remplace le jar du depot par celui qui vient d'etre construit, avant
       # tout empaquetage. Le `rm` d'abord : un ancien jar reste a cote du
       # nouveau serait installe par le launcher au hasard du tri.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: evergreen-mods-jar
           path: /tmp/jar
@@ -332,7 +342,7 @@ jobs:
       # qu'au lancement du jeu. tests/mods-jar-1-21.test.js comparait bien la
       # source au jar, mais rien ne REFAISAIT le jar : le test ne pouvait que
       # constater l'ecart, jamais le resoudre.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: evergreen-mods-jar-121
           path: /tmp/jar121
@@ -373,7 +383,7 @@ jobs:
       #
       # Les releases sur etiquette « v… », elles, ne sont pas concernees :
       # elles vivent hors du quota d'artefacts et restent permanentes.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Oryven-Client-windows
           path: dist/Oryven-Client-win32-x64.zip
@@ -421,14 +431,14 @@ jobs:
       contents: read
     steps:
       # Pour les notes de version. Rien d'autre du depot n'est utilise ici.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           sparse-checkout: |
             .github/release-notes.md
             package.json
           sparse-checkout-cone-mode: false
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: Oryven-Client-windows
           path: livraison

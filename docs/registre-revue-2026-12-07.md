@@ -126,3 +126,18 @@ Corrigé : seulement T1-T5 (outils, non commité, dist non reconstruit).
 - Q8 ComboCounter compte les clics dans le vide
 - Q9 Particules des autres jamais visibles (velocity non synchronisée)
 - Q10 = P7 /evergreen-capture supprimer via ClickEvent serveur
+
+## Test d'intrusion du 07/12/2026 (5 attaquants)
+Réussies et corrigées :
+- X1 relais : plafond du temps de jeu vidé en rafale (Relais.php, reliquat > 1 jour perdu)
+- X2 relais : demandes d'ami sans limite (50 en attente, 300 amis)
+- X3 relais : profil Mojang signé périmé → pseudo usurpé (Certificat.php, 24 h max)
+- X4 API locale : écriture depuis une page web (Origin/Sec-Fetch-Site refusés, JSON exigé)
+- X5 workflow : actions GitHub épinglées par empreinte
+- X6 renderer : pseudo d'ami non textuel cassait la liste ; X7 ping : texte libre à la place du nombre de joueurs
+- X8 cfg-set : objets sans borne dans config.json
+- X9 mod 1.21 : suppression de capture par lien de chat (jeton de session)
+- X10 mod 1.21 : adresse piégée dans config.json → jeton envoyé ailleurs (AdresseLocale)
+- X11 mods : réponse sans fin du relais → OutOfMemoryError (plafond 1 Mio)
+- X12 plugin : mémoire des émotes jamais purgée ; X13 mod 1.8.9 : StackOverflowError annulait la présence
+Site en production : aucune faille ; à régler chez l'hébergeur : X-Powered-By, APP_DEBUG=false confirmé, Ignition.

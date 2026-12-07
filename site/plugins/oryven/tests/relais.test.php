@@ -166,15 +166,16 @@ egal('11111111-2222-4333-8444-555555555555', Regles::uuidCanonique('111111112222
 /* Preuve par certificat                                             */
 /* ---------------------------------------------------------------- */
 
-function preuve(string $uuid, string $nom, string $defi, $cleMojang, int $expireMs, bool $profilDUnAutre = false): array
+function preuve(string $uuid, string $nom, string $defi, $cleMojang, int $expireMs, bool $profilDUnAutre = false, ?int $horodatageProfil = null): array
 {
+    global $horloge;
     $joueur = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
     $pubPem = openssl_pkey_get_details($joueur)['key'];
     $der = Certificat::derDepuisPem($pubPem);
     $expiresAt = gmdate('Y-m-d\TH:i:s', intdiv($expireMs, 1000)).'.'.sprintf('%03d', $expireMs % 1000).'456Z';
     openssl_sign(Certificat::chargeSigneeV2($uuid, $expireMs, $der), $sigMojang, $cleMojang, OPENSSL_ALGO_SHA1);
     openssl_sign($defi, $sigDefi, $joueur, OPENSSL_ALGO_SHA256);
-    $doc = base64_encode(json_encode(['profileId' => str_replace('-', '', $profilDUnAutre ? BOB : $uuid), 'profileName' => $nom]));
+    $doc = base64_encode(json_encode(['timestamp' => $horodatageProfil ?? $horloge, 'profileId' => str_replace('-', '', $profilDUnAutre ? BOB : $uuid), 'profileName' => $nom]));
     openssl_sign($doc, $sigProfil, $cleMojang, OPENSSL_ALGO_SHA1);
 
     return [
@@ -198,9 +199,22 @@ egal('defi_mal_signe', Certificat::verifierPreuve(array_merge($p, ['defi' => 'au
 egal('certificat_expire', Certificat::verifierPreuve($p, $clesTest, $expire + 61000)['motif'] ?? null, 'certificat expire');
 egal('expiration_illisible', Certificat::verifierPreuve(array_merge($p, ['expiresAt' => 'bientot']), $clesTest, $horloge)['motif'] ?? null,
     'expiration illisible');
-egal(['ok' => true, 'name' => 'Alice'], Certificat::verifierProfilSigne($p['profil'], ALICE, $clesTest), 'profil signe');
-egal('profil_d_un_autre_compte', Certificat::verifierProfilSigne(preuve(ALICE, 'Bob', 'd', $cleMojang, $expire, true)['profil'], ALICE, $clesTest)['motif'] ?? null,
+egal(['ok' => true, 'name' => 'Alice'], Certificat::verifierProfilSigne($p['profil'], ALICE, $clesTest, $horloge), 'profil signe');
+egal('profil_d_un_autre_compte', Certificat::verifierProfilSigne(preuve(ALICE, 'Bob', 'd', $cleMojang, $expire, true)['profil'], ALICE, $clesTest, $horloge)['motif'] ?? null,
     'profil d un autre compte');
+/* Attaque du 07/12/2026 : un profil signe garde d'avant un renommage rendait
+   l'ancien pseudo, eventuellement repris par un autre joueur. */
+$vieuxProfil = preuve(ALICE, 'Vedette', 'd', $cleMojang, $expire, false, $horloge - 365 * 86400000)['profil'];
+egal('profil_perime', Certificat::verifierProfilSigne($vieuxProfil, ALICE, $clesTest, $horloge)['motif'] ?? null,
+    'profil signe vieux d un an refuse (ancien pseudo)');
+egal('profil_perime', Certificat::verifierProfilSigne(preuve(ALICE, 'Alice', 'd', $cleMojang, $expire, false, $horloge + 3600000)['profil'],
+    ALICE, $clesTest, $horloge)['motif'] ?? null, 'profil date du futur refuse');
+egal(true, Certificat::verifierProfilSigne(preuve(ALICE, 'Alice', 'd', $cleMojang, $expire, false, $horloge - 3600000)['profil'],
+    ALICE, $clesTest, $horloge)['ok'] ?? null, 'profil d une heure accepte (cache de Mojang)');
+$sansDate = base64_encode(json_encode(['profileId' => str_replace('-', '', ALICE), 'profileName' => 'Alice']));
+openssl_sign($sansDate, $sigSansDate, $cleMojang, OPENSSL_ALGO_SHA1);
+egal('profil_sans_date', Certificat::verifierProfilSigne(['value' => $sansDate, 'signature' => base64_encode($sigSansDate)], ALICE, $clesTest, $horloge)['motif'] ?? null,
+    'profil sans horodatage refuse');
 
 /* Accord avec la version JavaScript du launcher (core/CertificatMojang.js) :
    la meme preuve doit etre acceptee des deux cotes. */
@@ -322,6 +336,9 @@ egal([401, 'defi_inconnu_ou_expire'], [$st, $c['error'] ?? null], 'defi forge');
 [, $c] = appel($r, 'POST', '/v1/defi');
 [$st, $c] = appel($r, 'POST', '/v1/session', preuve(ALICE, 'Bob', $c['defi'], $cleMojang, $expire, true));
 egal([401, 'profil_refuse'], [$st, $c['error'] ?? null], 'pseudo d un autre refuse');
+[, $c] = appel($r, 'POST', '/v1/defi');
+[$st, $c] = appel($r, 'POST', '/v1/session', preuve(ALICE, 'Vedette', $c['defi'], $cleMojang, $expire, false, $horloge - 365 * 86400000));
+egal([401, 'profil_perime'], [$st, $c['motif'] ?? null], 'session refusee avec un profil signe perime (ancien pseudo)');
 
 $mojangEtat = 'bloque';
 $appelsMojang = 0;
@@ -346,6 +363,19 @@ $horloge += 3600 * 1000;
 egal(2, $c['credited'] ?? null, 'le temps declare ne fait que reduire');
 [$st] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => -5], $A);
 egal(400, $st, 'temps negatif refuse');
+/* Attaque du 07/12/2026 : un mois sans jouer se vidait en rafale, un jour
+   par appel. Le reliquat au-dela d'un jour est desormais perdu. */
+$horloge += 30 * 86400000;
+$rafale = 0;
+for ($i = 0; $i < 10; $i++) {
+    [, $c] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => 1e15], $A);
+    $rafale += $c['credited'] ?? 0;
+}
+egal(120, $rafale, 'un mois d absence ne rapporte qu un jour, meme en rafale');
+$horloge += 3600 * 1000;
+[, $c] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => 3600 * 1000], $A);
+egal(5, $c['credited'] ?? null, 'le versement suivant repart normalement');
+$g->ajusterCoins(ALICE, -125, 'annule la rafale de test');
 
 [$st, $c] = appel($r, 'POST', '/promo/redeem', ['code' => 'pas-un-code'], $A);
 egal([400, 'code_invalide'], [$st, $c['error'] ?? null], 'code mal forme');
@@ -367,7 +397,7 @@ egal([409, 'deja_possede'], [$st, $c['error'] ?? null], 'deja possede');
 [, $c] = appel($r, 'POST', '/shop/owned', [], $A);
 egal([$cape['id']], $c['owned'] ?? null, 'pieces possedees');
 $types = array_column($d->tous('SELECT type FROM transactions WHERE uuid = ? ORDER BY id', [ALICE]), 'type');
-egal(['reward', 'reward', 'reward', 'admin', 'admin', 'purchase'], $types, 'historique des mouvements');
+egal(['reward', 'reward', 'reward', 'reward', 'admin', 'reward', 'admin', 'admin', 'purchase'], $types, 'historique des mouvements');
 
 $erreur = '';
 try {
@@ -442,6 +472,28 @@ egal([403, 'non_autorise'], [$st, $c['error'] ?? null], 'le bloque ne peut pas l
 egal([403, 'bloque'], [$st, $c['error'] ?? null], 'le blocage tient toujours');
 [$st] = appel($r, 'POST', '/friends/remove', ['friendship_id' => $idBloc], $B);
 egal(200, $st, 'celui qui a bloque leve le blocage');
+
+/* Attaque du 07/12/2026 : demandes d'ami sans limite vers des UUID inventes. */
+$envoyees = 0;
+for ($i = 0; $i < Relais::AMIS_DEMANDES_MAX + 5; $i++) {
+    [$st, $c] = appel($r, 'POST', '/friends/request',
+        ['target_pseudo' => 'Fantome'.$i, 'target_uuid' => sprintf('%08x-0000-4000-8000-%012x', $i + 1, $i + 1)], $A);
+    $envoyees += $st === 200 ? 1 : 0;
+}
+egal([Relais::AMIS_DEMANDES_MAX, 429, 'trop_de_demandes_en_attente'], [$envoyees, $st, $c['error'] ?? null],
+    'les demandes sortantes en attente sont plafonnees');
+/* Les demandes RECUES ne comptent pas : un spammeur ne bloque pas sa victime. */
+[$st] = appel($r, 'POST', '/friends/request', ['target_pseudo' => 'Alice', 'target_uuid' => ALICE], $B);
+egal(200, $st, 'la victime des demandes recues peut toujours en envoyer');
+$d->executer('DELETE FROM amities WHERE requester_id = ? OR addressee_id = ?', [ALICE, ALICE]);
+for ($i = 0; $i < Relais::AMIS_MAX; $i++) {
+    $d->inserer('amities', ['requester_id' => ALICE, 'requester_pseudo' => 'Alice',
+        'addressee_id' => sprintf('%08x-1111-4000-8000-%012x', $i + 1, $i + 1), 'addressee_pseudo' => 'Ami'.$i,
+        'status' => 'accepted', 'cree_le' => Regles::iso($horloge)]);
+}
+[$st, $c] = appel($r, 'POST', '/friends/request', ['target_pseudo' => 'Bob_2', 'target_uuid' => BOB], $A);
+egal([409, 'liste_amis_pleine'], [$st, $c['error'] ?? null], 'la liste d amis est plafonnee');
+$d->executer('DELETE FROM amities WHERE requester_id = ? OR addressee_id = ?', [ALICE, ALICE]);
 
 /* ---------------------------------------------------------------- */
 /* Acces serveur, version, diagnostic, ecretage                      */

@@ -172,7 +172,10 @@ public final class EverGreenPresence {
 
         pool.scheduleWithFixedDelay(new Runnable() { public void run() { announce(); } },
             3, ANNOUNCE_SEC, TimeUnit.SECONDS);
-        pool.scheduleWithFixedDelay(new Runnable() { public void run() { refresh(); } },
+        /* Une Error qui sort d un battement (StackOverflowError de Gson 2.2.4 sur
+           un JSON tres imbrique venu du relais) annulerait la tache pour la
+           session : on la retient ici, le battement suivant repart. */
+        pool.scheduleWithFixedDelay(new Runnable() { public void run() { try { refresh(); } catch (Throwable ignored) { } } },
             6, REFRESH_SEC, TimeUnit.SECONDS);
 
         EverGreenModsEntrypoint.LOGGER.info("Presence Oryven active sur " + endpoint);
@@ -427,11 +430,29 @@ public final class EverGreenPresence {
         }
     }
 
-    private static String readAll(InputStream in) throws IOException {
+    /**
+     * Plafond d'une reponse du relais, en caracteres.
+     *
+     * Une reponse legitime a /v1/check tient en quelques dizaines de
+     * kilo-octets (MAX_QUERY joueurs et leurs pieces). Sans plafond, un
+     * relais usurpe qui « goutte » des octets sans jamais fermer remplissait
+     * la memoire du jeu jusqu'a l'OutOfMemoryError : le delai de lecture est
+     * compte par appel read(), il ne borne pas la duree totale. Mesure faite
+     * sur ce lecteur, sous -Xmx64m, avant correction.
+     */
+    static final int CORPS_MAX = 1 << 20;
+
+    static String readAll(InputStream in) throws IOException {
         BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
         StringBuilder sb = new StringBuilder();
-        String line;
-        while ((line = reader.readLine()) != null) sb.append(line);
+        char[] tampon = new char[4096];
+        int n;
+        while ((n = reader.read(tampon)) != -1) {
+            if (sb.length() + n > CORPS_MAX) {
+                throw new IOException("reponse du relais au-dela de " + CORPS_MAX + " caracteres");
+            }
+            sb.append(tampon, 0, n);
+        }
         return sb.toString();
     }
 
