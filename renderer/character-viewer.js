@@ -90,13 +90,27 @@ function limbUV(texW, texH, ox, oy, w, h, d) {
 /**
  * Applique un jeu d'UV a une BoxGeometry.
  *
- * BoxGeometry range ses faces dans l'ordre +x (droite), -x (gauche),
- * +y (dessus), -y (dessous), +z (avant), -z (arriere). Cet ordre est fixe
- * par three.js et ne se devine pas : s'y tromper permute des faces entre
- * elles, ce qui est aussi silencieux qu'une coordonnee UV fausse.
+ * BoxGeometry range ses faces dans l'ordre +x, -x, +y (dessus),
+ * -y (dessous), +z (avant), -z (arriere). Cet ordre est fixe par three.js
+ * et ne se devine pas : s'y tromper permute des faces entre elles, ce qui
+ * est aussi silencieux qu'une coordonnee UV fausse.
+ *
+ * +x n'est PAS la droite du personnage. Il regarde vers +z (la camera est
+ * en +z, la face avant est +z) : sa droite est donc du cote -x — c'est
+ * d'ailleurs la que sont poses armR et legR. Les regions « right » et
+ * « left » du skin sont celles du PERSONNAGE (la region « right », a
+ * gauche de la face avant dans la feuille, se replie sur le flanc qui
+ * borde le bord gauche de l'image de face, c'est-a-dire sa droite). Donc :
+ * +x recoit « left », -x recoit « right ». L'ordre inverse peignait le
+ * flanc gauche avec la texture du flanc droit, et reciproquement.
+ *
+ * Le sens horizontal de chaque flanc est bon tel quel : sur +x, le sommet 0
+ * de BoxGeometry est en z = +d/2 (l'avant), et le bord gauche de la region
+ * « left » est justement celui qui touche la face avant ; sur -x, le
+ * sommet 0 est en z = -d/2 (l'arriere), bord gauche de la region « right ».
  */
 function applyBoxUV(geometry, uv) {
-  const order = [uv.right, uv.left, uv.top, uv.bottom, uv.front, uv.back];
+  const order = [uv.left, uv.right, uv.top, uv.bottom, uv.front, uv.back];
   const attr = geometry.attributes.uv;
 
   order.forEach((box, faceIndex) => {
@@ -169,14 +183,16 @@ class BodyPart {
 }
 
 /**
- * Modele complet d'un personnage Minecraft, format "classic" (bras 4px).
+ * Modele complet d'un personnage Minecraft, format "classic" (bras 4px) ou
+ * "slim" (bras 3px, skins Alex).
  *
- * Le format "slim" (bras 3px, skins Alex) suit le meme patron avec des
- * largeurs de bras differentes ; non implemente ici faute de compte a
- * skin verifiable pour le confirmer visuellement dans cet environnement.
+ * Le format slim suit le meme patron avec des bras larges de 3 : le depliage
+ * de limbUV s'en deduit seul (dessus en (44,16) 3x4, face avant en (44,20)
+ * 3x12, etc.). Seule la position change : le bras reste colle au torse, donc
+ * son centre est a 5,5 pixels de l'axe au lieu de 6.
  */
 export class MinecraftCharacter {
-  constructor(texture, texW = 64, texH = 64) {
+  constructor(texture, texW = 64, texH = 64, slim = false) {
     this.root = new THREE.Group();
 
     /* DEUX materiaux, et c'est la regle de Minecraft.
@@ -214,12 +230,11 @@ export class MinecraftCharacter {
 
     const mk = (dims, base, overlay) =>
       new BodyPart(texW, texH, dims, base, overlay, materialBase, materialOverlay);
+    this._mk = mk;
 
     // Dimensions en pixels-skin : largeur, hauteur, profondeur.
     this.head  = mk([8, 8, 8],  { x: 0,  y: 0 },  { x: 32, y: 0 });
     this.torso = mk([8, 12, 4], { x: 16, y: 16 }, { x: 16, y: 32 });
-    this.armR  = mk([4, 12, 4], { x: 40, y: 16 }, { x: 40, y: 32 });
-    this.armL  = mk([4, 12, 4], { x: 32, y: 48 }, { x: 48, y: 48 });
     this.legR  = mk([4, 12, 4], { x: 0,  y: 16 }, { x: 0,  y: 32 });
     this.legL  = mk([4, 12, 4], { x: 16, y: 48 }, { x: 0,  y: 48 });
 
@@ -231,16 +246,16 @@ export class MinecraftCharacter {
     this.legL.group.position.set(2 * U, legH / 2, 0);
     this.torso.group.position.set(0, legH + torsoH / 2, 0);
     this.head.group.position.set(0, legH + torsoH + headH / 2, 0);
-    this.armR.group.position.set(-6 * U, legH + torsoH - 1 * U, 0);
-    this.armL.group.position.set(6 * U, legH + torsoH - 1 * U, 0);
-
-    this.armR.setPivotBottom(12 * U);
-    this.armL.setPivotBottom(12 * U);
     this.head.group.position.y += 0; // pivot centre : correct pour la tete
 
-    for (const part of [this.head, this.torso, this.armR, this.armL, this.legR, this.legL]) {
+    for (const part of [this.head, this.torso, this.legR, this.legL]) {
       this.root.add(part.group);
     }
+
+    /* Les bras a part : ce sont les seules pieces qui dependent du modele
+       (classic ou slim), et un changement de skin peut en changer. */
+    this.slim = null;
+    this.setSlim(slim);
 
     // Le modele est construit centre sur l'axe vertical mais pieds a
     // l'origine ; on le redescend de moitie pour centrer la camera sur le
@@ -251,6 +266,45 @@ export class MinecraftCharacter {
        `root.rotation.y`, que le balancement de repos reecrit a chaque
        image — voir idle(). */
     this.rotationJoueur = 0;
+  }
+
+  /**
+   * Pose les bras au format demande : 4 pixels (classic) ou 3 (slim).
+   *
+   * Un skin slim rendu avec des bras de 4 lisait une colonne de pixels qui
+   * n'appartient a aucune face : la region du bras slim fait 3 de large, la
+   * quatrieme colonne est vide (transparente) ou celle de la face voisine.
+   * D'ou des bras trop larges, a la tranche arriere decalee.
+   *
+   * Hauteur : le HAUT du bras est au niveau du haut du torse (24 pixels
+   * au-dessus des pieds). Il etait pose un pixel plus bas, ce qui faisait
+   * depasser le torse au-dessus des epaules.
+   */
+  setSlim(slim) {
+    slim = !!slim;
+    if (this.slim === slim) return;
+    this.slim = slim;
+
+    for (const bras of [this.armR, this.armL]) {
+      if (!bras) continue;
+      this.root.remove(bras.group);
+      bras.group.traverse((n) => { if (n.geometry) n.geometry.dispose(); });
+    }
+
+    const l = slim ? 3 : 4;
+    this.armR = this._mk([l, 12, 4], { x: 40, y: 16 }, { x: 40, y: 32 });
+    this.armL = this._mk([l, 12, 4], { x: 32, y: 48 }, { x: 48, y: 48 });
+
+    /* Colle au torse (demi-largeur 4) : centre a 4 + l/2 de l'axe. Le pivot
+       est l'epaule, au niveau du haut du torse (pieds 12 + torse 12). */
+    const epaule = 24 * U;
+    this.armR.group.position.set(-(4 + l / 2) * U, epaule, 0);
+    this.armL.group.position.set((4 + l / 2) * U, epaule, 0);
+    this.armR.setPivotBottom(12 * U);
+    this.armL.setPivotBottom(12 * U);
+
+    this.root.add(this.armR.group);
+    this.root.add(this.armL.group);
   }
 
   /**
@@ -752,13 +806,129 @@ export function attacherCompagnon(character, modele, texture) {
   return groupe;
 }
 
+/* =========================================================================
+   Preparation d'un skin : ancien format 64x32, et modele slim
+   ========================================================================= */
+
+/**
+ * Recopies que fait Minecraft pour convertir un skin 64x32 en 64x64.
+ *
+ * L'ancien format n'a qu'un bras et qu'une jambe : le jeu fabrique les
+ * membres gauches en recopiant, face par face et EN MIROIR horizontal, ceux
+ * de droite. Sans cette conversion, le viewer lisait le bras et la jambe
+ * gauches sous la ligne 32 — hors de l'image : des membres vides.
+ *
+ * Chaque entree : [x source, y source, largeur, hauteur, x cible, y cible],
+ * en pixels d'un skin 64 de large. Valeurs reprises de la conversion du jeu.
+ */
+const ZONES_ANCIEN_FORMAT = [
+  // Jambe : dessus, dessous, puis droite/avant/gauche/arriere.
+  [4, 16, 4, 4, 20, 48], [8, 16, 4, 4, 24, 48],
+  [0, 20, 4, 12, 24, 52], [4, 20, 4, 12, 20, 52],
+  [8, 20, 4, 12, 16, 52], [12, 20, 4, 12, 28, 52],
+  // Bras : memes six faces.
+  [44, 16, 4, 4, 36, 48], [48, 16, 4, 4, 40, 48],
+  [40, 20, 4, 12, 40, 52], [44, 20, 4, 12, 36, 52],
+  [48, 20, 4, 12, 32, 52], [52, 20, 4, 12, 44, 52],
+];
+
+/**
+ * Le skin est-il au format slim (bras de 3 pixels) ?
+ *
+ * `px` : pixels RGBA d'un skin 64x64 (ou d'un multiple), `largeur` : sa
+ * largeur en pixels. Un skin slim laisse vides deux bandes que le bras
+ * classic occupe : (50,16) 2x4, au bout du dessous, et (54,20) 2x12, au
+ * bout de la face arriere.
+ *
+ * Ces bandes vides ne suffisent pas : certains skins classic ont l'arriere
+ * du bras entierement transparent sur la couche de base (c'est le cas du
+ * skin du proprietaire). On exige donc AUSSI que les colonnes 52-53 de la
+ * bande laterale portent de la matiere : chez un slim, elles sont dans la
+ * face arriere (51 a 53) ; chez un classic, elles sont aussi dans la face
+ * arriere (52 a 55) — vide, si le dos du bras est transparent. La colonne
+ * 51, elle, appartient au flanc du bras classic : elle ne distingue rien.
+ */
+function skinEstSlim(px, largeur) {
+  const s = largeur / 64;
+  const alpha = (x, y) => px[((Math.floor(y * s) * largeur) + Math.floor(x * s)) * 4 + 3];
+  const vide = (x0, y0, w, h) => {
+    for (let y = y0; y < y0 + h; y++) {
+      for (let x = x0; x < x0 + w; x++) if (alpha(x, y) !== 0) return false;
+    }
+    return true;
+  };
+  if (!vide(50, 16, 2, 4) || !vide(54, 20, 2, 12)) return false;
+  return !vide(52, 20, 2, 12);
+}
+
+/**
+ * Prepare une texture de skin pour le viewer.
+ *
+ * - Ancien format (deux fois plus large que haut) : converti en 64x64,
+ *   membres gauches recopies en miroir comme le fait le jeu. La texture
+ *   d'origine est alors liberee et remplacee.
+ * - Modele : `modele` ("slim" ou "classic", donne par le profil Mojang) a
+ *   priorite ; a defaut, il est deduit des pixels. Un skin 64x32 est
+ *   toujours classic : le format slim n'existait pas.
+ *
+ * Toute impossibilite de lire les pixels (image d'une autre origine sans
+ * CORS, pas de DOM) laisse la texture intacte, au format classic.
+ *
+ * @returns {{texture: THREE.Texture, slim: boolean}}
+ */
+export function preparerSkin(texture, modele) {
+  const impose = modele === "slim" ? true : modele === "classic" ? false : null;
+  const img = texture && texture.image;
+  const w = img && (img.naturalWidth || img.width);
+  const h = img && (img.naturalHeight || img.height);
+  if (!w || !h || typeof document === "undefined") {
+    return { texture, slim: impose === true };
+  }
+
+  const ancien = w === h * 2;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = ancien ? w : h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, 0, 0);
+
+    if (ancien) {
+      const s = w / 64;
+      for (const [sx, sy, zw, zh, dx, dy] of ZONES_ANCIEN_FORMAT) {
+        ctx.save();
+        ctx.translate((dx + zw) * s, dy * s);
+        ctx.scale(-1, 1);   // le miroir horizontal du jeu
+        ctx.drawImage(img, sx * s, sy * s, zw * s, zh * s, 0, 0, zw * s, zh * s);
+        ctx.restore();
+      }
+      const neuve = new THREE.CanvasTexture(canvas);
+      neuve.magFilter = texture.magFilter;
+      neuve.minFilter = texture.minFilter;
+      neuve.colorSpace = texture.colorSpace;
+      texture.dispose();
+      return { texture: neuve, slim: impose === true };
+    }
+
+    if (impose !== null) return { texture, slim: impose };
+    const px = ctx.getImageData(0, 0, w, h).data;
+    return { texture, slim: skinEstSlim(px, w) };
+  } catch {
+    /* Canvas « teinte » par une image sans CORS : pixels illisibles. */
+    return { texture, slim: impose === true };
+  }
+}
+
 /**
  * Construit une scene minimale prete a rendre dans un canvas donne.
  *
  * @param {HTMLCanvasElement} canvas
+ * @param {THREE.Texture} texture  skin deja prepare (voir preparerSkin)
+ * @param {boolean} [slim]         bras de 3 pixels
  * @returns {{scene, camera, renderer, character, dispose}}
  */
-export function createViewer(canvas, texture) {
+export function createViewer(canvas, texture, slim = false) {
   const scene = new THREE.Scene();
 
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
@@ -792,7 +962,7 @@ export function createViewer(canvas, texture) {
 
   scene.add(new THREE.AmbientLight(0xffffff, 0.55));
 
-  const character = new MinecraftCharacter(texture);
+  const character = new MinecraftCharacter(texture, 64, 64, slim);
   scene.add(character.root);
 
   /**

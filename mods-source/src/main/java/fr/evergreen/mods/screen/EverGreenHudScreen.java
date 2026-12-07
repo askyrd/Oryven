@@ -390,9 +390,30 @@ public class EverGreenHudScreen extends Screen {
 
        C'est la forme de defaut la plus couteuse, et Cosmetiques.java la
        nomme deja dans son en-tete : celle qui affirme que tout va bien. */
-        final boolean enregistre = ModManager.setEchelle(ModManager.echelle() + pas);
+        final boolean envoye = ModManager.setEchelle(ModManager.echelle() + pas,
+            new ModManager.Retour() {
+                public void fait(boolean retenu) {
+                    if (!retenu) montrer("Echelle du HUD : " + ModManager.echelle() + " %"
+                                         + NON_ENREGISTRE);
+                }
+            });
         montrer("Echelle du HUD : " + ModManager.echelle() + " %"
-                + (enregistre ? "" : NON_ENREGISTRE));
+                + (envoye ? "" : NON_ENREGISTRE));
+    }
+
+    /**
+     * Le rappel d'une ecriture partie en fond (voir ModManager.envoyer).
+     *
+     * Le message immediat dit ce qui est applique ; si le launcher n'a pas
+     * retenu le reglage, ce rappel — rendu au fil client, donc apres lui —
+     * le remplace par la meme phrase suivie de NON_ENREGISTRE.
+     */
+    private ModManager.Retour siPerdu(final String texte) {
+        return new ModManager.Retour() {
+            public void fait(boolean retenu) {
+                if (!retenu) montrer(texte + NON_ENREGISTRE);
+            }
+        };
     }
 
     /**
@@ -408,9 +429,15 @@ public class EverGreenHudScreen extends Screen {
      * il ne l'etait nulle part.
      */
     private void echelleMenus(int pas) {
-        final boolean enregistre = ModManager.setEchelleMenus(Echelle.pourcents() + pas);
+        final boolean envoye = ModManager.setEchelleMenus(Echelle.pourcents() + pas,
+            new ModManager.Retour() {
+                public void fait(boolean retenu) {
+                    if (!retenu) montrer("Echelle des menus : " + Echelle.pourcents() + " %"
+                                         + NON_ENREGISTRE);
+                }
+            });
         montrer("Echelle des menus : " + Echelle.pourcents() + " %"
-                + (enregistre ? "" : NON_ENREGISTRE));
+                + (envoye ? "" : NON_ENREGISTRE));
     }
 
     /**
@@ -473,11 +500,13 @@ public class EverGreenHudScreen extends Screen {
     private void poserCouleur(int couleur) {
         if (choisi == null) return;
         final String id = choisi.getModId();
-        boolean retenu = ModManager.setCouleur(id, couleur);
-        montrer(retenu
-            ? ModManager.nomMod(id) + " : couleur changee."
-            : ModManager.nomMod(id)
-              + " : couleur changee — pour cette partie seulement.");
+        boolean pose = ModManager.setCouleur(id, couleur, new ModManager.Retour() {
+            public void fait(boolean retenu) {
+                if (!retenu) montrer(ModManager.nomMod(id)
+                                     + " : couleur changee — pour cette partie seulement.");
+            }
+        });
+        if (pose) montrer(ModManager.nomMod(id) + " : couleur changee.");
     }
 
     /* Dit ce qui s'est reellement passe : applique maintenant, perdu au
@@ -673,11 +702,14 @@ public class EverGreenHudScreen extends Screen {
             return;
         }
 
-        boolean retenu = ModManager.setPosition(m.getModId(), m.getX(), m.getY());
-        montrer(retenu
-            ? ModManager.nomMod(m.getModId()) + " deplace."
-            : ModManager.nomMod(m.getModId())
-              + " deplace — pour cette partie seulement (launcher injoignable).");
+        boolean pose = ModManager.setPosition(m.getModId(), m.getX(), m.getY(),
+            new ModManager.Retour() {
+                public void fait(boolean retenu) {
+                    if (!retenu) montrer(ModManager.nomMod(m.getModId())
+                        + " deplace — pour cette partie seulement (launcher injoignable).");
+                }
+            });
+        if (pose) montrer(ModManager.nomMod(m.getModId()) + " deplace.");
     }
 
     @Override
@@ -745,6 +777,7 @@ public class EverGreenHudScreen extends Screen {
         int curseurY = MARGE;
         int largeurColonne = 0;
         int n = 0;
+        final ModManager.Retour perdu = siPerdu("Blocs ranges");
 
         for (HudMod m : placables()) {
             if (!m.rangeable()) continue;
@@ -762,7 +795,7 @@ public class EverGreenHudScreen extends Screen {
                dire pour lui. */
             int[] b = boite(m);
             m.deplacerBoite(colonneX - b[0], curseurY - b[1]);
-            ModManager.setPosition(m.getModId(), m.getX(), m.getY());
+            ModManager.setPosition(m.getModId(), m.getX(), m.getY(), perdu);
 
             curseurY += h + MARGE;
             largeurColonne = Math.max(largeurColonne, l);
@@ -773,19 +806,25 @@ public class EverGreenHudScreen extends Screen {
 
     private void remettre() {
         int n = 0;
+        final ModManager.Retour perdu = siPerdu("Blocs remis a leur place d'origine");
         List<HudMod> liste = placables();
         for (int i = 0; i < liste.size(); i++) {
             HudMod m = liste.get(i);
-            try {
-                HudMod neuf = m.getClass().getDeclaredConstructor().newInstance();
-                if (ModManager.setPosition(m.getModId(), neuf.getX(), neuf.getY())) n++;
-                else m.setPosition(neuf.getX(), neuf.getY());
-            } catch (Throwable t) {
-                /* Un mod dont le constructeur ne se rejoue pas garde sa
-                   position : on ne peut pas deviner son origine autrement. */
+            /* L origine relevee a l enregistrement, et non un second
+               exemplaire construit pour l occasion : plusieurs mods se
+               publient dans un champ statique `instance` a la construction,
+               et le double ecrasait l exemplaire vivant (le tableau des
+               scores restait fige sur un objet que plus rien ne deplacait). */
+            int[] o = m.origine();
+            if (o == null) {
+                /* Origine jamais relevee : le mod garde sa position, on ne
+                   peut pas la deviner autrement. */
                 EverGreenModsEntrypoint.LOGGER.warn(
                     "Position d'origine inconnue pour " + m.getModId() + ".");
+                continue;
             }
+            if (ModManager.setPosition(m.getModId(), o[0], o[1], perdu)) n++;
+            else m.setPosition(o[0], o[1]);
         }
         montrer(n + " bloc(s) remis a leur place d'origine.");
     }

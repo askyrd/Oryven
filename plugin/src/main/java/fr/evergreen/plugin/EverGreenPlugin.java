@@ -92,6 +92,9 @@ public class EverGreenPlugin extends JavaPlugin implements Listener {
      */
     private static final long REPOS_MS = 1500;
 
+    /** Identifiants par appel a /v1/check : Relais::PRESENCE_CHECK_MAX. */
+    static final int CHECK_LOT_MAX = 100;
+
     /** Dernier envoi accepte par joueur. */
     private final java.util.Map<UUID, Long> derniereEmote =
         new ConcurrentHashMap<UUID, Long>();
@@ -376,24 +379,33 @@ public class EverGreenPlugin extends JavaPlugin implements Listener {
                 if (p != null && p.getUniqueId() != null) ids.add(p.getUniqueId());
             }
             if (ids.isEmpty()) return;
-            String body = PresenceCodec.buildCheckBody(ids, 500);
 
-            HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint + "/v1/check"))
-                .timeout(Duration.ofSeconds(6))
-                .header("content-type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body))
-                .build();
+            // Le relais ne lit que CHECK_LOT_MAX identifiants par appel
+            // (Relais::PRESENCE_CHECK_MAX) et ignore le reste en silence :
+            // on decoupe, sinon les joueurs au-dela perdraient leur repere.
+            Set<UUID> fresh = new java.util.HashSet<>();
+            for (int debut = 0; debut < ids.size(); debut += CHECK_LOT_MAX) {
+                java.util.List<UUID> lot =
+                    ids.subList(debut, Math.min(ids.size(), debut + CHECK_LOT_MAX));
+                String body = PresenceCodec.buildCheckBody(lot, CHECK_LOT_MAX);
 
-            HttpResponse<String> response =
-                http.send(request, HttpResponse.BodyHandlers.ofString());
+                HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint + "/v1/check"))
+                    .timeout(Duration.ofSeconds(6))
+                    .header("content-type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body))
+                    .build();
 
-            if (response.statusCode() != 200) {
-                noteFailure("reponse " + response.statusCode());
-                return;
+                HttpResponse<String> response =
+                    http.send(request, HttpResponse.BodyHandlers.ofString());
+
+                if (response.statusCode() != 200) {
+                    noteFailure("reponse " + response.statusCode());
+                    return;
+                }
+
+                fresh.addAll(PresenceCodec.toUuids(
+                    PresenceCodec.extractUsers(response.body())));
             }
-
-            Set<UUID> fresh = PresenceCodec.toUuids(
-                PresenceCodec.extractUsers(response.body()));
 
             boolean changed = !fresh.equals(badged);
             badged.clear();

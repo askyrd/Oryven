@@ -555,6 +555,11 @@ final class Relais
         if ($r['requester_id'] !== $id['uuid'] && $r['addressee_id'] !== $id['uuid']) {
             return [403, ['ok' => false, 'error' => 'non_autorise']];
         }
+        /* Un blocage n'est pose que par le destinataire (amiRepondre) : lui
+           seul peut le lever, jamais le demandeur qu'il a bloque. */
+        if ($r['status'] === 'blocked' && $r['addressee_id'] !== $id['uuid']) {
+            return [403, ['ok' => false, 'error' => 'non_autorise']];
+        }
         $this->d->executer('DELETE FROM amities WHERE id = ?', [$r['id']]);
 
         return [200, ['ok' => true, 'removed' => true]];

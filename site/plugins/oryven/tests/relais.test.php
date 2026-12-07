@@ -293,7 +293,15 @@ egal(true, $c['licensed'] ?? null, 'debanni');
 $g->refuser(ALICE, 'compte partage');
 [, $c] = appel($r, 'POST', '/check-license', [], bearer('jeton-alice'));
 egal(['refused', 'compte partage'], [$c['status'] ?? null, $c['motif'] ?? null], 'refus motive');
+/* Revue du 07/12/2026 (S1) : accorder garde une date a venir, mais abandonne
+   une date passee au lieu de laisser la licence expiree. */
+$g->reglerLicence(ALICE, ['statut' => 'refusee', 'actif' => false, 'licence' => 'Fondateur', 'date_expiration' => '2099-01-01']);
 $g->accorder(ALICE);
+egal('2099-01-01', $d->un('SELECT date_expiration FROM licences WHERE uuid = ?', [ALICE])['date_expiration'] ?? null, 'accorder garde une date a venir');
+$g->reglerLicence(ALICE, ['statut' => 'refusee', 'actif' => false, 'licence' => 'Fondateur', 'date_expiration' => '2020-01-01']);
+$g->accorder(ALICE);
+[, $c] = appel($r, 'POST', '/check-license', [], bearer('jeton-alice'));
+egal([true, 'active'], [$c['licensed'] ?? null, $c['status'] ?? null], 'accorder une licence expiree la rend active');
 
 /* ---------------------------------------------------------------- */
 /* Session par certificat                                            */
@@ -423,6 +431,17 @@ egal(['Bob_2'], array_column($c['friends'] ?? [], 'other_pseudo'), 'amis');
 egal(200, $st, 'retrait');
 [$st] = appel($r, 'POST', '/friends/remove', ['friendship_id' => '../ApiKey'], $A);
 egal(400, $st, 'identifiant hostile refuse');
+/* Revue du 07/12/2026 (S4) : le bloque ne leve pas le blocage en « retirant ». */
+[, $c] = appel($r, 'POST', '/friends/request', ['target_pseudo' => 'Bob_2', 'target_uuid' => BOB], $A);
+$idBloc = $c['friendship']['id'] ?? '';
+[$st] = appel($r, 'POST', '/friends/respond', ['friendship_id' => $idBloc, 'action' => 'block'], $B);
+egal(200, $st, 'blocage pose par le destinataire');
+[$st, $c] = appel($r, 'POST', '/friends/remove', ['friendship_id' => $idBloc], $A);
+egal([403, 'non_autorise'], [$st, $c['error'] ?? null], 'le bloque ne peut pas lever le blocage');
+[$st, $c] = appel($r, 'POST', '/friends/request', ['target_pseudo' => 'Bob_2', 'target_uuid' => BOB], $A);
+egal([403, 'bloque'], [$st, $c['error'] ?? null], 'le blocage tient toujours');
+[$st] = appel($r, 'POST', '/friends/remove', ['friendship_id' => $idBloc], $B);
+egal(200, $st, 'celui qui a bloque leve le blocage');
 
 /* ---------------------------------------------------------------- */
 /* Acces serveur, version, diagnostic, ecretage                      */
@@ -477,6 +496,15 @@ $liste = $g->lister('bannis');
 egal([1, BOB], [$liste['total'], $liste['lignes'][0]['uuid'] ?? null], 'filtre bannis');
 egal(1, $g->lister('tous', 'ali')['total'], 'recherche par pseudo');
 egal(0, $g->lister('tous', '%')['total'], 'le % de la recherche est litteral');
+/* Revue du 07/12/2026 (S5) : « actifs » exclut une licence expiree. */
+$actifsAvant = $g->lister('actifs')['total'];
+verifier($actifsAvant >= 1, 'Alice figure parmi les actifs');
+$licAlice = $d->un('SELECT * FROM licences WHERE uuid = ?', [ALICE]);
+$g->reglerLicence(ALICE, array_merge($licAlice, ['date_expiration' => '2020-01-01']));
+egal([$actifsAvant - 1, $actifsAvant - 1], [$g->lister('actifs')['total'], $g->compteurs()['actifs']], 'filtre actifs : licence expiree exclue');
+$g->reglerLicence(ALICE, array_merge($licAlice, ['date_expiration' => gmdate('Y-m-d', intdiv($horloge, 1000))]));
+egal($actifsAvant, $g->lister('actifs')['total'], 'filtre actifs : valable jusqu au soir du dernier jour');
+$g->reglerLicence(ALICE, array_merge($licAlice, ['date_expiration' => (string) ($licAlice['date_expiration'] ?? '')]));
 $f = $g->fiche(ALICE);
 egal(['active', 1], [$f['etat'] ?? null, count($f['cosmetiques'] ?? [])], 'fiche joueur');
 $g->donnerCosmetique(ALICE, $autreCape['id'], 'cadeau');

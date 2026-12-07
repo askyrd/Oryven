@@ -22,8 +22,22 @@ const MS_BASE = "https://login.microsoftonline.com/consumers/oauth2/v2.0";
 /* Utilitaires HTTP                                                     */
 /* ------------------------------------------------------------------ */
 
+/* Echeance globale d'une requete, corps compris. `req.setTimeout` ne mesure
+   que l'inactivite du socket : un serveur qui distille un octet de temps en
+   temps la repoussait indefiniment. */
+const ECHEANCE_REQUETE_MS = 60000;
+
 function request(urlStr, { method = "GET", headers = {}, body = null } = {}) {
   return new Promise((resolve, reject) => {
+    /* Une seule issue, quelle que soit la combinaison d'evenements. */
+    let regle = false;
+    let echeance = null;
+    const finir = (fn, v) => {
+      if (regle) return;
+      regle = true;
+      if (echeance) clearTimeout(echeance);
+      fn(v);
+    };
     const u = new URL(urlStr);
     const opts = {
       hostname: u.hostname,
@@ -38,11 +52,21 @@ function request(urlStr, { method = "GET", headers = {}, body = null } = {}) {
       res.on("end", () => {
         let json = null;
         try { json = data ? JSON.parse(data) : {}; } catch (e) { json = { _raw: data }; }
-        resolve({ status: res.statusCode, body: json });
+        finir(resolve, { status: res.statusCode, body: json });
       });
+      /* Connexion coupee PENDANT le corps : ni « end » ni l'erreur de la
+         requete ne se produisent toujours, et la promesse restait pendante
+         pour toujours (revue du 07/12/2026, B1). */
+      res.on("aborted", () => finir(reject, new Error("Reponse interrompue")));
+      res.on("error", (e) => finir(reject, e));
+      res.on("close", () => finir(reject, new Error("Connexion fermee avant la fin de la reponse")));
     });
-    req.on("error", reject);
+    req.on("error", (e) => finir(reject, e));
     req.setTimeout(20000, () => { req.destroy(new Error("Delai depasse")); });
+    echeance = setTimeout(() => {
+      req.destroy(new Error("Delai depasse"));
+      finir(reject, new Error("Delai depasse"));
+    }, ECHEANCE_REQUETE_MS);
     /* `body` peut etre un Buffer : le televersement d'un skin envoie du
        multipart binaire, et le convertir en texte corromprait le PNG. */
     if (body) req.write(body);
@@ -404,12 +428,22 @@ const LICENSE_RELAY_URL = require("./core/Relais").url("/check-license");
  * peut pas verifier, on ne peut pas non plus garantir que la licence est
  * valide.
  */
-async function checkLicense(accessToken) {
+async function checkLicense(accessToken, renouveler) {
   if (!accessToken) {
     return { ok: false, licensed: false, error: "Session Microsoft absente." };
   }
   try {
-    const res = await postJson(LICENSE_RELAY_URL, {}, bearer(accessToken));
+    let res = await postJson(LICENSE_RELAY_URL, {}, bearer(accessToken));
+    /* 401 : la session du relais a expire ou ete revoquee. Si l'appelant
+       sait en obtenir une neuve, on la demande UNE fois et on rejoue ; sinon
+       le joueur restait « deconnecte » jusqu'au redemarrage du launcher
+       (revue du 07/12/2026, H2). */
+    if (res.status === 401 && typeof renouveler === "function") {
+      const neuf = await renouveler(accessToken);
+      if (neuf && neuf !== accessToken) {
+        res = await postJson(LICENSE_RELAY_URL, {}, bearer(neuf));
+      }
+    }
     if (res.status === 401) {
       return { ok: false, licensed: false, status: "signed_out",
                error: "Session Microsoft expiree, reconnecte-toi." };

@@ -125,6 +125,38 @@ console.log("\n=== L'ancien comportement aurait tout accepte ===");
      "reproduction : l'ancien acceptait file://, le nouveau le refuse");
 }
 
+console.log("\n=== Une adresse figee sur l'ancien Worker est migree (revue du 07/12/2026, H1) ===");
+{
+  /* Le lancement recopie l'adresse effective dans config.json : ceux qui
+     ont joue du temps du Worker gardaient un *.workers.dev supprime, prioritaire
+     sur le relais. main.js la remet a vide au chargement. */
+  ok(/function apiEndpointPerime\(valeur\)/.test(mainSrc),
+     "main.js porte la detection d'une adresse perimee");
+  ok(/if \(apiEndpointPerime\(cfg\.apiEndpoint\)\)[\s\S]{0,200}cfg\.apiEndpoint = "";/.test(mainSrc),
+     "et la remet a vide (= relais par defaut) au chargement");
+  ok(mainSrc.indexOf("if (apiEndpointPerime(cfg.apiEndpoint))") < mainSrc.indexOf("const api = new ApiManager("),
+     "avant que le premier client d'API ne lise la valeur");
+
+  /* Rejeu de la regle (main.js demarre Electron a l'import). */
+  const perime = (valeur) => {
+    if (valeur === undefined || valeur === null || valeur === "") return false;
+    if (typeof valeur !== "string") return true;
+    let u;
+    try { u = new URL(valeur); } catch { return true; }
+    if (/\.workers\.dev$/i.test(u.hostname)) return true;
+    const bouclage = u.hostname === "127.0.0.1" || u.hostname === "localhost"
+                  || u.hostname === "[::1]" || u.hostname === "::1";
+    if (u.protocol === "http:" && bouclage) return false;
+    return !(u.protocol === "https:" && u.hostname === "oryven-client.com");
+  };
+  ok(perime("https://evergreen-relay.exemple.workers.dev"), "un *.workers.dev est migre");
+  ok(perime("https://example.com/api"), "un autre hote est migre");
+  ok(perime("http://oryven-client.com/api/oryven"), "notre hote en clair est migre");
+  ok(!perime("https://oryven-client.com/api/oryven"), "notre relais est garde");
+  ok(!perime("http://127.0.0.1:8765"), "l'API locale en bouclage est gardee");
+  ok(!perime("") && !perime(undefined), "une valeur absente reste absente");
+}
+
 /* ------------------------------------------------------------------ */
 /* Cote mod : la meme regle, lue dans le source Java                    */
 /* ------------------------------------------------------------------ */

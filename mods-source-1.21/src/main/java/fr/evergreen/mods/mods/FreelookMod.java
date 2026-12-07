@@ -3,6 +3,7 @@ package fr.evergreen.mods.mods;
 import fr.evergreen.mods.HudMod;
 import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.StyleHud;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -50,6 +51,25 @@ public class FreelookMod extends HudMod {
             GLFW.GLFW_KEY_LEFT_ALT,
             fr.evergreen.mods.EverGreenKeys.CATEGORIE
         ));
+
+        /* Eteint EN vue libre, le mod ne battait plus : HudRenderer ne fait
+           battre que les mods actifs. La perspective sauvegardee n'etait donc
+           jamais rendue, et le joueur restait en vue exterieure sans touche
+           pour en sortir. Ce battement-ci tourne meme mod eteint, et ne sert
+           qu'a rendre la vue. */
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (active && !isEnabled()) relacher(client);
+        });
+    }
+
+    /** Rend la perspective d'avant le regard libre. */
+    private void relacher(MinecraftClient client) {
+        if (client != null && client.options != null && saved != null) {
+            client.options.setPerspective(saved);
+        }
+        saved = null;
+        active = false;
+        enfoncee = false;
     }
 
     @Override

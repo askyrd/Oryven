@@ -85,8 +85,9 @@ public class EverGreenAmisScreen extends Screen {
        personne se terminent par un refus incomprehensible. */
     private volatile boolean action = false;
 
-    private String notice = null;
-    private long noticeUntil = 0;
+    /* Volatiles : les actions de fond y publient leur resultat. */
+    private volatile String notice = null;
+    private volatile long noticeUntil = 0;
 
     private final List<Hotspot> hotspots = new ArrayList<Hotspot>();
 
@@ -301,9 +302,15 @@ public class EverGreenAmisScreen extends Screen {
             montrerNotice("Saisis un pseudo avant d'ajouter.");
             return;
         }
-        lancer("Demande envoyee a " + nom + ".", new Appel() {
+        boolean parti = lancer("Demande envoyee a " + nom + ".", new Appel() {
             public String run() { return AmisEverGreen.demander(nom); }
         });
+        /* Le champ n'est vide que si la demande est vraiment partie : une
+           action deja en cours la refuse, et le pseudo tape se perdait. */
+        if (!parti) {
+            montrerNotice("Une action est deja en cours — reessaie dans un instant.");
+            return;
+        }
         saisie = "";
         saisieActive = false;
     }
@@ -317,9 +324,11 @@ public class EverGreenAmisScreen extends Screen {
      * Lance une action au launcher hors du fil de rendu, puis recharge.
      *
      * Bloquer le fil de rendu sur une requete reseau fige l'image — et une
-     * image figee pendant qu'on joue est pire qu'une action lente. */
-    private void lancer(final String succes, final Appel appel) {
-        if (action) return;
+     * image figee pendant qu'on joue est pire qu'une action lente.
+     *
+     * @return false si une autre action est deja en cours : rien n'est parti. */
+    private boolean lancer(final String succes, final Appel appel) {
+        if (action) return false;
         action = true;
         montrerNotice("…");
         Fond.executer("amis", new Runnable() { public void run() {
@@ -330,6 +339,7 @@ public class EverGreenAmisScreen extends Screen {
             montrerNotice(erreur != null ? erreur : succes);
             recharger();
         } });
+        return true;
     }
 
     private void montrerNotice(String message) {
@@ -615,10 +625,21 @@ public class EverGreenAmisScreen extends Screen {
         if (crans == 0) return;
         AmisEverGreen.Resultat r = resultat;
         int taille = (r == null || r.amis == null) ? 0 : r.amis.size();
-        offset -= crans;
-        if (offset < 0) offset = 0;
-        int max = Math.max(0, taille - visibles());
-        if (offset > max) offset = max;
+        /* visibles() dans le repere AGRANDI, celui du dessin (voir render). */
+        final int largeurReelle = this.width;
+        final int hauteurReelle = this.height;
+        final float f = Echelle.facteur(largeurReelle);
+        this.width  = Echelle.virtuel(largeurReelle, f);
+        this.height = Echelle.virtuel(hauteurReelle, f);
+        try {
+            offset -= crans;
+            if (offset < 0) offset = 0;
+            int max = Math.max(0, taille - visibles());
+            if (offset > max) offset = max;
+        } finally {
+            this.width  = largeurReelle;
+            this.height = hauteurReelle;
+        }
     }
 
     /**

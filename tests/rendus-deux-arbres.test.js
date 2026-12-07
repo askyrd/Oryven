@@ -66,7 +66,9 @@ const AUTREMENT = {
 /* Ce qui compte comme « dessiner ». Volontairement etroit : un fichier qui
    nomme l'emplacement sans rien dessiner — le catalogue, l'etat equipe, le
    coffre — n'est pas un rendu. */
-const DESSINE = /submitModelPart|addParticle|bindTexture|\.render\(/;
+/* `vanilla.render(` est exclu : c'est CrosshairMod (1.21) qui RELAIE le
+   viseur du jeu quand il est eteint — il ne dessine aucun cosmetique. */
+const DESSINE = /submitModelPart|addParticle|bindTexture|(?<!vanilla)\.render\(/;
 
 const suivis = execSync("git ls-files", { cwd: ROOT, encoding: "utf8" })
   .split("\n").map((s) => s.trim()).filter(Boolean);

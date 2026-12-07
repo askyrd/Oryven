@@ -19,6 +19,11 @@ public abstract class HudMod {
 
     public abstract void tick();
 
+    /* Battement d'un mod ETEINT. Par defaut rien ; une bascule qui tient
+       une touche du jeu enfoncee s'en sert pour la relacher, sans quoi
+       eteindre le mod laissait le joueur sprinter ou accroupi. */
+    public void tickEteint() {}
+
     public abstract String getModId();
 
     /* La position etait fixee a l ecriture du mod et ne bougeait plus.
@@ -61,7 +66,22 @@ public abstract class HudMod {
     }
 
     public void register() {
+        /* La position d'origine est relevee ICI : apres le constructeur du
+           mod (qui la pose), avant appliquerPositions (qui la remplace).
+           L'editeur la relisait en reconstruisant le mod par reflexion — ce
+           qui reecrivait les champs statiques `instance` (CPS, zoom...) avec
+           un objet que personne ne fait battre. */
+        this.origineX = this.x;
+        this.origineY = this.y;
         HudRenderer.registerMod(this);
+    }
+
+    private int origineX = 10;
+    private int origineY = 10;
+
+    /** La position choisie a l'ecriture du mod, {x, y}. */
+    public int[] positionOrigine() {
+        return new int[] { origineX, origineY };
     }
 
     public boolean isEnabled() {

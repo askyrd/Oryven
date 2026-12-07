@@ -1,5 +1,6 @@
 package fr.evergreen.mods;
 
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.network.RegistryByteBuf;
@@ -86,6 +87,13 @@ public final class EverGreenNetworking {
 
             ClientPlayNetworking.registerGlobalReceiver(PresencePayload.ID,
                 (payload, context) -> handle(payload.data()));
+
+            /* La derniere diffusion appartient au serveur QUI l'a envoyee.
+               Sans cette remise a zero, passer d'un serveur equipe du plugin
+               a un autre qui ne l'est pas laissait croire trois minutes que
+               le plugin parlait encore. */
+            ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> lastBroadcast = 0);
+            ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> lastBroadcast = 0);
 
             EverGreenModsEntrypoint.LOGGER.info(
                 "Canal {}:{} enregistre — les serveurs equipes du plugin "

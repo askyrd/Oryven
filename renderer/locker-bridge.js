@@ -7,9 +7,16 @@
  * ce pont isole le seul morceau qui a besoin d'etre un module, et n'expose
  * qu'une poignee de fonctions simples sur window.
  */
-import { createViewer, attachFlatCosmetic, attacherCompagnon } from "./character-viewer.js";
+import { createViewer, attachFlatCosmetic, attacherCompagnon, preparerSkin } from "./character-viewer.js";
 
 let viewerState = null;
+
+/* Jeton de generation des cosmetiques : voir lockerShowCosmetic. */
+let generationCosmetique = 0;
+
+/* Skin local de repli, relatif a la page (renderer/index.html), comme dans
+   app.js. Il n'y a qu'un skin par defaut dans le depot (classic). */
+const SKIN_DEFAUT = "../assets/skins/default-classic.png";
 
 /** Charge une image en texture three.js, en attendant son decodage complet. */
 async function loadTexture(THREE, url) {
@@ -29,26 +36,114 @@ async function loadTexture(THREE, url) {
   });
 }
 
+/** Texture unie 64x64, dernier recours si meme le skin local manque. */
+function textureUnie(THREE) {
+  const c = document.createElement("canvas");
+  c.width = 64; c.height = 64;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#8a8f98";
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Charge un skin pret pour le viewer, avec repli.
+ *
+ * L'URL demandee d'abord ; si elle est injoignable (hors ligne, URL
+ * perimee, refus de la politique de securite), le skin local par defaut ;
+ * si meme lui manque, une texture unie. Sans repli, un echec laissait le
+ * viewer sans modele du tout — un rectangle vide, sans explication.
+ *
+ * @returns {Promise<{texture, slim: boolean, repli: boolean}>}
+ */
+async function chargerSkinAvecRepli(THREE, url, modele) {
+  if (url) {
+    try {
+      return { ...preparerSkin(await loadTexture(THREE, url), modele), repli: false };
+    } catch { /* on passe au skin local */ }
+  }
+  try {
+    return { ...preparerSkin(await loadTexture(THREE, SKIN_DEFAUT), "classic"), repli: true };
+  } catch {
+    return { texture: textureUnie(THREE), slim: false, repli: true };
+  }
+}
+
+/**
+ * Boucle de rendu qui ne tourne que si le canvas est visible.
+ *
+ * Les deux apercus (Locker et Skins) relancaient requestAnimationFrame a
+ * chaque image, pour toujours, meme onglet ferme : deux rendus WebGL a
+ * soixante images par seconde pour des canvas que personne ne voyait.
+ *
+ * Un IntersectionObserver dit quand le canvas sort de l'ecran (un onglet
+ * masque par display:none ne coupe plus rien) : la boucle s'arrete, et
+ * repart quand il revient. Sans IntersectionObserver, elle tourne comme
+ * avant.
+ *
+ * @returns {{arreter: Function}}
+ */
+function animerSiVisible(canvas, dessiner) {
+  let raf = null, visible = true, arrete = false;
+
+  const tick = (now) => {
+    raf = null;
+    if (arrete || !visible) return;
+    dessiner(now);
+    raf = requestAnimationFrame(tick);
+  };
+  const demarrer = () => {
+    if (raf === null && !arrete && visible) raf = requestAnimationFrame(tick);
+  };
+  const suspendre = () => {
+    if (raf !== null) cancelAnimationFrame(raf);
+    raf = null;
+  };
+
+  let io = null;
+  if (typeof IntersectionObserver === "function") {
+    io = new IntersectionObserver((entrees) => {
+      visible = entrees.some((e) => e.isIntersecting);
+      if (visible) demarrer(); else suspendre();
+    });
+    io.observe(canvas);
+  }
+  demarrer();
+
+  return {
+    arreter() {
+      arrete = true;
+      suspendre();
+      if (io) io.disconnect();
+    },
+  };
+}
+
 /**
  * Initialise le viewer sur un canvas, avec le skin par defaut.
  * A appeler une seule fois, quand l'onglet Boutique s'ouvre pour la
  * premiere fois — le construire a chaque affichage recreerait un contexte
  * WebGL a chaque clic, ce que les navigateurs limitent en nombre.
  */
-window.lockerInit = async function lockerInit(canvasId, skinUrl) {
+window.lockerInit = async function lockerInit(canvasId, skinUrl, modele) {
   if (viewerState) return; // deja initialise
 
   const THREE = await import("./vendor/three.module.min.js");
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
 
-  const texture = await loadTexture(THREE, skinUrl);
-  const viewer = createViewer(canvas, texture);
+  /* Repli sur le skin local si l'URL est injoignable : un apercu sur un
+     modele generique vaut mieux que pas d'apercu du tout. */
+  const { texture, slim } = await chargerSkinAvecRepli(THREE, skinUrl, modele);
+  const viewer = createViewer(canvas, texture, slim);
 
   const rect = canvas.getBoundingClientRect();
   viewer.resize(rect.width || 360, rect.height || 300);
 
-  let raf = null;
   let t0 = performance.now();
 
   /* Declare avant la boucle de rendu, qui le lit a chaque image. */
@@ -60,9 +155,8 @@ window.lockerInit = async function lockerInit(canvasId, skinUrl) {
        oscille donne l'impression de resister. */
     viewer.character.idle(t, dragging);
     viewer.renderer.render(viewer.scene, viewer.camera);
-    raf = requestAnimationFrame(frame);
   }
-  raf = requestAnimationFrame(frame);
+  const boucle = animerSiVisible(canvas, frame);
 
   /* Rotation a la souris/au doigt : glisser fait pivoter le personnage sur
      son axe vertical, comme le Locker de reference. */
@@ -115,7 +209,7 @@ window.lockerInit = async function lockerInit(canvasId, skinUrl) {
   });
   ro.observe(canvas);
 
-  viewerState = { THREE, viewer, texture, cosmeticMesh: null, raf, ro };
+  viewerState = { THREE, viewer, texture, cosmeticMesh: null, boucle, ro };
 };
 
 /**
@@ -167,6 +261,16 @@ window.lockerShowCosmetic = async function lockerShowCosmetic(iconSvg, slot, id)
   if (!viewerState) return;
   const { THREE, viewer } = viewerState;
 
+  /* Jeton de generation. Deux clics rapproches lancent deux appels qui
+     attendent chacun une texture ; le premier a revenir posait son
+     maillage, le second posait le sien PAR-DESSUS sans retirer l'autre
+     (deja retire au debut, quand il n'existait pas encore). Le premier
+     restait dans la scene, orphelin, jusqu'a la fermeture. Seul l'appel le
+     plus recent a donc le droit de poser quelque chose : apres chaque
+     attente, un appel depasse libere ce qu'il a charge et s'en va. */
+  const jeton = ++generationCosmetique;
+  const depasse = () => jeton !== generationCosmetique || !viewerState;
+
   if (viewerState.cosmeticMesh) {
     viewer.character.root.remove(viewerState.cosmeticMesh);
     libererObjet(viewerState.cosmeticMesh);
@@ -197,12 +301,15 @@ window.lockerShowCosmetic = async function lockerShowCosmetic(iconSvg, slot, id)
   if (slot === "pet" && id && window.eg && typeof window.eg.petModel === "function") {
     try {
       const r = await window.eg.petModel(id);
+      if (depasse()) return;
       if (r && r.ok && r.modele) {
         const atlas = await loadTexture(THREE, r.atlas);
+        if (depasse()) { atlas.dispose(); return; }
         viewerState.cosmeticMesh = attacherCompagnon(viewer.character, r.modele, atlas);
         return;
       }
     } catch { /* on continue vers le plan plat */ }
+    if (depasse()) return;
   }
 
   if (!iconSvg) return;
@@ -215,6 +322,7 @@ window.lockerShowCosmetic = async function lockerShowCosmetic(iconSvg, slot, id)
 
   try {
     const tex = await loadTexture(THREE, url);
+    if (depasse()) { tex.dispose(); return; }
     viewerState.cosmeticMesh = attachFlatCosmetic(viewer.character, tex, slot);
   } finally {
     URL.revokeObjectURL(url);
@@ -235,20 +343,22 @@ window.lockerShowCosmetic = async function lockerShowCosmetic(iconSvg, slot, id)
  * hors du ramasse-miettes de JavaScript, et changer de skin plusieurs fois
  * sans les liberer accumule de la memoire graphique jusqu'a la fermeture.
  */
-window.lockerSetSkin = async function lockerSetSkin(skinUrl) {
+window.lockerSetSkin = async function lockerSetSkin(skinUrl, modele) {
   if (!viewerState || !skinUrl) return false;
   const { THREE, viewer } = viewerState;
 
-  let texture;
+  let texture, slim;
   try {
-    texture = await loadTexture(THREE, skinUrl);
+    ({ texture, slim } = preparerSkin(await loadTexture(THREE, skinUrl), modele));
   } catch {
     // Skin injoignable (hors ligne, URL perimee) : on garde l'actuel plutot
     // que d'afficher un modele sans texture.
     return false;
   }
+  if (!viewerState) { texture.dispose(); return false; }
 
   const ancienne = viewerState.texture;
+  viewer.character.setSlim(slim);
   viewer.character.setTexture(texture);
   viewerState.texture = texture;
   if (ancienne && ancienne !== texture) ancienne.dispose();
@@ -272,18 +382,31 @@ window.lockerSetSkin = async function lockerSetSkin(skinUrl) {
 
 let skinState = null;
 
-window.skinViewerInit = async function skinViewerInit(canvasId, skinUrl) {
-  if (skinState) return true;
+/* Initialisation en cours, partagee. Deux appels rapproches (ouverture de
+   l'onglet puis retour du profil) passaient tous deux le garde `skinState`
+   pendant l'attente du module et de la texture : deux viewers, deux
+   contextes WebGL sur le meme canvas, et le premier orphelin avec sa
+   boucle de rendu. Le second appel attend desormais le premier. */
+let skinInitEnCours = null;
 
+window.skinViewerInit = function skinViewerInit(canvasId, skinUrl, modele) {
+  if (skinState) return Promise.resolve(true);
+  if (!skinInitEnCours) {
+    skinInitEnCours = initialiserSkinViewer(canvasId, skinUrl, modele)
+      .finally(() => { skinInitEnCours = null; });
+  }
+  return skinInitEnCours;
+};
+
+async function initialiserSkinViewer(canvasId, skinUrl, modele) {
   const THREE = await import("./vendor/three.module.min.js");
   const canvas = document.getElementById(canvasId);
-  if (!canvas || !skinUrl) return false;
+  if (!canvas) return false;
 
-  let texture;
-  try { texture = await loadTexture(THREE, skinUrl); }
-  catch { return false; }
+  /* Meme repli que le Locker : URL absente ou injoignable, skin local. */
+  const { texture, slim } = await chargerSkinAvecRepli(THREE, skinUrl, modele);
 
-  const viewer = createViewer(canvas, texture);
+  const viewer = createViewer(canvas, texture, slim);
   const rect = canvas.getBoundingClientRect();
   viewer.resize(rect.width || 280, rect.height || 340);
 
@@ -293,7 +416,6 @@ window.skinViewerInit = async function skinViewerInit(canvasId, skinUrl) {
   function frame(now) {
     viewer.character.idle((now - t0) / 1000, dragging);
     viewer.renderer.render(viewer.scene, viewer.camera);
-    skinState.raf = requestAnimationFrame(frame);
   }
 
   canvas.addEventListener("pointerdown", (e) => {
@@ -329,20 +451,20 @@ window.skinViewerInit = async function skinViewerInit(canvasId, skinUrl) {
   });
   ro.observe(canvas);
 
-  skinState = { THREE, viewer, texture, ro, raf: null };
-  skinState.raf = requestAnimationFrame(frame);
+  skinState = { THREE, viewer, texture, ro, boucle: animerSiVisible(canvas, frame) };
   return true;
-};
+}
 
 /** Remplace le skin affiche. L'ancienne texture est liberee explicitement. */
-window.skinViewerSet = async function skinViewerSet(skinUrl) {
+window.skinViewerSet = async function skinViewerSet(skinUrl, modele) {
   if (!skinState || !skinUrl) return false;
 
-  let texture;
-  try { texture = await loadTexture(skinState.THREE, skinUrl); }
+  let texture, slim;
+  try { ({ texture, slim } = preparerSkin(await loadTexture(skinState.THREE, skinUrl), modele)); }
   catch { return false; }
 
   const ancienne = skinState.texture;
+  skinState.viewer.character.setSlim(slim);
   skinState.viewer.character.setTexture(texture);
   skinState.texture = texture;
   /* Les textures WebGL vivent hors du ramasse-miettes : changer de skin
@@ -353,7 +475,13 @@ window.skinViewerSet = async function skinViewerSet(skinUrl) {
 
 window.lockerDispose = function lockerDispose() {
   if (!viewerState) return;
-  cancelAnimationFrame(viewerState.raf);
+  /* `viewerState.raf` gardait l'identifiant de la PREMIERE image : la
+     boucle en demandait un nouveau a chaque image, si bien que l'annulation
+     visait un identifiant perime et que le rendu continuait sur un viewer
+     libere. La boucle s'arrete desormais elle-meme. */
+  viewerState.boucle.arreter();
+  /* Un cosmetique en cours de chargement ne doit plus rien poser. */
+  generationCosmetique++;
   viewerState.ro.disconnect();
   viewerState.viewer.dispose();
   viewerState = null;

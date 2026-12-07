@@ -149,18 +149,21 @@ public final class HudRenderer {
          * place d'ou l'on puisse detruire une texture sans risquer de le
          * faire pendant que le rendu la parcourt.
          *
-         * Sur CET arbre, ce battement vient de la queue de InGameHud.render
-         * — faute d'evenement de battement pour LegacyFabric — donc soixante
-         * fois par seconde et non vingt (voir HudRenderMixin). D'ou
-         * l'espacement dans Cosmetiques.verifier() : sans lui, on
-         * interrogerait le disque soixante fois par seconde pour un fichier
+         * Sur CET arbre, ce battement vient de ClientTickMixin, sur
+         * MinecraftClient.tick() — faute d'evenement de battement pour
+         * LegacyFabric — donc vingt fois par seconde, menu-titre compris.
+         * Cosmetiques.verifier() s'espace de lui-meme : sans cela, on
+         * interrogerait le disque vingt fois par seconde pour un fichier
          * qui change une fois par partie. Avec lui, l'appel sort au bout de
          * deux comparaisons. */
         Cosmetiques.verifier();
 
         for (int i = 0; i < mods.size(); i++) {
             HudMod mod = mods.get(i);
-            if (!mod.isEnabled()) continue;
+            if (!mod.isEnabled()) {
+                try { mod.tickEteint(); } catch (Exception ignore) { }
+                continue;
+            }
             try {
                 mod.tick();
             } catch (Exception e) {

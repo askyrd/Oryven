@@ -24,6 +24,11 @@ public abstract class HudMod {
 
     public abstract void tick();
 
+    /* Battement d'un mod ETEINT. Par defaut rien ; une bascule qui tient
+       une touche du jeu enfoncee s'en sert pour la relacher, sans quoi
+       eteindre le mod laissait le joueur sprinter ou accroupi. */
+    public void tickEteint() {}
+
     public abstract String getModId();
 
     /* La position etait fixee a l ecriture du mod et ne bougeait plus.
@@ -40,6 +45,52 @@ public abstract class HudMod {
     public void setPosition(int x, int y) {
         this.x = x;
         this.y = y;
+    }
+
+    /* La position d origine, relevee juste apres la construction (voir
+       ModManager.reg), avant qu aucune position retenue ne s applique.
+
+       L editeur la retrouvait en construisant un SECOND exemplaire du mod.
+       Or plusieurs mods se publient dans un champ statique `instance` a la
+       construction : le double ecrasait l exemplaire vivant, et le tableau
+       des scores, entre autres, restait fige sur un objet que personne ne
+       deplacait plus. */
+    private int origineX = Integer.MIN_VALUE;
+    private int origineY = Integer.MIN_VALUE;
+
+    public void retenirOrigine() {
+        if (origineX != Integer.MIN_VALUE) return;
+        origineX = this.x;
+        origineY = this.y;
+    }
+
+    /** {x, y} d origine, ou null si elle n a pas ete relevee. */
+    public int[] origine() {
+        return origineX == Integer.MIN_VALUE ? null : new int[] { origineX, origineY };
+    }
+
+    /* Largeur et hauteur de l ecran DANS LE REPERE DU HUD.
+     *
+     * HudRenderer dessine tous les mods dans un repere reduit a l echelle du
+     * HUD (Echelle.entrer). getScaledWindowWidth/Height, eux, mesurent le
+     * repere du jeu : un viseur centre sur w / 2 tombait a 35 % de l ecran
+     * a l echelle de 70 %, et un voile plein ecran n en couvrait qu une
+     * partie. Arrondi vers le haut, pour qu un voile atteigne le bord. */
+    protected static int largeurVue(DrawContext context) {
+        return (int) Math.ceil(context.getScaledWindowWidth() / ModManager.facteurEchelle());
+    }
+
+    protected static int hauteurVue(DrawContext context) {
+        return (int) Math.ceil(context.getScaledWindowHeight() / ModManager.facteurEchelle());
+    }
+
+    /**
+     * Plus petite coordonnee admise. Zero : la position est une adresse a
+     * l ecran, et une valeur negative le ferait sortir par le haut ou la
+     * gauche.
+     */
+    public int positionMin() {
+        return 0;
     }
 
     /* La couleur etait, elle aussi, fixee a l ecriture du mod. Trente-

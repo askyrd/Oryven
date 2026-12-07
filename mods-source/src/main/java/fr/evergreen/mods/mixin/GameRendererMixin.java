@@ -27,6 +27,8 @@ public class GameRendererMixin {
         if (zoom == null || !zoom.isZooming()) return;
 
         float fov = cir.getReturnValue();
-        cir.setReturnValue((float) (fov / zoom.getFactor()));
+        /* Interpole : le facteur avance a chaque battement (vingt par
+           seconde), le champ de vision se calcule a chaque image. */
+        cir.setReturnValue((float) (fov / zoom.getFactor(tickDelta)));
     }
 }

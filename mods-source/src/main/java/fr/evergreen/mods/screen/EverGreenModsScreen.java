@@ -127,6 +127,10 @@ public class EverGreenModsScreen extends Screen {
        par mouseReleased ; sans cet etat, chaque pixel de deplacement
        enverrait une requete au launcher. */
     private String curseurSaisi = null;
+    /* Le mod de la glissiere tiree, et si sa valeur a bouge depuis le clic :
+       c est au relachement, et seulement alors, qu on l ecrit. */
+    private String curseurMod = null;
+    private boolean curseurModifie = false;
 
     /* Saisie d'un reglage TEXTE.
      *
@@ -812,6 +816,8 @@ public class EverGreenModsScreen extends Screen {
         hotspots.add(new Hotspot(gx - 6, y, gw + 12, h, new Runnable() {
             public void run() {
                 curseurSaisi = r.cle;
+                curseurMod = id;
+                curseurModifie = false;
                 curseurX = fgx;
                 curseurW = fgw;
                 poserCurseur(id, r, derniereSourisX);
@@ -834,7 +840,14 @@ public class EverGreenModsScreen extends Screen {
         String v = r.normaliser(String.valueOf(brute));
         if (v == null) return;
         if (v.equals(ModManager.option(id, r.cle, r.defaut))) return;
-        poserOption(id, r, v);
+        /* En memoire seulement : la valeur suit la souris, et l ecriture au
+           launcher n a lieu qu au relachement (voir mouseReleased). Un
+           glissement envoyait sinon une requete par cran, chacune sur le
+           fil de rendu. */
+        if (ModManager.appliquerOption(id, r.cle, v)) {
+            curseurModifie = true;
+            showNotice(r.libelle + " : " + r.etiquetteDe(ModManager.option(id, r.cle, r.defaut)));
+        }
     }
 
     /**
@@ -846,11 +859,18 @@ public class EverGreenModsScreen extends Screen {
      * que de l annuler sous les yeux de quelqu un qui vient de le voir
      * prendre effet.
      */
-    private void poserOption(String id, Reglage r, String valeur) {
-        boolean retenu = ModManager.setOption(id, r.cle, valeur);
+    private void poserOption(String id, final Reglage r, String valeur) {
+        final String fid = id;
+        boolean pose = ModManager.setOption(id, r.cle, valeur, new ModManager.Retour() {
+            public void fait(boolean retenu) {
+                if (retenu) return;
+                String lu = ModManager.option(fid, r.cle, r.defaut);
+                showNotice(r.libelle + " : " + r.etiquetteDe(lu)
+                           + " — pour cette partie seulement (launcher injoignable).");
+            }
+        });
         String lu = ModManager.option(id, r.cle, r.defaut);
-        showNotice(r.libelle + " : " + r.etiquetteDe(lu)
-                   + (retenu ? "" : " — pour cette partie seulement (launcher injoignable)."));
+        showNotice(r.libelle + " : " + r.etiquetteDe(lu) + (pose ? "" : " — valeur refusee."));
     }
 
     /**
@@ -881,19 +901,23 @@ public class EverGreenModsScreen extends Screen {
         return out;
     }
 
-    private void basculer(String id) {
-        boolean vise = !ModManager.isModEnabled(id);
-        boolean persiste = ModManager.setModEnabled(id, vise);
+    private void basculer(final String id) {
+        final boolean vise = !ModManager.isModEnabled(id);
+        /* L'ecriture part en fond ; son resultat revient par le rappel. */
+        boolean applique = ModManager.setModEnabled(id, vise, new ModManager.Retour() {
+            public void fait(boolean persiste) {
+                if (persiste) return;
+                /* Le reglage EST applique — il l'est dans la carte en
+                   memoire, et le joueur le voit a l'ecran. Ce qui a echoue,
+                   c'est de le retenir. Le dire tel quel evite qu'il
+                   rebascule dix fois en croyant que rien ne se passe. */
+                showNotice(ModManager.nomMod(id) + (vise ? " active" : " eteint")
+                           + " — pour cette partie seulement (launcher injoignable).");
+            }
+        });
 
-        if (persiste) {
+        if (applique) {
             showNotice(ModManager.nomMod(id) + (vise ? " active." : " eteint."));
-        } else {
-            /* Le reglage EST applique — il l'est dans la carte en memoire,
-               et le joueur le voit a l'ecran. Ce qui a echoue, c'est de le
-               retenir. Le dire tel quel evite qu'il rebascule dix fois en
-               croyant que rien ne se passe. */
-            showNotice(ModManager.nomMod(id) + (vise ? " active" : " eteint")
-                       + " — pour cette partie seulement (launcher injoignable).");
         }
     }
 
@@ -1066,7 +1090,22 @@ public class EverGreenModsScreen extends Screen {
 
     @Override
     protected void mouseReleased(int mouseX, int mouseY, int etat) {
+        /* La glissiere relachee : UNE ecriture, avec la valeur finale. */
+        if (curseurSaisi != null && curseurMod != null && curseurModifie) {
+            HudMod mod = HudRenderer.parId(curseurMod);
+            if (mod != null) {
+                java.util.List<Reglage> rs = mod.reglages();
+                for (int i = 0; i < rs.size(); i++) {
+                    Reglage r = rs.get(i);
+                    if (!curseurSaisi.equals(r.cle)) continue;
+                    poserOption(curseurMod, r, ModManager.option(curseurMod, r.cle, r.defaut));
+                    break;
+                }
+            }
+        }
         curseurSaisi = null;
+        curseurMod = null;
+        curseurModifie = false;
         super.mouseReleased(mouseX, mouseY, etat);
     }
 
@@ -1085,10 +1124,21 @@ public class EverGreenModsScreen extends Screen {
     /** Molette : defilement de la table, ligne par ligne (trois par cran). */
     public void defiler(int crans) {
         if (crans == 0 || ouvert != null) return;
-        offset -= crans * 3;
-        if (offset < 0) offset = 0;
-        int max = Math.max(0, lignes().size() - visibles());
-        if (offset > max) offset = max;
+        /* visibles() dans le repere AGRANDI, celui du dessin (voir render). */
+        final int largeurReelle = this.width;
+        final int hauteurReelle = this.height;
+        final float f = Echelle.facteur(largeurReelle);
+        this.width  = Echelle.virtuel(largeurReelle, f);
+        this.height = Echelle.virtuel(hauteurReelle, f);
+        try {
+            offset -= crans * 3;
+            if (offset < 0) offset = 0;
+            int max = Math.max(0, lignes().size() - visibles());
+            if (offset > max) offset = max;
+        } finally {
+            this.width  = largeurReelle;
+            this.height = hauteurReelle;
+        }
     }
 
     /**
@@ -1271,11 +1321,22 @@ public class EverGreenModsScreen extends Screen {
     private void basculerVisibles(boolean vise) {
         java.util.List<String> liste = filtres();
         int touches = 0;
+        /* Les ecritures partent en fond, en file : quarante requetes sur le
+           fil de rendu figeaient l'image, launcher ferme, quarante fois le
+           delai d'attente. Un seul message si l'une d'elles echoue. */
+        final boolean[] signale = { false };
+        ModManager.Retour perdu = new ModManager.Retour() {
+            public void fait(boolean retenu) {
+                if (retenu || signale[0]) return;
+                signale[0] = true;
+                showNotice("Bascule appliquee — pour cette partie seulement (launcher injoignable).");
+            }
+        };
         for (int i = 0; i < liste.size(); i++) {
             String id = liste.get(i);
             if (!ModManager.reglable(id)) continue;
             if (ModManager.isModEnabled(id) == vise) continue;
-            if (ModManager.setModEnabled(id, vise)) touches++;
+            if (ModManager.setModEnabled(id, vise, perdu)) touches++;
         }
         showNotice(touches == 0
             ? "Rien a changer."

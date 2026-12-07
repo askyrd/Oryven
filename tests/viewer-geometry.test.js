@@ -115,12 +115,131 @@ console.log("\n=== BoxGeometry + applyBoxUV : la geometrie reelle recoit les bon
   const attr = geo.attributes.uv;
   ok(attr.count === 24, "24 sommets UV (6 faces x 4 sommets) : " + attr.count);
 
-  // BoxGeometry ordonne ses faces +x,-x,+y,-y,+z,-z. On verifie que la face
-  // +x (indices 0-3) porte bien les UV de "right", pas ceux d'une autre face.
-  const faceRightU = [attr.getX(0), attr.getX(1), attr.getX(2), attr.getX(3)];
-  const expectedU = [uv.right.u0, uv.right.u1, uv.right.u0, uv.right.u1];
-  const matches = faceRightU.every((v,i) => Math.abs(v - expectedU[i]) < 1e-6);
-  ok(matches, "face +x de BoxGeometry porte les UV 'right' (pas une autre face)");
+  // BoxGeometry ordonne ses faces +x,-x,+y,-y,+z,-z. Le personnage regarde
+  // vers +z : sa DROITE est du cote -x (la ou sont poses armR et legR).
+  // Ce test exigeait autrefois « right » sur +x, et figeait ainsi l'inversion
+  // des deux flancs : +x doit porter « left », -x doit porter « right ».
+  const faceU = (f) => [0, 1, 2, 3].map((k) => attr.getX(f * 4 + k));
+  const attendu = (b) => [b.u0, b.u1, b.u0, b.u1];
+  const pareil = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
+  ok(pareil(faceU(0), attendu(uv.left)),
+     "face +x (flanc gauche du personnage) porte les UV 'left'");
+  ok(pareil(faceU(1), attendu(uv.right)),
+     "face -x (flanc droit du personnage) porte les UV 'right'");
+  ok(pareil(faceU(4), attendu(uv.front)), "face +z porte les UV 'front'");
+  ok(pareil(faceU(5), attendu(uv.back)), "face -z porte les UV 'back'");
+
+  /* Continuite du patron : sur chaque flanc, le bord qui touche la face
+     avant (z = +d/2) doit lire le bord de la region qui touche la region
+     « front » dans la feuille. Sinon le flanc est juste mais retourne. */
+  const pos = geo.attributes.position;
+  const uAvant = (f) => {
+    for (let k = 0; k < 4; k++) if (pos.getZ(f * 4 + k) > 0) return attr.getX(f * 4 + k);
+    return NaN;
+  };
+  ok(Math.abs(uAvant(0) - uv.front.u1) < 1e-6,
+     "flanc gauche : son bord avant lit la colonne voisine du bord droit de 'front'");
+  ok(Math.abs(uAvant(1) - uv.front.u0) < 1e-6,
+     "flanc droit : son bord avant lit la colonne voisine du bord gauche de 'front'");
+}
+
+console.log("\n=== Bras : hauteur, largeur slim ===");
+{
+  /* On construit le vrai personnage (le module ES n'est pas importable :
+     on evalue la classe extraite du source avec three.js en dependance). */
+  const U = 1 / 16;
+  const applyBoxUV = extractFunction("applyBoxUV");
+  const debut = src.indexOf("class BodyPart");
+  const fin = src.indexOf("\n}", debut) + 2;
+  const debutC = src.indexOf("export class MinecraftCharacter");
+  const finC = src.indexOf("\n}", debutC) + 2;
+  const code = src.slice(debut, fin) + "\n"
+    + src.slice(debutC, finC).replace("export class", "class")
+    + "\nreturn MinecraftCharacter;";
+  const MinecraftCharacter = new Function(
+    "THREE", "U", "uvBox", "limbUV", "applyBoxUV", "CAPE_REPOS", "AILE_OUVERTURE", code
+  )(THREE, U, uvBox, limbUV, applyBoxUV, 0, 0);
+
+  const haut = (part) => {
+    part.group.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(part.baseMesh);
+    return bb;
+  };
+
+  const c = new MinecraftCharacter(null);
+  c.root.position.y = 0;
+  const bbBras = haut(c.armR), bbTorse = haut(c.torso);
+  ok(Math.abs(bbBras.max.y - bbTorse.max.y) < 1e-9,
+     "le haut du bras est aligne sur le haut du torse : "
+     + (bbBras.max.y / U).toFixed(2) + " / " + (bbTorse.max.y / U).toFixed(2));
+  ok(Math.abs((bbBras.max.x - bbBras.min.x) - 4 * U) < 1e-9, "bras classic : 4 pixels");
+  ok(Math.abs(bbBras.max.x - bbTorse.min.x) < 1e-9, "bras droit colle au torse (cote -x)");
+
+  const s = new MinecraftCharacter(null, 64, 64, true);
+  s.root.position.y = 0;
+  const bR = haut(s.armR), bL = haut(s.armL), bT = haut(s.torso);
+  ok(Math.abs((bR.max.x - bR.min.x) - 3 * U) < 1e-9, "bras slim : 3 pixels");
+  ok(Math.abs(bR.max.x - bT.min.x) < 1e-9 && Math.abs(bL.min.x - bT.max.x) < 1e-9,
+     "bras slim colles au torse des deux cotes");
+
+  // Face avant du bras droit slim : (44,20) 3x12 dans la feuille.
+  const a = s.armR.baseMesh.geometry.attributes.uv;
+  ok(Math.abs(a.getX(16) - 44 / 64) < 1e-9 && Math.abs(a.getX(17) - 47 / 64) < 1e-9,
+     "le bras slim lit sa face avant en (44,20) sur 3 colonnes");
+
+  // Bascule a chaud : un changement de skin peut changer de modele.
+  c.setSlim(true);
+  ok(c.slim === true && c.root.children.includes(c.armR.group),
+     "setSlim remplace les bras dans la scene");
+  ok(c.root.children.length === 6, "toujours six parties, pas de bras orphelin : "
+     + c.root.children.length);
+}
+
+console.log("\n=== Skins slim : detection par les pixels ===");
+{
+  const skinEstSlim = extractFunction("skinEstSlim");
+  const vierge = () => new Uint8ClampedArray(64 * 64 * 4);
+  const remplir = (px, x0, y0, w, h) => {
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) px[(y * 64 + x) * 4 + 3] = 255;
+  };
+
+  const classic = vierge(); remplir(classic, 40, 16, 16, 16);
+  ok(!skinEstSlim(classic, 64), "skin classic au bras plein : classic");
+
+  const slim = vierge(); remplir(slim, 44, 16, 6, 4); remplir(slim, 40, 20, 14, 12);
+  ok(skinEstSlim(slim, 64), "bandes (50,16) et (54,20) vides, dos slim plein : slim");
+
+  /* Le piege : un classic dont le dos du bras est transparent (le skin du
+     proprietaire). Les bandes testees sont vides, mais le dos slim aussi. */
+  const dosVide = vierge(); remplir(dosVide, 44, 16, 4, 4); remplir(dosVide, 40, 20, 12, 12);
+  ok(!skinEstSlim(dosVide, 64), "classic au dos de bras transparent : reste classic");
+}
+
+console.log("\n=== Skins 64x32 : membres gauches recopies en miroir ===");
+{
+  const m = /const ZONES_ANCIEN_FORMAT = (\[[\s\S]*?\n\]);/.exec(src);
+  ok(!!m, "la table de conversion existe");
+  const zones = new Function("return " + m[1].replace(/\/\/.*$/gm, ""))();
+  ok(zones.length === 12, "douze faces recopiees (six par membre) : " + zones.length);
+
+  /* Chaque face du membre gauche du format 64x64 est remplie, une seule
+     fois, et a la bonne taille : limbUV du bras gauche (32,48) et de la
+     jambe gauche (16,48) sert de reference. */
+  const cibles = new Set(zones.map((z) => z[4] + "," + z[5] + "," + z[2] + "x" + z[3]));
+  const attendues = [];
+  for (const [ox, oy] of [[32, 48], [16, 48]]) {
+    attendues.push([ox + 4, oy, 4, 4], [ox + 8, oy, 4, 4],
+      [ox, oy + 4, 4, 12], [ox + 4, oy + 4, 4, 12], [ox + 8, oy + 4, 4, 12], [ox + 12, oy + 4, 4, 12]);
+  }
+  const manquantes = attendues.filter(([x, y, w, h]) => !cibles.has(x + "," + y + "," + w + "x" + h));
+  ok(manquantes.length === 0, "toutes les faces gauches sont couvertes"
+     + (manquantes.length ? " — manquent : " + JSON.stringify(manquantes) : ""));
+  ok(zones.every((z) => z[1] < 32), "toutes les sources sont dans la moitie haute (64x32)");
+
+  // Le flanc exterieur droit devient le flanc exterieur gauche (miroir).
+  ok(zones.some((z) => z[0] === 0 && z[1] === 20 && z[4] === 24 && z[5] === 52),
+     "jambe : le flanc droit (0,20) devient le flanc gauche (24,52)");
+  ok(/ctx\.scale\(-1, 1\)/.test(src), "la recopie est faite en miroir horizontal");
 }
 
 console.log("\n=== La cape est une cape, pas une decalcomanie ===");

@@ -35,8 +35,27 @@
  * boutique sans republier un jar a chaque fois.
  */
 
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+
+/**
+ * La copie en place a-t-elle le meme CONTENU que la source ?
+ *
+ * La taille seule ne suffisait pas : un PNG retouche (une couleur changee)
+ * garde souvent son octetage, et l'ancienne texture restait en jeu sans que
+ * rien ne le signale. La taille reste un raccourci : differente, on recopie
+ * sans rien lire. Sinon une empreinte sha256 tranche. Une cible absente ou
+ * illisible renvoie faux : on recopie.
+ */
+function memeContenu(src, cible) {
+  let b;
+  try { b = fs.statSync(cible); } catch { return false; }
+  if (b.size !== fs.statSync(src).size) return false;
+  const empreinte = (f) =>
+    crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex");
+  try { return empreinte(src) === empreinte(cible); } catch { return false; }
+}
 
 /**
  * Emplacements dont le rendu en jeu est reellement implemente.
@@ -229,6 +248,15 @@ class CosmeticInstaller {
     try {
       fs.mkdirSync(this.outDir, { recursive: true });
 
+      /* Les textures D'ABORD, equipped.json EN DERNIER. Le mod 1.8.9 lit
+         equipped.json puis va chercher la texture qu'il annonce : pose en
+         premier, il pouvait designer une cape dont active.png etait encore
+         l'ancienne, ou absente. Ainsi, quand le fichier change, tout ce
+         qu'il designe est deja en place. */
+      const copied = this._copyTextures(out.slots);
+      const biblio = this._writeLibrary();
+      const pets = this._writeModelesCompagnons();
+
       // Ecriture atomique : le jeu peut lire ce fichier au demarrage pendant
       // que le launcher l'ecrit. Un fichier a demi ecrit serait illisible et
       // le mod repartirait sans cosmetiques.
@@ -236,10 +264,6 @@ class CosmeticInstaller {
       const tmp = target + ".tmp";
       fs.writeFileSync(tmp, JSON.stringify(out, null, 2));
       fs.renameSync(tmp, target);
-
-      const copied = this._copyTextures(out.slots);
-      const biblio = this._writeLibrary();
-      const pets = this._writeModelesCompagnons();
 
       this.log.info(
         `Cosmetiques transmis au jeu : ${Object.keys(out.slots).length} rendu(s), `
@@ -319,7 +343,7 @@ class CosmeticInstaller {
    * celle-ci.
    *
    * Les seize modeles pesent environ cent kilo-octets. On ne recopie que ce
-   * qui a change, par la meme comparaison de taille que la bibliotheque.
+   * qui a change, par la meme comparaison de contenu que la bibliotheque.
    */
   _writeModelesCompagnons() {
     const dest = path.join(this.outDir, "pets");
@@ -352,10 +376,7 @@ class CosmeticInstaller {
         for (const [src, nom] of [[srcJson, item.style + ".json"],
                                   [srcPng, item.style + ".png"]]) {
           const cible = path.join(dest, nom);
-          const a = fs.statSync(src);
-          let b = null;
-          try { b = fs.statSync(cible); } catch { /* absent : on copie */ }
-          if (b && b.size === a.size) continue;
+          if (memeContenu(src, cible)) continue;
           fs.copyFileSync(src, cible);
           copies++;
         }
@@ -402,13 +423,10 @@ class CosmeticInstaller {
 
       /* Recopier cent seize fichiers a chaque lancement ne servirait a rien :
          ces textures ne changent qu'avec une version du launcher. On compare
-         la taille, qui suffit ici — deux PNG de contenus differents produits
-         par le meme generateur n'ont pas la meme longueur. */
+         le CONTENU (voir memeContenu) : la taille seule laissait en place un
+         PNG retouche au meme octetage. */
       try {
-        const a = fs.statSync(src);
-        let b = null;
-        try { b = fs.statSync(dest); } catch { /* absent : on copie */ }
-        if (b && b.size === a.size) continue;
+        if (memeContenu(src, dest)) continue;
       } catch { continue; }
 
       fs.mkdirSync(path.dirname(dest), { recursive: true });

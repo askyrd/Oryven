@@ -19,7 +19,10 @@ public class DirectionHudMod extends HudMod {
 		MinecraftClient client = MinecraftClient.getInstance();
 		if (client.player == null) return;
 
-		float yaw = client.player.getYaw() % 360;
+		/* Le yaw de Minecraft vaut 0 face au SUD (+Z), 90 a l'ouest, 180 au
+		   nord. Pris tel quel, la boussole etait retournee d'un demi-tour :
+		   « N » face au sud. On le ramene a un cap ou 0 est le nord. */
+		float yaw = (client.player.getYaw() + 180f) % 360;
 		if (yaw < 0) yaw += 360;
 
 		/* HUIT points, pas quatre.

@@ -501,14 +501,17 @@ console.log("\n=== attacherCompagnon construit vraiment la creature ===");
   /* Les UV du premier pave, face par face, contre le temoin.
    *
    * BoxGeometry range ses faces dans l'ordre +x, -x, +y, -y, +z, -z — soit
-   * droite, gauche, dessus, dessous, devant, derriere. Une permutation ici
-   * est parfaitement silencieuse : le modele garde sa forme. */
+   * gauche, droite, dessus, dessous, devant, derriere : la face +z est le
+   * devant, donc la droite du modele est du cote -x (c'est aussi l'ordre
+   * du jeu, qui donne a +x la region u+d+w). Ce test attendait « droite »
+   * sur +x et figeait l'inversion des flancs. Une permutation ici est
+   * parfaitement silencieuse : le modele garde sa forme. */
   {
     const b = m.boites[0];
     const [w, h, d] = b.taille;
     const [u, v] = b.uv;
     const t = TEMOIN(u, v, w, h, d);
-    const ordre = ["droite", "gauche", "dessus", "dessous", "devant", "derriere"];
+    const ordre = ["gauche", "droite", "dessus", "dessous", "devant", "derriere"];
     const attr = groupe.children[0].geometry.attributes.uv;
     const faux = [];
     ordre.forEach((face, idx) => {

@@ -94,11 +94,15 @@ public class EverGreenCosmetiquesScreen extends Screen {
 
     /* ------------------------------------------------------------------ */
 
+    /* Le facteur d'Echelle de l'image en cours, pour l'apercu d'entite. */
+    private float facteurCourant = 1f;
+
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         final float f = Echelle.facteur(this.width);
         final int largeurReelle = this.width;
         final int hauteurReelle = this.height;
+        facteurCourant = f;
 
         Echelle.entrer(ctx, f);
         this.width = Echelle.virtuel(largeurReelle, f);
@@ -163,10 +167,17 @@ public class EverGreenCosmetiquesScreen extends Screen {
         int cy = y + hauteur - 18;
         int taille = Math.min(70, hauteur / 3);
 
+        /* drawEntity pose un element a part (DrawContext.addEntity) qui
+           IGNORE la matrice : ses coordonnees sont celles de l'ecran reel.
+           Dans le repere agrandi d'Echelle, le personnage sortait donc de
+           son cadre. On reconvertit tout — cadre, taille, souris. */
+        final float f = facteurCourant;
         try {
-            InventoryScreen.drawEntity(ctx, x + 6, y + 20, x + largeur - 6, cy,
-                taille, 0.0625f,
-                mouseX, mouseY, client.player);
+            InventoryScreen.drawEntity(ctx,
+                Math.round((x + 6) * f), Math.round((y + 20) * f),
+                Math.round((x + largeur - 6) * f), Math.round(cy * f),
+                Math.max(1, Math.round(taille * f)), 0.0625f,
+                mouseX * f, mouseY * f, client.player);
         } catch (Throwable t) {
             /* Le rendu d'entite dans une interface touche a beaucoup de
                choses. S'il echoue, l'ecran doit rester lisible : la liste a

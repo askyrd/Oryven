@@ -111,30 +111,30 @@ console.log("\n=== Le galbe s'ouvre vers l'exterieur des deux cotes ===");
      "1.8.9 : et l'aile gauche un sens negatif");
 
   const b = src["1.21.11"].replace(/\s+/g, " ");
-  ok(/aileDroite\.yaw = battement \+ galbe;/.test(b),
+  ok(/yawDroite = battement \+ galbe;/.test(b),
      "1.21.11 : le galbe s'ajoute au battement a droite");
-  ok(/aileGauche\.yaw = -battement - galbe;/.test(b),
+  ok(/yawGauche = -battement - galbe;/.test(b),
      "1.21.11 : et s'en retranche a gauche, donc s'ouvre du meme cote");
 }
 
 /* ====================================================================== */
-console.log("\n=== Les parties partagees sont remises en etat ===");
+console.log("\n=== Les angles vont dans la matrice, pas dans les parties partagees ===");
 {
-  /* En 1.21 les `ModelPart` sont construits UNE fois et réutilisés pour tous
-     les joueurs visibles. Les laisser au galbe de la dernière couche
-     décalerait le joueur suivant — un défaut qui ne se voit qu'à plusieurs,
-     donc jamais en test solo. */
+  /* En 1.21.11 le rendu d'entite est DIFFERE : la file copie la matrice a
+     l'envoi, mais lit le yaw/pitch des `ModelPart` (construits une fois,
+     partages par tous les joueurs) au moment ou elle se vide. Un angle pose
+     sur la partie valait donc pour tout le monde ce qu'avait laisse le
+     dernier joueur : ailes plates, meme battement pour tous. Un defaut qui
+     ne se voit qu'a plusieurs, donc jamais en test solo. */
   const b = src["1.21.11"];
-  /* Après la BOUCLE, et non après le dernier `matrices.pop()` : celui-là
-     ferme la matrice posée tout au début du rendu, donc il vient après la
-     remise en état. Une première version découpait là et ne trouvait rien,
-     sur un code pourtant correct — l'ancre était fausse, pas le code. */
   const boucle = b.indexOf("for (int c = 0; c < COUCHES; c++)");
   ok(boucle > 0, "la boucle des couches est identifiable");
-  const finBoucle = b.indexOf("\n            }", boucle);
-  const apres = b.slice(finBoucle);
-  ok(/aileDroite\.yaw = battement;/.test(apres) && /aileGauche\.yaw = -battement;/.test(apres),
-     "1.21.11 : les deux ailes retrouvent leur angle de base apres la boucle");
+  const corps = b.slice(boucle).replace(/\s+/g, " ");
+  ok(/orienter\(matrices, aileDroite, yawDroite, releve\); queue\.submitModelPart\(aileDroite/.test(corps)
+     && /orienter\(matrices, aileGauche, yawGauche, releve\); queue\.submitModelPart\(aileGauche/.test(corps),
+     "1.21.11 : chaque aile est orientee dans la matrice juste avant son envoi");
+  ok(!/aile(Droite|Gauche)\.(yaw|pitch) = (?!0\.0f;)/.test(b),
+     "1.21.11 : aucune partie partagee ne recoit d'autre angle que zero");
 }
 
 /* ====================================================================== */

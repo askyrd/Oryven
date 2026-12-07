@@ -64,16 +64,34 @@ final class Gestion
     private const FILTRES = [
         'tous' => '1 = 1',
         'attente' => "j.banni = 0 AND (l.uuid IS NULL OR l.statut = 'en_attente')",
-        'actifs' => "j.banni = 0 AND l.statut = 'acceptee' AND l.actif = 1",
+        /* Sans date, ou date pas encore passee : meme regle que
+           Regles::estExpiree (AAAA-MM-JJ vaut jusqu'a 23:59:59Z, une date
+           complete se compare a l'instant). Les deux ? : jour puis instant. */
+        'actifs' => "j.banni = 0 AND l.statut = 'acceptee' AND l.actif = 1"
+            ." AND (l.date_expiration IS NULL OR l.date_expiration = ''"
+            .' OR (LENGTH(l.date_expiration) = 10 AND l.date_expiration >= ?)'
+            .' OR (LENGTH(l.date_expiration) > 10 AND l.date_expiration > ?))',
         'refuses' => "l.statut = 'refusee'",
         'bannis' => 'j.banni = 1',
     ];
 
+    /** Parametres des ? d'un filtre (seul « actifs » en a). */
+    private function parametresFiltre(string $filtre): array
+    {
+        if ($filtre !== 'actifs') {
+            return [];
+        }
+        $s = intdiv($this->maintenant(), 1000);
+
+        return [gmdate('Y-m-d', $s), Regles::iso($this->maintenant())];
+    }
+
     /** @return array{lignes: array, total: int} */
     public function lister(string $filtre = 'tous', string $recherche = '', int $page = 1, int $parPage = 50): array
     {
-        $where = self::FILTRES[$filtre] ?? self::FILTRES['tous'];
-        $p = [];
+        $filtre = isset(self::FILTRES[$filtre]) ? $filtre : 'tous';
+        $where = self::FILTRES[$filtre];
+        $p = $this->parametresFiltre($filtre);
         $recherche = trim($recherche);
         if ($recherche !== '') {
             /* « ! » comme caractere d'echappement : l'antislash n'a pas le meme
@@ -107,7 +125,7 @@ final class Gestion
         $r = [];
         foreach (array_keys(self::FILTRES) as $f) {
             $r[$f] = (int) ($this->d->un('SELECT COUNT(*) AS n FROM joueurs j LEFT JOIN licences l ON l.uuid = j.uuid WHERE '
-                .self::FILTRES[$f])['n'] ?? 0);
+                .self::FILTRES[$f], $this->parametresFiltre($f))['n'] ?? 0);
         }
 
         return $r;
@@ -214,10 +232,21 @@ final class Gestion
     public function accorder(string $uuid, string $motif = ''): void
     {
         $avant = $this->d->un('SELECT * FROM licences WHERE uuid = ?', [strtolower($uuid)]);
+        /* Une date deja passee est abandonnee : la reprendre laisserait la
+           licence « accordee » mais expiree, donc toujours refusee. */
+        $expiration = (string) ($avant['date_expiration'] ?? '');
+        if (Regles::estExpiree($expiration, $this->maintenant())) {
+            $expiration = '';
+        }
+        /* Une ancienne date ISO complete encore valable : reglerLicence
+           n'accepte que AAAA-MM-JJ, on garde le jour. */
+        if (preg_match('/^\d{4}-\d{2}-\d{2}T/', $expiration) === 1) {
+            $expiration = substr($expiration, 0, 10);
+        }
         $this->reglerLicence($uuid, [
             'statut' => 'acceptee', 'actif' => true,
             'licence' => $avant['licence'] ?? 'Standard',
-            'date_expiration' => $avant['date_expiration'] ?? '',
+            'date_expiration' => $expiration,
             'admin' => (int) ($avant['admin'] ?? 0) === 1,
         ], $motif);
     }

@@ -305,4 +305,11 @@ public class EverGreenShadersScreen extends Screen {
         }
         return false;
     }
+
+    /* Echap passe par close(), qui par defaut ferme TOUT et rend la partie.
+       On revient au menu d'ou l'on vient, comme le bouton Retour. */
+    @Override
+    public void close() {
+        if (this.client != null) this.client.setScreen(parent);
+    }
 }

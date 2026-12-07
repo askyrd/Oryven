@@ -150,7 +150,10 @@ public final class HudRenderer {
 
         for (int i = 0; i < mods.size(); i++) {
             HudMod mod = mods.get(i);
-            if (!mod.isEnabled()) continue;
+            if (!mod.isEnabled()) {
+                try { mod.tickEteint(); } catch (Exception ignore) { }
+                continue;
+            }
             try {
                 mod.tick();
             } catch (Exception e) {

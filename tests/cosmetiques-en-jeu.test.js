@@ -643,5 +643,33 @@ console.log("\n=== Le launcher transmet bien la texture des ailes ===");
   cleanup(dataDir, gameDir);
 }
 
+console.log("\n=== Bibliotheque : une texture de meme taille mais retouchee est recopiee ===");
+{
+  const { dataDir, gameDir, inst } = fresh();
+  inst.write();
+  const racine = path.join(gameDir, "evergreen", "textures", "capes");
+  const nom = fs.readdirSync(racine).find((f) => f.endsWith(".png"));
+  const copie = path.join(racine, nom);
+  const bon = fs.readFileSync(copie);
+  const abime = Buffer.from(bon);
+  abime[abime.length - 1] ^= 0xff;   // meme taille, contenu different
+  fs.writeFileSync(copie, abime);
+  inst.write();
+  ok(fs.readFileSync(copie).equals(bon), "la copie perimee de meme taille est remplacee");
+  cleanup(dataDir, gameDir);
+}
+
+console.log("\n=== equipped.json est ecrit APRES les textures ===");
+{
+  /* Le mod 1.8.9 lit equipped.json puis la texture qu'il designe : poser le
+     fichier d'abord laissait une fenetre ou il designait une texture pas
+     encore en place. */
+  const src = fs.readFileSync(ROOT + "/core/CosmeticInstaller.js", "utf8");
+  const corps = src.slice(src.indexOf("  write(solde"), src.indexOf("  _copyTextures(slots)"));
+  ok(corps.indexOf("this._copyTextures(") >= 0
+     && corps.indexOf("this._copyTextures(") < corps.indexOf("\"equipped.json\""),
+     "les textures sont copiees avant l'ecriture d'equipped.json");
+}
+
 console.log(fails ? "\n" + fails + " echec(s)" : "\nTous les tests passent");
 process.exit(fails ? 1 : 0);

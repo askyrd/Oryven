@@ -65,8 +65,8 @@ public class CosmeticCrosshairMod extends HudMod {
         // le joueur navigue dans son inventaire.
         if (client.currentScreen != null) return;
 
-        final int cx = context.getScaledWindowWidth() / 2;
-        final int cy = context.getScaledWindowHeight() / 2;
+        final int cx = largeurVue(context) / 2;
+        final int cy = hauteurVue(context) / 2;
 
         // Opacite fixe : un ornement opaque au centre de l'ecran gene la
         // lecture de ce qu'il y a derriere.

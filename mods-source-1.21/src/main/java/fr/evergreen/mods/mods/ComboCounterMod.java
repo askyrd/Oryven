@@ -1,6 +1,10 @@
 package fr.evergreen.mods.mods;
 
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.util.hit.EntityHitResult;
+import org.lwjgl.glfw.GLFW;
 import net.minecraft.client.render.RenderTickCounter;
 import fr.evergreen.mods.HudMod;
 import fr.evergreen.mods.screen.Draw;
@@ -35,12 +39,28 @@ public class ComboCounterMod extends HudMod {
 		}
 	}
 
-	public void recordClick(int button) {
-		if (button == 0) { // Left click
-			combo++;
-			lastHitTime = System.currentTimeMillis();
-		}
+	/**
+	 * Un clic gauche ENFONCE — compte seulement s'il touche un etre vivant.
+	 *
+	 * Chaque clic comptait, enfoncement ET relachement, dans le vide comme
+	 * sur un bloc : le « combo » mesurait la nervosite du doigt, pas
+	 * l'enchainement de coups. On ne compte plus qu'un coup porte a une
+	 * LivingEntity sous le viseur — la cible que le jeu frappera.
+	 */
+	public void recordClick(int button, int action) {
+		if (button != 0 || action != GLFW.GLFW_PRESS) return;
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client == null || client.player == null || client.currentScreen != null) return;
+		if (!(client.crosshairTarget instanceof EntityHitResult coup)) return;
+		if (!(coup.getEntity() instanceof LivingEntity)) return;
+		combo++;
+		lastHitTime = System.currentTimeMillis();
 	}
+
+	/* Le hurtTime du joueur au battement precedent : un enchainement
+	   s'arrete quand on est touche soi-meme, et c'est la montee de ce
+	   compteur qui le dit. */
+	private int dernierHurt = 0;
 
 	/**
 	 * La remise a zero, qui ne se faisait jamais.
@@ -59,6 +79,14 @@ public class ComboCounterMod extends HudMod {
 	@Override
 	public void tick() {
 		updateCombo();
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client == null || client.player == null) {
+			dernierHurt = 0;
+			return;
+		}
+		final int hurt = client.player.hurtTime;
+		if (hurt > dernierHurt) combo = 0;   // touche : l'enchainement est rompu
+		dernierHurt = hurt;
 	}
 
 	@Override

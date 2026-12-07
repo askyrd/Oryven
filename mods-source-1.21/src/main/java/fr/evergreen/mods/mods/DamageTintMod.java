@@ -59,8 +59,11 @@ public class DamageTintMod extends HudMod {
 		float reste = 1f - (float) ecoule / duree;
 		float force = reste * reste;          // extinction douce
 
-		final int w = context.getScaledWindowWidth();
-		final int h = context.getScaledWindowHeight();
+		/* L'ecran ENTIER dans le repere du HUD, reduit par son echelle :
+		   sans la division, la vignette s'arretait a 70 % de l'ecran. */
+		final float f = fr.evergreen.mods.ModManager.facteurEchelle();
+		final int w = Math.round(context.getScaledWindowWidth() / f);
+		final int h = Math.round(context.getScaledWindowHeight() / f);
 		final float part = opt("force", 100) / 100f;
 
 		for (int i = 0; i < BANDES; i++) {
@@ -81,12 +84,24 @@ public class DamageTintMod extends HudMod {
 		}
 	}
 
+	/* La vie au battement precedent, -1 tant qu'on n'en sait rien. */
+	private float derniereVie = -1f;
+
 	@Override
 	public void tick() {
 		MinecraftClient client = MinecraftClient.getInstance();
-		if (client.player != null && client.player.getHealth() < client.player.getMaxHealth()) {
+		if (client.player == null) {
+			derniereVie = -1f;
+			return;
+		}
+		/* Un COUP, c'est de la vie qui BAISSE. Le test etait « vie sous le
+		   maximum » : le voile restait allume tant que le joueur n'etait pas
+		   soigne, donc des minutes entieres. */
+		final float vie = client.player.getHealth();
+		if (derniereVie >= 0f && vie < derniereVie) {
 			lastDamageTime = System.currentTimeMillis();
 		}
+		derniereVie = vie;
 	}
 
 	@Override

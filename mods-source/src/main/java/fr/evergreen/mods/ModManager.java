@@ -132,8 +132,11 @@ public final class ModManager {
     public static final int ECHELLE_MAX = 150;
     private static int echelleHud = 70;
 
+    /* Concurrente : les envois au launcher partent du fil des reglages
+       (Fond.enFile) et y relisent la teinte, pendant que le rendu peut en
+       poser une autre. */
     private static final Map<String, Integer> couleursHud =
-        new java.util.HashMap<String, Integer>();
+        new java.util.concurrent.ConcurrentHashMap<String, Integer>();
 
     /* Les reglages propres a chaque mod : identifiant du mod -> cle -> valeur.
 
@@ -396,7 +399,9 @@ public final class ModManager {
                         JsonObject o = e.getValue().getAsJsonObject();
                         int px = o.get("x").getAsInt();
                         int py = o.get("y").getAsInt();
-                        if (px < 0 || py < 0 || px > HUD_MAX || py > HUD_MAX) continue;
+                        /* Le scoreboard se range par ecart, negatif permis (ScoreboardMod.positionMin). */
+                        final int bas = "scoreboard".equals(e.getKey()) ? -HUD_MAX : 0;
+                        if (px < bas || py < bas || px > HUD_MAX || py > HUD_MAX) continue;
                         positionsHud.put(e.getKey(), new int[] { px, py });
 
                         if (o.has("c")) {
@@ -649,14 +654,71 @@ public final class ModManager {
      * de retour dit lequel des deux cas s'est produit, pour que l'ecran
      * puisse le signaler honnetement.
      *
-     * @return true si le reglage est aussi PERSISTE, false s'il n'est
-     *         qu'en memoire pour cette partie.
+     * L'envoi au launcher part EN FOND (voir envoyer()) : il partait du clic,
+     * donc du fil de rendu, et un launcher ferme figeait l'image jusqu'au
+     * bout du delai d'attente — par mod, quarante fois pour « Tout eteindre ».
+     *
+     * @param retour prevenu, sur le fil client, de ce que l'ecriture a
+     *               donne : true si le reglage est aussi PERSISTE, false
+     *               s'il n'est qu'en memoire pour cette partie. Peut etre null.
+     * @return true si le reglage est applique (mod reglable).
      */
-    public static boolean setModEnabled(String modId, boolean actif) {
+    public static boolean setModEnabled(final String modId, final boolean actif, Retour retour) {
         if (!reglable(modId)) return false;
 
         enabled.put(modId, Boolean.valueOf(actif));
-        return persister(modId, actif);
+        envoyer("bascule", new java.util.concurrent.Callable<Boolean>() {
+            public Boolean call() { return Boolean.valueOf(persister(modId, actif)); }
+        }, retour);
+        return true;
+    }
+
+    /** Ce que l'ecriture au launcher a donne, annonce depuis le fil des reglages. */
+    public interface Retour {
+        void fait(boolean retenu);
+    }
+
+    /**
+     * Confie une ecriture au fil des reglages, et en previent `retour`.
+     *
+     * Le rappel est rendu au FIL CLIENT (MinecraftClient.execute) : il y
+     * tourne apres le clic qui l'a provoque, donc apres le message immediat
+     * de l'ecran, et peut toucher a l'ecran sans precaution.
+     */
+    private static void envoyer(String nom, final java.util.concurrent.Callable<Boolean> envoi,
+                                final Retour retour) {
+        Fond.enFile(nom, new Runnable() {
+            public void run() {
+                boolean ok = false;
+                try {
+                    Boolean r = envoi.call();
+                    ok = r != null && r.booleanValue();
+                } catch (Exception e) {
+                    EverGreenModsEntrypoint.LOGGER.warn("Reglage non transmis : " + e);
+                }
+                if (retour == null) return;
+                final boolean retenu = ok;
+                surFilClient(new Runnable() {
+                    public void run() { retour.fait(retenu); }
+                });
+            }
+        });
+    }
+
+    /**
+     * Fait tourner `r` sur le fil client : tout de suite si on y est deja,
+     * sinon au prochain passage de sa file (MinecraftClient.execute).
+     */
+    public static void surFilClient(final Runnable r) {
+        net.minecraft.client.MinecraftClient client =
+            net.minecraft.client.MinecraftClient.getInstance();
+        if (client == null) return;
+        client.execute(new java.util.concurrent.Callable<Object>() {
+            public Object call() {
+                r.run();
+                return null;
+            }
+        });
     }
 
     /**
@@ -729,36 +791,55 @@ public final class ModManager {
      * jour. Le launcher les range a part, parce qu elles ne mesurent pas
      * la meme chose.
      */
-    public static boolean setEchelleMenus(int pourcents) {
+    /** @return false s'il n'y a aucun mod par ou faire passer l'ecriture ;
+     *          le resultat de l'ecriture elle-meme arrive par `retour`. */
+    public static boolean setEchelleMenus(int pourcents, Retour retour) {
         fr.evergreen.mods.screen.Echelle.setPourcents(pourcents);
         final int pose = fr.evergreen.mods.screen.Echelle.pourcents();
 
         for (String id : connus) {
-            HudMod m = HudRenderer.parId(id);
+            final HudMod m = HudRenderer.parId(id);
             if (m == null) continue;
-            return persisterHud(id, m.getX(), m.getY(), couleursHud.get(id),
-                                null, Integer.valueOf(pose));
+            final String fid = id;
+            final int fx = m.getX(), fy = m.getY();
+            envoyer("echelle-menus", new java.util.concurrent.Callable<Boolean>() {
+                public Boolean call() {
+                    return Boolean.valueOf(persisterHud(fid, fx, fy, couleursHud.get(fid),
+                                                        null, Integer.valueOf(pose)));
+                }
+            }, retour);
+            return true;
         }
         return false;
     }
 
-    public static boolean setEchelle(int pourcents) {
+    public static boolean setEchelle(int pourcents, Retour retour) {
         if (pourcents < ECHELLE_MIN) pourcents = ECHELLE_MIN;
         if (pourcents > ECHELLE_MAX) pourcents = ECHELLE_MAX;
         echelleHud = pourcents;
+        final int pose = pourcents;
 
         /* Il faut un mod CONNU du launcher pour emprunter la route : on
            prend le premier enregistre, et on lui renvoie sa propre
            position inchangee. */
         for (String id : connus) {
-            HudMod m = HudRenderer.parId(id);
+            final HudMod m = HudRenderer.parId(id);
             if (m == null) continue;
-            return persisterHud(id, m.getX(), m.getY(), couleursHud.get(id), Integer.valueOf(pourcents));
+            final String fid = id;
+            final int fx = m.getX(), fy = m.getY();
+            envoyer("echelle", new java.util.concurrent.Callable<Boolean>() {
+                public Boolean call() {
+                    return Boolean.valueOf(persisterHud(fid, fx, fy, couleursHud.get(fid),
+                                                        Integer.valueOf(pose)));
+                }
+            }, retour);
+            return true;
         }
         return false;
     }
 
-    public static boolean setCouleur(String modId, int couleur) {
+    /** @return false si la teinte est refusee ; l'ecriture arrive par `retour`. */
+    public static boolean setCouleur(final String modId, int couleur, Retour retour) {
         HudMod mod = HudRenderer.parId(modId);
         if (mod == null) return false;
 
@@ -776,7 +857,17 @@ public final class ModManager {
 
         mod.setColor(couleur);
         couleursHud.put(modId, Integer.valueOf(couleur));
-        return persisterHud(modId, mod.getX(), mod.getY(), Integer.valueOf(couleur));
+        final HudMod fmod = mod;
+        final int fcouleur = couleur;
+        envoyer("couleur", new java.util.concurrent.Callable<Boolean>() {
+            public Boolean call() {
+                final HudMod mod = fmod;
+                final int couleur = fcouleur;
+                return Boolean.valueOf(
+                    persisterHud(modId, mod.getX(), mod.getY(), Integer.valueOf(couleur)));
+            }
+        }, retour);
+        return true;
     }
 
     /**
@@ -787,19 +878,34 @@ public final class ModManager {
      * launcher. S il ne repond pas, la position vaut pour cette partie et
      * l ecran le dit, plutot que de sauter sous les doigts.
      */
-    public static boolean setPosition(String modId, int px, int py) {
+    public static boolean setPosition(final String modId, int px, int py, Retour retour) {
         HudMod mod = HudRenderer.parId(modId);
         if (mod == null) return false;
-        if (px < 0) px = 0;
-        if (py < 0) py = 0;
+        /* Le plancher vient du mod : zero pour ceux dont la position est une
+           adresse a l ecran, negatif pour le tableau des scores, dont la
+           position est un ECART autour d un point neutre (voir
+           ScoreboardMod.positionMin). */
+        final int min = mod.positionMin();
+        if (px < min) px = min;
+        if (py < min) py = min;
         if (px > HUD_MAX) px = HUD_MAX;
         if (py > HUD_MAX) py = HUD_MAX;
 
         mod.setPosition(px, py);
         positionsHud.put(modId, new int[] { px, py });
-        /* La couleur deja choisie part avec : omettre la teinte
-           l effacerait a chaque deplacement. */
-        return persisterHud(modId, px, py, couleursHud.get(modId));
+        envoyerPosition(modId, px, py, retour);
+        return true;
+    }
+
+    private static void envoyerPosition(final String modId, final int px, final int py,
+                                        Retour retour) {
+        envoyer("position", new java.util.concurrent.Callable<Boolean>() {
+            public Boolean call() {
+                /* La couleur deja choisie part avec : omettre la teinte
+                   l effacerait a chaque deplacement. */
+                return Boolean.valueOf(persisterHud(modId, px, py, couleursHud.get(modId)));
+            }
+        }, retour);
     }
 
     /* ------------------------------------------------------------------ */
@@ -849,7 +955,24 @@ public final class ModManager {
      * Rend false si la valeur est refusee OU si elle n a pu etre ecrite, et
      * l ecran distingue les deux par `declaration() != null`.
      */
-    public static boolean setOption(String modId, String cle, String valeur) {
+    public static boolean setOption(final String modId, final String cle, String valeur,
+                                    Retour retour) {
+        if (!appliquerOption(modId, cle, valeur)) return false;
+        final String v = option(modId, cle, null);
+        if (v == null) return false;
+        envoyer("option", new java.util.concurrent.Callable<Boolean>() {
+            public Boolean call() { return Boolean.valueOf(persisterOption(modId, cle, v)); }
+        }, retour);
+        return true;
+    }
+
+    /**
+     * Applique un reglage EN MEMOIRE seulement, sans rien envoyer.
+     *
+     * Pour les glissieres : la valeur suit la souris a chaque cran, et
+     * l'ecriture au launcher n'a lieu qu'au relachement (setOption).
+     */
+    public static boolean appliquerOption(String modId, String cle, String valeur) {
         Reglage r = declaration(modId, cle);
         if (r == null) return false;
 
@@ -862,7 +985,7 @@ public final class ModManager {
             optionsMods.put(modId, m);
         }
         m.put(cle, v);
-        return persisterOption(modId, cle, v);
+        return true;
     }
 
     private static boolean persisterOption(String modId, String cle, String valeur) {
@@ -1006,6 +1129,9 @@ public final class ModManager {
      * liste etant unique — le config.json du launcher, jamais une copie —
      * l'ecrire d'ici la rend visible partout, sans synchronisation.
      *
+     * Appel BLOQUANT : a lancer depuis Fond.executer, jamais depuis le fil
+     * de rendu. La relecture de la liste, elle, est rendue au fil client.
+     *
      * Rend null si tout s'est bien passe, sinon le message a montrer au
      * joueur. On ne modifie PAS la liste en memoire ici : c'est le launcher
      * qui fait foi, et relire apres coup evite d'afficher un serveur que le
@@ -1063,8 +1189,14 @@ public final class ModManager {
                    liste en memoire : le launcher vient de l'ecrire, et c'est
                    lui qui fait foi. Cela evite d'afficher un serveur que le
                    fichier n'aurait finalement pas retenu — et cela rattrape
-                   au passage tout ce qui aurait change a cote. */
-                loadConfig();
+                   au passage tout ce qui aurait change a cote.
+
+                   Sur le fil client : cette methode tourne en fond (voir
+                   EverGreenMultiplayerScreen), et loadConfig() vide puis
+                   remplit des tables que le rendu lit a chaque image. */
+                surFilClient(new Runnable() {
+                    public void run() { loadConfig(); }
+                });
                 return null;
             }
             if (code == 400) return refus;
@@ -1119,6 +1251,9 @@ public final class ModManager {
         connus.add(id);
         try {
             HudMod mod = factory.get();
+            /* Avant appliquerPositions : c est la position du constructeur
+               que l editeur rendra quand on lui demande « Remettre ». */
+            mod.retenirOrigine();
             mod.registerKeys();
             if (!id.equals(mod.getModId())) {
                 EverGreenModsEntrypoint.LOGGER.error(

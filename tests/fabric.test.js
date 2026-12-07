@@ -109,8 +109,12 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "egfabric-"));
     ok(inst.isInstalled("1.8.9", "0.19.3"), "profil existant detecte");
     ok(!inst.isInstalled("1.20.1", "0.19.3"), "autre version non confondue");
 
+    /* Un dossier de profil SANS son .json (installation interrompue) n'est
+       pas un profil installe. */
+    fs.mkdirSync(path.join(vdir, "fabric-loader-0.18.0-1.21.11"), { recursive: true });
+
     const list = inst.listInstalled();
-    ok(list.length === 1, "un seul profil liste : " + list.length);
+    ok(list.length === 1, "un seul profil liste (le dossier sans .json est ignore) : " + list.length);
     ok(list[0].mcVersion === "1.8.9" && list[0].loaderVersion === "0.19.3",
        "nom decompose : mc=" + list[0].mcVersion + " loader=" + list[0].loaderVersion);
 
@@ -201,6 +205,20 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "egfabric-"));
        "Maven Central autorise (Fabric y puise ASM)");
     ok(src.includes("inheritsFrom"),
        "l'heritage de profil est traite (Fabric herite du profil vanilla)");
+  }
+
+  console.log("\n=== modsAJour compare le CONTENU, pas la taille ===");
+  {
+    const dir = tmp();
+    const src = path.join(dir, "evergreen-mods-1.0.0.jar");
+    fs.writeFileSync(src, "contenu-A");
+    const inst = new FabricInstaller(dir, quiet);
+    fs.mkdirSync(path.join(dir, "mods"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "mods", "evergreen-mods-1.0.0.jar"), "contenu-B");
+    ok(inst.modsAJour(src) === false, "meme taille, contenu different : perime");
+    fs.writeFileSync(path.join(dir, "mods", "evergreen-mods-1.0.0.jar"), "contenu-A");
+    ok(inst.modsAJour(src) === true, "contenu identique : a jour");
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 
   console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));

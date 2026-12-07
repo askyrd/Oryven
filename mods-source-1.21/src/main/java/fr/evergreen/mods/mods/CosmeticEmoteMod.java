@@ -203,8 +203,14 @@ public class CosmeticEmoteMod extends HudMod {
             net.minecraft.entity.player.PlayerEntity p = parId(client, e.getKey());
             if (p == null) { it.remove(); continue; }
 
-            String style = EverGreenPresence.wornBy(e.getKey(), "emote");
-            if (style == null) { it.remove(); continue; }
+            /* wornBy rend l'IDENTIFIANT entier, « emotes.fire » ; la table
+               des particules attend le STYLE, ce qui suit le point. Passer
+               l'identifiant tel quel tombait toujours sur le cas par defaut :
+               toutes les emotes des autres en END_ROD. */
+            String id = EverGreenPresence.wornBy(e.getKey(), "emote");
+            int point = id == null ? -1 : id.indexOf('.');
+            if (point <= 0 || point + 1 >= id.length()) { it.remove(); continue; }
+            String style = id.substring(point + 1);
 
             spirale(client, p.getX(), p.getY(), p.getZ(), ageAutre, duree,
                 CosmeticParticlesMod.particleFor(style));

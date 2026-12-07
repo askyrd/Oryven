@@ -20,10 +20,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * (fabric-rendering-hud-api-v1) n'existe pas pour cette version, et les
  * modules qui portent normalement l'evenement de battement referencent un
  * intermediary perime (voir la note dans build.gradle). Un mixin dans la
- * queue de InGameHud.render(F) sert donc pour les deux : le rendu, comme
- * prevu, et le battement des mods au passage — a soixante appels par
- * seconde plutot que vingt, ce qui ne change rien pour des mods qui ne font
- * que lire un etat courant (sprint, sante, orientation...).
+ * queue de InGameHud.render(F) sert donc pour le rendu.
+ *
+ * Le battement des mods partait aussi d'ici, a chaque image : son rythme
+ * suivait le nombre d'images, alors que les mods comptent en battements de
+ * jeu. Il vit desormais dans ClientTickMixin, sur MinecraftClient.tick(), a
+ * vingt par seconde.
  */
 @Mixin(InGameHud.class)
 public class HudRenderMixin {
@@ -33,7 +35,6 @@ public class HudRenderMixin {
 
     @Inject(method = "render(F)V", at = @At("TAIL"))
     private void evergreen$renderHud(float tickDelta, CallbackInfo ci) {
-        HudRenderer.tickHud();
         DrawContext context = new DrawContext(new Window(this.client));
         HudRenderer.renderHud(context, new RenderTickCounter(tickDelta));
     }

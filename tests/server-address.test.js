@@ -203,6 +203,31 @@ console.log("\n=== Le filet n'est pas retire avant le saut ===");
      "et il repond encore « illisible » ou « delai » selon ce qui est arrive");
 }
 
+console.log("\n=== Enregistrements SRV (revue du 07/12/2026, B3) ===");
+{
+  /* Sans port ecrit, le client Minecraft consulte _minecraft._tcp.<hote>.
+     Le ping doit savoir si le port a ete ecrit pour faire de meme. */
+  ok(parseServerAddress("mc.exemple.fr").portExplicite === false,
+     "sans port : portExplicite faux");
+  ok(parseServerAddress("mc.exemple.fr:25565").portExplicite === true,
+     "port ecrit (meme 25565) : portExplicite vrai");
+  ok(parseServerAddress("[::1]:25570").portExplicite === true
+     && parseServerAddress("[::1]").portExplicite === false,
+     "et de meme en IPv6");
+
+  const main = sansCommentaires(fs.readFileSync(ROOT + "/main.js", "utf8"));
+  const resol = main.slice(main.indexOf("async function resoudreCibleMinecraft"));
+  ok(/resolveSrv\("_minecraft\._tcp\." \+ host\)/.test(resol.slice(0, 1500)),
+     "le ping interroge _minecraft._tcp.<hote>");
+  ok(/if \(portExplicite \|\| net\.isIP\(host\)\) return \{ host, port \};/.test(resol.slice(0, 400)),
+     "mais seulement sans port ecrit, et jamais pour une adresse IP");
+  ok(/return \{ host, port \};\s*\}/.test(resol.slice(0, 1500)),
+     "toute absence ou erreur ramene a l'hote:25565");
+  const ping = main.slice(main.indexOf('ipcMain.handle("server-ping"'));
+  ok(/await resoudreCibleMinecraft\(parsed\)/.test(ping.slice(0, 400)),
+     "server-ping se sert de la cible resolue");
+}
+
 console.log("\n--- Erreurs ---");
 console.log(fails === 0 ? "  aucune" : "  " + fails);
 process.exit(fails === 0 ? 0 : 1);

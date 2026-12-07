@@ -102,6 +102,11 @@ const JSON_MAX = 4 * 1024 * 1024;
 /** Delai d'inactivite, et echeance globale : voir getJson. */
 const JSON_DELAI_MS = 20000;
 
+/* Echeance globale d'un telechargement de fichier (ensureFile). Large : le
+   plus gros fichier (jar client, fichier du runtime Java) fait quelques
+   dizaines de Mo, meme sur une connexion lente. */
+const TELECHARGEMENT_ECHEANCE_MS = 10 * 60 * 1000;
+
 /**
  * Lit un JSON de manifeste, sans jamais rester en suspens.
  *
@@ -201,8 +206,20 @@ async function sha1Publiee(urlStr) {
        aussi sur leurs .sha1. Sans cela, l'empreinte serait silencieusement
        perdue — et c'est precisement le cas ou l'on VEUT verifier. Chaque
        saut repasse par assertHost. */
-    const texte = await new Promise((resolve, reject) => {
+    const texte = await new Promise((resolveP, rejectP) => {
       const MAX_SAUTS = 5;
+
+      /* Toute sortie REJETTE ou RESOUT explicitement. Un simple
+         req.destroy() sans erreur (reponse trop longue) ne garantissait
+         aucun evenement : la promesse restait en suspens, et le
+         telechargement qui l'attendait avec elle. */
+      let reqCourante = null;
+      const echeance = setTimeout(() => {
+        if (reqCourante) reqCourante.destroy();
+        rejectP(new Error("Delai global depasse"));
+      }, 30000);
+      const resolve = (v) => { clearTimeout(echeance); resolveP(v); };
+      const reject = (e) => { clearTimeout(echeance); rejectP(e); };
 
       const demander = (cible, sauts) => {
         try { assertHost(cible); } catch (e) { return reject(e); }
@@ -220,9 +237,19 @@ async function sha1Publiee(urlStr) {
 
           let d = "";
           res.setEncoding("utf8");
-          res.on("data", (c) => { d += c; if (d.length > 200) req.destroy(); });
+          res.on("data", (c) => {
+            d += c;
+            if (d.length > 200) {
+              reject(new Error("Empreinte publiee demesuree"));
+              req.destroy();
+            }
+          });
           res.on("end", () => resolve(d));
+          res.on("aborted", () => reject(new Error("Connexion interrompue")));
+          res.on("error", reject);
+          res.on("close", () => { if (!res.complete) reject(new Error("Connexion interrompue")); });
         });
+        reqCourante = req;
 
         req.on("error", reject);
         req.setTimeout(15000, () => req.destroy(new Error("Delai depasse")));
@@ -323,11 +350,27 @@ async function ensureFile(urlStr, dest, expectedSha1, expectedSize) {
     const tmp = dest + ".part";
     const out = fs.createWriteStream(tmp);
 
+    /* Une seule issue. Sans echeance globale ni ecoute de la reponse, une
+       connexion fermee proprement au milieu du corps laissait `out` sans
+       « finish » : la promesse ne se reglait jamais et le lancement restait
+       fige. req.setTimeout ne suffit pas, il se rearme a chaque octet. */
+    let regle = false;
+    let reqCourante = null;
+    const echeance = setTimeout(
+      () => echouer(new Error("Delai global depasse : " + urlStr)),
+      TELECHARGEMENT_ECHEANCE_MS);
+
     const echouer = (e) => {
-      out.close();
-      fs.existsSync(tmp) && fs.unlinkSync(tmp);
+      if (regle) return;
+      regle = true;
+      clearTimeout(echeance);
+      if (reqCourante) reqCourante.destroy();
+      const nettoyer = () => { try { fs.unlinkSync(tmp); } catch { /* deja absent */ } };
+      out.destroy();
+      if (out.closed) nettoyer(); else out.once("close", nettoyer);
       reject(e);
     };
+    out.on("error", echouer);
 
     /* Les redirections doivent etre suivies, mais jamais a l'aveugle.
      *
@@ -353,6 +396,7 @@ async function ensureFile(urlStr, dest, expectedSha1, expectedSize) {
         return echouer(e);
       }
 
+      if (regle) return;
       const req = https.get(cible, (res) => {
         const code = res.statusCode;
 
@@ -370,11 +414,21 @@ async function ensureFile(urlStr, dest, expectedSha1, expectedSize) {
           return echouer(new Error("HTTP " + code + " sur " + cible));
         }
 
+        /* Coupure en cours de corps : sans ces ecoutes, rien ne la signale. */
+        const coupure = () => echouer(new Error("Connexion interrompue : " + cible));
+        res.on("aborted", coupure);
+        res.on("error", coupure);
+        res.on("close", () => { if (!res.complete) coupure(); });
+
         res.pipe(out);
         out.on("finish", () => {
+          if (regle) return;
+          regle = true;
+          clearTimeout(echeance);
           out.close(() => { try { fs.renameSync(tmp, dest); resolve(); } catch (e) { reject(e); } });
         });
       });
+      reqCourante = req;
 
       req.on("error", echouer);
       req.setTimeout(60000, () => req.destroy(new Error("Delai depasse : " + cible)));
@@ -459,11 +513,16 @@ function mavenPath(name) {
   return group.replace(/\./g, "/") + "/" + artifact + "/" + version + "/" + fichier;
 }
 
+/* Architectures 32 bits de Node. ${arch} vaut la largeur du processus Java
+   (sun.arch.data.model) : « 64 » pour x64 comme pour arm64. Tester
+   seulement x64 choisissait les natives 32 bits sur un ARM 64 bits. */
+const ARCH_32 = new Set(["ia32", "arm", "mips", "mipsel", "ppc", "s390", "x32"]);
+
 function nativeClassifier(lib) {
   if (!lib.natives) return null;
   const key = lib.natives[osName()];
   if (!key) return null;
-  return key.replace("${arch}", process.arch === "x64" ? "64" : "32");
+  return key.replace("${arch}", ARCH_32.has(process.arch) ? "32" : "64");
 }
 
 /* ------------------------------------------------------------------ */
@@ -1158,7 +1217,21 @@ function scanModsFolder(gameDir, allowlist, racineAssets) {
 /* Preparation d'une version                                           */
 /* ------------------------------------------------------------------ */
 
+/* Un identifiant de version sert de nom de dossier ET de fichier
+ * (versions/<id>/<id>.json, .jar, natives/). Il vient du champ `id` ou
+ * `inheritsFrom` d'un profil lu sur le disque, donc non verifie : un
+ * « ../ » y ecrirait le jar client ou les natives hors de versions/. */
+const ID_VERSION_RE = /^[\w.+-]{1,64}$/;
+
+function idVersionSur(id, quoi) {
+  if (typeof id !== "string" || !ID_VERSION_RE.test(id) || id.includes("..")) {
+    throw new Error("Identifiant de version refuse (" + quoi + ") : " + String(id));
+  }
+  return id;
+}
+
 async function resolveVersionJson(gameDir, versionId) {
+  idVersionSur(versionId, "version demandee ou inheritsFrom");
   const localDir = path.join(gameDir, "versions", versionId);
   const localFile = path.join(localDir, versionId + ".json");
 
@@ -1227,16 +1300,19 @@ function mergeVersion(parent, child) {
    *
    * L'enfant l'emporte parce que c'est le profil le plus specifique : s'il
    * redeclare une bibliotheque du jeu, c'est precisement pour la remplacer.
-   * Il est place en tete, donc « la premiere occurrence gagne » suffit. */
-  const vues = new Set();
-  out.libraries = (child.libraries || [])
-    .concat(parent.libraries || [])
-    .filter((l) => {
-      const cle = coordonnee(l && l.name);
-      if (vues.has(cle)) return false;
-      vues.add(cle);
-      return true;
-    });
+   * Il est place en tete.
+   *
+   * Deux precisions, sans lesquelles la fusion retirait des natives :
+   *  - la cle distingue une entree « natives » (bloc `natives`) de l'artefact
+   *    nu. De 1.13 a 1.18, Mojang declare chaque LWJGL deux fois sous le MEME
+   *    nom : une fois pour le classpath, une fois avec ses natives ;
+   *  - seul l'enfant remplace le parent. Les doublons INTERNES a un profil
+   *    sont voulus (variantes par systeme, via `rules`) et restent. */
+  const cleBib = (l) => coordonnee(l && l.name) + (l && l.natives ? "|natives" : "");
+  const enfant = (child.libraries || []).filter(Boolean);
+  const remplacees = new Set(enfant.map(cleBib));
+  out.libraries = enfant.concat(
+    (parent.libraries || []).filter((l) => l && !remplacees.has(cleBib(l))));
   if (parent.arguments || child.arguments) {
     out.arguments = {
       game: ((parent.arguments && parent.arguments.game) || []).concat((child.arguments && child.arguments.game) || []),
@@ -1255,6 +1331,8 @@ async function prepare(gameDir, versionId, onProgress) {
 
   report(2, "Lecture du manifeste de version...");
   const vj = await resolveVersionJson(gameDir, versionId);
+  // `vj.id` vient du CONTENU du profil, pas du nom de son fichier.
+  idVersionSur(vj.id, "id du profil");
 
   /* --- client jar --- */
   report(6, "Verification du client " + versionId + "...");
@@ -1286,6 +1364,21 @@ async function prepare(gameDir, versionId, onProgress) {
       const dest = joinOrThrow(libDir, a.path, "bibliotheque");
       await ensureFile(a.url, dest, a.sha1, a.size);
       if (!cls) classpath.push(dest);
+    } else if (lib.name && cls) {
+      /* Natives en forme Maven, sans bloc `downloads` : c'est ainsi que
+         LegacyFabric declare lwjgl-platform 2.9.4+legacyfabric.17. Comme
+         elle remplace celle de Mojang a la fusion, l'ignorer laissait une
+         installation neuve en 1.8.9 sans aucune DLL LWJGL. Le jar est
+         « groupe:artefact:version:<classificateur> » sur le depot du profil. */
+      const rel = mavenPath(lib.name + ":" + cls);
+      if (rel) {
+        const dest = joinOrThrow(libDir, rel, "bibliotheque native Maven");
+        const repo = String(lib.url || "https://repo1.maven.org/maven2/");
+        await ensureFile(repo.replace(/\/?$/, "/") + rel, dest, null, null);
+        nativeJars.push({ file: dest, exclude: (lib.extract && lib.extract.exclude) || [] });
+      } else {
+        console.warn("Coordonnee Maven illisible, natives ignorees : " + lib.name);
+      }
     } else if (lib.name && !cls) {
       /* Forme Maven : « groupe:artefact:version » plus un depot. C'est ainsi
          que Fabric et LegacyFabric declarent leurs bibliotheques — sans bloc
@@ -1294,13 +1387,17 @@ async function prepare(gameDir, versionId, onProgress) {
          donc sans erreur, puis le lancement echouait sur la classe
          principale de Fabric, introuvable.
 
-         Aucune empreinte n'est publiee sous cette forme ; l'integrite repose
-         ici sur HTTPS et sur la liste blanche de depots d'assertHost. */
+         Les profils Fabric declarent souvent `sha1` et `size` a cote du
+         nom (ASM, Mixin) : on les transmet quand ils sont bien formes, pour
+         que le fichier soit verifie contre le PROFIL et pas seulement contre
+         l'empreinte publiee par le depot (voir ensureFile). */
       const rel = mavenPath(lib.name);
       if (rel) {
         const dest = joinOrThrow(libDir, rel, "bibliotheque Maven");
         const repo = String(lib.url || "https://repo1.maven.org/maven2/");
-        await ensureFile(repo.replace(/\/?$/, "/") + rel, dest, null, null);
+        const sha1 = /^[0-9a-f]{40}$/i.test(String(lib.sha1 || "")) ? lib.sha1.toLowerCase() : null;
+        const taille = Number.isSafeInteger(lib.size) && lib.size > 0 ? lib.size : null;
+        await ensureFile(repo.replace(/\/?$/, "/") + rel, dest, sha1, taille);
         classpath.push(dest);
       } else {
         console.warn("Coordonnee Maven illisible, bibliotheque ignoree : " + lib.name);
@@ -1441,7 +1538,10 @@ async function extractNatives(jarFile, outDir, exclude) {
     }
     else continue;
 
-    if (fs.existsSync(dest) && fs.statSync(dest).size === out.length) continue;
+    /* Comparer le CONTENU, pas la taille : une native mise a jour (ou
+       alteree) de meme taille n'etait jamais reecrite. Ces fichiers pesent
+       quelques Mo au plus, la comparaison est immediate. */
+    if (fs.existsSync(dest) && fs.readFileSync(dest).equals(out)) continue;
     fs.writeFileSync(dest, out);
   }
 }
@@ -1578,7 +1678,11 @@ async function launch(opts, onProgress, onLog, onExit) {
   if (vj.arguments && vj.arguments.game) {
     game = collectArgs(vj.arguments.game, map);
   } else if (vj.minecraftArguments) {
-    game = fillPlaceholders(vj.minecraftArguments, map).split(/\s+/).filter(Boolean);
+    /* Decouper AVANT de remplir : une valeur comme ${game_directory} peut
+       contenir des espaces (C:\Users\Jean Dupont\...), et la decouper apres
+       coup la repartissait sur plusieurs arguments. */
+    game = vj.minecraftArguments.split(/\s+/).filter(Boolean)
+      .map((jeton) => fillPlaceholders(jeton, map));
   }
 
   const args = finalJvm.concat([vj.mainClass], game);

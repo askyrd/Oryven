@@ -90,7 +90,9 @@ console.log("\n=== Un mod eteint existe quand meme en memoire ===");
     return j < 0 ? rendu.slice(i) : rendu.slice(i, j);
   };
   for (const nom of ["renderHud", "tickHud"]) {
-    ok(/if \(!mod\.isEnabled\(\)\) continue;/.test(methodeHudRenderer(nom)),
+    /* tickHud laisse a un mod eteint son seul tickEteint(), qui relache une
+       touche tenue par une bascule, puis passe au suivant. */
+    ok(/if \(!mod\.isEnabled\(\)\) (continue;|\{[\s\S]{0,200}?continue;)/.test(methodeHudRenderer(nom)),
        nom + " filtre bien a l'etat courant");
   }
 }

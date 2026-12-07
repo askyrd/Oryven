@@ -4,6 +4,9 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
 import fr.evergreen.mods.HudMod;
 import fr.evergreen.mods.Reglage;
+import fr.evergreen.mods.ModManager;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.MinecraftClient;
 
 /**
@@ -41,8 +44,12 @@ public class CrosshairMod extends HudMod {
 		if (client.currentScreen != null) return;
 		if (client.options != null && client.options.hudHidden) return;
 
-		final int cx = context.getScaledWindowWidth() / 2;
-		final int cy = context.getScaledWindowHeight() / 2;
+		/* Le centre dans le repere du HUD, qui est reduit par son echelle :
+		   la moitie de la largeur NON reduite tombait a 35 % de l'ecran a
+		   l'echelle 70 %. */
+		final float f = ModManager.facteurEchelle();
+		final int cx = Math.round(context.getScaledWindowWidth() / f) / 2;
+		final int cy = Math.round(context.getScaledWindowHeight() / f) / 2;
 
 		/* Il repond a la cible, comme dans l'arbre 1.8.9 : les branches
 		   s'ecartent d'un pixel et virent au rouge quand une creature est
@@ -67,6 +74,29 @@ public class CrosshairMod extends HudMod {
 		context.fill(cx + e, cy - EPAISSEUR, cx + e + LONGUEUR, cy + EPAISSEUR, teinte);
 		context.fill(cx - EPAISSEUR, cy - e - LONGUEUR, cx + EPAISSEUR, cy - e, teinte);
 		context.fill(cx - EPAISSEUR, cy + e, cx + EPAISSEUR, cy + e + LONGUEUR, teinte);
+	}
+
+	/**
+	 * Le viseur du JEU s'efface quand celui-ci est actif.
+	 *
+	 * Rien ne le retirait : les deux se dessinaient l'un sur l'autre, la
+	 * croix vanilla au milieu de nos branches. On remplace l'element
+	 * vanilla par un relais qui ne le dessine que mod eteint — eteindre le
+	 * mod rend donc le viseur d'origine sans redemarrer.
+	 *
+	 * Ici et non a la construction : comme les raccourcis, Fabric n'accepte
+	 * ces remplacements que pendant l'initialisation du client.
+	 */
+	@Override
+	public void registerKeys() {
+		try {
+			HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR,
+				vanilla -> (context, tickCounter) -> {
+					if (!isEnabled()) vanilla.render(context, tickCounter);
+				});
+		} catch (Throwable t) {
+			/* API absente : les deux viseurs coexistent, comme avant. */
+		}
 	}
 
 	@Override

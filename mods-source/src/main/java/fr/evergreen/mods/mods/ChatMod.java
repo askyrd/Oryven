@@ -48,7 +48,13 @@ public class ChatMod extends HudMod {
         java.time.format.DateTimeFormatter f =
             "12".equals(fr.evergreen.mods.ModManager.option("chat", "format", "24"))
                 ? STAMP_12 : STAMP;
-        return new LiteralText("[" + LocalTime.now().format(f) + "] " + original.asFormattedString());
+        /* Le message est AJOUTE derriere l'heure, pas aplati en chaine :
+           asFormattedString() ne garde que les couleurs, et perdait les
+           ClickEvent / HoverEvent — liens, boutons [Copier] des captures,
+           commandes cliquables des serveurs. */
+        Text out = new LiteralText("[" + LocalTime.now().format(f) + "] ");
+        out.append(original);
+        return out;
     }
 
     @Override

@@ -270,22 +270,52 @@ public final class EverGreenPresence {
         }
     }
 
+    /**
+     * UUID des joueurs de la liste, copies sur le fil client.
+     *
+     * Renvoie null si le fil client n'a pas repondu a temps (chargement,
+     * deconnexion) : on retentera au prochain battement.
+     */
+    private static java.util.List<UUID> instantaneJoueurs(final MinecraftClient client) {
+        try {
+            return client.execute(new java.util.concurrent.Callable<java.util.List<UUID>>() {
+                public java.util.List<UUID> call() {
+                    java.util.List<UUID> out = new java.util.ArrayList<UUID>();
+                    if (client.getNetworkHandler() == null) return out;
+                    Collection<PlayerListEntry> entries = client.getNetworkHandler().getPlayerList();
+                    if (entries == null) return out;
+                    for (PlayerListEntry e : entries) {
+                        if (out.size() >= MAX_QUERY) break;
+                        if (e.getProfile() == null || e.getProfile().getId() == null) continue;
+                        out.add(e.getProfile().getId());
+                    }
+                    return out;
+                }
+            }).get(5, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private static void refresh() {
         try {
             MinecraftClient client = MinecraftClient.getInstance();
             if (client == null || client.getNetworkHandler() == null) return;
             if (currentServer() == null) { badged.clear(); return; }
 
-            Collection<PlayerListEntry> entries = client.getNetworkHandler().getPlayerList();
-            if (entries == null || entries.isEmpty()) return;
+            /* getPlayerList() est la vue d'une HashMap que le fil client
+               modifie a chaque paquet de liste des joueurs : la parcourir
+               d'ici levait des ConcurrentModificationException. On en prend
+               donc un instantane SUR le fil client, et on attend la copie. */
+            java.util.List<UUID> uuids = instantaneJoueurs(client);
+            if (uuids == null || uuids.isEmpty()) return;
 
             StringBuilder sb = new StringBuilder("{\"uuids\":[");
             int n = 0;
-            for (PlayerListEntry e : entries) {
+            for (UUID id : uuids) {
                 if (n >= MAX_QUERY) break;
-                if (e.getProfile() == null || e.getProfile().getId() == null) continue;
                 if (n > 0) sb.append(',');
-                sb.append('"').append(e.getProfile().getId()).append('"');
+                sb.append('"').append(id).append('"');
                 n++;
             }
             sb.append("]}");

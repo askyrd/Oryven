@@ -63,8 +63,11 @@ public class CosmeticCrosshairMod extends HudMod {
         // le joueur navigue dans son inventaire.
         if (client.currentScreen != null) return;
 
-        final int cx = context.getScaledWindowWidth() / 2;
-        final int cy = context.getScaledWindowHeight() / 2;
+        /* Le centre dans le repere du HUD, reduit par son echelle : la
+           moitie de la largeur NON reduite tombait loin du viseur. */
+        final float f = fr.evergreen.mods.ModManager.facteurEchelle();
+        final int cx = Math.round(context.getScaledWindowWidth() / f) / 2;
+        final int cy = Math.round(context.getScaledWindowHeight() / f) / 2;
 
         // Opacite fixe : un ornement opaque au centre de l'ecran gene la
         // lecture de ce qu'il y a derriere.

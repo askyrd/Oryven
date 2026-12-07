@@ -278,7 +278,9 @@ class Notifications {
          suite. Un changement de SOURCE n'est pas un changement de VALEUR. */
       source: etat.source === "serveur" || etat.source === "local"
         ? etat.source : null,
-      demandes: Array.isArray(etat.demandes) ? etat.demandes.map(String) : [],
+      /* null, et non [], quand le champ manque : « je ne sais pas » n'est
+         pas « aucune demande ». Voir la fusion du repere plus bas. */
+      demandes: Array.isArray(etat.demandes) ? etat.demandes.map(String) : null,
     };
 
     /* Premiere observation : on pose le repere, on se tait. Voir l'en-tete. */
@@ -342,8 +344,12 @@ class Notifications {
     }
 
     /* --- Demandes d'ami -------------------------------------------- */
+    /* Seulement si les DEUX releves portent la liste : un repere qui n'en a
+       jamais eu se pose en silence, comme une premiere observation, au lieu
+       d'annoncer d'un coup des demandes vieilles de semaines. */
     const connues = new Set(avant.demandes || []);
-    const nouvelles = vu.demandes.filter((d) => !connues.has(d));
+    const nouvelles = vu.demandes && Array.isArray(avant.demandes)
+      ? vu.demandes.filter((d) => !connues.has(d)) : [];
     if (nouvelles.length === 1) {
       this.ajouter("ami", "Demande d'ami", nouvelles[0] + " veut t'ajouter.");
     } else if (nouvelles.length > 1) {
@@ -351,7 +357,23 @@ class Notifications {
         nouvelles.slice(0, 3).join(", ") + (nouvelles.length > 3 ? "..." : ""));
     }
 
-    this.repere = vu;
+    /* FUSION champ par champ, et non remplacement.
+     *
+     * `this.repere = vu` ecrasait le repere disque par null ou [] des qu'un
+     * releve arrivait incomplet (relais muet sur un champ, appel partiel).
+     * Au releve complet suivant, tout paraissait neuf : les demandes d'ami
+     * en attente etaient reannoncees, et une licence passee a null perdait
+     * sa transition. On ne remplace donc que ce qui a ete fourni et valide.
+     *
+     * Le solde et sa source vont ENSEMBLE : un solde n'a de sens que rapporte
+     * a sa source (voir `memeSource`). Fourni, il emporte sa source, meme
+     * inconnue — la comparaison suivante sera alors simplement sautee ;
+     * absent, on garde l'ancien couple intact. */
+    const suivant = { ...avant };
+    if (vu.licence != null) suivant.licence = vu.licence;
+    if (vu.coins != null) { suivant.coins = vu.coins; suivant.source = vu.source; }
+    if (vu.demandes != null) suivant.demandes = vu.demandes;
+    this.repere = suivant;
     this._ecrire();
     return this._creees - creeesAvant;
   }

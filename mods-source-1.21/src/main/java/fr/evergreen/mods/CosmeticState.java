@@ -45,12 +45,18 @@ import java.util.Map;
  */
 public final class CosmeticState {
 
-    /** Emplacement -> informations de la piece equipee. */
-    private static final Map<String, Piece> equipped = new HashMap<>();
+    /** Emplacement -> informations de la piece equipee.
+     *
+     *  Une carte IMMUABLE, remplacee d'un bloc par load(). C'etait une seule
+     *  HashMap videe puis remplie sur place : le rendu des cosmetiques et le
+     *  fil de presence la lisaient pendant ce temps, et voyaient une carte
+     *  vide (clignotement) ou levaient une ConcurrentModificationException.
+     *  Le champ volatile publie la nouvelle carte entiere, ou pas du tout. */
+    private static volatile Map<String, Piece> equipped = java.util.Collections.emptyMap();
 
-    private static boolean loaded = false;
-    private static int notRenderedCount = 0;
-    private static int coins = 0;
+    private static volatile boolean loaded = false;
+    private static volatile int notRenderedCount = 0;
+    private static volatile int coins = 0;
 
     private CosmeticState() {
     }
@@ -78,8 +84,17 @@ public final class CosmeticState {
     /* ------------------------------------------------------------------ */
 
     public static void load() {
-        loaded = true;
-        equipped.clear();
+        /* On compose a part, et l'on publie a la fin, quoi qu'il arrive. */
+        final Map<String, Piece> neuf = new HashMap<>();
+        try {
+            charger(neuf);
+        } finally {
+            equipped = java.util.Collections.unmodifiableMap(neuf);
+            loaded = true;
+        }
+    }
+
+    private static void charger(Map<String, Piece> equipped) {
         notRenderedCount = 0;
 
         Path base = baseDir();
@@ -215,8 +230,9 @@ public final class CosmeticState {
      */
     public static java.util.List<String> equippedIds() {
         if (!loaded) load();
-        java.util.List<String> ids = new java.util.ArrayList<>(equipped.size());
-        for (Piece p : equipped.values()) {
+        final Map<String, Piece> instantane = equipped;
+        java.util.List<String> ids = new java.util.ArrayList<>(instantane.size());
+        for (Piece p : instantane.values()) {
             if (p != null && p.id() != null && !p.id().isEmpty()) ids.add(p.id());
         }
         return ids;

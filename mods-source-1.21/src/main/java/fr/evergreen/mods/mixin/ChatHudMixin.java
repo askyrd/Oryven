@@ -23,7 +23,14 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 @Mixin(ChatHud.class)
 public class ChatHudMixin {
 
-    @ModifyVariable(method = "addMessage(Lnet/minecraft/text/Text;)V",
+    /* La surcharge a TROIS arguments, pas celle a un seul.
+     *
+     * Les messages des joueurs (signes) entrent directement par celle-ci ;
+     * celle a un argument n'est qu'un relais qui l'appelle. Viser la petite
+     * laissait donc tous les messages de joueurs sans heure — les seuls ou
+     * elle sert vraiment. Viser la grande couvre les deux chemins, sans
+     * horodater deux fois. */
+    @ModifyVariable(method = "addMessage(Lnet/minecraft/text/Text;Lnet/minecraft/network/message/MessageSignatureData;Lnet/minecraft/client/gui/hud/MessageIndicator;)V",
                     at = @At("HEAD"), argsOnly = true)
     private Text evergreen$stamp(Text message) {
         if (!ModManager.isModEnabled("chat")) return message;

@@ -51,8 +51,9 @@ public class EverGreenShadersScreen extends Screen {
 
     private int offset = 0;
 
-    private String notice = null;
-    private long noticeUntil = 0;
+    /* Volatiles : les taches de fond y publient leur resultat. */
+    private volatile String notice = null;
+    private volatile long noticeUntil = 0;
 
     private static final class Hotspot {
         final int x, y, w, h;
@@ -290,9 +291,15 @@ public class EverGreenShadersScreen extends Screen {
                       survolD ? Draw.TEXT : Draw.TEXT2);
         hotspots.add(new Hotspot(dx, dy, dw, bh, new Runnable() {
             public void run() {
-                String erreur = DossiersEverGreen.ouvrir(DossiersEverGreen.SHADERS);
-                montrerNotice(erreur != null ? erreur
-                    : "Dossier ouvert. Depose un pack, puis reviens ici.");
+                /* En tache de fond, comme les captures de l'ecran principal :
+                   launcher ferme, la requete attendait son delai sur le fil
+                   de rendu et le jeu se figeait. */
+                montrerNotice("Ouverture du dossier...");
+                Fond.executer("shaders-dossier", new Runnable() { public void run() {
+                    String erreur = DossiersEverGreen.ouvrir(DossiersEverGreen.SHADERS);
+                    montrerNotice(erreur != null ? erreur
+                        : "Dossier ouvert. Depose un pack, puis reviens ici.");
+                } });
             }
         }));
 

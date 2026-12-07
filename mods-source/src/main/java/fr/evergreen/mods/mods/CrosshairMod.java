@@ -55,8 +55,8 @@ public class CrosshairMod extends HudMod {
 		if (client.currentScreen != null) return;
 		if (client.options != null && client.options.hudHidden) return;
 
-		final int cx = context.getScaledWindowWidth() / 2;
-		final int cy = context.getScaledWindowHeight() / 2;
+		final int cx = largeurVue(context) / 2;
+		final int cy = hauteurVue(context) / 2;
 
 		/* targetedEntity est ce que le jeu a lui-meme resolu sous le viseur.
 		   Le recalculer ici donnerait un resultat qui pourrait differer de

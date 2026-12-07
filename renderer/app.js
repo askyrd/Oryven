@@ -141,6 +141,8 @@ function go(id) {
   if (id === "friends") renderFriends();
   if (id === "skins") renderSkins();
   if (id === "home") renderHomeFriends();
+  /* Le journal n'est pas repeint tant qu'on ne le regarde pas. */
+  if (id === "journal") peindreJournal();
 }
 
 document.addEventListener("click", (e) => {
@@ -316,6 +318,9 @@ $("palInput").addEventListener("keydown", (e) => {
     e.preventDefault();
     palOuvrir(palIndex);
   } else if (e.key === "Escape") {
+    /* Arretee ici : sinon le document, la palette deja fermee, fermerait
+       aussi la couche en dessous. */
+    e.stopPropagation();
     palFermer();
   }
 });
@@ -335,7 +340,7 @@ document.addEventListener("keydown", (e) => {
     if ($("palModal").hidden) palLancer(); else palFermer();
     return;
   }
-  if (e.key === "Escape" && !$("palModal").hidden) palFermer();
+  /* Echap : voir le gestionnaire unique, apres la boite de saisie. */
   /* La barre oblique ouvre aussi, comme dans beaucoup d'outils — mais
      jamais pendant qu'on tape ailleurs. */
   if (e.key === "/" && !dansUnChamp && $("palModal").hidden
@@ -882,9 +887,7 @@ $("acct").addEventListener("click", (e) => {
 document.addEventListener("click", (e) => {
   if (menuOuvert && !e.target.closest(".acct-wrap")) fermerMenuCompte();
 });
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") fermerMenuCompte();
-});
+/* Echap : voir le gestionnaire unique, apres la boite de saisie. */
 
 /* --- Les entrees --- */
 
@@ -964,6 +967,9 @@ async function connexionMicrosoft() {
          l'annonce de son cote ; on le relit aussi ici pour la collection et
          le compteur de codes, que l'annonce ne porte pas. */
       refreshWallet();
+      /* Les amis de l'accueil dependent du compte : sans ce repeint, ils
+         gardaient « Liste indisponible » jusqu'a la visite suivante. */
+      renderHomeFriends();
     } else {
       setSheetStatus(r.error || "Connexion impossible.", "bad");
     }
@@ -996,6 +1002,8 @@ async function deconnecter({ silencieux }) {
   renderAccount();
   refreshLaunch();
   renderBoard();
+  /* Sinon l'accueil montre encore les amis du compte qu'on vient de fermer. */
+  renderHomeFriends();
 }
 
 /* -------------------------------------------------------------------------
@@ -1039,8 +1047,12 @@ async function renderHomeFriends() {
   const box = $("homeAmis");
   const compte = $("homeAmisN");
   if (!box) return;
+  /* Appelee a l'ouverture de l'accueil ET apres connexion/deconnexion : la
+     reponse la plus ancienne ne doit pas ecraser la plus recente. */
+  const encoreMoi = nouvelleDemande("homeAmis");
   let res = null;
   try { res = await eg.friendsList(); } catch { res = null; }
+  if (!encoreMoi()) return;
   box.textContent = "";
   if (!res || res.ok !== true) {
     compte.textContent = "";
@@ -1114,6 +1126,23 @@ function availableMods() {
   return t.connue ? t.reglables.length + t.permanents.length : totalMods();
 }
 
+/**
+ * La memoire que recevra la version choisie : celle de son profil actif.
+ *
+ * Le tableau lisait `cfg.ramMax`, le reglage GLOBAL, alors que la memoire
+ * se regle par profil depuis le panneau de version : on y mettait 8 Go, le
+ * tableau continuait d'afficher 4. Meme resolution que le coeur
+ * (Profils.assurerProfil) : profil actif de la version, sinon le premier,
+ * sinon le global.
+ */
+function ramDuProfilChoisi() {
+  const v = picked || cfg.lastVersion || "";
+  const liste = (Array.isArray(cfg.profils) ? cfg.profils : [])
+    .filter((p) => p && p.version === v);
+  const actif = liste.find((p) => p.id === cfg.profilActif) || liste[0];
+  return (actif && actif.ramMax) || cfg.ramMax || "4G";
+}
+
 function renderBoard() {
   const box = $("board");
   box.textContent = "";
@@ -1131,7 +1160,7 @@ function renderBoard() {
      d'oeil, pas l'inventaire. */
   const rows = [
     { k: "Mods actifs", v: modCount() + " / " + availableMods(), s: "good" },
-    { k: "Memoire", v: (cfg.ramMax || "4G").replace("G", " Go") },
+    { k: "Memoire", v: ramDuProfilChoisi().replace("G", " Go") },
     { k: "Client",  v: "v" + (info.version || "?") },
   ];
 
@@ -1188,7 +1217,12 @@ function buildVersionGrid() {
     gear.title = "Reglages de cette version";
     gear.addEventListener("click", (e) => {
       e.stopPropagation();
-      ouvrirReglagesVersion(entry.latest);
+      /* Le crayon d'une version NON choisie la choisit d'abord (ce qui ouvre
+         son panneau). Le coeur ecrit `profil-set` et ouvre `open-folder` dans
+         la version choisie : regler la 1.21 pendant que la 1.8.9 etait
+         choisie modifiait en silence le profil de la 1.8.9. */
+      if (picked !== entry.latest) selectVersion(entry.latest);
+      else ouvrirReglagesVersion(entry.latest);
     });
     tile.appendChild(gear);
 
@@ -1227,7 +1261,8 @@ async function selectVersion(id) {
   const changement = picked !== id;
 
   picked = id;
-  await eg.cfgSet({ lastVersion: id });
+  const rep = await eg.cfgSet({ lastVersion: id });
+  if (rep && rep.ok === false) notify("Version non retenue", rep.error || "", "bad");
   buildVersionGrid();
   renderVersionInfo();
   refreshLaunch();
@@ -1338,8 +1373,20 @@ $("askModal").addEventListener("click", (e) => {
 $("askInput").addEventListener("keydown", (e) => {
   if (e.key === "Enter") askFermer($("askInput").value);
 });
+/* Echap ferme UNE couche : celle du dessus.
+ *
+ * Chaque couche avait son propre ecouteur sur le document, et tous
+ * recevaient la meme touche : Echap dans la boite « Renommer le profil »
+ * fermait la boite, le panneau de version dessous et le menu du compte d'un
+ * coup. Un seul gestionnaire, dans l'ordre d'empilement. */
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && askEnCours) askFermer(null);
+  else if (e.key !== "Escape") return;
+  else if (!$("palModal").hidden) palFermer();
+  else if (!$("claimModal").hidden) closeClaim();
+  else if (ov.classList.contains("on")) closeSheet();
+  else if (!$("verSet").hidden) fermerReglagesVersion();
+  else fermerMenuCompte();
 });
 
 let vsMachine = null;   // { totalGo, libreGo }, relu a chaque ouverture
@@ -1461,6 +1508,7 @@ $("vsProfil").addEventListener("change", async () => {
     notify("Profil indisponible", (r && r.error) || "", "bad");
     return;
   }
+  cfg = await eg.cfgGet();   // le tableau lit le profil actif dans cfg
   await chargerProfils(vsVersion);
   remplirChamps();
   refreshLaunch();
@@ -1479,8 +1527,10 @@ $("vsProfNouveau").addEventListener("click", async () => {
     notify("Creation impossible", (r && r.error) || "", "bad");
     return;
   }
+  cfg = await eg.cfgGet();
   await chargerProfils(vsVersion);
   remplirChamps();
+  renderBoard();
   notify("Profil cree", "Il part des reglages courants.");
 });
 
@@ -1509,6 +1559,7 @@ $("vsProfSuppr").addEventListener("click", async () => {
     notify("Suppression impossible", (r && r.error) || "", "bad");
     return;
   }
+  cfg = await eg.cfgGet();
   await chargerProfils(vsVersion);
   remplirChamps();
   refreshLaunch();
@@ -1726,7 +1777,8 @@ function peindreVsServeurs() {
    dossier ; le chemin se construit cote launcher, jamais ici. */
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-dossier]");
-  if (b) eg.ouvrirDossier(b.dataset.dossier);
+  /* La version du PANNEAU, jamais la selection globale. */
+  if (b) eg.ouvrirDossier(b.dataset.dossier, vsVersion);
 });
 
 /** L'etiquette de memoire, et l'avertissement qui compte des gigaoctets. */
@@ -1775,9 +1827,29 @@ function vsMajRam() {
  * au launcher.
  */
 async function vsEnregistrer(patch) {
-  const r = await eg.profilSet(patch);
+  /* La version du PANNEAU accompagne le reglage : c'est elle qu'on regle,
+     pas forcement la version choisie. */
+  const r = await eg.profilSet(Object.assign({}, patch, { version: vsVersion }));
   if (r && r.ok && r.profil) vsProfil = r.profil;
   cfg = await eg.cfgGet();
+
+  /* Le main refuse un chemin qu'il juge dangereux : par une reponse
+     { ok:false, error }, ou en ecartant le champ en silence. Les deux se
+     disent au joueur, au lieu d'un « Enregistre » qui serait faux. */
+  const ecartes = (r && r.ok && r.profil)
+    ? Object.keys(patch).filter((k) => patch[k] !== "" && r.profil[k] !== patch[k])
+    : [];
+  if (!r || r.ok !== true || ecartes.length) {
+    remplirChamps();
+    notify("Reglage refuse",
+           (r && r.error) || (ecartes.includes("gameDir")
+             ? "ce dossier de jeu n'est pas accepte" : "valeur refusee"),
+           "bad");
+    $("vsSaved").textContent = "";
+    refreshLaunch();
+    renderBoard();
+    return;
+  }
   $("vsSaved").textContent = "Enregistre";
   clearTimeout(vsEnregistrer._t);
   vsEnregistrer._t = setTimeout(() => { $("vsSaved").textContent = ""; }, 1600);
@@ -1796,9 +1868,7 @@ $("vsOk").addEventListener("click", fermerReglagesVersion);
 $("verSet").addEventListener("click", (e) => {
   if (e.target === $("verSet")) fermerReglagesVersion();
 });
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !$("verSet").hidden) fermerReglagesVersion();
-});
+/* Echap : voir le gestionnaire unique, apres la boite de saisie. */
 
 $("vsDirPick").addEventListener("click", async () => {
   /* Le champ etait a saisir a la main, et `cfg-set` refusait en SILENCE tout
@@ -1807,7 +1877,9 @@ $("vsDirPick").addEventListener("click", async () => {
   const r = await eg.choisirDossierJeu();
   if (!r || !r.ok) return;
   await vsEnregistrer({ gameDir: r.path });
-  $("vsDir").textContent = valeurProfil("gameDir", "") || r.path;
+  /* Ce que le profil a RETENU, jamais le chemin choisi : s'il a ete
+     refuse, l'afficher ferait croire qu'il est en place. */
+  $("vsDir").textContent = valeurProfil("gameDir", "") || "—";
 });
 
 $("vsDirReset").addEventListener("click", async () => {
@@ -1816,7 +1888,7 @@ $("vsDirReset").addEventListener("click", async () => {
 });
 
 $("vsDirOpen").addEventListener("click", async () => {
-  const r = await eg.ouvrirDossier("jeu");
+  const r = await eg.ouvrirDossier("jeu", vsVersion);
   if (!r || !r.ok) notify("Dossier introuvable", (r && r.error) || "", "bad");
 });
 
@@ -2021,7 +2093,13 @@ $("launchBtn").addEventListener("click", async () => {
   setProgress(0, "Preparation...");
   pushLog("Lancement de Minecraft " + picked + "…", "sys");
 
-  const r = await eg.gameLaunch(picked);
+  /* Un appel qui LEVE (pont rompu, handler qui jette) laissait `running` a
+     vrai : le bouton restait grise sur « Partie en cours » jusqu'au
+     redemarrage du launcher. Il passe desormais par la meme sortie qu'un
+     refus. */
+  let r;
+  try { r = await eg.gameLaunch(picked); }
+  catch (e) { r = { ok: false, error: "Lancement impossible : " + ((e && e.message) || e) }; }
   if (!r || !r.ok) {
     running = false;
     refreshLaunch();
@@ -2191,7 +2269,24 @@ function pushLog(line, kind) {
   });
   while (lignes.length > LOG_MAX) lignes.shift();
 
-  peindreJournal();
+  planifierJournal();
+}
+
+/* Un repeint par image, et seulement quand le Journal est regarde.
+ *
+ * Chaque ligne recue repeignait les cinq cents dernieres : au lancement, le
+ * jeu en ecrit des centaines par seconde, et l'interface saccadait pour
+ * redessiner un ecran que personne ne regardait. Les lignes s'accumulent
+ * dans le modele ; `go("journal")` repeint a l'ouverture. */
+let journalPlanifie = 0;
+
+function planifierJournal() {
+  if (journalPlanifie) return;
+  if (currentView() !== "journal") return;
+  journalPlanifie = requestAnimationFrame(() => {
+    journalPlanifie = 0;
+    peindreJournal();
+  });
 }
 
 /** Vrai si la ligne passe les filtres et la recherche. */
@@ -2955,17 +3050,17 @@ function frPeindreDetail(paire) {
   if (kind === "incoming") {
     const acc = el("button", "btn solid", "Accepter");
     acc.addEventListener("click", () => frAgir(() =>
-      eg.friendsRespond({ friendshipId: f.id, action: "accept" }), "Demande acceptee"));
+      eg.friendsRespond({ friendshipId: f.id, action: "accept" }), "Demande acceptee", acc));
     acts.appendChild(acc);
 
     const ref = el("button", "btn ghost", "Refuser");
     ref.addEventListener("click", () => frAgir(() =>
-      eg.friendsRespond({ friendshipId: f.id, action: "decline" }), "Demande refusee"));
+      eg.friendsRespond({ friendshipId: f.id, action: "decline" }), "Demande refusee", ref));
     acts.appendChild(ref);
   } else {
     const del = el("button", "btn ghost", kind === "outgoing" ? "Annuler la demande" : "Retirer");
     del.addEventListener("click", () => frAgir(() =>
-      eg.friendsRemove(f.id), kind === "outgoing" ? "Demande annulee" : "Ami retire"));
+      eg.friendsRemove(f.id), kind === "outgoing" ? "Demande annulee" : "Ami retire", del));
     acts.appendChild(del);
   }
 
@@ -2974,10 +3069,25 @@ function frPeindreDetail(paire) {
 }
 
 /** Enchaine une action et le rechargement, en disant ce qui s'est passe. */
-async function frAgir(action, succes) {
+let frAgitEnCours = false;
+
+async function frAgir(action, succes, bouton) {
+  /* Un double clic sur Accepter partait deux fois au relais, et le second
+     revenait en erreur sur une demande deja traitee. Les boutons de la
+     relation restent grises tant que la reponse n'est pas arrivee. */
+  if (frAgitEnCours) return;
+  frAgitEnCours = true;
+  const boutons = bouton && bouton.parentNode
+    ? [...bouton.parentNode.querySelectorAll("button")] : [];
+  for (const b of boutons) b.disabled = true;
+
   let r;
   try { r = await action(); }
   catch (e) { r = { ok: false, error: e && e.message }; }
+  finally {
+    frAgitEnCours = false;
+    for (const b of boutons) b.disabled = false;
+  }
 
   if (!r || r.ok !== true) {
     notify("Action impossible", (r && r.error) || "Le relais n'a pas repondu.", "bad");
@@ -3024,7 +3134,15 @@ $("friendAdd").addEventListener("click", async () => {
   const v = input.value.trim();
   if (!v) return;
 
-  const res = await eg.friendsRequest(v);
+  /* Grise pendant l'envoi : Entree tapee deux fois envoyait deux demandes,
+     et la seconde revenait « demande deja en attente ». */
+  const bouton = $("friendAdd");
+  if (bouton.disabled) return;
+  bouton.disabled = true;
+  let res;
+  try { res = await eg.friendsRequest(v); }
+  catch (e) { res = { ok: false, error: e && e.message }; }
+  finally { bouton.disabled = false; }
   if (!res || res.ok !== true) {
     /* Le motif est traduit ici parce qu'il vient du relais en forme
        technique. Un « joueur_introuvable » brut n'apprend rien a personne. */
@@ -3180,7 +3298,10 @@ $("skEnvoyer").addEventListener("click", async () => {
     }
 
     notify("Skin change", "Il est en place sur tous les serveurs.");
-    skProfil = r;
+    /* Quand la relecture du profil echoue, le coeur repond `{ ok: true }`
+       sans capes : les peindre telles quelles affichait « aucune cape » a
+       un compte qui en a. Ce qui n'est pas relu garde sa valeur connue. */
+    skProfil = Object.assign({}, skProfil || {}, r);
     if (r.skinUrl && skViewerPret) await window.skinViewerSet(r.skinUrl);
 
     /* Le Locker montre le meme skin : le laisser sur l'ancien afficherait
@@ -3193,7 +3314,7 @@ $("skEnvoyer").addEventListener("click", async () => {
      * plus. */
     cfg = await eg.cfgGet();
     await syncLockerSkin();
-    peindreCapes(r);
+    peindreCapes(skProfil);
   } finally {
     bouton.disabled = false;
   }
@@ -3366,13 +3487,20 @@ $("optSave").addEventListener("click", async () => {
     authMode: $("optMode").value,
     autoJava: $("optAutoJava").value === "1",
   };
-  await eg.cfgSet(patch);
+  const rep = await eg.cfgSet(patch);
   eg.winSize(patch.winSize);
   cfg = await eg.cfgGet();
   renderAccount();
   refreshLaunch();
   renderBoard();
   renderJava();
+
+  /* Un refus EXPLIQUE par le main ({ ok:false, error }) passe avant la
+     comparaison ci-dessous : il dit pourquoi, elle ne dit que quoi. */
+  if (rep && rep.ok === false) {
+    notify("Reglage refuse", rep.error || "", "bad");
+    return;   // pas de « Enregistre » : il ne l'est pas
+  }
 
   /* Ce que le main n'a PAS retenu.
 
@@ -3448,9 +3576,8 @@ $("secRefresh").addEventListener("click", loadAudit);
    Raccourcis
    ------------------------------------------------------------------------- */
 
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && ov.classList.contains("on")) closeSheet();
-});
+/* Echap : voir le gestionnaire unique, apres la boite de saisie (il ferme
+   la feuille de connexion a son rang). */
 
 /* -------------------------------------------------------------------------
    Demarrage
@@ -4181,10 +4308,16 @@ async function renderShop() {
   const grid = $("shopGrid");
   if (!grid) return;
 
+  /* La recherche relance un rendu a chaque frappe : une reponse ancienne,
+     arrivee apres une plus recente, reposait des pieces qui ne
+     correspondaient plus aux filtres affiches. */
+  const encoreMoi = nouvelleDemande("boutique");
   let items;
   try {
     items = await eg.shopList(shopQuery());
+    if (!encoreMoi()) return;
   } catch {
+    if (!encoreMoi()) return;
     arreterObservation();
     grid.textContent = "";
     grid.appendChild(el("p", "empty", "Boutique indisponible."));
@@ -4297,9 +4430,7 @@ async function buyPiece(it, btn) {
       notify(r.message, it.rarityName + " \u00b7 " + it.price.toLocaleString("fr-FR") + " OC");
       await refreshWallet();
       await renderShop();
-      if (lockerSelected && lockerSelected.id === it.id) {
-        await selectLockerPiece({ ...it, owned: true, affordable: true });
-      }
+      await rafraichirSelectionLocker(it, { ...it, owned: true, affordable: true });
     } else {
       notify("Achat impossible", r.message, "bad");
       btn.disabled = false;
@@ -4319,9 +4450,7 @@ async function equipPiece(it) {
       notify(it.name + " equipe", r.replaced ? "Remplace la piece precedente" : null);
       await renderShop();
       await applyTheme();
-      if (lockerSelected && lockerSelected.id === it.id) {
-        await selectLockerPiece({ ...it, owned: true, equipped: true });
-      }
+      await rafraichirSelectionLocker(it, { ...it, owned: true, equipped: true });
     } else {
       notify("Equipement impossible", r.error, "bad");
     }
@@ -4335,11 +4464,28 @@ async function unequipPiece(it) {
       notify(it.name + " retire");
       await renderShop();
       await applyTheme();
-      if (lockerSelected && lockerSelected.id === it.id) {
-        await selectLockerPiece({ ...it, owned: true, equipped: false });
-      }
+      await rafraichirSelectionLocker(it, { ...it, owned: true, equipped: false });
     }
   } catch { /* sans consequence */ }
+}
+
+/**
+ * Remet la piece du panneau d'apercu a l'etat que la boutique vient de relire.
+ *
+ * Seule la piece TOUCHEE etait rafraichie. Equiper un chapeau en retire un
+ * autre du meme emplacement : si c'etait celui du panneau, il restait marque
+ * « Retirer », et un clic retirait... le nouveau. On reprend donc la piece
+ * selectionnee dans la liste fraiche ; a defaut (filtree hors de la liste),
+ * on retombe sur ce que l'on sait de la piece touchee.
+ */
+async function rafraichirSelectionLocker(touchee, defaut) {
+  if (!lockerSelected) return;
+  const fraiche = (boutiquePieces || []).find((p) => p.id === lockerSelected.id);
+  if (fraiche) await selectLockerPiece(fraiche);
+  else if (lockerSelected.id === touchee.id) await selectLockerPiece(defaut);
+  else if (defaut.equipped === true && lockerSelected.slot === touchee.slot) {
+    await selectLockerPiece({ ...lockerSelected, equipped: false });
+  }
 }
 
 /* =========================================================================
@@ -4403,6 +4549,8 @@ async function applyTheme() {
  * fonctionnent-ils ? ». LegacyFabric installe un chargeur sur 1.8, mais nos
  * mods emploient des classes qui n'existent qu'a partir de la 1.20.
  */
+let fabricEnCours = false;   // une installation du chargeur est en cours
+
 async function renderFabric() {
   const board = $("fabricState");
   const act = $("fabricAct");
@@ -4456,11 +4604,21 @@ async function renderFabric() {
   }
 
   if (!st.readyForThisVersion) {
-    const btn = el("button", "btn tight", "Installer " + flavourName);
+    /* Un repeint de l'ecran PENDANT l'installation (retour sur l'onglet
+       Mods) reposait un bouton actif : on lancait une seconde installation
+       par-dessus la premiere. L'etat vit hors du bouton. */
+    const btn = el("button", "btn tight",
+                   fabricEnCours ? "Installation..." : "Installer " + flavourName);
+    btn.disabled = fabricEnCours;
     btn.addEventListener("click", async () => {
+      if (fabricEnCours) return;
+      fabricEnCours = true;
       btn.disabled = true;
       btn.textContent = "Installation...";
-      const r = await eg.fabricInstall(version);
+      let r;
+      try { r = await eg.fabricInstall(version); }
+      catch (e) { r = { ok: false, error: (e && e.message) || String(e) }; }
+      finally { fabricEnCours = false; }
       btn.disabled = false;
       if (r && r.ok) {
         notify(flavourName + " installe",
@@ -4508,6 +4666,19 @@ async function renderShaders() {
     return;
   }
 
+  /* La note de detection est soeur du tableau : `textContent = ""` ne la
+     touche pas, et chaque actualisation en empilait une de plus. */
+  const ancienneNote = $("shaderNote");
+  if (ancienneNote) ancienneNote.remove();
+
+  /* Une erreur du coeur arrive sans `missing` : on affichait alors
+     « Fabric et Iris detectes » sur un etat qu'on n'avait pas pu lire. */
+  if (!st || st.error) {
+    board.appendChild(el("p", "empty", "Etat des shaders indisponible"
+      + (st && st.error ? " : " + st.error : ".")));
+    return;
+  }
+
   const row = (k, v, cls) => {
     const r = el("div", "board-row");
     r.appendChild(el("span", "board-key", k));
@@ -4534,6 +4705,7 @@ async function renderShaders() {
   if (st.detectionNote) {
     const note = el("p", "disclaimer", st.detectionNote
       + " Un fichier renomme ne sera pas reconnu.");
+    note.id = "shaderNote";
     board.parentNode.insertBefore(note, board.nextSibling);
   }
 
@@ -4788,7 +4960,7 @@ $("claimCancel").addEventListener("click", closeClaim);
 $("claimGo").addEventListener("click", submitClaim);
 $("claimInput").addEventListener("keydown", (e) => {
   if (e.key === "Enter") submitClaim();
-  if (e.key === "Escape") closeClaim();
+  if (e.key === "Escape") { e.stopPropagation(); closeClaim(); }
 });
 $("claimModal").addEventListener("click", (e) => {
   if (e.target === $("claimModal")) closeClaim();

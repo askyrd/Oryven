@@ -115,6 +115,31 @@ console.log("\n=== Le crash LWJGL : une seule version survit ===");
      "aucun doublon dans la liste finale");
 }
 
+console.log("\n=== 1.13-1.18 : l'entree natives de meme nom survit ===");
+{
+  /* Mojang y declare chaque LWJGL deux fois sous le MEME nom : l'artefact
+     nu, puis l'entree a bloc `natives`. Un enfant qui ne touche pas a LWJGL
+     ne doit en retirer aucune. */
+  const mojang = {
+    id: "1.16.5",
+    libraries: [
+      { name: "org.lwjgl:lwjgl:3.2.2" },
+      { name: "org.lwjgl:lwjgl:3.2.2", natives: { windows: "natives-windows" } },
+      { name: "org.lwjgl:lwjgl:3.2.1", rules: [{ action: "allow", os: { name: "osx" } }] },
+    ],
+  };
+  const fabric = { id: "fabric-loader-x-1.16.5", libraries: [{ name: "net.fabricmc:fabric-loader:0.19.3" }] };
+  const out = mergeVersion(mojang, fabric);
+  ok(out.libraries.filter((l) => l.natives).length === 1,
+     "l'entree natives du parent est conservee");
+  ok(out.libraries.filter((l) => /^org\.lwjgl:lwjgl:/.test(l.name)).length === 3,
+     "les variantes internes au parent (par systeme) restent toutes");
+
+  const remplace = mergeVersion(mojang, { libraries: [{ name: "org.lwjgl:lwjgl:3.3.0" }] });
+  ok(remplace.libraries.some((l) => l.natives),
+     "remplacer l'artefact nu ne retire pas les natives");
+}
+
 console.log("\n=== La fusion preserve le reste du profil ===");
 {
   const parent = {

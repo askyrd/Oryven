@@ -162,7 +162,10 @@ const META = {
       + (erreurs.length ? " : " + erreurs[0].slice(0, 140) : ""));
 
     /* La preuve que le demarrage est alle jusqu'au bout : les ecrans qui
-       suivent renderMods() dans start() ont bien ete rendus. */
+       suivent renderMods() dans start() ont bien ete rendus.
+       Le journal ne se peint que lorsqu'on le regarde : on ouvre sa vue. */
+    w.document.querySelector('[data-go="journal"]')
+      .dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
     const journal = w.document.getElementById("console");
     ok(journal && /Catalogue des mods illisible/.test(journal.textContent),
       "le joueur est prevenu que le catalogue est illisible");

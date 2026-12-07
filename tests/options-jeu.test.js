@@ -202,5 +202,25 @@ console.log("\n=== L'ecriture est atomique ===");
   fs.rmSync(d, { recursive: true, force: true });
 }
 
+console.log("\n=== Les octets non ASCII ressortent intacts (Cp1252 comme UTF-8) ===");
+{
+  /* La 1.8.9 ecrit en Cp1252 : « e accent aigu » = un octet 0xE9, qui n'est
+     pas de l'UTF-8 valide. Lu en utf8, il devenait U+FFFD et ressortait
+     EF BF BD. La 1.21 ecrit en UTF-8 (C3 A9) : il doit ressortir tel quel. */
+  for (const [nom, accent] of [["Cp1252", Buffer.from([0xE9])],
+                               ["UTF-8", Buffer.from([0xC3, 0xA9])]]) {
+    const avant = Buffer.concat([Buffer.from("lastServer:caf"), accent,
+      Buffer.from("\r\nfullscreen:false\r\n")]);
+    const d = dossier();
+    fs.writeFileSync(path.join(d, "options.txt"), avant);
+    O.poserPleinEcran(d, true);
+    const apres = fs.readFileSync(path.join(d, "options.txt"));
+    const attendu = Buffer.concat([Buffer.from("lastServer:caf"), accent,
+      Buffer.from("\r\nfullscreen:true\r\n")]);
+    ok(apres.equals(attendu), nom + " : octets preserves, seule la ligne change");
+    fs.rmSync(d, { recursive: true, force: true });
+  }
+}
+
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
 process.exitCode = fails ? 1 : 0;

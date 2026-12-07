@@ -96,6 +96,17 @@ const IGNORE = [
    * seulement des NOMS de secrets ; mais ils decrivent la chaine de
    * construction, et un joueur n'en a aucun usage. deploy.sh non plus. */
   /^\/plugin($|\/)/,
+
+  /* Meme raison pour le RELAIS, depuis qu'il vit dans site/ (06/12/2026) :
+     regles de debit, preuve de certificat, jetons, routes d'administration.
+     La regle ci-dessus n'avait pas suivi le demenagement, et tout le code
+     serveur partait dans app.asar. docs/ (registre RGPD) n'a rien a faire
+     chez le joueur non plus. Revue du 07/12/2026. */
+  /^\/site($|\/)/,
+  /^\/docs($|\/)/,
+  /* Un certificat de signature ou une cle poses a la racine pour signer
+     ne doivent jamais etre empaquetes avec ce qu'ils signent. */
+  /\.(pfx|p12|pem|key)$/i,
   /^\/\.[^/]+($|\/)/,
   /^\/[^/]*\.(sh|ps1|bat|cmd)$/i,
 ];
@@ -141,6 +152,17 @@ function verify(appDir) {
   if (manquants.length) {
     console.error("\n  ECHEC : absents de la livraison — " + manquants.join(", "));
     console.error("  Verifie la liste IGNORE dans tools/build-exe.js.");
+    process.exitCode = 1;
+    return;
+  }
+  /* Et dans l'autre sens : ce qui ne doit JAMAIS partir chez le joueur. Une
+     regle IGNORE qui ne suit pas un deplacement de dossier ne se voit pas
+     autrement — c'est ainsi que le relais (site/) a ete empaquete. */
+  const interdits = Object.keys(racine).filter((n) =>
+    /^(site|plugin|docs|tests|tools|mods-source.*|\..+)$/.test(n));
+  if (interdits.length) {
+    console.error("\n  ECHEC : presents dans la livraison alors qu'ils n'ont rien a y faire — "
+      + interdits.join(", "));
     process.exitCode = 1;
     return;
   }

@@ -182,10 +182,18 @@ public class WingsFeature
                flotter devant. */
             matrices.translate(0.0f, -0.02f * onde * effort, 0.25f);
 
-            aileDroite.yaw = battement;
-            aileDroite.pitch = releve;
-            aileGauche.yaw = -battement;
-            aileGauche.pitch = releve;
+            /* Les angles vont dans la MATRICE, jamais dans les ModelPart.
+             *
+             * La file de commandes copie la matrice au moment de l'envoi,
+             * mais ne lit le yaw et le pitch de la partie qu'au moment ou
+             * elle se VIDE — apres tous les joueurs. Poses sur les parties
+             * (partagees), ils valaient donc pour tout le monde ce qu'avait
+             * laisse le dernier joueur dessine : ailes plates, et le meme
+             * battement pour tous. Les parties restent a zero. */
+            aileDroite.yaw = 0.0f;
+            aileDroite.pitch = 0.0f;
+            aileGauche.yaw = 0.0f;
+            aileGauche.pitch = 0.0f;
 
             /* Le dessin passe par une FILE DE COMMANDES, pas par un
                VertexConsumer obtenu a la volee : en 1.21.11 le rendu
@@ -209,19 +217,22 @@ public class WingsFeature
                 matrices.push();
                 matrices.translate(0.0f, 0.0f, c * EPAISSEUR * ECHELLE);
 
-                aileDroite.yaw = battement + galbe;
-                aileGauche.yaw = -battement - galbe;
+                /* Le galbe s'ouvre vers l'exterieur des deux cotes. */
+                float yawDroite = battement + galbe;
+                float yawGauche = -battement - galbe;
 
+                matrices.push();
+                orienter(matrices, aileDroite, yawDroite, releve);
                 queue.submitModelPart(aileDroite, matrices, couche, light, overlay, null);
+                matrices.pop();
+
+                matrices.push();
+                orienter(matrices, aileGauche, yawGauche, releve);
                 queue.submitModelPart(aileGauche, matrices, couche, light, overlay, null);
                 matrices.pop();
-            }
 
-            /* Rendues a leur angle de base : les parties sont partagees entre
-               tous les joueurs visibles, et les laisser au galbe de la
-               derniere couche decalerait le suivant d'un cran. */
-            aileDroite.yaw = battement;
-            aileGauche.yaw = -battement;
+                matrices.pop();
+            }
 
             matrices.pop();
 
@@ -231,6 +242,22 @@ public class WingsFeature
                pour chaque joueur visible — une erreur qui remonterait
                interromprait l'affichage du personnage entier. */
         }
+    }
+
+    /**
+     * Fait pivoter la matrice autour de l'ATTACHE de la partie, comme le
+     * ferait ModelPart.rotate avec ce yaw et ce pitch.
+     *
+     * La partie appliquera ensuite sa propre translation vers l'attache,
+     * angles nuls : on la retire ici pour ne pas la compter deux fois.
+     */
+    private static void orienter(MatrixStack matrices, ModelPart partie, float yaw, float pitch) {
+        final float px = partie.originX / 16.0f;
+        final float py = partie.originY / 16.0f;
+        final float pz = partie.originZ / 16.0f;
+        matrices.translate(px, py, pz);
+        matrices.multiply(new org.joml.Quaternionf().rotationZYX(0.0f, yaw, pitch));
+        matrices.translate(-px, -py, -pz);
     }
 
     /**

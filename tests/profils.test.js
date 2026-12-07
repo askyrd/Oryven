@@ -102,6 +102,10 @@ console.log("\n=== Rien n'est suppose de ce qui vient du disque ===");
     { id: "p4", nom: "chemin trafique", version: "1.8.9",
       gameDir: "C:\\jeu; calc.exe" },
     { id: "p5", nom: "x".repeat(200), version: "1.8.9" },
+    /* Revue du 07/12/2026, G2 : dossiers Windows ordinaires, aucun shell en aval. */
+    { id: "p6", nom: "apostrophe et esperluette", version: "1.8.9",
+      gameDir: process.platform === "win32" ? "C:\\Users\\Jean-Luc O'Brien\\Jeux & Co"
+                                            : "/home/Jean-Luc O'Brien/Jeux & Co" },
   ];
 
   const propres = P.assainir(sale);
@@ -118,6 +122,8 @@ console.log("\n=== Rien n'est suppose de ce qui vient du disque ===");
   ok(parId.p4 && parId.p4.gameDir === undefined,
      "un chemin a metacaracteres est refuse — il sert de racine a tout ce "
      + "que le launcher ecrit");
+  ok(parId.p6 && typeof parId.p6.gameDir === "string" && /O'Brien/.test(parId.p6.gameDir),
+     "une apostrophe ou une esperluette dans un dossier ne le fait plus refuser");
   ok(parId.p5 && parId.p5.nom.length <= P.NOM_MAX,
      "un nom demesure est borne : " + parId.p5.nom.length);
 

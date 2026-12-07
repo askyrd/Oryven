@@ -148,6 +148,18 @@ public class ScoreboardMod extends HudMod {
         };
     }
 
+    /**
+     * Sa position est un ECART autour de (NEUTRE_X, NEUTRE_Y), pas une
+     * adresse : monter le tableau de plus de NEUTRE_Y pixels au-dessus de sa
+     * place vanilla demande un y negatif, et le ramener a zero au
+     * relachement le faisait sauter sous la souris. On borne seulement a
+     * l oppose de HUD_MAX.
+     */
+    @Override
+    public int positionMin() {
+        return -fr.evergreen.mods.ModManager.HUD_MAX;
+    }
+
     @Override
     public void tick() {
     }

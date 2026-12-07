@@ -59,8 +59,15 @@ function osKeys() {
       if (arch === "arm64") return ["mac-os-arm64", "mac-os"];
       return ["mac-os"];
     case "linux":
-      if (arch === "x64") return ["linux"];
-      return ["linux-i386", "linux"];
+      /* Pas d'emulation sous Linux : un Java i386 ou x64 ne demarre pas sur
+         un ARM. On ne propose donc que la cle de l'architecture reelle ;
+         Mojang ne publiant rien pour linux-arm64, l'erreur qui suit
+         (« ne publie pas ... ») invite a installer Java a la main, plutot
+         que d'installer un runtime 32 bits inutilisable. */
+      if (arch === "x64")   return ["linux"];
+      if (arch === "ia32")  return ["linux-i386"];
+      if (arch === "arm64") return ["linux-arm64"];
+      return [];
     default:
       return [];
   }

@@ -502,6 +502,27 @@ public class LicenceGuard implements Listener {
         Map<UUID, Verdict> sortie = new java.util.HashMap<UUID, Verdict>();
         if (uuids == null || uuids.isEmpty()) return sortie;
 
+        /* Le relais ne lit que ACCESS_LOT_MAX identifiants par appel
+           (Relais::ACCESS_LOT_MAX) et ignore le reste : sans decoupage, les
+           joueurs au-dela n'etaient jamais revus. Un nonce par lot. */
+        java.util.List<UUID> tous = new java.util.ArrayList<UUID>();
+        for (UUID u : uuids) {
+            if (u != null) tous.add(u);
+        }
+        for (int debut = 0; debut < tous.size(); debut += ACCESS_LOT_MAX) {
+            sortie.putAll(revoirLot(
+                tous.subList(debut, Math.min(tous.size(), debut + ACCESS_LOT_MAX))));
+        }
+        return sortie;
+    }
+
+    /** Identifiants par appel a /v1/access : Relais::ACCESS_LOT_MAX. */
+    static final int ACCESS_LOT_MAX = 200;
+
+    private Map<UUID, Verdict> revoirLot(java.util.Collection<UUID> uuids) {
+        Map<UUID, Verdict> sortie = new java.util.HashMap<UUID, Verdict>();
+        if (uuids == null || uuids.isEmpty()) return sortie;
+
         final long maintenant = System.currentTimeMillis();
 
         final String nonce = nouveauNonce();
@@ -602,10 +623,20 @@ public class LicenceGuard implements Listener {
         int ouvre = json.indexOf('{', i);
         if (ouvre < 0) return null;
 
+        /* Une accolade a l'interieur d'une chaine (un motif de bannissement,
+           par exemple) ne compte pas : on suit les guillemets, en sautant le
+           caractere qui suit chaque antislash d'echappement. */
         int profondeur = 0;
+        boolean dansChaine = false;
         for (int j = ouvre; j < json.length(); j++) {
             char c = json.charAt(j);
-            if (c == '{') profondeur++;
+            if (dansChaine) {
+                if (c == '\\') j++;
+                else if (c == '"') dansChaine = false;
+                continue;
+            }
+            if (c == '"') dansChaine = true;
+            else if (c == '{') profondeur++;
             else if (c == '}') {
                 profondeur--;
                 if (profondeur == 0) return json.substring(ouvre, j + 1);

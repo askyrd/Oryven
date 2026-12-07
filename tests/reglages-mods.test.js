@@ -74,7 +74,9 @@ for (const arbre of ARBRES) {
   const mm = codeSeul(lire(arbre, "ModManager.java"));
   ok(/static String option\(String modId, String cle, String defaut\)/.test(mm),
      arbre.nom + " : ModManager sert les valeurs");
-  ok(/static boolean setOption\(String modId, String cle, String valeur\)/.test(mm),
+  /* En 1.8.9 la signature porte en plus le rappel de l'ecriture, partie en
+     fond (ModManager.Retour) : la requete ne part plus du fil de rendu. */
+  ok(/static boolean setOption\((?:final )?String modId, (?:final )?String cle, String valeur(?:,\s*Retour retour)?\)/.test(mm),
      arbre.nom + " : et les pose");
 
   /* Le point qui compte : une valeur SANS declaration n'est pas servie.

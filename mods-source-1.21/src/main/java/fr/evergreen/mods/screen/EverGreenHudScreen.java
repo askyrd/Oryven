@@ -1,6 +1,5 @@
 package fr.evergreen.mods.screen;
 
-import fr.evergreen.mods.EverGreenModsEntrypoint;
 import fr.evergreen.mods.HudMod;
 import fr.evergreen.mods.HudRenderer;
 import fr.evergreen.mods.ModManager;
@@ -175,8 +174,12 @@ public class EverGreenHudScreen extends Screen {
          *
          * Le HUD se dessine dans le repere du jeu : l'y mettre a une autre
          * echelle placerait les blocs a un endroit dans l'editeur et a un
-         * autre en partie — exactement ce que cet ecran existe pour eviter. */
-        renderBackground(ctx, mouseX, mouseY, delta);
+         * autre en partie — exactement ce que cet ecran existe pour eviter.
+         *
+         * Et PAS de renderBackground non plus : en 1.21.11, c'est
+         * Screen.renderWithTooltip qui le pose, juste avant d'appeler
+         * render. L'appeler une seconde fois ici floutait deux fois la meme
+         * image, et le jeu plantait (« Can only blur once per frame »). */
 
         hotspots.clear();
         dessinerGrille(ctx);
@@ -207,13 +210,25 @@ public class EverGreenHudScreen extends Screen {
             Draw.outline(ctx, b[0], b[1], b[2], b[3],
                 vise ? Draw.WARN : (survol ? Draw.ACCENT_T : Draw.alpha(Draw.LINE, 170)));
 
-            /* Le mod dessine LUI-MEME, par le meme chemin qu'en partie. */
+            /* Le mod dessine LUI-MEME, par le meme chemin qu'en partie —
+               et au MEME facteur que HudRenderer : la boite est deja en
+               coordonnees d'ecran, echelle comprise ; sans ce facteur le
+               mod se dessinait a cote de son propre cadre. */
+            final float facteur = ModManager.facteurEchelle();
+            boolean rendu = true;
+            ctx.getMatrices().pushMatrix();
             try {
+                if (facteur != 1.0f) ctx.getMatrices().scale(facteur, facteur);
                 m.render(ctx, null);
             } catch (Throwable t) {
                 /* `render` recoit ici un compteur nul : un mod qui s'en sert
                    levera, et c'est acceptable — on montre alors son nom a la
                    place, plutot que de perdre l'editeur entier. */
+                rendu = false;
+            } finally {
+                ctx.getMatrices().popMatrix();
+            }
+            if (!rendu) {
                 Draw.text(ctx, ModManager.nomMod(m.getModId()), b[0] + 4, b[1] + 3, Draw.TEXT2);
             }
 
@@ -705,7 +720,9 @@ public class EverGreenHudScreen extends Screen {
                dire pour lui. */
             int[] b = boite(m);
             m.deplacerBoite(colonneX - b[0], curseurY - b[1]);
-            ModManager.setPosition(m.getModId(), m.getX(), m.getY());
+            /* En arriere-plan : une requete synchrone par bloc figeait le
+               jeu le temps de toutes les enregistrer. */
+            ModManager.setPositionEnArriere(m.getModId(), m.getX(), m.getY());
 
             curseurY += h + MARGE;
             largeurColonne = Math.max(largeurColonne, l);
@@ -717,16 +734,14 @@ public class EverGreenHudScreen extends Screen {
     private void remettre() {
         int n = 0;
         for (HudMod m : placables()) {
-            try {
-                HudMod neuf = m.getClass().getDeclaredConstructor().newInstance();
-                if (ModManager.setPosition(m.getModId(), neuf.getX(), neuf.getY())) n++;
-                else m.setPosition(neuf.getX(), neuf.getY());
-            } catch (Throwable t) {
-                /* Un mod dont le constructeur ne se rejoue pas garde sa
-                   position : on ne peut pas deviner son origine autrement. */
-                EverGreenModsEntrypoint.LOGGER.warn(
-                    "Position d'origine inconnue pour {}.", m.getModId());
-            }
+            /* La position d'origine relevee a l'enregistrement, et non un
+               second exemplaire construit par reflexion : les constructeurs
+               de plusieurs mods posent leur champ statique `instance`, et le
+               nouvel exemplaire — jamais appele par le jeu — remplacait le
+               vrai (CPS, zoom, combo... ne repondaient plus). */
+            int[] o = m.positionOrigine();
+            if (ModManager.setPositionEnArriere(m.getModId(), o[0], o[1])) n++;
+            else m.setPosition(o[0], o[1]);
         }
         montrer(n + " bloc(s) remis a leur place d'origine.");
     }

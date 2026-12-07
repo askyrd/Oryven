@@ -174,7 +174,12 @@ public final class EverGreenPresence {
             java.util.Map.entry("footsteps", "footstep"),
             java.util.Map.entry("halos", "head"),
             java.util.Map.entry("pets", "pet"),
-            java.util.Map.entry("animations", "animation"));
+            java.util.Map.entry("animations", "animation"),
+            /* L'emote : son DECLENCHEMENT passe desormais par EmoteReseau ;
+               ce canal-ci n'en donne que le style. Sans ce prefixe,
+               wornBy(…, "emote") rendait toujours null et l'emote d'un
+               autre joueur ne s'affichait jamais. */
+            java.util.Map.entry("emotes", "emote"));
 
     /**
      * L'identifiant du cosmetique que ce joueur porte a cet emplacement.
@@ -278,26 +283,26 @@ public final class EverGreenPresence {
 
     private static void refresh() {
         try {
-            // Un serveur equipe du plugin nous envoie deja la liste. On
-            // n'interroge donc pas l'API, mais on ne coupe pas non plus le
-            // sondage : si le plugin cesse d'emettre, la fenetre expire et
-            // l'on reprend la main tout seul.
-            if (EverGreenNetworking.pluginActive()) return;
+            /* Un serveur equipe du plugin nous envoie deja la liste des
+               BADGES : on ne la remplace donc pas. Mais le plugin ne dit rien
+               des COSMETIQUES — on sortait ici sans interroger, et ce que
+               portent les autres joueurs n'etait jamais lu sur ces
+               serveurs-la. On interroge donc toujours, et seuls les badges
+               restent au plugin tant qu'il emet. */
+            final boolean plugin = EverGreenNetworking.pluginActive();
 
             MinecraftClient client = MinecraftClient.getInstance();
             if (client == null || client.getNetworkHandler() == null) return;
             if (currentServer() == null) { badged.clear(); return; }
 
-            Collection<PlayerListEntry> entries = client.getNetworkHandler().getPlayerList();
-            if (entries == null || entries.isEmpty()) return;
+            java.util.List<UUID> presents = joueursPresents(client);
+            if (presents.isEmpty()) return;
 
             StringBuilder sb = new StringBuilder("{\"uuids\":[");
             int n = 0;
-            for (PlayerListEntry e : entries) {
-                if (n >= MAX_QUERY) break;
-                if (e.getProfile() == null || e.getProfile().id() == null) continue;
+            for (UUID id : presents) {
                 if (n > 0) sb.append(',');
-                sb.append('"').append(e.getProfile().id()).append('"');
+                sb.append('"').append(id).append('"');
                 n++;
             }
             sb.append("]}");
@@ -322,8 +327,10 @@ public final class EverGreenPresence {
             // Remplacement en bloc : un vidage suivi d'un remplissage ferait
             // clignoter tous les badges pendant l'intervalle, puisque le fil
             // de rendu lit cet ensemble en continu.
-            badged.retainAll(fresh);
-            badged.addAll(fresh);
+            if (!plugin) {
+                badged.retainAll(fresh);
+                badged.addAll(fresh);
+            }
 
             /* Ce que portent les autres joueurs.
              *
@@ -366,6 +373,30 @@ public final class EverGreenPresence {
         } catch (Exception e) {
             noteFailure("interrogation", e);
         }
+    }
+
+    /**
+     * Les identifiants des joueurs de la liste, releves SUR LE FIL CLIENT.
+     *
+     * refresh() tourne sur le fil du pool ; la liste du TAB, elle, est
+     * modifiee par le fil client a chaque paquet de joueur. La parcourir
+     * d'ici levait des ConcurrentModificationException au gre des
+     * connexions. On demande donc au client d'en faire une copie, et l'on
+     * travaille sur la copie.
+     */
+    private static java.util.List<UUID> joueursPresents(MinecraftClient client) throws Exception {
+        return client.submit(() -> {
+            java.util.List<UUID> out = new java.util.ArrayList<>();
+            if (client.getNetworkHandler() == null) return out;
+            Collection<PlayerListEntry> entries = client.getNetworkHandler().getPlayerList();
+            if (entries == null) return out;
+            for (PlayerListEntry e : entries) {
+                if (out.size() >= MAX_QUERY) break;
+                if (e.getProfile() == null || e.getProfile().id() == null) continue;
+                out.add(e.getProfile().id());
+            }
+            return out;
+        }).get(5, TimeUnit.SECONDS);
     }
 
     /**

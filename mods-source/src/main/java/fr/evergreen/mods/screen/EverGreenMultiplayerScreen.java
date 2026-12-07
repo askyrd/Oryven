@@ -1,6 +1,7 @@
 package fr.evergreen.mods.screen;
 
 import fr.evergreen.mods.EverGreenModsEntrypoint;
+import fr.evergreen.mods.Fond;
 import fr.evergreen.mods.ModManager;
 import fr.evergreen.mods.compat.DrawContext;
 import net.minecraft.client.gui.screen.ConnectScreen;
@@ -408,21 +409,38 @@ public class EverGreenMultiplayerScreen extends Screen {
             return;
         }
 
-        String erreur = ModManager.ajouterServeur(addr);
-        if (erreur != null) {
-            montrerNotice(erreur);
-            return;
-        }
+        if (envoiEnCours) return;
+        envoiEnCours = true;
+        montrerNotice("Ajout en cours...");
 
-        /* Le launcher a ecrit : on relit sa liste, on met en avant le serveur
-           qui vient d'etre ajoute, et on vide le champ. */
-        servers = ModManager.servers();
-        int i = servers.indexOf(addr);
-        selected = i >= 0 ? i : (servers.isEmpty() ? -1 : servers.size() - 1);
-        saisie = "";
-        saisieActive = false;
-        montrerNotice(AdresseServeur.motCle(addr) + " ajoute a ta liste.");
+        /* En tache de fond : launcher ferme, la requete attendait son delai
+           sur le fil de rendu et le jeu se figeait. Le resultat revient au
+           fil client, qui seul touche a la liste et au champ. */
+        final String fAddr = addr;
+        Fond.executer("serveur-ajout", new Runnable() { public void run() {
+            final String erreur = ModManager.ajouterServeur(fAddr);
+            ModManager.surFilClient(new Runnable() { public void run() {
+                envoiEnCours = false;
+                if (erreur != null) {
+                    montrerNotice(erreur);
+                    return;
+                }
+
+                /* Le launcher a ecrit : on relit sa liste, on met en avant le
+                   serveur qui vient d'etre ajoute, et on vide le champ. */
+                servers = ModManager.servers();
+                int i = servers.indexOf(fAddr);
+                selected = i >= 0 ? i : (servers.isEmpty() ? -1 : servers.size() - 1);
+                saisie = "";
+                saisieActive = false;
+                montrerNotice(AdresseServeur.motCle(fAddr) + " ajoute a ta liste.");
+            } });
+        } });
     }
+
+    /* Une demande au launcher a la fois : deux clics sur « Ajouter » ne
+       doivent pas partir deux fois. Lu et ecrit sur le fil client seul. */
+    private boolean envoiEnCours = false;
 
     /**
      * Retire un serveur, en deux clics : le premier arme le bouton
@@ -437,16 +455,25 @@ public class EverGreenMultiplayerScreen extends Screen {
             return;
         }
         retraitArme = -1;
+        if (envoiEnCours) return;
+        envoiEnCours = true;
 
-        String erreur = ModManager.retirerServeur(addr);
-        if (erreur != null) {
-            montrerNotice(erreur);
-            return;
-        }
-        servers = ModManager.servers();
-        if (selected >= servers.size()) selected = servers.size() - 1;
-        if (servers.isEmpty()) saisieActive = true;
-        montrerNotice(AdresseServeur.motCle(addr) + " retire de ta liste.");
+        /* En fond, comme l'ajout ; le resultat revient au fil client. */
+        final String fAddr = addr;
+        Fond.executer("serveur-retrait", new Runnable() { public void run() {
+            final String erreur = ModManager.retirerServeur(fAddr);
+            ModManager.surFilClient(new Runnable() { public void run() {
+                envoiEnCours = false;
+                if (erreur != null) {
+                    montrerNotice(erreur);
+                    return;
+                }
+                servers = ModManager.servers();
+                if (selected >= servers.size()) selected = servers.size() - 1;
+                if (servers.isEmpty()) saisieActive = true;
+                montrerNotice(AdresseServeur.motCle(fAddr) + " retire de ta liste.");
+            } });
+        } });
     }
 
     /**

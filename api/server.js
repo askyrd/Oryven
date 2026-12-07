@@ -242,6 +242,23 @@ function readBody(req, limit = MAX_BODY) {
   });
 }
 
+/**
+ * Analyse un corps JSON qui DOIT etre un objet.
+ *
+ * `JSON.parse("null")` rend null, et chaque route lisait ensuite
+ * `body.uuid` : TypeError hors de tout try, et la requete restait sans
+ * reponse. Un nombre, une chaine ou un tableau n'ont pas davantage de sens
+ * ici. Leve comme un JSON illisible : l'appelant repond 400 (revue du
+ * 07/12/2026, B4).
+ */
+function objetJson(texte) {
+  const v = JSON.parse(texte);
+  if (!v || typeof v !== "object" || Array.isArray(v)) {
+    throw new Error("le corps doit etre un objet JSON");
+  }
+  return v;
+}
+
 /** Limitation de rythme par adresse, fenetre glissante grossiere. */
 class RateLimiter {
   /**
@@ -441,7 +458,24 @@ function createApi(options = {}) {
     return HOTES_ADMIS.has(sansPort);
   }
 
-  const server = http.createServer(async (req, res) => {
+  /* Filet global : un rappel du launcher (onReglage, onAmi...) qui leve, ou
+     toute exception imprevue d'une route, laissait la requete pendante —
+     la promesse rejetee n'etait attendue par personne. On repond 500, ou
+     on coupe la connexion si la reponse etait deja entamee (B4). */
+  const server = http.createServer((req, res) => {
+    traiter(req, res).catch((e) => {
+      try { (log.error || console.error).call(log, "API locale : erreur interne — " + (e && e.message)); }
+      catch { /* rien */ }
+      if (res.headersSent || res.writableEnded) {
+        try { res.destroy(); } catch { /* deja fermee */ }
+        return;
+      }
+      try { json(res, 500, { error: "erreur interne" }); }
+      catch { try { res.destroy(); } catch { /* deja fermee */ } }
+    });
+  });
+
+  async function traiter(req, res) {
     const ip = req.socket.remoteAddress || "?";
 
     if (!hoteAdmis(req.headers.host)) {
@@ -465,7 +499,7 @@ function createApi(options = {}) {
     if (req.method === "POST" && url.pathname === "/v1/presence") {
       let body;
       try {
-        body = JSON.parse(await readBody(req));
+        body = objetJson(await readBody(req));
       } catch (e) {
         store.stats.rejected++;
         if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
@@ -530,7 +564,7 @@ function createApi(options = {}) {
     if (req.method === "POST" && url.pathname === "/v1/check") {
       let body;
       try {
-        body = JSON.parse(await readBody(req, 65536));
+        body = objetJson(await readBody(req, 65536));
       } catch (e) {
         if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
         return json(res, 400, { error: "corps illisible" });
@@ -619,7 +653,7 @@ function createApi(options = {}) {
 
       let body;
       try {
-        body = JSON.parse(await readBody(req, 1024));
+        body = objetJson(await readBody(req, 1024));
       } catch (e) {
         if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
         return json(res, 400, { error: "corps illisible" });
@@ -663,7 +697,7 @@ function createApi(options = {}) {
 
       let body;
       try {
-        body = JSON.parse(await readBody(req, 1024));
+        body = objetJson(await readBody(req, 1024));
       } catch (e) {
         if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
         return json(res, 400, { error: "corps illisible" });
@@ -703,7 +737,7 @@ function createApi(options = {}) {
 
       let body;
       try {
-        body = JSON.parse(await readBody(req, 512));
+        body = objetJson(await readBody(req, 512));
       } catch (e) {
         if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
         return json(res, 400, { error: "corps illisible" });
@@ -745,7 +779,7 @@ function createApi(options = {}) {
 
       let body;
       try {
-        body = JSON.parse(await readBody(req, 4096));
+        body = objetJson(await readBody(req, 4096));
       } catch (e) {
         if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
         return json(res, 400, { error: "corps illisible" });
@@ -782,7 +816,7 @@ function createApi(options = {}) {
 
       let body;
       try {
-        body = JSON.parse(await readBody(req, 4096));
+        body = objetJson(await readBody(req, 4096));
       } catch (e) {
         if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
         return json(res, 400, { error: "corps illisible" });
@@ -861,7 +895,7 @@ function createApi(options = {}) {
 
       let body;
       try {
-        body = JSON.parse(await readBody(req, 4096));
+        body = objetJson(await readBody(req, 4096));
       } catch (e) {
         if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
         return json(res, 400, { error: "corps illisible" });
@@ -990,7 +1024,7 @@ function createApi(options = {}) {
 
       let body;
       try {
-        body = JSON.parse(await readBody(req, 4096));
+        body = objetJson(await readBody(req, 4096));
       } catch (e) {
         if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
         return json(res, 400, { error: "corps illisible" });
@@ -1066,7 +1100,7 @@ function createApi(options = {}) {
 
       let body;
       try {
-        body = JSON.parse(await readBody(req, 4096));
+        body = objetJson(await readBody(req, 4096));
       } catch (e) {
         if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
         return json(res, 400, { error: "corps illisible" });
@@ -1104,7 +1138,7 @@ function createApi(options = {}) {
 
       let body;
       try {
-        body = JSON.parse(await readBody(req, 4096));
+        body = objetJson(await readBody(req, 4096));
       } catch (e) {
         if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
         return json(res, 400, { error: "corps illisible" });
@@ -1141,7 +1175,7 @@ function createApi(options = {}) {
 
       let body;
       try {
-        body = JSON.parse(await readBody(req, 4096));
+        body = objetJson(await readBody(req, 4096));
       } catch (e) {
         if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
         return json(res, 400, { error: "corps illisible" });
@@ -1160,7 +1194,7 @@ function createApi(options = {}) {
     }
 
     json(res, 404, { error: "route inconnue" });
-  });
+  }
 
   const sweeper = setInterval(() => {
     const n = store.sweep();

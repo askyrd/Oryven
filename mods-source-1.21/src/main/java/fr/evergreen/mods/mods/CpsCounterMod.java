@@ -37,19 +37,32 @@ public class CpsCounterMod extends HudMod {
 		boolean compte = "gd".equals(quel) ? (button == 0 || button == 1)
 						: "d".equals(quel) ? button == 1
 						: button == 0;
+		/* Eteint, le mod ne compte rien : le mixin l'appelle quand meme, et
+		   la file n'etait purgee qu'au DESSIN — qui n'a pas lieu mod eteint
+		   ou HUD masque. Elle grossissait alors sans fin. */
+		if (!isEnabled()) return;
 		if (compte) clickTimes.offer(System.currentTimeMillis());
+		purger();
 	}
 
-	private double getAverageCps() {
+	/* Un ENTIER : un nombre de clics dans la derniere seconde n'a pas de
+	   decimale, et l'ancien double s'affichait « 5.0 ». */
+	private int getAverageCps() {
+		purger();
+		return clickTimes.size();
+	}
+
+	private void purger() {
 		long now = System.currentTimeMillis();
 		while (!clickTimes.isEmpty() && now - clickTimes.peek() > CPS_WINDOW) {
 			clickTimes.poll();
 		}
-		return clickTimes.size();
 	}
 
 	@Override
-	public void tick() {}
+	public void tick() {
+		purger();
+	}
 
 	@Override
 	public java.util.List<Reglage> reglages() {

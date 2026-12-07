@@ -4,8 +4,6 @@ import fr.evergreen.mods.EverGreenPresence;
 import fr.evergreen.mods.ModManager;
 import net.minecraft.client.gui.hud.PlayerListHud;
 import net.minecraft.client.network.PlayerListEntry;
-import net.minecraft.text.LiteralText;
-import net.minecraft.text.Text;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -42,7 +40,7 @@ public class PlayerListHudMixin {
     private static final String MARK = "❖ ";
 
     @Inject(method = "getPlayerName", at = @At("RETURN"), cancellable = true, require = 0)
-    private void evergreen$mark(PlayerListEntry entry, CallbackInfoReturnable<Text> cir) {
+    private void evergreen$mark(PlayerListEntry entry, CallbackInfoReturnable<String> cir) {
         if (!ModManager.isModEnabled("tabbadge")) return;
 
         try {
@@ -51,10 +49,13 @@ public class PlayerListHudMixin {
             UUID id = entry.getProfile().getId();
             if (!EverGreenPresence.isBadged(id)) return;
 
-            Text original = cir.getReturnValue();
+            /* getPlayerName rend une String en 1.8.9 (method_9523, relevee
+               dans les mappings), pas un Text : declare en Text, ce mixin ne
+               s'appliquait a rien, en silence a cause de require = 0. */
+            String original = cir.getReturnValue();
             if (original == null) return;
 
-            cir.setReturnValue(new LiteralText(MARK + original.asFormattedString()));
+            cir.setReturnValue(MARK + original);
 
         } catch (Throwable t) {
             // Cette methode est appelee pour chaque joueur, a chaque image.

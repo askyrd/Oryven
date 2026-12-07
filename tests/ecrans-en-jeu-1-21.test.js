@@ -407,8 +407,12 @@ console.log("\n=== La disposition du HUD se regle en jeu, et se retient ===");
      l'entree entiere, donc n'envoyer qu'une moitie effacerait l'autre. */
   ok(/persisterHud\(modId, mod\.getX\(\), mod\.getY\(\), couleur\)/.test(mm),
      "1.21 : poser une couleur n'efface pas la position");
-  ok(/persisterHud\(modId, x, y, couleursHud\.get\(modId\)\)/.test(mm),
+  /* Deux chemins de deplacement en 1.21 : immediat (glissement) et en
+     arriere-plan (Ranger, Remettre). Les deux emportent la couleur. */
+  ok(/persisterHud\(modId, p\[0\], p\[1\], couleursHud\.get\(modId\)\)/.test(mm),
      "1.21 : et deplacer n'efface pas la couleur");
+  ok(/final Integer couleur = couleursHud\.get\(modId\);[\s\S]{0,200}persisterHud\(modId, p\[0\], p\[1\], couleur\)/.test(mm),
+     "1.21 : ni ranger en arriere-plan");
   ok(/persisterHud\(modId, mod\.getX\(\), mod\.getY\(\), Integer\.valueOf\(couleur\)\)/.test(m189),
      "1.8.9 : poser une couleur n'efface pas la position");
   ok(/persisterHud\(modId, px, py, couleursHud\.get\(modId\)\)/.test(m189),

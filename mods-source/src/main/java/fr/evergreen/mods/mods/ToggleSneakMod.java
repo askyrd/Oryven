@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.option.KeyBinding;
 import fr.evergreen.mods.HudMod;
 import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.Reglage;
@@ -31,11 +32,62 @@ public class ToggleSneakMod extends HudMod {
 		StyleHud.pastille(context, this.x, this.y, "Sneak", actif);
 	}
 
+	/* Etat physique de la touche au battement precedent, pour le front
+	   montant. */
+	private boolean toucheAvant = false;
+
+	/* sneakToggled n'etait jamais mis a vrai, et setSneaking() etait de
+	   toute facon defait au battement suivant par l'entree du jeu. On lit
+	   donc la touche d'accroupissement PHYSIQUEMENT, chaque appui inverse
+	   la bascule, et tant qu'elle est mise la touche est tenue enfoncee pour
+	   le jeu — c'est elle qu'il lit pour accroupir le joueur. */
+	/* Eteint pendant que la bascule est mise : on rend a la touche son
+	   etat reel, une seule fois. */
+	@Override
+	public void tickEteint() {
+		if (!sneakToggled) return;
+		sneakToggled = false;
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client == null || client.options == null || client.options.sneakKey == null) return;
+		final int code = client.options.sneakKey.getCode();
+		KeyBinding.setKeyPressed(code, ToggleSneakMod.physique(code));
+	}
+
 	@Override
 	public void tick() {
 		MinecraftClient client = MinecraftClient.getInstance();
-		if (client.player != null && sneakToggled && !client.player.isSneaking()) {
-			client.player.setSneaking(true);
+		if (client == null || client.options == null) return;
+		KeyBinding touche = client.options.sneakKey;
+		if (touche == null) return;
+
+		final int code = touche.getCode();
+		final boolean enfoncee = physique(code);
+		final boolean libre = client.currentScreen == null && client.player != null;
+
+		if (libre && enfoncee && !toucheAvant) {
+			sneakToggled = !sneakToggled;
+			/* Coupee : on rend a la touche son etat reel. */
+			if (!sneakToggled) KeyBinding.setKeyPressed(code, enfoncee);
+		}
+		toucheAvant = enfoncee;
+
+		if (sneakToggled && libre) KeyBinding.setKeyPressed(code, true);
+	}
+
+	/**
+	 * La touche est-elle enfoncee au clavier ou a la souris ?
+	 *
+	 * Les codes negatifs sont des boutons de souris (code + 100), comme dans
+	 * les options du jeu en 1.8.9.
+	 */
+	public static boolean physique(int code) {
+		try {
+			if (code == 0) return false;
+			if (code < 0) return org.lwjgl.input.Mouse.isButtonDown(code + 100);
+			return org.lwjgl.input.Keyboard.isKeyDown(code);
+		} catch (Throwable t) {
+			/* Entree non creee (jeu en cours de demarrage) : rien d'enfonce. */
+			return false;
 		}
 	}
 

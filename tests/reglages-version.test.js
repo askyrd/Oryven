@@ -167,6 +167,22 @@ async function ouvrirPanneau(w) {
     await pause();
     ok(w.document.getElementById("verSet").hidden === true, "un clic sur le voile aussi");
 
+    /* Echap ne ferme que la couche du DESSUS : la boite « Renommer le
+       profil » se ferme, le panneau dessous reste ouvert. */
+    await ouvrirPanneau(w);
+    clic(w, w.document.getElementById("vsProfRenommer"));
+    await pause();
+    const boite = w.document.getElementById("askModal");
+    if (!boite.hidden) {
+      w.document.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await pause();
+      ok(boite.hidden === true, "Echap ferme la boite de saisie");
+      ok(w.document.getElementById("verSet").hidden === false,
+         "et seulement elle : le panneau dessous reste ouvert");
+    } else {
+      ok(false, "la boite de renommage s'ouvre depuis le panneau");
+    }
+
     ok(erreurs.length === 0, "aucune erreur : " + erreurs.join(" | "));
   }
 

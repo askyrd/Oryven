@@ -361,6 +361,13 @@ public class MathHelper {
     public static int clamp(int v, int lo, int hi) { return v; }
 }"""),
 
+("net.minecraft.util.hit", "BlockHitResult", """
+public class BlockHitResult {
+    public enum Type { MISS, BLOCK, ENTITY }
+    public Type type;
+    public net.minecraft.util.math.Vec3d pos;
+}"""),
+
 ("net.minecraft.util.math", "Vec3d", """
 public class Vec3d {
     public double x, y, z;
@@ -469,6 +476,7 @@ public class Entity {
        les lit directement sur un ClientPlayerEntity (donc herites d'ici),
        pas via getVelocity()/isOnGround() — introduits plus tard. */
     public double velocityX, velocityY, velocityZ;
+    public double prevX, prevY, prevZ;
     public boolean onGround;
     public int getBlockX() { return 0; }
     public int getBlockY() { return 0; }
@@ -505,6 +513,7 @@ public enum EquipmentSlot { HEAD, CHEST, LEGS, FEET, MAINHAND, OFFHAND }"""),
 
 ("net.minecraft.entity", "LivingEntity", """
 public class LivingEntity extends Entity {
+    public int hurtTime;
     public float getHealth() { return 0; }
     public float getMaxHealth() { return 0; }
     public net.minecraft.item.ItemStack getEquippedStack(EquipmentSlot s) { return null; }
@@ -643,6 +652,10 @@ public class InputUtil { public enum Type { KEYSYM, MOUSE, SCANCODE } }"""),
 public class KeyBinding {
     public KeyBinding(String id, net.minecraft.client.util.InputUtil.Type type, int code, String category) {}
     public boolean isPressed() { return false; }
+    /* Ajoutes le 07/12/2026 : membres reels du jar 1.8.9 employes par les
+       corrections de la revue (bascules, combo, portee, particules). */
+    public int getCode() { return 0; }
+    public static void setKeyPressed(int code, boolean pressed) {}
 }"""),
 
 ("net.minecraft.client.option", "Perspective", """
@@ -655,6 +668,8 @@ public class GameOptions {
     public net.minecraft.client.option.KeyBinding leftKey;
     public net.minecraft.client.option.KeyBinding rightKey;
     public net.minecraft.client.option.KeyBinding attackKey;
+    public net.minecraft.client.option.KeyBinding sprintKey;
+    public net.minecraft.client.option.KeyBinding sneakKey;
     public boolean hudHidden;
     public Perspective getPerspective() { return Perspective.FIRST_PERSON; }
     public void setPerspective(Perspective p) {}
@@ -1243,6 +1258,10 @@ public class MinecraftClient {
     public net.minecraft.client.gui.hud.InGameHud inGameHud;
     public net.minecraft.client.gui.screen.Screen currentScreen;
     public net.minecraft.entity.Entity targetedEntity;
+    /* Ajoutes le 07/12/2026 : membres reels du jar 1.8.9 employes par les
+       corrections de la revue (bascules, combo, portee, particules). */
+    public net.minecraft.util.hit.BlockHitResult result;
+    public <V> java.util.concurrent.Future<V> execute(java.util.concurrent.Callable<V> c) { return null; }
     public static MinecraftClient getInstance() { return null; }
     public int getCurrentFps() { return 0; }
     public boolean isInSingleplayer() { return false; }

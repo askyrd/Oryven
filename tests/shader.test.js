@@ -327,6 +327,32 @@ function freshGameDir() {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 
+  console.log("\n=== Non-ASCII echappe en \\uXXXX, commentaire sans continuation ===");
+  {
+    const dir = freshGameDir();
+    fs.mkdirSync(path.join(dir, "config"), { recursive: true });
+    const cfg = path.join(dir, "config", "iris.properties");
+
+    /* Un commentaire qui finit par une barre ne doit pas avaler la ligne
+       suivante. */
+    fs.writeFileSync(cfg, "# chemin C:\\\nshaderPack=BSL\nenableShaders=true\n");
+    const sm = new ShaderManager(dir, quiet);
+    ok(sm.readConfig().shaderPack === "BSL",
+       "la cle qui suit un commentaire termine par une barre est lue");
+
+    fs.mkdirSync(path.join(sm.packsDir, "Compl\u00e9mentaire", "shaders"), { recursive: true });
+    ok(sm.select("Compl\u00e9mentaire").ok, "pack accentue selectionne");
+    const brut = fs.readFileSync(cfg);
+    ok(brut.every((o) => o < 0x80), "le fichier ecrit est en ASCII pur");
+    ok(brut.toString("latin1").includes("shaderPack=Compl\\u00E9mentaire"),
+       "l'accent est ecrit \\u00E9");
+    ok(sm.readConfig().shaderPack === "Compl\u00e9mentaire", "et se relit a l'identique");
+
+    ok(ShaderManager._echapper("a#b!c", true) === "a\\#b\\!c",
+       "diese et point d'exclamation echappes dans une cle");
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
   console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
   process.exitCode = fails ? 1 : 0;
 })();

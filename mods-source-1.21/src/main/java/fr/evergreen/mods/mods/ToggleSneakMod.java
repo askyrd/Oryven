@@ -27,12 +27,42 @@ public class ToggleSneakMod extends HudMod {
 		StyleHud.pastille(context, this.x, this.y, "Sneak", actif);
 	}
 
+	/* L'etat PHYSIQUE de la touche au battement precedent (front montant). */
+	private boolean enfoncee = false;
+
+	/* Eteint pendant que la bascule est mise : on relache la touche,
+	   une seule fois. */
+	@Override
+	public void tickEteint() {
+		if (!sneakToggled) return;
+		sneakToggled = false;
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client != null && client.options != null) client.options.sneakKey.setPressed(false);
+	}
+
 	@Override
 	public void tick() {
+		/* Rien ne mettait jamais `sneakToggled` a vrai, et setSneaking ne
+		   suffit pas en 1.21 : l'entree du joueur le remet a faux au
+		   battement suivant. On bascule a l'APPUI sur la touche
+		   d'accroupissement du jeu, et on la tient enfoncee tant que la
+		   bascule est mise — le jeu s'accroupit alors de lui-meme. */
 		MinecraftClient client = MinecraftClient.getInstance();
-		if (client.player != null && sneakToggled && !client.player.isSneaking()) {
-			client.player.setSneaking(true);
+		if (client.player == null || client.options == null) {
+			sneakToggled = false;
+			enfoncee = false;
+			return;
 		}
+		final net.minecraft.client.option.KeyBinding touche = client.options.sneakKey;
+		final boolean physique = ToggleSprintMod.physiquementEnfoncee(client, touche);
+
+		if (client.currentScreen == null && physique && !enfoncee) {
+			sneakToggled = !sneakToggled;
+			if (!sneakToggled) touche.setPressed(false);
+		}
+		enfoncee = physique;
+
+		if (sneakToggled) touche.setPressed(true);
 	}
 
 	@Override

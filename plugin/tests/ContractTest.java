@@ -144,6 +144,14 @@ public class ContractTest {
         ok(blocI != null && blocI.endsWith("}") && LicenceGuard.champBooleen(blocI, "licensed"),
            "un objet imbrique ne tronque pas le bloc");
 
+        /* Revue du 07/12/2026 (S3) : une accolade dans une chaine (motif de
+           bannissement) ne compte pas, guillemet echappe compris. */
+        String chaine = "{\"results\":{\"" + a + "\":{\"banned\":true,\"motif\":\"a } \\\" {\"},"
+                      + "\"" + b + "\":{\"licensed\":true,\"banned\":false}}}";
+        String blocS = LicenceGuard.blocDe(chaine, a);
+        ok(blocS != null && blocS.endsWith("\"}") && !blocS.contains("\"licensed\":true"),
+           "une accolade dans une chaine ne coupe ni ne prolonge le bloc : " + blocS);
+
         ok(LicenceGuard.blocDe(null, a) == null, "entree nulle");
         ok(LicenceGuard.blocDe("{\"results\":{}}", a) == null, "resultats vides");
         ok(LicenceGuard.blocDe("{\"" + a + "\":", a) == null, "reponse tronquee");

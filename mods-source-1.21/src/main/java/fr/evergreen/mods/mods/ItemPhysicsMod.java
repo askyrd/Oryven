@@ -63,7 +63,7 @@ public class ItemPhysicsMod extends HudMod {
                aucune autre pile du HUD. */
             StyleHud.paire(context, this.x, this.y + StyleHud.hauteurLigne() + 1,
                            "Disparition",
-                           (seconds / 60) + "m " + (seconds % 60) + "s",
+                           "au plus " + (seconds / 60) + "m " + (seconds % 60) + "s",
                            tint | 0xFF000000);
         }
     }
@@ -107,7 +107,11 @@ public class ItemPhysicsMod extends HudMod {
             total += stack.getCount();
             counts.merge(stack.getName().getString(), stack.getCount(), Integer::sum);
 
-            // itemAge compte depuis l'apparition ; le reste est la difference.
+            /* L'age que voit le CLIENT n'est pas celui du serveur : il part de
+               zero quand l'objet entre dans notre champ, et le serveur ne le
+               transmet jamais. Le reste calcule ici est donc un MAXIMUM — un
+               objet lache avant notre arrivee disparaitra plus tot. L'affichage
+               le dit (« au plus »), au lieu d'annoncer une heure exacte. */
             int left = DESPAWN_TICKS - e.getItemAge();
             if (left > 0 && left < soonest) soonest = left;
         }

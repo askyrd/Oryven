@@ -65,8 +65,8 @@ public class DamageTintMod extends HudMod {
 		float reste = 1f - (float) ecoule / duree;
 		float force = reste * reste;
 
-		final int w = context.getScaledWindowWidth();
-		final int h = context.getScaledWindowHeight();
+		final int w = largeurVue(context);
+		final int h = hauteurVue(context);
 
 		for (int i = 0; i < BANDES; i++) {
 			float t = (float) i / BANDES;

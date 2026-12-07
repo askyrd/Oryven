@@ -7,6 +7,7 @@ import net.minecraft.client.MinecraftClient;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -42,12 +43,20 @@ import java.util.Map;
  */
 public final class CosmeticState {
 
-    /** Emplacement -> informations de la piece equipee. */
-    private static final Map<String, Piece> equipped = new HashMap<String, Piece>();
+    /**
+     * Emplacement -> informations de la piece equipee.
+     *
+     * load() tourne aussi sur le fil de presence (equippedIds()) pendant que
+     * le rendu lit get()/has(). Vider puis remplir une HashMap partagee
+     * faisait clignoter les cosmetiques, voire lever une
+     * ConcurrentModificationException : load() construit donc une table
+     * neuve, et la publie d'un bloc, immuable, par ce champ volatile.
+     */
+    private static volatile Map<String, Piece> equipped = Collections.emptyMap();
 
-    private static boolean loaded = false;
-    private static int notRenderedCount = 0;
-    private static int coins = 0;
+    private static volatile boolean loaded = false;
+    private static volatile int notRenderedCount = 0;
+    private static volatile int coins = 0;
 
     private CosmeticState() {
     }
@@ -88,9 +97,19 @@ public final class CosmeticState {
 
     /* ------------------------------------------------------------------ */
 
-    public static void load() {
-        loaded = true;
-        equipped.clear();
+    public static synchronized void load() {
+        Map<String, Piece> next = new HashMap<String, Piece>();
+        try {
+            lire(next);
+        } finally {
+            // Publication d'un bloc : un lecteur voit l'ancienne table ou la
+            // nouvelle, jamais une table a moitie videe.
+            equipped = Collections.unmodifiableMap(next);
+            loaded = true;
+        }
+    }
+
+    private static void lire(Map<String, Piece> equipped) {
         notRenderedCount = 0;
 
         Path base = baseDir();
@@ -203,7 +222,7 @@ public final class CosmeticState {
     public static java.util.List<String> equippedIds() {
         load();
         java.util.List<String> ids = new java.util.ArrayList<String>();
-        for (Piece p : equipped.values()) {
+        for (Piece p : equipped.values()) { // instantane immuable
             if (p != null && p.id != null) ids.add(p.id);
         }
         return ids;

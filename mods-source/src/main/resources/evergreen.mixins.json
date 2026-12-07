@@ -22,7 +22,8 @@
     "ScreenshotMixin",
     "ChatCommandeMixin",
     "CanalEmoteMixin",
-    "JetonJournalMixin"
+    "JetonJournalMixin",
+    "MoletteZoomMixin"
   ],
   "injectors": {
     "defaultRequire": 1

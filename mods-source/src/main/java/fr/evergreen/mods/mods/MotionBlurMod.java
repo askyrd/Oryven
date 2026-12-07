@@ -66,8 +66,8 @@ public class MotionBlurMod extends HudMod {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.options.hudHidden) return;
 
-        int w = context.getScaledWindowWidth();
-        int h = context.getScaledWindowHeight();
+        int w = largeurVue(context);
+        int h = hauteurVue(context);
 
         int bands = 22;
         float depth = 0.16f;

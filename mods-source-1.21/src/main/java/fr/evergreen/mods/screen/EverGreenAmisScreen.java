@@ -443,4 +443,11 @@ public class EverGreenAmisScreen extends Screen {
 
         return super.keyPressed(input);
     }
+
+    /* Echap passe par close(), qui par defaut ferme TOUT et rend la partie.
+       On revient au menu d'ou l'on vient, comme le bouton Retour. */
+    @Override
+    public void close() {
+        if (this.client != null) this.client.setScreen(parent);
+    }
 }

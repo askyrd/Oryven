@@ -312,8 +312,12 @@ public class CosmeticParticlesMod extends HudMod {
        velocityX/Y/Z) : ni getX()/getY()/getZ(), ni getVelocity() renvoyant un
        Vec3d, ni onGround en accesseur — tous introduits bien plus tard. */
     private static boolean isMoving(PlayerEntity p) {
-        double vx = p.velocityX;
-        double vz = p.velocityZ;
+        /* Le deplacement du dernier battement, et non la vitesse : celle des
+           AUTRES joueurs n'est pas transmise au client (le serveur envoie
+           des positions), elle reste a zero, et leurs trainees comme leurs
+           empreintes ne sortaient jamais. Pour soi, les deux se valent. */
+        double vx = p.x - p.prevX;
+        double vz = p.z - p.prevZ;
         return (vx * vx + vz * vz) > MOVE_THRESHOLD;
     }
 

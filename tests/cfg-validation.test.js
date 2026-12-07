@@ -84,7 +84,7 @@ function accepteJava(v) {
   const brut = v.trim();
   if (brut === "") return true;                  // vide = detection automatique
   if (brut.length > 512) return false;
-  if (/[;&|`$\n\r<>"']/.test(brut)) return false;
+  if (/[;|`$\n\r<>"]/.test(brut)) return false;
   if (!path.isAbsolute(brut)) return false;
   if (/^[\\/]{2}/.test(brut)) return false;      // chemin reseau
   /* L'existence du fichier, exigee aussi par cfg-set, n'est pas rejouee
@@ -98,7 +98,7 @@ function accepteDossier(v) {
   const brut = v.trim();
   if (brut === "") return true;
   if (brut.length > 512) return false;
-  if (/[;&|`$\n\r<>"']/.test(brut)) return false;
+  if (/[;|`$\n\r<>"]/.test(brut)) return false;
   if (!path.isAbsolute(brut)) return false;
   if (/^[\\/]{2}/.test(brut)) return false;      // chemin reseau
   return !brut.split(/[/\\]/).includes("..");
@@ -162,6 +162,28 @@ console.log("\n=== gameDir : ce qui passe et ce qui ne passe pas ===");
   ok(accepteDossier("/home/joueur; rm -rf /") === false,
      "une injection de commande est refusee");
   ok(accepteDossier(null) === false, "null est refuse");
+
+  /* Revue du 07/12/2026, G2 : ' et & sont des caracteres ordinaires d'un
+     nom de dossier Windows, et ces chemins ne passent jamais par un shell. */
+  const apostrophe = windows ? "C:\\Users\\Jean-Luc O'Brien\\EverGreen"
+                             : "/home/Jean-Luc O'Brien/.evergreen";
+  const esperluette = windows ? "D:\\Jeux & Co\\EverGreen" : "/srv/Jeux & Co/evergreen";
+  ok(accepteDossier(apostrophe) === true, "une apostrophe passe : " + apostrophe);
+  ok(accepteDossier(esperluette) === true, "une esperluette passe : " + esperluette);
+  ok(accepteJava(windows ? "C:\\Jeux & Co\\O'Brien\\bin\\java.exe" : "/opt/Jeux & Co/O'Brien/bin/java") === true,
+     "et de meme pour le chemin de Java");
+}
+
+console.log("\n=== Un chemin refuse est signale a l'interface ===");
+{
+  const bloc = mainSrc.slice(mainSrc.indexOf('ipcMain.handle("cfg-set"'),
+                             mainSrc.indexOf('ipcMain.handle("java-status"'));
+  ok(/const refus = \[\]/.test(bloc) && /\brefus,\s*\}\)/.test(bloc),
+     "cfg-set rend la liste des refus ({ cle, error }) avec la configuration");
+  ok(/ok: false,/.test(bloc) && /error: refus\.map/.test(bloc),
+     "et ok: false avec un message lisible quand quelque chose est refuse");
+  ok(!mainSrc.includes("[;&|`$") && mainSrc.includes("[;|`$"),
+     "le filtre de chemins ne refuse plus ' ni &");
 }
 
 console.log("\n=== mods : la forme est contrainte ===");
@@ -250,8 +272,15 @@ console.log("\n=== Le launcher reste seul ecrivain de config.json ===");
 
   /* Un identifiant inconnu est refuse, jamais ajoute : sans cela le jeu
      ferait grossir config.json de cles que rien ne lit. */
-  ok(/hasOwnProperty\.call\(mods, id\)/.test(app),
+  ok(/if \(!modDuCatalogue\(id\)\)/.test(app),
      "un identifiant inconnu du launcher est refuse plutot qu'ajoute");
+  /* La reference est le catalogue, pas cfg.mods : cfg.mods ne porte que
+     les mods deja touches, et un mod jamais bascule ne pouvait plus etre
+     regle depuis le jeu (revue du 07/12/2026, G1). */
+  ok(!/hasOwnProperty\.call\(mods, id\)/.test(app),
+     "et la reference n'est plus cfg.mods, mais le catalogue");
+  ok(/function modDuCatalogue\(id\)[\s\S]{0,400}MOD_CATALOG[\s\S]{0,400}new Set\(\)|function modDuCatalogue\(id\)[\s\S]{0,400}new Set\(\)[\s\S]{0,400}MOD_CATALOG/.test(mainSrc),
+     "le catalogue est lu dans un Set (aucune cle heritee comme __proto__)");
   ok(/typeof actif !== "boolean"/.test(app),
      "l'etat doit etre un booleen, pas une valeur qu'on interprete");
   ok(/writeCfg\(cfg\)/.test(app),

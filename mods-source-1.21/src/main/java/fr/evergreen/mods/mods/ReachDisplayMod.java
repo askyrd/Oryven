@@ -3,7 +3,9 @@ package fr.evergreen.mods.mods;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
+import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.math.Vec3d;
+import org.lwjgl.glfw.GLFW;
 import fr.evergreen.mods.HudMod;
 import fr.evergreen.mods.screen.Draw;
 import fr.evergreen.mods.Reglage;
@@ -25,14 +27,26 @@ public class ReachDisplayMod extends HudMod {
 			String.format("%." + opt("decimales", 1) + "f", lastReach));
 	}
 
+	/**
+	 * Mesure la portee d'un COUP, au point d'impact.
+	 *
+	 * Elle se mesurait a chaque battement, au simple survol, et jusqu'aux
+	 * PIEDS de la cible : un joueur vise au torse a 2,9 blocs s'affichait a
+	 * 3,4 — la portee etait surestimee, et changeait sans qu'on frappe.
+	 * Le point d'impact est celui ou le rayon du viseur touche la boite de
+	 * la cible, c'est-a-dire la distance que le serveur juge.
+	 */
+	public void recordClick(int button, int action) {
+		if (button != 0 || action != GLFW.GLFW_PRESS || !isEnabled()) return;
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client == null || client.player == null || client.currentScreen != null) return;
+		if (!(client.crosshairTarget instanceof EntityHitResult coup)) return;
+		Vec3d oeil = client.player.getEyePos();
+		lastReach = oeil.distanceTo(coup.getPos());
+	}
+
 	@Override
 	public void tick() {
-		MinecraftClient client = MinecraftClient.getInstance();
-		if (client.player != null && client.targetedEntity != null) {
-			Vec3d playerPos = client.player.getEyePos();
-			Vec3d entityPos = client.targetedEntity.getEntityPos();
-			lastReach = playerPos.distanceTo(entityPos);
-		}
 	}
 
 	@Override

@@ -37,6 +37,7 @@
  * et elle est isolee dans une seule methode pour etre facile a corriger.
  */
 
+const crypto = require("crypto");
 const fs = require("fs");
 const https = require("https");
 const path = require("path");
@@ -262,12 +263,13 @@ class FabricInstaller {
    * plantage apres une mise a jour censee le corriger. Rien ne l'aurait
    * signale, les deux fichiers portant le meme nom.
    *
-   * On compare la TAILLE, pas une empreinte : lire deux fois deux cents
-   * kilo-octets a chaque lancement pour un fichier qu'on produit soi-meme
-   * serait payer cher une certitude qu'on a deja. Deux builds du meme source
-   * font le meme octetage ; deux builds differents, non.
+   * On compare une EMPREINTE (sha256) du contenu. La taille seule ne suffit
+   * pas : une correction d'une ligne dans un mixin peut produire un jar du
+   * meme octetage, et l'ancien serait reste en place. La taille sert encore
+   * de raccourci : differente, le jar est perime sans rien lire. Lire deux
+   * jars de quelques centaines de kilo-octets au lancement coute peu.
    *
-   * @returns {boolean} vrai si le jar en place est identique en taille
+   * @returns {boolean} vrai si le jar en place est identique au livre
    */
   modsAJour(jarPath) {
     if (!jarPath) return false;
@@ -275,7 +277,10 @@ class FabricInstaller {
       const attendu = fs.statSync(jarPath).size;
       const pose = path.join(this.gameDir, "mods", path.basename(jarPath));
       if (!fs.existsSync(pose)) return false;
-      return fs.statSync(pose).size === attendu;
+      if (fs.statSync(pose).size !== attendu) return false;
+      const empreinte = (f) =>
+        crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex");
+      return empreinte(pose) === empreinte(jarPath);
     } catch {
       /* Dans le doute on reinstalle : recopier un fichier deja bon ne coute
          rien, laisser tourner un jar perime coute un plantage. */
@@ -334,7 +339,11 @@ class FabricInstaller {
     }
 
     return entries
-      .filter((e) => e.isDirectory() && e.name.startsWith("fabric-loader-"))
+      /* Le dossier seul ne fait pas un profil : sans son .json (installation
+         interrompue, dossier vide), le lancement echouerait. Meme critere
+         qu'isInstalled. */
+      .filter((e) => e.isDirectory() && e.name.startsWith("fabric-loader-")
+        && fs.existsSync(path.join(this.versionsDir, e.name, e.name + ".json")))
       .map((e) => {
         // fabric-loader-<loader>-<mc>
         const rest = e.name.slice("fabric-loader-".length);

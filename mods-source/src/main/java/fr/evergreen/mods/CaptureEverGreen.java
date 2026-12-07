@@ -55,6 +55,19 @@ public final class CaptureEverGreen {
     /** Improbable a taper par accident, et reconnaissable d'un coup d'oeil. */
     public static final String PREFIXE = "/evergreen-capture ";
 
+    /* Un SERVEUR peut, lui aussi, envoyer un message portant un ClickEvent
+     * RUN_COMMAND « /evergreen-capture supprimer <nom> » : un clic du joueur
+     * sur ce lien piege effacait une capture qu'il n'avait jamais montree.
+     *
+     * La suppression exige donc deux choses que seul ce client connait : un
+     * jeton tire au hasard pour la session, que le serveur ne voit jamais
+     * (la ligne est interceptee avant de partir), et un nom de capture que
+     * le client a lui-meme produite pendant la session. */
+    private static final String JETON =
+        new java.math.BigInteger(80, new java.security.SecureRandom()).toString(36);
+    private static final java.util.Set<String> PRODUITES =
+        java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+
     private CaptureEverGreen() {
     }
 
@@ -70,6 +83,7 @@ public final class CaptureEverGreen {
         if (original == null || fichier == null) return original;
 
         String nom = fichier.getFileName().toString();
+        PRODUITES.add(nom);
 
         Text out = original;
         out.append(new LiteralText("  "));
@@ -79,7 +93,7 @@ public final class CaptureEverGreen {
         out.append(ouvrir("§a[Ouvrir]", fichier.toFile(),
                           "Ouvrir la capture"));
         out.append(new LiteralText(" "));
-        out.append(action("§c[Supprimer]", PREFIXE + "supprimer " + nom,
+        out.append(action("§c[Supprimer]", PREFIXE + "supprimer " + JETON + " " + nom,
                           "Effacer definitivement cette capture"));
         return out;
     }
@@ -175,12 +189,28 @@ public final class CaptureEverGreen {
         }
     }
 
-    /** Efface la capture. Rend le message a montrer. */
-    public static String supprimer(String nom) {
+    /**
+     * Efface la capture. Rend le message a montrer.
+     *
+     * @param jetonEtNom « <jeton de session> <nom> », tel que enrichir() l'a
+     *                   pose dans le lien ; tout autre forme est refusee.
+     */
+    public static String supprimer(String jetonEtNom) {
+        if (jetonEtNom == null) return "§cSuppression refusee.";
+        String brut = jetonEtNom.trim();
+        int espace = brut.indexOf(' ');
+        if (espace <= 0) return "§cSuppression refusee.";
+        String jeton = brut.substring(0, espace);
+        String nom = brut.substring(espace + 1).trim();
+        if (!JETON.equals(jeton) || !PRODUITES.contains(nom)) {
+            return "§cSuppression refusee : ce lien ne vient pas de ce client.";
+        }
+
         Path p = resoudre(nom);
         if (p == null) return "§cCapture introuvable.";
         try {
             Files.delete(p);
+            PRODUITES.remove(nom);
             return "§aCapture supprimee.";
         } catch (Throwable t) {
             return "§cSuppression impossible.";

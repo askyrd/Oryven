@@ -66,4 +66,38 @@ public final class Fond {
         t.setDaemon(true);
         t.start();
     }
+
+    /* Le fil unique des ecritures de reglages. Un fil par requete ne
+       garantirait aucun ordre : deux bascules rapprochees du meme mod
+       pourraient arriver au launcher dans le desordre, et la derniere
+       ecrite ne serait pas la derniere voulue. Ici, elles passent l'une
+       apres l'autre, dans l'ordre des clics. */
+    private static final java.util.concurrent.ExecutorService FILE =
+        java.util.concurrent.Executors.newSingleThreadExecutor(
+            new java.util.concurrent.ThreadFactory() {
+                public Thread newThread(Runnable r) {
+                    Thread t = new Thread(r, "evergreen-reglages");
+                    /* Demon, pour la meme raison qu'executer(). */
+                    t.setDaemon(true);
+                    return t;
+                }
+            });
+
+    /**
+     * Comme executer(), mais en FILE : les taches passent une a une, dans
+     * l'ordre ou elles ont ete confiees. Pour les ecritures de reglages.
+     */
+    public static void enFile(final String nom, final Runnable tache) {
+        FILE.execute(new Runnable() {
+            public void run() {
+                try {
+                    tache.run();
+                } catch (Throwable e) {
+                    /* Throwable : meme raison que dans executer(). */
+                    EverGreenModsEntrypoint.LOGGER.warn(
+                        "Tache de fond « " + nom + " » en echec : " + e);
+                }
+            }
+        });
+    }
 }

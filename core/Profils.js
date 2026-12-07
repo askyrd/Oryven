@@ -141,7 +141,7 @@ function assainir(brut) {
     /* Le commentaire ci-dessus le promettait, le code ne le faisait pas :
        ni chemin absolu exige, ni traversee refusee, ni partage reseau. */
     if (typeof p.gameDir === "string" && p.gameDir.length <= 512
-        && !/[;&|`$\n\r<>"']/.test(p.gameDir)
+        && !/[;|`$\n\r<>"]/.test(p.gameDir)   // ' et & permis : aucun shell en aval
         && require("path").isAbsolute(p.gameDir)
         && !p.gameDir.split(/[/\\]/).includes("..")
         && !/^[\\/]{2}/.test(p.gameDir)) {

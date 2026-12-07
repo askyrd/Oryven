@@ -196,6 +196,11 @@ public final class AmisEverGreen {
 
         String api = ModManager.apiEndpoint();
         if (api == null || api.isEmpty()) return out;
+        /* Meme garde que EverGreenPresence.start() : ce qui part d'ici, c'est
+           la liste des amis du joueur. Une adresse refusee la-bas (http hors
+           bouclage, hote deguise) ne doit pas la recevoir ici. */
+        if (!AdresseLocale.estRelaisAcceptable(api)) return out;
+        if (api.endsWith("/")) api = api.substring(0, api.length() - 1);
 
         StringBuilder body = new StringBuilder("{\"uuids\":[");
         for (int i = 0; i < uuids.size(); i++) {

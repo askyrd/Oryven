@@ -84,8 +84,11 @@ public class MotionBlurMod extends HudMod {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.options.hudHidden) return;
 
-        int w = context.getScaledWindowWidth();
-        int h = context.getScaledWindowHeight();
+        /* L'ecran ENTIER dans le repere du HUD, reduit par son echelle :
+           sans la division, le voile ne couvrait que 70 % de l'ecran. */
+        final float f = fr.evergreen.mods.ModManager.facteurEchelle();
+        int w = Math.round(context.getScaledWindowWidth() / f);
+        int h = Math.round(context.getScaledWindowHeight() / f);
 
         int bands = 22;
         float depth = 0.16f;               // part de l'ecran couverte de chaque cote

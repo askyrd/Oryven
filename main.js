@@ -142,6 +142,32 @@ const { parseServerAddress, flatMotd } = require("./core/ServerAddress");
 const relais = require("./core/Relais");
 const promoHashes = require("./core/promo-hashes.json");
 
+/* Migration de `apiEndpoint` au chargement.
+ *
+ * Le lancement d'une partie recopie l'adresse effective dans config.json
+ * (voir plus bas, « Le mod lit apiEndpoint ») : chez tous ceux qui ont joue
+ * du temps du Worker Cloudflare, la valeur est restee figee sur un
+ * *.workers.dev supprime depuis — et une valeur presente passe avant le
+ * relais par defaut. On la remet a vide (= le relais) des qu'elle ne
+ * designe ni notre relais en https, ni l'API locale en bouclage (seules
+ * formes que cfg-set accepte). Revue du 07/12/2026, H1. */
+function apiEndpointPerime(valeur) {
+  if (valeur === undefined || valeur === null || valeur === "") return false;
+  if (typeof valeur !== "string") return true;
+  let u;
+  try { u = new URL(valeur); } catch { return true; }
+  if (/\.workers\.dev$/i.test(u.hostname)) return true;
+  const bouclage = u.hostname === "127.0.0.1" || u.hostname === "localhost"
+                || u.hostname === "[::1]" || u.hostname === "::1";
+  if (u.protocol === "http:" && bouclage) return false;
+  return !(u.protocol === "https:" && u.hostname === new URL(relais.ORIGINE).hostname);
+}
+if (apiEndpointPerime(cfg.apiEndpoint)) {
+  console.warn("apiEndpoint perime (" + cfg.apiEndpoint + ") : retour au relais par defaut.");
+  cfg.apiEndpoint = "";
+  try { writeCfg(cfg); } catch (e) { console.warn("Migration d'apiEndpoint non ecrite : " + e.message); }
+}
+
 /* Session de relais en cours, ou null hors ligne.
  *
  * Declaree ICI, et non a cote des fonctions qui l'affectent — elle l'etait
@@ -156,6 +182,13 @@ const promoHashes = require("./core/promo-hashes.json");
  * suffirait a rompre. Le meme piege a deja ete ferme sur `SEUIL_CREDIT` dans
  * core/Notifications.js et dans renderer/app.js ; il restait celui-ci. */
 let liveSession = null;
+
+/* Generation de session : avancee a chaque deconnexion et a chaque
+   connexion. Une reprise (au demarrage, ou au clic sur Jouer) la releve
+   avant ses attentes reseau et n'ecrit RIEN si elle a change entre-temps :
+   sans cela, une reprise lente rouvrait la session que le joueur venait de
+   fermer (revue du 07/12/2026, H3). */
+let generationSession = 0;
 
 const saveMgr = new SaveManager(DATA_DIR, console);
 saveMgr.load();
@@ -412,6 +445,23 @@ const api = new ApiManager(
   () => cfg.apiEndpoint || SHARED_PRESENCE_URL || localApi.endpoint || "", console,
   () => presenceToken);
 
+/* Identifiants du catalogue des mods, construits au premier appel :
+   MOD_CATALOG est declare plus bas dans ce fichier, et ces fonctions ne
+   sont appelees qu'une fois le module entierement charge. Un Set, et non un
+   objet : « __proto__ » ou « constructor » n'y sont jamais presents. */
+let idsDuCatalogue = null;
+function modDuCatalogue(id) {
+  if (!idsDuCatalogue) {
+    idsDuCatalogue = new Set();
+    for (const groupe of MOD_CATALOG) {
+      for (const m of (groupe && Array.isArray(groupe.items)) ? groupe.items : []) {
+        if (m && typeof m.id === "string") idsDuCatalogue.add(m.id);
+      }
+    }
+  }
+  return typeof id === "string" && idsDuCatalogue.has(id);
+}
+
 /**
  * Applique un reglage de mod demande DEPUIS LE JEU.
  *
@@ -441,10 +491,11 @@ function appliquerReglageMod(id, actif) {
 
   /* Un identifiant inconnu du launcher est refuse plutot qu'ajoute : sans
      cela, le jeu pourrait faire grossir config.json indefiniment avec des
-     cles que rien ne lit. La liste de reference est celle que l'interface
-     connait — elle est deja dans le fichier des le premier enregistrement
-     des options. */
-  if (!Object.prototype.hasOwnProperty.call(mods, id)) {
+     cles que rien ne lit. La liste de reference est le CATALOGUE, pas
+     cfg.mods : cfg.mods ne porte que les mods deja touches dans
+     l'interface, si bien qu'un mod jamais bascule ne pouvait pas etre regle
+     depuis le jeu (revue du 07/12/2026, G1). */
+  if (!modDuCatalogue(id)) {
     return { ok: false, error: "mod inconnu du launcher" };
   }
 
@@ -513,12 +564,19 @@ const ECHELLE_MAX = 150;
 const MENUS_MIN = 60;
 const MENUS_MAX = 150;
 
+/* Plancher des positions : 0, sauf le scoreboard du jeu 1.8.9, que le mod
+   range par ECART a sa place d origine et qui peut donc monter ou partir a
+   gauche (ScoreboardMod.positionMin). */
+function plancherHud(id) {
+  return id === "scoreboard" ? -HUD_MAX : 0;
+}
+
 function appliquerPositionHud(id, x, y, couleur, echelle, echelleMenus) {
   if (typeof id !== "string" || !id || id.length >= 64 || !/^[a-z0-9_]+$/.test(id)) {
     return { ok: false, error: "identifiant invalide" };
   }
   if (!Number.isInteger(x) || !Number.isInteger(y)
-      || x < 0 || y < 0 || x > HUD_MAX || y > HUD_MAX) {
+      || x < plancherHud(id) || y < plancherHud(id) || x > HUD_MAX || y > HUD_MAX) {
     return { ok: false, error: "position invalide" };
   }
 
@@ -558,9 +616,8 @@ function appliquerPositionHud(id, x, y, couleur, echelle, echelleMenus) {
     m = echelleMenus;
   }
 
-  const mods = (cfg.mods && typeof cfg.mods === "object" && !Array.isArray(cfg.mods))
-    ? cfg.mods : {};
-  if (!Object.prototype.hasOwnProperty.call(mods, id)) {
+  /* Le catalogue fait reference, pas cfg.mods (voir appliquerReglageMod). */
+  if (!modDuCatalogue(id)) {
     return { ok: false, error: "mod inconnu du launcher" };
   }
 
@@ -655,9 +712,8 @@ function appliquerOptionMod(id, cle, valeur) {
     return { ok: false, error: "valeur invalide" };
   }
 
-  const mods = (cfg.mods && typeof cfg.mods === "object" && !Array.isArray(cfg.mods))
-    ? cfg.mods : {};
-  if (!Object.prototype.hasOwnProperty.call(mods, id)) {
+  /* Le catalogue fait reference, pas cfg.mods (voir appliquerReglageMod). */
+  if (!modDuCatalogue(id)) {
     return { ok: false, error: "mod inconnu du launcher" };
   }
 
@@ -1787,8 +1843,13 @@ ipcMain.handle("cfg-get", () => publicCfg());
 
 ipcMain.handle("cfg-set", (_e, patch) => {
   if (!patch || typeof patch !== "object") return publicCfg();
+  /* Les chemins refuses etaient ignores en silence : le joueur croyait son
+     dossier enregistre. Chaque refus est maintenant rendu a l'interface dans
+     `refus` ([{ cle, error }]), en plus de la configuration reelle. */
+  const refus = [];
   for (const [k, v] of Object.entries(patch)) {
     if (!ALLOWED_KEYS.has(k)) continue;
+    const refuser = (error) => refus.push({ cle: k, error });
     if (k === "servers") {
       if (!Array.isArray(v)) continue;
       cfg.servers = v.filter((x) => typeof x === "string" && x.length < 260).slice(0, 100);
@@ -1833,18 +1894,24 @@ ipcMain.handle("cfg-set", (_e, patch) => {
       if (typeof v !== "string") continue;
       const brut = v.trim();
       if (brut === "") { cfg.javaPath = ""; continue; }
-      if (brut.length > 512) continue;
-      if (/[;&|`$\n\r<>"']/.test(brut)) continue;
-      if (!path.isAbsolute(brut)) continue;
+      if (brut.length > 512) { refuser("chemin trop long"); continue; }
+      /* ' et & permis (« O'Brien », « Jeux & Co ») : aucun shell en aval,
+         execFile et spawn sans shell dans launcher.js. */
+      if (/[;|`$\n\r<>"]/.test(brut)) { refuser("caractere interdit dans le chemin"); continue; }
+      if (!path.isAbsolute(brut)) { refuser("chemin absolu exige"); continue; }
       /* Un chemin RESEAU (\\hote\partage\java.exe, ou WebDAV via
          \\hote@SSL\...) passait : absolu, bon nom de fichier. Le binaire
          n'avait alors meme pas besoin d'exister sur cette machine, et la
          sonde « java -version » l'executait des le clic sur Jouer. On exige
          un fichier LOCAL et present. */
-      if (cheminReseau(brut)) continue;
+      if (cheminReseau(brut)) { refuser("chemin reseau refuse"); continue; }
       const base = path.basename(brut).toLowerCase();
-      if (base !== "java" && base !== "java.exe" && base !== "javaw.exe") continue;
-      try { if (!fs.statSync(brut).isFile()) continue; } catch { continue; }
+      if (base !== "java" && base !== "java.exe" && base !== "javaw.exe") {
+        refuser("le fichier doit etre java, java.exe ou javaw.exe"); continue;
+      }
+      let fichier = false;
+      try { fichier = fs.statSync(brut).isFile(); } catch { fichier = false; }
+      if (!fichier) { refuser("fichier introuvable"); continue; }
       cfg.javaPath = brut;
       continue;
     }
@@ -1855,19 +1922,20 @@ ipcMain.handle("cfg-set", (_e, patch) => {
       if (typeof v !== "string") continue;
       const brut = v.trim();
       if (brut === "") { cfg.gameDir = ""; continue; }
-      if (brut.length > 512) continue;
-      if (/[;&|`$\n\r<>"']/.test(brut)) continue;
-      if (!path.isAbsolute(brut)) continue;
+      if (brut.length > 512) { refuser("chemin trop long"); continue; }
+      /* ' et & acceptes : meme raison que javaPath, aucun shell en aval. */
+      if (/[;|`$\n\r<>"]/.test(brut)) { refuser("caractere interdit dans le chemin"); continue; }
+      if (!path.isAbsolute(brut)) { refuser("chemin absolu exige"); continue; }
       /* Le « .. » se cherche dans le chemin TEL QU'ECRIT, jamais apres
          normalisation : normalize() resout justement les traversees, si
          bien que « /home/x/../../etc » lui ressort « /etc » — plus aucun
          « .. » a trouver, et le controle ne controlait rien. Ce qu'on veut
          refuser, c'est l'intention d'echapper, pas seulement son resultat. */
-      if (brut.split(/[/\\]/).includes("..")) continue;
+      if (brut.split(/[/\\]/).includes("..")) { refuser("« .. » interdit dans le chemin"); continue; }
       /* Un dossier de jeu sur le partage d'un tiers lui donnerait les
          profils de version, lus sans empreinte : la classe principale et
          les bibliotheques seraient les siennes. */
-      if (cheminReseau(brut)) continue;
+      if (cheminReseau(brut)) { refuser("chemin reseau refuse"); continue; }
       cfg.gameDir = brut;
       continue;
     }
@@ -2001,7 +2069,12 @@ ipcMain.handle("cfg-set", (_e, patch) => {
     cfg[k] = v;
   }
   writeCfg(cfg);
-  return publicCfg();
+  if (!refus.length) return publicCfg();
+  return Object.assign(publicCfg(), {
+    ok: false,
+    error: refus.map((r) => r.cle + " : " + r.error).join(" ; "),
+    refus,
+  });
 });
 
 /* Etat des runtimes Java installes par le launcher. */
@@ -2053,10 +2126,26 @@ ipcMain.handle("fabric-status", (_e, mcVersion) => {
   catch (e) { return { error: String(e && e.message || e) }; }
 });
 
-ipcMain.handle("fabric-install", async (_e, mcVersion) => {
+/* Installations Fabric en cours, par dossier de jeu et version. Un double
+   clic lancait deux installations concurrentes qui ecrivaient les memes
+   fichiers (profil, bibliotheques, jar de mods) en meme temps : le second
+   appel recoit desormais la promesse du premier (revue du 07/12/2026, A11). */
+const installationsFabric = new Map();
+
+ipcMain.handle("fabric-install", (_e, mcVersion) => {
   if (typeof mcVersion !== "string" || mcVersion.length > 40) {
     return { ok: false, error: "version invalide" };
   }
+  const cle = gameDirPour(mcVersion) + "|" + mcVersion;
+  const enCours = installationsFabric.get(cle);
+  if (enCours) return enCours;
+  const p = installerFabric(mcVersion)
+    .finally(() => { installationsFabric.delete(cle); });
+  installationsFabric.set(cle, p);
+  return p;
+});
+
+async function installerFabric(mcVersion) {
   const inst = fabricInst(mcVersion);
   try {
     const r = await inst.install(mcVersion,
@@ -2090,7 +2179,7 @@ ipcMain.handle("fabric-install", async (_e, mcVersion) => {
   } catch (e) {
     return { ok: false, error: String(e && e.message || e) };
   }
-});
+}
 
 ipcMain.handle("shader-status", () => {
   try { return shaderMgr().status(); }
@@ -2658,6 +2747,8 @@ ipcMain.handle("auth-login", async (_e, opts) => {
       shouldCancel: () => cancelAuth,
     });
 
+    /* Une reprise encore en vol ne doit pas ecraser ce compte-ci. */
+    generationSession++;
     cfg.account = {
       name: r.profile.name,
       uuid: r.profile.uuid,
@@ -2671,7 +2762,8 @@ ipcMain.handle("auth-login", async (_e, opts) => {
     };
     writeCfg(cfg);
     if (r.refreshToken) saveSecret(r.refreshToken);
-    liveSession = { name: r.profile.name, uuid: r.profile.uuid, accessToken: r.mcToken, type: "msa" };
+    liveSession = { name: r.profile.name, uuid: r.profile.uuid, accessToken: r.mcToken, type: "msa",
+                    mcExpiresAt: r.mcExpiresAt };
     await poserSessionRelais(r);
     /* Sans attendre : le jeton de presence ne sert qu'au badge, et une
        connexion reussie ne doit pas se faire retarder par lui. */
@@ -2704,9 +2796,20 @@ ipcMain.handle("auth-login", async (_e, opts) => {
  * l'approbation de Mojang et le jeton de reprise.
  */
 async function poserSessionRelais(r) {
+  const visee = liveSession;
   try {
     const sess = await auth.obtenirSessionRelais(r.mcToken, r.profile.uuid);
-    if (liveSession) liveSession.relayToken = sess.token;
+    /* Seulement sur la session pour laquelle on l'a demandee : une
+       deconnexion ou un changement de compte pendant la preuve ne doit pas
+       recevoir le jeton d'un autre. */
+    if (liveSession && liveSession === visee) {
+      liveSession.relayToken = sess.token;
+      /* Le relais donne la duree de vie (12 h) : on la retient pour
+         renouveler AVANT l'expiration plutot qu'apres un 401. */
+      const ttl = Number(sess.ttl);
+      liveSession.relayExpiresAt = Number.isFinite(ttl) && ttl > 0
+        ? Date.now() + ttl * 1000 : 0;
+    }
   } catch (e) {
     console.error("Session de relais indisponible : " + e.message);
   }
@@ -2813,8 +2916,14 @@ async function reprendreSession() {
         + "ou fichier ecrit par une autre installation)",
     };
   }
+  const generation = generationSession;
   try {
     const r = await auth.refresh(clientIdActif(), rt);
+    /* Deconnexion (ou autre connexion) pendant le rafraichissement : on
+       n'ecrit rien, sinon le compte ferme reapparaitrait (H3). */
+    if (generation !== generationSession) {
+      return { ok: false, annulee: true, error: "reprise annulee : la session a change entre-temps" };
+    }
     cfg.account = {
       name: r.profile.name, uuid: r.profile.uuid,
       avatarUrl: r.profile.avatarUrl, skinUrl: r.profile.skinUrl,
@@ -2822,8 +2931,12 @@ async function reprendreSession() {
     };
     writeCfg(cfg);
     if (r.refreshToken) saveSecret(r.refreshToken);
-    liveSession = { name: r.profile.name, uuid: r.profile.uuid, accessToken: r.mcToken, type: "msa" };
+    liveSession = { name: r.profile.name, uuid: r.profile.uuid, accessToken: r.mcToken, type: "msa",
+                    mcExpiresAt: r.mcExpiresAt };
     await poserSessionRelais(r);
+    if (generation !== generationSession) {
+      return { ok: false, annulee: true, error: "reprise annulee : la session a change entre-temps" };
+    }
     obtenirJetonPresence().catch(() => {});
     /* Cas le plus courant, et celui qui manquait : au demarrage, la page est
        peinte avant la reprise de session. */
@@ -2840,6 +2953,9 @@ async function reprendreSession() {
 }
 
 ipcMain.handle("auth-logout", () => {
+  /* Toute reprise encore en vol devient caduque (H3). */
+  generationSession++;
+  repriseDuDemarrage = null;
   delete cfg.account;
   cfg.secretEncrypted = false;
   writeCfg(cfg);
@@ -2974,16 +3090,26 @@ async function lancerPartie(versionId) {
     if (!liveSession) {
       const rt = loadSecret();
       if (!rt) return { ok: false, error: "Session expiree, reconnecte-toi." };
+      const generation = generationSession;
       try {
         const r = await auth.refresh(clientIdActif(), rt);
+        /* Deconnexion pendant le rafraichissement : ne pas rouvrir (H3). */
+        if (generation !== generationSession) {
+          return { ok: false, error: "Session fermee pendant la reconnexion." };
+        }
         if (r.refreshToken) saveSecret(r.refreshToken);
-        liveSession = { name: r.profile.name, uuid: r.profile.uuid, accessToken: r.mcToken, type: "msa" };
-    await poserSessionRelais(r);
+        liveSession = { name: r.profile.name, uuid: r.profile.uuid, accessToken: r.mcToken, type: "msa",
+                        mcExpiresAt: r.mcExpiresAt };
+        await poserSessionRelais(r);
       } catch (err) { return { ok: false, error: "Session expiree : " + err.message }; }
     }
+    /* Le jeton Minecraft vit 24 h : un launcher reste ouvert plus longtemps
+       lancait le jeu avec un jeton mort (H2). */
+    await assurerJetonMcFrais();
+    if (!liveSession) return { ok: false, error: "Session expiree, reconnecte-toi." };
     sess = liveSession;
 
-    const lic = await auth.checkLicense(await jetonRelais());
+    const lic = await auth.checkLicense(await jetonRelais(), jetonRelaisApresRefus);
     adminVerifie = lic.licensed === true && lic.admin === true;
 
     if (!lic.licensed) {
@@ -3533,9 +3659,18 @@ ipcMain.handle("game-kill", () => {
  * Le jeton est relu a chaque appel plutot que capture une fois : une session
  * rafraichie remplace `liveSession`, et un jeton fige serait perime.
  */
-function relayPost(url, body) {
-  if (!liveSession) return Promise.resolve({ status: 401, body: { ok: false, error: "non_authentifie" } });
-  return jetonRelais().then((j) => auth.postJson(url, body, auth.bearer(j)));
+async function relayPost(url, body) {
+  if (!liveSession) return { status: 401, body: { ok: false, error: "non_authentifie" } };
+  const j = await jetonRelais();
+  const r = await auth.postJson(url, body, auth.bearer(j));
+  /* 401 : la session du relais a expire (12 h) ou a ete revoquee. Elle
+     restait pourtant en memoire, et chaque appel suivant echouait de meme
+     jusqu'au redemarrage. On l'oublie, on refait la preuve UNE fois, et on
+     rejoue la requete (revue du 07/12/2026, H2). */
+  if (r.status !== 401 || !j || !liveSession) return r;
+  const neuf = await jetonRelaisApresRefus(j);
+  if (!neuf || neuf === j) return r;
+  return auth.postJson(url, body, auth.bearer(neuf));
 }
 
 /**
@@ -3585,15 +3720,86 @@ async function idAmitieParPseudo(pseudo, ou) {
  * plutot que de confier le compte a un tiers.
  */
 let derniereTentativeRelais = 0;
+let preuveRelaisEnCours = null;
 async function jetonRelais() {
   if (!liveSession) return "";
+  /* Une session de relais vit 12 h : passee son echeance (a une minute
+     pres), on la remplace plutot que d'attendre le 401 (H2). */
+  if (liveSession.relayToken && liveSession.relayExpiresAt
+      && Date.now() > liveSession.relayExpiresAt - 60000) {
+    liveSession.relayToken = null;
+    liveSession.relayExpiresAt = 0;
+    derniereTentativeRelais = 0;
+  }
   if (liveSession.relayToken) return liveSession.relayToken;
-  if (liveSession.type !== "msa" || !liveSession.accessToken) return "";
+  if (liveSession.type !== "msa") return "";
+  /* Une seule preuve a la fois : plusieurs appels refuses ensemble ne
+     doivent pas en lancer chacun une. */
+  if (preuveRelaisEnCours) {
+    await preuveRelaisEnCours;
+    return (liveSession && liveSession.relayToken) || "";
+  }
   const maintenant = Date.now();
   if (maintenant - derniereTentativeRelais < 30000) return "";
   derniereTentativeRelais = maintenant;
-  await poserSessionRelais({ mcToken: liveSession.accessToken, profile: { uuid: liveSession.uuid } });
+  preuveRelaisEnCours = (async () => {
+    /* La preuve exige un jeton Minecraft valide (24 h) : on le renouvelle
+       d'abord s'il est perime. */
+    await assurerJetonMcFrais();
+    const s = liveSession;
+    if (!s || !s.accessToken) return;
+    await poserSessionRelais({ mcToken: s.accessToken, profile: { uuid: s.uuid } });
+  })().finally(() => { preuveRelaisEnCours = null; });
+  await preuveRelaisEnCours;
   return (liveSession && liveSession.relayToken) || "";
+}
+
+/**
+ * Jeton a presenter apres un 401 du relais : oublie celui qui vient d'etre
+ * refuse, et en obtient un neuf sans attendre la pause de 30 s. Rend "" si
+ * la preuve echoue — l'appelant garde alors la reponse 401 d'origine.
+ */
+async function jetonRelaisApresRefus(refuse) {
+  if (!liveSession) return "";
+  if (refuse && liveSession.relayToken === refuse) {
+    liveSession.relayToken = null;
+    liveSession.relayExpiresAt = 0;
+    derniereTentativeRelais = 0;
+  }
+  return jetonRelais();
+}
+
+/**
+ * Renouvelle le jeton Minecraft de la session s'il est expire (ou le sera
+ * dans cinq minutes), par le rafraichissement Microsoft deja utilise a la
+ * reprise. Sans effet hors session Microsoft. Une seule tentative a la
+ * fois, et pas plus d'une toutes les 30 s en cas d'echec.
+ */
+let renouvellementMc = null;
+let derniereTentativeMc = 0;
+function assurerJetonMcFrais() {
+  const s = liveSession;
+  if (!s || s.type !== "msa" || !s.mcExpiresAt) return Promise.resolve();
+  if (Date.now() < s.mcExpiresAt - 5 * 60 * 1000) return Promise.resolve();
+  if (renouvellementMc) return renouvellementMc;
+  if (Date.now() - derniereTentativeMc < 30000) return Promise.resolve();
+  derniereTentativeMc = Date.now();
+  const generation = generationSession;
+  renouvellementMc = (async () => {
+    const rt = loadSecret();
+    if (!rt) return;
+    try {
+      const r = await auth.refresh(clientIdActif(), rt);
+      /* Deconnexion ou autre compte entre-temps : on n'ecrit rien (H3). */
+      if (generation !== generationSession || liveSession !== s) return;
+      if (r.refreshToken) saveSecret(r.refreshToken);
+      s.accessToken = r.mcToken;
+      s.mcExpiresAt = r.mcExpiresAt;
+    } catch (e) {
+      console.error("Renouvellement du jeton Minecraft impossible : " + e.message);
+    }
+  })().finally(() => { renouvellementMc = null; });
+  return renouvellementMc;
 }
 
 /* Chemin reseau ou de peripherique Windows : \\hote\..., //hote/...,
@@ -3858,7 +4064,7 @@ ipcMain.handle("license-status", async () => {
   if (!liveSession) {
     return { ok: false, applicable: true, licensed: false, status: "signed_out" };
   }
-  const lic = await auth.checkLicense(await jetonRelais());
+  const lic = await auth.checkLicense(await jetonRelais(), jetonRelaisApresRefus);
   // Le droit au hors-ligne se gagne ici aussi : c'est le premier controle
   // de la session, bien avant que le joueur clique sur Jouer.
   adminVerifie = lic.licensed === true && lic.admin === true;
@@ -4288,12 +4494,46 @@ function varInt(v) { const b = []; do { let t = v & 0x7f; v >>>= 7; if (v !== 0)
 function pk(id, d) { const body = Buffer.concat([varInt(id), d]); return Buffer.concat([varInt(body.length), body]); }
 function pstr(s) { const b = Buffer.from(s, "utf8"); return Buffer.concat([varInt(b.length), b]); }
 
-ipcMain.handle("server-ping", (_e, address) => {
-  return new Promise((resolve) => {
-    const parsed = parseServerAddress(address);
-    if (!parsed.ok) return resolve({ ok: false, error: parsed.error });
-    const { host, port } = parsed;
+/**
+ * Hote et port reellement a joindre pour une adresse saisie.
+ *
+ * Sans port ecrit, le client Minecraft consulte l'enregistrement SRV
+ * _minecraft._tcp.<hote> avant de se rabattre sur <hote>:25565. Le ping ne
+ * le faisait pas : un serveur publie par SRV sur un autre port paraissait
+ * « injoignable » dans le launcher et marchait pourtant en jeu (revue du
+ * 07/12/2026, B3). Toute erreur ou absence de SRV ramene au repli habituel.
+ */
+async function resoudreCibleMinecraft(parsed) {
+  const { host, port, portExplicite } = parsed;
+  if (portExplicite || net.isIP(host)) return { host, port };
+  let minuteur = null;
+  try {
+    const srv = await Promise.race([
+      require("dns").promises.resolveSrv("_minecraft._tcp." + host),
+      new Promise((_r, rejeter) => {
+        minuteur = setTimeout(() => rejeter(new Error("delai SRV")), 3000);
+      }),
+    ]);
+    /* La cible vient du DNS, donc d'un tiers : meme forme qu'une adresse
+       saisie, port borne. */
+    const valides = (Array.isArray(srv) ? srv : []).filter((e) => e
+      && typeof e.name === "string" && /^[\w.\-]{1,253}$/.test(e.name)
+      && Number.isInteger(e.port) && e.port >= 1 && e.port <= 65535);
+    if (valides.length) {
+      valides.sort((a, b) => (a.priority - b.priority) || (b.weight - a.weight));
+      return { host: valides[0].name.replace(/\.$/, ""), port: valides[0].port };
+    }
+  } catch { /* pas d'enregistrement SRV : repli sur l'hote et le port par defaut */ }
+  finally { if (minuteur) clearTimeout(minuteur); }
+  return { host, port };
+}
 
+ipcMain.handle("server-ping", async (_e, address) => {
+  const parsed = parseServerAddress(address);
+  if (!parsed.ok) return { ok: false, error: parsed.error };
+  const { host, port } = await resoudreCibleMinecraft(parsed);
+
+  return new Promise((resolve) => {
     const sock = new net.Socket();
     let buf = Buffer.alloc(0);
     const t0 = Date.now();

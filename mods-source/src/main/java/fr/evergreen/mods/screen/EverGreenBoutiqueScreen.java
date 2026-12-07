@@ -855,13 +855,27 @@ public class EverGreenBoutiqueScreen extends Screen {
 
     public void defiler(int crans) {
         if (crans == 0 || etat == null) return;
-        /* Un cran = une rangee, pas une piece. Avancer d'une seule carte
-           dans une grille de quatre colonnes decale tout l'alignement et
-           donne l'impression que la grille glisse de travers. */
-        offset -= crans * colonnes();
-        if (offset < 0) offset = 0;
-        int max = Math.max(0, visible().size() - visibles());
-        if (offset > max) offset = max;
+        /* Colonnes et rangees dans le repere AGRANDI, celui du dessin (voir
+           render) : calculees ici sur la largeur reelle, elles ne
+           correspondaient plus a la grille affichee des que l'echelle des
+           menus differait de 100 %, et un cran sautait de travers. */
+        final int largeurReelle = this.width;
+        final int hauteurReelle = this.height;
+        final float f = Echelle.facteur(largeurReelle);
+        this.width  = Echelle.virtuel(largeurReelle, f);
+        this.height = Echelle.virtuel(hauteurReelle, f);
+        try {
+            /* Un cran = une rangee, pas une piece. Avancer d'une seule carte
+               dans une grille de quatre colonnes decale tout l'alignement et
+               donne l'impression que la grille glisse de travers. */
+            offset -= crans * colonnes();
+            if (offset < 0) offset = 0;
+            int max = Math.max(0, visible().size() - visibles());
+            if (offset > max) offset = max;
+        } finally {
+            this.width  = largeurReelle;
+            this.height = hauteurReelle;
+        }
     }
 
     /** Echap revient au menu, jamais a l'ecran nul (voir EverGreenScreen). */

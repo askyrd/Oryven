@@ -9,9 +9,11 @@ import fr.evergreen.mods.mods.*;
 
 @Mixin(Mouse.class)
 public class MouseMixin {
-	@Inject(method = "onMouseScroll", at = @At("HEAD"))
+	/* Annulable : pendant le zoom, la molette regle le grossissement, et
+	   ne doit pas AUSSI faire defiler la barre d'objets. */
+	@Inject(method = "onMouseScroll", at = @At("HEAD"), cancellable = true)
 	private void onScroll(long window, double horizontal, double vertical, CallbackInfo ci) {
-		if (ZoomMod.instance != null) ZoomMod.instance.handleScroll(vertical);
+		if (ZoomMod.instance != null && ZoomMod.instance.handleScroll(vertical)) ci.cancel();
 	}
 
 	/* La signature a change en 1.21.11, et c'est ce qui faisait planter le
@@ -34,7 +36,12 @@ public class MouseMixin {
 	                           int action, CallbackInfo ci) {
 		final int button = input.button();
 		if (CpsCounterMod.instance != null) CpsCounterMod.instance.recordClick(button, action);
-		if (ComboCounterMod.instance != null) ComboCounterMod.instance.recordClick(button);
+		if (ComboCounterMod.instance != null) ComboCounterMod.instance.recordClick(button, action);
+		/* La portee se mesure au COUP, pas au survol. ReachDisplayMod n'a pas
+		   de champ `instance` : on le retrouve par son identifiant. */
+		if (fr.evergreen.mods.HudRenderer.parId("reach") instanceof ReachDisplayMod reach) {
+			reach.recordClick(button, action);
+		}
 		/* Keystrokes a besoin de l'etat TENU, pas seulement des
 		   enfoncements : LWJGL 3 n'expose pas l'etat d'un bouton comme
 		   LWJGL 2 le faisait, et sans ce relais la rangee des clics

@@ -74,6 +74,27 @@ public final class ModManager {
         "replay"       // chronometre sans enregistrement
     );
 
+    /* UN client pour toutes les requetes au launcher.
+
+       Chaque appel en construisait un neuf — un selecteur et ses fils a
+       chaque clic, et quarante d'affilee pour « Ranger ». Le client est
+       concu pour etre partage et sans danger entre fils. */
+    private static final java.net.http.HttpClient HTTP = java.net.http.HttpClient.newBuilder()
+        .connectTimeout(java.time.Duration.ofSeconds(3))
+        .build();
+
+    /* Les ecritures en serie (Ranger, Remettre) partent d'ici, HORS du fil
+       de rendu. Synchrones, elles enchainaient une requete par mod : un
+       launcher lent figeait le jeu jusqu'a trois secondes PAR mod. Un seul
+       fil, pour que les ecritures arrivent dans l'ordre ou on les a faites ;
+       demon, pour ne jamais retenir la fermeture du jeu. */
+    private static final java.util.concurrent.ExecutorService ARRIERE =
+        java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "EverGreen-reglages");
+            t.setDaemon(true);
+            return t;
+        });
+
     private static final Map<String, Boolean> enabled = new HashMap<>();
 
     /* Tous les identifiants portes, dans l'ordre d'enregistrement.
@@ -572,10 +593,8 @@ public final class ModManager {
                     .POST(java.net.http.HttpRequest.BodyPublishers.ofString(corps))
                     .build();
 
-            java.net.http.HttpResponse<String> res = java.net.http.HttpClient.newBuilder()
-                .connectTimeout(java.time.Duration.ofSeconds(3))
-                .build()
-                .send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
+            java.net.http.HttpResponse<String> res =
+                HTTP.send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
 
             return res.statusCode() == 200;
         } catch (Exception e) {
@@ -624,10 +643,8 @@ public final class ModManager {
                     .header("X-EverGreen-Local", jeton)
                     .POST(java.net.http.HttpRequest.BodyPublishers.ofString(corps))
                     .build();
-            java.net.http.HttpResponse<String> res = java.net.http.HttpClient.newBuilder()
-                .connectTimeout(java.time.Duration.ofSeconds(3))
-                .build()
-                .send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
+            java.net.http.HttpResponse<String> res =
+                HTTP.send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
 
             int code = res.statusCode();
             if (code == 200) {
@@ -867,19 +884,52 @@ public final class ModManager {
      * @return vrai si le launcher a confirme l avoir retenue
      */
     public static boolean setPosition(String modId, int x, int y) {
+        int[] p = poserPosition(modId, x, y);
+        if (p == null) return false;
+        /* La couleur deja choisie part avec : la route ecrit l entree
+           entiere, et omettre la teinte l effacerait a chaque
+           deplacement. */
+        return persisterHud(modId, p[0], p[1], couleursHud.get(modId));
+    }
+
+    /**
+     * Meme chose, mais l'ecriture part en ARRIERE-PLAN.
+     *
+     * Pour les gestes qui touchent tous les blocs d'un coup (Ranger,
+     * Remettre) : la position est appliquee tout de suite, et les requetes
+     * suivent sans figer le jeu. Rend vrai si le mod existe.
+     */
+    public static boolean setPositionEnArriere(String modId, int x, int y) {
+        final int[] p = poserPosition(modId, x, y);
+        if (p == null) return false;
+        final Integer couleur = couleursHud.get(modId);
+        try {
+            ARRIERE.execute(() -> {
+                if (!persisterHud(modId, p[0], p[1], couleur)) {
+                    EverGreenModsEntrypoint.LOGGER.warn(
+                        "Position de {} non enregistree (launcher injoignable).", modId);
+                }
+            });
+        } catch (Exception e) {
+            /* Executeur refuse (jeu en fermeture) : la position vaut pour
+               cette partie, comme quand le launcher ne repond pas. */
+        }
+        return true;
+    }
+
+    /** Borne et applique une position en memoire. Null si le mod est inconnu. */
+    private static int[] poserPosition(String modId, int x, int y) {
         HudMod mod = HudRenderer.parId(modId);
-        if (mod == null) return false;
+        if (mod == null) return null;
         if (x < 0) x = 0;
         if (y < 0) y = 0;
         if (x > HUD_MAX) x = HUD_MAX;
         if (y > HUD_MAX) y = HUD_MAX;
 
         mod.setPosition(x, y);
-        positionsHud.put(modId, new int[] { x, y });
-        /* La couleur deja choisie part avec : la route ecrit l entree
-           entiere, et omettre la teinte l effacerait a chaque
-           deplacement. */
-        return persisterHud(modId, x, y, couleursHud.get(modId));
+        int[] p = new int[] { x, y };
+        positionsHud.put(modId, p);
+        return p;
     }
 
     /* ------------------------------------------------------------------ */
@@ -960,10 +1010,8 @@ public final class ModManager {
                     .POST(java.net.http.HttpRequest.BodyPublishers.ofString(corps))
                     .build();
 
-            java.net.http.HttpResponse<String> res = java.net.http.HttpClient.newBuilder()
-                .connectTimeout(java.time.Duration.ofSeconds(3))
-                .build()
-                .send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
+            java.net.http.HttpResponse<String> res =
+                HTTP.send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
             return res.statusCode() == 200;
         } catch (Exception e) {
             return false;
@@ -1033,10 +1081,8 @@ public final class ModManager {
                     .POST(java.net.http.HttpRequest.BodyPublishers.ofString(corps))
                     .build();
 
-            java.net.http.HttpResponse<String> res = java.net.http.HttpClient.newBuilder()
-                .connectTimeout(java.time.Duration.ofSeconds(3))
-                .build()
-                .send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
+            java.net.http.HttpResponse<String> res =
+                HTTP.send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
 
             return res.statusCode() == 200;
         } catch (Exception e) {

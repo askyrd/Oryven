@@ -445,5 +445,28 @@ console.log("\n=== Le titre range est celui qui a servi a comparer ===");
   fs.rmSync(d, { recursive: true, force: true });
 }
 
+console.log("\n=== Un releve incomplet n'efface pas le repere ===");
+{
+  /* Le repere etait remplace en bloc : un releve sans `demandes` y mettait
+     [], et le releve complet suivant reannoncait toutes les demandes en
+     attente ; sans `licence`, il y mettait null. */
+  const d = dossier();
+  const n = neuf(d);
+  n.observer({ licence: "pending", coins: 100, source: "serveur", demandes: ["Bob"] });
+  ok(n.observer({}) === 0, "un releve vide n'annonce rien");
+  ok(n.repere.licence === "pending" && n.repere.coins === 100
+     && n.repere.source === "serveur" && n.repere.demandes.join() === "Bob",
+     "et le repere garde chaque champ : " + JSON.stringify(n.repere));
+  ok(n.observer({ licence: "pending", coins: 100, source: "serveur", demandes: ["Bob"] }) === 0,
+     "Bob n'est pas reannonce apres un releve sans demandes");
+  n.observer({ coins: 100, source: "serveur" });
+  ok(n.observer({ licence: "active" }) === 1,
+     "la transition de licence survit a un releve qui ne la portait pas");
+  const relu = new Notifications(d);
+  ok(relu.repere.demandes.join() === "Bob" && relu.repere.licence === "active",
+     "la fusion est bien celle ecrite sur le disque");
+  fs.rmSync(d, { recursive: true, force: true });
+}
+
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
 process.exitCode = fails ? 1 : 0;

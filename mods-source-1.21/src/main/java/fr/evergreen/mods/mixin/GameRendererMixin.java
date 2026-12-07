@@ -52,8 +52,15 @@ public class GameRendererMixin {
                                 CallbackInfoReturnable<Float> cir) {
         if (!ModManager.isModEnabled("zoom")) return;
 
+        /* La MAIN se dessine avec changing = false : elle ne doit pas etre
+           grossie — un telescope ne grossit pas la main qui le tient. */
+        if (!changing) return;
+
+        /* Sur le facteur LISSE, et pas seulement touche tenue : sinon la
+           sortie du zoom sautait d'un coup a la vue normale, quoi que dise
+           la transition douce. */
         ZoomMod zoom = ZoomMod.instance;
-        if (zoom == null || !zoom.isZooming()) return;
+        if (zoom == null || zoom.getFactor() == 1.0) return;
 
         double fov = cir.getReturnValue();
         cir.setReturnValue((float) (fov / zoom.getFactor()));

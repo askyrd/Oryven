@@ -3,6 +3,16 @@
   "key.evergreen.emote": "Émote",
   "key.evergreen.zoom": "Zoom",
   "key.evergreen.freelook": "Vue libre",
+  "key.evergreen.autotext.1": "Message rapide 1",
+  "key.evergreen.autotext.2": "Message rapide 2",
+  "key.evergreen.autotext.3": "Message rapide 3",
+  "key.evergreen.autotext.4": "Message rapide 4",
+  "key.evergreen.autotext.5": "Message rapide 5",
+  "key.evergreen.autotext.6": "Message rapide 6",
+  "key.evergreen.autotext.7": "Message rapide 7",
+  "key.evergreen.autotext.8": "Message rapide 8",
+
+  "key.category.evergreen.principal": "EverGreen",
 
   "key.categories.evergreen.principal": "EverGreen",
   "evergreen.principal": "EverGreen"

@@ -176,7 +176,105 @@ const ALICE = "11111111-1111-4111-8111-111111111111";
     ok(/reconnecte/i.test(perime.error),
        "la, conseiller une reconnexion est le bon conseil");
 
+    /* Revue du 07/12/2026, H2 : un 401 n'est plus definitif quand
+       l'appelant sait renouveler la session du relais. Un seul essai. */
+    {
+      const vus = [];
+      let appels = 0;
+      https.request = function (opts, cb) {
+        vus.push(opts.headers.Authorization);
+        const statut = vus.length === 1 ? 401 : 200;
+        const corps = statut === 401 ? { ok: false, error: "non_authentifie" }
+                                     : { ok: true, licensed: true, status: "active" };
+        const res = new EventEmitter();
+        res.statusCode = statut;
+        res.setEncoding = () => {};
+        const req = new EventEmitter();
+        req.write = () => {}; req.end = () => {}; req.setTimeout = () => {}; req.destroy = () => {};
+        setImmediate(() => {
+          cb(res);
+          setImmediate(() => { res.emit("data", JSON.stringify(corps)); res.emit("end"); });
+        });
+        return req;
+      };
+      const renouvele = await auth.checkLicense("vieux", async (refuse) => {
+        appels++;
+        return refuse === "vieux" ? "neuf" : "";
+      });
+      ok(appels === 1, "le renouvellement est demande une fois apres un 401 (" + appels + ")");
+      ok(vus.length === 2 && vus[1] === "Bearer neuf", "et la requete est rejouee avec le jeton neuf");
+      ok(renouvele.licensed === true, "le joueur n'est plus renvoye a la reconnexion");
+    }
+
+    /* Revue du 07/12/2026, B1 : connexion coupee PENDANT le corps. La
+       promesse ne se reglait jamais ; elle doit maintenant echouer. */
+    {
+      https.request = function (opts, cb) {
+        const res = new EventEmitter();
+        res.statusCode = 200;
+        res.setEncoding = () => {};
+        const req = new EventEmitter();
+        req.write = () => {}; req.end = () => {}; req.setTimeout = () => {}; req.destroy = () => {};
+        setImmediate(() => {
+          cb(res);
+          setImmediate(() => {
+            res.emit("data", "{\"ok\":tr");
+            res.emit("aborted");
+            res.emit("close");
+          });
+        });
+        return req;
+      };
+      const issue = await Promise.race([
+        auth.getJson("https://exemple.test/x").then(() => "resolue", () => "rejetee"),
+        new Promise((r) => setTimeout(() => r("pendante"), 2000)),
+      ]);
+      ok(issue === "rejetee", "une reponse coupee en cours de corps rejette (" + issue + ")");
+    }
+
     https.request = vraiRequest;
+  }
+
+  console.log("\n=== Le launcher renouvelle ses jetons et respecte la deconnexion (07/12/2026) ===");
+  {
+    /* main.js demarre Electron a l'import : on lit son texte. */
+    const main = require("fs").readFileSync(path.join(ROOT, "main.js"), "utf8");
+    const corps = (debut, n) => main.slice(main.indexOf(debut), main.indexOf(debut) + n);
+
+    // H2 : 401 du relais -> session oubliee, preuve refaite une fois, requete rejouee.
+    const post = corps("async function relayPost(", 1200);
+    ok(/r\.status !== 401/.test(post) && /jetonRelaisApresRefus\(j\)/.test(post)
+       && /return auth\.postJson\(url, body, auth\.bearer\(neuf\)\)/.test(post),
+       "relayPost rejoue une fois apres un 401, avec une session neuve");
+    const refus = corps("async function jetonRelaisApresRefus(", 600);
+    ok(/liveSession\.relayToken = null/.test(refus),
+       "le jeton refuse est efface de la session");
+    ok((main.match(/checkLicense\(await jetonRelais\(\), jetonRelaisApresRefus\)/g) || []).length === 2,
+       "les deux verifications de licence savent renouveler la session");
+    const jeton = corps("async function jetonRelais(", 1800);
+    ok(/relayExpiresAt/.test(jeton) && /assurerJetonMcFrais\(\)/.test(jeton),
+       "la session du relais et le jeton Minecraft sont renouveles a leur echeance");
+    ok(/await assurerJetonMcFrais\(\);\s*if \(!liveSession\)/.test(main),
+       "le lancement renouvelle le jeton Minecraft avant de le confier au jeu");
+    ok((main.match(/mcExpiresAt: r\.mcExpiresAt/g) || []).length === 3,
+       "chaque session ouverte retient l'echeance du jeton Minecraft");
+
+    // H3 : une reprise ne rouvre pas une session fermee entre-temps.
+    const reprise = corps("async function reprendreSession(", 2600);
+    ok(/const generation = generationSession;/.test(reprise)
+       && /generation !== generationSession/.test(reprise),
+       "la reprise verifie qu'aucune deconnexion n'est survenue avant d'ecrire");
+    ok(reprise.indexOf("generation !== generationSession") < reprise.indexOf("cfg.account = {"),
+       "et le verifie AVANT d'ecrire le compte");
+    ok(/ipcMain\.handle\("auth-logout", \(\) => \{\s*(\/\*[^*]*\*\/\s*)?generationSession\+\+;/.test(main),
+       "la deconnexion avance la generation");
+
+    // A11 : une installation Fabric par version a la fois.
+    const fab = corps('ipcMain.handle("fabric-install"', 700);
+    ok(/installationsFabric\.get\(cle\)/.test(fab) && /if \(enCours\) return enCours;/.test(fab),
+       "une seconde installation de la meme version recoit la promesse de la premiere");
+    ok(/\.finally\(\(\) => \{ installationsFabric\.delete\(cle\); \}\)/.test(fab),
+       "et le verrou est leve a la fin, succes ou echec");
   }
 
   console.log(fails ? "\n" + fails + " test(s) en echec" : "\nTous les tests passent");

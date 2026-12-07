@@ -78,7 +78,15 @@ function monter(sur) {
   /* Ce que le launcher produit, par les deux canaux reels :
        une etape de preparation -> ligne « systeme »
        une ligne du jeu         -> « jeu », ou « erreur » si elle en parle */
+  /* Le journal ne se repeint que lorsqu'on le REGARDE (un repeint par
+     image, pas un par ligne) : on ouvre donc sa vue, comme le joueur. */
+  journal.ouvrir = () => {
+    const nav = w.document.querySelector('[data-go="journal"]');
+    nav.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  };
+
   journal.semer = () => {
+    journal.ouvrir();
     /* Le launcher ecrit deja quelques lignes a son demarrage — sa version,
        l'etat du catalogue de mods. On repart d'une ardoise nette pour que
        les comptes portent sur ce que le test pose, et pas sur ce qui s'y
@@ -258,6 +266,7 @@ const affichees = (w) =>
 
     const app = fs.readFileSync(path.join(ROOT, "renderer/app.js"), "utf8");
     const max = Number(/const LOG_MAX = (\d+)/.exec(app)[1]);
+    journal.ouvrir();
 
     for (let i = 0; i < max + 40; i++) journal.surLog("ligne " + i);
     await pause();
@@ -267,6 +276,27 @@ const affichees = (w) =>
        + affichees(w).length);
     ok(affichees(w)[0] === "ligne 40",
        "et ce sont bien les plus anciennes : " + affichees(w)[0]);
+  }
+
+  console.log("\n=== Hors de sa vue, le journal ne repeint pas ===");
+  {
+    /* Chaque ligne recue repeignait les cinq cents dernieres, meme quand le
+       joueur regardait l'accueil : des saccades au lancement pour un ecran
+       invisible. Les lignes sont gardees, et peintes a l'ouverture. */
+    const { w, journal } = monter();
+    await pause();
+    journal.ouvrir();
+    clic(w, w.document.getElementById("logClear"));
+    clic(w, w.document.querySelector('[data-go="home"]'));
+    await pause();
+
+    for (let i = 0; i < 30; i++) journal.surLog("cache " + i);
+    await pause();
+    ok(affichees(w).length === 0, "rien n'est peint pendant qu'on regarde ailleurs");
+
+    journal.ouvrir();
+    await pause();
+    ok(affichees(w).length === 30, "et tout apparait a l'ouverture : " + affichees(w).length);
   }
 
   console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));

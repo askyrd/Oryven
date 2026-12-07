@@ -29,6 +29,10 @@ public class ZoomMod extends HudMod {
 
     private double factor = 4.0;
     private double smoothed = 1.0;
+    /* La valeur au battement precedent : le battement tourne a vingt par
+       seconde (MinecraftClient.tick), l'image bien plus vite. Sans
+       interpolation, le champ de vision avancerait par marches. */
+    private double precedent = 1.0;
 
     public ZoomMod() {
         instance = this;
@@ -37,24 +41,39 @@ public class ZoomMod extends HudMod {
         this.color = 0xB4D4A8;
     }
 
+    /**
+     * La touche est tenue ET le joueur est en jeu.
+     *
+     * Sans le test d'ecran, taper un « c » dans le chat, ou dans une zone de
+     * saisie, zoomait — et la molette d'une liste deroulante changeait le
+     * grossissement.
+     */
     public boolean isZooming() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.currentScreen != null) return false;
         return Keyboard.isKeyDown(Keyboard.KEY_C);
     }
 
-    public double getFactor() {
-        return smoothed;
+    /** Le facteur interpole entre deux battements, pour le rendu. */
+    public double getFactor(float tickDelta) {
+        if (tickDelta < 0f) tickDelta = 0f;
+        if (tickDelta > 1f) tickDelta = 1f;
+        return precedent + (smoothed - precedent) * tickDelta;
     }
 
     private void pollScroll() {
-        if (!isZooming()) return;
+        /* Lue a chaque fois, zoom ou non : getDWheel cumule depuis le
+           dernier appel, et des crans tournes hors zoom (la barre d'objets)
+           s'appliquaient d'un coup au zoom suivant. */
         int wheel = Mouse.getDWheel();
-        if (wheel == 0) return;
+        if (!isZooming() || wheel == 0) return;
         factor = MathHelper.clamp((float) (factor + Math.signum(wheel) * 0.5),
                                    (float) MIN_FACTOR, (float) MAX_FACTOR);
     }
 
     @Override
     public void tick() {
+        precedent = smoothed;
         double target = isZooming() ? factor : 1.0;
         /* Sans adoucissement, le champ de vision saute d'un coup : c'est
            plus reactif, et beaucoup moins confortable sur une longue
@@ -62,9 +81,13 @@ public class ZoomMod extends HudMod {
            qu'un choix impose. */
         if (!opt("doux", true)) {
             smoothed = target;
+            precedent = target;
             return;
         }
-        smoothed += (target - smoothed) * 0.35;
+        /* 0,72 par battement a vingt par seconde : la meme approche que
+           0,35 par appel quand ce battement suivait l'image, a soixante
+           (1 - 0,35)^3 = 0,27, et 1 - 0,72 = 0,28. */
+        smoothed += (target - smoothed) * 0.72;
         if (Math.abs(target - smoothed) < 0.01) smoothed = target;
     }
 

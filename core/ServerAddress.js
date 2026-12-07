@@ -23,7 +23,7 @@ const IPV6_INNER_RE = /^[0-9a-fA-F:]+$/;
 
 /**
  * @param {string} address
- * @returns {{ok: true, host: string, port: number} | {ok: false, error: string}}
+ * @returns {{ok: true, host: string, port: number, portExplicite: boolean} | {ok: false, error: string}}
  */
 function parseServerAddress(address) {
   if (typeof address !== "string" || !address || address.length > 260) {
@@ -71,13 +71,18 @@ function parseServerAddress(address) {
   if (!host) return { ok: false, error: "Adresse invalide" };
 
   let port = 25565;
+  /* Vrai seulement si le joueur a ecrit un port. Sans port, le client
+     Minecraft consulte d'abord l'enregistrement SRV _minecraft._tcp.<hote> :
+     le ping doit pouvoir faire de meme (voir server-ping dans main.js). */
+  let portExplicite = false;
   if (portRaw !== undefined && portRaw !== "") {
     if (!/^\d+$/.test(portRaw)) return { ok: false, error: "Adresse invalide" };
     port = parseInt(portRaw, 10);
+    portExplicite = true;
   }
   if (port < 1 || port > 65535) return { ok: false, error: "Adresse invalide" };
 
-  return { ok: true, host, port };
+  return { ok: true, host, port, portExplicite };
 }
 
 /** Au-dela, on arrete de descendre : un MOTD n'a pas seize etages. */

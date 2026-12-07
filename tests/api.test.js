@@ -317,6 +317,37 @@ const U3 = "33333333-3333-4333-8333-333333333333";
     ok(r.status === 400 && (await r.json()).error === "mod inconnu du launcher",
        "un refus du launcher remonte au jeu avec son motif");
 
+    console.log("\n=== Aucune requete ne reste sans reponse (revue du 07/12/2026, B4) ===");
+    {
+      /* Un corps JSON qui n'est pas un objet : `null` faisait lever
+         `body.id` hors de tout try, et la requete restait pendante. */
+      for (const brut of ["null", "42", "\"fps\"", "[1,2]"]) {
+        const rr = await fetch(b + "/v1/settings/mod", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-evergreen-local": JETON },
+          body: brut,
+        });
+        ok(rr.status === 400, "corps " + brut + " : 400 (" + rr.status + ")");
+      }
+
+      /* Un rappel du launcher qui leve : 500, plus de requete pendante. */
+      const apiX = createApi({
+        logger: quiet,
+        token: JETON,
+        onReglage: () => { throw new Error("panne simulee"); },
+      });
+      await new Promise((rr) => apiX.server.listen(0, rr));
+      const bx = "http://127.0.0.1:" + apiX.server.address().port;
+      const rx = await fetch(bx + "/v1/settings/mod", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-evergreen-local": JETON },
+        body: JSON.stringify({ id: "fps", enabled: true }),
+        signal: AbortSignal.timeout(5000),
+      });
+      ok(rx.status === 500, "un rappel qui leve rend 500 (" + rx.status + ")");
+      await new Promise((rr) => apiX.server.close(rr));
+    }
+
     console.log("\n=== Boutique depuis le jeu ===");
     {
       const achats = [];

@@ -65,7 +65,13 @@ const serveur = http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split("?")[0]);
   if (p === "/") p = "/renderer/index.html";
   const f = path.join(ROOT, p);
-  if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) {
+  /* path.relative plutot qu'un prefixe : un dossier voisin nomme
+     « EverGreenClient-v1_22_0-x » passait startsWith. Et aucun segment
+     cache (.git, .claude) n'est servi. Revue du 07/12/2026. */
+  const rel = path.relative(ROOT, f);
+  const hors = rel.startsWith("..") || path.isAbsolute(rel)
+    || rel.split(/[/\\]/).some((s) => s.startsWith("."));
+  if (hors || !fs.existsSync(f) || fs.statSync(f).isDirectory()) {
     res.writeHead(404); return res.end("non trouve");
   }
 
@@ -259,7 +265,9 @@ const PONT = () => {
 };
 
 async function principal() {
-  await new Promise((r) => serveur.listen(PORT_FIXE, r));
+  /* Boucle locale seulement : sans hote, Node ecoutait sur toutes les
+     interfaces, et n'importe quelle machine du reseau lisait le depot. */
+  await new Promise((r) => serveur.listen(PORT_FIXE, "127.0.0.1", r));
   const port = serveur.address().port;
 
   /* Sans playwright, l'outil ne photographie pas — il SERT, et le dit.

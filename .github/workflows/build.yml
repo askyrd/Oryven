@@ -423,7 +423,9 @@ jobs:
       # Pour les notes de version. Rien d'autre du depot n'est utilise ici.
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: .github/release-notes.md
+          sparse-checkout: |
+            .github/release-notes.md
+            package.json
           sparse-checkout-cone-mode: false
 
       - uses: actions/download-artifact@v4
@@ -433,6 +435,24 @@ jobs:
 
       # Le nom porte la version : un fichier « Oryven-Client-win32-x64.zip »
       # dans le dossier de telechargements ne dit pas laquelle on a prise.
+      # L'etiquette et package.json doivent dire la MEME version : l'archive
+      # prend son nom de l'etiquette, l'exe grave celle de package.json. Une
+      # 1.25.0 qui se croit 1.24.0 annoncerait « mise a jour disponible » sans
+      # fin, et un minimum pose a 1.25.0 couperait tout le monde. Le format
+      # strict ferme aussi la porte a une etiquette porteuse de $( ) ou de
+      # guillemets, reinjectee plus bas. Revue du 07/12/2026.
+      - name: Verifier la version
+        run: |
+          if ! printf '%s' "$GITHUB_REF_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Etiquette de version invalide : attendu vX.Y.Z"
+            exit 1
+          fi
+          paquet="$(node -p "require('./package.json').version")"
+          if [ "${GITHUB_REF_NAME#v}" != "$paquet" ]; then
+            echo "::error::L'etiquette dit ${GITHUB_REF_NAME#v}, package.json dit $paquet. Remonte package.json avant d'etiqueter."
+            exit 1
+          fi
+
       - name: Nommer l'archive
         run: |
           version="${GITHUB_REF_NAME#v}"
@@ -471,6 +491,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           DEPOT_PUBLIC: askyrd/EverGreen-Client-Releases
+          # Par l'environnement, jamais recopies dans le script : une valeur
+          # derivee de l'etiquette ne doit pas pouvoir devenir du code.
+          ARCHIVE: ${{ steps.empreinte.outputs.archive }}
+          SOMME: ${{ steps.empreinte.outputs.somme }}
         run: |
           # Le secret absent doit s'ARRETER ici, bruyamment. Sans ce controle,
           # `gh` echouerait plus loin sur une erreur d'authentification que
@@ -503,13 +527,13 @@ jobs:
             echo "bien celle qui est sortie de la chaine de construction."
             echo ""
             echo '```'
-            echo "${{ steps.empreinte.outputs.somme }}"
+            echo "$SOMME"
             echo '```'
             echo ""
             echo "Dans PowerShell, depuis le dossier du telechargement :"
             echo ""
             echo '```powershell'
-            echo "Get-FileHash '${{ steps.empreinte.outputs.archive }}' -Algorithm SHA256"
+            echo "Get-FileHash '$ARCHIVE' -Algorithm SHA256"
             echo '```'
             echo ""
             echo "Les deux valeurs doivent etre identiques. Si elles different, le"
@@ -529,7 +553,7 @@ jobs:
             --repo "$DEPOT_PUBLIC" \
             --title "Oryven Client ${GITHUB_REF_NAME#v}" \
             --notes-file "$notes" \
-            "livraison/${{ steps.empreinte.outputs.archive }}" \
-            "livraison/${{ steps.empreinte.outputs.archive }}.sha256"
+            "livraison/$ARCHIVE" \
+            "livraison/$ARCHIVE.sha256"
 
           echo "::notice::Publiee : https://github.com/$DEPOT_PUBLIC/releases/latest"

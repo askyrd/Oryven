@@ -104,6 +104,21 @@ public final class CompagnonRenderer {
 
     /** Oublie tout : a appeler quand le launcher a reecrit les fichiers. */
     public static void invalidate() {
+        /* Rendre les textures GL avant d'oublier les modeles : loadTexture()
+           sur le meme identifiant remplace l'entree sans detruire l'ancienne
+           texture, si bien que chaque changement de compagnon en laissait
+           une de plus en memoire video. Appelee depuis Cosmetiques, sur le
+           fil client, qui est celui du rendu — comme CosmeticTexture. */
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client != null && client.getTextureManager() != null) {
+            for (Modele m : CACHE.values()) {
+                try {
+                    client.getTextureManager().close(m.texture);
+                } catch (Exception ignored) {
+                    // La destruction est un nettoyage, pas une obligation.
+                }
+            }
+        }
         CACHE.clear();
         ABSENTS.clear();
     }

@@ -291,6 +291,15 @@ class ShaderManager {
     for (const brute of String(raw).split(/\r?\n/)) {
       const ligne = courante === null ? brute : brute.replace(/^[ \t\f]+/, "");
 
+      /* Un COMMENTAIRE ne continue rien, meme s'il finit par une barre : le
+         format ne lit pas la fin d'une ligne commentee. Sans cette garde,
+         « # chemin C:\ » avalait la ligne suivante, et la cle qu'elle
+         portait disparaissait du fichier a la reecriture. */
+      if (courante === null && /^[ \t\f]*[#!]/.test(ligne)) {
+        out.push(ligne);
+        continue;
+      }
+
       /* L'espace de tete d'une continuation appartient a la mise en page,
          pas a la valeur : le format l'ignore. */
       let barres = 0;
@@ -344,11 +353,21 @@ class ShaderManager {
 
       if (estCle) {
         if (c === "=" || c === ":" || c === " ") { out += "\\" + c; continue; }
-        /* Un diese ou un point d'exclamation en TETE de cle ferait une
-           ligne de commentaire. */
-        if (i === 0 && (c === "#" || c === "!")) { out += "\\" + c; continue; }
+        /* Un diese ou un point d'exclamation en tete de cle ferait une
+           ligne de commentaire ; on les echappe partout, comme Java. */
+        if (c === "#" || c === "!") { out += "\\" + c; continue; }
       } else if (i === 0 && c === " ") {
         out += "\\ ";
+        continue;
+      }
+
+      /* Hors ASCII imprimable : \uXXXX. Iris lit ce fichier en ISO-8859-1
+         (Properties.load sur un flux d'octets) ; un « e accent » ecrit en
+         UTF-8 y devenait deux caracteres, et un pack nomme avec un accent
+         ne correspondait plus a aucun dossier de shaderpacks/. */
+      const code = c.charCodeAt(0);
+      if (code < 0x20 || code > 0x7e) {
+        out += "\\u" + code.toString(16).toUpperCase().padStart(4, "0");
         continue;
       }
       out += c;
@@ -369,7 +388,8 @@ class ShaderManager {
     const props = Object.create(null);
     let raw;
     try {
-      raw = fs.readFileSync(this.configPath, "utf8");
+      /* ISO-8859-1, l'encodage du format : c'est ainsi qu'Iris le lit. */
+      raw = fs.readFileSync(this.configPath, "latin1");
     } catch {
       return props;   // fichier absent : Iris le creera au premier lancement
     }

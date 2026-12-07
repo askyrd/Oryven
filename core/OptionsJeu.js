@@ -62,7 +62,8 @@ const TAILLE_MAX = 1024 * 1024;
  */
 function ecrireAtomique(fichier, contenu) {
   const tmp = fichier + ".tmp";
-  fs.writeFileSync(tmp, contenu, "utf8");
+  /* latin1 : voir la lecture dans poserPleinEcran. */
+  fs.writeFileSync(tmp, contenu, "latin1");
   fs.renameSync(tmp, fichier);
 }
 
@@ -90,7 +91,14 @@ function poserPleinEcran(gameDir, actif) {
            chose qui porte ce nom, et on ne le modifie pas. */
         return { ok: false, error: "options.txt anormalement volumineux" };
       }
-      contenu = fs.readFileSync(fichier, "utf8");
+      /* En latin1, qui fait correspondre un caractere a chaque octet : la
+         relecture puis la reecriture rendent les octets non touches TELS
+         QUELS, quel que soit l'encodage reel. La 1.8.9 ecrit ce fichier
+         dans l'encodage du systeme (Cp1252 sous Windows francais), la 1.21
+         en UTF-8 ; lu en utf8, un accent Cp1252 devenait U+FFFD et etait
+         reecrit corrompu. La seule ligne qu'on pose est en ASCII, identique
+         dans les deux encodages. */
+      contenu = fs.readFileSync(fichier, "latin1");
     }
   } catch (e) {
     return { ok: false, error: "options.txt illisible : " + String(e && e.message || e) };

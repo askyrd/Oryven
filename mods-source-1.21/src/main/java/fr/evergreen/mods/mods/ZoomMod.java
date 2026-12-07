@@ -64,9 +64,21 @@ public class ZoomMod extends HudMod {
         return smoothed;
     }
 
-    public void handleScroll(double scroll) {
-        if (!isZooming()) return;
-        factor = MathHelper.clamp(factor + scroll * 0.5, MIN_FACTOR, MAX_FACTOR);
+    /**
+     * La molette pendant le zoom. Rend vrai si elle a ete consommee — le
+     * mixin annule alors le defilement, qui sinon changeait AUSSI
+     * l'emplacement de la barre d'objets.
+     *
+     * Par CRANS d'un demi : une molette fine ou un pave tactile envoient
+     * des valeurs fractionnaires ou multiples, et le facteur derivait au
+     * lieu de sauter de 4,0 a 4,5.
+     */
+    public boolean handleScroll(double scroll) {
+        if (!isEnabled() || !isZooming() || scroll == 0) return false;
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.currentScreen != null) return false;
+        factor = MathHelper.clamp(factor + Math.signum(scroll) * 0.5, MIN_FACTOR, MAX_FACTOR);
+        return true;
     }
 
     @Override

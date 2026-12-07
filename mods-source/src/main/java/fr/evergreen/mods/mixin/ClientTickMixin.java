@@ -1,5 +1,6 @@
 package fr.evergreen.mods.mixin;
 
+import fr.evergreen.mods.HudRenderer;
 import fr.evergreen.mods.screen.RaccourciReglages;
 import fr.evergreen.mods.screen.TitleScreenSwapper;
 import net.minecraft.client.MinecraftClient;
@@ -34,6 +35,21 @@ public class ClientTickMixin {
            ne rend. Le brancher ici evite un second mixin — donc un second
            risque de faire echouer le demarrage du jeu. */
         RaccourciReglages.onTick();
+
+        /* Le battement des mods, a vingt par seconde.
+         *
+         * Il partait de la queue de InGameHud.render, c'est-a-dire a CHAQUE
+         * IMAGE : soixante fois par seconde a 60 images, trois cents a 300.
+         * Les mods comptent pourtant en battements de jeu — la duree d'une
+         * emote, la cadence des particules, le seuil du flou en degres par
+         * battement — et leur rythme suivait donc le nombre d'images. Ici,
+         * c'est le battement du jeu lui-meme. */
+        try {
+            HudRenderer.tickHud();
+        } catch (Throwable t) {
+            /* Chaque mod est deja isole dans tickHud ; ce filet n'arrete
+               qu'une Error, qui figerait sinon la boucle du jeu. */
+        }
     }
 
     /**
