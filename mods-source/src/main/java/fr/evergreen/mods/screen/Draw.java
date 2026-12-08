@@ -297,28 +297,73 @@ public final class Draw {
         return (couleur & 0xFC000000) == 0 ? (couleur | 0xFF000000) : couleur;
     }
 
+    /* ------------------------------------------------------------------ */
+    /* Texte : police lisse (Police), police du jeu en secours             */
+    /* ------------------------------------------------------------------ */
+
+    /** Ombre douce sous le texte : un demi-point, au tiers d'opacite. */
+    private static final int OMBRE = 0x55000000;
+
     public static void text(DrawContext ctx, String s, int x, int y, int colour) {
+        if (s == null) return;
+        if (Police.prete()) {
+            Police.dessiner(s, x + 0.5f, y + 0.5f, OMBRE, 1f);
+            Police.dessiner(s, x, y, opaque(colour), 1f);
+            return;
+        }
         MinecraftClient c = MinecraftClient.getInstance();
         if (c == null || c.textRenderer == null) return;
         ctx.drawText(c.textRenderer, s, x, y, opaque(colour), true);
     }
 
     public static void textNoShadow(DrawContext ctx, String s, int x, int y, int colour) {
+        if (s == null) return;
+        if (Police.prete()) {
+            Police.dessiner(s, x, y, opaque(colour), 1f);
+            return;
+        }
         MinecraftClient c = MinecraftClient.getInstance();
         if (c == null || c.textRenderer == null) return;
         ctx.drawText(c.textRenderer, s, x, y, opaque(colour), false);
     }
 
     public static void centered(DrawContext ctx, String s, int cx, int y, int colour) {
-        MinecraftClient c = MinecraftClient.getInstance();
-        if (c == null || c.textRenderer == null) return;
-        ctx.drawText(c.textRenderer, s, cx - width(s) / 2, y, opaque(colour), true);
+        text(ctx, s, cx - width(s) / 2, y, colour);
     }
 
     public static int width(String s) {
+        if (s == null) return 0;
+        if (Police.prete()) return (int) Math.ceil(Police.largeur(s, 1f));
         MinecraftClient c = MinecraftClient.getInstance();
         if (c == null || c.textRenderer == null) return 0;
         return c.textRenderer.getStringWidth(s);
+    }
+
+    /**
+     * Texte agrandi d'un facteur `k` (titres). Avec la police lisse, la
+     * grande planche le garde net ; sinon, la police du jeu est etiree.
+     */
+    public static void grand(DrawContext ctx, String s, int x, int y, float k, int colour) {
+        if (s == null) return;
+        if (Police.prete()) {
+            Police.dessiner(s, x + 0.5f * k, y + 0.5f * k, OMBRE, k);
+            Police.dessiner(s, x, y, opaque(colour), k);
+            return;
+        }
+        MinecraftClient c = MinecraftClient.getInstance();
+        if (c == null || c.textRenderer == null) return;
+        com.mojang.blaze3d.platform.GlStateManager.pushMatrix();
+        com.mojang.blaze3d.platform.GlStateManager.translate((float) x, (float) y, 0f);
+        com.mojang.blaze3d.platform.GlStateManager.scale(k, k, 1f);
+        ctx.drawText(c.textRenderer, s, 0, 0, opaque(colour), true);
+        com.mojang.blaze3d.platform.GlStateManager.popMatrix();
+    }
+
+    /** Largeur d'un texte agrandi d'un facteur `k`. */
+    public static int largeurGrand(String s, float k) {
+        if (s == null) return 0;
+        if (Police.prete()) return (int) Math.ceil(Police.largeur(s, k));
+        return Math.round(width(s) * k);
     }
 
     /**

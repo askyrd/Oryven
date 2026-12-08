@@ -271,61 +271,46 @@ console.log("\n=== Comportement d'ecran ===");
 
 console.log("\n=== Le menu titre suit le langage visuel du client ===");
 {
-  /* La refonte : une PILE CENTREE, et non plus trois colonnes de meme
-     poids (rail large a gauche, centre, statistiques a droite) — une mise
-     en page ou le regard n'avait nulle part ou se poser.
+  /* Seconde refonte du 08/12/2026 : une COLONNE centrale sur la video de
+     fond, des raccourcis en carres en haut a droite, les serveurs a gauche.
 
      On verifie la STRUCTURE, pas le rendu : aucun test ne peut ouvrir une
-     fenetre Minecraft ici. Ce qui est verifiable, c'est qu'on n'est pas
-     revenu par megarde a la disposition d'avant. */
+     fenetre Minecraft ici. */
+  ok(/drawCentre/.test(screen) && /Ui\.boutonMenu\(/.test(screen),
+     "les entrees forment une colonne centrale");
+  ok(/LogoMenu\.dessiner\(/.test(screen) && /"ORYVEN"/.test(screen),
+     "le logo et le nom du client coiffent la colonne");
+  ok(!/P L A Y/.test(screen), "aucune devise sous la marque");
 
-  ok(/drawPile/.test(screen), "les entrees forment une pile centrale");
-  ok(/drawMarque/.test(screen), "la marque est dessinee a part, au-dessus");
-  /* La marque porte le nom du studio, et rien d'autre : la devise
-     « P L A Y · C R E A T E · E X P L O R E » a ete retiree a la demande de
-     l'auteur — elle ne disait rien que l'ecran ne montre, et poussait la
-     pile vers le bas a chaque lancement. */
-  /* Le titre nomme le PRODUIT, le pied nomme le studio : c'est le client
-     qu'on lance, l'editeur n'a pas a occuper l'en-tete. */
-  ok(/MARQUE\s*=\s*"Oryven Client"/.test(screen),
-     "le titre nomme le client");
-  ok(/STUDIO\s*=\s*"Oryven Studio"/.test(screen),
-     "et le pied signe du studio");
-  ok(!/P L A Y/.test(screen),
-     "aucune devise sous la marque");
+  /* Un seul accent sur tout l'ecran : la Boutique, en or. Deux se
+     neutraliseraient. */
+  const accents = (screen.match(/Ui\.boutonAccent\(/g) || []).length;
+  ok(accents === 1, "une seule action accentuee sur tout l'ecran : " + accents);
 
-  /* Un seul accent sur tout l'ecran. Deux se neutraliseraient : si tout
-     ressort, plus rien ne ressort. Le parametre `primaire` de bouton() en
-     est le seul porteur. */
-  const primaires = (screen.match(/mouseX, mouseY, true,/g) || []).length;
-  ok(primaires === 1,
-     "une seule action accentuee sur tout l'ecran : " + primaires);
+  /* Quitter se lit a part : du texte rouge, sous la colonne, pas un bouton
+     de plus colle aux autres. */
+  ok(/Ui\.lienDanger\(ctx, hotspots, cx, y, "QUITTER LE JEU"/.test(screen)
+     && /y \+= bh \+ gap \+ 12;/.test(screen),
+     "« Quitter » est detache de la colonne par un ecart");
+  ok(/if \(!enPartie\(\)\) \{\s*Ui\.lienDanger/.test(screen),
+     "« Quitter » n'existe pas en partie");
 
-  /* Quitter doit rester detache du reste : colle aux autres, il se clique
-     en visant le bouton du dessus. */
-  /* On verifie l'ecart, pas sa valeur ecrite en clair : elle porte
-     desormais un nom (PILE_ECART), et un test qui cherche « 12 » casserait
-     au premier renommage sans qu'aucun comportement ait change. */
-  ok(/by \+= PILE_ECART;/.test(screen) && /PILE_ECART\s*=\s*[1-9]/.test(screen),
-     "« Quitter » est separe de la pile par un ecart");
-
-  /* Plus de rail sur l'accueil. Il doublait un bouton de la pile — les deux
-     menaient a l'ecran multijoueur — au prix d'une colonne permanente. Le
-     rail reste sur l'ecran multijoueur, ou il sert vraiment. */
-  ok(!/drawRail/.test(screen) && !/RAIL_W/.test(screen),
-     "l'accueil n'a plus de rail : la pile centrale porte seule la navigation");
-
+  /* Les serveurs de la bande gauche viennent de la meme et unique liste
+     que l'ecran multijoueur, et aucun etat n'y est invente. */
+  ok(/ModManager\.servers\(\)/.test(screen), "les serveurs viennent de la liste du launcher");
+  ok(/nomServeur\(addr\), Ui\.couleurServeur\(addr\)/.test(screen)
+     && /return 0;/.test(read("screen/Ui.java")),
+     "le point d etat vient du ping du launcher, rien sans mesure");
   const multi = read("screen/EverGreenMultiplayerScreen.java");
   ok(/RAIL_W/.test(multi) && /ModManager\.servers\(\)/.test(multi),
-     "le rail vit sur l'ecran multijoueur, sur la meme et unique liste");
+     "le rail vit aussi sur l'ecran multijoueur, sur la meme liste");
 
-  /* Le fond doit garder ses couches : un simple vGradient laisserait un
-     aplat sans profondeur. */
-  ok(/hGradient/.test(screen) && /glow/.test(screen),
-     "le fond a une vignette et une lueur, pas seulement un degrade");
+  /* Le fond est la video des menus, avec repli sur le paysage dessine. */
+  ok(/FondMenu\.dessiner\(ctx, width, height, /.test(screen),
+     "le fond est la video des menus");
+  const fond = read("screen/FondMenu.java");
+  ok(/FondEverGreen\.peindre/.test(fond), "sans video, le paysage dessine prend le relais");
 
-  /* Le pseudo vient du launcher : sur cet ecran client.player est nul, et
-     l'API de session n'est pas confirmee pour la 1.8.9. */
   ok(!/getSession\s*\(/.test(screen),
      "aucune API de session non confirmee n'est appelee");
   ok(/ModManager\.pseudo\(\)/.test(screen),
@@ -341,7 +326,8 @@ console.log("\n=== Primitives de dessin ===");
      "troncature de texte : un titre long deborderait de son panneau");
 
   // La troncature doit etre reellement appliquee, pas seulement disponible.
-  ok(/Draw\.truncate/.test(screen), "la troncature est utilisee dans l'ecran");
+  ok(/Draw\.width\(s\) <= max/.test(read("screen/Ui.java")) && /Ui\.compte\(/.test(screen),
+     "la troncature est utilisee par le menu (pseudo du compte)");
 
   const glowBody = draw.slice(draw.indexOf("public static void glow"));
   ok(/spread/.test(glowBody),

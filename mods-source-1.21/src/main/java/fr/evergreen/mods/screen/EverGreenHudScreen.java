@@ -3,6 +3,7 @@ package fr.evergreen.mods.screen;
 import fr.evergreen.mods.HudMod;
 import fr.evergreen.mods.HudRenderer;
 import fr.evergreen.mods.ModManager;
+import fr.evergreen.mods.ProfilsHud;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.text.Text;
@@ -236,6 +237,7 @@ public class EverGreenHudScreen extends Screen {
         }
 
         dessinerReperes(ctx);
+        dessinerProfils(ctx, mouseX, mouseY);
         dessinerBandeau(ctx, mouseX, mouseY, horsPartie, combien);
         dessinerPalette(ctx, mouseX, mouseY);
     }
@@ -276,6 +278,47 @@ public class EverGreenHudScreen extends Screen {
         }
         for (int y = 0; y < height; y += GRILLE * 4) {
             Draw.rect(ctx, 0, y, width, 1, Draw.alpha(Draw.LINE, 25));
+        }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Profils : Defaut, PvP, Practice, Perso (voir ProfilsHud)            */
+    /* ------------------------------------------------------------------ */
+
+    private boolean profilsLus;
+
+    /**
+     * Les quatre emplacements, en haut au centre. Un emplacement vide
+     * s'enregistre au premier clic ; un plein s'applique, et l'editeur relit
+     * la disposition. « Enregistrer » ecrase le profil actif.
+     */
+    private void dessinerProfils(DrawContext ctx, int mouseX, int mouseY) {
+        if (!profilsLus) { profilsLus = true; ProfilsHud.rafraichir(); }
+        if (ProfilsHud.consommerRechargement()) ModManager.loadConfig();
+        String m = ProfilsHud.message();
+        if (m != null) montrer(m);
+
+        final String titre = "PROFIL";
+        int total = Draw.width(titre) + 10;
+        for (String p : ProfilsHud.EMPLACEMENTS) total += Math.max(22, Draw.width(p) + 14) + 4;
+        final String actif = ProfilsHud.actif();
+        final String enreg = "Enregistrer";
+        if (actif != null) total += Math.max(22, Draw.width(enreg) + 14) + 8;
+        int x = width / 2 - total / 2;
+        final int y = 8;
+        Draw.roundRect(ctx, x - 8, y - 5, total + 12, 26, 3, Draw.alpha(Draw.BG, 225));
+        Draw.outline(ctx, x - 8, y - 5, total + 12, 26, Draw.alpha(Draw.LINE, 150));
+        Draw.text(ctx, titre, x, y + 4, Draw.MUTED);
+        x += Draw.width(titre) + 10;
+        for (final String p : ProfilsHud.EMPLACEMENTS) {
+            String libelle = ProfilsHud.existe(p) ? p : p + " +";
+            x = bouton(ctx, x, y, mouseX, mouseY, libelle, p.equals(actif),
+                ProfilsHud.enCours() ? null : new Runnable() { public void run() { ProfilsHud.choisir(p); } });
+        }
+        if (actif != null) {
+            x += 4;
+            bouton(ctx, x, y, mouseX, mouseY, enreg, false,
+                ProfilsHud.enCours() ? null : new Runnable() { public void run() { ProfilsHud.enregistrer(actif); } });
         }
     }
 

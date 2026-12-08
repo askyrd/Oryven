@@ -4,6 +4,7 @@ const fs = require("fs");
 const net = require("net");
 const https = require("https");
 const crypto = require("crypto");
+const { IrisInstaller } = require("./core/IrisInstaller");
 
 const auth = require("./auth.js");
 const gameLauncher = require("./launcher.js");
@@ -278,6 +279,36 @@ const localApi = new LocalApi(console, {
      la prochaine partie, et l'ecran en jeu le dit plutot que de laisser
      croire a un effet immediat. */
   onShaders: () => shaderMgr().status(),
+
+  /* Profils de HUD depuis l'editeur en jeu : les memes que l'onglet Mods
+     (ProfilsMods), lus et ecrits ici. Le jeu relit config.json ensuite. */
+  onProfilsHud: () => {
+    const l = ProfilsMods.liste(cfg);
+    return { active: l.actif, profiles: l.profils.map((p) => p.nom) };
+  },
+  onProfilHud: (action, nom) => {
+    const r = action === "apply" ? ProfilsMods.appliquer(cfg, nom)
+            : action === "save" ? ProfilsMods.enregistrer(cfg, nom)
+            : { ok: false, error: "action inconnue" };
+    if (!r.ok) return r;
+    writeCfg(cfg);
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) w.webContents.send("mods-changed", { profil: r.nom });
+    }
+    return { ok: true, nom: r.nom };
+  },
+
+  /* Etat des serveurs ENREGISTRES, pour l ecran multijoueur du jeu. Le jeu
+     ne choisit pas qui l on interroge : la liste vient de la configuration,
+     bornee a seize entrees, et chaque ping a son propre delai. */
+  onStatutServeurs: async () => {
+    const liste = (Array.isArray(cfg.servers) ? cfg.servers : [])
+      .filter((x) => typeof x === "string" && x.length > 0 && x.length < 260).slice(0, 16);
+    return Promise.all(liste.map(async (adresse) => {
+      try { return Object.assign({ address: adresse }, await pingServeur(adresse)); }
+      catch { return { address: adresse, ok: false, error: "Injoignable" }; }
+    }));
+  },
   onShaderChoix: (pack) => shaderMgr().select(pack),
 
   /* Boutique en jeu.
@@ -886,6 +917,48 @@ function jarModsEmbarque(mcVersion) {
     return fs.existsSync(chemin) ? chemin : null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Depose le fond anime des menus (assets/fond/menu.pack) dans le dossier
+ * du jeu, ou le mod le lit : <jeu>/evergreen/fond/menu.pack.
+ *
+ * Un seul fichier pour les deux versions de Minecraft, hors des jars : les
+ * images pesent plus de trente megaoctets, et les mettre dans chaque jar
+ * doublerait le launcher. La copie n'a lieu que si l'empreinte a change ;
+ * elle passe par un fichier temporaire, puis un renommage, pour que le jeu
+ * ne lise jamais un fichier a moitie ecrit. Un echec ne bloque rien : le
+ * menu retombe sur son fond dessine.
+ */
+let empreinteFondMenu = null;
+async function installerFondMenu(versionId) {
+  try {
+    const source = path.join(__dirname, "assets", "fond", "menu.pack");
+    if (!fs.existsSync(source)) return;
+    if (!empreinteFondMenu) {
+      empreinteFondMenu = crypto.createHash("sha256")
+        .update(await fs.promises.readFile(source)).digest("hex");
+    }
+    const dossier = path.join(gameDirPour(versionId || null), "evergreen", "fond");
+    const cible = path.join(dossier, "menu.pack");
+    const marque = path.join(dossier, "menu.pack.sha256");
+    let dejaLa = false;
+    try {
+      dejaLa = fs.existsSync(cible)
+        && fs.readFileSync(marque, "utf8").trim() === empreinteFondMenu
+        && fs.statSync(cible).size === fs.statSync(source).size;
+    } catch { dejaLa = false; }
+    if (dejaLa) return;
+    await fs.promises.mkdir(dossier, { recursive: true });
+    const tmp = cible + ".tmp";
+    /* Lecture puis ecriture, pas copyFile : la source vit sous app.asar,
+       et c est la lecture que l archive redirige vers app.asar.unpacked. */
+    await fs.promises.writeFile(tmp, await fs.promises.readFile(source));
+    await fs.promises.rename(tmp, cible);
+    await fs.promises.writeFile(marque, empreinteFondMenu);
+  } catch (e) {
+    console.warn("Fond anime des menus non installe : " + (e && e.message));
   }
 }
 
@@ -2223,8 +2296,43 @@ async function installerFabric(mcVersion) {
 }
 
 ipcMain.handle("shader-status", () => {
-  try { return shaderMgr().status(); }
+  try {
+    const st = shaderMgr().status();
+    /* La version reglee, et si Iris existe pour elle : l'onglet propose
+       l'installation, ou dit honnetement qu'elle n'existe pas (1.8.9). */
+    const v = cfg.lastVersion || null;
+    return Object.assign({}, st, { version: v, irisPossible: IrisInstaller.compatible(v) });
+  }
   catch (e) { return { error: String(e && e.message || e), packs: [], missing: [] }; }
+});
+
+/* Installe (ou met a jour) Sodium puis Iris pour la version reglee, et
+   les ajoute a la liste blanche des mods : c'est un choix explicite du
+   joueur, qui vient de cliquer. */
+let irisEnCours = false;
+ipcMain.handle("iris-install", async () => {
+  if (irisEnCours) return { ok: false, error: "Installation deja en cours." };
+  const v = cfg.lastVersion || null;
+  if (!IrisInstaller.compatible(v)) {
+    return { ok: false, error: "Iris n'existe pas pour Minecraft " + (v || "?") + "." };
+  }
+  irisEnCours = true;
+  try {
+    const r = await new IrisInstaller(gameDirPour(v), console).installer(v, (etape) => {
+      if (win && !win.isDestroyed()) win.webContents.send("iris-progress", etape);
+    });
+    if (r.ok) {
+      const liste = Object.assign({}, cfg.modsAllowlist || {});
+      for (const f of r.fichiers) liste[f] = true;
+      cfg.modsAllowlist = liste;
+      saveState();
+    }
+    return r;
+  } catch (e) {
+    return { ok: false, error: String(e && e.message || e) };
+  } finally {
+    irisEnCours = false;
+  }
 });
 
 ipcMain.handle("shader-select", (_e, name) => {
@@ -3753,6 +3861,7 @@ async function lancerPartie(versionId) {
    * On ne bascule que si le profil existe vraiment sur le disque : un profil
    * absent ferait echouer le lancement, alors que la version nue, elle,
    * demarre toujours. Perdre les mods vaut mieux que ne pas jouer. */
+  await installerFondMenu(versionId);
   let versionLancee = versionId;
   try {
     /* Poser le chargeur s'il manque, plutot que de partir en vanilla.
@@ -4954,7 +5063,12 @@ async function resoudreCibleMinecraft(parsed) {
   return { host, port };
 }
 
-ipcMain.handle("server-ping", async (_e, address) => {
+/**
+ * Interroge un serveur Minecraft (protocole « status ») : MOTD, joueurs,
+ * latence. Sert l onglet Serveurs du launcher ET l ecran multijoueur du
+ * jeu, par l API locale : une seule implementation, une seule garde.
+ */
+async function pingServeur(address) {
   const parsed = parseServerAddress(address);
   if (!parsed.ok) return { ok: false, error: parsed.error };
   const { host, port } = await resoudreCibleMinecraft(parsed);
@@ -5043,7 +5157,9 @@ ipcMain.handle("server-ping", async (_e, address) => {
     });
     sock.on("error", () => { clearTimeout(to); resolve({ ok: false, error: "Injoignable" }); });
   });
-});
+}
+
+ipcMain.handle("server-ping", (_e, address) => pingServeur(address));
 
 /* ================================================================== */
 /* IPC : divers                                                        */

@@ -3,6 +3,7 @@ package fr.evergreen.mods.screen;
 import fr.evergreen.mods.EverGreenModsEntrypoint;
 import fr.evergreen.mods.Fond;
 import fr.evergreen.mods.ModManager;
+import fr.evergreen.mods.StatutServeurs;
 import fr.evergreen.mods.compat.DrawContext;
 import net.minecraft.client.gui.screen.ConnectScreen;
 import net.minecraft.client.gui.screen.Screen;
@@ -163,6 +164,7 @@ public class EverGreenMultiplayerScreen extends Screen {
 
         if (retraitArme >= 0 && System.currentTimeMillis() > retraitJusqua) retraitArme = -1;
 
+        StatutServeurs.rafraichir(false);
         drawFond(ctx);
         drawRail(ctx, mouseX, mouseY);
         drawEntete(ctx);
@@ -177,7 +179,8 @@ public class EverGreenMultiplayerScreen extends Screen {
      * ressembler.
      */
     private void drawFond(DrawContext ctx) {
-        Draw.rect(ctx, 0, 0, width, height, Draw.BG);
+        /* La video de fond des menus, voilee : la page reste lisible. */
+        FondMenu.dessiner(ctx, width, height, 170);
         int sombre = Draw.alpha(0xFF000000, 70);
         int rien   = Draw.alpha(0xFF000000, 0);
         int marge  = Math.max(40, width / 8);
@@ -196,7 +199,7 @@ public class EverGreenMultiplayerScreen extends Screen {
     }
 
     private void drawRail(DrawContext ctx, int mouseX, int mouseY) {
-        Draw.rect(ctx, 0, 0, RAIL_W, height, Draw.BG2);
+        Draw.rect(ctx, 0, 0, RAIL_W, height, Draw.alpha(Draw.BG2, 200));
         Draw.rect(ctx, RAIL_W - 1, 0, 1, height, Draw.LINE);
 
         Draw.text(ctx, "SERVEURS", 14, 26, Draw.MUTED);
@@ -255,6 +258,8 @@ public class EverGreenMultiplayerScreen extends Screen {
         Draw.text(ctx, Draw.truncate(AdresseServeur.motCle(addr), w - 20),
                   x + 10, y + 7, actif ? Draw.TEXT : Draw.TEXT2);
         Draw.textNoShadow(ctx, Draw.truncate(addr, w - 20), x + 10, y + 19, Draw.MUTED);
+        int point = Ui.couleurServeur(addr);
+        if (point != 0) Draw.rect(ctx, x + w - 12, y + 8, 5, 5, point);
 
         hotspots.add(new Hotspot(x, y, w, TILE, new Runnable() {
             public void run() {
@@ -330,12 +335,11 @@ public class EverGreenMultiplayerScreen extends Screen {
         /* Le serveur choisi : son nom, son adresse, sa place dans la liste. */
         Draw.text(ctx, Draw.truncate(AdresseServeur.motCle(addr), w), x, y + 4, Draw.TEXT);
         Draw.textNoShadow(ctx, Draw.truncate(addr, w), x, y + 20, Draw.TEXT2);
-        Draw.textNoShadow(ctx, "Serveur " + (selected + 1) + " sur " + servers.size(),
-                          x, y + 32, Draw.MUTED);
+        Ui.ligneServeur(ctx, x, y + 32, w, addr);
 
         /* L'action principale : pleine, BLANCHE, seule de son espece — comme
            Jouer dans le launcher. */
-        int by = y + 52;
+        int by = y + 60;
         bouton(ctx, "Rejoindre", x, by, w, 36, mouseX, mouseY, true,
                new Runnable() {
                    public void run() { rejoindre(servers.get(selected)); }
@@ -524,6 +528,7 @@ public class EverGreenMultiplayerScreen extends Screen {
             public void run() {
                 ModManager.loadConfig();
                 servers = ModManager.servers();
+                StatutServeurs.rafraichir(true);
                 selected = servers.isEmpty() ? -1 : 0;
                 offset = 0;
                 retraitArme = -1;

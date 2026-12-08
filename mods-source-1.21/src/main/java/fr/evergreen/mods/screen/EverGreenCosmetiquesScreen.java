@@ -50,8 +50,6 @@ import java.util.Map;
 public class EverGreenCosmetiquesScreen extends Screen {
 
     private static final int PAD = 24;
-    private static final int ROW_H = 26;
-    private static final int ROW_GAP = 3;
 
     /** Ce que le launcher nomme un emplacement, et ce que le joueur lit. */
     private static final Map<String, String> LIBELLES = Map.ofEntries(
@@ -79,8 +77,8 @@ public class EverGreenCosmetiquesScreen extends Screen {
     /** Premiere ligne affichee. Le coffre depasse vite la hauteur d un ecran. */
     private int offset = 0;
 
-    private String notice = null;
-    private long noticeUntil = 0;
+    private volatile String notice = null;
+    private volatile long noticeUntil = 0;
 
     public EverGreenCosmetiquesScreen(Screen parent) {
         super(Text.literal("Cosmetiques Oryven"));
@@ -116,10 +114,15 @@ public class EverGreenCosmetiquesScreen extends Screen {
         }
     }
 
+    private int sourisX, sourisY;
+
     private void dessiner(DrawContext ctx, int mouseX, int mouseY) {
         hotspots.clear();
+        sourisX = mouseX;
+        sourisY = mouseY;
 
-        Draw.vGradient(ctx, 0, 0, width, height, Draw.BG, Draw.BG2);
+        /* La video de fond des menus, voilee : la page reste lisible. */
+        FondMenu.dessiner(ctx, width, height, 170);
 
         Draw.text(ctx, "COSMETIQUES", PAD, PAD, Draw.TEXT);
         Map<String, CosmeticState.Piece> equipes = CosmeticState.equipes();
@@ -257,22 +260,18 @@ public class EverGreenCosmetiquesScreen extends Screen {
     }
 
     /**
-     * La colonne de gauche : TOUT ce que le joueur possede.
-     *
-     * Elle ne montrait que l'equipe — une ligne par emplacement porte. Un
-     * joueur avec dix-neuf pieces achetees en voyait une, et rien ne lui
-     * disait pourquoi : ni « voici ton coffre », ni « voici seulement ce que
-     * tu portes ». Le coffre vient maintenant de catalogue.json, que le
-     * launcher ecrivait deja.
-     *
-     * Groupe par emplacement, parce qu'une liste plate de dix-neuf capes,
-     * ailes et compagnons melanges ne se lit pas : on cherche « mes capes »,
-     * pas « ma quatorzieme piece ».
+     * Le casier : un onglet par emplacement, puis la grille des pieces de
+     * cet emplacement, chacune avec sa vignette. Un clic EQUIPE la piece
+     * (le launcher verifie qu'elle est possedee). Acheter reste au launcher.
      */
+    private String onglet = null;
+    private volatile boolean equipement = false;
+
     private void drawListe(DrawContext ctx, Map<String, CosmeticState.Piece> equipes) {
         final int x = PAD;
         final int w = width - PAD * 2 - 170;
         final int bas = height - 52;
+        final int mouseX = sourisX, mouseY = sourisY;
 
         Map<String, List<CoffreEverGreen.Piece>> coffre = CoffreEverGreen.parEmplacement();
 
@@ -283,89 +282,107 @@ public class EverGreenCosmetiquesScreen extends Screen {
                           x + w / 2, y + 44, Draw.MUTED);
             return;
         }
+        if (onglet == null || !coffre.containsKey(onglet)) onglet = coffre.keySet().iterator().next();
 
-        /* Les lignes a dessiner, mises a plat : un en-tete d'emplacement
-           compte comme une ligne, chaque piece aussi. C'est ce qui permet de
-           faire defiler sans couper un groupe en deux a l'ecran. */
-        List<Object[]> lignes = new ArrayList<>();
+        /* Les onglets : genre et nombre, sur une ou deux lignes. */
+        int tx = x;
+        int ty = PAD + 34;
         for (Map.Entry<String, List<CoffreEverGreen.Piece>> e : coffre.entrySet()) {
-            lignes.add(new Object[] { "titre", e.getKey(), null });
-            for (CoffreEverGreen.Piece p : e.getValue()) {
-                lignes.add(new Object[] { "piece", e.getKey(), p });
-            }
+            final String slot = e.getKey();
+            String lib = LIBELLES.getOrDefault(slot, slot).toUpperCase() + "  " + e.getValue().size();
+            int lw = Draw.width(lib) + 14;
+            if (tx + lw > x + w) { tx = x; ty += 18; }
+            boolean choisi = slot.equals(onglet);
+            boolean survol = Draw.hover(mouseX, mouseY, tx, ty, lw, 15);
+            Draw.roundRect(ctx, tx, ty, lw, 15, 3,
+                choisi ? Draw.alpha(Draw.ACCENT_T, 70)
+                       : survol ? Draw.alpha(Draw.SURFACE, 200) : Draw.alpha(Draw.BG, 170));
+            Draw.outline(ctx, tx, ty, lw, 15, choisi ? Draw.ACCENT_T : Draw.alpha(Draw.LINE, 140));
+            Draw.text(ctx, lib, tx + 7, ty + 4, choisi ? Draw.TEXT : Draw.TEXT2);
+            hotspots.add(new Hotspot(tx, ty, lw, 15, () -> { onglet = slot; offset = 0; }));
+            tx += lw + 4;
         }
 
-        final int hauteurDispo = bas - (PAD + 40);
-        final int visibles = Math.max(1, hauteurDispo / (ROW_H + ROW_GAP));
+        int y = ty + 22;
+        List<CoffreEverGreen.Piece> pieces = coffre.get(onglet);
+        String ou = CoffreEverGreen.ouCaSeVoit(onglet);
+        Draw.text(ctx, (ou.isEmpty() ? "" : ou + "  ·  ") + "clique une piece pour l'equiper",
+                  x, y, Draw.MUTED);
+        if (!CoffreEverGreen.estRendu(onglet)) {
+            String m = "pas rendu en jeu";
+            Draw.text(ctx, m, x + w - Draw.width(m), y, Draw.WARN);
+        }
+        y += 14;
 
-        int max = Math.max(0, lignes.size() - visibles);
+        /* La grille : des tuiles carrees, autant de colonnes que la largeur
+           le permet. Le defilement se fait par rangee. */
+        final int tuile = 64;
+        final int gap = 6;
+        final int cols = Math.max(1, (w + gap) / (tuile + gap));
+        final int rangees = (pieces.size() + cols - 1) / cols;
+        final int visibles = Math.max(1, (bas - y) / (tuile + 14 + gap));
+        int max = Math.max(0, rangees - visibles);
         if (offset > max) offset = max;
         if (offset < 0) offset = 0;
 
-        int y = PAD + 40;
-        for (int i = offset; i < lignes.size() && i < offset + visibles; i++) {
-            Object[] ligne = lignes.get(i);
-            final String slot = (String) ligne[1];
-
-            if ("titre".equals(ligne[0])) {
-                String genre = LIBELLES.getOrDefault(slot, slot);
-                int n = coffre.get(slot).size();
-                /* Le genre, le compte, et OU ca se voit.
-                   « CAPES · 18 » ne dit pas ce qu'on porte ; une carte de
-                   boutique non plus, et c'est precisement la question qu'on
-                   se pose devant trois cents pieces. */
-                String ou = CoffreEverGreen.ouCaSeVoit(slot);
-                Draw.text(ctx, genre.toUpperCase() + "  ·  " + n
-                               + (ou.isEmpty() ? "" : "  ·  " + ou),
-                          x, y + 8, Draw.ACCENT_T);
-
-                /* Dit UNE FOIS par emplacement, pas sur chaque ligne : ce qui
-                   n'est pas rendu ne l'est pas piece par piece, c'est la
-                   categorie entiere qui ne se dessine pas. */
-                if (!CoffreEverGreen.estRendu(slot)) {
-                    String m = "pas rendu en jeu";
-                    Draw.text(ctx, m, x + w - Draw.width(m), y + 8, Draw.MUTED);
-                }
-                Draw.rect(ctx, x, y + ROW_H - 4, w, 1, Draw.alpha(Draw.LINE, 120));
-            } else {
-                final CoffreEverGreen.Piece p = (CoffreEverGreen.Piece) ligne[2];
-                final CosmeticState.Piece porte = equipes.get(slot);
+        final CosmeticState.Piece porte = equipes.get(onglet);
+        for (int r = offset; r < rangees && r < offset + visibles; r++) {
+            for (int c = 0; c < cols; c++) {
+                int i = r * cols + c;
+                if (i >= pieces.size()) break;
+                final CoffreEverGreen.Piece p = pieces.get(i);
                 final boolean equipe = porte != null && p.id().equals(porte.id());
+                int px = x + c * (tuile + gap);
+                int py = y + (r - offset) * (tuile + 14 + gap);
+                boolean survol = Draw.hover(mouseX, mouseY, px, py, tuile, tuile + 14);
 
-                Draw.roundRect(ctx, x, y, w, ROW_H, 2,
-                    Draw.alpha(Draw.BG2, equipe ? 230 : 160));
-                Draw.rect(ctx, x, y, 2, ROW_H, equipe ? Draw.ACCENT_T : Draw.LINE);
-
-                /* La vignette d'abord : elle decide de la place qui reste au
-                   nom. Une ligne qui ne porte que des mots obligeait a
-                   equiper une piece pour savoir a quoi elle ressemble —
-                   quatre-vingt-quatre capes, autant d'allers-retours. */
-                final int vh = ROW_H - 6;
-                final int vx = x + 8;
-                final boolean vignette = dessinerVignette(ctx, p, vx, y + 3, vh);
-
-                final int tx = vignette ? vx + vh + 8 : x + 10;
+                Draw.roundRect(ctx, px, py, tuile, tuile + 14, 3,
+                    Draw.alpha(survol ? Draw.SURFACE : Draw.BG2, equipe ? 235 : 180));
+                Draw.outline(ctx, px, py, tuile, tuile + 14,
+                    equipe ? Draw.ACCENT_T : survol ? Draw.TEXT2 : Draw.alpha(Draw.LINE, 150));
+                if (!dessinerVignette(ctx, p, px + 8, py + 6, tuile - 16)) {
+                    String init = LIBELLES.getOrDefault(onglet, onglet).substring(0, 1);
+                    Draw.centered(ctx, init, px + tuile / 2, py + tuile / 2 - 4, Draw.MUTED);
+                }
                 String nom = p.nom() != null && !p.nom().isEmpty() ? p.nom() : p.id();
-                Draw.text(ctx, Draw.truncate(nom, w - (tx - x) - 80), tx, y + 9,
+                Draw.text(ctx, Draw.truncate(nom, tuile - 6), px + 3, py + tuile + 2,
                           equipe ? Draw.TEXT : Draw.TEXT2);
-
                 if (equipe) {
-                    String m = "EQUIPE";
-                    Draw.text(ctx, m, x + w - 8 - Draw.width(m), y + 9, Draw.ACCENT_T);
+                    Draw.roundRect(ctx, px + tuile - 14, py + 3, 11, 11, 3, Draw.ACCENT_T);
+                    Draw.centered(ctx, "v", px + tuile - 8, py + 5, 0xFF0E1512);
+                } else {
+                    hotspots.add(new Hotspot(px, py, tuile, tuile + 14, () -> equiper(p)));
                 }
             }
-
-            y += ROW_H + ROW_GAP;
         }
 
-        /* Reperes de defilement : sans eux, rien ne distingue « fin du
-           coffre » de « la liste s'arrete la ». */
-        if (lignes.size() > visibles) {
-            String pos = CoffreEverGreen.nombrePossedees() + " piece(s)  ·  "
-                       + (offset + 1) + "-" + Math.min(lignes.size(), offset + visibles)
-                       + " / " + lignes.size();
+        if (rangees > visibles) {
+            String pos = CoffreEverGreen.nombrePossedees() + " piece(s)  ·  rangees "
+                       + (offset + 1) + "-" + Math.min(rangees, offset + visibles)
+                       + " / " + rangees + "  ·  molette";
             Draw.text(ctx, pos, x, height - 44, Draw.MUTED);
         }
+    }
+
+    /** Equipe hors du fil de rendu : la requete au launcher peut prendre une seconde. */
+    private void equiper(final CoffreEverGreen.Piece p) {
+        if (equipement) return;
+        equipement = true;
+        Thread t = new Thread(() -> {
+            try {
+                String err = fr.evergreen.mods.EquipementEverGreen.equiper(p.id());
+                if (err == null) {
+                    CosmeticState.load();
+                    showNotice((p.nom() != null && !p.nom().isEmpty() ? p.nom() : p.id()) + " equipe(e).");
+                } else {
+                    showNotice(err);
+                }
+            } finally {
+                equipement = false;
+            }
+        }, "Oryven-casier");
+        t.setDaemon(true);
+        t.start();
     }
 
     /**

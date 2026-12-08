@@ -187,7 +187,7 @@ console.log("\n=== Le filet n'est pas retire avant le saut ===");
      echoue laisse le minuteur repondre « Reponse illisible » au lieu de
      laisser la promesse en suspens pour toujours. */
   const main = sansCommentaires(fs.readFileSync(ROOT + "/main.js", "utf8"));
-  const bloc = main.slice(main.indexOf('ipcMain.handle("server-ping"'));
+  const bloc = main.slice(main.indexOf('async function pingServeur('));
   const corps = bloc.slice(0, bloc.indexOf("sock.on(\"error\""));
 
   const iReponse = corps.indexOf("const reponse = {");
@@ -223,7 +223,7 @@ console.log("\n=== Enregistrements SRV (revue du 07/12/2026, B3) ===");
      "mais seulement sans port ecrit, et jamais pour une adresse IP");
   ok(/return \{ host, port \};\s*\}/.test(resol.slice(0, 1500)),
      "toute absence ou erreur ramene a l'hote:25565");
-  const ping = main.slice(main.indexOf('ipcMain.handle("server-ping"'));
+  const ping = main.slice(main.indexOf('async function pingServeur('));
   ok(/await resoudreCibleMinecraft\(parsed\)/.test(ping.slice(0, 400)),
      "server-ping se sert de la cible resolue");
 }

@@ -97,6 +97,9 @@ public class EverGreenModsScreen extends Screen {
     /** Le filtre choisi : « tous », « actifs », « inactifs » ou « indispo ». */
     private String filtre = "tous";
 
+    /** La categorie choisie (titre de section du launcher), ou null pour toutes. */
+    private String categorie = null;
+
     private final Screen parent;
 
     /** Zones cliquables, reconstruites a chaque rendu. */
@@ -255,7 +258,8 @@ public class EverGreenModsScreen extends Screen {
     private void drawFond(DrawContext ctx) {
         /* Un aplat, comme le launcher. Le voile d'accent qui descendait du
            haut de l'ecran est parti avec les lueurs du launcher. */
-        Draw.rect(ctx, 0, 0, width, height, Draw.BG);
+        /* La video de fond des menus, voilee : la page reste lisible. */
+        FondMenu.dessiner(ctx, width, height, 170);
     }
 
     private void drawEntete(DrawContext ctx, int mouseX, int mouseY) {
@@ -308,11 +312,52 @@ public class EverGreenModsScreen extends Screen {
             }, "filtre-" + cle));
             fx += w - 1;
         }
+
+        drawCategories(ctx, mouseX, mouseY, by + bh + 6);
+    }
+
+    /**
+     * Les categories en pastilles, comme en 1.21 : elles viennent du
+     * launcher, et une categorie que cet arbre ne porte pas n'apparait pas
+     * (une pastille qui ne rend rien mene a une liste vide).
+     */
+    private void drawCategories(DrawContext ctx, int mouseX, int mouseY, int y) {
+        int x = PAD;
+        x = pastille(ctx, x, y, "TOUT", categorie == null, ModManager.modsConnus().size(),
+            mouseX, mouseY, new Runnable() { public void run() { categorie = null; offset = 0; } });
+        List<ModManager.Section> secs = ModManager.sections();
+        for (int i = 0; i < secs.size(); i++) {
+            ModManager.Section sec = secs.get(i);
+            int n = 0;
+            for (int k = 0; k < sec.ids.size(); k++) {
+                if (ModManager.modsConnus().contains(sec.ids.get(k))) n++;
+            }
+            if (n == 0) continue;
+            final String titre = sec.titre;
+            if (x + Draw.width(titre.toUpperCase()) + 24 > width - PAD) break;
+            x = pastille(ctx, x, y, titre.toUpperCase(), titre.equals(categorie), n, mouseX, mouseY,
+                new Runnable() { public void run() { categorie = titre; offset = 0; } });
+        }
+    }
+
+    private int pastille(DrawContext ctx, int x, int y, String libelle, boolean choisie,
+                         int compte, int mouseX, int mouseY, Runnable action) {
+        String n = String.valueOf(compte);
+        final int w = Draw.width(libelle) + Draw.width(n) + 18;
+        boolean survol = Draw.hover(mouseX, mouseY, x, y, w, 16);
+        Draw.roundRect(ctx, x, y, w, 16, 3,
+            choisie ? Draw.alpha(Draw.ACCENT_T, 70)
+                    : survol ? Draw.alpha(Draw.SURFACE, 200) : Draw.alpha(Draw.BG, 170));
+        Draw.outline(ctx, x, y, w, 16, choisie ? Draw.ACCENT_T : Draw.alpha(Draw.LINE, 140));
+        Draw.textNoShadow(ctx, libelle, x + 6, y + 4, choisie ? Draw.TEXT : Draw.TEXT2);
+        Draw.textNoShadow(ctx, n, x + w - 6 - Draw.width(n), y + 4, Draw.MUTED);
+        hotspots.add(new Hotspot(x, y, w, 16, action, "categorie-" + libelle));
+        return x + w + 4;
     }
 
     /** Ordonnee de l'en-tete de la table. */
     private int listeY() {
-        return PAD + 62;
+        return PAD + 84;
     }
 
     /** Nombre de lignes qui tiennent sous l'en-tete de table. */
@@ -942,7 +987,7 @@ public class EverGreenModsScreen extends Screen {
          * est visible : eteindre quarante mods qu'on ne voit pas obligerait
          * a les rallumer un par un pour comprendre ce qui a disparu. Le
          * libelle le dit quand un filtre est en place. */
-        final boolean filtre = recherche.length() > 0;
+        final boolean filtre = recherche.length() > 0 || categorie != null;
         final int gw = filtre ? 96 : 76;
         int gx = PAD + (notice != null ? 0 : 0);
         /* Poses a gauche, sous la liste : la sortie reste seule a droite,
@@ -1201,6 +1246,11 @@ public class EverGreenModsScreen extends Screen {
                 offset = 0;
                 return;
             }
+            if (categorie != null) {
+                categorie = null;
+                offset = 0;
+                return;
+            }
             this.client.setScreen(parent);
             return;
         }
@@ -1263,6 +1313,17 @@ public class EverGreenModsScreen extends Screen {
      */
     private java.util.List<String> filtres() {
         java.util.List<String> tous = selon(filtre);
+        if (categorie != null) {
+            java.util.List<String> dans = new ArrayList<String>();
+            List<ModManager.Section> secs = ModManager.sections();
+            for (int i = 0; i < secs.size(); i++) {
+                if (!secs.get(i).titre.equals(categorie)) continue;
+                for (int k = 0; k < tous.size(); k++) {
+                    if (secs.get(i).ids.contains(tous.get(k))) dans.add(tous.get(k));
+                }
+            }
+            tous = dans;
+        }
         if (recherche.length() == 0) return tous;
 
         String q = plat(recherche);

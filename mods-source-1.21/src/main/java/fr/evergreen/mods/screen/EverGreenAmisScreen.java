@@ -115,7 +115,8 @@ public class EverGreenAmisScreen extends Screen {
     private void dessiner(DrawContext ctx, int mouseX, int mouseY) {
         hotspots.clear();
 
-        Draw.vGradient(ctx, 0, 0, width, height, Draw.BG, Draw.BG2);
+        /* La video de fond des menus, voilee : la page reste lisible. */
+        FondMenu.dessiner(ctx, width, height, 170);
         drawEntete(ctx);
         drawAjout(ctx, mouseX, mouseY);
         drawCorps(ctx, mouseX, mouseY);

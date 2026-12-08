@@ -47,6 +47,9 @@ class LocalApi {
    * @param {Function} opts.onReglage (id, actif) => {ok} — applique un reglage
    * @param {Function} opts.onServeur (adresse) => {ok} — ajoute un serveur
    * @param {Function} opts.onShaders () => etat — packs de shaders
+   * @param {Function} opts.onStatutServeurs () => etats des serveurs enregistres
+   * @param {Function} opts.onProfilsHud () => { active, profiles } — profils de HUD
+   * @param {Function} opts.onProfilHud (action, nom) => applique ou enregistre un profil
    * @param {Function} opts.onShaderChoix (pack|null) => {ok} — choisit un pack
    * @param {Function} opts.onBoutique () => {coins, items} — catalogue
    * @param {Function} opts.onPortefeuille () => nombre — solde seul, pour la
@@ -73,6 +76,9 @@ class LocalApi {
     this.onServeurRetrait = typeof opts.onServeurRetrait === "function"
       ? opts.onServeurRetrait : null;
     this.onShaders = typeof opts.onShaders === "function" ? opts.onShaders : null;
+    this.onStatutServeurs = typeof opts.onStatutServeurs === "function" ? opts.onStatutServeurs : null;
+    this.onProfilsHud = typeof opts.onProfilsHud === "function" ? opts.onProfilsHud : null;
+    this.onProfilHud = typeof opts.onProfilHud === "function" ? opts.onProfilHud : null;
     this.onShaderChoix = typeof opts.onShaderChoix === "function" ? opts.onShaderChoix : null;
     this.onBoutique = typeof opts.onBoutique === "function" ? opts.onBoutique : null;
     this.onPortefeuille = typeof opts.onPortefeuille === "function"
@@ -122,6 +128,9 @@ class LocalApi {
         onServeur: this.onServeur,
         onServeurRetrait: this.onServeurRetrait,
         onShaders: this.onShaders,
+        onStatutServeurs: this.onStatutServeurs,
+        onProfilsHud: this.onProfilsHud,
+        onProfilHud: this.onProfilHud,
         onShaderChoix: this.onShaderChoix,
         onBoutique: this.onBoutique,
         onPortefeuille: this.onPortefeuille,

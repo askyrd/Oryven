@@ -5122,6 +5122,13 @@ async function renderFabric() {
   }
 }
 
+if (eg.onIrisProgress) {
+  eg.onIrisProgress((etape) => {
+    const btn = $("irisInstallBtn");
+    if (btn && etape) btn.textContent = etape;
+  });
+}
+
 if (eg.onFabricProgress) {
   eg.onFabricProgress((p) => {
     const act = $("fabricAct");
@@ -5185,6 +5192,32 @@ async function renderShaders() {
     for (const m of st.missing) {
       const optional = m.includes("recommande");
       row("Manquant", m, optional ? "warn" : "bad");
+    }
+    /* Iris manque : on l'installe d'un clic la ou il existe, et on dit
+       franchement qu'il n'existe pas en 1.8.9. */
+    const irisManque = st.missing.some((m) => /Iris|Sodium/.test(m));
+    if (irisManque && st.irisPossible) {
+      const act = el("div", "board-row");
+      const btn = el("button", "btn solid", "Installer Iris et Sodium");
+      btn.id = "irisInstallBtn";
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        btn.textContent = "Installation...";
+        let r;
+        try { r = await eg.irisInstall(); } catch { r = { ok: false, error: "Installation impossible." }; }
+        if (r && r.ok) {
+          notify("Iris et Sodium installes", "Minecraft " + (st.version || "") + " : choisis un pack ci-dessous.", "good");
+          renderShaders();
+        } else {
+          btn.disabled = false;
+          btn.textContent = "Reessayer";
+          notify("Installation impossible", (r && r.error) || "", "bad");
+        }
+      });
+      act.appendChild(btn);
+      board.appendChild(act);
+    } else if (irisManque && st.version) {
+      row("Iris", "non disponible en " + st.version + " (shaders reserves aux versions 1.16+)", "warn");
     }
   } else {
     row("Pre-requis", "Fabric et Iris detectes", "good");

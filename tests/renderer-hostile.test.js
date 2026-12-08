@@ -141,7 +141,7 @@ const aller = async (w, vue) => {
   console.log("\n=== Cote principal : le ping ne rend que des nombres ===");
   {
     const main = fs.readFileSync(path.join(ROOT, "main.js"), "utf8");
-    const bloc = main.slice(main.indexOf('ipcMain.handle("server-ping"'));
+    const bloc = main.slice(main.indexOf('async function pingServeur('));
     const rep = bloc.slice(bloc.indexOf("const reponse"), bloc.indexOf("const reponse") + 1200);
     ok(/online:\s*j\.players && Number\.isSafeInteger\(j\.players\.online\)/.test(rep),
        "players.online n'est retenu que s'il est un entier");

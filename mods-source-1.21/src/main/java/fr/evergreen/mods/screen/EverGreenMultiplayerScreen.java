@@ -1,6 +1,7 @@
 package fr.evergreen.mods.screen;
 
 import fr.evergreen.mods.ModManager;
+import fr.evergreen.mods.StatutServeurs;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.multiplayer.ConnectScreen;
@@ -131,11 +132,13 @@ public class EverGreenMultiplayerScreen extends Screen {
         hotspots.clear();
         if (retraitArme >= 0 && System.currentTimeMillis() > retraitJusqua) retraitArme = -1;
 
-        Draw.rect(ctx, 0, 0, width, height, Draw.BG);
+        /* La video de fond des menus, voilee : la page reste lisible. */
+        FondMenu.dessiner(ctx, width, height, 170);
         int marge = Math.max(40, width / 8);
         Draw.hGradient(ctx, width - marge, 0, marge, height,
                        Draw.alpha(0xFF000000, 0), Draw.alpha(0xFF000000, 70));
 
+        StatutServeurs.rafraichir(false);
         drawRail(ctx, mouseX, mouseY);
         drawEntete(ctx);
         drawPanneau(ctx, mouseX, mouseY);
@@ -154,7 +157,7 @@ public class EverGreenMultiplayerScreen extends Screen {
     }
 
     private void drawRail(DrawContext ctx, int mouseX, int mouseY) {
-        Draw.rect(ctx, 0, 0, RAIL_W, height, Draw.BG2);
+        Draw.rect(ctx, 0, 0, RAIL_W, height, Draw.alpha(Draw.BG2, 200));
         Draw.rect(ctx, RAIL_W - 1, 0, 1, height, Draw.LINE);
 
         Draw.text(ctx, "SERVEURS", 14, 26, Draw.MUTED);
@@ -183,6 +186,8 @@ public class EverGreenMultiplayerScreen extends Screen {
             Draw.text(ctx, Draw.truncate(motCle(adresse), w - 20), 18, y + 7,
                       choisi ? Draw.TEXT : Draw.TEXT2);
             Draw.textNoShadow(ctx, Draw.truncate(adresse, w - 20), 18, y + 19, Draw.MUTED);
+            int point = Ui.couleurServeur(adresse);
+            if (point != 0) Draw.rect(ctx, 8 + w - 12, y + 8, 5, 5, point);
             hotspots.add(new Hotspot(8, y, w, TILE, () -> {
                 selection = index;
                 retraitArme = -1;
@@ -241,11 +246,10 @@ public class EverGreenMultiplayerScreen extends Screen {
 
         Draw.text(ctx, Draw.truncate(motCle(adresse), w), x, y + 4, Draw.TEXT);
         Draw.textNoShadow(ctx, Draw.truncate(adresse, w), x, y + 20, Draw.TEXT2);
-        Draw.textNoShadow(ctx, "Serveur " + (selection + 1) + " sur " + serveurs.size(),
-                          x, y + 32, Draw.MUTED);
+        Ui.ligneServeur(ctx, x, y + 32, w, adresse);
 
         /* L'action principale : pleine, BLANCHE, seule de son espece. */
-        final int by = y + 52;
+        final int by = y + 60;
         boolean survolJ = Draw.hover(mouseX, mouseY, x, by, w, 36);
         Draw.roundRect(ctx, x, by, w, 36, 3, survolJ ? 0xFFFFFFFF : Draw.TEXT);
         String j = "Rejoindre";
@@ -259,6 +263,7 @@ public class EverGreenMultiplayerScreen extends Screen {
         bouton(ctx, "Actualiser", x + (sw + 6), sy, sw, 24, mouseX, mouseY, () -> {
             ModManager.loadConfig();
             relire();
+            StatutServeurs.rafraichir(true);
             montrer(serveurs.size() + " serveur(s) charge(s) depuis le launcher.");
         });
         bouton(ctx, "Liste du jeu", x + (sw + 6) * 2, sy, sw, 24, mouseX, mouseY,
@@ -371,7 +376,7 @@ public class EverGreenMultiplayerScreen extends Screen {
      * court : cet arbre n'a pas la classe, et l'IPv6 entre crochets y est
      * simplement montree telle quelle.
      */
-    private static String motCle(String adresse) {
+    static String motCle(String adresse) {
         if (adresse == null) return "";
         String h = adresse.trim();
         if (h.startsWith("[")) return h;

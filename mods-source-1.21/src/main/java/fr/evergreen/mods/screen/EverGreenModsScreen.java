@@ -183,7 +183,8 @@ public class EverGreenModsScreen extends Screen {
         hotspots.clear();
         derniereSourisX = mouseX;
 
-        Draw.vGradient(ctx, 0, 0, width, height, Draw.BG, Draw.BG2);
+        /* La video de fond des menus, voilee : la page reste lisible. */
+        FondMenu.dessiner(ctx, width, height, 170);
 
         if (ouvert != null) {
             drawDetail(ctx, mouseX, mouseY);

@@ -22,7 +22,11 @@ const { spawnSync } = require("child_process");
 
 function disponible(bin) {
   const cmd = process.platform === "win32" ? "where" : "which";
-  return spawnSync(cmd, [bin], { stdio: "ignore" }).status === 0;
+  if (spawnSync(cmd, [bin], { stdio: "ignore" }).status !== 0) return false;
+  /* Trouve ne veut pas dire utilisable : sous Windows, « python3 » peut etre
+     le raccourci du Microsoft Store, qui existe sur le PATH mais ne lance
+     rien (code 49). On demande donc la version. */
+  return spawnSync(bin, ["--version"], { stdio: "ignore" }).status === 0;
 }
 
 const manquants = ["python3", "javac", "java"].filter((b) => !disponible(b));

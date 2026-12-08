@@ -106,8 +106,11 @@ console.log("\n=== Les deux menus s'en servent ===");
     const src = lire(arbre, "EverGreenScreen.java");
     const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
     ok(code.length > 3000, arbre + " : le menu a bien ete lu (" + code.length + " car.)");
-    ok(/FondEverGreen\.peindre\(/.test(code),
-       arbre + " : le menu peint le decor partage");
+    /* Depuis le 08/12/2026, le menu pose la video de fond (FondMenu), qui
+       retombe sur ce decor quand la video manque. */
+    ok(/FondMenu\.dessiner\(/.test(code)
+       && /FondEverGreen\.peindre\(/.test(lire(arbre, "FondMenu.java")),
+       arbre + " : le menu peint le decor partage (via FondMenu)");
   }
 }
 

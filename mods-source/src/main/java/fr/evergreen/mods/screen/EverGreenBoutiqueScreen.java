@@ -259,7 +259,8 @@ public class EverGreenBoutiqueScreen extends Screen {
         DrawContext ctx = new DrawContext(new Window(this.client));
         hotspots.clear();
 
-        Draw.vGradient(ctx, 0, 0, width, height, Draw.BG, Draw.BG2);
+        /* La video de fond des menus, voilee : la page reste lisible. */
+        FondMenu.dessiner(ctx, width, height, 170);
 
         Draw.text(ctx, coffre ? "COSMETIQUES" : "BOUTIQUE", PAD, 24, Draw.TEXT);
 

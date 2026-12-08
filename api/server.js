@@ -340,6 +340,10 @@ function createApi(options = {}) {
   const onServeur = typeof options.onServeur === "function" ? options.onServeur : null;
   const onServeurRetrait = typeof options.onServeurRetrait === "function" ? options.onServeurRetrait : null;
   const onShaders = typeof options.onShaders === "function" ? options.onShaders : null;
+  const onStatutServeurs = typeof options.onStatutServeurs === "function"
+    ? options.onStatutServeurs : null;
+  const onProfilsHud = typeof options.onProfilsHud === "function" ? options.onProfilsHud : null;
+  const onProfilHud = typeof options.onProfilHud === "function" ? options.onProfilHud : null;
   const onShaderChoix = typeof options.onShaderChoix === "function" ? options.onShaderChoix : null;
   const onBoutique = typeof options.onBoutique === "function" ? options.onBoutique : null;
   const onPortefeuille = typeof options.onPortefeuille === "function"
@@ -1049,7 +1053,8 @@ function createApi(options = {}) {
         return json(res, 401, { error: "jeton local invalide" });
       }
 
-      const achat = url.pathname === "/v1/shop/buy";
+      /* Seules /buy et /equip arrivent ici (garde ci-dessus). */
+      const achat = url.pathname.endsWith("/buy");
       const cible = achat ? onAchat : onEquiper;
       if (!cible) return json(res, 501, { error: "aucun launcher a l'ecoute" });
 
@@ -1089,6 +1094,70 @@ function createApi(options = {}) {
     }
 
     /* --- Shaders : consultation, puis choix --- */
+    /* Etat des serveurs enregistres : en ligne, joueurs, latence, MOTD.
+       Rien d'autre ne sort : l'erreur reseau brute n'est pas transmise. */
+    if (req.method === "GET" && url.pathname === "/v1/servers/status") {
+      if (!jetonValide(req.headers["x-evergreen-local"])) {
+        store.stats.rejected++;
+        return json(res, 401, { error: "jeton local invalide" });
+      }
+      if (!onStatutServeurs) return json(res, 501, { error: "aucun launcher a l'ecoute" });
+      let liste;
+      try {
+        liste = await onStatutServeurs();
+      } catch (e) {
+        log.warn("Etat des serveurs indisponible : " + (e && e.message));
+        return json(res, 502, { error: "indisponible" });
+      }
+      const nombre = (n) => (Number.isSafeInteger(n) && n >= 0 ? n : null);
+      const servers = (Array.isArray(liste) ? liste : []).slice(0, 16).map((x) => ({
+        address: String((x && x.address) || "").slice(0, 260),
+        online: !!(x && x.ok),
+        players: x && x.ok ? nombre(x.online) : null,
+        max: x && x.ok ? nombre(x.max) : null,
+        ping: x && x.ok ? nombre(x.ping) : null,
+        motd: x && x.ok ? String(x.motd || "").slice(0, 120) : "",
+      }));
+      return json(res, 200, { ok: true, servers });
+    }
+
+    /* Profils de HUD (Defaut, PvP, Practice, Perso) depuis l'editeur en jeu. */
+    if (req.method === "GET" && url.pathname === "/v1/hud/profiles") {
+      if (!jetonValide(req.headers["x-evergreen-local"])) {
+        store.stats.rejected++;
+        return json(res, 401, { error: "jeton local invalide" });
+      }
+      if (!onProfilsHud) return json(res, 501, { error: "aucun launcher a l'ecoute" });
+      let l;
+      try { l = await onProfilsHud(); } catch { return json(res, 502, { error: "indisponible" }); }
+      const profiles = (l && Array.isArray(l.profiles) ? l.profiles : [])
+        .filter((n) => typeof n === "string" && n.length <= 64).slice(0, 50);
+      return json(res, 200, { ok: true, active: l && typeof l.active === "string" ? l.active : null, profiles });
+    }
+
+    if (req.method === "POST" && url.pathname === "/v1/hud/profile") {
+      if (!jetonValide(req.headers["x-evergreen-local"])) {
+        store.stats.rejected++;
+        return json(res, 401, { error: "jeton local invalide" });
+      }
+      if (!onProfilHud) return json(res, 501, { error: "aucun launcher a l'ecoute" });
+      let body;
+      try {
+        body = objetJson(await readBody(req, 1024));
+      } catch (e) {
+        if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
+        return json(res, 400, { error: "corps illisible" });
+      }
+      const action = body.action === "apply" || body.action === "save" ? body.action : null;
+      const nom = typeof body.name === "string" ? body.name : "";
+      if (!action) return json(res, 400, { error: "action invalide" });
+      if (!nom || nom.length > 64) return json(res, 400, { error: "nom invalide" });
+      let r;
+      try { r = await onProfilHud(action, nom); } catch { return json(res, 502, { error: "indisponible" }); }
+      if (!r || !r.ok) return json(res, 400, { error: String((r && r.error) || "refuse").slice(0, 120) });
+      return json(res, 200, { ok: true, name: r.nom });
+    }
+
     if (req.method === "GET" && url.pathname === "/v1/shaders") {
       if (!jetonValide(req.headers["x-evergreen-local"])) {
         store.stats.rejected++;

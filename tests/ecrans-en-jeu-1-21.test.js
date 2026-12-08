@@ -240,7 +240,7 @@ console.log("\n=== Les amis se gerent en jeu, comme en 1.8.9 ===");
   const ecran = lire("screen/EverGreenAmisScreen.java");
   const menu = lire("screen/EverGreenScreen.java");
 
-  ok(/new EverGreenAmisScreen\(this\)/.test(menu),
+  ok(/new EverGreenAmisScreen\((this|EverGreenScreen\.this)\)/.test(menu),
      "le menu ouvre l'ecran, il n'ouvre plus le launcher");
   ok(!/ouvrir\("friends"/.test(menu),
      "l'entree Amis du rail ne redirige plus");
