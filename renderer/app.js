@@ -802,6 +802,12 @@ async function checkLicenceGate(arriere) {
       signed_out: "Session absente",
     };
     $("licGateTitle").textContent = TITRES[r.status] || "Aucune licence Oryven";
+    /* Changer de compte reste toujours possible : c'est la seule issue
+       quand la session a disparu, et la bonne quand ce compte-ci n'a pas
+       de licence. La licence du compte suivant sera verifiee pareil. */
+    $("licGateDeconnexion").hidden = !(cfg.account && cfg.account.name);
+    $("licGateConnexion").textContent = r.status === "signed_out"
+      ? "Se connecter avec Microsoft" : "Changer de compte";
 
     const msg = LIC_MESSAGES[r.status] || LIC_MESSAGES.pending;
     $("licGateMsg").textContent = msg(nom, r.motif);
@@ -834,6 +840,26 @@ $("licGateRetry").addEventListener("click", async () => {
    n'existe plus. Reste donc quitter, ou reverifier apres avoir obtenu une
    licence. */
 $("licGateQuit").addEventListener("click", () => eg.winClose());
+
+$("licGateDeconnexion").addEventListener("click", async () => {
+  const b = $("licGateDeconnexion");
+  b.disabled = true;
+  try {
+    await deconnecter({ silencieux: false });
+  } catch (e) {
+    notify("Deconnexion impossible", String(e && e.message ? e.message : e), "bad");
+  }
+  b.disabled = false;
+  await checkLicenceGate();
+});
+
+/* La feuille de connexion s'ouvre SOUS le calque : on referme celui-ci
+   d'abord. connexionMicrosoft() reverifie la licence une fois connecte ;
+   une connexion abandonnee laisse le releve periodique rouvrir le calque. */
+$("licGateConnexion").addEventListener("click", () => {
+  closeLicGate();
+  connexionMicrosoft();
+});
 
 /* Fermer le calque, rien de plus. Aucun droit n'est accorde ici : le
    hors-ligne reste soumis au controle de game-launch. */

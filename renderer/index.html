@@ -977,6 +977,12 @@
     -->
     <div class="lic-actions">
       <button class="btn ghost tight" id="licGateQuit">Quitter</button>
+      <!-- Sortie vers un AUTRE compte, jamais vers le jeu : se deconnecter
+           ou se connecter ne donne aucun droit, la licence du compte suivant
+           est verifiee comme celle-ci. Sans eux, un compte sans session
+           enfermait le joueur (08/12/2026). -->
+      <button class="btn ghost tight" id="licGateDeconnexion" hidden>Se deconnecter</button>
+      <button class="btn ghost tight" id="licGateConnexion">Se connecter</button>
       <button class="btn ghost tight" id="licGateContinuer" hidden>Continuer</button>
       <button class="btn tight" id="licGateRetry">Reverifier</button>
     </div>
