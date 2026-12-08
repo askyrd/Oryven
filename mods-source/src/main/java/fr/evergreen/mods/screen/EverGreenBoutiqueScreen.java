@@ -96,6 +96,33 @@ public class EverGreenBoutiqueScreen extends Screen {
     private static final String[] TRIS = { "Rarete", "Prix croissant", "Prix decroissant", "Nom" };
 
     private int fRarete = 0;
+
+    /* Casier : l'emplacement choisi (cape, back, hat...), ou null pour tout. */
+    private String onglet = null;
+
+    private static final java.util.Map<String, String> LIBELLES = new java.util.LinkedHashMap<String, String>();
+    static {
+        LIBELLES.put("cape", "Capes");
+        LIBELLES.put("back", "Ailes");
+        LIBELLES.put("hat", "Chapeaux");
+        LIBELLES.put("head", "Halos");
+        LIBELLES.put("pet", "Compagnons");
+        LIBELLES.put("aura", "Auras");
+        LIBELLES.put("trail", "Trainees");
+        LIBELLES.put("footstep", "Empreintes");
+        LIBELLES.put("kill", "Eliminations");
+        LIBELLES.put("nametag", "Etiquettes");
+        LIBELLES.put("crosshair", "Viseurs");
+        LIBELLES.put("animation", "Animations");
+        LIBELLES.put("emote", "Emotes");
+        LIBELLES.put("background", "Fonds");
+    }
+
+    /** L'emplacement d'une piece, lu dans le catalogue ; "" s'il est inconnu. */
+    private static String emplacement(BoutiqueEverGreen.Piece p) {
+        fr.evergreen.mods.CosmeticLibrary.Piece c = fr.evergreen.mods.CosmeticLibrary.piece(p.id);
+        return c == null || c.slot == null ? "" : c.slot;
+    }
     private int fPossession = 0;
     private int fTri = 0;
 
@@ -117,6 +144,7 @@ public class EverGreenBoutiqueScreen extends Screen {
             /* En mode coffre, la possession n'est pas un filtre parmi
                d'autres : c'est la definition de l'ecran. */
             if (coffre && !p.possedee) continue;
+            if (coffre && onglet != null && !onglet.equals(emplacement(p))) continue;
             if (fRarete != 0 && !RARETES[fRarete].equalsIgnoreCase(p.rarete)) continue;
             if (!coffre && fPossession == 1 && p.possedee) continue;
             if (!coffre && fPossession == 2 && !p.possedee) continue;
@@ -284,6 +312,10 @@ public class EverGreenBoutiqueScreen extends Screen {
 
     private void drawFiltres(DrawContext ctx, int mouseX, int mouseY) {
         if (etat == null) return;
+        if (coffre) {
+            drawOnglets(ctx, mouseX, mouseY);
+            return;
+        }
 
         int x = PAD + 150;
         x = pastilleFiltre(ctx, x, 36, RARETES[fRarete], fRarete != 0, mouseX, mouseY,
@@ -296,6 +328,48 @@ public class EverGreenBoutiqueScreen extends Screen {
         pastilleFiltre(ctx, x + 4, 36, TRIS[fTri], fTri != 0, mouseX, mouseY,
                        new Runnable() { public void run() {
                            fTri = (fTri + 1) % TRIS.length; offset = 0; } });
+    }
+
+    /**
+     * Le casier : un onglet par emplacement, avec le nombre de pieces
+     * possedees. Les emplacements vides restent visibles, grises : ils
+     * disent ce qu'on POURRAIT porter, et menent a la boutique.
+     */
+    private void drawOnglets(DrawContext ctx, int mouseX, int mouseY) {
+        java.util.Map<String, Integer> n = new java.util.HashMap<String, Integer>();
+        int total = 0;
+        for (BoutiqueEverGreen.Piece p : etat.pieces) {
+            if (!p.possedee) continue;
+            total++;
+            String e = emplacement(p);
+            n.put(e, Integer.valueOf(n.containsKey(e) ? n.get(e).intValue() + 1 : 1));
+        }
+        int x = PAD + 150;
+        final int y = 36;
+        x = onglet(ctx, x, y, "TOUT  " + total, onglet == null, total > 0, mouseX, mouseY,
+                   new Runnable() { public void run() { onglet = null; offset = 0; } });
+        for (java.util.Map.Entry<String, String> e : LIBELLES.entrySet()) {
+            final String slot = e.getKey();
+            int c = n.containsKey(slot) ? n.get(slot).intValue() : 0;
+            String lib = e.getValue().toUpperCase() + "  " + c;
+            if (x + Draw.width(lib) + 14 > width - PAD - 170) break;
+            x = onglet(ctx, x, y, lib, slot.equals(onglet), c > 0, mouseX, mouseY,
+                       new Runnable() { public void run() { onglet = slot; offset = 0; } });
+        }
+    }
+
+    private int onglet(DrawContext ctx, int x, int y, String texte, boolean choisi, boolean plein,
+                       int mouseX, int mouseY, Runnable action) {
+        int w = Draw.width(texte) + 14;
+        int h = 14;
+        boolean survol = Draw.hover(mouseX, mouseY, x, y, w, h);
+        Draw.roundRect(ctx, x, y, w, h, 3,
+            choisi ? Draw.alpha(Draw.ACCENT_T, 70)
+                   : survol ? Draw.alpha(Draw.SURFACE, 220) : Draw.alpha(Draw.BG, 170));
+        Draw.outline(ctx, x, y, w, h, choisi ? Draw.ACCENT_T : Draw.alpha(Draw.LINE, 140));
+        Draw.text(ctx, texte, x + 7, y + 3, choisi ? Draw.TEXT : plein ? Draw.TEXT2 : Draw.MUTED);
+        hotspots.add(new Hotspot(x, y, w, h, action));
+        return x + w + 4;
     }
 
     /**
@@ -645,9 +719,38 @@ public class EverGreenBoutiqueScreen extends Screen {
                 titre = "Aucune piece a afficher.";
                 aide = null;
             }
-            Draw.centered(ctx, titre, width / 2, height / 2 - 8, Draw.TEXT2);
+            final int cx = PAD + largeurGrille() / 2;
+            if (coffre && !filtre && !etat.pieces.isEmpty()) {
+                if (onglet != null) {
+                    String lib = LIBELLES.containsKey(onglet) ? LIBELLES.get(onglet).toLowerCase() : onglet;
+                    titre = "Aucune piece dans « " + lib + " ».";
+                }
+                /* Un casier vide est une invitation, pas une impasse : une
+                   carte au centre, avec le bouton qui mene a la boutique. */
+                final int cw = 260, ch = 92;
+                final int x = cx - cw / 2, y = height / 2 - ch / 2 - 10;
+                Draw.roundRect(ctx, x, y, cw, ch, 4, Draw.alpha(Draw.BG2, 225));
+                Draw.outline(ctx, x, y, cw, ch, Draw.alpha(Draw.LINE, 200));
+                Draw.centered(ctx, titre, cx, y + 14, Draw.TEXT);
+                Draw.centered(ctx, aide, cx, y + 28, Draw.MUTED);
+                final int bw = 150, bh = 22, bx = cx - bw / 2, by = y + ch - bh - 14;
+                Ui.boutonAccent(ctx, null, bx, by, bw, bh, "boutique", "OUVRIR LA BOUTIQUE",
+                    mouseX, mouseY, null);
+                hotspots.add(new Hotspot(bx, by, bw, bh, new Runnable() {
+                    public void run() {
+                        montrerNotice("Ouverture du launcher...");
+                        Fond.executer("launcher", new Runnable() { public void run() {
+                            String erreur = LauncherEverGreen.ouvrir("shop");
+                            montrerNotice(erreur != null ? erreur
+                                        : "Boutique ouverte dans le launcher.");
+                        } });
+                    }
+                }));
+                return;
+            }
+            Draw.centered(ctx, titre, cx, height / 2 - 8, Draw.TEXT2);
             if (aide != null) {
-                Draw.centered(ctx, aide, width / 2, height / 2 + 4, Draw.MUTED);
+                Draw.centered(ctx, aide, cx, height / 2 + 4, Draw.MUTED);
             }
             return;
         }

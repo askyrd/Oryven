@@ -242,6 +242,9 @@ contextBridge.exposeInMainWorld("eg", {
   shaderRemove:  (n)     => ipcRenderer.invoke("shader-remove", n),
   shaderOpenFolder: ()   => ipcRenderer.invoke("shader-open-folder"),
   irisInstall:   ()      => ipcRenderer.invoke("iris-install"),
+  optifabricInstall: ()  => ipcRenderer.invoke("optifabric-install"),
+  optifineImport: ()     => ipcRenderer.invoke("optifine-import"),
+  optifineSite:  ()      => ipcRenderer.invoke("optifine-site"),
   onIrisProgress: (fn)   => ipcRenderer.on("iris-progress", (_e, d) => fn(typeof d === "string" ? d : "")),
   /* Le renderer NOMME un dossier (« captures », « mods », « jeu »), il n'en
      decrit jamais le chemin — voir le rappel cote main. */

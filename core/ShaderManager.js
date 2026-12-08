@@ -61,8 +61,19 @@ class ShaderManager {
     return path.join(this.gameDir, "shaderpacks");
   }
 
+  /* Le moteur de shaders en place : Iris (1.16+) ou OptiFine (1.8.9, par
+     Legacy OptiFabric). Les deux lisent un fichier au format .properties
+     avec la meme cle « shaderPack » ; seuls le chemin et la facon de dire
+     « eteint » different (OptiFine : shaderPack=OFF). */
+  get moteur() {
+    const d = this.detect();
+    return !d.irisFound && d.optifineFound ? "optifine" : "iris";
+  }
+
   get configPath() {
-    return path.join(this.gameDir, "config", "iris.properties");
+    return this.moteur === "optifine"
+      ? path.join(this.gameDir, "optionsshaders.txt")
+      : path.join(this.gameDir, "config", "iris.properties");
   }
 
   get modsDir() {
@@ -88,6 +99,7 @@ class ShaderManager {
       irisFound: false,
       irisFile: null,
       optifineFound: false,
+      optifabricFound: false,
       fabricLoaderFound: false,
       sodiumFound: false,
       missing: [],
@@ -112,7 +124,8 @@ class ShaderManager {
         result.irisFile = f;
       }
       if (lower.includes("sodium")) result.sodiumFound = true;
-      if (lower.includes("optifine")) result.optifineFound = true;
+      if (lower.includes("optifabric")) result.optifabricFound = true;
+      else if (lower.includes("optifine")) result.optifineFound = true;
     }
 
     // Le chargeur Fabric ne vit pas dans mods/ mais dans versions/. On
@@ -483,6 +496,11 @@ class ShaderManager {
   /** Pack actuellement selectionne, ou null si les shaders sont eteints. */
   current() {
     const props = this.readConfig();
+    if (this.moteur === "optifine") {
+      const p = props.shaderPack || null;
+      const actif = !!p && p !== "OFF" && p !== "(internal)";
+      return { enabled: actif, pack: actif ? p : null, rawPack: p };
+    }
     const enabled = props.enableShaders === "true";
     const pack = props.shaderPack || null;
     return { enabled, pack: enabled ? pack : null, rawPack: pack };
@@ -494,6 +512,16 @@ class ShaderManager {
    * @param {string|null} name  nom du pack, ou null pour eteindre les shaders
    */
   select(name) {
+    if (this.moteur === "optifine") {
+      if (name === null) {
+        const r0 = this.writeConfig({ shaderPack: "OFF" });
+        return r0.ok ? { ok: true, enabled: false } : r0;
+      }
+      const k = this.list().find((p) => p.name === name);
+      if (!k) return { ok: false, error: "pack inconnu" };
+      const r1 = this.writeConfig({ shaderPack: k.name });
+      return r1.ok ? { ok: true, enabled: true, pack: k.name } : r1;
+    }
     if (name === null) {
       const r = this.writeConfig({ enableShaders: "false" });
       return r.ok ? { ok: true, enabled: false } : r;

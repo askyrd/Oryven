@@ -39,10 +39,21 @@ const AGENT = "Oryven-Client-Launcher (shaders)";
 const LIMITE_OCTETS = 64 * 1024 * 1024;
 
 /** Les deux projets, dans l'ordre d'installation (la dependance d'abord). */
-const PROJETS = [
+const PROJETS_IRIS = [
   { id: "sodium", motif: /^sodium-(fabric-)?(mc)?\d/i },
   { id: "iris", motif: /^iris-(fabric-)?(mc)?\d/i },
 ];
+
+/* Le pont qui charge OptiFine sous Legacy Fabric (1.8.9). OptiFine lui-meme
+   ne se telecharge PAS : sa licence en interdit la redistribution, le
+   joueur le prend sur optifine.net et le launcher le range (importerOptiFine). */
+const PROJETS_OPTIFABRIC = [
+  { id: "legacy-optifabric", motif: /^optifabric-/i },
+];
+
+/* Un OptiFine pour CETTE version : « OptiFine_1.8.9_HD_U_M5.jar ». */
+const NOM_OPTIFINE = /^(preview_)?OptiFine_(\d+(?:\.\d+)+)_HD_U_[A-Za-z0-9_]+\.jar$/i;
+const LIMITE_OPTIFINE = 16 * 1024 * 1024;
 
 function obtenir(url, enJson) {
   return new Promise((resolve, reject) => {
@@ -76,10 +87,10 @@ function obtenir(url, enJson) {
 }
 
 /** Choisit la version a installer : stable d'abord, la plus recente. */
-function choisir(versions, mcVersion) {
+function choisir(versions, mcVersion, chargeur = "fabric") {
   const compatibles = (Array.isArray(versions) ? versions : []).filter((v) =>
     v && Array.isArray(v.game_versions) && v.game_versions.includes(mcVersion)
-    && Array.isArray(v.loaders) && v.loaders.includes("fabric")
+    && Array.isArray(v.loaders) && v.loaders.includes(chargeur)
     && Array.isArray(v.files) && v.files.length > 0);
   compatibles.sort((a, b) => String(b.date_published).localeCompare(String(a.date_published)));
   return compatibles.find((v) => v.version_type === "release") || compatibles[0] || null;
@@ -101,6 +112,12 @@ class IrisInstaller {
     return !!m && Number(m[1]) >= 16;
   }
 
+  /** OptiFine (par Legacy OptiFabric) : de la 1.8 a la 1.13.2. */
+  static optifinePossible(mcVersion) {
+    const m = /^1\.(\d+)/.exec(String(mcVersion || ""));
+    return !!m && Number(m[1]) >= 8 && Number(m[1]) <= 13;
+  }
+
   /**
    * Installe ou met a jour Sodium puis Iris.
    * @returns {Promise<{ok:boolean, fichiers?:string[], error?:string}>}
@@ -109,14 +126,68 @@ class IrisInstaller {
     if (!IrisInstaller.compatible(mcVersion)) {
       return { ok: false, error: "Iris n'existe pas pour Minecraft " + mcVersion + "." };
     }
+    return this._installerProjets(mcVersion, PROJETS_IRIS, "fabric", progression);
+  }
+
+  /** Installe ou met a jour Legacy OptiFabric (1.8.9). */
+  async installerOptiFabric(mcVersion, progression) {
+    if (!IrisInstaller.optifinePossible(mcVersion)) {
+      return { ok: false, error: "OptiFabric ne gere pas Minecraft " + mcVersion + "." };
+    }
+    return this._installerProjets(mcVersion, PROJETS_OPTIFABRIC, "legacy-fabric", progression);
+  }
+
+  /**
+   * Range dans mods/ un OptiFine que le joueur a telecharge lui-meme.
+   *
+   * On verifie ce qu'on peut sans executer le fichier : le nom officiel et
+   * la version de Minecraft qu'il porte, une archive jar (signature PK), une
+   * taille raisonnable, et la presence de l'installeur d'OptiFine dans
+   * l'archive. Les anciens OptiFine sont retires une fois le nouveau en place.
+   */
+  importerOptiFine(source, mcVersion) {
+    const nom = path.basename(String(source || ""));
+    const m = NOM_OPTIFINE.exec(nom);
+    if (!m) return { ok: false, error: "Ce fichier ne porte pas le nom d'un OptiFine (OptiFine_" + mcVersion + "_HD_U_....jar)." };
+    if (m[2] !== mcVersion) return { ok: false, error: "Cet OptiFine est pour Minecraft " + m[2] + ", pas " + mcVersion + "." };
+    let octets;
+    try {
+      const st = fs.statSync(source);
+      if (!st.isFile() || st.size > LIMITE_OPTIFINE || st.size < 1024) return { ok: false, error: "Taille de fichier inattendue." };
+      octets = fs.readFileSync(source);
+    } catch {
+      return { ok: false, error: "Fichier illisible." };
+    }
+    if (octets[0] !== 0x50 || octets[1] !== 0x4b || octets[2] !== 0x03 || octets[3] !== 0x04) {
+      return { ok: false, error: "Ce fichier n'est pas une archive jar." };
+    }
+    if (!octets.includes(Buffer.from("optifine/Installer", "latin1"))) {
+      return { ok: false, error: "Ce jar ne ressemble pas a OptiFine." };
+    }
+    const dossier = path.join(this.gameDir, "mods");
+    fs.mkdirSync(dossier, { recursive: true });
+    const cible = path.join(dossier, nom);
+    const tmp = cible + ".tmp";
+    fs.writeFileSync(tmp, octets);
+    fs.renameSync(tmp, cible);
+    for (const autre of fs.readdirSync(dossier)) {
+      if (autre !== nom && NOM_OPTIFINE.test(autre)) {
+        try { fs.unlinkSync(path.join(dossier, autre)); } catch { /* verrouille : on laisse */ }
+      }
+    }
+    this.log.log("Shaders : OptiFine importe (" + nom + ")");
+    return { ok: true, fichiers: [nom] };
+  }
+
+  async _installerProjets(mcVersion, projets, chargeur, progression) {
     const dossier = path.join(this.gameDir, "mods");
     fs.mkdirSync(dossier, { recursive: true });
     const fichiers = [];
 
-    for (const p of PROJETS) {
+    for (const p of projets) {
       if (progression) progression("Recherche de " + p.id + "...");
       const url = "https://api.modrinth.com/v2/project/" + p.id + "/version?loaders="
-        + encodeURIComponent(JSON.stringify(["fabric"])) + "&game_versions="
+        + encodeURIComponent(JSON.stringify([chargeur])) + "&game_versions="
         + encodeURIComponent(JSON.stringify([mcVersion]));
       let versions;
       try {
@@ -124,7 +195,7 @@ class IrisInstaller {
       } catch (e) {
         return { ok: false, error: "Modrinth injoignable (" + e.message + ")." };
       }
-      const v = choisir(versions, mcVersion);
+      const v = choisir(versions, mcVersion, chargeur);
       if (!v) return { ok: false, error: p.id + " n'est pas encore disponible pour " + mcVersion + "." };
 
       const f = v.files.find((x) => x && x.primary) || v.files[0];

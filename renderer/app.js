@@ -5216,6 +5216,51 @@ async function renderShaders() {
       });
       act.appendChild(btn);
       board.appendChild(act);
+    } else if (st.optifinePossible) {
+      /* 1.8.9 : OptiFine, charge sous Legacy Fabric par OptiFabric. Le pont
+         s'installe d'un clic ; OptiFine, lui, se prend sur son site (sa
+         licence interdit de le redistribuer) puis s'ajoute ici. */
+      const act = el("div", "board-row");
+      if (!st.optifabricFound) {
+        const b1 = el("button", "btn solid", "Installer OptiFabric");
+        b1.id = "irisInstallBtn";
+        b1.addEventListener("click", async () => {
+          b1.disabled = true;
+          b1.textContent = "Installation...";
+          let r;
+          try { r = await eg.optifabricInstall(); } catch { r = { ok: false, error: "Installation impossible." }; }
+          if (r && r.ok) {
+            notify("OptiFabric installe", "Ajoute maintenant OptiFine " + (st.version || "") + ".", "good");
+            renderShaders();
+          } else {
+            b1.disabled = false;
+            b1.textContent = "Reessayer";
+            notify("Installation impossible", (r && r.error) || "", "bad");
+          }
+        });
+        act.appendChild(b1);
+      }
+      if (!st.optifineFound) {
+        const b2 = el("button", "btn", "Telecharger OptiFine");
+        b2.addEventListener("click", () => { eg.optifineSite(); });
+        const b3 = el("button", "btn solid", "Ajouter OptiFine...");
+        b3.addEventListener("click", async () => {
+          let r;
+          try { r = await eg.optifineImport(); } catch { r = { ok: false, error: "Import impossible." }; }
+          if (r && r.ok) {
+            notify("OptiFine ajoute", "Relance le jeu puis choisis un pack ci-dessous.", "good");
+            renderShaders();
+          } else if (r && !r.annule) {
+            notify("OptiFine refuse", (r && r.error) || "", "bad");
+          }
+        });
+        act.appendChild(b2);
+        act.appendChild(b3);
+      }
+      board.appendChild(act);
+      if (!st.optifineFound) {
+        row("OptiFine", "prends « OptiFine " + st.version + " HD U M5 » sur optifine.net, puis « Ajouter OptiFine... »", "warn");
+      }
     } else if (irisManque && st.version) {
       row("Iris", "non disponible en " + st.version + " (shaders reserves aux versions 1.16+)", "warn");
     }

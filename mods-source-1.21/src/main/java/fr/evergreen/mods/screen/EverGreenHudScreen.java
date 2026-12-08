@@ -198,6 +198,7 @@ public class EverGreenHudScreen extends Screen {
          * vraiment y ecriraient par-dessus leur propre affichage. */
         final boolean horsPartie = this.client == null || this.client.world == null;
         int combien = 0;
+        List<Object[]> aEtiqueter = new ArrayList<>();
 
         for (HudMod m : placables()) {
             combien++;
@@ -233,13 +234,44 @@ public class EverGreenHudScreen extends Screen {
                 Draw.text(ctx, ModManager.nomMod(m.getModId()), b[0] + 4, b[1] + 3, Draw.TEXT2);
             }
 
-            if (horsPartie || survol) etiquette(ctx, m, b, survol || vise);
+            if (horsPartie || survol) aEtiqueter.add(new Object[] { m, b, survol || vise });
         }
 
         dessinerReperes(ctx);
-        dessinerProfils(ctx, mouseX, mouseY);
-        dessinerBandeau(ctx, mouseX, mouseY, horsPartie, combien);
-        dessinerPalette(ctx, mouseX, mouseY);
+        dessinerInterface(ctx, mouseX, mouseY, horsPartie, combien, aEtiqueter);
+    }
+
+    /**
+     * Le bandeau, les profils, la palette et les etiquettes, dans le repere
+     * REDUIT des autres menus (voir Echelle).
+     *
+     * Les blocs restent dans le repere du jeu — c'est la ou ils se dessinent
+     * en partie. Mais l'interface de l'editeur n'a aucune raison de grossir
+     * avec l'echelle d'interface du jeu : a l'echelle 4, ses boutons
+     * prenaient un quart de l'ecran qu'on essaie justement de composer.
+     */
+    private void dessinerInterface(DrawContext ctx, int mouseX, int mouseY,
+                                   boolean horsPartie, int combien, List<Object[]> aEtiqueter) {
+        final float f = Echelle.facteur(width);
+        final int rw = width, rh = height;
+        Echelle.entrer(ctx, f);
+        width = Echelle.virtuel(rw, f);
+        height = Echelle.virtuel(rh, f);
+        try {
+            for (Object[] e : aEtiqueter) {
+                int[] b = (int[]) e[1];
+                int[] v = { (int) (b[0] / f), (int) (b[1] / f), (int) (b[2] / f), (int) (b[3] / f) };
+                etiquette(ctx, (HudMod) e[0], v, ((Boolean) e[2]).booleanValue());
+            }
+            final int vx = Echelle.virtuel(mouseX, f), vy = Echelle.virtuel(mouseY, f);
+            dessinerProfils(ctx, vx, vy);
+            dessinerBandeau(ctx, vx, vy, horsPartie, combien);
+            dessinerPalette(ctx, vx, vy);
+        } finally {
+            width = rw;
+            height = rh;
+            Echelle.sortir(ctx, f);
+        }
     }
 
     /**
@@ -523,12 +555,15 @@ public class EverGreenHudScreen extends Screen {
 
         final int mx = (int) click.x();
         final int my = (int) click.y();
+        /* Boutons et pastilles sont dans le repere REDUIT (dessinerInterface). */
+        final float fu = Echelle.facteur(width);
+        final int ux = Echelle.virtuel(mx, fu), uy = Echelle.virtuel(my, fu);
 
         /* Le bandeau et la palette d'abord : ils sont dessines PAR-DESSUS
            les blocs, et un clic sur un bouton pose au-dessus d'un bloc doit
            agir, pas attraper ce qui est dessous. */
         for (Hotspot h : hotspots) {
-            if (mx >= h.x() && mx <= h.x() + h.w() && my >= h.y() && my <= h.y() + h.h()) {
+            if (ux >= h.x() && ux <= h.x() + h.w() && uy >= h.y() && uy <= h.y() + h.h()) {
                 try {
                     h.action().run();
                 } catch (Throwable t) {

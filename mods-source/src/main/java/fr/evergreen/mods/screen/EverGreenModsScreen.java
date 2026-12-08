@@ -89,10 +89,6 @@ public class EverGreenModsScreen extends Screen {
      * launcher » : une ligne par mod, l'interrupteur a gauche, le nom et ce
      * qu'il fait, la categorie en colonne, et l'entree vers ses reglages a
      * droite. Au-dessus, la recherche et quatre filtres avec leurs comptes. */
-    private static final int ROW_H   = 30;
-    private static final int HEAD_H  = 18;
-    private static final int TOGGLE_W = 22;
-    private static final int TOGGLE_H = 12;
 
     /** Le filtre choisi : « tous », « actifs », « inactifs » ou « indispo ». */
     private String filtre = "tous";
@@ -357,14 +353,9 @@ public class EverGreenModsScreen extends Screen {
 
     /** Ordonnee de l'en-tete de la table. */
     private int listeY() {
-        return PAD + 84;
+        return PAD + 78;
     }
 
-    /** Nombre de lignes qui tiennent sous l'en-tete de table. */
-    private int visibles() {
-        int dispo = height - listeY() - HEAD_H - 34;   // 34 : la place du pied
-        return Math.max(1, dispo / ROW_H);
-    }
 
     /**
      * Le plan de la liste : des titres de section et des mods.
@@ -435,122 +426,169 @@ public class EverGreenModsScreen extends Screen {
         return out;
     }
 
-    /** La categorie d'un mod : la section du launcher qui le nomme. */
-    private static String categorie(String id) {
+    /* ------------------------------------------------------------------ */
+    /* La grille de cartes, facon Lunar                                     */
+    /* ------------------------------------------------------------------ */
+
+    private static final int CARTE_MIN = 112;
+    private static final int CARTE_H = 98;
+    private static final int CARTE_GAP = 8;
+
+    private static final int[] TEINTES = {
+        Draw.ACCENT, Draw.VERT, Draw.AMBRE, Draw.CIEL, Draw.VIOLET, Draw.ROUGE,
+    };
+
+    /** Nombre de colonnes de la grille. */
+    private int colonnesGrille() {
+        int w = width - PAD * 2;
+        return Math.max(1, (w + CARTE_GAP) / (CARTE_MIN + CARTE_GAP));
+    }
+
+    /** Nombre de rangees de cartes qui tiennent a l'ecran. */
+    private int visibles() {
+        int dispo = height - listeY() - 34;   // 34 : la place du pied
+        return Math.max(1, (dispo + CARTE_GAP) / (CARTE_H + CARTE_GAP));
+    }
+
+    /** Nombre total de rangees pour la liste en cours. */
+    private int rangees() {
+        int c = colonnesGrille();
+        return (lignes().size() + c - 1) / c;
+    }
+
+    /** La teinte d'un mod : celle de sa categorie. */
+    private static int teinte(String id) {
         List<ModManager.Section> secs = ModManager.sections();
         for (int i = 0; i < secs.size(); i++) {
-            if (secs.get(i).ids.contains(id)) {
-                String s = secs.get(i).titre;
-                return s.length() == 0 ? "" : s.charAt(0) + s.substring(1).toLowerCase();
+            if (secs.get(i).ids.contains(id)) return TEINTES[i % TEINTES.length];
+        }
+        return Draw.MUTED;
+    }
+
+    /** Les initiales d'un mod, pour son icone : « Armor Status » -> « AS ». */
+    private static String initiales(String nom) {
+        StringBuilder sb = new StringBuilder();
+        String[] mots = nom.trim().split("\\s+");
+        for (int i = 0; i < mots.length && sb.length() < 2; i++) {
+            if (mots[i].length() > 0 && Character.isLetterOrDigit(mots[i].charAt(0))) {
+                sb.append(Character.toUpperCase(mots[i].charAt(0)));
             }
         }
-        return "Autres";
+        if (sb.length() == 0 && nom.length() > 0) sb.append(Character.toUpperCase(nom.charAt(0)));
+        return sb.toString();
     }
 
     private void drawListe(DrawContext ctx, int mouseX, int mouseY) {
         final List<String> ids = lignes();
         final int x = PAD;
         final int w = width - PAD * 2;
-        final int colCat = x + w - 230;
-        final int colEtat = x + w - 100;
-        int y = listeY();
+        final int y0 = listeY();
 
-        // En-tete de colonnes, en capitales discretes, comme le launcher.
-        Draw.textNoShadow(ctx, "MOD", x + TOGGLE_W + 22, y + 5, Draw.MUTED);
-        Draw.textNoShadow(ctx, "CATEGORIE", colCat, y + 5, Draw.MUTED);
-        Draw.textNoShadow(ctx, "REGLAGES", colEtat, y + 5, Draw.MUTED);
-        Draw.rect(ctx, x, y + HEAD_H - 1, w, 1, Draw.LINE);
-        y += HEAD_H;
-
-        /* Une recherche ou un filtre sans resultat doit se dire : une table
+        /* Une recherche ou un filtre sans resultat doit se dire : une grille
            vide, sans un mot, laisse croire que les mods ont disparu. */
         if (ids.isEmpty()) {
-            Draw.textNoShadow(ctx, recherche.length() > 0
+            Draw.centered(ctx, recherche.length() > 0
                 ? "Aucun mod ne correspond a « " + recherche + " »."
-                : "Aucun mod dans ce filtre.", x + 8, y + 14, Draw.MUTED);
+                : "Aucun mod dans ce filtre.", x + w / 2, y0 + 40, Draw.MUTED);
             return;
         }
 
-        /* Bornage a chaque rendu : la fenetre peut etre redimensionnee, ou
-           le filtre retrecir la liste sous l'offset. */
+        final int cols = colonnesGrille();
+        final int cw = (w - (cols - 1) * CARTE_GAP) / cols;
         final int n = visibles();
-        if (offset > Math.max(0, ids.size() - n)) offset = Math.max(0, ids.size() - n);
+        final int total = (ids.size() + cols - 1) / cols;
+        if (offset > Math.max(0, total - n)) offset = Math.max(0, total - n);
         if (offset < 0) offset = 0;
 
-        for (int i = offset; i < ids.size() && i < offset + n; i++) {
-            drawLigne(ctx, ids.get(i), x, y, w, colCat, colEtat, mouseX, mouseY);
-            y += ROW_H;
+        for (int r = offset; r < total && r < offset + n; r++) {
+            for (int c = 0; c < cols; c++) {
+                int i = r * cols + c;
+                if (i >= ids.size()) break;
+                drawCarte(ctx, ids.get(i), x + c * (cw + CARTE_GAP),
+                          y0 + (r - offset) * (CARTE_H + CARTE_GAP), cw, mouseX, mouseY);
+            }
         }
 
         /* Reperes de defilement : sans eux, rien ne distingue « fin de la
-           liste » de « la liste s'arrete la ». */
-        if (ids.size() > n) {
-            String pos = (offset + 1) + "-" + Math.min(ids.size(), offset + n)
-                       + " sur " + ids.size() + "  ·  molette";
+           grille » de « la grille s'arrete la ». */
+        if (total > n) {
+            String pos = "rangees " + (offset + 1) + "-" + Math.min(total, offset + n)
+                       + " sur " + total + "  ·  molette";
             Draw.textNoShadow(ctx, pos, x + w - Draw.width(pos), PAD + 13, Draw.MUTED);
         }
     }
 
     /**
-     * Une ligne : l'interrupteur, le nom et ce que fait le mod, sa categorie,
-     * et l'entree vers ses reglages.
-     *
-     * Deux gestes, deux resultats, et une frontiere visible : l'INTERRUPTEUR
-     * bascule, le reste de la ligne ouvre le detail — le joueur l'a demande :
-     * « quand je clique sur le mod, ses parametres, comme sur Lunar ».
+     * Une carte : l'icone du mod, son nom, ce qu'il fait, et en bas la barre
+     * d'etat qui BASCULE (verte allumee, rouge eteinte). Le reste de la carte
+     * ouvre ses reglages — « quand je clique sur le mod, ses parametres,
+     * comme sur Lunar ».
      */
-    private void drawLigne(DrawContext ctx, final String id, int x, int y, int w,
-                           int colCat, int colEtat, int mouseX, int mouseY) {
+    private void drawCarte(DrawContext ctx, final String id, int x, int y, int w,
+                           int mouseX, int mouseY) {
         final boolean actif = ModManager.isModEnabled(id);
         final boolean reglable = ModManager.reglable(id);
-        final boolean survol = Draw.hover(mouseX, mouseY, x, y, w, ROW_H);
+        final boolean survol = Draw.hover(mouseX, mouseY, x, y, w, CARTE_H);
+        final int teinte = teinte(id);
+        final int barreH = 18;
 
-        if (survol) Draw.rect(ctx, x, y, w, ROW_H - 1, Draw.SURFACE);
-        Draw.rect(ctx, x, y + ROW_H - 1, w, 1, Draw.alpha(Draw.LINE, 160));
+        Draw.roundRect(ctx, x, y, w, CARTE_H, 4,
+            Draw.alpha(survol ? Draw.SURFACE : Draw.BG2, survol ? 235 : 205));
+        Draw.outline(ctx, x, y, w, CARTE_H,
+            survol ? Draw.alpha(teinte, 200) : Draw.alpha(Draw.LINE, 200));
 
-        // L'interrupteur, blanc quand il est mis — comme dans le launcher.
-        final int tx = x + 8;
-        final int ty = y + (ROW_H - TOGGLE_H) / 2;
-        if (reglable) {
-            Draw.roundRect(ctx, tx, ty, TOGGLE_W, TOGGLE_H, 4, actif ? Draw.TEXT : Draw.LINE);
-            int kx = actif ? tx + TOGGLE_W - TOGGLE_H + 2 : tx + 2;
-            Draw.roundRect(ctx, kx, ty + 2, TOGGLE_H - 4, TOGGLE_H - 4, 2, actif ? Draw.BG : Draw.MUTED);
-        } else {
-            Draw.roundRect(ctx, tx, ty, TOGGLE_W, TOGGLE_H, 4, Draw.alpha(Draw.LINE, 90));
-        }
+        // L'icone : les initiales du mod sur une pastille a la teinte de sa categorie.
+        final int ic = 30;
+        final int ix = x + (w - ic) / 2;
+        final int iy = y + 8;
+        Draw.roundRect(ctx, ix, iy, ic, ic, 6, Draw.alpha(teinte, actif || !reglable ? 70 : 30));
+        Draw.outline(ctx, ix, iy, ic, ic, Draw.alpha(teinte, actif || !reglable ? 200 : 90));
+        String ini = initiales(ModManager.nomMod(id));
+        float k = 1.6f;
+        Draw.grand(ctx, ini, ix + (ic - Draw.largeurGrand(ini, k)) / 2, iy + 9, k,
+                   actif || !reglable ? teinte : Draw.MUTED);
 
-        final int nx = x + TOGGLE_W + 22;
-        final int nw = colCat - nx - 16;
-        Draw.text(ctx, Draw.truncate(ModManager.nomMod(id), nw), nx, y + 6,
-                  reglable ? Draw.TEXT : Draw.MUTED);
+        Draw.centered(ctx, Draw.truncate(ModManager.nomMod(id), w - 10), x + w / 2, y + 44,
+                      reglable ? Draw.TEXT : Draw.MUTED);
         String desc = ModManager.descMod(id);
         if (desc.length() > 0) {
-            Draw.textNoShadow(ctx, Draw.truncate(desc, nw), nx, y + 17, Draw.MUTED);
+            Draw.centered(ctx, Draw.truncate(desc, w - 10), x + w / 2, y + 56, Draw.MUTED);
         }
 
-        Draw.textNoShadow(ctx, Draw.truncate(categorie(id), colEtat - colCat - 12),
-                          colCat, y + 11, reglable ? Draw.TEXT2 : Draw.MUTED);
-
-        /* La derniere colonne dit ce qu'on peut faire du mod. Un mod qui ne
-           se regle pas dit POURQUOI, et les deux raisons se distinguent :
-           « Toujours actif » sur un mod inerte serait le mensonge inverse. */
+        // La barre d'etat, en bas.
+        final int by = y + CARTE_H - barreH - 4;
+        final int bx = x + 4;
+        final int bw = w - 8;
         String etat;
-        int couleur;
+        int fond, texte;
         if (!reglable) {
-            etat = ModManager.indisponible(id) ? "Sans effet" : "Toujours actif";
-            couleur = ModManager.indisponible(id) ? Draw.WARN : Draw.MUTED;
+            boolean inerte = ModManager.indisponible(id);
+            etat = inerte ? "SANS EFFET" : "TOUJOURS ACTIF";
+            fond = Draw.alpha(inerte ? Draw.WARN : Draw.LINE, inerte ? 45 : 160);
+            texte = inerte ? Draw.WARN : Draw.MUTED;
+        } else if (actif) {
+            etat = "ACTIVE";
+            fond = Draw.alpha(Draw.VERT, Draw.hover(mouseX, mouseY, bx, by, bw, barreH) ? 110 : 70);
+            texte = Draw.VERT;
         } else {
-            etat = "Regler  »";
-            couleur = survol ? Draw.TEXT : Draw.MUTED;
+            etat = "DESACTIVE";
+            fond = Draw.alpha(0xFFE06060, Draw.hover(mouseX, mouseY, bx, by, bw, barreH) ? 90 : 50);
+            texte = 0xFFFF8A8A;
         }
-        Draw.textNoShadow(ctx, etat, colEtat, y + 11, couleur);
+        Draw.roundRect(ctx, bx, by, bw, barreH, 3, fond);
+        Draw.centered(ctx, etat, x + w / 2, by + 5, texte);
 
-        hotspots.add(new Hotspot(x, y, w, ROW_H, new Runnable() {
+        if (survol && reglable) {
+            String r = "Regler";
+            Draw.textNoShadow(ctx, r, x + w - 6 - Draw.width(r), y + 5, Draw.TEXT2);
+        }
+
+        hotspots.add(new Hotspot(x, y, w, CARTE_H, new Runnable() {
             public void run() { ouvrir(id); }
         }, id + "-detail"));
         if (reglable) {
-            // Pose APRES la ligne : le clic est distribue a l'envers.
-            hotspots.add(new Hotspot(x, y, TOGGLE_W + 18, ROW_H, new Runnable() {
+            // Pose APRES la carte : le clic est distribue a l'envers.
+            hotspots.add(new Hotspot(bx, by, bw, barreH, new Runnable() {
                 public void run() { basculer(id); }
             }, id));
         }
@@ -1176,9 +1214,9 @@ public class EverGreenModsScreen extends Screen {
         this.width  = Echelle.virtuel(largeurReelle, f);
         this.height = Echelle.virtuel(hauteurReelle, f);
         try {
-            offset -= crans * 3;
+            offset -= crans;
             if (offset < 0) offset = 0;
-            int max = Math.max(0, lignes().size() - visibles());
+            int max = Math.max(0, rangees() - visibles());
             if (offset > max) offset = max;
         } finally {
             this.width  = largeurReelle;

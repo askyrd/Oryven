@@ -192,16 +192,15 @@ console.log("\n=== Les mods arrivent groupes et expliques ===");
   ok(/recherche\.length\(\) > 0 \|\| ModManager\.sections\(\)\.isEmpty\(\)/.test(ec189),
      "1.8.9 : et retombe sur la liste plate en recherche ou sans sections");
 
-  /* Depuis le 06/12/2026 la 1.8.9 affiche une TABLE, comme le launcher : un
-     mod par ligne, l'interrupteur a gauche, la categorie et l'entree vers les
-     reglages a droite. La grille de cartes et son calcul de colonnes ont
-     disparu. */
-  ok(/ROW_H\s*=\s*30/.test(ec189) && /private void drawLigne\(/.test(ec189),
-     "1.8.9 : l'ecran des mods est une table, une ligne par mod");
-  ok(!/private int colonnes\(\)/.test(ec189) && !/CARTE_L_VISEE/.test(ec189),
-     "1.8.9 : plus de grille de cartes");
-  ok(/"Regler  »"/.test(ec189) && /"Sans effet"/.test(ec189) && /"Toujours actif"/.test(ec189),
-     "1.8.9 : la derniere colonne dit ce qu'on peut faire du mod");
+  /* Le 08/12/2026 la table (06/12) cede la place a une GRILLE DE CARTES
+     facon Lunar, a la demande du joueur : l'icone du mod, son nom, ce qu'il
+     fait, et une barre d'etat verte ou rouge qui bascule. Le reste de la
+     carte ouvre les reglages. */
+  ok(/private void drawCarte\(/.test(ec189) && /CARTE_H = 98/.test(ec189),
+     "1.8.9 : l'ecran des mods est une grille de cartes");
+  ok(/"ACTIVE"/.test(ec189) && /"DESACTIVE"/.test(ec189)
+     && /"SANS EFFET"/.test(ec189) && /"TOUJOURS ACTIF"/.test(ec189),
+     "1.8.9 : la barre d'etat dit ce qu'on peut faire du mod");
 
   /* La liste etait refiltree a chaque image. */
   ok(/private List<String> visibles = null;/.test(ecran)
@@ -223,14 +222,14 @@ console.log("\n=== Les mods arrivent groupes et expliques ===");
   ok(!ecran.includes(String.fromCharCode(0)),
      "aucun caractere de controle ne traine dans le source");
 
-  /* Une grille, pas une liste : trois colonnes font tenir quinze mods la ou
-     la liste en montrait sept. */
-  ok(/ROW_H\s*=\s*30/.test(ecran) && !/private int colonnes\(\)/.test(ecran),
-     "1.21 : les mods s'affichent en table, une ligne par mod");
-  ok(/"Regler  »"/.test(ecran) && /"Sans effet"/.test(ecran) && /"Toujours actif"/.test(ecran),
-     "1.21 : la derniere colonne dit ce qu'on peut faire du mod");
+  /* La meme grille de cartes en 1.21 qu'en 1.8.9. */
+  ok(/private void drawCarte\(/.test(ecran) && /CARTE_H = 98/.test(ecran),
+     "1.21 : les mods s'affichent en grille de cartes");
+  ok(/"ACTIVE"/.test(ecran) && /"DESACTIVE"/.test(ecran)
+     && /"SANS EFFET"/.test(ecran) && /"TOUJOURS ACTIF"/.test(ecran),
+     "1.21 : la barre d'etat dit ce qu'on peut faire du mod");
   ok(ecran.indexOf("() -> basculer(id)") < ecran.indexOf("() -> ouvrir(id)", ecran.indexOf("private void drawCarte")),
-     "1.21 : l'interrupteur est pose avant la ligne, le premier clic touche gagne");
+     "1.21 : la barre d'etat est posee avant la carte, le premier clic touche gagne");
 }
 
 /* ===================================================================== */

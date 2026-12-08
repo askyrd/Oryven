@@ -276,10 +276,21 @@ public class EverGreenCosmetiquesScreen extends Screen {
         Map<String, List<CoffreEverGreen.Piece>> coffre = CoffreEverGreen.parEmplacement();
 
         if (coffre.isEmpty()) {
-            int y = PAD + 40;
-            Draw.centered(ctx, "Ton coffre est vide.", x + w / 2, y + 30, Draw.MUTED);
+            /* Un casier vide est une invitation, pas une impasse : une carte
+               au centre, avec le bouton qui mene a la boutique. */
+            final int cx = x + w / 2;
+            final int cw = 260, ch = 92;
+            final int bx0 = cx - cw / 2, by0 = height / 2 - ch / 2 - 10;
+            Draw.roundRect(ctx, bx0, by0, cw, ch, 4, Draw.alpha(Draw.BG2, 225));
+            Draw.outline(ctx, bx0, by0, cw, ch, Draw.alpha(Draw.LINE, 200));
+            Draw.centered(ctx, "Ton casier est vide.", cx, by0 + 14, Draw.TEXT);
             Draw.centered(ctx, "Les pieces achetees dans la boutique apparaissent ici.",
-                          x + w / 2, y + 44, Draw.MUTED);
+                          cx, by0 + 28, Draw.MUTED);
+            final int bw = 150, bh = 22, bx = cx - bw / 2, by = by0 + ch - bh - 14;
+            Ui.boutonAccent(ctx, null, bx, by, bw, bh, "boutique", "OUVRIR LA BOUTIQUE",
+                            mouseX, mouseY, null);
+            hotspots.add(new Hotspot(bx, by, bw, bh,
+                () -> LauncherEverGreen.ouvrir("shop", this::showNotice)));
             return;
         }
         if (onglet == null || !coffre.containsKey(onglet)) onglet = coffre.keySet().iterator().next();

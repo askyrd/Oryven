@@ -278,7 +278,15 @@ const localApi = new LocalApi(console, {
      shaders lit sa configuration au DEMARRAGE — le choix vaut donc pour
      la prochaine partie, et l'ecran en jeu le dit plutot que de laisser
      croire a un effet immediat. */
-  onShaders: () => shaderMgr().status(),
+  /* `installed` : un moteur de shaders est-il en place ? Iris, ou OptiFine
+     ET son pont OptiFabric (1.8.9). Sans ce champ, l ecran du jeu croyait
+     toujours qu aucun mod de shaders n etait installe. */
+  onShaders: () => {
+    const st = shaderMgr().status();
+    return Object.assign({}, st, {
+      installed: !!(st.irisFound || (st.optifineFound && st.optifabricFound)),
+    });
+  },
 
   /* Profils de HUD depuis l'editeur en jeu : les memes que l'onglet Mods
      (ProfilsMods), lus et ecrits ici. Le jeu relit config.json ensuite. */
@@ -2301,7 +2309,16 @@ ipcMain.handle("shader-status", () => {
     /* La version reglee, et si Iris existe pour elle : l'onglet propose
        l'installation, ou dit honnetement qu'elle n'existe pas (1.8.9). */
     const v = cfg.lastVersion || null;
-    return Object.assign({}, st, { version: v, irisPossible: IrisInstaller.compatible(v) });
+    const optifinePossible = IrisInstaller.optifinePossible(v);
+    /* En 1.8.9, ce qui manque n'est pas Iris (il n'y existe pas) mais
+       OptiFine et le pont qui le charge sous Legacy Fabric. */
+    if (optifinePossible) {
+      const manque = (st.missing || []).filter((m) => !/Iris|Sodium/.test(m));
+      if (!st.optifabricFound) manque.push("OptiFabric");
+      if (!st.optifineFound) manque.push("OptiFine");
+      st.missing = manque;
+    }
+    return Object.assign({}, st, { version: v, irisPossible: IrisInstaller.compatible(v), optifinePossible });
   }
   catch (e) { return { error: String(e && e.message || e), packs: [], missing: [] }; }
 });
@@ -2310,6 +2327,15 @@ ipcMain.handle("shader-status", () => {
    les ajoute a la liste blanche des mods : c'est un choix explicite du
    joueur, qui vient de cliquer. */
 let irisEnCours = false;
+
+/* Les jars que le joueur vient d'installer d'un clic entrent dans la liste
+   blanche des mods : c'est son choix explicite. */
+function autoriserMods(fichiers) {
+  const liste = Object.assign({}, cfg.modsAllowlist || {});
+  for (const f of fichiers) liste[f] = true;
+  cfg.modsAllowlist = liste;
+  saveState();
+}
 ipcMain.handle("iris-install", async () => {
   if (irisEnCours) return { ok: false, error: "Installation deja en cours." };
   const v = cfg.lastVersion || null;
@@ -2321,18 +2347,59 @@ ipcMain.handle("iris-install", async () => {
     const r = await new IrisInstaller(gameDirPour(v), console).installer(v, (etape) => {
       if (win && !win.isDestroyed()) win.webContents.send("iris-progress", etape);
     });
-    if (r.ok) {
-      const liste = Object.assign({}, cfg.modsAllowlist || {});
-      for (const f of r.fichiers) liste[f] = true;
-      cfg.modsAllowlist = liste;
-      saveState();
-    }
+    if (r.ok) autoriserMods(r.fichiers);
     return r;
   } catch (e) {
     return { ok: false, error: String(e && e.message || e) };
   } finally {
     irisEnCours = false;
   }
+});
+
+/* 1.8.9 : le pont Legacy OptiFabric, depuis Modrinth (verifie au SHA-512). */
+ipcMain.handle("optifabric-install", async () => {
+  if (irisEnCours) return { ok: false, error: "Installation deja en cours." };
+  const v = cfg.lastVersion || null;
+  if (!IrisInstaller.optifinePossible(v)) {
+    return { ok: false, error: "OptiFine ne s'installe pas ici pour Minecraft " + (v || "?") + "." };
+  }
+  irisEnCours = true;
+  try {
+    const r = await new IrisInstaller(gameDirPour(v), console).installerOptiFabric(v, (etape) => {
+      if (win && !win.isDestroyed()) win.webContents.send("iris-progress", etape);
+    });
+    if (r.ok) autoriserMods(r.fichiers);
+    return r;
+  } catch (e) {
+    return { ok: false, error: String(e && e.message || e) };
+  } finally {
+    irisEnCours = false;
+  }
+});
+
+/* 1.8.9 : OptiFine, que le joueur a telecharge lui-meme sur optifine.net
+   (sa licence interdit de le redistribuer). Il le choisit dans une boite
+   de dialogue ; le launcher verifie et le range dans mods/. */
+ipcMain.handle("optifine-import", async () => {
+  const v = cfg.lastVersion || null;
+  if (!IrisInstaller.optifinePossible(v)) {
+    return { ok: false, error: "OptiFine ne s'installe pas ici pour Minecraft " + (v || "?") + "." };
+  }
+  const choix = await dialog.showOpenDialog(win, {
+    title: "Choisis le fichier OptiFine " + v,
+    filters: [{ name: "OptiFine", extensions: ["jar"] }],
+    properties: ["openFile"],
+  });
+  if (choix.canceled || !choix.filePaths || !choix.filePaths[0]) return { ok: false, annule: true };
+  const r = new IrisInstaller(gameDirPour(v), console).importerOptiFine(choix.filePaths[0], v);
+  if (r.ok) autoriserMods(r.fichiers);
+  return r;
+});
+
+/* La page officielle d'OptiFine, et elle seule. */
+ipcMain.handle("optifine-site", () => {
+  shell.openExternal("https://optifine.net/downloads");
+  return { ok: true };
 });
 
 ipcMain.handle("shader-select", (_e, name) => {
