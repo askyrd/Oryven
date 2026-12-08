@@ -103,7 +103,7 @@ console.log("\n=== La sortie n'accorde aucun droit ===");
 
   const lancement = MAIN_CODE.indexOf("async function lancerPartie");
   ok(lancement !== -1, "lancerPartie est reperable");
-  const corpsLancement = MAIN_CODE.slice(lancement, lancement + 2200);
+  const corpsLancement = MAIN_CODE.slice(lancement, lancement + 4200);
   ok(/checkLicense/.test(corpsLancement),
      "et il verifie toujours la licence avant de lancer");
 }

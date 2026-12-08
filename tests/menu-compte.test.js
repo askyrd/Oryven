@@ -222,7 +222,7 @@ const pause = () => new Promise((r) => setTimeout(r, 40));
        "« Parametres du compte » ouvre les options");
   }
 
-  console.log("\n=== « Changer de compte » enchaine les deux gestes ===");
+  console.log("\n=== « Changer de compte » ouvre le gestionnaire, sans deconnecter ===");
   {
     const j = journalNeuf();
     const { w } = monter(pont({}, j), j);
@@ -233,8 +233,14 @@ const pause = () => new Promise((r) => setTimeout(r, 40));
     clic(w, w.document.getElementById("amCompte"));
     await pause();
 
-    ok(j.logouts === 1 && j.logins === 1,
-       "une deconnexion PUIS une connexion : " + j.logouts + " / " + j.logins);
+    /* Le launcher RESTE connecte : changer de compte Minecraft se fait dans
+       le gestionnaire de comptes des Options, pas en fermant la session. */
+    ok(j.logouts === 0 && j.logins === 0,
+       "aucune deconnexion ni connexion : " + j.logouts + " / " + j.logins);
+    ok(w.document.getElementById("options").classList.contains("on"),
+       "le gestionnaire de comptes (page Options) s'ouvre");
+    ok(!!w.document.getElementById("comptesBoard"),
+       "et la liste des comptes y est");
   }
 
   console.log("\n=== Hors-ligne : la pastille garde son role ===");

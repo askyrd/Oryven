@@ -95,6 +95,10 @@ class ApiManager {
       server: String(info.server || ""),
     };
 
+    /* Un second depart sans arret laissait tourner le minuteur du premier :
+       deux annonces a chaque echeance, pour toujours. */
+    if (this.timer) clearInterval(this.timer);
+
     this._announce();
     this.timer = setInterval(() => this._announce(), RENEW_MS);
     // unref : ce minuteur ne doit pas retenir le processus a la fermeture.

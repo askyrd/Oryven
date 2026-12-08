@@ -167,6 +167,12 @@ public class LicenceGuard implements Listener {
 
         Verdict frais = interroger(uuid, maintenant);
         if (frais != null) {
+            /* Le cache gardait une entree par compte venu depuis le
+               demarrage, sans jamais rien oublier. On purge les verdicts
+               perimes des qu'il grossit. */
+            if (cache.size() > 2000) {
+                cache.entrySet().removeIf(e -> e.getValue().expire <= maintenant);
+            }
             cache.put(uuid, frais);
             /* Le relais a repondu : la fenetre de grace repart de zero pour
                la prochaine panne. Sans cet oubli, une panne ancienne
@@ -441,9 +447,30 @@ public class LicenceGuard implements Listener {
 
         int ouvre = json.indexOf('"', deuxPoints);
         if (ouvre < 0) return null;
-        int ferme = json.indexOf('"', ouvre + 1);
-        if (ferme < 0) return null;
-        return json.substring(ouvre + 1, ferme);
+        /* Un guillemet echappe (\") dans un motif ne ferme pas la chaine :
+           l'ancienne lecture s'y arretait et tronquait le texte. */
+        StringBuilder sb = new StringBuilder();
+        for (int j = ouvre + 1; j < json.length(); j++) {
+            char c = json.charAt(j);
+            if (c == '\\' && j + 1 < json.length()) {
+                char s = json.charAt(++j);
+                if (s == 'n') sb.append('\n');
+                else if (s == 't') sb.append('\t');
+                else if (s == 'u' && j + 4 < json.length()) {
+                    try {
+                        sb.append((char) Integer.parseInt(json.substring(j + 1, j + 5), 16));
+                        j += 4;
+                    } catch (NumberFormatException e) {
+                        return null;
+                    }
+                }
+                else sb.append(s);
+                continue;
+            }
+            if (c == '"') return sb.toString();
+            sb.append(c);
+        }
+        return null;
     }
 
     /**

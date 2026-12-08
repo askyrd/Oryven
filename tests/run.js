@@ -107,7 +107,19 @@ const eg = {
   onGameExit(cb){ handlers.exit = cb; },
   /* Centre de notifications : app.js s'y abonne au chargement. */
   onNotifNouvelle(){},
+  /* Cache du pont, comptes supplementaires et synchronisation : app.js s'y
+     abonne ou les appelle au chargement. */
+  onDonnees(){},
+  async comptesListe(){ return { ok: true, msa: false, principal: null, autres: [], selectionne: null }; },
+  async comptesVerifier(){ return { ok: false }; },
+  async comptesAjouter(){ return { ok: false, error: "non teste" }; },
+  async comptesRetirer(){ return { ok: false }; },
+  async comptesChoisir(){ return { ok: true, selectionne: null }; },
+  async synchroCadeaux(){ return { ok: true }; },
   async enLigne(){ return { ok: false }; },
+  /* « Enregistrer » des options range aussi la memoire dans le profil de
+     la version choisie : sans ce double, le clic levait dans le scenario. */
+  async profilSet(){ return { ok: true }; },
   async dossiersJeu(){ return { ok: true, existe: false, resourcepacks: [], shaderpacks: [], mondes: [], datapacks: [], captures: [] }; },
   async notifsEtat(){ return { liste: [], nonLues: 0 }; },
   async notifsLues(){ return { liste: [], nonLues: 0 }; },

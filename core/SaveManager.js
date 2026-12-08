@@ -399,8 +399,13 @@ class SaveManager {
       if (conserve) {
         this.log.warn("Ancien profil conserve sous " + path.basename(quarantine));
       } else {
-        this.log.error("Ancien profil NI deplace NI copie — il va etre "
-                       + "remplace, et le diagnostic sera impossible.");
+        /* Le commentaire ci-dessus promettait « on ne remplace rien », et le
+           save() plus bas remplacait quand meme. L'original reste en place :
+           la session repart d'un profil neuf EN MEMOIRE, sans ecriture, et
+           un prochain demarrage pourra encore le mettre de cote. */
+        this._ecritureBloquee = true;
+        this.log.error("Ancien profil NI deplace NI copie — il est laisse "
+                       + "en place ; rien ne sera ecrit pendant cette session.");
       }
     } else {
       /* Pas de fichier : rien a conserver, et rien a signaler. */
@@ -408,11 +413,14 @@ class SaveManager {
     }
 
     this.state = blankState();
-    this.save();
+    if (conserve) this.save();
     return { ok: false, reason, fresh: true, conserve };
   }
 
   save() {
+    /* Voir _recover : ecrire ecraserait le seul exemplaire d'un profil
+       qu'on n'a pas pu mettre de cote. */
+    if (this._ecritureBloquee) return false;
     this.state.updatedAt = new Date().toISOString();
 
     const data = Buffer.from(JSON.stringify(this.state), "utf8").toString("base64");

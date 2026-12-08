@@ -22,6 +22,44 @@ let picked = null;
 let running = false;
 let verifUri = "https://microsoft.com/link";
 
+/* =========================================================================
+   Donnees en cache
+   =========================================================================
+
+   Avant : chaque page demandait ses donnees EN S'OUVRANT. Elle s'affichait
+   vide, puis la reponse arrivait une demi-seconde plus tard et la page se
+   remplissait — d'ou l'effet de chargement a chaque changement de page.
+
+   Maintenant : le pont (preload.js) garde la derniere reponse de chaque
+   lecture et la rend TOUT DE SUITE ; il ne retourne au processus principal
+   que si elle est vieille, en arriere-plan. Les appels qui modifient quelque
+   chose jettent les lectures concernees avant d'etre servis. Le demarrage
+   remplit ce cache avant que la premiere page ne s'ouvre.
+
+   Quand une lecture revient DIFFERENTE de la precedente, le pont previent
+   ici, et la page regardee se repeint — seulement elle, seulement si elle a
+   change. */
+eg.onDonnees((d) => {
+  const v = currentView();
+  switch (d && d.canal) {
+    case "java-status":    if (v === "options") renderJava(); break;
+    case "friends-list":
+      if (v === "friends") renderFriends(true);
+      if (v === "home") renderHomeFriends();
+      break;
+    case "skin-profile":   if (v === "skins") renderSkins(); break;
+    case "shader-status":  if (v === "shaders") renderShaders(); break;
+    case "fabric-status":  if (v === "mods") renderFabric(); break;
+    case "security-audit": if (v === "security") loadAudit(); break;
+    case "shop-list":      if (v === "shop") renderShop(); break;
+    default: break;
+  }
+});
+
+/* Le dernier ping connu de chaque serveur : une ligne s'affiche avec ce
+   qu'on sait deja au lieu d'attendre la reponse. */
+const pingVu = new Map();
+
 /* -------------------------------------------------------------------------
    Donnees de reference
    ------------------------------------------------------------------------- */
@@ -134,7 +172,7 @@ function go(id) {
   if (v) v.scrollTop = 0;
   if (id === "security") loadAudit();
   if (id === "servers") renderServers();
-  if (id === "options") renderJava();
+  if (id === "options") { synchroniserRamOptions(); renderJava(); rafraichirComptes(); }
   if (id === "shop") { initShop().then(renderShop); ensureLockerViewer(); }
   if (id === "shaders") renderShaders();
   if (id === "mods") renderFabric();
@@ -365,17 +403,11 @@ $("palBtn").addEventListener("click", palLancer);
    ligne » est une affirmation ; « je ne sais pas » n'en est pas une, et les
    confondre ferait croire le launcher desert a chaque hoquet du reseau. */
 
-/* Pas de minuteur.
- *
- * Un `setInterval` aurait tourne meme fenetre cachee, pour rien — et il
- * retenait la boucle Node des tests qui montent cette page sous JSDOM, qui
- * ne rendaient alors jamais la main.
- *
- * On rafraichit donc sur ce qui arrive DEJA : l'ouverture, le retour au
- * premier plan, et un changement de vue. Le garde de fraicheur evite de
- * marteler — inutile de toute facon, la route porte son propre cache de deux
- * minutes et n'aurait rien de plus recent a dire. */
-const EN_LIGNE_MS = 120 * 1000;
+/* Releve toutes les vingt secondes par synchroniser() (voir plus bas), et
+ * sur ce qui arrive deja : l'ouverture, le retour au premier plan, un
+ * changement de vue. Le relais compte maintenant en direct, sans cache : le
+ * garde de fraicheur de quinze secondes evite seulement de marteler. */
+const EN_LIGNE_MS = 15 * 1000;
 let enLigneVu = 0;
 
 async function rafraichirEnLigne(force) {
@@ -404,6 +436,60 @@ document.addEventListener("click", (e) => {
   /* Un changement de vue est le moment ou le joueur regarde l'en-tete. */
   if (e.target.closest("[data-go]")) rafraichirEnLigne(false);
 });
+
+
+/* --------------------------------------------------------------------
+   Synchronisation en arriere-plan
+   --------------------------------------------------------------------
+
+   Les Coins, les joueurs en ligne, les amis et les cadeaux changent sans
+   que le joueur fasse quoi que ce soit : un administrateur modifie un solde,
+   offre une piece, un ami se connecte. Le launcher n'en savait rien avant
+   un redemarrage.
+
+   Un releve toutes les vingt secondes, fenetre visible seulement, et au
+   retour au premier plan. Rien ne recharge la page : chaque donnee se
+   repeint en place, et seulement si elle a change. */
+const SYNCHRO_MS = 20 * 1000;
+let synchroEnCours = false;
+let synchroTour = 0;
+
+/** Les pages qui dependent du compte se remplissent d'avance, des que la session existe. */
+function prechargerSession() {
+  Promise.resolve(eg.friendsList()).catch(() => {});
+  Promise.resolve(eg.skinProfile()).catch(() => {});
+  initShop().then(() => eg.shopList(shopQuery())).catch(() => {});
+  rafraichirComptes().catch(() => {});
+}
+
+async function synchroniser() {
+  if (synchroEnCours || document.hidden) return;
+  synchroEnCours = true;
+  try {
+    synchroTour++;
+    const connecte = (cfg.authMode || "offline") === "msa" && cfg.account && cfg.account.name;
+    const taches = [rafraichirEnLigne(true)];
+    if (connecte) {
+      taches.push(refreshWallet());
+      taches.push(Promise.resolve(eg.friendsList()).catch(() => {}));
+      taches.push(Promise.resolve(eg.synchroCadeaux()).catch(() => {}));
+      /* Une licence retiree ou un bannissement pendant que le launcher est
+         ouvert : on le voit dans la minute, pas au prochain lancement. */
+      if (synchroTour % 3 === 0) taches.push(checkLicenceGate(true));
+    }
+    await Promise.allSettled(taches);
+  } finally {
+    synchroEnCours = false;
+  }
+}
+
+/* Pas de minuteur sous jsdom : il retiendrait la boucle des tests, qui ne
+   rendraient alors jamais la main. */
+if (!/jsdom/i.test((typeof navigator !== "undefined" && navigator.userAgent) || "")) {
+  setInterval(synchroniser, SYNCHRO_MS);
+}
+window.addEventListener("focus", () => { synchroniser(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) synchroniser(); });
 
 /* Le jeu peut demander une page. Le processus principal a deja ramene la
    fenetre au premier plan ; il ne reste qu'a s'y rendre. */
@@ -530,7 +616,8 @@ function renderAccount() {
      a l'ecran. Elider demanderait de deviner la premiere lettre — voyelle,
      h muet, chiffre — pour un gain nul ; le point mediane est deja la
      ponctuation de la maison (« Pret · 1.8.9 ») et ne se trompe jamais. */
-  $("heroEyebrow").textContent = a && a.name ? "Session · " + a.name : "Aucune session";
+  $("heroEyebrow").textContent = a && a.name
+    ? "Session · " + (nomCompteJeu() || a.name) : "Aucune session";
   peindreTete();
 }
 
@@ -634,7 +721,7 @@ function closeLicGate() { $("licGate").classList.remove("on", "outage"); }
  * notre propre service ne repond pas serait la pire reaction possible. Le
  * message le dit, le liseré change de couleur, et l'ecran reste refermable.
  */
-async function checkLicenceGate() {
+async function checkLicenceGate(arriere) {
   let r;
   try {
     r = await eg.licenseStatus();
@@ -643,6 +730,11 @@ async function checkLicenceGate() {
   }
 
   if (!r || r.applicable === false || r.licensed) { closeLicGate(); return; }
+
+  /* Le releve periodique ne rouvre pas le calque pour une PANNE du relais :
+     le joueur a pu choisir « Continuer », et le lui reimposer chaque minute
+     le bloquerait pour notre propre faute. Un refus ou un bannissement, si. */
+  if (arriere && r.ok === false && r.status !== "signed_out") return;
 
   const gate = $("licGate");
   const nom = (cfg.account && cfg.account.name) || "ce compte";
@@ -806,9 +898,17 @@ $("mCopy").addEventListener("click", async () => {
 });
 
 $("mOpen").addEventListener("click", () => eg.openExternal(verifUri));
+/* Vrai pendant l'ajout d'un compte Minecraft : fermer la feuille l'annule,
+   sinon l'attente Microsoft continuait un quart d'heure et bloquait le
+   bouton « Ajouter » (« un ajout est deja en cours »). */
+let ajoutCompteActif = false;
+function fermerFeuille() {
+  if (ajoutCompteActif) eg.authCancel();
+  closeSheet();
+}
 $("mCancel").addEventListener("click", () => { eg.authCancel(); closeSheet(); });
-$("mClose").addEventListener("click", closeSheet);
-ov.addEventListener("click", (e) => { if (e.target === ov) closeSheet(); });
+$("mClose").addEventListener("click", fermerFeuille);
+ov.addEventListener("click", (e) => { if (e.target === ov) fermerFeuille(); });
 
 $("mPseudoOk").addEventListener("click", () => { validerPseudo(); });
 $("mPseudo").addEventListener("keydown", (e) => {
@@ -905,10 +1005,13 @@ $("amStatut").addEventListener("click", async () => {
            : "Plus aucune presence n'est publiee. Prend effet au prochain lancement.");
 });
 
-$("amCompte").addEventListener("click", async () => {
+$("amCompte").addEventListener("click", () => {
+  /* Changer de compte Minecraft ne deconnecte plus le launcher : on ouvre le
+     gestionnaire de comptes, dans les Options. */
   fermerMenuCompte();
-  await deconnecter({ silencieux: true });
-  connexionMicrosoft();
+  go("options");
+  const zone = $("optComptes");
+  if (zone && typeof zone.scrollIntoView === "function") zone.scrollIntoView({ block: "start" });
 });
 
 $("amSkin").addEventListener("click", () => {
@@ -970,6 +1073,7 @@ async function connexionMicrosoft() {
       /* Les amis de l'accueil dependent du compte : sans ce repeint, ils
          gardaient « Liste indisponible » jusqu'a la visite suivante. */
       renderHomeFriends();
+      prechargerSession();
     } else {
       setSheetStatus(r.error || "Connexion impossible.", "bad");
     }
@@ -1221,7 +1325,7 @@ function buildVersionGrid() {
          son panneau). Le coeur ecrit `profil-set` et ouvre `open-folder` dans
          la version choisie : regler la 1.21 pendant que la 1.8.9 etait
          choisie modifiait en silence le profil de la 1.8.9. */
-      if (picked !== entry.latest) selectVersion(entry.latest);
+      if (picked !== entry.latest) selectVersion(entry.latest).then(() => ouvrirReglagesVersion(entry.latest));
       else ouvrirReglagesVersion(entry.latest);
     });
     tile.appendChild(gear);
@@ -1258,8 +1362,6 @@ function renderVersionInfo() {
 }
 
 async function selectVersion(id) {
-  const changement = picked !== id;
-
   picked = id;
   const rep = await eg.cfgSet({ lastVersion: id });
   if (rep && rep.ok === false) notify("Version non retenue", rep.error || "", "bad");
@@ -1271,13 +1373,11 @@ async function selectVersion(id) {
      changement afficherait les cases de la version precedente. */
   renderMods();
   renderBoard();
+  synchroniserRamOptions();
 
-  /* Choisir une version ouvre ses reglages — dossier, memoire, resolution.
-   *
-   * Seulement quand elle CHANGE : rouvrir le panneau a chaque clic sur la
-   * tuile deja choisie obligerait a le refermer pour rien. Le crayon, lui,
-   * l'ouvre a la demande. */
-  if (changement) ouvrirReglagesVersion(id);
+  /* Choisir une version ne modifie rien d'autre : ses reglages (dossier,
+   * memoire, resolution) s'ouvrent par le crayon de sa carte, et par lui
+   * seul. */
 }
 
 /* =========================================================================
@@ -1660,9 +1760,13 @@ function vsDate(iso) {
 }
 
 async function peindreDossiers() {
+  /* Changer vite d'onglet ou de version lance plusieurs lectures : seule la
+     derniere peint, sinon l'inventaire d'une autre version s'affichait. */
+  const encoreMoi = nouvelleDemande("dossiersJeu");
   let inv;
   try { inv = await eg.dossiersJeu(vsVersion); }
   catch { inv = null; }
+  if (!encoreMoi()) return;
 
   const boites = {
     vsPacks: $("vsPacks"), vsShaderpacks: $("vsShaderpacks"),
@@ -1850,6 +1954,7 @@ async function vsEnregistrer(patch) {
     renderBoard();
     return;
   }
+  synchroniserRamOptions();
   $("vsSaved").textContent = "Enregistre";
   clearTimeout(vsEnregistrer._t);
   vsEnregistrer._t = setTimeout(() => { $("vsSaved").textContent = ""; }, 1600);
@@ -2100,6 +2205,11 @@ $("launchBtn").addEventListener("click", async () => {
   let r;
   try { r = await eg.gameLaunch(picked); }
   catch (e) { r = { ok: false, error: "Lancement impossible : " + ((e && e.message) || e) }; }
+  if (r && r.licenceRequise) {
+    notify("Licence requise",
+      "Ce compte Minecraft n'est pas autorise a utiliser votre licence actuelle. "
+      + "Seul le compte autorise par votre licence peut lancer le jeu.", "bad");
+  }
   if (!r || !r.ok) {
     running = false;
     refreshLaunch();
@@ -2816,7 +2926,9 @@ async function renderServers() {
   }
 
   const rows = list.map((addr) => {
-    const r = serverRow(addr, null);
+    /* Le dernier ping connu, tout de suite : la ligne n'attend plus la
+       reponse pour afficher quelque chose. */
+    const r = serverRow(addr, pingVu.has(addr) ? pingVu.get(addr) : null);
     box.appendChild(r);
     return { addr, node: r };
   });
@@ -2828,6 +2940,7 @@ async function renderServers() {
   await Promise.all(rows.map(async (item) => {
     try {
       const res = await eg.serverPing(item.addr);
+      pingVu.set(item.addr, res);
       const fresh = serverRow(item.addr, res);
       if (item.node.parentNode) item.node.replaceWith(fresh);
     } catch { /* laisse l'etat en attente */ }
@@ -3103,10 +3216,15 @@ async function frAgir(action, succes, bouton) {
   await renderFriends();
 }
 
-async function renderFriends() {
+async function renderFriends(arriere) {
   const panneau = $("frDetail");
 
-  const res = await eg.friendsList();
+  /* Une lecture de fond partie AVANT un retrait et revenue APRES la lecture
+     qui suit ce retrait repeignait l'ami retire : seule la derniere peint. */
+  const encoreMoi = nouvelleDemande("renderFriends");
+  let res;
+  try { res = await eg.friendsList(); } catch { res = null; }
+  if (!encoreMoi()) return;
   if (!res || res.ok !== true) {
     frDonnees = { friends: [], incoming: [], outgoing: [] };
     frPeindre();
@@ -3126,7 +3244,7 @@ async function renderFriends() {
 
   /* On ouvre sur les demandes quand il y en a : c'est ce qui attend une
      action, et le reste peut patienter. */
-  if ((frDonnees.incoming || []).length && frChoisi === null) frOnglet = "demandes";
+  if (!arriere && (frDonnees.incoming || []).length && frChoisi === null) frOnglet = "demandes";
 
   frPeindre();
 }
@@ -3189,17 +3307,21 @@ let skViewerPret = false;
 
 async function renderSkins() {
   const horsLigne = (cfg.authMode || "offline") !== "msa";
-  $("skPanneau").hidden = true;
-  $("skHorsLigne").hidden = false;
 
   if (horsLigne) {
     /* Le mode hors-ligne n'a pas d'identite Mojang : il n'y a pas de skin a
        changer, et le dire vaut mieux qu'un panneau qui echouerait. */
+    $("skPanneau").hidden = true;
+    $("skHorsLigne").hidden = false;
     return;
   }
 
+  /* L'ecran ne bascule qu'une fois le profil connu : le cacher avant
+     d'attendre faisait apparaitre « hors ligne » le temps de la reponse. */
   const p = await eg.skinProfile();
   if (!p || p.ok !== true) {
+    $("skPanneau").hidden = true;
+    $("skHorsLigne").hidden = false;
     const e = $("skHorsLigne");
     e.querySelector("h3").textContent = "Profil indisponible";
     e.querySelector("p").textContent = (p && p.error)
@@ -3411,9 +3533,215 @@ function majEtiquetteRam() {
   }
 }
 
-function fillOptions() {
-  $("optRamMax").value   = String(ramVersGo(cfg.ramMax || "4G"));
+
+/* =========================================================================
+   Comptes Minecraft
+   =========================================================================
+
+   Le compte du LAUNCHER (celui de la licence, des amis, du portefeuille) et
+   les comptes MINECRAFT qu'on choisit pour jouer sont deux choses. Ajouter
+   un compte ici ne le deconnecte pas du launcher, et ne lui donne AUCUNE
+   licence : chaque compte est verifie avec son propre jeton, au lancement. */
+
+let comptesDonnees = null;
+let comptesSig = "";
+/* uuid -> moment du dernier echec de verification. Chaque verification
+   rafraichit un jeton Microsoft : on ne la relance pas a chaque visite des
+   Options pour un compte qui vient d'echouer. */
+const comptesEchecA = new Map();
+const COMPTE_REESSAI_MS = 5 * 60 * 1000;
+const echecRecent = (uuid) => Date.now() - (comptesEchecA.get(uuid) || 0) < COMPTE_REESSAI_MS;
+
+function nomCompteJeu() {
+  const id = cfg.compteJeu;
+  if (!id || !comptesDonnees) return null;
+  const c = (comptesDonnees.autres || []).find((x) => x.uuid === id);
+  return c ? c.name : null;
+}
+
+function etatsCompte(licence, verifie) {
+  /* Ce que le joueur doit pouvoir lire sans interpretation : a-t-il une
+     licence, et peut-il jouer. */
+  if (!licence) {
+    return [{ cls: "", txt: verifie ? "Licence : verification impossible" : "Verification de la licence..." }];
+  }
+  if (licence.licensed) {
+    return [{ cls: "good", txt: "Licence active" }, { cls: "good", txt: "Peut jouer" }];
+  }
+  return [
+    { cls: "", txt: "Compte Minecraft ajoute" },
+    { cls: "bad", txt: "Pas de licence" },
+    { cls: "bad", txt: "Jeu non disponible" },
+  ];
+}
+
+function carteCompte(c, role, choisi) {
+  const carte = el("div", "compte" + (choisi ? " choisi" : ""));
+
+  const tete = el("div", "compte-tete");
+  tete.appendChild(el("span", "compte-nom", c.name || "?"));
+  tete.appendChild(el("span", "compte-role", role));
+  carte.appendChild(tete);
+
+  const etats = el("div", "compte-etats");
+  for (const e of etatsCompte(c.licence, c.verifie)) {
+    etats.appendChild(el("span", "compte-etat" + (e.cls ? " " + e.cls : ""), e.txt));
+  }
+  carte.appendChild(etats);
+
+  const actions = el("div", "compte-actions");
+  if (choisi) {
+    actions.appendChild(el("span", "compte-badge", "Utilise pour jouer"));
+  } else {
+    const b = el("button", "btn ghost tight", "Utiliser pour jouer");
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      const r = await eg.comptesChoisir(role === "Compte du launcher" ? null : c.uuid)
+        .catch(() => ({ ok: false }));
+      if (!r || r.ok !== true) notify("Compte non change", (r && r.error) || "", "bad");
+      cfg = await eg.cfgGet();
+      renderAccount();
+      await rafraichirComptes();
+    });
+    actions.appendChild(b);
+  }
+  if (role !== "Compte du launcher") {
+    const sup = el("button", "btn ghost tight", "Retirer");
+    sup.addEventListener("click", async () => {
+      if (!sup.classList.contains("armed")) {
+        sup.classList.add("armed");
+        sup.textContent = "Confirmer le retrait";
+        setTimeout(() => { sup.classList.remove("armed"); sup.textContent = "Retirer"; }, 3500);
+        return;
+      }
+      sup.disabled = true;
+      const r = await eg.comptesRetirer(c.uuid).catch(() => ({ ok: false }));
+      if (!r || r.ok !== true) notify("Retrait impossible", (r && r.error) || "", "bad");
+      cfg = await eg.cfgGet();
+      renderAccount();
+      await rafraichirComptes();
+    });
+    actions.appendChild(sup);
+  }
+  carte.appendChild(actions);
+  return carte;
+}
+
+function peindreComptes() {
+  const box = $("comptesBoard");
+  if (!box) return;
+  const d = comptesDonnees;
+  box.textContent = "";
+
+  const ajout = $("compteAjout");
+  if (!d || !d.msa || !d.principal) {
+    box.appendChild(el("p", "empty",
+      "Connecte-toi avec ton compte Microsoft (Mode de connexion ci-dessous) pour gerer tes comptes Minecraft."));
+    if (ajout) ajout.disabled = true;
+    return;
+  }
+  if (ajout) ajout.disabled = false;
+
+  const choisi = d.selectionne || d.principal.uuid;
+
+  box.appendChild(el("div", "compte-groupe", "Compte principal"));
+  box.appendChild(carteCompte(d.principal, "Compte du launcher", choisi === d.principal.uuid));
+
+  box.appendChild(el("div", "compte-groupe", "Autres comptes"));
+  if (!d.autres.length) {
+    box.appendChild(el("p", "empty", "Aucun autre compte. Ajoute un compte Microsoft pour le choisir au lancement."));
+  }
+  for (const c of d.autres) {
+    box.appendChild(carteCompte(c, "Compte Minecraft", choisi === c.uuid));
+  }
+}
+
+/** Lit la liste et marque les comptes dont la verification vient d'echouer. */
+async function lireComptes() {
+  let d;
+  try { d = await eg.comptesListe(); } catch { return null; }
+  if (!d || d.ok !== true) return null;
+  for (const c of [d.principal, ...(d.autres || [])]) {
+    if (c && !c.licence && echecRecent(c.uuid)) c.verifie = true;
+  }
+  return d;
+}
+
+function poserComptes(d) {
+  const sig = JSON.stringify(d);
+  const change = sig !== comptesSig;
+  comptesSig = sig;
+  comptesDonnees = d;
+  if (change) peindreComptes();
+}
+
+async function rafraichirComptes() {
+  const d = await lireComptes();
+  if (!d) return;
+  poserComptes(d);
+  renderAccount();
+
+  /* Une licence qu'on ne connait pas encore se demande en arriere-plan, puis
+     la carte se met a jour toute seule. Un echec recent n'est pas redemande. */
+  const inconnus = [d.principal, ...d.autres].filter((c) => c && !c.licence && !c.verifie);
+  if (!inconnus.length) return;
+  await Promise.allSettled(inconnus.map(async (c) => {
+    const r = await eg.comptesVerifier(c.uuid).catch(() => null);
+    if (!r || r.ok !== true) comptesEchecA.set(c.uuid, Date.now());
+    else comptesEchecA.delete(c.uuid);
+  }));
+  const d2 = await lireComptes();
+  if (d2) poserComptes(d2);
+}
+
+$("compteAjout").addEventListener("click", async () => {
+  openSheet();
+  $("mEyebrow").textContent = "Comptes Minecraft";
+  $("mTitle").textContent = "Ajouter un compte";
+  const retablir = () => {
+    $("mEyebrow").textContent = "Compte";
+    $("mTitle").textContent = "Connexion Microsoft";
+  };
+  $("compteAjout").disabled = true;
+  ajoutCompteActif = true;
+  try {
+    const r = await eg.comptesAjouter();
+    if (r && r.ok) {
+      closeSheet();
+      notify("Compte ajoute", (r.name || "Compte") + " est enregistre. Il n'a pas la licence de ton launcher : "
+        + "elle est verifiee pour ce compte seul.");
+      await rafraichirComptes();
+    } else {
+      setSheetStatus((r && r.error) || "Ajout impossible.", "bad");
+    }
+  } catch (e) {
+    setSheetStatus(String((e && e.message) || e), "bad");
+  } finally {
+    ajoutCompteActif = false;
+    $("compteAjout").disabled = false;
+    retablir();
+  }
+});
+
+/**
+ * Aligne le curseur de memoire des Options sur la memoire que recevra la
+ * version choisie — la meme valeur que la page de lancement et que le
+ * lancement reel : le profil actif de cette version.
+ *
+ * Lire le reglage global ici affichait 5 Go dans Options pendant que le jeu
+ * partait avec les 12 Go du profil. Appelee a chaque fois que ce profil peut
+ * avoir change : choix d'une version, reglages de version, ouverture des
+ * Options.
+ */
+function synchroniserRamOptions() {
+  const champ = $("optRamMax");
+  if (!champ) return;
+  champ.value = String(ramVersGo(ramDuProfilChoisi()));
   majEtiquetteRam();
+}
+
+function fillOptions() {
+  synchroniserRamOptions();
   $("optJava").value     = cfg.javaPath || "";
   /* Repli sur une valeur que le select CONNAIT : lui affecter une chaine
      absente de ses <option> l'affiche vide, sans rien dire. Le coeur filtre
@@ -3442,11 +3770,15 @@ const JAVA_LABEL = {
 async function renderJava() {
   const box = $("javaBoard");
   const encoreMoi = nouvelleDemande("java");
-  box.textContent = "";
 
+  /* On ne vide la boite qu'une fois la reponse en main : la vider avant
+     d'attendre montrait une page Options sans « Runtimes installes », puis
+     le tableau qui apparaissait. Le pont rend maintenant la derniere reponse
+     tout de suite, et l'ancien tableau reste a l'ecran le temps qu'il faut. */
   let st;
   try { st = await eg.javaStatus(); } catch { st = null; }
   if (!encoreMoi()) return;
+  box.textContent = "";
   if (!st) {
     const row = el("div", "board-row");
     row.appendChild(el("span", "board-key", "Etat"));
@@ -3495,6 +3827,9 @@ $("optSave").addEventListener("click", async () => {
     autoJava: $("optAutoJava").value === "1",
   };
   const rep = await eg.cfgSet(patch);
+  /* La memoire se range aussi dans le profil de la version choisie : c'est lui
+     que le lancement lit en premier. */
+  if (picked) await eg.profilSet({ ramMax: patch.ramMax });
   eg.winSize(patch.winSize);
   cfg = await eg.cfgGet();
   renderAccount();
@@ -3554,10 +3889,10 @@ $("optSave").addEventListener("click", async () => {
 async function loadAudit() {
   const box = $("audit");
   const encoreMoi = nouvelleDemande("audit");
-  box.textContent = "";
   let r;
   try { r = await eg.securityAudit(); } catch { r = null; }
   if (!encoreMoi()) return;
+  box.textContent = "";
   if (!r || !r.checks) {
     box.appendChild(el("p", "lead", "Audit indisponible."));
     return;
@@ -3692,6 +4027,7 @@ const DEMARRAGE_PLAFOND_MS = 5000;
            avec les vrais Coins, pas le portefeuille hors-ligne corrige une
            seconde plus tard. */
         await Promise.allSettled([checkLicenceGate(), refreshWallet()]);
+        prechargerSession();
       } else {
         /* L'echec etait avale : ni `else`, ni message. Le joueur voyait
            « Session Microsoft absente. Reconnecte-toi » sans savoir qu'une
@@ -3721,6 +4057,20 @@ const DEMARRAGE_PLAFOND_MS = 5000;
     // sans rien effacer — l'ancien pseudo reste valable s'il ferme.
     pushLog("Pseudo par defaut detecte — clique sur ton compte pour le changer.", "sys");
   }
+
+  /* Les lectures que les pages demanderont, faites AVANT qu'on les ouvre.
+     Les locales sont attendues (elles sont rapides) ; les distantes partent
+     en arriere-plan et rempliront le magasin pendant que le joueur est sur
+     l'accueil. */
+  essentiel.push(Promise.resolve(eg.shaderStatus()).catch(() => {}));
+  if (cfg.lastVersion) essentiel.push(Promise.resolve(eg.fabricStatus(cfg.lastVersion)).catch(() => {}));
+  Promise.resolve(eg.securityAudit()).catch(() => {});
+  if (Array.isArray(cfg.servers)) {
+    for (const addr of cfg.servers.slice(0, 20)) {
+      Promise.resolve(eg.serverPing(addr)).then((res) => pingVu.set(addr, res)).catch(() => {});
+    }
+  }
+  rafraichirComptes().catch(() => {});
 
   /* Tout en parallele, avec un plafond : un relais lent ne doit pas tenir
      le joueur devant la fenetre de chargement. */
@@ -3770,6 +4120,7 @@ const NOTIF_ICONES = {
   bannissement: "⛔",
   coins: "\u{1FA99}",
   achat: "\u{1F6CD}",
+  cadeau: "\u{1F381}",
   systeme: "ℹ",
 };
 
@@ -3877,6 +4228,9 @@ function notify(title, note, kind) {
    ========================================================================= */
 
 let wallet = { balance: 0 };
+/* Faux tant qu'aucun releve n'a eu lieu : le premier ne compare a rien, donc
+   n'anime rien. */
+let soldeVu = false;
 
 function paintCoins(bump) {
   const n = $("coinsN");
@@ -3895,8 +4249,13 @@ function paintCoins(bump) {
 
 async function refreshWallet() {
   try {
+    const avant = soldeVu ? wallet.balance : null;
     wallet = await eg.walletGet();
-    paintCoins(false);
+    soldeVu = true;
+    const delta = Number.isFinite(avant) ? wallet.balance - avant : 0;
+    paintCoins(delta > 0);
+    /* Un solde qui a bouge change ce qui est abordable en boutique : le pont
+       jette la liste en cache (voir preload.js) et previent la page. */
     const t = $("shopTally");
     if (t && wallet.collection) {
       t.textContent = wallet.collection.owned + " / " + wallet.collection.total;
@@ -3907,6 +4266,7 @@ async function refreshWallet() {
 
 if (eg.onCoinsChanged) {
   eg.onCoinsChanged((d) => {
+    if (!d || !Number.isFinite(d.balance)) { refreshWallet(); return; }
     wallet.balance = d.balance;
     paintCoins(d.delta > 0);
 
@@ -4431,15 +4791,15 @@ async function buyPiece(it, btn) {
 
   try {
     const r = await eg.shopBuy(it.id);
-    if (r.ok) {
-      wallet.balance = r.balance;
-      paintCoins(false);
+    if (r && r.ok) {
+      /* Sans solde dans la reponse, on ne pose rien : refreshWallet relit. */
+      if (Number.isFinite(r.balance)) { wallet.balance = r.balance; paintCoins(false); }
       notify(r.message, it.rarityName + " \u00b7 " + it.price.toLocaleString("fr-FR") + " OC");
       await refreshWallet();
       await renderShop();
       await rafraichirSelectionLocker(it, { ...it, owned: true, affordable: true });
     } else {
-      notify("Achat impossible", r.message, "bad");
+      notify("Achat impossible", (r && (r.message || r.error)) || "Refuse.", "bad");
       btn.disabled = false;
     }
   } catch {
@@ -4564,19 +4924,20 @@ async function renderFabric() {
   if (!board || !act) return;
 
   const encoreMoi = nouvelleDemande("fabric");
-  board.textContent = "";
-  act.textContent = "";
 
   const version = (cfg.lastVersion) || null;
-  if (!version) return;
+  if (!version) { board.textContent = ""; act.textContent = ""; return; }
 
   let st;
   try {
     st = await eg.fabricStatus(version);
     if (!encoreMoi()) return;
   } catch {
+    board.textContent = ""; act.textContent = "";
     return;
   }
+  board.textContent = "";
+  act.textContent = "";
   if (!st || st.error) return;
 
   const row = (k, v, cls) => {
@@ -4661,17 +5022,21 @@ async function renderShaders() {
   if (!board || !list) return;
 
   const encoreMoi = nouvelleDemande("shaders");
-  board.textContent = "";
-  list.textContent = "";
 
   let st;
   try {
     st = await eg.shaderStatus();
     if (!encoreMoi()) return;
   } catch {
+    if (!encoreMoi()) return;
+    board.textContent = "";
+    list.textContent = "";
     board.appendChild(el("p", "empty", "Etat des shaders indisponible."));
     return;
   }
+  /* Vide APRES la reponse : l'ancien contenu reste affiche pendant l'attente. */
+  board.textContent = "";
+  list.textContent = "";
 
   /* La note de detection est soeur du tableau : `textContent = ""` ne la
      touche pas, et chaque actualisation en empilait une de plus. */
@@ -4754,6 +5119,12 @@ async function renderShaders() {
 
     const del = el("button", "btn ghost tight", "Supprimer");
     del.addEventListener("click", async () => {
+      /* Le pack est EFFACE du disque, sans corbeille : un clic de travers ne
+         doit pas suffire. */
+      const oui = await demanderConfirmation("Supprimer ce pack ?",
+        "« " + p.label + " » sera efface du dossier shaderpacks. Impossible de revenir en arriere.",
+        "Supprimer");
+      if (!oui) return;
       const r = await eg.shaderRemove(p.name);
       if (r && r.ok) { notify(p.label + " supprime"); renderShaders(); }
       else notify("Suppression impossible", (r && r.error) || "erreur", "bad");
@@ -4919,23 +5290,23 @@ async function submitClaim() {
   state.textContent = "Verification...";
   state.className = "claim-state";
 
-  // Pause minimale : sans elle, la reponse locale est instantanee et
-  // l'animation clignote sans qu'on ait le temps de la lire.
-  const [r] = await Promise.all([
-    eg.promoRedeem(code).catch(() => ({ ok: false, message: "Verification impossible." })),
-    new Promise((res) => setTimeout(res, 520)),
-  ]);
+  /* Plus de pause artificielle : la reponse s'affiche des qu'elle arrive.
+     Faire attendre le joueur pour une animation, c'est exactement le delai
+     invente qu'il a demande de retirer. */
+  const r = await eg.promoRedeem(code)
+    .catch(() => ({ ok: false, message: "Verification impossible." }));
 
   input.classList.remove("checking");
   $("claimGo").disabled = false;
   claimBusy = false;
 
-  if (r.ok) {
+  if (r && r.ok) {
     state.textContent = r.message;
     state.className = "claim-state ok";
     input.value = "";
-    wallet.balance = r.balance;
-    paintCoins(true);
+    /* Une reponse sans solde (relais qui l'omet) faisait lever paintCoins :
+       ni notification, ni relecture du portefeuille. refreshWallet relit. */
+    if (Number.isFinite(r.balance)) { wallet.balance = r.balance; paintCoins(true); }
     notify("Code accepte", r.message);
     await refreshWallet();
     try {
@@ -4946,9 +5317,10 @@ async function submitClaim() {
     if (currentView() === "shop") await renderShop();
     setTimeout(closeClaim, 1400);
   } else {
-    state.textContent = r.message;
+    const motif = (r && (r.message || r.error)) || "Code refuse.";
+    state.textContent = motif;
     state.className = "claim-state bad";
-    notify("Code refuse", r.message, "bad");
+    notify("Code refuse", motif, "bad");
   }
 }
 

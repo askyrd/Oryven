@@ -254,10 +254,20 @@ final class Gestion
     public function refuser(string $uuid, string $motif = ''): void
     {
         $avant = $this->d->un('SELECT * FROM licences WHERE uuid = ?', [strtolower($uuid)]);
+        /* Meme reprise de date qu'accorder() : une ancienne date ISO complete
+           etait refusee par reglerLicence (AAAA-MM-JJ seulement), et le
+           bouton « Refuser » levait une erreur de format sur une licence
+           que l'administrateur n'avait jamais datee lui-meme. */
+        $expiration = (string) ($avant['date_expiration'] ?? '');
+        if (preg_match('/^\d{4}-\d{2}-\d{2}T/', $expiration) === 1) {
+            $expiration = substr($expiration, 0, 10);
+        } elseif ($expiration !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $expiration) !== 1) {
+            $expiration = '';
+        }
         $this->reglerLicence($uuid, [
             'statut' => 'refusee', 'actif' => false,
             'licence' => $avant['licence'] ?? 'Standard',
-            'date_expiration' => $avant['date_expiration'] ?? '',
+            'date_expiration' => $expiration,
             'motif_refus' => $motif, 'admin' => false,
         ], $motif);
     }

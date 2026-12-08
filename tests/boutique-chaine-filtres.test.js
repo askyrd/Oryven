@@ -454,10 +454,14 @@ console.log("\n=== La reconciliation nomme ce qu'elle ne sait pas placer ===");
     reconciliation: { uuid: null, a: 0 },
     RECONCILIATION_COOLDOWN_MS: 60000,
     dernieresInconnues: "",
+    /* Garde de la course achat/reconciliation : aucun achat en route. */
+    achatsServeurEnCours: 0,
+    achatServeurFiniA: 0,
     cosmeticRelay: {
       owned: async () => ({ ok: true, owned: [...piecesConnues, "categorie-retiree.un"] }),
     },
     cosmetics,
+    notifs: { observerCosmetiques() {} },   // les cadeaux ne sont pas l'objet de ce test
     saveMgr: { flush() {} },
     BrowserWindow: { getAllWindows: () => [] },
     console: { log() {}, warn: (...a) => avertissements.push(a.join(" ")) },

@@ -231,7 +231,9 @@ class FabricInstaller {
    */
   static jarPour(mcVersion) {
     if (typeof mcVersion !== "string") return null;
-    return MODS_PAR_VERSION[mcVersion] || null;
+    /* Propriete propre seulement : « constructor » rendait une fonction. */
+    return Object.prototype.hasOwnProperty.call(MODS_PAR_VERSION, mcVersion)
+      ? MODS_PAR_VERSION[mcVersion] : null;
   }
 
   /**
@@ -242,7 +244,8 @@ class FabricInstaller {
    */
   static dependancesPour(mcVersion) {
     if (typeof mcVersion !== "string") return [];
-    return DEPENDANCES_PAR_VERSION[mcVersion] || [];
+    return Object.prototype.hasOwnProperty.call(DEPENDANCES_PAR_VERSION, mcVersion)
+      ? DEPENDANCES_PAR_VERSION[mcVersion] : [];
   }
 
   /**
@@ -367,7 +370,18 @@ class FabricInstaller {
    * pu etre executee pendant le developpement.
    */
   _getJson(url) {
-    return new Promise((resolve, reject) => {
+    return new Promise((resolveP, rejectP) => {
+      /* Une echeance GLOBALE : l'option `timeout` ne mesure que
+         l'inactivite, et une connexion fermee au milieu du corps ne
+         declenchait ni « end » ni erreur — la promesse restait pendante et
+         le lancement avec elle. */
+      let req = null;
+      const echeance = setTimeout(() => {
+        if (req) req.destroy(new Error("delai global depasse"));
+        rejectP(new Error("delai global depasse"));
+      }, 30000);
+      const resolve = (v) => { clearTimeout(echeance); resolveP(v); };
+      const reject = (e) => { clearTimeout(echeance); rejectP(e); };
       let parsed;
       try {
         parsed = new URL(url);
@@ -382,7 +396,7 @@ class FabricInstaller {
         return reject(new Error("hote non autorise : " + parsed.hostname));
       }
 
-      const req = https.get(url, { timeout: 15000 }, (res) => {
+      req = https.get(url, { timeout: 15000 }, (res) => {
         if (res.statusCode !== 200) {
           res.resume();
           return reject(new Error("reponse " + res.statusCode));
@@ -400,6 +414,9 @@ class FabricInstaller {
         res.on("end", () => {
           try { resolve(JSON.parse(body)); }
           catch { reject(new Error("reponse illisible")); }
+        });
+        res.on("close", () => {
+          if (!res.complete) reject(new Error("connexion interrompue"));
         });
       });
 

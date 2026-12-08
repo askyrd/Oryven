@@ -160,6 +160,13 @@ async function ensureRuntime(deps, dataDir, component, onProgress) {
   const { getJson, ensureFile } = deps;
   const report = (pct, label) => onProgress && onProgress({ pct, label });
 
+  /* Le composant vient du fichier de version, donc d'un document distant,
+     et devient un nom de dossier : « ../ » y ecrirait hors du dossier des
+     runtimes. Les composants de Mojang n'emploient que ces caracteres. */
+  if (!composantValide(component)) {
+    throw new Error("Composant Java invalide dans le fichier de version.");
+  }
+
   const keys = osKeys();
   if (!keys.length) {
     throw new Error("Systeme non pris en charge pour l'installation automatique de Java.");
@@ -326,8 +333,13 @@ async function ensureRuntime(deps, dataDir, component, onProgress) {
   return { bin, version: versionName, managed: true };
 }
 
+function composantValide(component) {
+  return typeof component === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(component);
+}
+
 /** Renvoie l'installation geree pour ce composant, si elle existe deja. */
 function installedRuntime(dataDir, component) {
+  if (!composantValide(component)) return null;
   for (const k of osKeys()) {
     const stamp = path.join(dataDir, "runtime", component, k, component + ".evergreen.json");
     try {

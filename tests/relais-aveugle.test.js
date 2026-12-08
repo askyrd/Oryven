@@ -249,15 +249,15 @@ const ALICE = "11111111-1111-4111-8111-111111111111";
     const refus = corps("async function jetonRelaisApresRefus(", 600);
     ok(/liveSession\.relayToken = null/.test(refus),
        "le jeton refuse est efface de la session");
-    ok((main.match(/checkLicense\(await jetonRelais\(\), jetonRelaisApresRefus\)/g) || []).length === 2,
-       "les deux verifications de licence savent renouveler la session");
+    ok((main.match(/checkLicense\(await jetonRelais\(\), jetonRelaisApresRefus\)/g) || []).length === 3,
+       "les trois verifications de licence du compte du launcher (lancement, statut, gestionnaire de comptes) savent renouveler la session");
     const jeton = corps("async function jetonRelais(", 1800);
     ok(/relayExpiresAt/.test(jeton) && /assurerJetonMcFrais\(\)/.test(jeton),
        "la session du relais et le jeton Minecraft sont renouveles a leur echeance");
     ok(/await assurerJetonMcFrais\(\);\s*if \(!liveSession\)/.test(main),
        "le lancement renouvelle le jeton Minecraft avant de le confier au jeu");
-    ok((main.match(/mcExpiresAt: r\.mcExpiresAt/g) || []).length === 3,
-       "chaque session ouverte retient l'echeance du jeton Minecraft");
+    ok((main.match(/mcExpiresAt: r\.mcExpiresAt/g) || []).length === 4,
+       "chaque session ouverte retient l'echeance du jeton Minecraft (y compris celle d'un compte supplementaire au lancement)");
 
     // H3 : une reprise ne rouvre pas une session fermee entre-temps.
     const reprise = corps("async function reprendreSession(", 2600);

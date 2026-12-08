@@ -212,11 +212,13 @@ console.log("=== Cote LAUNCHER : tout chemin qui change l'equipement reecrit ===
      chacun soit enveloppe : c'est la forme qu'un cinquieme chemin devra
      prendre, et ce test le lui reclamera. */
   const chemins = [
-    ["boutique du launcher", /apresChangementCosmetique\(\s*r\s*,/],
+    /* noterAchat() rend son argument tel quel : elle ajoute la
+       notification d'achat, sans changer ce qui est reecrit. */
+    ["boutique du launcher", /apresChangementCosmetique\(\s*(?:noterAchat\(\s*)?r\s*\)?\s*,/],
     ["equipement (interface)", /apresChangementCosmetique\(cosmetics\.equip\(/],
     ["retrait (interface)", /apresChangementCosmetique\(cosmetics\.unequip\(/],
     ["equipement (en jeu)", /apresChangementCosmetique\(cosmetics\.equip\([^)]*\),\s*"equipement en jeu"/],
-    ["achat (en jeu)", /apresChangementCosmetique\(await acheterPiece\(/],
+    ["achat (en jeu)", /apresChangementCosmetique\((?:noterAchat\()?await acheterPiece\(/],
   ];
   for (const [nom, motif] of chemins) {
     ok(motif.test(src), nom + " : reecrit apres coup");

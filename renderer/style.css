@@ -2005,3 +2005,27 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   .toast, .coins.bump .coins-n, .claim-input.checking, .jr-dot { animation: none; }
   * { transition-duration: .01ms !important; }
 }
+/* --------------------------------------------------------------------
+   Comptes Minecraft (Options)
+   -------------------------------------------------------------------- */
+.comptes { display: flex; flex-direction: column; gap: 8px; }
+.compte-groupe {
+  font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted); margin: 8px 0 0;
+}
+.compte {
+  display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; align-items: center;
+  padding: 12px 14px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.compte.choisi { border-color: var(--line2); background: var(--surface2); }
+.compte-tete { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.compte-nom { font-weight: 600; color: var(--text); }
+.compte-role { font-size: 12px; color: var(--muted); }
+.compte-etats { grid-column: 1; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--text2); }
+.compte-etat::before { content: "\25CF"; margin-right: 6px; color: var(--muted); }
+.compte-etat.good::before { color: var(--ok); }
+.compte-etat.bad::before { color: var(--danger); }
+.compte-actions { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 8px; align-items: center; }
+.compte-badge { font-size: 12px; color: var(--ok); }
+.comptes-pied { margin-top: 10px; }

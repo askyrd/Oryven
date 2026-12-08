@@ -224,6 +224,20 @@ console.log("\n=== Ajouter et retirer un serveur sans quitter le jeu ===");
   const corps = main.slice(main.indexOf("function appliquerRetraitServeur"));
   ok(/servers-changed/.test(corps.slice(0, 1600)),
      "et previent l'onglet Serveurs, qui se repeint tout seul");
+
+  /* Le rappel passait par core/LocalApi.js, qui ne le retransmettait pas :
+     la route repondait toujours « non disponible ». Chaque options.onX lu par
+     createApi doit etre recopie par LocalApi, sinon il est perdu en route. */
+  const serveurApi = fs.readFileSync(path.join(ROOT, "api/server.js"), "utf8");
+  const localApi = fs.readFileSync(path.join(ROOT, "core/LocalApi.js"), "utf8");
+  const lus = new Set((serveurApi.match(/options\.on[A-Z]\w*/g) || [])
+    .map((s) => s.slice("options.".length)));
+  const perdus = [...lus].filter((n) =>
+    !new RegExp("this\\." + n + "\\s*=").test(localApi)
+    || !new RegExp(n + ":\\s*this\\." + n).test(localApi));
+  ok(lus.has("onServeurRetrait") && perdus.length === 0,
+     "LocalApi retransmet tous les rappels de l'API locale"
+     + (perdus.length ? " (perdus : " + perdus.join(", ") + ")" : ""));
 }
 
 console.log("\n=== Le pseudo vient du launcher, pas d'une API devinee ===");

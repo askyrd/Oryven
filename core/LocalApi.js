@@ -67,6 +67,11 @@ class LocalApi {
     this.onHudPosition = typeof opts.onHudPosition === "function" ? opts.onHudPosition : null;
     this.onModOption = typeof opts.onModOption === "function" ? opts.onModOption : null;
     this.onServeur = typeof opts.onServeur === "function" ? opts.onServeur : null;
+    /* Retirer un serveur depuis l'ecran multijoueur en jeu. Le rappel etait
+       fourni par main.js mais perdu ici : la route repondait donc toujours
+       « non disponible », et le retrait en jeu ne marchait jamais. */
+    this.onServeurRetrait = typeof opts.onServeurRetrait === "function"
+      ? opts.onServeurRetrait : null;
     this.onShaders = typeof opts.onShaders === "function" ? opts.onShaders : null;
     this.onShaderChoix = typeof opts.onShaderChoix === "function" ? opts.onShaderChoix : null;
     this.onBoutique = typeof opts.onBoutique === "function" ? opts.onBoutique : null;
@@ -115,6 +120,7 @@ class LocalApi {
         onHudPosition: this.onHudPosition,
         onModOption: this.onModOption,
         onServeur: this.onServeur,
+        onServeurRetrait: this.onServeurRetrait,
         onShaders: this.onShaders,
         onShaderChoix: this.onShaderChoix,
         onBoutique: this.onBoutique,

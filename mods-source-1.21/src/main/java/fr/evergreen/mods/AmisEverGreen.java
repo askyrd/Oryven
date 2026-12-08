@@ -207,10 +207,24 @@ public final class AmisEverGreen {
         String api = ModManager.apiEndpoint();
         if (api == null || api.isEmpty()) return out;
 
+        if (!AdresseLocale.estRelaisAcceptable(api)) return out;
+        if (api.endsWith("/")) api = api.substring(0, api.length() - 1);
+
+        /* Le relais ne lit que 100 identifiants par appel
+           (Relais::PRESENCE_CHECK_MAX) et ignore le reste : avec plus de
+           cent amis (le plafond est a 300), les suivants paraissaient
+           toujours hors ligne. On decoupe. */
+        for (int debut = 0; debut < uuids.size(); debut += 100) {
+            presentsLot(api, uuids.subList(debut, Math.min(uuids.size(), debut + 100)), out);
+        }
+        return out;
+    }
+
+    private static void presentsLot(String api, List<String> uuids, List<String> out) {
         StringBuilder corps = new StringBuilder("{\"uuids\":[");
         for (int i = 0; i < uuids.size(); i++) {
             if (i > 0) corps.append(',');
-            corps.append('"').append(uuids.get(i).replace("\"", "")).append('"');
+            corps.append('"').append(uuids.get(i).replace("\"", "").replace("\\", "")).append('"');
         }
         corps.append("]}");
 
@@ -226,7 +240,7 @@ public final class AmisEverGreen {
                 HTTP.send(req, HttpResponse.BodyHandlers.ofInputStream());
             if (rep.statusCode() != 200) {
                 rep.body().close();
-                return out;
+                return;
             }
 
             JsonArray users = JsonParser.parseString(EverGreenPresence.corpsBorne(rep.body()))
@@ -238,7 +252,6 @@ public final class AmisEverGreen {
             /* Reponse inattendue ou relais muet : personne en ligne plutot
                qu'une liste perdue. */
         }
-        return out;
     }
 
     /* ------------------------------------------------------------------ */

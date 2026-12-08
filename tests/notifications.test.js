@@ -64,12 +64,25 @@ console.log("\n=== Bannissement et levee ===");
 console.log("\n=== Le temps de jeu n'est pas annonce, un credit admin si ===");
 {
   const n = neuf();
-  n.observer({ licence: "active", coins: 1000, source: "serveur", demandes: [] });
+  n.observer({ licence: "active", coins: 1000, source: "local", demandes: [] });
 
   /* Cinq pieces par heure : entre deux observations, la hausse est toujours
-     petite. L'annoncer ferait sonner la pastille en permanence. */
-  ok(n.observer({ licence: "active", coins: 1000 + SEUIL_CREDIT - 1, source: "serveur", demandes: [] }) === 0,
-     "une petite hausse (temps de jeu) ne declenche rien");
+     petite. L'annoncer ferait sonner la pastille en permanence. Cela vaut
+     pour le portefeuille LOCAL, dont rien ne reporte les gains au repere. */
+  ok(n.observer({ licence: "active", coins: 1000 + SEUIL_CREDIT - 1, source: "local", demandes: [] }) === 0,
+     "une petite hausse locale (temps de jeu) ne declenche rien");
+
+  /* Sur le serveur, les gains du joueur sont reportes au repere : une hausse
+     qui reste est un ajout d'administrateur, meme petit. */
+  const s = neuf();
+  s.observer({ licence: "active", coins: 1000, source: "serveur", demandes: [] });
+  ok(s.observer({ licence: "active", coins: 1100, source: "serveur", demandes: [] }) === 1,
+     "+100 Coins d'un administrateur sur le serveur sont annonces");
+  s.observer({ coins: 1350, source: "serveur" });
+  ok(s.observer({ licence: "active", coins: 1350, source: "serveur", demandes: [] }) === 0,
+     "un gain deja reporte au repere (temps de jeu, code promo) ne l'est pas");
+
+  n.observer({ licence: "active", coins: 1000, source: "serveur", demandes: [] });
 
   const base = n.etat().liste.length;
   n.observer({ licence: "active", coins: 50000, source: "serveur", demandes: [] });
@@ -153,8 +166,100 @@ console.log("\n=== Une BAISSE de solde n'annonce jamais un gain ===");
      absolue, chaque achat annoncerait un credit. */
   const n = neuf();
   n.observer({ licence: "active", coins: 50000, source: "serveur", demandes: [] });
-  ok(n.observer({ licence: "active", coins: 10000, source: "serveur", demandes: [] }) === 0,
+  n.observer({ licence: "active", coins: 10000, source: "serveur", demandes: [] });
+  ok(!n.etat().liste.some((x) => /recus/.test(x.titre)),
      "depenser 40 000 pieces n'annonce aucun credit");
+}
+
+console.log("\n=== Un retrait que rien n'explique est annonce ===");
+{
+  /* Un administrateur retire des Coins dans la base : le solde baisse sans
+     achat. Le joueur doit le lire, pas le decouvrir a la boutique. */
+  const n = neuf();
+  n.observer({ licence: "active", coins: 1500000, source: "serveur", demandes: [] });
+  ok(n.observer({ licence: "active", coins: 1000000, source: "serveur", demandes: [] }) === 1,
+     "une baisse inexpliquee cree une notification");
+  const t = n.etat().liste[0];
+  ok(/retires/.test(t.titre) && t.ton === "bad" && t.type === "coins",
+     "elle dit que des Coins ont ete retires : " + t.titre);
+
+  /* Un achat, lui, porte son solde au repere AVANT que la synchronisation
+     ne regarde : la baisse n'a alors plus rien d'inexplique. */
+  const m = neuf();
+  m.observer({ licence: "active", coins: 5000, source: "serveur", demandes: [] });
+  m.observer({ coins: 3500, source: "serveur" });
+  ok(m.observer({ licence: "active", coins: 3500, source: "serveur", demandes: [] }) === 0,
+     "un achat deja reporte n'est pas annonce comme un retrait");
+
+  /* Un changement de SOURCE n'est pas un retrait : le portefeuille local et
+     celui du serveur n'ont rien en commun. */
+  const k = neuf();
+  k.observer({ licence: "active", coins: 15000, source: "serveur", demandes: [] });
+  ok(k.observer({ licence: "active", coins: 28, source: "local", demandes: [] }) === 0,
+     "passer du serveur au local n'annonce rien");
+}
+
+console.log("\n=== Les cadeaux : un cosmetique offert est annonce ===");
+{
+  const d = dossier();
+  const n = neuf(d);
+  ok(n.observerCosmetiques(["cape_a", "cape_b"]) === 0,
+     "le premier releve pose le repere sans rien annoncer");
+
+  const noms = { cape_c: "Cape EverGreen" };
+  ok(n.observerCosmetiques(["cape_a", "cape_b", "cape_c"], (id) => noms[id]) === 1,
+     "une piece nouvelle est un cadeau");
+  const g = n.etat().liste[0];
+  ok(g.type === "cadeau" && g.titre === "Nouveau cadeau"
+     && g.note.includes("Cape EverGreen") && g.ton === "good",
+     "le message nomme la piece : " + g.note);
+
+  ok(n.observerCosmetiques(["cape_a", "cape_b", "cape_c"]) === 0,
+     "le meme releve ne le dit pas deux fois");
+
+  /* Un achat du joueur n'est pas un cadeau. */
+  n.reconnaitreCosmetique("cape_d");
+  ok(n.observerCosmetiques(["cape_a", "cape_b", "cape_c", "cape_d"]) === 0,
+     "une piece achetee n'est pas annoncee comme un cadeau");
+
+  /* Le repere survit au redemarrage : un cadeau offert launcher ferme est
+     annonce a l'ouverture, et ce qui etait deja connu ne l'est pas. */
+  const apres = neuf(d);
+  ok(apres.observerCosmetiques(["cape_a", "cape_b", "cape_c", "cape_d", "cape_e"]) === 1,
+     "apres relance, seule la piece offerte entre-temps est annoncee");
+}
+
+console.log("\n=== Un achat croise par une synchronisation n'est pas un cadeau ===");
+{
+  const n = neuf();
+  n.observerCosmetiques(["a"]);
+  /* L'achat de « b » est reconnu, puis arrive une reconciliation lue AVANT
+     l'achat (sans « b »), puis la suivante (avec « b »). */
+  n.reconnaitreCosmetique("b");
+  ok(n.observerCosmetiques(["a"]) === 0, "le releve d'avant l'achat n'annonce rien");
+  ok(n.observerCosmetiques(["a", "b"]) === 0,
+     "et le suivant ne prend pas la piece achetee pour un cadeau");
+  /* L'inverse : le releve voit la piece avant que l'achat soit reconnu. */
+  const m = neuf();
+  m.observerCosmetiques(["a"]);
+  m.reconnaitreCosmetique("c");
+  ok(m.observerCosmetiques(["a", "c"]) === 0, "une piece reconnue avant le releve n'est pas un cadeau");
+}
+
+console.log("\n=== Changer de compte : les reperes du precedent sont oublies ===");
+{
+  const d = dossier();
+  const n = neuf(d);
+  n.observer({ licence: "active", coins: 15000, source: "serveur", demandes: [] });
+  n.observerCosmetiques(["x"]);
+  n.oublier();
+  ok(n.observer({ licence: "active", coins: 200, source: "serveur", demandes: [] }) === 0,
+     "le solde du compte suivant n'est pas compare a celui du precedent");
+  ok(n.observerCosmetiques(["y", "z"]) === 0, "ses pieces non plus");
+  const relu = new Notifications(d);
+  ok(relu.repere.coins === 200 && relu.cosmetiquesVus.join() === "y,z",
+     "l'oubli est ecrit sur le disque : " + JSON.stringify(relu.repere));
+  fs.rmSync(d, { recursive: true, force: true });
 }
 
 console.log("\n=== Les demandes d'ami : les nouvelles seulement ===");

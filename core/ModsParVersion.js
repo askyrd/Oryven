@@ -121,7 +121,9 @@ function versions() {
  * cases sans rien derriere.
  */
 function pourVersion(id) {
-  const v = PAR_VERSION[id];
+  /* Propriete PROPRE seulement : « constructor » ou « __proto__ » rendaient
+     un objet herite, et la ligne `permanents.slice()` levait. */
+  const v = Object.prototype.hasOwnProperty.call(PAR_VERSION, id) ? PAR_VERSION[id] : null;
   if (!v) {
     return {
       connue: false, mods: [], absents: [], permanents: [],

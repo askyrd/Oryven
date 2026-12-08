@@ -208,10 +208,18 @@ function shaderPacks(gameDir) {
 function mondes(gameDir) {
   const dir = path.join(gameDir, "saves");
   const out = [];
-  for (const e of entrees(dir).slice(0, MAX_ENTREES)) {
-    if (!e.isDirectory()) continue;
+  /* Trier AVANT de couper. La coupe se faisait dans l'ordre du disque
+     (alphabetique) puis on triait par date : au-dela de MAX_ENTREES, les
+     parties les plus RECENTES pouvaient disparaitre de la liste. La date
+     se lit d'un stat de level.dat, peu couteux ; la mesure de taille, elle,
+     ne se fait que sur ce qui sera montre. */
+  const candidats = entrees(dir)
+    .filter((e) => e.isDirectory())
+    .map((e) => ({ e, level: statOuNull(path.join(dir, e.name, "level.dat")) }))
+    .sort((a, b) => (b.level ? b.level.mtimeMs : 0) - (a.level ? a.level.mtimeMs : 0))
+    .slice(0, MAX_ENTREES);
+  for (const { e, level } of candidats) {
     const p = path.join(dir, e.name);
-    const level = statOuNull(path.join(p, "level.dat"));
     const mesure = tailleDossier(p);
 
     out.push({
@@ -270,7 +278,11 @@ function dataPacks(gameDir) {
 function captures(gameDir) {
   const dir = path.join(gameDir, "screenshots");
   const out = [];
-  for (const e of entrees(dir).slice(0, MAX_ENTREES)) {
+  /* Meme regle que les mondes : on filtre et on trie par date AVANT de
+     couper. Les captures se nomment par date, donc l'ordre du disque est
+     chronologique : couper d'abord gardait les 400 plus ANCIENNES et cachait
+     justement les dernieres prises. */
+  for (const e of entrees(dir)) {
     if (!e.isFile()) continue;
     if (!IMAGES.has(path.extname(e.name).toLowerCase())) continue;
     const st = statOuNull(path.join(dir, e.name));
@@ -284,7 +296,8 @@ function captures(gameDir) {
       chemin: path.join(dir, e.name),
     });
   }
-  return out.sort((a, b) => String(b.prise || "").localeCompare(String(a.prise || "")));
+  return out.sort((a, b) => String(b.prise || "").localeCompare(String(a.prise || "")))
+    .slice(0, MAX_ENTREES);
 }
 
 /**

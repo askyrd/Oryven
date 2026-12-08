@@ -170,7 +170,7 @@ public final class EverGreenPresence {
             }
         });
 
-        pool.scheduleWithFixedDelay(new Runnable() { public void run() { announce(); } },
+        pool.scheduleWithFixedDelay(new Runnable() { public void run() { try { announce(); } catch (Throwable ignored) { } } },
             3, ANNOUNCE_SEC, TimeUnit.SECONDS);
         /* Une Error qui sort d un battement (StackOverflowError de Gson 2.2.4 sur
            un JSON tres imbrique venu du relais) annulerait la tache pour la
@@ -313,21 +313,59 @@ public final class EverGreenPresence {
             java.util.List<UUID> uuids = instantaneJoueurs(client);
             if (uuids == null || uuids.isEmpty()) return;
 
-            StringBuilder sb = new StringBuilder("{\"uuids\":[");
-            int n = 0;
-            for (UUID id : uuids) {
-                if (n >= MAX_QUERY) break;
-                if (n > 0) sb.append(',');
-                sb.append('"').append(id).append('"');
-                n++;
-            }
-            sb.append("]}");
-            if (n == 0) return;
-
-            String body = post("/v1/check", sb.toString());
-            if (body == null) { noteFailure("interrogation", null); return; }
-
+            /* Le relais ne lit que LOT_CHECK identifiants par appel
+               (Relais::PRESENCE_CHECK_MAX) et ignore le reste en silence :
+               sur un serveur de plus de cent joueurs, les suivants n'avaient
+               jamais ni badge ni cosmetiques. On decoupe, comme le plugin. */
             Set<UUID> fresh = new HashSet<UUID>();
+            java.util.Set<UUID> vus = new HashSet<UUID>();
+            boolean cosmetiquesServis = false;
+            for (int debut = 0; debut < uuids.size(); debut += LOT_CHECK) {
+                java.util.List<UUID> lot = uuids.subList(debut, Math.min(uuids.size(), debut + LOT_CHECK));
+                if (lireLot(lot, fresh, vus)) cosmetiquesServis = true;
+            }
+
+            // Un joueur qui n'est plus annonce perd ses cosmetiques, sinon
+            // la carte grossirait a chaque joueur croise de la partie.
+            if (cosmetiquesServis) portes.keySet().retainAll(vus);
+
+            // Remplacement en bloc : un vidage suivi d'un remplissage ferait
+            // clignoter tous les badges pendant l'intervalle, puisque le fil
+            // de rendu lit cet ensemble en continu.
+            badged.retainAll(fresh);
+            badged.addAll(fresh);
+            noteSuccess();
+
+        } catch (Exception e) {
+            noteFailure("interrogation", e);
+        }
+    }
+
+    /** Identifiants par appel a /v1/check : Relais::PRESENCE_CHECK_MAX. */
+    private static final int LOT_CHECK = 100;
+
+    /**
+     * Interroge le relais pour un lot, et verse la reponse dans `fresh`
+     * (badges) et `portes` (cosmetiques, dont les UUID vont dans `vus`).
+     *
+     * @return vrai si la reponse portait le bloc des cosmetiques
+     */
+    private static boolean lireLot(java.util.List<UUID> lot, Set<UUID> fresh,
+                                   java.util.Set<UUID> vus) throws IOException {
+        StringBuilder sb = new StringBuilder("{\"uuids\":[");
+        int n = 0;
+        for (UUID id : lot) {
+            if (n > 0) sb.append(',');
+            sb.append('"').append(id).append('"');
+            n++;
+        }
+        sb.append("]}");
+        if (n == 0) return false;
+
+        String body = post("/v1/check", sb.toString());
+        if (body == null) throw new IOException("reponse vide ou refusee par le relais");
+
+        {
             // Gson 2.2.4 (celui que la 1.8.9 embarque) n'a ni parseString()
             // statique ni keySet() — meme forme que ModManager.loadConfig().
             JsonObject root = new JsonParser().parse(body).getAsJsonObject();
@@ -348,7 +386,6 @@ public final class EverGreenPresence {
                pour les autres, ce qui est le comportement d'avant. */
             if (root.has("cosmetics") && root.get("cosmetics").isJsonObject()) {
                 JsonObject cos = root.getAsJsonObject("cosmetics");
-                java.util.Set<UUID> vus = new HashSet<UUID>();
 
                 for (Map.Entry<String, com.google.gson.JsonElement> e : cos.entrySet()) {
                     try {
@@ -365,21 +402,9 @@ public final class EverGreenPresence {
                         // Une entree malformee ne doit pas vider la carte entiere.
                     }
                 }
-
-                // Un joueur qui n'est plus annonce perd ses cosmetiques, sinon
-                // la carte grossirait a chaque joueur croise de la partie.
-                portes.keySet().retainAll(vus);
+                return true;
             }
-
-            // Remplacement en bloc : un vidage suivi d'un remplissage ferait
-            // clignoter tous les badges pendant l'intervalle, puisque le fil
-            // de rendu lit cet ensemble en continu.
-            badged.retainAll(fresh);
-            badged.addAll(fresh);
-            noteSuccess();
-
-        } catch (Exception e) {
-            noteFailure("interrogation", e);
+            return false;
         }
     }
 
@@ -457,7 +482,17 @@ public final class EverGreenPresence {
     }
 
     private static String escape(String s) {
-        return s.replace("\\", "\\\\").replace("\"", "\\\"");
+        /* Les caracteres de controle (un retour a la ligne dans une adresse
+           de serveur, par exemple) rendaient le JSON invalide : le relais
+           refusait alors l'annonce, en silence. */
+        StringBuilder sb = new StringBuilder(s.length() + 8);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '\\' || c == '"') sb.append('\\').append(c);
+            else if (c < 0x20) sb.append(String.format("\\u%04x", (int) c));
+            else sb.append(c);
+        }
+        return sb.toString();
     }
 
     private static void noteSuccess() {

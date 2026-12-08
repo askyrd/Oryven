@@ -39,6 +39,13 @@ const eg = {
   onModsAnomalie: () => {},
   /* Centre de notifications : app.js s'y abonne au chargement. */
   onNotifNouvelle: () => {},
+  onDonnees: () => {},
+  comptesListe: async () => ({ ok: true, msa: false, principal: null, autres: [], selectionne: null }),
+  comptesVerifier: async () => ({ ok: false }),
+  comptesAjouter: async () => ({ ok: false }),
+  comptesRetirer: async () => ({ ok: false }),
+  comptesChoisir: async () => ({ ok: true }),
+  synchroCadeaux: async () => ({ ok: true }),
   enLigne:     async () => ({ ok: false }),
   dossiersJeu: async () => ({ ok: true, existe: false, resourcepacks: [], shaderpacks: [], mondes: [], datapacks: [], captures: [] }),
   notifsEtat:  async () => ({ liste: [], nonLues: 0 }),

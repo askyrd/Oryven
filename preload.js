@@ -2,7 +2,146 @@
  * Pont securise entre le processus principal et l'interface.
  * L'interface n'a AUCUN acces direct a Node : uniquement les fonctions ci-dessous.
  */
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer: ipcBrut } = require("electron");
+
+/* =========================================================================
+   Cache des lectures
+   =========================================================================
+
+   Une page qui demande ses donnees en s'ouvrant s'affiche vide, puis se
+   remplit une demi-seconde plus tard. Ici, les lectures lentes gardent leur
+   derniere reponse et la rendent TOUT DE SUITE ; au-dela de leur duree de
+   validite, la reponse ancienne est rendue et une neuve est demandee en
+   arriere-plan. Si elle differe, `onDonnees` previent l'interface, qui
+   repeint la page regardee.
+
+   Une donnee n'est jamais servie apres avoir ete modifiee : un appel qui
+   change quelque chose jette les lectures qu'il perime AVANT d'etre envoye
+   et APRES sa reponse. Une reponse en erreur n'est jamais retenue.
+
+   Chaque appel de l'interface rend sa propre copie (le pont clone) : une
+   page qui trie la liste recue n'abime pas celle des autres.
+
+   Le reste de ce fichier appelle `ipcRenderer` comme avant : c'est ici
+   cette couche, pas l'objet brut. */
+const VALIDITE_MS = {
+  "java-status": 30000, "friends-list": 15000, "skin-profile": 60000,
+  "shop-list": 20000, "shader-status": 20000, "fabric-status": 20000,
+  "security-audit": 60000,
+};
+
+/* Ce que chaque appel qui modifie quelque chose perime. null = tout. */
+const PERIME = {
+  "friends-request": ["friends-list"], "friends-respond": ["friends-list"],
+  "friends-remove": ["friends-list"],
+  "skin-upload": ["skin-profile"], "skin-reset": ["skin-profile"], "cape-select": ["skin-profile"],
+  "shop-buy": ["shop-list"], "cosmetic-equip": ["shop-list"], "cosmetic-unequip": ["shop-list"],
+  "cosmetic-unequip-all": ["shop-list"], "promo-redeem": ["shop-list"],
+  "shader-select": ["shader-status"], "shader-remove": ["shader-status"],
+  "fabric-install": ["fabric-status"],
+  "cfg-set": ["java-status", "fabric-status", "security-audit"],
+  "profil-set": ["java-status"],
+  "profil-choisir": ["java-status", "fabric-status", "security-audit"],
+  "profil-creer": ["java-status", "fabric-status", "security-audit"],
+  "profil-supprimer": ["java-status", "fabric-status", "security-audit"],
+  "mods-profil-appliquer": ["fabric-status", "security-audit"],
+  "game-launch": ["java-status", "fabric-status", "security-audit"],
+  "auth-login": null, "auth-logout": null,
+  "comptes-ajouter": null, "comptes-retirer": null, "comptes-choisir": null,
+};
+
+const memoire = new Map();      // cle -> { texte, t }
+const enVol = new Map();        // cle -> Promise
+/* Generation de chaque canal, avancee par jeter(). Une lecture partie AVANT
+   une modification et revenue APRES ne doit ni etre retenue, ni etre resservie
+   a un appel fait apres la modification. */
+const generations = new Map();  // canal -> nombre
+let generationTout = 0;
+const generationDe = (canal) => generationTout + ":" + (generations.get(canal) || 0);
+const ecouteursDonnees = [];
+let dernierSolde = null;
+
+const cleDe = (canal, args) => canal + "|" + JSON.stringify(args);
+
+function jeter(canaux) {
+  const vise = (cle) => {
+    const canal = cle.slice(0, cle.indexOf("|"));
+    return !canaux || canaux.includes(canal);
+  };
+  for (const cle of [...memoire.keys()]) if (vise(cle)) memoire.delete(cle);
+  for (const cle of [...enVol.keys()]) if (vise(cle)) enVol.delete(cle);
+  if (!canaux) generationTout++;
+  else for (const c of canaux) generations.set(c, (generations.get(c) || 0) + 1);
+}
+
+function prevenir(canal) {
+  for (const f of ecouteursDonnees) { try { f({ canal }); } catch { /* un ecouteur qui leve ne tait pas les autres */ } }
+}
+
+function reponseRetenable(v) {
+  return v !== undefined && v !== null && v.ok !== false && !v.error;
+}
+
+function relire(canal, args, cle) {
+  if (enVol.has(cle)) return enVol.get(cle);
+  const gen = generationDe(canal);
+  const p = ipcBrut.invoke(canal, ...args).then((val) => {
+    if (gen !== generationDe(canal)) return val;   // perimee en route : rendue, jamais retenue
+    if (reponseRetenable(val)) {
+      const texte = JSON.stringify(val);
+      const avant = memoire.get(cle);
+      memoire.set(cle, { texte, t: Date.now() });
+      if (avant && avant.texte !== texte) prevenir(canal);
+    } else {
+      memoire.delete(cle);
+    }
+    return val;
+  }).finally(() => { if (enVol.get(cle) === p) enVol.delete(cle); });
+  enVol.set(cle, p);
+  return p;
+}
+
+function lireEnCache(canal, args) {
+  const cle = cleDe(canal, args);
+  const e = memoire.get(cle);
+  if (!e) return relire(canal, args, cle);
+  if (Date.now() - e.t > VALIDITE_MS[canal]) relire(canal, args, cle).catch(() => {});
+  return Promise.resolve(JSON.parse(e.texte));
+}
+
+/* Le solde ou le coffre changent ce qui est abordable : la boutique en cache
+   est perimee, que le changement vienne du serveur ou d'un achat. */
+ipcBrut.on("coins-changed", () => jeter(["shop-list"]));
+ipcBrut.on("cosmetiques-resync", () => jeter(["shop-list"]));
+
+const ipcRenderer = {
+    invoke(canal, ...args) {
+      if (VALIDITE_MS[canal]) return lireEnCache(canal, args);
+
+      if (canal === "wallet-get") {
+        return ipcBrut.invoke(canal, ...args).then((r) => {
+          const solde = r && Number.isFinite(r.balance) ? r.balance : null;
+          if (solde !== null) {
+            if (dernierSolde !== null && solde !== dernierSolde) {
+              jeter(["shop-list"]);
+              prevenir("shop-list");
+            }
+            dernierSolde = solde;
+          }
+          return r;
+        });
+      }
+
+      if (Object.prototype.hasOwnProperty.call(PERIME, canal)) {
+        const deps = PERIME[canal];
+        jeter(deps);
+        return ipcBrut.invoke(canal, ...args).finally(() => jeter(deps));
+      }
+      return ipcBrut.invoke(canal, ...args);
+    },
+    send: (...a) => ipcBrut.send(...a),
+    on: (...a) => ipcBrut.on(...a),
+};
 
 const on = (chan, cb) => {
   ipcRenderer.on(chan, (_e, data) => cb(data));
@@ -34,6 +173,17 @@ contextBridge.exposeInMainWorld("eg", {
   authRestore:   ()      => ipcRenderer.invoke("auth-restore"),
   authLogout:    ()      => ipcRenderer.invoke("auth-logout"),
   authCancel:    ()      => ipcRenderer.send("auth-cancel"),
+  /* Une lecture en cache vient de changer de contenu : repeindre la page regardee. */
+  onDonnees:     (cb)    => { ecouteursDonnees.push(cb); },
+
+  /* Comptes Minecraft supplementaires : jamais de jeton ici, seulement des
+     noms, des UUID et l'etat de la licence de chacun. */
+  comptesListe:    ()     => ipcRenderer.invoke("comptes-liste"),
+  comptesVerifier: (uuid) => ipcRenderer.invoke("comptes-verifier", uuid),
+  comptesAjouter:  ()     => ipcRenderer.invoke("comptes-ajouter"),
+  comptesRetirer:  (uuid) => ipcRenderer.invoke("comptes-retirer", uuid),
+  comptesChoisir:  (uuid) => ipcRenderer.invoke("comptes-choisir", uuid),
+  synchroCadeaux:  ()     => ipcRenderer.invoke("synchro-cadeaux"),
   onAuthCode:    (cb)    => on("auth-code", cb),
   onAuthTick:    (cb)    => on("auth-tick", cb),
 
@@ -93,7 +243,9 @@ contextBridge.exposeInMainWorld("eg", {
   shaderOpenFolder: ()   => ipcRenderer.invoke("shader-open-folder"),
   /* Le renderer NOMME un dossier (« captures », « mods », « jeu »), il n'en
      decrit jamais le chemin — voir le rappel cote main. */
-  ouvrirDossier: (quoi)  => ipcRenderer.invoke("open-folder", quoi),
+  /* La version du panneau voyage avec le nom : elle se perdait ici, et le
+     dossier ouvert etait celui de la version CHOISIE, pas celle reglee. */
+  ouvrirDossier: (quoi, version) => ipcRenderer.invoke("open-folder", quoi, version),
   choisirDossierJeu: ()  => ipcRenderer.invoke("pick-game-dir"),
   machineMemoire: ()     => ipcRenderer.invoke("machine-memoire"),
   onCoinsChanged:(fn)    => ipcRenderer.on("coins-changed", (_e, d) => fn(d)),

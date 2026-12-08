@@ -26,6 +26,9 @@ const MS_BASE = "https://login.microsoftonline.com/consumers/oauth2/v2.0";
    que l'inactivite du socket : un serveur qui distille un octet de temps en
    temps la repoussait indefiniment. */
 const ECHEANCE_REQUETE_MS = 60000;
+/* Aucune reponse legitime de Microsoft, Mojang ou du relais n'approche
+   cette taille : au-dela, on coupe plutot que d'accumuler en memoire. */
+const TAILLE_REPONSE_MAX = 4 * 1024 * 1024;
 
 function request(urlStr, { method = "GET", headers = {}, body = null } = {}) {
   return new Promise((resolve, reject) => {
@@ -48,7 +51,13 @@ function request(urlStr, { method = "GET", headers = {}, body = null } = {}) {
     const req = https.request(opts, (res) => {
       let data = "";
       res.setEncoding("utf8");
-      res.on("data", (c) => (data += c));
+      res.on("data", (c) => {
+        data += c;
+        if (data.length > TAILLE_REPONSE_MAX) {
+          req.destroy(new Error("Reponse trop volumineuse"));
+          finir(reject, new Error("Reponse trop volumineuse"));
+        }
+      });
       res.on("end", () => {
         let json = null;
         try { json = data ? JSON.parse(data) : {}; } catch (e) { json = { _raw: data }; }
@@ -152,11 +161,20 @@ async function pollForToken(clientId, dc, onTick, shouldCancel) {
     await sleep(interval);
     if (onTick) onTick(Math.max(0, Math.round((deadline - Date.now()) / 1000)));
 
-    const res = await postForm(MS_BASE + "/token", {
-      grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-      client_id: clientId,
-      device_code: dc.deviceCode,
-    });
+    /* Une coupure reseau passagere pendant l'attente ne doit pas annuler une
+       connexion que le joueur est peut-etre en train de valider : on
+       retentera au tour suivant, jusqu'a l'echeance du code. */
+    let res;
+    try {
+      res = await postForm(MS_BASE + "/token", {
+        grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+        client_id: clientId,
+        device_code: dc.deviceCode,
+      });
+    } catch (e) {
+      console.warn("Attente du code Microsoft : " + e.message + " — nouvel essai.");
+      continue;
+    }
 
     if (res.status === 200 && res.body.access_token) {
       return {
@@ -196,10 +214,7 @@ async function authXBL(msAccessToken) {
     throw new Error("Authentification Xbox Live echouee (HTTP " + res.status + ").");
   }
 
-  return {
-    token: res.body.Token,
-    uhs: res.body.DisplayClaims.xui[0].uhs,
-  };
+  return { token: res.body.Token, uhs: uhsDe(res.body, "Xbox Live") };
 }
 
 /* ------------------------------------------------------------------ */
@@ -231,10 +246,16 @@ async function authXSTS(xblToken) {
     throw new Error("Obtention du jeton XSTS echouee (HTTP " + res.status + ").");
   }
 
-  return {
-    token: res.body.Token,
-    uhs: res.body.DisplayClaims.xui[0].uhs,
-  };
+  return { token: res.body.Token, uhs: uhsDe(res.body, "XSTS") };
+}
+
+/* L'identifiant d'utilisateur Xbox d'une reponse. Absent, on le dit en
+   clair au lieu d'un « Cannot read properties of undefined ». */
+function uhsDe(corps, etape) {
+  const xui = corps && corps.DisplayClaims && corps.DisplayClaims.xui;
+  const uhs = Array.isArray(xui) && xui[0] && xui[0].uhs;
+  if (!uhs) throw new Error("Reponse " + etape + " incomplete (identifiant Xbox absent).");
+  return uhs;
 }
 
 /* ------------------------------------------------------------------ */

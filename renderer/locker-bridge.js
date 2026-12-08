@@ -129,9 +129,28 @@ function animerSiVisible(canvas, dessiner) {
  * premiere fois — le construire a chaque affichage recreerait un contexte
  * WebGL a chaque clic, ce que les navigateurs limitent en nombre.
  */
-window.lockerInit = async function lockerInit(canvasId, skinUrl, modele) {
-  if (viewerState) return; // deja initialise
+/* Meme garde que skinViewerInit : deux appels rapproches passaient tous
+   deux le test `viewerState` pendant l'attente du module et de la texture,
+   et posaient deux viewers — deux contextes WebGL sur le meme canvas, le
+   premier orphelin avec sa boucle de rendu. */
+let lockerInitEnCours = null;
 
+window.lockerInit = function lockerInit(canvasId, skinUrl, modele) {
+  if (viewerState) return Promise.resolve();
+  if (!lockerInitEnCours) {
+    lockerInitEnCours = initialiserLocker(canvasId, skinUrl, modele)
+      .finally(() => { lockerInitEnCours = null; });
+  }
+  return lockerInitEnCours;
+};
+
+/* Generations des changements de skin : deux changements rapproches
+   pouvaient revenir dans le desordre, et l'ancien skin s'afficher en
+   dernier. Seul le plus recent pose sa texture. */
+let generationSkinLocker = 0;
+let generationSkinApercu = 0;
+
+async function initialiserLocker(canvasId, skinUrl, modele) {
   const THREE = await import("./vendor/three.module.min.js");
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
@@ -210,7 +229,7 @@ window.lockerInit = async function lockerInit(canvasId, skinUrl, modele) {
   ro.observe(canvas);
 
   viewerState = { THREE, viewer, texture, cosmeticMesh: null, boucle, ro };
-};
+}
 
 /**
  * Libere un objet de scene et tout ce qu'il porte.
@@ -346,6 +365,7 @@ window.lockerShowCosmetic = async function lockerShowCosmetic(iconSvg, slot, id)
 window.lockerSetSkin = async function lockerSetSkin(skinUrl, modele) {
   if (!viewerState || !skinUrl) return false;
   const { THREE, viewer } = viewerState;
+  const jeton = ++generationSkinLocker;
 
   let texture, slim;
   try {
@@ -355,7 +375,10 @@ window.lockerSetSkin = async function lockerSetSkin(skinUrl, modele) {
     // que d'afficher un modele sans texture.
     return false;
   }
-  if (!viewerState) { texture.dispose(); return false; }
+  if (!viewerState || viewerState.viewer !== viewer || jeton !== generationSkinLocker) {
+    texture.dispose();
+    return false;
+  }
 
   const ancienne = viewerState.texture;
   viewer.character.setSlim(slim);
@@ -458,10 +481,12 @@ async function initialiserSkinViewer(canvasId, skinUrl, modele) {
 /** Remplace le skin affiche. L'ancienne texture est liberee explicitement. */
 window.skinViewerSet = async function skinViewerSet(skinUrl, modele) {
   if (!skinState || !skinUrl) return false;
+  const jeton = ++generationSkinApercu;
 
   let texture, slim;
   try { ({ texture, slim } = preparerSkin(await loadTexture(skinState.THREE, skinUrl), modele)); }
   catch { return false; }
+  if (!skinState || jeton !== generationSkinApercu) { texture.dispose(); return false; }
 
   const ancienne = skinState.texture;
   skinState.viewer.character.setSlim(slim);

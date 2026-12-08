@@ -96,6 +96,7 @@ const TYPES = new Set([
   "bannissement",
   "coins",      // credit recu sans achat de notre part
   "achat",      // confirmation d'achat
+  "cadeau",     // cosmetique offert par un administrateur
   "systeme",
 ]);
 
@@ -116,6 +117,19 @@ class Notifications {
        comme doublons. Voir le commentaire de `observer()`. */
     this._creees = 0;
 
+    /* Les pieces que le serveur disait posseder au dernier releve. null tant
+       qu'aucun releve n'a eu lieu : le premier POSE le repere sans rien
+       annoncer, sinon un launcher neuf annoncerait toute la collection comme
+       autant de cadeaux. Tenu a part de `repere` : il ne se compare pas
+       champ a champ avec le solde ou la licence. */
+    this.cosmetiquesVus = null;
+
+    /* Les pieces achetees par le joueur pendant cette session. Une
+       reconciliation partie avant l'achat et revenue apres ecrase la liste
+       vue ; sans cet ensemble, la piece reapparaitrait au releve suivant
+       comme un cadeau. */
+    this._achetes = new Set();
+
     this._charger();
   }
 
@@ -130,6 +144,9 @@ class Notifications {
           .slice(-MAX);
       }
       if (d.repere && typeof d.repere === "object") this.repere = d.repere;
+      if (Array.isArray(d.cosmetiques)) {
+        this.cosmetiquesVus = d.cosmetiques.map(String).slice(0, 2000);
+      }
     } catch {
       /* Journal illisible : on repart d'un journal vide plutot que de
          refuser de demarrer. Perdre des notifications deja vues est sans
@@ -142,7 +159,8 @@ class Notifications {
       fs.mkdirSync(path.dirname(this.fichier), { recursive: true });
       const tmp = this.fichier + ".tmp";
       fs.writeFileSync(tmp,
-        JSON.stringify({ liste: this.liste, repere: this.repere }), "utf8");
+        JSON.stringify({ liste: this.liste, repere: this.repere,
+                         cosmetiques: this.cosmetiquesVus }), "utf8");
       fs.renameSync(tmp, this.fichier);
     } catch { /* l'ecriture rate : le journal vit en memoire pour cette session */ }
   }
@@ -217,6 +235,68 @@ class Notifications {
       try { this.onNouvelle(n); } catch { /* un ecouteur qui leve ne doit pas perdre la notification */ }
     }
     return n;
+  }
+
+  /**
+   * Compare la liste des pieces que le serveur dit posseder a celle du
+   * releve precedent, et annonce chaque piece nouvelle comme un cadeau.
+   *
+   * @param {string[]} ids  les pieces possedees selon le serveur
+   * @param {(id:string)=>string} [nomDe]  nom lisible d'une piece
+   * @returns {number} cadeaux annonces
+   */
+  observerCosmetiques(ids, nomDe) {
+    if (!Array.isArray(ids)) return 0;
+    const maintenant = ids.map(String);
+
+    if (this.cosmetiquesVus === null) {
+      this.cosmetiquesVus = maintenant;
+      this._ecrire();
+      return 0;
+    }
+
+    const connus = new Set(this.cosmetiquesVus);
+    const nouveaux = maintenant.filter((id) => !connus.has(id) && !this._achetes.has(id));
+    const avant = this._creees;
+
+    for (const id of nouveaux.slice(0, 5)) {
+      let nom = id;
+      try { nom = (nomDe && nomDe(id)) || id; } catch { /* le nom n'est qu'un confort */ }
+      this.ajouter("cadeau", "Nouveau cadeau",
+        "Tu as recu le cosmetique " + nom + ".", "good");
+    }
+    if (nouveaux.length > 5) {
+      this.ajouter("cadeau", "Nouveau cadeau",
+        "Et " + (nouveaux.length - 5) + " autres cosmetiques.", "good");
+    }
+
+    this.cosmetiquesVus = maintenant;
+    this._ecrire();
+    return this._creees - avant;
+  }
+
+  /** Une piece achetee par le joueur n'est pas un cadeau : on la note sans bruit. */
+  reconnaitreCosmetique(id) {
+    const s = String(id);
+    this._achetes.add(s);
+    if (this.cosmetiquesVus === null) return;
+    if (this.cosmetiquesVus.includes(s)) return;
+    this.cosmetiquesVus.push(s);
+    this._ecrire();
+  }
+
+  /**
+   * Oublie les reperes (solde, licence, pieces vues) : a la connexion ou a la
+   * deconnexion d'un compte. Le compte suivant n'a pas le meme portefeuille ;
+   * comparer son solde a celui du precedent annoncerait un credit ou un
+   * retrait d'administrateur qui n'a jamais eu lieu. Le releve suivant pose
+   * un repere neuf, en silence.
+   */
+  oublier() {
+    this.repere = null;
+    this.cosmetiquesVus = null;
+    this._achetes.clear();
+    this._ecrire();
   }
 
   /** Les notifications, la plus recente d'abord, et le compte de non-lues. */
@@ -337,10 +417,29 @@ class Notifications {
          personne ; un credit d'administrateur, si. Le seuil separe les
          deux sans avoir a les distinguer a la source. */
       const gagne = vu.coins - avant.coins;
-      if (gagne >= SEUIL_CREDIT) {
+      /* Le seuil ne sert qu'au portefeuille LOCAL, ou le temps de jeu arrive
+         par petits versements que rien ne reporte au repere. Sur le serveur,
+         tout gain du joueur (temps de jeu, code promo, achat) est porte au
+         repere par le launcher au moment ou il a lieu : ce qui reste est un
+         ajout d'administrateur, meme de quelques pieces. */
+      const seuil = vu.source === "serveur" ? 1 : SEUIL_CREDIT;
+      if (gagne >= seuil) {
         this.ajouter("coins", gagne.toLocaleString("fr-FR") + " Ory Coins recus",
           "Credit d'un administrateur.", "good");
       }
+    }
+
+    /* --- Credit retire ---------------------------------------------- */
+    /* Une BAISSE du solde serveur que ni un achat ni rien d'autre cote
+       launcher n'explique : l'achat reporte son solde dans le repere avant
+       que la synchronisation ne regarde (voir observerNotifs dans main.js).
+       Meme condition de source que la hausse — le portefeuille local n'est
+       pas celui du serveur. */
+    if (memeSource && vu.source === "serveur" && vu.coins != null
+        && avant.coins != null && vu.coins < avant.coins) {
+      const perdu = avant.coins - vu.coins;
+      this.ajouter("coins", perdu.toLocaleString("fr-FR") + " Ory Coins retires",
+        "Ton solde a ete modifie par un administrateur.", "bad");
     }
 
     /* --- Demandes d'ami -------------------------------------------- */

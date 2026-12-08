@@ -74,6 +74,9 @@ public final class EverGreenPresence {
     /** Au-dela, on n'interroge pas : la requete deviendrait volumineuse. */
     private static final int MAX_QUERY = 400;
 
+    /** Identifiants par appel a /v1/check : Relais::PRESENCE_CHECK_MAX. */
+    private static final int LOT_CHECK = 100;
+
     private static final Set<UUID> badged = ConcurrentHashMap.newKeySet();
 
     /* Ce que portent les autres joueurs, par UUID.
@@ -118,8 +121,13 @@ public final class EverGreenPresence {
             return t;
         });
 
-        pool.scheduleWithFixedDelay(EverGreenPresence::announce, 3, ANNOUNCE_SEC, TimeUnit.SECONDS);
-        pool.scheduleWithFixedDelay(EverGreenPresence::refresh, 6, REFRESH_SEC, TimeUnit.SECONDS);
+        /* Une Error qui sortirait d'un battement annulerait la tache pour
+           toute la session (c'est le contrat de scheduleWithFixedDelay) :
+           on la retient ici, le battement suivant repart. */
+        pool.scheduleWithFixedDelay(() -> { try { announce(); } catch (Throwable ignored) { } },
+            3, ANNOUNCE_SEC, TimeUnit.SECONDS);
+        pool.scheduleWithFixedDelay(() -> { try { refresh(); } catch (Throwable ignored) { } },
+            6, REFRESH_SEC, TimeUnit.SECONDS);
 
         EverGreenModsEntrypoint.LOGGER.info("Presence Oryven active sur {}", endpoint);
     }
@@ -298,35 +306,44 @@ public final class EverGreenPresence {
             java.util.List<UUID> presents = joueursPresents(client);
             if (presents.isEmpty()) return;
 
-            StringBuilder sb = new StringBuilder("{\"uuids\":[");
-            int n = 0;
-            for (UUID id : presents) {
-                if (n > 0) sb.append(',');
-                sb.append('"').append(id).append('"');
-                n++;
-            }
-            sb.append("]}");
-            if (n == 0) return;
-
-            /* Corps lu en flux et PLAFONNE : voir corpsBorne(). */
-            HttpResponse<java.io.InputStream> res = http.send(requete("/v1/check")
-                .POST(HttpRequest.BodyPublishers.ofString(sb.toString())).build(),
-                HttpResponse.BodyHandlers.ofInputStream());
-            if (res.statusCode() != 200) {
-                try { res.body().close(); } catch (Exception ignore) { }
-                noteFailure("interrogation " + res.statusCode(), null);
-                return;
-            }
-            final String corps = corpsBorne(res.body());
-
+            /* Le relais ne lit que LOT_CHECK identifiants par appel
+               (Relais::PRESENCE_CHECK_MAX) et ignore le reste en silence :
+               sur un serveur de plus de cent joueurs, les suivants n'avaient
+               jamais ni badge ni cosmetiques. On decoupe, comme le plugin. */
             Set<UUID> fresh = new HashSet<>();
-            JsonObject root = JsonParser.parseString(corps).getAsJsonObject();
-            for (String raw : readUsers(corps)) {
-                try {
-                    fresh.add(UUID.fromString(raw));
-                } catch (IllegalArgumentException ignored) {
-                    // Une entree malformee cote serveur ne doit pas vider
-                    // la liste entiere.
+            java.util.List<JsonObject> reponses = new java.util.ArrayList<>();
+            for (int debut = 0; debut < presents.size(); debut += LOT_CHECK) {
+                java.util.List<UUID> lot = presents.subList(debut, Math.min(presents.size(), debut + LOT_CHECK));
+
+                StringBuilder sb = new StringBuilder("{\"uuids\":[");
+                int n = 0;
+                for (UUID id : lot) {
+                    if (n > 0) sb.append(',');
+                    sb.append('"').append(id).append('"');
+                    n++;
+                }
+                sb.append("]}");
+                if (n == 0) continue;
+
+                /* Corps lu en flux et PLAFONNE : voir corpsBorne(). */
+                HttpResponse<java.io.InputStream> res = http.send(requete("/v1/check")
+                    .POST(HttpRequest.BodyPublishers.ofString(sb.toString())).build(),
+                    HttpResponse.BodyHandlers.ofInputStream());
+                if (res.statusCode() != 200) {
+                    try { res.body().close(); } catch (Exception ignore) { }
+                    noteFailure("interrogation " + res.statusCode(), null);
+                    return;
+                }
+                final String corps = corpsBorne(res.body());
+
+                reponses.add(JsonParser.parseString(corps).getAsJsonObject());
+                for (String raw : readUsers(corps)) {
+                    try {
+                        fresh.add(UUID.fromString(raw));
+                    } catch (IllegalArgumentException ignored) {
+                        // Une entree malformee cote serveur ne doit pas vider
+                        // la liste entiere.
+                    }
                 }
             }
 
@@ -356,7 +373,10 @@ public final class EverGreenPresence {
                jamais, et le commentaire ci-dessus affirmait pourtant que la
                donnee arrivait. Elle arrivait ; c'est la lecture qui ne la
                trouvait pas. La 1.8.9 lit le bon nom depuis le debut. */
-            if (root.has("cosmetics") && root.get("cosmetics").isJsonObject()) {
+            boolean cosmetiquesServis = false;
+            for (JsonObject root : reponses) {
+                if (!root.has("cosmetics") || !root.get("cosmetics").isJsonObject()) continue;
+                cosmetiquesServis = true;
                 JsonObject cos = root.getAsJsonObject("cosmetics");
                 for (String cle : cos.keySet()) {
                     try {
@@ -370,9 +390,9 @@ public final class EverGreenPresence {
                         // Une entree abimee ne doit pas faire perdre les autres.
                     }
                 }
-                // Les joueurs partis cessent de porter quoi que ce soit.
-                portes.keySet().retainAll(fresh);
             }
+            // Les joueurs partis cessent de porter quoi que ce soit.
+            if (cosmetiquesServis) portes.keySet().retainAll(fresh);
 
             noteSuccess();
 
@@ -479,7 +499,17 @@ public final class EverGreenPresence {
     }
 
     private static String escape(String s) {
-        return s.replace("\\", "\\\\").replace("\"", "\\\"");
+        /* Les caracteres de controle (un retour a la ligne dans une adresse
+           de serveur, par exemple) rendaient le JSON invalide : le relais
+           refusait alors l'annonce, en silence. */
+        StringBuilder sb = new StringBuilder(s.length() + 8);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '\\' || c == '"') sb.append('\\').append(c);
+            else if (c < 0x20) sb.append(String.format("\\u%04x", (int) c));
+            else sb.append(c);
+        }
+        return sb.toString();
     }
 
     private static void noteSuccess() {

@@ -202,26 +202,33 @@ public final class AmisEverGreen {
         if (!AdresseLocale.estRelaisAcceptable(api)) return out;
         if (api.endsWith("/")) api = api.substring(0, api.length() - 1);
 
-        StringBuilder body = new StringBuilder("{\"uuids\":[");
-        for (int i = 0; i < uuids.size(); i++) {
-            if (i > 0) body.append(',');
-            body.append('"').append(uuids.get(i).replace("\"", "")).append('"');
-        }
-        body.append("]}");
-
-        String rep = postJson(api + "/v1/check", body.toString());
-        if (rep == null) return out;
-
-        try {
-            JsonArray users = new JsonParser().parse(rep).getAsJsonObject()
-                                              .getAsJsonArray("users");
-            if (users != null) {
-                for (int i = 0; i < users.size(); i++) {
-                    out.add(users.get(i).getAsString().toLowerCase());
-                }
+        /* Le relais ne lit que 100 identifiants par appel
+           (Relais::PRESENCE_CHECK_MAX) et ignore le reste : avec plus de
+           cent amis (le plafond est a 300), les suivants paraissaient
+           toujours hors ligne. On decoupe. */
+        for (int debut = 0; debut < uuids.size(); debut += 100) {
+            int fin = Math.min(uuids.size(), debut + 100);
+            StringBuilder body = new StringBuilder("{\"uuids\":[");
+            for (int i = debut; i < fin; i++) {
+                if (i > debut) body.append(',');
+                body.append('"').append(uuids.get(i).replace("\"", "").replace("\\", "")).append('"');
             }
-        } catch (RuntimeException ignored) {
-            /* Reponse inattendue : personne en ligne plutot qu'un plantage. */
+            body.append("]}");
+
+            String rep = postJson(api + "/v1/check", body.toString());
+            if (rep == null) continue;
+
+            try {
+                JsonArray users = new JsonParser().parse(rep).getAsJsonObject()
+                                                  .getAsJsonArray("users");
+                if (users != null) {
+                    for (int i = 0; i < users.size(); i++) {
+                        out.add(users.get(i).getAsString().toLowerCase());
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                /* Reponse inattendue : personne en ligne plutot qu'un plantage. */
+            }
         }
         return out;
     }

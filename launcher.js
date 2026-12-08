@@ -171,6 +171,10 @@ function getJson(urlStr) {
       res.on("end", () => {
         try { reussi(JSON.parse(d)); } catch (e) { echoue(e); }
       });
+      /* Coupure au milieu du corps : sans « end », on attendait l'echeance. */
+      res.on("close", () => {
+        if (!res.complete) echoue(new Error("Connexion interrompue : " + urlStr));
+      });
     });
 
     req.on("error", echoue);
@@ -276,8 +280,28 @@ function sha1File(file) {
   });
 }
 
+/* Telechargements en cours, par fichier de destination.
+ *
+ * L'index des ressources contient des objets de meme empreinte sous des noms
+ * differents (sons et textes identiques) : ils ont donc le MEME fichier de
+ * destination. Telecharges en parallele, deux flux ecrivaient le meme
+ * « .part », et le second renommage echouait (ENOENT) ou laissait un fichier
+ * melange — a la premiere installation d'une version, le lancement echouait.
+ * Un deuxieme appel pour une destination deja en cours attend le premier. */
+const telechargementsEnCours = new Map();
+
 /** Telecharge si absent ou si le SHA-1 ne correspond pas. */
-async function ensureFile(urlStr, dest, expectedSha1, expectedSize) {
+function ensureFile(urlStr, dest, expectedSha1, expectedSize) {
+  const cle = path.resolve(dest).toLowerCase();
+  const enCours = telechargementsEnCours.get(cle);
+  if (enCours) return enCours;
+  const p = ensureFileSeul(urlStr, dest, expectedSha1, expectedSize)
+    .finally(() => telechargementsEnCours.delete(cle));
+  telechargementsEnCours.set(cle, p);
+  return p;
+}
+
+async function ensureFileSeul(urlStr, dest, expectedSha1, expectedSize) {
   if (fs.existsSync(dest)) {
     try {
       const st = fs.statSync(dest);
@@ -469,7 +493,14 @@ function rulesAllow(rules) {
     if (r.os) {
       if (r.os.name && r.os.name !== osName()) match = false;
       if (r.os.arch && r.os.arch !== osArch()) match = false;
-      if (r.os.version && !new RegExp(r.os.version).test(os.release())) match = false;
+      /* Expression venue du profil, donc du reseau : une expression
+         invalide levait au milieu de la preparation avec un message
+         incomprehensible. Illisible, la regle ne correspond pas. */
+      if (r.os.version) {
+        try {
+          if (!new RegExp(String(r.os.version).slice(0, 200)).test(os.release())) match = false;
+        } catch { match = false; }
+      }
     }
     if (r.features) match = false; // demo / resolution personnalisee : non gere
     if (match) allowed = (r.action === "allow");

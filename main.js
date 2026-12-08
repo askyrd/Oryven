@@ -114,6 +114,25 @@ const notifs = new Notifications(DATA_DIR, (n) => {
 
 const etatVu = { licence: null, coins: null, source: null, demandes: [] };
 
+/* Quand le solde bouge par le fait du joueur (achat, temps de jeu, code
+   promo), le launcher le porte au repere SUR LE CHAMP. La synchronisation
+   periodique releve le solde du serveur ; un releve parti AVANT ce mouvement
+   et traite APRES lui verrait sinon une baisse ou une hausse que rien
+   n'explique. Le moment du mouvement est retenu : un releve commence avant
+   lui est ignore (voir wallet-get). */
+let mouvementPropreA = 0;
+
+/** Nouveau compte, ou plus de compte : les reperes du precedent ne valent plus. */
+function oublierReperes() {
+  etatVu.licence = null; etatVu.coins = null; etatVu.source = null; etatVu.demandes = [];
+  try { notifs.oublier(); } catch (e) { console.warn("Notifications : " + (e && e.message)); }
+}
+
+function noterMouvementPropre(coins, source) {
+  mouvementPropreA = Date.now();
+  observerNotifs({ coins, source });
+}
+
 function observerNotifs(partiel) {
   try {
     if (partiel.licence !== undefined) etatVu.licence = partiel.licence;
@@ -327,8 +346,10 @@ const localApi = new LocalApi(console, {
     return { ok: true };
   },
 
+  /* Meme confirmation que l'onglet Boutique : un achat fait en jeu
+     n'apparaissait pas dans le centre de notifications. */
   onAchat: async (id) =>
-    apresChangementCosmetique(await acheterPiece(id), "achat en jeu"),
+    apresChangementCosmetique(noterAchat(await acheterPiece(id)), "achat en jeu"),
   onEquiper: (id) => (cosmetics.owns(id)
     ? apresChangementCosmetique(cosmetics.equip(id), "equipement en jeu")
     : { ok: false, error: "non_possede", message: "Tu ne possedes pas cette piece." }),
@@ -388,8 +409,8 @@ const localApi = new LocalApi(console, {
  * « ouvre ce chemin » : les chemins sont construits ici, a partir du dossier
  * de jeu configure, et jamais recus.
  */
-function ouvrirDossierJeu(quoi) {
-  const gameDir = gameDirPour(null);
+function ouvrirDossierJeu(quoi, versionId) {
+  const gameDir = gameDirPour(versionId || null);
 
   /* Liste fermee. Ajouter une entree ici est un choix explicite ; il n'y a
      pas de chemin generique a detourner. */
@@ -744,8 +765,11 @@ function appliquerOptionMod(id, cle, valeur) {
   return { ok: true };
 }
 
-/** Nombre de serveurs qu'on accepte de garder dans config.json. */
-const MAX_SERVEURS = 64;
+/** Nombre de serveurs qu'on accepte de garder dans config.json. Meme borne
+    que cfg-set (100) : a 64, une liste remplie depuis l'onglet Serveurs
+    refusait tout ajout fait en jeu, avec un « liste pleine » que l'onglet
+    contredisait. */
+const MAX_SERVEURS = 100;
 
 /**
  * Ajoute un serveur a la liste du launcher, a la demande du jeu.
@@ -1184,14 +1208,14 @@ function isOnScreen(st) {
  * se construit, cachee. Elle disparait des que l'interface annonce qu'elle a
  * ses donnees.
  *
- * Deux bornes :
- *  - un minimum court, pour qu'un demarrage rapide ne fasse pas clignoter
- *    une fenetre qu'on n'a pas le temps de lire ;
- *  - un maximum, pour qu'un reseau mort n'enferme jamais le joueur derriere
+ * Une seule borne, un maximum, pour qu'un reseau mort n'enferme jamais le
+ * joueur derriere
  *    l'ecran de chargement. Passe ce delai, le launcher s'ouvre avec ce
  *    qu'il a, et finit de charger sous ses yeux comme avant.
  */
-const CHARGEMENT_MIN_MS = 700;
+/* Il y avait aussi un MINIMUM de 700 ms : la fenetre prete restait cachee
+   pour ne pas « clignoter ». C'etait un delai invente — le joueur attendait
+   une page deja chargee. Retire : elle s'affiche des qu'elle est prete. */
 const CHARGEMENT_MAX_MS = 8000;
 
 let fenetreChargement = null;
@@ -1247,9 +1271,7 @@ function afficherPrincipale() {
 
 ipcMain.on("interface-prete", (e) => {
   if (!win || win.isDestroyed() || e.sender !== win.webContents) return;
-  const reste = CHARGEMENT_MIN_MS - (Date.now() - chargementDepuis);
-  if (reste > 0) setTimeout(afficherPrincipale, reste);
-  else afficherPrincipale();
+  afficherPrincipale();
 });
 
 function createWindow() {
@@ -1413,6 +1435,12 @@ process.on("uncaughtException", (e) => {
 /* ================================================================== */
 
 app.whenReady().then(async () => {
+  /* Une seconde instance ne fait RIEN. app.quit() ne l'arrete pas sur le
+     champ : sans ce retour, elle demarrait sa propre API locale et ecrivait
+     SON jeton dans config.json — la partie lancee par la premiere instance
+     recevait alors des 401 (boutique vide, amis vides) jusqu'au prochain
+     lancement. */
+  if (!instanceUnique) return;
   /* Sans attendre : si l'API tarde ou echoue, le launcher s'ouvre quand
      meme. Le badge est une decoration, il ne conditionne rien.
 
@@ -1527,7 +1555,8 @@ app.on("before-quit", () => {
 });
 
 /* Une seule instance */
-if (!app.requestSingleInstanceLock()) app.quit();
+const instanceUnique = app.requestSingleInstanceLock();
+if (!instanceUnique) app.quit();
 app.on("second-instance", () => {
   /* Pendant le chargement, la fenetre principale est encore cachee :
      c'est la fenetre de chargement qu'on ramene devant. */
@@ -1692,6 +1721,7 @@ function publicCfg() {
     blockUnknownMods: cfg.blockUnknownMods !== false,
     autoJava: cfg.autoJava !== false,
     account: cfg.account || null,
+    compteJeu: cfg.account && cfg.account.mode === "msa" ? compteJeuValide() : null,
 
     /* La RAM physique de la machine, en gigaoctets.
      *
@@ -2250,11 +2280,14 @@ ipcMain.handle("machine-memoire", () => {
   };
 });
 
-ipcMain.handle("open-folder", (_e, quoi) => {
+ipcMain.handle("open-folder", (_e, quoi, version) => {
   if (typeof quoi !== "string" || !/^[a-z]{1,20}$/.test(quoi)) {
     return { ok: false, error: "dossier invalide" };
   }
-  return ouvrirDossierJeu(quoi);
+  /* Facultative : sans elle, la version choisie (comme avant). Bornee comme
+     dossiers-jeu, elle ne sert qu'a trouver un PROFIL, jamais un chemin. */
+  const v = typeof version === "string" && version.length <= 64 ? version : null;
+  return ouvrirDossierJeu(quoi, v);
 });
 
 ipcMain.handle("shader-open-folder", async () => {
@@ -2364,11 +2397,30 @@ async function annoncerSolde(raison) {
   }
 }
 
+/* Achats en route vers le relais, et fin du dernier. Une reconciliation dont
+   la liste a ete lue AVANT un achat et qui revient APRES lui ne connait pas
+   la piece achetee : elle la retirait du coffre (« retiree par
+   l'administration ») jusqu'au releve suivant. Elle n'agit donc pas si un
+   achat a eu lieu pendant qu'elle lisait (voir reconcileServerCosmetics). */
+let achatsServeurEnCours = 0;
+let achatServeurFiniA = 0;
+
 /** Achete une piece, par le relais en mode Microsoft, en local sinon. */
 async function acheterPiece(id) {
-  if (!liveSession) return shop.buy(id);
+  if (!liveSession) {
+    const local = shop.buy(id);
+    if (local && local.ok === true) noterMouvementPropre(currency.balance, "local");
+    return local;
+  }
 
-  const r = await cosmeticRelay.buy(id);
+  achatsServeurEnCours++;
+  let r;
+  try {
+    r = await cosmeticRelay.buy(id);
+  } finally {
+    achatsServeurEnCours--;
+    achatServeurFiniA = Date.now();
+  }
   if (!r.ok) {
     const message = {
       deja_possede: "Tu possèdes déjà cette pièce.",
@@ -2384,7 +2436,15 @@ async function acheterPiece(id) {
   // ne fait ici que mettre a jour le coffre local pour que le reste de
   // l'interface (owns/equip) n'ait pas a distinguer les deux modes.
   if (!cosmetics.owns(id)) cosmetics.grant(id);
-  return { ok: true, item: r.item, balance: r.coins, message: `${r.item.name} acquis` };
+  /* Reporte au repere : la synchronisation periodique ne doit voir ni une
+     baisse de solde, ni un cadeau, dans ce que le joueur vient de payer. */
+  notifs.reconnaitreCosmetique(id);
+  if (Number.isFinite(r.coins)) noterMouvementPropre(r.coins, "serveur");
+  /* Le nom vient du relais, a defaut du catalogue local : une reponse sans
+     `item` levait ICI, apres le paiement, et le joueur lisait « erreur ». */
+  const piece = r.item || cosmetics.get(id) || {};
+  return { ok: true, item: piece, balance: r.coins,
+           message: (piece.name || "Piece") + " acquis" };
 }
 
 /* En mode Microsoft, le solde affiche est celui du serveur : c'est ce qui
@@ -2393,16 +2453,19 @@ async function acheterPiece(id) {
    hors-ligne, rien ne change : il n'y a pas d'identite verifiee a associer
    a un portefeuille serveur. */
 ipcMain.handle("wallet-get", async () => {
+  const depart = Date.now();
   const { balance, redeemedCodes, source } = await portefeuille();
   /* La SOURCE compte autant que le chiffre. Le launcher a deux
      portefeuilles, et au demarrage le premier releve tombe avant que la
      session relais existe : il rend le local, le suivant rend le serveur.
      Sans la source, cet ecart se lisait comme un credit de quatorze mille
      pieces, annonce a CHAQUE lancement. */
-  observerNotifs({
-    coins: Number.isFinite(balance) ? balance : undefined,
-    source,
-  });
+  if (depart > mouvementPropreA) {
+    observerNotifs({
+      coins: Number.isFinite(balance) ? balance : undefined,
+      source,
+    });
+  }
   return {
     balance,
     playtime: playtime.summary(),
@@ -2415,6 +2478,20 @@ ipcMain.handle("wallet-get", async () => {
 /* --------------------------------------------------------------------
    Notifications : lecture, marquage, purge
    -------------------------------------------------------------------- */
+
+/* La synchronisation periodique des cadeaux. Meme reconciliation que la
+   boutique, mais forcee : le delai de soixante secondes de la reconciliation
+   normale est fait pour les ouvertures de la boutique, pas pour un releve
+   toutes les vingt secondes qui veut voir un cadeau arriver. */
+ipcMain.handle("synchro-cadeaux", async () => {
+  if (!liveSession) return { ok: true, ignore: "hors session" };
+  try {
+    const r = await reconcileServerCosmetics(liveSession.uuid, true);
+    return { ok: r.ok === true };
+  } catch (e) {
+    return { ok: false, error: e && e.message };
+  }
+});
 
 ipcMain.handle("notifs-etat", () => notifs.etat());
 
@@ -2498,15 +2575,22 @@ ipcMain.handle("shop-buy", async (_e, id) => {
      reel plus bas qu'avant, donc aucune hausse vue, donc aucune
      annonce — et le repere se realignait en silence. Le cadeau n'etait
      jamais dit. */
-  if (r && r.ok === true) {
-    const nom = (r.item && (r.item.name || r.item.id)) || "Cosmetique";
-    notifs.ajouter("achat", "Achat confirme", nom, "good");
-    if (Number.isFinite(r.balance)) observerNotifs({ coins: r.balance });
-  }
   /* Un achat peut equiper la piece dans la foulee : il compte donc parmi
      les chemins qui changent l'equipement. */
-  return apresChangementCosmetique(r, "achat");
+  return apresChangementCosmetique(noterAchat(r), "achat");
 });
+
+/** La confirmation d'un achat reussi, pour les deux portes de la boutique. */
+function noterAchat(r) {
+  if (r && r.ok === true) {
+    try {
+      const nom = (r.item && (r.item.name || r.item.id)) || "Cosmetique";
+      notifs.ajouter("achat", "Achat confirme", nom, "good");
+      if (Number.isFinite(r.balance)) observerNotifs({ coins: r.balance });
+    } catch (e) { console.warn("Notifications : " + (e && e.message)); }
+  }
+  return r;
+}
 
 ipcMain.handle("cosmetic-equip", (_e, id) => {
   if (typeof id !== "string" || id.length > 80) return { ok: false, error: "requete invalide" };
@@ -2551,6 +2635,7 @@ ipcMain.handle("promo-redeem", async (_e, code) => {
       }[r.error] || "Verification impossible pour l'instant.";
       return { ok: false, code: r.error, message };
     }
+    if (Number.isFinite(r.coins)) noterMouvementPropre(r.coins, "serveur");
     return {
       ok: true,
       coins: r.credited,
@@ -2559,7 +2644,11 @@ ipcMain.handle("promo-redeem", async (_e, code) => {
     };
   }
 
-  return promo.redeem(code);
+  const local = await promo.redeem(code);
+  /* Le portefeuille local aussi : un code de plus de deux cents pieces
+     s'annoncait sinon comme un credit d'administrateur. */
+  if (local && local.ok === true) noterMouvementPropre(currency.balance, "local");
+  return local;
 });
 
 /* --------------------------------------------------------------------
@@ -2724,6 +2813,199 @@ function uuidHorsLigne(nom) {
   return hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20);
 }
 
+/* =========================================================================
+   Comptes Minecraft supplementaires
+   =========================================================================
+
+   Le compte du LAUNCHER (cfg.account, session.bin) porte la licence Oryven,
+   le portefeuille et les amis. Les comptes d'ici sont une liste a part, de
+   comptes Minecraft qu'on peut choisir pour LANCER le jeu — sans jamais
+   deconnecter le launcher.
+
+   Enregistrer un compte ne lui donne aucun droit : sa licence est verifiee
+   par le relais, a partir du jeton de CE compte, a chaque lancement. Une
+   licence ne se partage pas entre comptes. */
+const { ComptesMc, normaliser: normaliserUuid } = require("./core/ComptesMc");
+const COMPTES_FILE = path.join(DATA_DIR, "comptes-mc.bin");
+
+const comptesMc = new ComptesMc({
+  lire() {
+    if (!fs.existsSync(COMPTES_FILE) || !safeStorage.isEncryptionAvailable()) return null;
+    try { return safeStorage.decryptString(fs.readFileSync(COMPTES_FILE)); }
+    catch (e) { console.error("Comptes Minecraft : fichier illisible — " + e.message); return null; }
+  },
+  ecrire(texte) {
+    /* Jamais en clair : ce fichier porte des jetons de reprise Microsoft. */
+    if (!safeStorage.isEncryptionAvailable()) throw new Error("chiffrement du systeme indisponible");
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(COMPTES_FILE, safeStorage.encryptString(texte), { mode: 0o600 });
+  },
+});
+
+/* Derniere licence connue de chaque compte, en memoire : ce qu'affiche le
+   gestionnaire pendant qu'une verification repart en arriere-plan. */
+const licencesMc = new Map();
+let licencePrincipale = null;
+
+function resumeLicence(lic) {
+  if (!lic || lic.ok === false) return null;   // panne : on ne sait pas, on ne conclut pas
+  return {
+    licensed: lic.licensed === true,
+    status: lic.status || (lic.licensed ? "active" : "pending"),
+    motif: lic.motif || null,
+  };
+}
+
+/** Le compte choisi pour jouer : un compte supplementaire, ou null = le principal. */
+function compteJeuValide() {
+  const id = normaliserUuid(cfg.compteJeu);
+  if (!id || !comptesMc.existe(id)) return null;
+  if (cfg.account && normaliserUuid(cfg.account.uuid) === id) return null;
+  return id;
+}
+
+/** Licence d'un compte a partir d'un jeton Minecraft DEJA obtenu. */
+async function licencePourJeton(mcToken, uuid) {
+  const s = await auth.obtenirSessionRelais(mcToken, uuid);
+  return auth.checkLicense(s.token);
+}
+
+/**
+ * Ouvre une session pour un compte supplementaire : rafraichit son jeton,
+ * l'enregistre (Microsoft en emet un nouveau a chaque usage) et verifie SA
+ * licence aupres du relais.
+ */
+async function sessionCompteMc(uuid) {
+  const rt = comptesMc.jeton(uuid);
+  if (!rt) throw new Error("compte inconnu");
+
+  const r = await auth.refresh(clientIdActif(), rt);
+  if (normaliserUuid(r.profile.uuid) !== normaliserUuid(uuid)) {
+    throw new Error("ce jeton ne correspond plus au compte enregistre");
+  }
+  if (r.refreshToken) comptesMc.majJeton(uuid, r.refreshToken);
+
+  const lic = await licencePourJeton(r.mcToken, r.profile.uuid);
+  const resume = resumeLicence(lic);
+  if (resume) licencesMc.set(normaliserUuid(uuid), resume);
+  return { r, lic };
+}
+
+const verifications = new Map();
+
+ipcMain.handle("comptes-liste", () => {
+  const msa = (cfg.authMode || "offline") === "msa";
+  const a = cfg.account && cfg.account.mode === "msa" ? cfg.account : null;
+  return {
+    ok: true,
+    msa,
+    principal: a ? {
+      uuid: normaliserUuid(a.uuid), name: a.name, skinUrl: a.skinUrl || "",
+      licence: licencePrincipale,
+    } : null,
+    autres: comptesMc.liste().map((c) => ({
+      uuid: c.uuid, name: c.name, skinUrl: c.skinUrl,
+      licence: licencesMc.get(c.uuid) || null,
+    })),
+    selectionne: compteJeuValide(),
+  };
+});
+
+ipcMain.handle("comptes-verifier", async (_e, uuid) => {
+  const id = normaliserUuid(uuid);
+  if (!id) return { ok: false, error: "compte invalide" };
+  if (verifications.has(id)) return verifications.get(id);
+
+  const p = (async () => {
+    try {
+      if (cfg.account && normaliserUuid(cfg.account.uuid) === id) {
+        if (!liveSession) return { ok: false, error: "session absente" };
+        const lic = await auth.checkLicense(await jetonRelais(), jetonRelaisApresRefus);
+        licencePrincipale = resumeLicence(lic) || licencePrincipale;
+        return { ok: lic.ok !== false, licence: licencePrincipale, error: lic.error || null };
+      }
+      if (!comptesMc.existe(id)) return { ok: false, error: "compte inconnu" };
+      const { lic } = await sessionCompteMc(id);
+      return { ok: lic.ok !== false, licence: licencesMc.get(id) || null, error: lic.error || null };
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  })().finally(() => verifications.delete(id));
+
+  verifications.set(id, p);
+  return p;
+});
+
+let ajoutCompteEnCours = false;
+
+ipcMain.handle("comptes-ajouter", async () => {
+  if (!cfg.account || cfg.account.mode !== "msa") {
+    return { ok: false, error: "Connecte-toi d'abord avec ton compte Microsoft." };
+  }
+  if (ajoutCompteEnCours) return { ok: false, error: "Un ajout est deja en cours." };
+  ajoutCompteEnCours = true;
+  cancelAuth = false;
+  try {
+    const r = await auth.login(clientIdActif(), {
+      onCode: (dc) => win && win.webContents.send("auth-code", {
+        userCode: dc.userCode, verificationUri: dc.verificationUri, expiresIn: dc.expiresIn,
+      }),
+      onTick: (left) => win && win.webContents.send("auth-tick", { left }),
+      shouldCancel: () => cancelAuth,
+    });
+
+    const id = normaliserUuid(r.profile.uuid);
+    if (id === normaliserUuid(cfg.account.uuid)) {
+      return { ok: false, error: "C'est deja le compte de ton launcher." };
+    }
+    if (!r.refreshToken) {
+      return { ok: false, error: "Microsoft n'a pas delivre de jeton de reprise." };
+    }
+
+    const e = comptesMc.ajouter(r.profile, r.refreshToken);
+    if (!e.ok) return e;
+
+    /* La licence de CE compte, avec son propre jeton. Une panne n'annule
+       pas l'ajout : le compte est enregistre, son statut reste inconnu. */
+    try {
+      const resume = resumeLicence(await licencePourJeton(r.mcToken, r.profile.uuid));
+      if (resume) licencesMc.set(id, resume);
+    } catch (err) {
+      console.warn("Licence du compte ajoute non verifiee : " + err.message);
+    }
+    return { ok: true, ajoute: e.ajoute, name: r.profile.name, uuid: id };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  } finally {
+    ajoutCompteEnCours = false;
+  }
+});
+
+ipcMain.handle("comptes-retirer", (_e, uuid) => {
+  const id = normaliserUuid(uuid);
+  if (!id || !comptesMc.retirer(id)) return { ok: false, error: "compte introuvable" };
+  licencesMc.delete(id);
+  if (normaliserUuid(cfg.compteJeu) === id) {
+    delete cfg.compteJeu;
+    writeCfg(cfg);
+  }
+  return { ok: true };
+});
+
+ipcMain.handle("comptes-choisir", (_e, uuid) => {
+  const id = normaliserUuid(uuid);
+  const principal = cfg.account ? normaliserUuid(cfg.account.uuid) : "";
+  if (!id || id === principal) {
+    delete cfg.compteJeu;
+  } else if (comptesMc.existe(id)) {
+    cfg.compteJeu = id;
+  } else {
+    return { ok: false, error: "compte introuvable" };
+  }
+  writeCfg(cfg);
+  return { ok: true, selectionne: compteJeuValide() };
+});
+
 ipcMain.handle("auth-login", async (_e, opts) => {
   const mode = cfg.authMode || "offline";
 
@@ -2770,6 +3052,16 @@ ipcMain.handle("auth-login", async (_e, opts) => {
     if (r.refreshToken) saveSecret(r.refreshToken);
     liveSession = { name: r.profile.name, uuid: r.profile.uuid, accessToken: r.mcToken, type: "msa",
                     mcExpiresAt: r.mcExpiresAt };
+    /* Un compte devenu le compte du launcher n'a plus rien a faire dans la
+       liste des comptes supplementaires. */
+    comptesMc.retirer(r.profile.uuid);
+    licencesMc.delete(normaliserUuid(r.profile.uuid));
+    if (normaliserUuid(cfg.compteJeu) === normaliserUuid(r.profile.uuid)) delete cfg.compteJeu;
+    licencePrincipale = null;
+    oublierReperes();
+    /* Le droit admin appartenait au compte PRECEDENT : un nouveau compte le
+       reprouve par sa propre licence (meme regle que la deconnexion). */
+    adminVerifie = false;
     await poserSessionRelais(r);
     /* Sans attendre : le jeton de presence ne sert qu'au badge, et une
        connexion reussie ne doit pas se faire retarder par lui. */
@@ -2860,6 +3152,9 @@ async function claimPlaytime(reason) {
     return;
   }
 
+  /* Le temps de jeu verse est un gain que le joueur connait : on le porte
+     au repere pour que la synchronisation ne l'annonce pas comme un credit. */
+  if (Number.isFinite(r.coins)) noterMouvementPropre(r.coins, "serveur");
   if (r.credited > 0) {
     for (const w of BrowserWindow.getAllWindows()) {
       if (!w.isDestroyed()) {
@@ -2963,6 +3258,13 @@ ipcMain.handle("auth-logout", () => {
   generationSession++;
   repriseDuDemarrage = null;
   delete cfg.account;
+  /* Se deconnecter efface aussi les comptes supplementaires : sur une machine
+     partagee, laisser leurs jetons derriere n'aurait aucun sens. */
+  for (const c of comptesMc.liste()) comptesMc.retirer(c.uuid);
+  oublierReperes();   // le prochain compte repart d'un repere neuf : ni faux cadeaux, ni faux credits
+  licencesMc.clear();
+  licencePrincipale = null;
+  delete cfg.compteJeu;
   cfg.secretEncrypted = false;
   writeCfg(cfg);
   const secretEfface = clearSecret();
@@ -3091,8 +3393,43 @@ async function lancerPartie(versionId) {
   const reglages = Profils.reglages(cfg, versionId);
   const gameDir = reglages.gameDir || DEFAULT_GAME_DIR;
 
+  /* Un compte supplementaire choisi pour jouer. Sa licence est verifiee avec
+     SON jeton : celle du compte du launcher ne lui sert a rien. */
+  const choisi = cfg.account.mode === "msa" ? compteJeuValide() : null;
+
   let sess;
-  if (cfg.account.mode === "msa") {
+  let compteQuiJoue = cfg.account;
+  if (choisi) {
+    const fiche = comptesMc.trouver(choisi);
+    try {
+      const { r, lic } = await sessionCompteMc(choisi);
+      if (lic.ok === false) {
+        /* Le relais n'a pas repondu : ce n'est pas un refus, et le dire
+           « non autorise » serait faux. */
+        return { ok: false, error: "Licence du compte " + (fiche ? fiche.name : "")
+          + " non verifiable : " + (lic.error || "le service de licence ne repond pas.") };
+      }
+      if (!lic.licensed) {
+        return {
+          ok: false,
+          licenceRequise: true,
+          compte: fiche ? fiche.name : "",
+          error: "Licence requise. Ce compte Minecraft n'est pas autorise a utiliser votre licence actuelle. "
+              + "Seul le compte autorise par votre licence peut lancer le jeu.",
+        };
+      }
+      sess = { name: r.profile.name, uuid: r.profile.uuid, accessToken: r.mcToken, type: "msa",
+               mcExpiresAt: r.mcExpiresAt };
+      /* Le skin que le jeu affiche dans ses menus : celui du compte qui joue,
+         pas celui du compte du launcher. */
+      compteQuiJoue = {
+        name: r.profile.name, uuid: r.profile.uuid,
+        skinUrl: r.profile.skinUrl, variante: r.profile.variante, mode: "msa",
+      };
+    } catch (err) {
+      return { ok: false, error: "Compte " + (fiche ? fiche.name : "") + " : " + err.message };
+    }
+  } else if (cfg.account.mode === "msa") {
     if (!liveSession) {
       const rt = loadSecret();
       if (!rt) return { ok: false, error: "Session expiree, reconnecte-toi." };
@@ -3394,7 +3731,7 @@ async function lancerPartie(versionId) {
    * par changement de skin — ensuite c'est le cache qui repond. Un echec
    * n'interrompt rien : la silhouette par defaut reste. */
   try {
-    await new SkinInstaller(gameDir, auth.verifierSkinPng, console).write(cfg.account);
+    await new SkinInstaller(gameDir, auth.verifierSkinPng, console).write(compteQuiJoue);
   } catch (e) {
     console.warn("Skin non depose : " + (e && e.message));
   }
@@ -3910,7 +4247,13 @@ async function reconcileServerCosmetics(uuid, forcer) {
     return { ok: true, ignore: "trop recent" };
   }
 
+  const depart = Date.now();
   const res = await cosmeticRelay.owned();
+  /* Un achat a eu lieu pendant la lecture : la liste ne le connait peut-etre
+     pas. On ne touche a rien, et la prochaine occasion relira. */
+  if (achatsServeurEnCours > 0 || depart <= achatServeurFiniA) {
+    return { ok: true, ignore: "achat en cours" };
+  }
   if (!res.ok || !Array.isArray(res.owned)) {
     /* On ne touche a rien. Et on ne marque pas la reconciliation comme
        faite : la prochaine occasion doit reessayer. */
@@ -3922,6 +4265,16 @@ async function reconcileServerCosmetics(uuid, forcer) {
   reconciliation = { uuid, a: maintenant };
 
   const duServeur = new Set(res.owned);
+  /* Les pieces nouvelles depuis le dernier releve sont des cadeaux : les
+     achats du joueur sont deja reportes au repere (voir acheterPiece). */
+  try {
+    notifs.observerCosmetiques([...duServeur], (cid) => {
+      const it = cosmetics.get(cid);
+      return it && (it.name || it.id);
+    });
+  } catch (e) {
+    console.warn("Cadeaux non annonces : " + (e && e.message));
+  }
   const ajoutees = [];
   const retirees = [];
   /* Les achats hors ligne effaces, avec ce qui a ete rendu pour chacun. Tenus
@@ -4074,6 +4427,7 @@ ipcMain.handle("license-status", async () => {
   // Le droit au hors-ligne se gagne ici aussi : c'est le premier controle
   // de la session, bien avant que le joueur clique sur Jouer.
   adminVerifie = lic.licensed === true && lic.admin === true;
+  licencePrincipale = resumeLicence(lic) || licencePrincipale;
 
   /* Uniquement si le relais a REPONDU. Une panne rend `status` absent, et
      l'observer comme un changement annoncerait « licence refusee » a un
@@ -4391,17 +4745,24 @@ async function presenceEnLigne(uuids) {
   const base = cfg.apiEndpoint || SHARED_PRESENCE_URL || localApi.endpoint || "";
   if (!base) return new Set();
 
-  const res = await fetch(base.replace(/\/+$/, "") + "/v1/check", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ uuids: uuids.slice(0, 100) }),
-    signal: AbortSignal.timeout(6000),
-  });
-  if (!res.ok) throw new Error("HTTP " + res.status);
+  /* Le relais ne lit que 100 identifiants par appel (PRESENCE_CHECK_MAX),
+     et un joueur peut avoir jusqu'a 300 amis : au-dela du centieme, tous
+     paraissaient hors ligne. On decoupe en lots. */
+  const vus = new Set();
+  for (let debut = 0; debut < uuids.length; debut += 100) {
+    const res = await fetch(base.replace(/\/+$/, "") + "/v1/check", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ uuids: uuids.slice(debut, debut + 100) }),
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
 
-  const body = await res.json();
-  const vus = Array.isArray(body && body.users) ? body.users : [];
-  return new Set(vus.map((u) => String(u).toLowerCase()));
+    const body = await res.json();
+    const lot = Array.isArray(body && body.users) ? body.users : [];
+    for (const u of lot) vus.add(String(u).toLowerCase());
+  }
+  return vus;
 }
 
 ipcMain.handle("friends-request", (_e, targetPseudo) => {
