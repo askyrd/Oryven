@@ -590,11 +590,40 @@ final class Relais
         $uuid = $id['uuid'];
         $lignes = $this->d->tous('SELECT * FROM amities WHERE requester_id = ? OR addressee_id = ? ORDER BY id', [$uuid, $uuid]);
 
-        $tous = array_map(function ($r) use ($uuid) {
+        /* La presence detaillee — etat, version, serveur, depuis quand — ne
+           sort QUE vers les amis acceptes. /v1/check, public, ne dit que
+           « vu en jeu », jamais ou. */
+        $amisUuid = [];
+        foreach ($lignes as $r) {
+            if ($r['status'] === 'accepted') {
+                $amisUuid[] = $r['requester_id'] === $uuid ? $r['addressee_id'] : $r['requester_id'];
+            }
+        }
+        $presences = [];
+        if ($amisUuid) {
+            $this->d->mettreANiveau();
+            $vues = $this->d->tous(
+                'SELECT uuid, etat, version, server, depuis FROM presences WHERE expire > ? AND uuid IN ('
+                .implode(',', array_fill(0, count($amisUuid), '?')).')',
+                array_merge([$this->maintenant()], $amisUuid));
+            foreach ($vues as $p) {
+                $presences[strtolower((string) $p['uuid'])] = [
+                    'state' => (string) $p['etat'] === 'launcher' ? 'launcher' : 'jeu',
+                    'version' => (string) $p['version'],
+                    'server' => (string) $p['server'],
+                    'since' => (int) $p['depuis'],
+                ];
+            }
+        }
+
+        $tous = array_map(function ($r) use ($uuid, $presences) {
             $a = self::amitie($r);
             $moi = $r['requester_id'] === $uuid;
             $a['other_uuid'] = $moi ? $r['addressee_id'] : $r['requester_id'];
             $a['other_pseudo'] = $moi ? $r['addressee_pseudo'] : $r['requester_pseudo'];
+            if ($r['status'] === 'accepted') {
+                $a['presence'] = $presences[strtolower((string) $a['other_uuid'])] ?? null;
+            }
 
             return $a;
         }, $lignes);
@@ -859,21 +888,39 @@ final class Relais
             return [403, ['ok' => false, 'error' => 'banni']];
         }
 
-        $version = mb_substr((string) ($b['version'] ?? ''), 0, 24);
-        $serveur = preg_replace('/:25565$/', '', strtolower(trim(mb_substr((string) ($b['server'] ?? ''), 0, 255))));
+        $this->d->mettreANiveau();
 
-        /* Une annonce sans serveur ne dit pas « aucun serveur », elle ne dit
-           rien : le launcher l'ignore, le mod le sait. On garde ce qu'on savait. */
-        $avant = $this->d->un('SELECT server FROM presences WHERE uuid = ? AND expire > ?', [$id['uuid'], $this->maintenant()]);
-        if ($serveur === '' && $avant !== null) {
-            $serveur = (string) $avant['server'];
-        }
+        /* « launcher » : launcher ouvert, jeu ferme (« En ligne » pour les
+           amis). Tout le reste, y compris l'annonce du mod qui ne porte pas
+           ce champ, vaut « jeu ». */
+        $etat = ($b['state'] ?? '') === 'launcher' ? 'launcher' : 'jeu';
+        $version = $etat === 'jeu' ? mb_substr((string) ($b['version'] ?? ''), 0, 24) : '';
+        $serveur = $etat === 'jeu'
+            ? preg_replace('/:25565$/', '', strtolower(trim(mb_substr((string) ($b['server'] ?? ''), 0, 255))))
+            : '';
 
         $t = $this->maintenant();
+        $avant = $this->d->un('SELECT server, version, etat, depuis FROM presences WHERE uuid = ? AND expire > ?', [$id['uuid'], $t]);
+        $memeEtat = $avant !== null && (string) $avant['etat'] === $etat;
+
+        /* Une annonce sans serveur ne dit pas « aucun serveur », elle ne dit
+           rien : le launcher l'ignore, le mod le sait. On garde ce qu'on savait
+           — mais seulement pendant la MEME partie : un retour au launcher
+           efface le serveur de la partie precedente. */
+        if ($memeEtat && $serveur === '') {
+            $serveur = (string) $avant['server'];
+        }
+        if ($memeEtat && $version === '') {
+            $version = (string) $avant['version'];
+        }
+        /* « Depuis » : debut de l'etat courant, pour « En jeu depuis 40 min ». */
+        $depuis = $memeEtat && (int) $avant['depuis'] > 0 ? (int) $avant['depuis'] : $t;
+
         $this->d->remplacer('presences', [
             'uuid' => $id['uuid'], 'name' => $id['name'], 'version' => $version, 'server' => $serveur,
-            'cos' => json_encode($this->cosmetiquesAnnonces($b, $id['uuid'])),
+            'cos' => json_encode($etat === 'jeu' ? $this->cosmetiquesAnnonces($b, $id['uuid']) : []),
             'seen' => $t, 'expire' => $t + self::PRESENCE_TTL_SEC * 1000,
+            'etat' => $etat, 'depuis' => $depuis,
         ], ['uuid']);
         $this->peutEtrePurger();
 
@@ -904,8 +951,11 @@ final class Relais
         $users = [];
         $cosmetiques = [];
         if ($valides) {
+            $this->d->mettreANiveau();
             $lignes = $this->d->tous(
-                'SELECT uuid, cos FROM presences WHERE expire > ? AND uuid IN ('.implode(',', array_fill(0, count($valides), '?')).')',
+                /* Seuls les joueurs EN JEU portent un badge : un launcher
+                   ouvert n'est sur aucun serveur. */
+                "SELECT uuid, cos FROM presences WHERE expire > ? AND etat <> 'launcher' AND uuid IN (".implode(',', array_fill(0, count($valides), '?')).')',
                 array_merge([$this->maintenant()], $valides));
             foreach ($lignes as $l) {
                 $users[] = $l['uuid'];

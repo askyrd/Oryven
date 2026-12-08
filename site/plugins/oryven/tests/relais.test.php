@@ -457,6 +457,45 @@ egal([1, 'Alice', ALICE], [count($c['incoming'] ?? []), $c['incoming'][0]['other
 egal([200, 'accepted'], [$st, $c['status'] ?? null], 'acceptee');
 [, $c] = appel($r, 'POST', '/friends/list', [], $A);
 egal(['Bob_2'], array_column($c['friends'] ?? [], 'other_pseudo'), 'amis');
+/* Presence a trois etats (refonte du 08/12/2026), vue par les amis seulement. */
+verifier(array_key_exists('presence', $c['friends'][0] ?? []) && $c['friends'][0]['presence'] === null, 'ami hors ligne : presence nulle');
+[, $c] = appel($r, 'POST', '/v1/presence-token', [], $B);
+$ptB = $c['token'] ?? '';
+appel($r, 'POST', '/v1/presence', ['state' => 'launcher', 'version' => '1.8.9', 'server' => 'mc.exemple.fr'], ['X-EverGreen-Presence' => $ptB]);
+[, $c] = appel($r, 'POST', '/friends/list', [], $A);
+egal(['launcher', '', ''], [$c['friends'][0]['presence']['state'] ?? null, $c['friends'][0]['presence']['version'] ?? null, $c['friends'][0]['presence']['server'] ?? null],
+    'launcher ouvert : En ligne, sans version ni serveur');
+[, $c] = appel($r, 'POST', '/v1/check', ['uuids' => [BOB]]);
+egal(0, $c['count'] ?? null, 'un launcher ouvert ne porte pas de badge en jeu');
+$debutJeu = $horloge;
+appel($r, 'POST', '/v1/presence', ['version' => '1.8.9', 'server' => 'mc.exemple.fr'], ['X-EverGreen-Presence' => $ptB]);
+$horloge += 60000;
+appel($r, 'POST', '/v1/presence', ['version' => '1.8.9'], ['X-EverGreen-Presence' => $ptB]);
+[, $c] = appel($r, 'POST', '/friends/list', [], $A);
+egal(['jeu', '1.8.9', 'mc.exemple.fr', $debutJeu],
+    [$c['friends'][0]['presence']['state'] ?? null, $c['friends'][0]['presence']['version'] ?? null,
+     $c['friends'][0]['presence']['server'] ?? null, $c['friends'][0]['presence']['since'] ?? null],
+    'en jeu : version, serveur garde, debut de partie conserve');
+[, $c] = appel($r, 'POST', '/friends/list', [], $B);
+verifier(($c['friends'][0]['presence'] ?? null) === null, 'Alice, partie de Bob mise a part, reste hors ligne');
+$horloge += 60000;
+appel($r, 'POST', '/v1/presence', ['state' => 'launcher'], ['X-EverGreen-Presence' => $ptB]);
+[, $c] = appel($r, 'POST', '/friends/list', [], $A);
+egal(['launcher', '', $horloge], [$c['friends'][0]['presence']['state'] ?? null, $c['friends'][0]['presence']['server'] ?? null, $c['friends'][0]['presence']['since'] ?? null],
+    'retour au launcher : le serveur de la partie est oublie');
+appel($r, 'DELETE', '/v1/presence', '', ['X-EverGreen-Presence' => $ptB]);
+[, $c] = appel($r, 'POST', '/friends/list', [], $A);
+verifier(array_key_exists('presence', $c['friends'][0] ?? []) && $c['friends'][0]['presence'] === null, 'launcher ferme : Hors ligne');
+
+/* Base installee avant la refonte : les colonnes s'ajoutent seules. */
+$vieille = new Depot(new PDO('sqlite::memory:'));
+$vieille->executer("CREATE TABLE presences (uuid VARCHAR(36) NOT NULL PRIMARY KEY, name VARCHAR(32) NOT NULL DEFAULT '', version VARCHAR(24) NOT NULL DEFAULT '', server VARCHAR(255) NOT NULL DEFAULT '', cos TEXT NULL, seen BIGINT NOT NULL, expire BIGINT NOT NULL)");
+$vieille->executer('CREATE TABLE reglages (cle VARCHAR(64) NOT NULL PRIMARY KEY, valeur TEXT NULL)');
+$vieille->mettreANiveau();
+$cols = array_column($vieille->tous('PRAGMA table_info(presences)'), 'name');
+verifier(in_array('etat', $cols, true) && in_array('depuis', $cols, true), 'mise a niveau : etat et depuis ajoutes');
+egal('2', $vieille->reglage('schema'), 'niveau de schema note');
+(new Depot($vieille->pdo()))->mettreANiveau();
 [$st] = appel($r, 'POST', '/friends/remove', ['friendship_id' => $idAmitie], $A);
 egal(200, $st, 'retrait');
 [$st] = appel($r, 'POST', '/friends/remove', ['friendship_id' => '../ApiKey'], $A);

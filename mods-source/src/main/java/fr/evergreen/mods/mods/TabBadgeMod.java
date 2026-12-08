@@ -40,7 +40,7 @@ public class TabBadgeMod extends HudMod {
            « Presence indisponible » nu laisse chercher lequel des vingt
            mods se plaint. */
         StyleHud.paire(context, this.x, this.y,
-                       "EverGreen", "presence indisponible", 0xFFE8B45E);
+                       "Oryven", "presence indisponible", 0xFFE8B45E);
     }
 
     @Override

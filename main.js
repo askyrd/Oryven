@@ -1490,6 +1490,7 @@ app.whenReady().then(async () => {
           "style-src 'self';",
           "font-src 'self';",
           "img-src 'self' data: blob: https://crafatar.com https://textures.minecraft.net;",
+          "media-src 'self';",
           "worker-src blob:;",
           "connect-src 'none';",
           "form-action 'none';",
@@ -2081,7 +2082,11 @@ ipcMain.handle("cfg-set", (_e, patch) => {
     /* Statut de presence : deux valeurs connues, rien d'autre. */
     if (k === "statutPresence") {
       if (typeof v !== "string" || !STATUTS_PRESENCE.has(v)) continue;
+      const change = cfg.statutPresence !== v;
       cfg.statutPresence = v;
+      /* Effet immediat : passer Invisible retire l'annonce tout de suite,
+         revenir En ligne la republie, sans attendre le prochain lancement. */
+      if (change) setImmediate(majPresence);
       continue;
     }
 
@@ -3863,7 +3868,9 @@ async function lancerPartie(versionId) {
       // laisser le launcher ouvert la nuit ne doit rien rapporter.
       playtime.stop();
       stopPlaytimeClaims();
-      api.stop();
+      /* Le jeu est ferme, le launcher reste : on repasse « En ligne »
+         au lieu de disparaitre. `child` est remis a nul juste avant. */
+      majPresence();
       arreterSurveillance();
       win && win.webContents.send("game-exit", { code });
     });
@@ -3900,6 +3907,7 @@ async function lancerPartie(versionId) {
         name: cfg.account.name,
         version: versionId,
         server: "",   // le mod en jeu precisera le serveur rejoint
+        state: "jeu",
       });
     }
     cfg.lastVersion = versionId;
@@ -3963,7 +3971,7 @@ function reagirAnomalie(detail) {
   child = null;
 
   playtime.stop();
-  api.stop();
+  majPresence();
 
   for (const w of BrowserWindow.getAllWindows()) {
     if (!w.isDestroyed()) {
@@ -4187,11 +4195,43 @@ async function obtenirJetonPresence() {
     const r = await relayPost(PRESENCE_TOKEN_URL, {});
     if (r.status !== 200 || !r.body || !r.body.token) return null;
     presenceToken = r.body.token;
+    /* Le jeton arrive apres la connexion : c'est le premier moment ou
+       l'annonce « En ligne » peut partir. */
+    majPresence();
     return presenceToken;
   } catch (e) {
     console.warn("Jeton de presence non obtenu — le badge restera invisible.", e.message);
     return null;
   }
+}
+
+/**
+ * Accorde l'annonce de presence a l'etat reel du launcher.
+ *
+ * Trois etats vus par les amis : « En ligne » (launcher ouvert, jeu ferme),
+ * « En jeu » (Minecraft tourne), « Hors ligne » (rien d'annonce : launcher
+ * ferme, deconnecte, ou statut Invisible). Appelee sur evenement — jeton
+ * obtenu, jeu ferme, statut change — jamais sur minuterie : le seul
+ * battement est le renouvellement de l'annonce elle-meme (ApiManager).
+ */
+function majPresence() {
+  const compte = cfg.account;
+  if (!liveSession || !compte || !compte.uuid || !compte.name
+      || cfg.statutPresence === "invisible") {
+    api.stop();
+    return;
+  }
+  if (child) {
+    /* Le jeu tourne : l'annonce « jeu » part de game-launch. On ne la
+       relance que si un passage par Invisible l'avait coupee. */
+    if (!api.active) {
+      api.start({ uuid: compte.uuid, name: compte.name,
+                  version: cfg.lastVersion || "", server: "", state: "jeu" });
+    }
+    return;
+  }
+  if (api.etat === "launcher") return;
+  api.start({ uuid: compte.uuid, name: compte.name, version: "", server: "", state: "launcher" });
 }
 
 function oublierJetonPresence() {
@@ -4717,6 +4757,24 @@ ipcMain.handle("friends-list", async () => {
       .filter(Boolean),
   });
 
+  /* Presence a trois etats, fournie par le relais avec la liste elle-meme
+     (champ `presence`, amis acceptes seulement) : « launcher » = En ligne,
+     « jeu » = En jeu, null = Hors ligne. Un relais plus ancien ne l'envoie
+     pas : on retombe alors sur /v1/check, qui ne sait dire que « en jeu ». */
+  if (res.friends.some((f) => f && Object.prototype.hasOwnProperty.call(f, "presence"))) {
+    for (const f of res.friends) {
+      const p = f && f.presence && typeof f.presence === "object" ? f.presence : null;
+      const etat = p && (p.state === "launcher" || p.state === "jeu") ? p.state : "hors_ligne";
+      f.etat = etat;
+      f.online = etat !== "hors_ligne";
+      f.version = etat === "jeu" && typeof p.version === "string" ? p.version.slice(0, 24) : "";
+      f.serveur = etat === "jeu" && typeof p.server === "string" ? p.server.slice(0, 255) : "";
+      f.depuis = p && Number.isSafeInteger(p.since) && p.since > 0 ? p.since : null;
+      delete f.presence;
+    }
+    return res;
+  }
+
   const uuids = res.friends.map((f) => f.other_uuid).filter(Boolean);
   if (!uuids.length) return res;
 
@@ -4724,6 +4782,7 @@ ipcMain.handle("friends-list", async () => {
     const vus = await presenceEnLigne(uuids);
     for (const f of res.friends) {
       f.online = vus.has(String(f.other_uuid || "").toLowerCase());
+      f.etat = f.online ? "jeu" : "hors_ligne";
     }
   } catch (e) {
     /* Journalise : une liste sans pastille verte ressemble a « personne ne

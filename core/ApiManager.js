@@ -79,6 +79,11 @@ class ApiManager {
     return this.session !== null;
   }
 
+  /** « launcher », « jeu », ou null sans session. */
+  get etat() {
+    return this.session ? this.session.state : null;
+  }
+
   /**
    * Debut de session. Appele au lancement du jeu.
    *
@@ -88,11 +93,16 @@ class ApiManager {
     if (!info || !info.uuid || !info.name) return false;
     if (!this.getEndpoint()) return false;   // fonction desactivee
 
+    /* « launcher » : le joueur a le launcher ouvert, sans jeu lance.
+       « jeu » : Minecraft tourne. Le relais en tire les trois etats montres
+       aux amis — En ligne, En jeu, Hors ligne (aucune annonce). Le mod, qui
+       n'envoie pas ce champ, annonce donc toujours « jeu ». */
     this.session = {
       uuid: String(info.uuid).toLowerCase(),
       name: String(info.name),
       version: String(info.version || ""),
       server: String(info.server || ""),
+      state: info.state === "launcher" ? "launcher" : "jeu",
     };
 
     /* Un second depart sans arret laissait tourner le minuteur du premier :

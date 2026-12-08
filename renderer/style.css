@@ -2029,3 +2029,45 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 .compte-actions { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 8px; align-items: center; }
 .compte-badge { font-size: 12px; color: var(--ok); }
 .comptes-pied { margin-top: 10px; }
+
+/* --------------------------------------------------------------------
+   Fond anime de l'accueil (08/12/2026)
+   --------------------------------------------------------------------
+   Une boucle video remplit la scene DERRIERE la vue d'accueil. Rien d'autre
+   ne change dans le dessin : l'en-tete perd seulement son image fixe (la
+   video la remplace), et la barre de lancement et le bas de page deviennent
+   des vitres sombres pour qu'on devine le fond sans perdre la lecture.
+   `object-fit: cover` remplit la fenetre a toute taille sans deformer :
+   l'image deborde et se rogne, `center 55%` garde le lac et les montagnes. */
+.home-video {
+  /* -1 : derriere les vues sans leur donner de couche a elles (elles
+     garderaient leurs fenetres sous la barre laterale). La scene n est pas
+     un contexte d empilement : la video se range dans celui du cadre. */
+  position: absolute; inset: 0; z-index: -1;
+  width: 100%; height: 100%;
+  object-fit: cover; object-position: center 55%;
+  background: var(--bg);
+  pointer-events: none;
+  display: none;
+}
+.stage:has(#home.on) .home-video { display: block; }
+
+.hero { background: none; }
+
+.launchbar {
+  background: rgba(17, 17, 19, .80);
+  -webkit-backdrop-filter: blur(18px) saturate(1.1);
+  backdrop-filter: blur(18px) saturate(1.1);
+}
+.home-below {
+  background: rgba(13, 13, 14, .84);
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+}
+
+/* Presence a trois etats (refonte 08/12) : vert = en jeu, ambre = launcher ouvert. */
+.fr-dot.ligne { background: var(--warn, #d9a441); }
+.fr-sub.etat-jeu, .fr-head-sub.etat-jeu, .home-fr-etat.etat-jeu { color: var(--ok); }
+.fr-sub.etat-launcher, .fr-head-sub.etat-launcher, .home-fr-etat.etat-launcher { color: var(--warn, #d9a441); }
+.fr-sub.etat-off, .fr-head-sub.etat-off, .home-fr-etat.etat-off { color: var(--muted); }
+.fr-head-detail { margin-top: 3px; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

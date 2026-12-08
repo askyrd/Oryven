@@ -88,7 +88,7 @@ public class EverGreenScreen extends Screen {
     private long noticeUntil = 0;
 
     public EverGreenScreen(Screen parent) {
-        super(Text.literal("EverGreen"));
+        super(Text.literal("Oryven Client"));
         this.parent = parent;
     }
 
@@ -253,7 +253,7 @@ public class EverGreenScreen extends Screen {
         Draw.rect(ctx, RAIL_W - 1, 0, 1, height, Draw.LINE);
 
         // Marque, en haut du rail
-        Draw.text(ctx, "EVERGREEN", PAD, 22, Draw.TEXT);
+        Draw.text(ctx, "ORYVEN", PAD, 22, Draw.TEXT);
         Draw.text(ctx, "C L I E N T", PAD, 34, Draw.ACCENT_T);
         Draw.rect(ctx, PAD, 48, 40, 1, Draw.WARN);
 
@@ -377,7 +377,7 @@ public class EverGreenScreen extends Screen {
             : ModManager.pseudo();
         if (nom == null || nom.isEmpty()) nom = "Joueur";
 
-        String pieces = CosmeticState.coins() + " EVER COINS";
+        String pieces = CosmeticState.coins() + " Ory Coins";
 
         /* Le VISAGE du joueur, pas son nom seul.
          *
@@ -403,7 +403,7 @@ public class EverGreenScreen extends Screen {
         final int right = width - SIDE_W;
         final int cx = (left + right) / 2;
 
-        /* Ni titre ni phrase d'accueil au centre : « EVERGREEN CLIENT » est
+        /* Ni titre ni phrase d'accueil au centre : « ORYVEN CLIENT » est
            deja ecrit en haut du rail, a deux centimetres de la. Le repeter
            poussait les boutons vers le bas pour ne rien apprendre. */
 

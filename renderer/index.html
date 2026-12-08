@@ -10,7 +10,7 @@
      jamais — cette balise ne les listait pas. Toute modification ici doit
      etre reportee dans main.js, et reciproquement. -->
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob: https://crafatar.com https://textures.minecraft.net; worker-src blob:; connect-src 'none'; form-action 'none'; frame-ancestors 'none'; base-uri 'none';">
+      content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob: https://crafatar.com https://textures.minecraft.net; media-src 'self'; worker-src blob:; connect-src 'none'; form-action 'none'; frame-ancestors 'none'; base-uri 'none';">
 <title>Oryven Client</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -302,6 +302,18 @@
     </header>
 
     <div class="stage">
+
+      <!-- LE FOND ANIME DE L'ACCUEIL.
+           Une boucle du jeu (24 s, sans son) posee DERRIERE la vue d'accueil,
+           et non dedans : elle ne defile pas avec la page, elle la remplit.
+           `object-fit: cover` la cadre a la fenetre sans la deformer. Elle ne
+           joue que sur l'accueil : app.js la met en pause ailleurs. L'image
+           fixe d'avant sert d'affiche le temps qu'elle charge. -->
+      <video class="home-video" id="homeVideo" src="../assets/home-loop.mp4"
+             poster="../assets/background_1080p.jpg"
+             autoplay muted loop playsinline preload="auto"
+             disablepictureinpicture disableremoteplayback
+             aria-hidden="true" tabindex="-1"></video>
 
       <!-- ACCUEIL -->
       <section id="home" class="view on">

@@ -43,7 +43,7 @@ public class TabBadgeMod extends HudMod {
 
            La 1.8.9 avait recu les deux ; la 1.21 n'avait ni l'un ni l'autre. */
         StyleHud.paire(context, this.x, this.y,
-                       "EverGreen", "presence indisponible", 0xFFE8B45E);
+                       "Oryven", "presence indisponible", 0xFFE8B45E);
     }
 
     @Override

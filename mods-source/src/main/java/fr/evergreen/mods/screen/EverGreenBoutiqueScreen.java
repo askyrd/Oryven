@@ -624,12 +624,29 @@ public class EverGreenBoutiqueScreen extends Screen {
                les filtres qui excluent tout : le joueur croirait la boutique
                cassee alors qu'il lui suffit de recliquer une pastille. On
                distingue donc les deux, et on dit quoi faire. */
-            boolean filtre = fRarete != 0 || fPossession != 0;
-            Draw.centered(ctx, filtre ? "Aucune piece avec ces filtres." : "Catalogue vide.",
-                          width / 2, height / 2 - 8, Draw.TEXT2);
+            /* En mode coffre, une liste vide veut presque toujours dire
+               « rien de possede » : le catalogue, lui, compte trois cents
+               pieces. Afficher « Catalogue vide » y faisait croire a une
+               panne. On ne parle de catalogue vide que si le launcher n a
+               vraiment rien envoye. */
+            boolean filtre = fRarete != 0 || (!coffre && fPossession != 0);
+            String titre, aide;
             if (filtre) {
-                Draw.centered(ctx, "Clique les pastilles pour les changer.",
-                              width / 2, height / 2 + 4, Draw.MUTED);
+                titre = "Aucune piece avec ces filtres.";
+                aide = "Clique les pastilles pour les changer.";
+            } else if (etat.pieces.isEmpty()) {
+                titre = "Le launcher n'a envoye aucune piece.";
+                aide = "Rouvre cet ecran dans un instant ; s'il reste vide, relance le launcher.";
+            } else if (coffre) {
+                titre = "Tu ne possedes encore aucun cosmetique.";
+                aide = etat.pieces.size() + " pieces t'attendent dans la boutique.";
+            } else {
+                titre = "Aucune piece a afficher.";
+                aide = null;
+            }
+            Draw.centered(ctx, titre, width / 2, height / 2 - 8, Draw.TEXT2);
+            if (aide != null) {
+                Draw.centered(ctx, aide, width / 2, height / 2 + 4, Draw.MUTED);
             }
             return;
         }

@@ -179,9 +179,46 @@ function go(id) {
   if (id === "friends") renderFriends();
   if (id === "skins") renderSkins();
   if (id === "home") renderHomeFriends();
+  majVideoAccueil();
   /* Le journal n'est pas repeint tant qu'on ne le regarde pas. */
   if (id === "journal") peindreJournal();
 }
+
+/* Le fond anime de l accueil ne joue que si on le voit : sur l accueil,
+   fenetre visible, et sans demande systeme de reduire les animations
+   (Windows : « Effets d animation » coupes). Ailleurs il est en pause ;
+   il ne coute alors rien. */
+const mqMoinsDeMouvement = typeof window.matchMedia === "function"
+  ? window.matchMedia("(prefers-reduced-motion: reduce)")
+  : null;
+function videoAccueilDoitJouer() {
+  const accueil = $("home");
+  return !!(accueil && accueil.classList.contains("on"))
+    && !document.hidden
+    && !(mqMoinsDeMouvement && mqMoinsDeMouvement.matches);
+}
+function majVideoAccueil() {
+  const v = $("homeVideo");
+  if (!v) return;
+  if (videoAccueilDoitJouer()) {
+    /* play() rend une promesse qui echoue si la lecture est refusee ou
+       interrompue : l affiche reste, rien d autre a faire. */
+    const p = v.play();
+    if (p && typeof p.catch === "function") p.catch(() => {});
+  } else if (!v.paused) {
+    v.pause();
+  }
+}
+document.addEventListener("visibilitychange", majVideoAccueil);
+/* L attribut autoplay peut lancer la lecture APRES ce script : on la
+   rattrape ici si elle n a pas lieu d etre. */
+if ($("homeVideo")) $("homeVideo").addEventListener("play", () => {
+  if (!videoAccueilDoitJouer()) $("homeVideo").pause();
+});
+if (mqMoinsDeMouvement && typeof mqMoinsDeMouvement.addEventListener === "function") {
+  mqMoinsDeMouvement.addEventListener("change", majVideoAccueil);
+}
+majVideoAccueil();
 
 document.addEventListener("click", (e) => {
   const t = e.target.closest("[data-go]");
@@ -1164,20 +1201,22 @@ async function renderHomeFriends() {
     return;
   }
   const amis = (res.friends || []).slice()
-    .sort((a, b) => (b.online ? 1 : 0) - (a.online ? 1 : 0)
+    .sort((a, b) => frRang(a) - frRang(b)
       || String(a.other_pseudo || "").localeCompare(String(b.other_pseudo || "")));
-  const enLigne = amis.filter((f) => f.online).length;
-  compte.textContent = amis.length ? enLigne + " / " + amis.length + " en jeu" : "";
+  const enLigne = amis.filter((f) => frEtat(f) !== "hors_ligne").length;
+  compte.textContent = amis.length ? enLigne + " / " + amis.length + " en ligne" : "";
   if (!amis.length) {
     box.appendChild(el("p", "home-fr-vide", "Aucun ami pour l'instant. Ajoute un pseudo depuis l'onglet Amis."));
     return;
   }
   amis.slice(0, 6).forEach((f) => {
-    const row = el("div", "home-fr" + (f.online ? "" : " off"));
+    const row = el("div", "home-fr" + (frEtat(f) === "hors_ligne" ? " off" : ""));
     row.appendChild(frFace(f));
     const t = el("div", "home-fr-t");
     t.appendChild(el("span", "home-fr-nom", f.other_pseudo || "?"));
-    t.appendChild(el("span", "home-fr-etat", f.online ? "En jeu" : "Hors ligne"));
+    const detail = frDetail(f);
+    t.appendChild(el("span", "home-fr-etat " + frClasse(f), frLibelle(f)));
+    if (detail) t.title = detail;
     row.appendChild(t);
     box.appendChild(row);
   });
@@ -3024,11 +3063,62 @@ function frTeinte(brut) {
   return "hsl(" + h + " 26% 32%)";
 }
 
+/**
+ * L'etat d'un ami, en trois valeurs : « jeu », « launcher », « hors_ligne ».
+ * `etat` vient du relais ; `online` seul (relais ancien) veut dire en jeu.
+ */
+function frEtat(f) {
+  if (!f) return "hors_ligne";
+  if (f.etat === "jeu" || f.etat === "launcher" || f.etat === "hors_ligne") return f.etat;
+  return f.online ? "jeu" : "hors_ligne";
+}
+
+/* Classes ecrites en entier, pas par concatenation : les tests de la
+   feuille retrouvent ainsi qui porte chaque regle. */
+const FR_CLASSES = { jeu: "etat-jeu", launcher: "etat-launcher", hors_ligne: "etat-off" };
+function frClasse(f) { return FR_CLASSES[frEtat(f)]; }
+
+/** Rang de tri : en jeu, puis en ligne, puis hors ligne. */
+function frRang(f) {
+  const e = frEtat(f);
+  return e === "jeu" ? 0 : e === "launcher" ? 1 : 2;
+}
+
+/** « 40 min », « 2 h 05 » — depuis un horodatage en ms, ou "" s'il manque. */
+function frDuree(depuis) {
+  if (!Number.isSafeInteger(depuis) || depuis <= 0) return "";
+  const min = Math.floor((Date.now() - depuis) / 60000);
+  if (min < 1) return "a l'instant";
+  if (min < 60) return min + " min";
+  const h = Math.floor(min / 60);
+  return h + " h " + String(min % 60).padStart(2, "0");
+}
+
+/** Libelle court : « En jeu — Minecraft 1.8.9 », « En ligne », « Hors ligne ». */
+function frLibelle(f) {
+  const e = frEtat(f);
+  if (e === "launcher") return "En ligne";
+  if (e === "hors_ligne") return "Hors ligne";
+  const v = typeof f.version === "string" && /^[0-9A-Za-z._-]{1,24}$/.test(f.version) ? f.version : "";
+  return v ? "En jeu — Minecraft " + v : "En jeu";
+}
+
+/** Le detail, seulement quand il existe : serveur et duree. */
+function frDetail(f) {
+  const e = frEtat(f);
+  const parts = [];
+  if (e === "jeu" && typeof f.serveur === "string" && f.serveur) parts.push("Serveur : " + f.serveur);
+  const d = frDuree(f.depuis);
+  if (d && e !== "hors_ligne") parts.push((e === "jeu" ? "en jeu depuis " : "connecte depuis ") + d);
+  return parts.join(" · ");
+}
+
 function frFace(f, gros) {
   const face = el("div", "fr-face");
   face.style.background = frTeinte(f.other_pseudo || "?");
-  const dot = el("span", "fr-dot" + (f.online ? " on" : ""));
-  dot.title = f.online ? "En jeu" : "Hors ligne";
+  const etat = frEtat(f);
+  const dot = el("span", "fr-dot" + (etat === "jeu" ? " on" : etat === "launcher" ? " ligne" : ""));
+  dot.title = frLibelle(f);
   face.appendChild(dot);
   if (gros) face.classList.add("gros");
   return face;
@@ -3038,7 +3128,7 @@ function frFace(f, gros) {
 function frSousTitre(f, kind) {
   if (kind === "incoming") return "Veut t'ajouter";
   if (kind === "outgoing") return "Demande envoyee";
-  return f.online ? "En jeu" : "Hors ligne";
+  return frLibelle(f);
 }
 
 function frLigne(f, kind) {
@@ -3047,7 +3137,7 @@ function frLigne(f, kind) {
 
   const id = el("div", "fr-id");
   id.appendChild(el("div", "fr-name", f.other_pseudo || "?"));
-  const sub = el("div", "fr-sub" + (kind === "friend" && f.online ? " live" : ""),
+  const sub = el("div", "fr-sub" + (kind === "friend" ? " " + frClasse(f) : ""),
                  frSousTitre(f, kind));
   id.appendChild(sub);
   row.appendChild(id);
@@ -3070,7 +3160,7 @@ function frVisibles() {
   /* Ceux qui jouent d'abord : c'est la seule chose qui change d'une minute a
      l'autre, et donc la seule qu'on vienne regarder. */
   const amis = [...(frDonnees.friends || [])];
-  amis.sort((a, b) => (b.online === true) - (a.online === true)
+  amis.sort((a, b) => frRang(a) - frRang(b)
                    || String(a.other_pseudo || "").localeCompare(String(b.other_pseudo || ""), "fr"));
   return amis.map((f) => [f, "friend"]);
 }
@@ -3143,8 +3233,10 @@ function frPeindreDetail(paire) {
   head.appendChild(frFace(f, true));
   const id = el("div", "fr-head-id");
   id.appendChild(el("div", "fr-head-name", f.other_pseudo || "?"));
-  id.appendChild(el("div", "fr-head-sub" + (kind === "friend" && f.online ? " live" : ""),
+  id.appendChild(el("div", "fr-head-sub" + (kind === "friend" ? " " + frClasse(f) : ""),
                     frSousTitre(f, kind)));
+  const detail = kind === "friend" ? frDetail(f) : "";
+  if (detail) id.appendChild(el("div", "fr-head-detail", detail));
   head.appendChild(id);
   panneau.appendChild(head);
 
@@ -3157,9 +3249,11 @@ function frPeindreDetail(paire) {
     : kind === "outgoing"
     ? "Ta demande attend une reponse. Tu peux l'annuler tant qu'elle n'a pas "
       + "ete acceptee."
-    : f.online
-      ? "En jeu en ce moment, avec Oryven."
-      : "Hors ligne — ou en partie sans Oryven, auquel cas rien ne "
+    : frEtat(f) === "jeu"
+      ? "En partie en ce moment, avec Oryven."
+      : frEtat(f) === "launcher"
+      ? "Launcher Oryven ouvert, pas encore en partie."
+      : "Hors ligne, invisible, ou en partie sans Oryven : rien ne "
         + "l'annonce.";
   body.appendChild(note);
 

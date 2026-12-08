@@ -152,6 +152,55 @@ final class Depot
         $this->remplacer('reglages', ['cle' => $cle, 'valeur' => $valeur], ['cle']);
     }
 
+    /** Les colonnes ajoutees apres la premiere installation, par table. */
+    private const COLONNES_AJOUTEES = [
+        'presences' => [
+            'etat' => "VARCHAR(8) NOT NULL DEFAULT 'jeu'",
+            'depuis' => 'BIGINT NOT NULL DEFAULT 0',
+        ],
+    ];
+
+    private bool $schemaAJour = false;
+
+    /**
+     * Met une base deja installee au niveau du code, sans migration a lancer.
+     *
+     * Le site se met a jour par le WebFTP : aucune commande artisan ne tourne
+     * apres un envoi. Une colonne nouvelle est donc ajoutee ici, a la
+     * premiere requete qui en a besoin, puis le niveau est note dans les
+     * reglages pour ne plus jamais relire la structure.
+     */
+    public function mettreANiveau(): void
+    {
+        if ($this->schemaAJour) {
+            return;
+        }
+        if ((int) ($this->reglage('schema') ?? '1') >= 2) {
+            $this->schemaAJour = true;
+
+            return;
+        }
+        foreach (self::COLONNES_AJOUTEES as $table => $colonnes) {
+            $existantes = [];
+            if ($this->mysql()) {
+                foreach ($this->tous('SHOW COLUMNS FROM '.$table) as $c) {
+                    $existantes[] = strtolower((string) $c['Field']);
+                }
+            } else {
+                foreach ($this->tous('PRAGMA table_info('.$table.')') as $c) {
+                    $existantes[] = strtolower((string) $c['name']);
+                }
+            }
+            foreach ($colonnes as $nom => $type) {
+                if (! in_array($nom, $existantes, true)) {
+                    $this->pdo->exec('ALTER TABLE '.$table.' ADD COLUMN '.$nom.' '.$type);
+                }
+            }
+        }
+        $this->poserReglage('schema', '2');
+        $this->schemaAJour = true;
+    }
+
     /**
      * Les tables. Idempotent : rejouable sans rien casser.
      *
@@ -239,6 +288,8 @@ final class Depot
                 'cos TEXT NULL',
                 'seen BIGINT NOT NULL',
                 'expire BIGINT NOT NULL',
+                "etat VARCHAR(8) NOT NULL DEFAULT 'jeu'",
+                'depuis BIGINT NOT NULL DEFAULT 0',
             ], ['expire']],
             'defis_utilises' => [[
                 'nonce VARCHAR(48) NOT NULL PRIMARY KEY',
