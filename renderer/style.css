@@ -2142,18 +2142,46 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 .bank-theme-label { font-size: 12px; color: var(--text2); margin-right: 2px; }
 .bank-theme-btn.actif { border-color: var(--accent) !important; color: var(--accent-t) !important; }
 
-/* Les deux « themes » Black ne changent AUCUNE couleur (on reste sur la palette
-   Oryven sombre d'origine) : ils changent l'AGENCEMENT de la page. Chaque bloc
-   logique est enveloppe dans un .bank-sec ; par defaut (theme oryven) la page
-   reste empilee en une colonne, et les dispositions reorganisent ces blocs en
-   grille. */
+/* Graphe Entrees/sorties : axe vertical + totaux de la periode. */
+.bank-flux-cadre { display: flex; gap: 12px; align-items: flex-start; }
+.bank-flux-cadre .bank-flux-graphe { flex: 1; }
+.bank-flux-axe { display: flex; flex-direction: column; justify-content: space-between; height: 146px; text-align: right; }
+.bank-flux-grad { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1; }
+.bank-flux-total { margin-left: 6px; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ===== Dispositions reservees au forfait Black =============================
+   Elles ne changent AUCUNE couleur (palette Oryven sombre d'origine, carte a
+   ses couleurs de forfait). Elles changent l'AGENCEMENT : chaque bloc est une
+   vraie carte (panneau), et la grille les reorganise de deux facons. Par
+   defaut (theme oryven) la page reste empilee en une colonne. */
 .bank-sec { min-width: 0; }
 
-/* Disposition 1 — inspiree de l'ecran 2 : banniere en haut sur toute la largeur,
-   puis des paires gauche/droite, operations pleine largeur, historique/limites. */
+/* Chaque bloc devient un panneau propre dans les deux dispositions. */
+#bank[data-theme="disp1"] .bank-sec,
+#bank[data-theme="disp2"] .bank-sec {
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 16px 18px;
+}
+/* Le hero garde ses propres cartes : pas de panneau autour. */
+#bank[data-theme="disp1"] .bank-sec-hero,
+#bank[data-theme="disp2"] .bank-sec-hero { background: transparent; border: 0; padding: 0; }
+/* Dans un panneau, les sous-grilles n'ont plus de marge/fond propres. */
+#bank[data-theme="disp1"] .bank-sec .board,
+#bank[data-theme="disp2"] .bank-sec .board { margin-bottom: 0; }
+#bank[data-theme="disp1"] .bank-sec-flux .bank-flux,
+#bank[data-theme="disp2"] .bank-sec-flux .bank-flux { background: transparent; border: 0; padding: 0; margin: 0; }
+/* Les tuiles internes remontent d'un cran pour se detacher du panneau. */
+#bank[data-theme="disp1"] .bank-sec .board-row,
+#bank[data-theme="disp2"] .bank-sec .board-row,
+#bank[data-theme="disp1"] .bank-sec .bank-niv,
+#bank[data-theme="disp2"] .bank-sec .bank-niv { background: var(--surface2); }
+#bank[data-theme="disp1"] .bank-sec > .sec:first-child,
+#bank[data-theme="disp2"] .bank-sec > .sec:first-child { margin-top: 0; }
+
+/* -- Disposition 1 : hero pleine largeur, puis des paires equilibrees, les
+   operations en pleine largeur, enfin historique + limites. -- */
 #bank[data-theme="disp1"] #bankCorps {
-  display: grid; grid-template-columns: 1fr 1fr;
-  column-gap: 18px; row-gap: 14px; align-items: start;
+  display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; row-gap: 16px; align-items: start;
 }
 #bank[data-theme="disp1"] .bank-gel         { grid-column: 1 / -1; order: -1; }
 #bank[data-theme="disp1"] .bank-sec-hero    { grid-column: 1 / -1; order: 1; }
@@ -2165,52 +2193,35 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 #bank[data-theme="disp1"] .bank-sec-hist    { grid-column: 1; order: 7; }
 #bank[data-theme="disp1"] .bank-sec-limites { grid-column: 2; order: 8; }
 
-/* Disposition 2 — inspiree de l'ecran 3 : cockpit en 3 zones, avec un rail de
-   droite (actions rapides en liste verticale) le long de la colonne principale. */
+/* -- Disposition 2 : hero pleine largeur, puis une colonne principale large et
+   un rail etroit a droite (actions en liste verticale, options, limites). -- */
 #bank[data-theme="disp2"] #bankCorps {
-  display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
-  column-gap: 18px; row-gap: 14px; align-items: start;
+  display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); column-gap: 18px; row-gap: 16px; align-items: start;
 }
 #bank[data-theme="disp2"] .bank-gel         { grid-column: 1 / -1; order: -1; }
-#bank[data-theme="disp2"] .bank-sec-hero    { grid-column: 1; order: 1; }
+#bank[data-theme="disp2"] .bank-sec-hero    { grid-column: 1 / -1; order: 1; }
+#bank[data-theme="disp2"] .bank-sec-flux    { grid-column: 1; order: 2; }
 #bank[data-theme="disp2"] .bank-actions {
-  grid-column: 2; grid-row: span 3; order: 2; align-self: stretch;
-  grid-template-columns: 1fr; align-content: start; gap: 8px;
-  padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface);
+  grid-column: 2; order: 3; grid-template-columns: 1fr; align-content: start; gap: 8px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px;
 }
 #bank[data-theme="disp2"] .bank-action { justify-content: flex-start; }
-#bank[data-theme="disp2"] .bank-sec-flux    { grid-column: 1; order: 3; }
 #bank[data-theme="disp2"] .bank-sec-forfait { grid-column: 1; order: 4; }
-#bank[data-theme="disp2"] .bank-sec-ops     { grid-column: 1; order: 5; }
-#bank[data-theme="disp2"] .bank-sec-options { grid-column: 2; order: 6; }
-#bank[data-theme="disp2"] .bank-sec-hist    { grid-column: 1; order: 7; }
-#bank[data-theme="disp2"] .bank-sec-limites { grid-column: 2; order: 8; }
-
-/* Dans les deux dispositions, le premier titre d'un bloc ne doit pas pousser
-   la cellule vers le bas. */
-#bank[data-theme="disp1"] .bank-sec > .sec:first-child,
-#bank[data-theme="disp2"] .bank-sec > .sec:first-child { margin-top: 0; }
+#bank[data-theme="disp2"] .bank-sec-limites { grid-column: 2; order: 5; }
+#bank[data-theme="disp2"] .bank-sec-options { grid-column: 1; order: 6; }
+#bank[data-theme="disp2"] .bank-sec-ops     { grid-column: 1; order: 7; }
+#bank[data-theme="disp2"] .bank-sec-hist    { grid-column: 1; order: 8; }
+/* Dans le rail etroit, les limites s'empilent en une colonne. */
+#bank[data-theme="disp2"] .bank-sec-limites .board { grid-template-columns: 1fr; }
 
 /* En fenetre etroite, les deux dispositions repassent en une colonne. */
 @media (max-width: 1180px) {
   #bank[data-theme="disp1"] #bankCorps,
   #bank[data-theme="disp2"] #bankCorps { grid-template-columns: 1fr; }
-  #bank[data-theme="disp1"] .bank-sec-hero,
-  #bank[data-theme="disp1"] .bank-sec-flux,
+  #bank[data-theme="disp1"] .bank-sec,
   #bank[data-theme="disp1"] .bank-actions,
-  #bank[data-theme="disp1"] .bank-sec-forfait,
-  #bank[data-theme="disp1"] .bank-sec-options,
-  #bank[data-theme="disp1"] .bank-sec-ops,
-  #bank[data-theme="disp1"] .bank-sec-hist,
-  #bank[data-theme="disp1"] .bank-sec-limites,
-  #bank[data-theme="disp2"] .bank-sec-hero,
-  #bank[data-theme="disp2"] .bank-actions,
-  #bank[data-theme="disp2"] .bank-sec-flux,
-  #bank[data-theme="disp2"] .bank-sec-forfait,
-  #bank[data-theme="disp2"] .bank-sec-ops,
-  #bank[data-theme="disp2"] .bank-sec-options,
-  #bank[data-theme="disp2"] .bank-sec-hist,
-  #bank[data-theme="disp2"] .bank-sec-limites { grid-column: 1 / -1; grid-row: auto; }
+  #bank[data-theme="disp2"] .bank-sec,
+  #bank[data-theme="disp2"] .bank-actions { grid-column: 1 / -1; }
 }
 .bank-ligne { display: flex; gap: 10px; margin-bottom: 12px; }
 .bank-ligne > * { flex: 1; min-width: 0; }

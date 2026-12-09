@@ -4948,22 +4948,37 @@ function bankFluxPeindre() {
   if (!box || !bankEtat) return;
   box.replaceChildren();
   const hist = Array.isArray(bankEtat.history) ? bankEtat.history : [];
-  const parMois = new Map();
+  // Les 6 derniers mois calendaires, meme vides : un vrai graphe plutot qu'une
+  // seule barre perdue quand il n'y a qu'un mouvement recent.
+  const now = new Date();
+  const mois = [];
+  const idx = new Map();
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const m = { cle: d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"), mois: d.getMonth(), entre: 0, sorti: 0 };
+    mois.push(m); idx.set(m.cle, m);
+  }
   for (const h of hist) {
     if (h.account === "objet" || typeof h.amount !== "number" || !h.at) continue;
     const d = new Date(h.at);
     if (isNaN(d)) continue;
-    const cle = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
-    let m = parMois.get(cle);
-    if (!m) { m = { entre: 0, sorti: 0, mois: d.getMonth() }; parMois.set(cle, m); }
+    const m = idx.get(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"));
+    if (!m) continue;
     if (h.amount > 0) m.entre += h.amount; else m.sorti += -h.amount;
   }
-  const cles = [...parMois.keys()].sort().slice(-6);
-  if (!cles.length) { box.append(el("p", "jr-vide", "Aucun mouvement pour l'instant.")); return; }
-  const maxv = Math.max(1, ...cles.map((k) => Math.max(parMois.get(k).entre, parMois.get(k).sorti)));
+  let totE = 0, totS = 0;
+  for (const m of mois) { totE += m.entre; totS += m.sorti; }
+  const maxv = Math.max(1, ...mois.map((m) => Math.max(m.entre, m.sorti)));
+
+  // Cadre = axe vertical (3 graduations) + colonnes de barres.
+  const cadre = el("div", "bank-flux-cadre");
+  const axe = el("div", "bank-flux-axe");
+  axe.append(
+    el("span", "bank-flux-grad", fmtCoins(maxv)),
+    el("span", "bank-flux-grad", fmtCoins(Math.round(maxv / 2))),
+    el("span", "bank-flux-grad", "0"));
   const graphe = el("div", "bank-flux-graphe");
-  for (const k of cles) {
-    const m = parMois.get(k);
+  for (const m of mois) {
     const col = el("div", "bank-flux-col");
     const barres = el("div", "bank-flux-barres");
     const be = el("div", "bank-flux-barre bank-flux-in");
@@ -4976,11 +4991,16 @@ function bankFluxPeindre() {
     col.append(barres, el("span", "bank-flux-mois", MOIS_COURTS[m.mois] || ""));
     graphe.append(col);
   }
+  cadre.append(axe, graphe);
+
+  // Legende avec les totaux reels de la periode.
   const legende = el("div", "bank-flux-legende");
-  legende.append(
-    el("span", "bank-flux-cle bank-flux-cle-in", "Entrees"),
-    el("span", "bank-flux-cle bank-flux-cle-out", "Sorties"));
-  box.append(graphe, legende);
+  const cleIn = el("span", "bank-flux-cle bank-flux-cle-in", "Entrees ");
+  cleIn.append(el("span", "bank-flux-total", fmtCoins(totE) + " OC"));
+  const cleOut = el("span", "bank-flux-cle bank-flux-cle-out", "Sorties ");
+  cleOut.append(el("span", "bank-flux-total", fmtCoins(totS) + " OC"));
+  legende.append(cleIn, cleOut);
+  box.append(cadre, legende);
 }
 
 /* Dispositions de la page Banque. « disp1 » et « disp2 » ne changent AUCUNE
@@ -4995,7 +5015,11 @@ function bankThemeAppliquer() {
   const black = !!(bankEtat && bankEtat.tier === "black");
   let theme = (cfg && cfg.bankTheme) || "oryven";
   if (!THEMES_BANQUE.includes(theme)) theme = "oryven";
-  if (! black && theme !== "oryven") theme = "oryven";   // reserve Black
+  if (! black) {
+    theme = "oryven";                     // hors Black : page empilee classique
+  } else if (theme !== "disp1" && theme !== "disp2") {
+    theme = "disp1";                       // Black : Disposition 1 par defaut
+  }
   bank.dataset.theme = theme;
   const choix = $("bankThemeChoix");
   if (choix) choix.hidden = ! black;
