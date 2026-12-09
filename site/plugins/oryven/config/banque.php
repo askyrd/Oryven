@@ -98,6 +98,11 @@ return [
      * Les pourcentages sont en pour-cent (35 = +35 %) ; le multiplicateur est
      * un entier. Ajouter un module = une entree ici + rien d'autre (le code
      * boucle sur cette table).
+     *
+     * `min_tier` (optionnel) : forfait de compte minimum pour souscrire le
+     * module. Trader est reserve a Gold et Black ; un compte Basic ne peut pas
+     * l'acheter (verrou serveur dans acheterModule, et cadenas affiche). Rang :
+     * basic < gold < black.
      */
     'modules' => [
         'extra' => [
@@ -115,6 +120,7 @@ return [
             'prix_mois' => 600,
             'epargne_pct' => 35,
             'reception_pct' => 15,
+            'min_tier' => 'gold',
         ],
     ],
 

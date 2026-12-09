@@ -2117,6 +2117,57 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 .bank-gel { padding: 14px 18px; margin: 0 0 20px; background: var(--surface2); border: 1px solid var(--warn); border-radius: var(--radius-s); color: var(--text2); }
 .bank-gel strong { color: var(--warn); }
 .bank-modules { margin-bottom: 26px; }
+
+/* ---- Banque : tableau de bord (actions rapides + flux mensuel) ----------- */
+.bank-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 24px; }
+.bank-action { justify-content: center; }
+.bank-action-ic { margin-right: 7px; color: var(--accent-t); }
+.bank-flux { margin-bottom: 26px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-s); padding: 16px 18px; }
+.bank-flux-graphe { display: flex; align-items: flex-end; gap: 14px; height: 140px; padding-top: 6px; }
+.bank-flux-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; height: 100%; }
+.bank-flux-barres { display: flex; align-items: flex-end; justify-content: center; gap: 5px; height: 100%; width: 100%; }
+.bank-flux-barre { width: 16px; min-height: 2px; border-radius: 3px 3px 0 0; transition: height .3s ease; }
+.bank-flux-in { background: var(--accent); }
+.bank-flux-out { background: var(--line2); }
+.bank-flux-mois { font-size: 12px; color: var(--text2); font-variant-numeric: tabular-nums; }
+.bank-flux-legende { display: flex; gap: 18px; margin-top: 12px; }
+.bank-flux-cle { font-size: 12.5px; color: var(--text2); display: flex; align-items: center; gap: 6px; }
+.bank-flux-cle::before { content: ""; width: 10px; height: 10px; border-radius: 2px; }
+.bank-flux-cle-in::before { background: var(--accent); }
+.bank-flux-cle-out::before { background: var(--line2); }
+@media (max-width: 1180px) { .bank-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---- Banque : selecteur de theme, reserve au forfait Black --------------- */
+.bank-theme-choix { display: flex; align-items: center; gap: 6px; }
+.bank-theme-label { font-size: 12px; color: var(--text2); margin-right: 2px; }
+.bank-theme-btn.actif { border-color: var(--accent) !important; color: var(--accent-t) !important; }
+
+/* Theme Emeraude (inspire de l'ecran 2) : vert EverGreen. On ne retinte QUE
+   l'interface (fond, accents, surfaces, graphique) : la carte garde ses
+   couleurs par forfait (data-niveau), jamais touchee par le theme. */
+#bank[data-theme="emeraude"] {
+  --accent: #27c07a; --accent-d: #1f9c62; --accent-t: #74e6ac;
+  background:
+    radial-gradient(1100px 460px at 18% -16%, rgba(39, 192, 122, .12), transparent 62%),
+    radial-gradient(900px 420px at 92% 4%, rgba(39, 192, 122, .06), transparent 60%);
+}
+#bank[data-theme="emeraude"] .board,
+#bank[data-theme="emeraude"] .bank-flux { border-color: rgba(39, 192, 122, .28); }
+#bank[data-theme="emeraude"] .bank-action { border-color: rgba(39, 192, 122, .22); }
+#bank[data-theme="emeraude"] .bank-hero { box-shadow: 0 0 0 1px rgba(39, 192, 122, .18) inset; }
+
+/* Theme Or Noir (inspire de l'ecran 3) : or sur noir. Meme principe : seule
+   l'interface change, la carte reste a ses couleurs de forfait. */
+#bank[data-theme="ornoir"] {
+  --accent: #e6c06a; --accent-d: #c9a24e; --accent-t: #f2d58c;
+  background:
+    radial-gradient(1100px 460px at 50% -16%, rgba(230, 192, 106, .11), transparent 60%),
+    linear-gradient(180deg, rgba(10, 10, 11, .55), transparent 220px);
+}
+#bank[data-theme="ornoir"] .board,
+#bank[data-theme="ornoir"] .bank-flux { border-color: rgba(230, 192, 106, .26); }
+#bank[data-theme="ornoir"] .bank-action { border-color: rgba(230, 192, 106, .20); }
+#bank[data-theme="ornoir"] .bank-hero { box-shadow: 0 0 0 1px rgba(230, 192, 106, .16) inset; }
 .bank-ligne { display: flex; gap: 10px; margin-bottom: 12px; }
 .bank-ligne > * { flex: 1; min-width: 0; }
 .bank-acts { display: flex; gap: 10px; }
@@ -2228,6 +2279,9 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 .bank-niv-gold::before { background: #F2C94C; }
 .bank-niv-black::before { background: linear-gradient(#3A3A42, #0A0A0B); box-shadow: 0 0 0 1px var(--line2); }
 .bank-niv.actuel { border-color: var(--line2) !important; }
+/* Module reserve a un forfait superieur : attenue, cadenas. */
+.bank-niv.verrou { opacity: 0.72; }
+.bank-niv.verrou::before { background: var(--line2); }
 
 /* La case a cocher a cote de son libelle, pas etiree sur toute la largeur. */
 .bank-case { display: flex !important; align-items: center; }
@@ -2235,9 +2289,10 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 
 /* ---- Banque : sections rangees ------------------------------------------ */
 .bank-ops { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
-.bank-abos { display: grid !important; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 18px; }
-#bank .bank-abos #bankNiveaux { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+#bank .bank-niveaux { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 10px; }
+#bank .bank-modules { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .bank-limites { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 1180px) {
-  .bank-ops, .bank-abos, #bank .bank-abos #bankNiveaux, .bank-limites { grid-template-columns: 1fr; }
+  .bank-ops, #bank .bank-niveaux, .bank-limites { grid-template-columns: 1fr; }
+  #bank .bank-modules { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

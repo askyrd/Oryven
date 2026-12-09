@@ -543,13 +543,31 @@ appel($r, '/bank/module', ['module' => 'business', 'idempotency_key' => cle()], 
 egal(2, $e['limits']['cosmetics_sent']['max'] ?? null, 'BusinessMan : cosmetiques envoyes basic 1 -> x2 = 2');
 egal(2, $e['limits']['cosmetics_received']['max'] ?? null, 'BusinessMan : cosmetiques recus x2');
 
-/* Trader : epargne +35 %, reception +15 %. */
+/* Trader : epargne +35 %, reception +15 % (Gold requis). */
 [$d, $r] = monde();
-crediter($d, ALICE, 2000);
+crediter($d, ALICE, 3000);
+appel($r, '/bank/tier', ['tier' => 'gold', 'idempotency_key' => cle()], 'jeton-alice'); // Gold requis pour Trader
 appel($r, '/bank/module', ['module' => 'trader', 'idempotency_key' => cle()], 'jeton-alice');
 [, $e] = appel($r, '/bank/state', [], 'jeton-alice');
-egal(intdiv(15000 * 135, 100), $e['savings_max'] ?? null, 'Trader : epargne basic 15000 -> +35% = 20250');
-egal(intdiv(2500 * 115, 100), $e['limits']['reception']['max'] ?? null, 'Trader : reception basic 2500 -> +15% = 2875');
+egal(intdiv(50000 * 135, 100), $e['savings_max'] ?? null, 'Trader : epargne Gold 50000 -> +35% = 67500');
+egal(intdiv(15000 * 115, 100), $e['limits']['reception']['max'] ?? null, 'Trader : reception Gold 15000 -> +15% = 17250');
+
+/* Verrou de forfait : Trader refuse en Basic, accepte en Gold. */
+[$d, $r] = monde();
+crediter($d, ALICE, 2000);
+[$s, $b] = appel($r, '/bank/module', ['module' => 'trader', 'idempotency_key' => cle()], 'jeton-alice');
+egal(403, $s, 'Trader en Basic : refuse');
+egal('module_reserve', $b['error'] ?? null, 'Trader en Basic : code module_reserve');
+egal(2000, solde($d, ALICE), 'Trader refuse : aucun prelevement');
+[, $e] = appel($r, '/bank/state', [], 'jeton-alice');
+$tr = null;
+foreach ($e['modules'] as $m) { if (($m['id'] ?? '') === 'trader') { $tr = $m; } }
+verifier($tr !== null && ! empty($tr['locked']), 'etat : Trader verrouille en Basic');
+verifier(empty($e['modules'][0]['locked']) && empty($e['modules'][1]['locked']), 'etat : Extra+ et BusinessMan non verrouilles en Basic');
+appel($r, '/bank/tier', ['tier' => 'gold', 'idempotency_key' => cle()], 'jeton-alice'); // 500
+[$s2] = appel($r, '/bank/module', ['module' => 'trader', 'idempotency_key' => cle()], 'jeton-alice');
+egal(200, $s2, 'Trader en Gold : accepte');
+journalCoherent($d, 'verrou trader');
 
 /* Cumul : Extra+ (+40) avec Oryven+ (35) -> plafond d'amis a 75. */
 [$d, $r] = monde();
@@ -586,12 +604,13 @@ egal(2000, solde($d, ALICE), 'achat puis annulation immediate : solde inchange (
 /* ================================================================ */
 [$d, $r] = monde();
 crediter($d, ALICE, 2000);
+appel($r, '/bank/tier', ['tier' => 'gold', 'idempotency_key' => cle()], 'jeton-alice'); // 500, Gold requis pour Trader
 appel($r, '/bank/module', ['module' => 'trader', 'idempotency_key' => cle()], 'jeton-alice'); // 600
-egal(1400, solde($d, ALICE), 'Trader 1 mois paye 600');
+egal(2000 - 500 - 600, solde($d, ALICE), 'Trader 1 mois paye 600 (apres Gold)');
 $horloge += 15 * J;
 [, $b] = appel($r, '/bank/module-cancel', ['module' => 'trader', 'idempotency_key' => cle()], 'jeton-alice');
 egal(300, $b['rembourse'] ?? null, 'annulation Trader a mi-parcours : 300 (600 / 2)');
-egal(1700, solde($d, ALICE), 'remboursement module credite');
+egal(900 + 300, solde($d, ALICE), 'remboursement module credite');
 [, $e] = appel($r, '/bank/state', [], 'jeton-alice');
 $tr = null;
 foreach ($e['modules'] as $m) { if (($m['id'] ?? '') === 'trader') { $tr = $m; } }

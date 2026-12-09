@@ -149,6 +149,7 @@ const MESSAGES = {
   plus_inactif: "Tu n'as pas de licence Oryven+ active a annuler.",
   module_invalide: "Module inconnu.",
   module_inactif: "Ce module n'est pas actif.",
+  module_reserve: "Ce module est reserve aux forfaits Gold et Black.",
   compte_gele: "Ton compte en banque est gele : contacte un administrateur.",
   reglage_invalide: "Reglage invalide.",
   trop_d_operations: "Trop d'operations en une minute : patiente un peu.",

@@ -4618,11 +4618,10 @@ function bankPeindre() {
         + " Ory Coins. Une fois l'epargne pleine, ils arrivent sur le compte courant."
       : "Depose des Ory Coins pour toucher des interets toutes les 72 h.";
 
-  $("bankNiveau").textContent = niv.nom || "";
   /* Etat « vide » explicite quand aucune offre de compte n'est active. */
   $("bankNiveauAide").textContent = e.tier === "basic"
-    ? "Aucun abonnement de compte pour l'instant — tu es en Basic (gratuit). Voici les offres disponibles : choisis une duree au moment de souscrire, les engagements longs donnent une reduction."
-    : "Abonnement " + (niv.nom || e.tier) + " actif jusqu'au " + fmtDate(e.tier_expires_at)
+    ? "Aucun forfait pour l'instant — tu es en Basic (gratuit). Voici les offres disponibles : choisis une duree au moment de souscrire, les engagements longs donnent une reduction."
+    : "Forfait " + (niv.nom || e.tier) + " actif jusqu'au " + fmtDate(e.tier_expires_at)
       + ". A l'echeance sans renouvellement, tu repasses en Basic sans rien perdre. Tu peux prolonger ou changer d'offre ci-dessous.";
   const grille = $("bankNiveaux");
   grille.replaceChildren();
@@ -4648,28 +4647,14 @@ function bankPeindre() {
   $("bankAuto").checked = !!e.auto_renew;
   $("bankAuto").disabled = e.tier === "basic";
 
-  const p = e.plus || {};
-  $("bankPlusEtat").textContent = p.active ? "Active" : "Inactive";
-  const prixPlusMois = Array.isArray(p.engagements) && p.engagements.length ? p.engagements[0].prix : p.prix;
-  $("bankPlusAide").textContent = (p.active
-      ? "Active jusqu'au " + fmtDate(p.expires_at) + ". "
-      : "Aucune licence Oryven+ pour l'instant. ")
-    + "A partir de " + fmtCoins(prixPlusMois) + " Ory Coins / mois, avec " + fmtCoins(p.bonus) + " Ory Coins verses a l'achat. "
-    + "Amis : " + p.amis_max + " au lieu de 10, gains de temps de jeu x" + p.multiplicateur_jeu
-    + ", support prioritaire (48 h), et comptes hors-ligne dans le launcher.";
-  $("bankPlusAcheter").hidden = !!p.active;
-  $("bankPlusAuto").checked = !!p.auto_renew;
-  const bAnn = $("bankPlusAnnuler");
-  bAnn.hidden = !p.active;
-  bAnn.textContent = p.active && p.refund_estimate
-    ? "Annuler Oryven+ (≈ " + fmtCoins(p.refund_estimate) + " OC)…"
-    : "Annuler Oryven+…";
-
   bankModulesPeindre();
 
   /* Gel administratif : banniere visible, operations verrouillees. */
   $("bankGel").hidden = !e.frozen;
   bankGelAppliquer(!!e.frozen);
+
+  bankFluxPeindre();
+  bankThemeAppliquer();
 
   const hist = $("bankHist");
   hist.replaceChildren();
@@ -4863,13 +4848,54 @@ function descriptionModule(m) {
   return "";
 }
 
+/* La Licence Oryven+ comme une carte, alignee avec les modules : meme forme,
+   pour que toutes les options cumulables se lisent d'un bloc. */
+function bankPlusCarte() {
+  const p = (bankEtat && bankEtat.plus) || {};
+  const gele = !!(bankEtat && bankEtat.frozen);
+  const prix = Array.isArray(p.engagements) && p.engagements.length ? p.engagements[0].prix : p.prix;
+  const t = bankTuile("Oryven+", p.active ? "Active" : "des " + fmtCoins(prix) + " / mois", p.active ? "good" : "",
+    "+" + (p.amis_max - 10) + " amis (" + p.amis_max + " au total), temps de jeu x" + p.multiplicateur_jeu
+    + ", support prioritaire 48 h, comptes hors-ligne. Bonus " + fmtCoins(p.bonus) + " OC verse a l'achat.");
+  t.classList.add("bank-niv");
+  if (p.active) {
+    t.classList.add("actuel");
+    t.append(el("p", "hint", "Active jusqu'au " + fmtDate(p.expires_at)
+      + (p.refund_estimate ? " · ≈ " + fmtCoins(p.refund_estimate) + " OC remboursables" : "")));
+    const row = el("div", "bank-acts");
+    const bPro = el("button", "btn ghost tight", "Prolonger…");
+    bPro.disabled = gele;
+    bPro.addEventListener("click", bankPlusAcheter);
+    const bAnn = el("button", "btn ghost tight", "Annuler…");
+    bAnn.disabled = gele;
+    bAnn.addEventListener("click", bankPlusAnnuler);
+    row.append(bPro, bAnn);
+    t.append(row);
+    const lab = el("label", "bank-case");
+    const chk = el("input", "");
+    chk.type = "checkbox";
+    chk.checked = !!p.auto_renew;
+    chk.disabled = gele;
+    chk.addEventListener("change", () => bankOperation("settings", { plus_auto_renew: chk.checked },
+      chk.checked ? "Renouvellement d'Oryven+ active." : "Renouvellement d'Oryven+ desactive."));
+    lab.append(chk, document.createTextNode(" Renouvellement automatique"));
+    t.append(lab);
+  } else {
+    const b = el("button", "btn solid tight", "Prendre Oryven+…");
+    b.disabled = gele;
+    b.addEventListener("click", bankPlusAcheter);
+    t.append(b);
+  }
+  return t;
+}
+
 function bankModulesPeindre() {
   const box = $("bankModules");
   if (!box || !bankEtat) return;
   box.replaceChildren();
+  box.append(bankPlusCarte());
   const mods = Array.isArray(bankEtat.modules) ? bankEtat.modules : [];
   const gele = !!bankEtat.frozen;
-  if (!mods.length) { box.append(el("p", "jr-vide", "Aucun module disponible.")); return; }
   for (const m of mods) {
     const prix = Array.isArray(m.engagements) && m.engagements.length ? m.engagements[0].prix : m.prix_mois;
     const t = bankTuile(m.nom, m.active ? "Actif" : "des " + fmtCoins(prix) + " / mois", m.active ? "good" : "",
@@ -4896,6 +4922,14 @@ function bankModulesPeindre() {
       chk.addEventListener("change", () => bankModuleAuto(m, chk.checked));
       lab.append(chk, document.createTextNode(" Renouvellement automatique"));
       t.append(lab);
+    } else if (m.locked) {
+      /* Reserve a un forfait superieur (Trader -> Gold/Black) : cadenas,
+         pas de bouton d'achat. Le verrou est aussi applique cote serveur. */
+      t.classList.add("verrou");
+      t.append(el("p", "hint", "🔒 Reserve aux forfaits " + (m.min_tier_nom || "Gold/Black") + " et superieurs."));
+      const b = el("button", "btn ghost tight", "Reserve " + (m.min_tier_nom || "Gold/Black"));
+      b.disabled = true;
+      t.append(b);
     } else {
       const b = el("button", "btn solid tight", "Prendre " + m.nom + "…");
       b.disabled = gele;
@@ -4906,10 +4940,81 @@ function bankModulesPeindre() {
   }
 }
 
+/* Entrees / sorties par mois, depuis l'historique reel : deux barres par mois
+   (ce qui entre, ce qui sort), les six derniers mois. Aucune donnee inventee. */
+const MOIS_COURTS = ["janv.", "fevr.", "mars", "avr.", "mai", "juin", "juil.", "aout", "sept.", "oct.", "nov.", "dec."];
+function bankFluxPeindre() {
+  const box = $("bankFlux");
+  if (!box || !bankEtat) return;
+  box.replaceChildren();
+  const hist = Array.isArray(bankEtat.history) ? bankEtat.history : [];
+  const parMois = new Map();
+  for (const h of hist) {
+    if (h.account === "objet" || typeof h.amount !== "number" || !h.at) continue;
+    const d = new Date(h.at);
+    if (isNaN(d)) continue;
+    const cle = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+    let m = parMois.get(cle);
+    if (!m) { m = { entre: 0, sorti: 0, mois: d.getMonth() }; parMois.set(cle, m); }
+    if (h.amount > 0) m.entre += h.amount; else m.sorti += -h.amount;
+  }
+  const cles = [...parMois.keys()].sort().slice(-6);
+  if (!cles.length) { box.append(el("p", "jr-vide", "Aucun mouvement pour l'instant.")); return; }
+  const maxv = Math.max(1, ...cles.map((k) => Math.max(parMois.get(k).entre, parMois.get(k).sorti)));
+  const graphe = el("div", "bank-flux-graphe");
+  for (const k of cles) {
+    const m = parMois.get(k);
+    const col = el("div", "bank-flux-col");
+    const barres = el("div", "bank-flux-barres");
+    const be = el("div", "bank-flux-barre bank-flux-in");
+    be.style.height = Math.round((m.entre / maxv) * 100) + "%";
+    be.title = "+" + fmtCoins(m.entre) + " OC";
+    const bs = el("div", "bank-flux-barre bank-flux-out");
+    bs.style.height = Math.round((m.sorti / maxv) * 100) + "%";
+    bs.title = "-" + fmtCoins(m.sorti) + " OC";
+    barres.append(be, bs);
+    col.append(barres, el("span", "bank-flux-mois", MOIS_COURTS[m.mois] || ""));
+    graphe.append(col);
+  }
+  const legende = el("div", "bank-flux-legende");
+  legende.append(
+    el("span", "bank-flux-cle bank-flux-cle-in", "Entrees"),
+    el("span", "bank-flux-cle bank-flux-cle-out", "Sorties"));
+  box.append(graphe, legende);
+}
+
+/* Themes de la page Banque. « emeraude » et « ornoir » sont reserves au
+   forfait Black : on ne les applique QUE si le compte est Black a l'instant du
+   rendu (un compte qui perd le Black revient au theme Oryven), et le selecteur
+   ne s'affiche que pour lui. Le choix est memorise dans la config. */
+const THEMES_BANQUE = ["oryven", "emeraude", "ornoir"];
+function bankThemeAppliquer() {
+  const bank = $("bank");
+  if (!bank) return;
+  const black = !!(bankEtat && bankEtat.tier === "black");
+  let theme = (cfg && cfg.bankTheme) || "oryven";
+  if (!THEMES_BANQUE.includes(theme)) theme = "oryven";
+  if (! black && theme !== "oryven") theme = "oryven";   // reserve Black
+  bank.dataset.theme = theme;
+  const choix = $("bankThemeChoix");
+  if (choix) choix.hidden = ! black;
+  for (const b of document.querySelectorAll(".bank-theme-btn")) {
+    b.classList.toggle("actif", b.dataset.theme === theme);
+  }
+}
+async function bankThemeChoisir(theme) {
+  if (! THEMES_BANQUE.includes(theme)) return;
+  try { cfg = await eg.cfgSet({ bankTheme: theme }); } catch { /* garde l'ancien */ }
+  bankThemeAppliquer();
+}
+for (const b of document.querySelectorAll(".bank-theme-btn")) {
+  b.addEventListener("click", () => bankThemeChoisir(b.dataset.theme));
+}
+
 /** Verrouille (ou libere) les operations de la page quand le compte est gele. */
 function bankGelAppliquer(gele) {
   for (const id of ["bankEnvoyer", "bankCadeau", "bankDeposer", "bankRetirer", "bankDest", "bankMontant",
-    "bankCadeauDest", "bankCadeauPiece", "bankEpMontant", "bankPlusAcheter", "bankPlusAnnuler", "bankPlusAuto"]) {
+    "bankCadeauDest", "bankCadeauPiece", "bankEpMontant"]) {
     const n = $(id);
     if (n) n.disabled = gele;
   }
@@ -4944,7 +5049,7 @@ function bankModuleAuto(m, actif) {
     actif ? "Renouvellement de " + m.nom + " active." : "Renouvellement de " + m.nom + " desactive.");
 }
 
-$("bankPlusAcheter").addEventListener("click", async () => {
+async function bankPlusAcheter() {
   const p = bankEtat && bankEtat.plus;
   if (!p) return;
   const options = Array.isArray(p.engagements) && p.engagements.length
@@ -4956,9 +5061,9 @@ $("bankPlusAcheter").addEventListener("click", async () => {
     options, "", "Valider et payer");
   if (!mois) return;
   await bankOperation("plus", { mois, idempotency_key: bankCle() }, "Licence Oryven+ active.");
-});
+}
 
-$("bankPlusAnnuler").addEventListener("click", async () => {
+async function bankPlusAnnuler() {
   const p = bankEtat && bankEtat.plus;
   if (!p || !p.active) return;
   const r = p.refund_estimate || 0;
@@ -4968,16 +5073,24 @@ $("bankPlusAnnuler").addEventListener("click", async () => {
     "Annuler Oryven+");
   if (!ok) return;
   await bankOperation("plus_cancel", { idempotency_key: bankCle() }, "Licence Oryven+ annulee.");
-});
+}
 
 $("bankAuto").addEventListener("change", () => {
   bankOperation("settings", { auto_renew: $("bankAuto").checked },
-    $("bankAuto").checked ? "Renouvellement du compte active." : "Renouvellement du compte desactive.");
+    $("bankAuto").checked ? "Renouvellement du forfait active." : "Renouvellement du forfait desactive.");
 });
-$("bankPlusAuto").addEventListener("change", () => {
-  bankOperation("settings", { plus_auto_renew: $("bankPlusAuto").checked },
-    $("bankPlusAuto").checked ? "Renouvellement d'Oryven+ active." : "Renouvellement d'Oryven+ desactive.");
-});
+
+/* Actions rapides : on amene au bon champ, on y met le focus. */
+function bankAllerA(id, focus) {
+  const n = $(id);
+  if (!n) return;
+  n.scrollIntoView({ behavior: "smooth", block: "center" });
+  if (focus) { try { n.focus({ preventScroll: true }); } catch { /* vieux moteur */ } }
+}
+$("bankActDepot").addEventListener("click", () => bankAllerA("bankEpMontant", true));
+$("bankActRetrait").addEventListener("click", () => bankAllerA("bankEpMontant", true));
+$("bankActVirement").addEventListener("click", () => bankAllerA("bankDest", true));
+$("bankActHisto").addEventListener("click", () => bankAllerA("bankHist", false));
 
 if (eg.onBankChanged) {
   eg.onBankChanged(() => { if (currentView() === "bank" && !bankOccupe) renderBank(); });

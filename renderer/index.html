@@ -648,6 +648,12 @@
             <p class="lead">Ton compte courant, ton epargne, tes abonnements et tes echanges avec les autres joueurs.</p>
           </div>
           <div class="head-tools">
+            <div class="bank-theme-choix" id="bankThemeChoix" hidden>
+              <span class="bank-theme-label">Theme Black</span>
+              <button class="btn ghost tight bank-theme-btn" id="bankThemeOryven" data-theme="oryven">Oryven</button>
+              <button class="btn ghost tight bank-theme-btn" id="bankThemeEmeraude" data-theme="emeraude">Emeraude</button>
+              <button class="btn ghost tight bank-theme-btn" id="bankThemeOrnoir" data-theme="ornoir">Or Noir</button>
+            </div>
             <button class="btn ghost tight" id="bankRelire">Actualiser</button>
           </div>
         </div>
@@ -695,6 +701,18 @@
             <div class="board bank-cote" id="bankSoldes"></div>
           </div>
 
+          <!-- Actions rapides : amenent au bon champ / a la bonne section. -->
+          <div class="bank-actions" id="bankActions">
+            <button class="btn ghost bank-action" id="bankActDepot"><span class="bank-action-ic" aria-hidden="true">⬇</span> Deposer</button>
+            <button class="btn ghost bank-action" id="bankActRetrait"><span class="bank-action-ic" aria-hidden="true">⬆</span> Retirer</button>
+            <button class="btn ghost bank-action" id="bankActVirement"><span class="bank-action-ic" aria-hidden="true">⇄</span> Virement</button>
+            <button class="btn ghost bank-action" id="bankActHisto"><span class="bank-action-ic" aria-hidden="true">🕘</span> Historique</button>
+          </div>
+
+          <h2 class="sec">Entrees &amp; sorties</h2>
+          <p class="hint" id="bankFluxAide">Tes mouvements des derniers mois : en clair ce qui entre, en sombre ce qui sort.</p>
+          <div class="bank-flux" id="bankFlux"></div>
+
           <h2 class="sec">Operations</h2>
           <div class="fields bank-ops">
             <div class="field">
@@ -730,28 +748,13 @@
             </div>
           </div>
 
-          <h2 class="sec">Abonnements</h2>
-          <div class="fields bank-abos">
-            <div class="field">
-              <label>Mon compte <span class="ram-val" id="bankNiveau"></span></label>
-              <p class="hint" id="bankNiveauAide"></p>
-              <div class="board" id="bankNiveaux"></div>
-              <label class="bank-case"><input type="checkbox" id="bankAuto"> Renouvellement automatique</label>
-            </div>
+          <h2 class="sec">Mon forfait</h2>
+          <p class="hint" id="bankNiveauAide"></p>
+          <div class="board bank-niveaux" id="bankNiveaux"></div>
+          <label class="bank-case"><input type="checkbox" id="bankAuto"> Renouvellement automatique du forfait</label>
 
-            <div class="field">
-              <label>Licence Oryven+ <span class="ram-val" id="bankPlusEtat"></span></label>
-              <p class="hint" id="bankPlusAide"></p>
-              <div class="bank-acts">
-                <button class="btn solid" id="bankPlusAcheter">Prendre Oryven+…</button>
-                <button class="btn ghost" id="bankPlusAnnuler" hidden>Annuler Oryven+…</button>
-              </div>
-              <label class="bank-case"><input type="checkbox" id="bankPlusAuto"> Renouvellement automatique</label>
-            </div>
-          </div>
-
-          <h2 class="sec">Modules</h2>
-          <p class="hint" id="bankModulesAide">Des abonnements en plus, cumulables entre eux et avec Oryven+. Choisis une duree a la souscription ; les engagements longs donnent une reduction.</p>
+          <h2 class="sec">Options &amp; avantages</h2>
+          <p class="hint" id="bankModulesAide">Des avantages cumulables entre eux et avec ton forfait. Choisis une duree a la souscription ; les engagements longs donnent une reduction.</p>
           <div class="board bank-modules" id="bankModules"></div>
 
           <h2 class="sec">Limites restantes</h2>

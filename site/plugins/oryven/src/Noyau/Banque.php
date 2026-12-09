@@ -639,6 +639,12 @@ final class Banque
             ? $a['tier'] : 'basic';
     }
 
+    /** Rang d'un forfait de compte, pour comparer (basic < gold < black). */
+    private static function rangTier(string $tier): int
+    {
+        return ['basic' => 0, 'gold' => 1, 'black' => 2][$tier] ?? 0;
+    }
+
     /** Ce que la page Banque affiche. Portefeuille deja verrouille et actualise. */
     public function etat(string $uuid, bool $pause): array
     {
@@ -663,6 +669,7 @@ final class Banque
         foreach (($this->c['modules'] ?? []) as $cle => $m) {
             $row = $this->d->un('SELECT * FROM account_modules WHERE uuid = ? AND module = ?', [$uuid, $cle]);
             $actifM = $row !== null && (int) $row['expires_at'] > $t;
+            $minTier = $m['min_tier'] ?? null;
             $modules[] = [
                 'id' => $cle,
                 'nom' => (string) $m['nom'],
@@ -673,6 +680,12 @@ final class Banque
                 'refund_estimate' => $row !== null ? $this->remboursementModule($row, $t) : 0,
                 'engagements' => $this->grilleEngagement($cle),
                 'effets' => array_intersect_key($m, array_flip(['amis_bonus', 'cosmetiques_mult', 'epargne_pct', 'reception_pct'])),
+                /* Verrou par forfait : Trader exige Gold/Black. `locked` reste
+                   faux tant que le module est deja actif (on peut toujours le
+                   prolonger ou l'annuler, meme si on a baisse de forfait). */
+                'min_tier' => $minTier,
+                'min_tier_nom' => $minTier !== null ? (string) ($this->c['niveaux'][$minTier]['nom'] ?? $minTier) : null,
+                'locked' => $minTier !== null && ! $actifM && self::rangTier($tier) < self::rangTier($minTier),
             ];
         }
 
@@ -1248,6 +1261,17 @@ final class Banque
                 return self::refus(403, 'compte_gele');
             }
             $this->actualiser($id['uuid']);
+            /* Verrou par forfait : Trader est reserve a Gold/Black. On autorise
+               quand meme la prolongation d'un module deja actif (on ne punit pas
+               une baisse de forfait apres achat). */
+            $minTier = $this->c['modules'][$module]['min_tier'] ?? null;
+            if ($minTier !== null) {
+                $dejaRow = $this->d->un('SELECT expires_at FROM account_modules WHERE uuid = ? AND module = ?', [$id['uuid'], $module]);
+                $dejaActif = $dejaRow !== null && (int) $dejaRow['expires_at'] > $t;
+                if (! $dejaActif && self::rangTier($this->tierActif($this->compte($id['uuid']), $t)) < self::rangTier($minTier)) {
+                    return self::refus(403, 'module_reserve', ['min_tier' => $minTier]);
+                }
+            }
             $tarif = $this->tarifEngagement($module, $mois);
             $prix = $tarif['prix'];
             $duree = $tarif['duree'];

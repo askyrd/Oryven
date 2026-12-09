@@ -1727,8 +1727,14 @@ const ALLOWED_KEYS = new Set([
   "winSize", "lastVersion", "servers", "mods", "extraJvm", "javaPath",
   "autoJava", "apiEndpoint",
   "statutPresence", "largeurJeu", "hauteurJeu", "pleinEcran",
-  "profils", "profilActif", "clientVersion",
+  "profils", "profilActif", "clientVersion", "bankTheme",
 ]);
+
+/* Themes de la page Banque. « oryven » est le defaut (tous les comptes) ;
+   « emeraude » et « ornoir » sont des habillages reserves au forfait Black —
+   le renderer ne les applique que si le compte est Black a l'instant du rendu
+   (un compte qui perd le Black repasse au theme par defaut). */
+const THEMES_BANQUE = new Set(["oryven", "emeraude", "ornoir"]);
 
 /* Statuts possibles.
  *
@@ -1825,6 +1831,7 @@ function publicCfg() {
     profils: Array.isArray(cfg.profils) ? cfg.profils : [],
     profilActif: cfg.profilActif || null,
     winSize: TAILLES_FENETRE.has(cfg.winSize) ? cfg.winSize : "medium",
+    bankTheme: THEMES_BANQUE.has(cfg.bankTheme) ? cfg.bankTheme : "oryven",
     lastVersion: cfg.lastVersion || null,
     servers: Array.isArray(cfg.servers) ? cfg.servers : [],
     mods: cfg.mods || {},
@@ -2185,6 +2192,13 @@ ipcMain.handle("cfg-set", (_e, patch) => {
       /* Effet immediat : passer Invisible retire l'annonce tout de suite,
          revenir En ligne la republie, sans attendre le prochain lancement. */
       if (change) setImmediate(majPresence);
+      continue;
+    }
+
+    /* Theme de la page Banque : une valeur connue, rien d'autre. Le droit d'en
+       choisir un autre qu'« oryven » (reserve Black) se verifie cote renderer. */
+    if (k === "bankTheme") {
+      if (typeof v === "string" && THEMES_BANQUE.has(v)) cfg.bankTheme = v;
       continue;
     }
 
