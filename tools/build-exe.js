@@ -316,10 +316,26 @@ async function signer(exe) {
     process.exit(1);
   }
 
+  /* Manifeste d'integrite grave AVANT l'empaquetage, pour qu'il entre dans
+     app.asar aux cotes du code qu'il decrit. Le launcher le relit au
+     demarrage (voir core/Integrite.js) et refuse de lancer le jeu si un
+     fichier a ete modifie. On l'ecrit ici, le temps de l'empaquetage, puis
+     on le retire du depot : il change a chaque construction et n'a aucune
+     raison d'etre versionne. */
+  const { fabriquerManifeste } = require(path.join(ROOT, "core", "Integrite"));
+  const manifestePath = path.join(ROOT, "integrite.json");
+  const version = require(path.join(ROOT, "package.json")).version;
+  fs.writeFileSync(manifestePath,
+    JSON.stringify(fabriquerManifeste(ROOT, version), null, 1));
+  const nbFichiers = Object.keys(JSON.parse(fs.readFileSync(manifestePath, "utf8")).fichiers).length;
+  console.log("  integrite : manifeste de " + nbFichiers + " fichiers grave\n");
+
   console.log("Empaquetage en cours — la premiere fois, Electron doit etre");
   console.log("telecharge (~90 Mo), ce qui peut prendre une minute.\n");
 
-  const paths = await packager({
+  let paths;
+  try {
+    paths = await packager({
     dir: ROOT,
     out: OUT,
     platform: "win32",
@@ -337,7 +353,12 @@ async function signer(exe) {
       ProductName: "Oryven Client",
       OriginalFilename: "Oryven Client.exe",
     },
-  });
+    });
+  } finally {
+    /* Le manifeste a ete copie dans l'archive : il n'a plus a trainer dans le
+       depot, ou il deriverait des sources a chaque modification. */
+    fs.rmSync(manifestePath, { force: true });
+  }
 
   for (const p of paths) {
     const exe = path.join(p, "Oryven Client.exe");

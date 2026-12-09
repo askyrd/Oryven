@@ -521,11 +521,7 @@ final class Relais
         if ($sortantes >= self::AMIS_DEMANDES_MAX) {
             return [429, ['ok' => false, 'error' => 'trop_de_demandes_en_attente']];
         }
-        $amis = (int) ($this->d->un("SELECT COUNT(*) AS n FROM amities WHERE status = 'accepted' AND (requester_id = ? OR addressee_id = ?)",
-            [$uuid, $uuid])['n'] ?? 0);
-        $c = Banque::config();
-        $maxAmis = min(self::AMIS_MAX, (int) ($this->banque->plusActifPour($uuid) ? $c['plus']['amis_max'] : $c['amis_max']));
-        if ($amis >= $maxAmis) {
+        if ($this->nombreAmis($uuid) >= $this->maxAmis($uuid)) {
             return [409, ['ok' => false, 'error' => 'liste_amis_pleine']];
         }
 
@@ -537,6 +533,21 @@ final class Relais
         $ligne['id'] = $this->d->inserer('amities', $ligne);
 
         return [200, ['ok' => true, 'friendship' => self::amitie($ligne)]];
+    }
+
+    /** Amis acceptes, dans un sens ou dans l'autre. */
+    private function nombreAmis(string $uuid): int
+    {
+        return (int) ($this->d->un("SELECT COUNT(*) AS n FROM amities WHERE status = 'accepted' AND (requester_id = ? OR addressee_id = ?)",
+            [$uuid, $uuid])['n'] ?? 0);
+    }
+
+    /** 10 amis, 35 avec Oryven+ (config/banque.php), jamais plus que AMIS_MAX. */
+    private function maxAmis(string $uuid): int
+    {
+        $c = Banque::config();
+
+        return min(self::AMIS_MAX, (int) ($this->banque->plusActifPour($uuid) ? $c['plus']['amis_max'] : $c['amis_max']));
     }
 
     private function amitieParId(mixed $brut): ?array
@@ -573,6 +584,18 @@ final class Relais
             return [200, ['ok' => true, 'removed' => true]];
         }
         $statut = $action === 'accept' ? 'accepted' : 'blocked';
+        /* La limite d'amis n'etait verifiee qu'a l'ENVOI d'une demande : un
+           compte de base acceptait autant de demandes recues qu'il voulait et
+           depassait ses 10 amis. Elle vaut donc aussi a l'acceptation, pour
+           les deux joueurs : le demandeur a pu remplir sa liste depuis. */
+        if ($statut === 'accepted' && $r['status'] !== 'accepted') {
+            if ($this->nombreAmis($id['uuid']) >= $this->maxAmis($id['uuid'])) {
+                return [409, ['ok' => false, 'error' => 'liste_amis_pleine']];
+            }
+            if ($this->nombreAmis($r['requester_id']) >= $this->maxAmis($r['requester_id'])) {
+                return [409, ['ok' => false, 'error' => 'liste_amis_pleine_demandeur']];
+            }
+        }
         $this->d->executer('UPDATE amities SET status = ? WHERE id = ?', [$statut, $r['id']]);
 
         return [200, ['ok' => true, 'status' => $statut]];

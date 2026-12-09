@@ -167,15 +167,17 @@ console.log("\n=== Attaque : desactiver le blocage des mods inconnus ===");
 
 console.log("\n=== Attaque : inscrire l'usurpateur dans la liste blanche ===");
 {
-  /* Cas limite assume : la liste blanche est un choix EXPLICITE du joueur,
-     nom par nom. S'il y inscrit lui-meme un fichier, il l'a voulu. Ce test
-     fige ce comportement pour qu'il reste un choix conscient et non un
-     effet de bord decouvert plus tard. */
+  /* 09/12 : la liste blanche porte des EMPREINTES, scellees par le
+     launcher. Un NOM inscrit a la main ne vaut plus rien ; seule
+     l'empreinte exacte du fichier passe (cas d'un jar pose par le launcher). */
   const { gameDir, modsDir } = terrain();
-  fs.writeFileSync(path.join(modsDir, "evergreen-mods-killaura.jar"), "PK contenu de triche");
-  const s = scan(gameDir, ["evergreen-mods-killaura.jar"]);
-  ok(!bloque(s),
-    "un nom inscrit a la main dans la liste blanche passe — decision du joueur, documentee");
+  const p = path.join(modsDir, "evergreen-mods-killaura.jar");
+  fs.writeFileSync(p, "PK contenu de triche");
+  ok(bloque(scan(gameDir, ["evergreen-mods-killaura.jar"])),
+    "un nom inscrit a la main dans la liste blanche ne passe plus");
+  const h = require("crypto").createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+  ok(!bloque(scan(gameDir, { "evergreen-mods-killaura.jar": h })),
+    "seule l'empreinte exacte, posee par le launcher, passe");
 }
 
 console.log("\n=== La regle vit bien dans le code, pas dans un commentaire ===");

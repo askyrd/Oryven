@@ -328,10 +328,17 @@ console.log("\n=== L'arret du jeu est explique, jamais silencieux ===");
   ok(/onModsAnomalie/.test(app), "le renderer ecoute l'anomalie");
   ok(/antivirus/.test(app), "et propose une cause innocente avant d'accuser");
 
-  /* Le joueur qui a explicitement desactive le blocage ne doit pas etre
-     surveille quand meme : ce serait transformer un reglage en piege. */
-  ok(/cfg\.blockUnknownMods === false/.test(src),
-     "un blocage desactive volontairement desactive aussi la surveillance");
+  /* 09/12 : le blocage des mods inconnus ne s'eteint plus (demande
+     anti-triche). Ni le reglage ni la surveillance ne doivent pouvoir etre
+     coupes depuis l'interface ou config.json. */
+  ok(!/cfg\.blockUnknownMods === false/.test(src),
+     "la surveillance ne depend plus d'un reglage qu'on peut eteindre");
+  ok(!/"blockUnknownMods"/.test(src.slice(src.indexOf("const ALLOWED_KEYS"), src.indexOf("]);", src.indexOf("const ALLOWED_KEYS")))),
+     "blockUnknownMods n'est plus un reglage modifiable");
+  ok(!/"modsAllowlist"/.test(src.slice(src.indexOf("const ALLOWED_KEYS"), src.indexOf("]);", src.indexOf("const ALLOWED_KEYS")))),
+     "la liste blanche n'est plus ecrite par l'interface");
+  ok(/function modsAutorises\(\)/.test(src) && /createHmac/.test(src),
+     "la liste blanche est scellee");
 }
 
 console.log("\n--- Erreurs ---");

@@ -2283,6 +2283,12 @@ $("launchBtn").addEventListener("click", async () => {
       + "Seul le compte autorise par votre licence peut lancer le jeu.", "bad");
   }
   running = false;
+  if (r && r.integrite) {
+    notify("Launcher modifie",
+      "Des fichiers du launcher ont ete modifies. Pour des raisons de "
+      + "securite, le jeu ne peut pas demarrer. Reinstalle Oryven Client "
+      + "depuis le site officiel.", "bad");
+  }
   if (!r || !r.ok) {
     refreshLaunch();
     $("killBtn").hidden = partiesOuvertes === 0;
@@ -2346,7 +2352,7 @@ eg.onModsAnomalie((d) => {
   pushLog("SECURITE — le dossier mods a change pendant la partie, le jeu a ete arrete.", "err");
   if (d && d.resume) pushLog("  " + d.resume, "err");
   pushLog("  Si tu n'as rien fait, verifie ton antivirus ou un gestionnaire de mods "
-          + "ouvert a cote. Le blocage se desactive dans les Options.", "sys");
+          + "ouvert a cote.", "sys");
 
   notify("Partie arretee",
          "Le dossier mods a change pendant la partie. Detail dans le Journal.", "bad");
@@ -3321,6 +3327,22 @@ function frPeindreDetail(paire) {
 /** Enchaine une action et le rechargement, en disant ce qui s'est passe. */
 let frAgitEnCours = false;
 
+/* Les motifs de refus du relais, en clair. Partages par l'envoi d'une
+   demande et par les actions sur une relation (accepter, refuser, retirer) :
+   celles-ci affichaient le code brut, « liste_amis_pleine ». */
+const MOTIFS_AMIS = {
+  joueur_introuvable: "Ce joueur n'a jamais lance Oryven avec ce pseudo.",
+  deja_ami: "Vous etes deja amis.",
+  demande_en_attente: "Une demande est deja en attente.",
+  soi_meme: "Impossible de s'ajouter soi-meme.",
+  bloque: "Cette relation est bloquee.",
+  trop_de_demandes_en_attente: "Trop de demandes sans reponse : attends qu'on te reponde.",
+  liste_amis_pleine: "Ta liste d'amis est pleine : 10 amis, ou 35 avec la Licence Oryven+.",
+  liste_amis_pleine_demandeur: "La liste d'amis de ce joueur est pleine.",
+  introuvable: "Cette demande n'existe plus.",
+  non_autorise: "Action non autorisee sur cette relation.",
+};
+
 async function frAgir(action, succes, bouton) {
   /* Un double clic sur Accepter partait deux fois au relais, et le second
      revenait en erreur sur une demande deja traitee. Les boutons de la
@@ -3340,7 +3362,7 @@ async function frAgir(action, succes, bouton) {
   }
 
   if (!r || r.ok !== true) {
-    notify("Action impossible", (r && r.error) || "Le relais n'a pas repondu.", "bad");
+    notify("Action impossible", MOTIFS_AMIS[r && r.error] || (r && r.error) || "Le relais n'a pas repondu.", "bad");
     return;
   }
   notify(succes, "");
@@ -3401,15 +3423,7 @@ $("friendAdd").addEventListener("click", async () => {
   if (!res || res.ok !== true) {
     /* Le motif est traduit ici parce qu'il vient du relais en forme
        technique. Un « joueur_introuvable » brut n'apprend rien a personne. */
-    notify("Demande refusee", {
-      joueur_introuvable: "Ce joueur n'a jamais lance Oryven avec ce pseudo.",
-      deja_ami: "Vous etes deja amis.",
-      demande_en_attente: "Une demande est deja en attente.",
-      soi_meme: "Impossible de s'ajouter soi-meme.",
-      bloque: "Cette relation est bloquee.",
-      trop_de_demandes_en_attente: "Trop de demandes sans reponse : attends qu'on te reponde.",
-      liste_amis_pleine: "Ta liste d'amis est pleine (300 au plus).",
-    }[res && res.error] || (res && res.error) || "Erreur inconnue.", "bad");
+    notify("Demande refusee", MOTIFS_AMIS[res && res.error] || (res && res.error) || "Erreur inconnue.", "bad");
     return;
   }
 

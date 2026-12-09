@@ -467,19 +467,41 @@ class FabricInstaller {
     const loaderVersion = await this.latestLoader(flavour);
 
     const name = this.profileName(mcVersion, loaderVersion);
-    if (this.isInstalled(mcVersion, loaderVersion)) {
-      report(100, "Fabric " + loaderVersion + " deja installe.");
+    const dejaLa = this.isInstalled(mcVersion, loaderVersion);
+
+    /* Le profil deja present etait cru sur parole : y glisser une
+       bibliotheque mettait n'importe quel jar sur le classpath, hors du
+       dossier mods et de ses controles. On le compare a celui que publie
+       Fabric et on le reecrit s'il differe. Hors ligne, on garde le local. */
+    report(30, "Telechargement du profil " + label + " " + loaderVersion + "...");
+    const base = flavour === "legacy" ? LEGACY_META_BASE : META_BASE;
+    let profile;
+    try {
+      profile = await this._getJson(
+        `${base}/versions/loader/${encodeURIComponent(mcVersion)}`
+        + `/${encodeURIComponent(loaderVersion)}/profile/json`);
+    } catch (e) {
+      if (!dejaLa) throw e;
+      report(100, "Fabric " + loaderVersion + " deja installe (non reverifie, hors ligne).");
       return { ok: true, profile: name, loaderVersion, alreadyPresent: true };
     }
 
-    report(30, "Telechargement du profil " + label + " " + loaderVersion + "...");
-    const base = flavour === "legacy" ? LEGACY_META_BASE : META_BASE;
-    const profile = await this._getJson(
-      `${base}/versions/loader/${encodeURIComponent(mcVersion)}`
-      + `/${encodeURIComponent(loaderVersion)}/profile/json`);
-
     if (!profile || typeof profile !== "object" || !profile.id) {
       throw new Error("profil Fabric invalide");
+    }
+
+    if (dejaLa) {
+      const attendu = JSON.stringify(Object.assign({}, profile, { id: name }));
+      let local = null;
+      try {
+        local = JSON.stringify(JSON.parse(fs.readFileSync(
+          path.join(this.versionsDir, name, name + ".json"), "utf8")));
+      } catch { /* illisible : on le reecrit */ }
+      if (local === attendu) {
+        report(100, "Fabric " + loaderVersion + " deja installe.");
+        return { ok: true, profile: name, loaderVersion, alreadyPresent: true };
+      }
+      this.log.warn("Profil Fabric local different de celui publie : reecrit.");
     }
 
     report(70, "Ecriture du profil...");

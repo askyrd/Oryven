@@ -203,6 +203,8 @@ function getJson(urlStr) {
  *
  * Renvoie null a la moindre anomalie — reseau, format, statut : l'absence
  * d'empreinte se traite en amont, elle ne doit jamais valoir acceptation. */
+const empreintesPubliees = new Map();
+const depotsInjoignables = new Map();   // hote -> instant de l'echec
 async function sha1Publiee(urlStr) {
   try {
     /* Meme suivi de redirection que le telechargement, et pour la meme
@@ -307,11 +309,28 @@ async function ensureFileSeul(urlStr, dest, expectedSha1, expectedSize) {
       const st = fs.statSync(dest);
       if (expectedSize && st.size !== expectedSize) {
         // taille incorrecte -> retelechargement
-      } else if (expectedSha1) {
-        const got = await sha1File(dest);
-        if (got === expectedSha1) return { downloaded: false, verified: true };
       } else {
-        return { downloaded: false, verified: false };
+        /* Bibliotheque deja presente sans empreinte au profil (Fabric, ASM) :
+           on la compare a celle que publie le depot. Sinon, remplacer
+           sponge-mixin ou fabric-loader dans libraries/ par une copie
+           trafiquee passait sans un mot. Hors ligne, on garde le fichier. */
+        let attendue = expectedSha1;
+        if (!attendue) {
+          try {
+            const hote = new URL(urlStr).hostname;
+            if (!MOJANG_HOSTS.has(hote) && !(Date.now() - (depotsInjoignables.get(hote) || 0) < 300000)) {
+              attendue = empreintesPubliees.get(urlStr) || await sha1Publiee(urlStr);
+              if (attendue) empreintesPubliees.set(urlStr, attendue);
+              /* Un depot muet est laisse cinq minutes : hors ligne, on ne
+                 fait pas attendre chaque bibliotheque. */
+              else depotsInjoignables.set(hote, Date.now());
+            }
+          } catch { /* adresse illisible : verification impossible */ }
+        }
+        if (!attendue) return { downloaded: false, verified: false };
+        const got = await sha1File(dest);
+        if (got === attendue) return { downloaded: false, verified: true };
+        expectedSha1 = expectedSha1 || attendue;
       }
     } catch { /* on retelecharge */ }
   }
@@ -1173,7 +1192,10 @@ function empreintesEmbarquees(racine) {
   const dir = path.join(racine || __dirname, "assets", "mods");
   try {
     for (const f of fs.readdirSync(dir)) {
-      if (!BUILTIN_MOD_RE.test(f)) continue;
+      /* Tous les jars livres, pas seulement les notres : la Fabric API que
+         le launcher pose a cote du mod 1.21 etait sinon prise pour un mod
+         inconnu, ce qui poussait a eteindre le blocage tout entier. */
+      if (!f.toLowerCase().endsWith(".jar")) continue;
       if (/-(sources|dev|shadow)\.jar$/i.test(f)) continue;
       try {
         set.add(crypto.createHash("sha256")
@@ -1217,14 +1239,24 @@ function scanModsFolder(gameDir, allowlist, racineAssets) {
     jars = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith(".jar"));
   } catch { return vide; }
 
-  const allow = new Set((allowlist || []).map((x) => x.toLowerCase()));
+  /* La liste blanche porte des EMPREINTES, plus des noms. Avant, autoriser
+     « sodium.jar » autorisait n'importe quel fichier appele ainsi : il
+     suffisait de renommer un client de triche. Elle n'est plus ecrite que
+     par le launcher lui-meme, apres un telechargement verifie (Sodium,
+     Iris, OptiFabric) ou un import d'OptiFine controle. Une entree sans
+     empreinte (ancien format « nom: true ») ne vaut plus rien. */
+  const allow = new Set(
+    (Array.isArray(allowlist) ? allowlist : Object.values(allowlist || {}))
+      .filter((h) => typeof h === "string" && /^[0-9a-f]{64}$/.test(h)));
   const officielles = empreintesEmbarquees(racineAssets);
 
   const unknown = [];
   const usurpateurs = [];
 
   for (const j of jars) {
-    if (allow.has(j.toLowerCase())) continue;      // choix explicite du joueur
+    const chemin = path.join(dir, j);
+    const vu = (allow.size || officielles.size) ? empreinteFichier(chemin) : null;
+    if (vu && allow.has(vu)) continue;              // installe par le launcher
 
     if (BUILTIN_MOD_RE.test(j)) {
       /* Porte le nom du mod EverGreen : on exige le CONTENU correspondant.
@@ -1232,12 +1264,12 @@ function scanModsFolder(gameDir, allowlist, racineAssets) {
          assets/mods absent — on ne peut rien exiger, et on retombe sur
          l'ancien comportement plutot que de bloquer le travail. */
       if (!officielles.size) continue;
-      const vu = empreinteFichier(path.join(dir, j));
       if (vu && officielles.has(vu)) continue;     // authentique
       usurpateurs.push(j);
       continue;
     }
 
+    if (vu && officielles.has(vu)) continue;       // livre avec le launcher (Fabric API)
     unknown.push(j);
   }
 
@@ -1281,6 +1313,27 @@ async function resolveVersionJson(gameDir, versionId) {
       // Profil local illisible : on le laisse de cote et on tente Mojang,
       // qui le reecrira s'il s'agit d'une version officielle.
       json = null;
+    }
+  }
+
+  /* Un profil officiel lu sur le disque n'etait jamais compare a Mojang :
+     y ajouter une bibliotheque (un client de triche sur le classpath), ou
+     changer l'empreinte du jar client avant de le remplacer, passait. Quand
+     Mojang repond, on exige le fichier publie, et on le reecrit s'il a
+     change. Hors ligne, le profil local reste utilisable. Les profils
+     Fabric, absents du manifeste, sont reverifies par FabricInstaller. */
+  if (json) {
+    let entree = null;
+    try {
+      const manifest = await getJson(MANIFEST);
+      entree = (manifest.versions || []).find((v) => v.id === versionId) || null;
+    } catch { /* hors ligne */ }
+    if (entree && entree.sha1) {
+      const vu = await sha1File(localFile).catch(() => null);
+      if (vu !== entree.sha1) {
+        await ensureFile(entree.url, localFile, entree.sha1);
+        json = JSON.parse(fs.readFileSync(localFile, "utf8"));
+      }
     }
   }
 

@@ -100,6 +100,7 @@ let cfg = readCfg();
 
 const { SaveManager } = require("./core/SaveManager");
 const { SurveillanceMods } = require("./core/SurveillanceMods");
+const Integrite = require("./core/Integrite");
 const { CurrencyManager, PlaytimeManager } = require("./core/CurrencyManager");
 const { PromoCodeManager, LocalCodeSource } = require("./core/PromoCodeManager");
 const { CosmeticManager, ShopManager, requeteSure } = require("./core/ShopManager");
@@ -476,7 +477,7 @@ const localApi = new LocalApi(console, {
  * « ouvre ce chemin » : les chemins sont construits ici, a partir du dossier
  * de jeu configure, et jamais recus.
  */
-function ouvrirDossierJeu(quoi, versionId) {
+async function ouvrirDossierJeu(quoi, versionId) {
   const gameDir = gameDirPour(versionId || null);
 
   /* Liste fermee. Ajouter une entree ici est un choix explicite ; il n'y a
@@ -508,7 +509,9 @@ function ouvrirDossierJeu(quoi, versionId) {
        prise : l'ouvrir sans le creer donnerait une erreur systeme opaque
        plutot qu'une fenetre vide, qui est la bonne reponse. */
     fs.mkdirSync(cible, { recursive: true });
-    shell.openPath(cible);
+    /* openPath ne leve pas : il rend une chaine, vide si tout va bien. */
+    const erreur = await shell.openPath(cible);
+    if (erreur) return { ok: false, error: "ouverture impossible" };
     return { ok: true, path: cible };
   } catch (e) {
     console.error("Ouverture de dossier impossible :", e.message);
@@ -1722,7 +1725,7 @@ ipcMain.on("win-size", (_e, preset) => {
 const ALLOWED_KEYS = new Set([
   "clientId", "authMode", "ramMin", "ramMax", "gameDir",
   "winSize", "lastVersion", "servers", "mods", "extraJvm", "javaPath",
-  "blockUnknownMods", "autoJava", "apiEndpoint", "modsAllowlist",
+  "autoJava", "apiEndpoint",
   "statutPresence", "largeurJeu", "hauteurJeu", "pleinEcran",
   "profils", "profilActif", "clientVersion",
 ]);
@@ -1825,10 +1828,8 @@ function publicCfg() {
     lastVersion: cfg.lastVersion || null,
     servers: Array.isArray(cfg.servers) ? cfg.servers : [],
     mods: cfg.mods || {},
-    modsAllowlist: cfg.modsAllowlist || {},
     extraJvm: cfg.extraJvm || "",
     javaPath: cfg.javaPath || "",
-    blockUnknownMods: cfg.blockUnknownMods !== false,
     autoJava: cfg.autoJava !== false,
     account: cfg.account || null,
     compteJeu: cfg.account && cfg.account.mode === "msa" ? compteJeuValide() : null,
@@ -2083,21 +2084,9 @@ ipcMain.handle("cfg-set", (_e, patch) => {
        endroits mais absente de cette liste et ecrite nulle part : elle valait
        donc toujours undefined, et le controle « bloquer les mods inconnus »
        refusait tout, y compris le jar du launcher lui-meme. */
-    if (k === "modsAllowlist") {
-      if (!v || typeof v !== "object" || Array.isArray(v)) continue;
-      const clean = {};
-      for (const name of Object.keys(v).slice(0, 200)) {
-        // Un nom de fichier, jamais un chemin : la valeur sert a comparer
-        // avec le contenu de mods/, pas a ouvrir quoi que ce soit.
-        if (typeof name === "string" && name.length < 260
-            && !name.includes("/") && !name.includes("\\")
-            && v[name] === true) {
-          clean[name] = true;
-        }
-      }
-      cfg.modsAllowlist = clean;
-      continue;
-    }
+    /* modsAllowlist et blockUnknownMods ne sont plus reglables depuis
+       l'interface : la liste blanche n'est ecrite que par le launcher
+       (autoriserMods), et le blocage des mods inconnus ne s'eteint plus. */
     /* L'adresse de l'API n'est pas un reglage comme un autre : elle est
        recopiee dans config.json, que le mod Java lit en jeu pour y envoyer
        l'UUID, le pseudo et l'adresse du serveur courant (voir
@@ -2358,10 +2347,67 @@ let irisEnCours = false;
 
 /* Les jars que le joueur vient d'installer d'un clic entrent dans la liste
    blanche des mods : c'est son choix explicite. */
+/* Sceau de la liste blanche.
+ *
+ * config.json est un fichier texte : y coller l'empreinte d'un client de
+ * triche l'aurait fait accepter. La liste est donc scellee par un HMAC dont
+ * la cle est chiffree par Windows (safeStorage, comme le jeton Microsoft).
+ * Une liste modifiee a la main perd son sceau et ne vaut plus rien : seuls
+ * les jars Oryven et la Fabric API livree restent acceptes. */
+const SCEAU_MODS_FILE = path.join(DATA_DIR, "mods-sceau.bin");
+let _cleSceauMods = null;
+function cleSceauMods() {
+  if (_cleSceauMods) return _cleSceauMods;
+  if (!safeStorage.isEncryptionAvailable()) return null;
+  try {
+    if (fs.existsSync(SCEAU_MODS_FILE)) {
+      const k = Buffer.from(safeStorage.decryptString(fs.readFileSync(SCEAU_MODS_FILE)), "hex");
+      if (k.length === 32) { _cleSceauMods = k; return k; }
+    }
+  } catch { /* cle illisible : on en refait une, l'ancienne liste tombe */ }
+  const k = crypto.randomBytes(32);
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(SCEAU_MODS_FILE, safeStorage.encryptString(k.toString("hex")), { mode: 0o600 });
+  } catch { return null; }
+  _cleSceauMods = k;
+  return k;
+}
+function sceauMods(liste) {
+  const k = cleSceauMods();
+  if (!k) return null;
+  const canon = JSON.stringify(Object.keys(liste).sort().map((n) => [n, liste[n]]));
+  return crypto.createHmac("sha256", k).update(canon).digest("hex");
+}
+/** La liste blanche, seulement si son sceau est intact. */
+function modsAutorises() {
+  const l = cfg.modsAllowlist;
+  if (!l || typeof l !== "object" || Array.isArray(l) || !Object.keys(l).length) return {};
+  const s = sceauMods(l);
+  if (s && typeof cfg.modsAllowlistSceau === "string" && s.length === cfg.modsAllowlistSceau.length
+      && crypto.timingSafeEqual(Buffer.from(s), Buffer.from(cfg.modsAllowlistSceau))) return l;
+  console.warn("Liste blanche des mods ignoree : sceau absent ou invalide.");
+  return {};
+}
+
 function autoriserMods(fichiers) {
-  const liste = Object.assign({}, cfg.modsAllowlist || {});
-  for (const f of fichiers) liste[f] = true;
+  /* On retient l'EMPREINTE du fichier pose, pas son nom : un jar renomme
+     ou remplace apres coup redevient inconnu. Les entrees d'un autre
+     format (anciennes « nom: true ») sont abandonnees au passage. */
+  const modsDir = path.join(gameDirPour(cfg.lastVersion || null), "mods");
+  const liste = {};
+  for (const [nom, h] of Object.entries(modsAutorises())) {
+    if (typeof h === "string" && /^[0-9a-f]{64}$/.test(h)) liste[nom] = h;
+  }
+  for (const f of fichiers || []) {
+    const nom = path.basename(String(f));
+    try {
+      liste[nom] = crypto.createHash("sha256")
+        .update(fs.readFileSync(path.join(modsDir, nom))).digest("hex");
+    } catch { delete liste[nom]; }
+  }
   cfg.modsAllowlist = liste;
+  cfg.modsAllowlistSceau = sceauMods(liste) || undefined;
   saveState();
 }
 ipcMain.handle("iris-install", async () => {
@@ -2502,7 +2548,8 @@ ipcMain.handle("shader-open-folder", async () => {
   const mgr = shaderMgr();
   mgr.ensurePacksDir();
   try {
-    await shell.openPath(mgr.packsDir);
+    const erreur = await shell.openPath(mgr.packsDir);   // rend une chaine, ne leve pas
+    if (erreur) return { ok: false, error: erreur };
     return { ok: true, path: mgr.packsDir };
   } catch (e) {
     return { ok: false, error: String(e && e.message || e) };
@@ -2840,6 +2887,9 @@ ipcMain.handle("promo-redeem", async (_e, code) => {
         deja_utilise: "Ce code a deja ete utilise sur ce compte.",
         session_expiree: "Session Microsoft expiree, reconnecte-toi.",
         trop_de_requetes: "Trop de tentatives. Patiente une minute.",
+        /* Le relais refuse un code qui ferait depasser le plafond du compte
+           courant : le code reste utilisable plus tard, ce n'est pas une panne. */
+        compte_plein: "Ton compte courant est plein : depose des Ory Coins en epargne, puis reessaie. Le code reste valable.",
       }[r.error] || "Verification impossible pour l'instant.";
       return { ok: false, code: r.error, message };
     }
@@ -3584,7 +3634,59 @@ ipcMain.handle("game-launch", async (_e, versionId) => {
   }
 });
 
+/**
+ * Autocontrole d'integrite, calcule une fois et retenu.
+ *
+ * Seulement sur un launcher empaquete : en developpement (sources, pas de
+ * manifeste), on ne verifie rien, sinon la moindre edition de travail
+ * bloquerait le lancement. Empaquete sans manifeste vaut rompu : c'est le
+ * cas « on a supprime integrite.json pour contourner le controle ».
+ */
+let _integrite = null;
+function verifierIntegrite() {
+  if (_integrite !== null) return _integrite;
+  if (!app.isPackaged) {
+    _integrite = { ok: true, modifies: [], manquants: [], ajoutes: [] };
+    return _integrite;
+  }
+  const manifestePath = path.join(__dirname, "integrite.json");
+  let manifeste = null;
+  try {
+    manifeste = JSON.parse(fs.readFileSync(manifestePath, "utf8"));
+  } catch {
+    _integrite = { ok: false, modifies: [], manquants: ["integrite.json"], ajoutes: [] };
+    return _integrite;
+  }
+  try {
+    _integrite = Integrite.verifier(__dirname, manifeste);
+  } catch (e) {
+    console.error("Controle d'integrite impossible :", e.message);
+    _integrite = { ok: false, modifies: [], manquants: [], ajoutes: [] };
+  }
+  if (!_integrite.ok) {
+    console.error("INTEGRITE ROMPUE — fichiers touches :",
+      [].concat(_integrite.modifies, _integrite.manquants, _integrite.ajoutes).join(", "));
+  }
+  return _integrite;
+}
+
 async function lancerPartie(versionId) {
+  /* Launcher modifie : on refuse de lancer le jeu. Un fichier du launcher a
+     ete change (triche glissee dans le code). On ne bloque pas le launcher
+     entier — un faux positif ne doit pas interdire de se connecter ou de
+     lire ses messages — mais le jeu ne part pas tant qu'il est altere. */
+  const integre = verifierIntegrite();
+  if (!integre.ok) {
+    return {
+      ok: false,
+      blocked: true,
+      integrite: true,
+      error: "Lancement bloque : le launcher a ete modifie (fichiers du "
+           + "launcher alteres). Reinstalle Oryven Client depuis le site "
+           + "officiel pour retrouver une version intacte.",
+    };
+  }
+
   /* Les reglages de la PARTIE viennent du profil de cette version.
    *
    * Ils etaient globaux : changer la memoire pour la 1.8.9 la changeait
@@ -3701,7 +3803,7 @@ async function lancerPartie(versionId) {
   }
 
   /* --- Controle des mods avant lancement --- */
-  const allow = Object.keys(cfg.modsAllowlist || {});
+  const allow = modsAutorises();
   const scan = gameLauncher.scanModsFolder(gameDir, allow);
 
   /* Un jar qui porte le NOM du mod EverGreen sans en avoir le contenu.
@@ -3756,7 +3858,7 @@ async function lancerPartie(versionId) {
     scan.usurpateurs = [];
   }
 
-  if (cfg.blockUnknownMods !== false && scan.unknown.length) {
+  if (scan.unknown.length) {
     return {
       ok: false,
       blocked: true,
@@ -3768,7 +3870,7 @@ async function lancerPartie(versionId) {
       error: "Lancement bloque : " + scan.unknown.length +
              " fichier(s) .jar non reconnu(s) dans " + path.join(gameDir, "mods") +
              " — " + scan.unknown.join(", ") +
-             ". Retire-les, ou desactive le blocage dans les Options.",
+             ". Seuls les mods installes par le launcher sont acceptes : retire-les pour jouer.",
     };
   }
 
@@ -4162,14 +4264,6 @@ const surveillances = new Map();
 
 function demarrerSurveillance(gameDir) {
   if (surveillances.has(gameDir)) return;   // deja surveille par une autre partie
-
-  if (cfg.blockUnknownMods === false) {
-    /* Le joueur a explicitement desactive le blocage des mods inconnus. Le
-       surveiller quand meme irait contre un choix qu'il a fait en
-       connaissance de cause, et transformerait un reglage en piege. */
-    console.log("Surveillance des mods desactivee (blocage des mods inconnus eteint).");
-    return;
-  }
 
   const surveillance = new SurveillanceMods(
     path.join(gameDir, "mods"),
@@ -5170,7 +5264,7 @@ ipcMain.handle("friends-remove", (_e, friendshipId) => {
 ipcMain.handle("security-audit", () => {
   const wc = win ? win.webContents.getLastWebPreferences() : {};
   const gameDir = gameDirPour(null);
-  const scan = gameLauncher.scanModsFolder(gameDir, Object.keys(cfg.modsAllowlist || {}));
+  const scan = gameLauncher.scanModsFolder(gameDir, modsAutorises());
   const extra = String(cfg.extraJvm || "").split(/\s+/).filter(Boolean);
   const screened = gameLauncher.screenJvmArgs(extra);
 
@@ -5215,8 +5309,14 @@ ipcMain.handle("security-audit", () => {
         })() },
       { k: "Filtrage des agents Java", ok: screened.rejected.length === 0, v: screened.rejected.length ? "arguments refuses : " + screened.rejected.join(" ") : "aucun argument suspect" },
       { k: "Protection Log4Shell", ok: true, v: "formatMsgNoLookups actif" },
-      { k: "Blocage des mods inconnus", ok: cfg.blockUnknownMods !== false, v: cfg.blockUnknownMods !== false ? "actif" : "desactive" },
+      { k: "Blocage des mods inconnus", ok: true, v: "toujours actif" },
       { k: "Jars non reconnus dans mods/", ok: scan.unknown.length === 0, v: scan.unknown.length ? scan.unknown.join(", ") : "aucun" },
+      { k: "Integrite du launcher", ok: verifierIntegrite().ok, v: (() => {
+          if (!app.isPackaged) return "developpement (non verifiee)";
+          const i = verifierIntegrite();
+          const touches = [].concat(i.modifies, i.manquants, i.ajoutes);
+          return i.ok ? "fichiers intacts" : "MODIFIE : " + touches.slice(0, 5).join(", ");
+        })() },
     ],
   };
 });
@@ -5228,6 +5328,41 @@ ipcMain.handle("security-audit", () => {
 function varInt(v) { const b = []; do { let t = v & 0x7f; v >>>= 7; if (v !== 0) t |= 0x80; b.push(t); } while (v !== 0); return Buffer.from(b); }
 function pk(id, d) { const body = Buffer.concat([varInt(id), d]); return Buffer.concat([varInt(body.length), body]); }
 function pstr(s) { const b = Buffer.from(s, "utf8"); return Buffer.concat([varInt(b.length), b]); }
+
+/* Lit un VarInt a partir de `pos`. Rend { v, n } (valeur, octets lus), ou
+   null s'il manque des octets ; leve sur un VarInt de plus de 5 octets. */
+function lireVarInt(buf, pos) {
+  let v = 0;
+  for (let i = 0; i < 5; i++) {
+    if (pos + i >= buf.length) return null;
+    const o = buf[pos + i];
+    v |= (o & 0x7f) << (7 * i);
+    if (!(o & 0x80)) return { v: v >>> 0, n: i + 1 };
+  }
+  throw new Error("VarInt trop long");
+}
+
+/* Le JSON de la reponse « status » : longueur du paquet, identifiant, puis
+   chaine prefixee de sa longueur. Rend null tant que le paquet n'est pas
+   complet.
+
+   On cherchait auparavant le premier « { » du tampon. Mais l'en-tete est fait
+   de VarInt, et le dernier octet d'un VarInt peut valoir 0x7B : une reponse
+   d'environ 15,7 Ko (icone comprise, chose courante) commencait alors sur un
+   faux « { », l'analyse echouait a chaque morceau, et le serveur s'affichait
+   « Reponse illisible » a chaque fois. */
+function jsonStatut(buf) {
+  const lg = lireVarInt(buf, 0);
+  if (!lg) return null;
+  if (buf.length < lg.n + lg.v) return null;
+  const id = lireVarInt(buf, lg.n);
+  if (!id) throw new Error("paquet tronque");
+  const ls = lireVarInt(buf, lg.n + id.n);
+  if (!ls) throw new Error("paquet tronque");
+  const debut = lg.n + id.n + ls.n;
+  if (debut + ls.v > lg.n + lg.v) throw new Error("chaine hors du paquet");
+  return buf.slice(debut, debut + ls.v).toString("utf8");
+}
 
 /**
  * Hote et port reellement a joindre pour une adresse saisie.
@@ -5317,11 +5452,10 @@ async function pingServeur(address) {
     sock.on("data", (ch) => {
       buf = Buffer.concat([buf, ch]);
       if (buf.length > 262144) { sock.destroy(); return resolve({ ok: false, error: "Reponse trop volumineuse" }); }
-      const s = buf.indexOf(0x7b);
-      if (s === -1) return;
       try {
-        const str = buf.slice(s).toString("utf8");
-        const j = JSON.parse(str.slice(0, str.lastIndexOf("}") + 1));
+        const str = jsonStatut(buf);
+        if (str === null) return;   // paquet incomplet : attendre la suite
+        const j = JSON.parse(str);
 
         /* La reponse est construite AVANT de desarmer le minuteur.
          *
