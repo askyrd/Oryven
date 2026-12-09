@@ -175,6 +175,6 @@ public class WaypointsMod extends HudMod {
 
 	@Override
 	public int hauteur() {
-		return Math.max(1, lignesDessinees) * (15);
+		return Math.max(1, lignesDessinees) * (StyleHud.hauteurLigne() + 1);
 	}
 }

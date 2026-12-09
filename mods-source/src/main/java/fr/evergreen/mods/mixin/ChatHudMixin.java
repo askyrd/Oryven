@@ -33,7 +33,14 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 @Mixin(ChatHud.class)
 public class ChatHudMixin {
 
-    @ModifyVariable(method = "addMessage", at = @At("HEAD"), argsOnly = true, require = 0)
+    /* UNE surcharge, nommee par sa signature. ChatHud en a trois du meme nom
+       (Text), (Text, int) et la privee (Text, int, int, boolean), qui
+       s'appellent en chaine : « addMessage » tout court les visait toutes, et
+       chaque message recevait son horodatage trois fois. (Text, int) voit
+       passer chaque nouveau message une fois ; la privee sert aussi a
+       re-empiler le chat apres un redimensionnement, ou un horodatage de
+       plus serait faux. Releve dans le jar mappe de la 1.8.9. */
+    @ModifyVariable(method = "addMessage(Lnet/minecraft/text/Text;I)V", at = @At("HEAD"), argsOnly = true, require = 0)
     private Text evergreen$stamp(Text message) {
         if (!ModManager.isModEnabled("chat")) return message;
         try {

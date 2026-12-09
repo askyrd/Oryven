@@ -60,9 +60,11 @@ public class GameRendererMixin {
            sortie du zoom sautait d'un coup a la vue normale, quoi que dise
            la transition douce. */
         ZoomMod zoom = ZoomMod.instance;
-        if (zoom == null || zoom.getFactor() == 1.0) return;
+        if (zoom == null) return;
+        final double facteur = zoom.getFactor(tickDelta);
+        if (facteur == 1.0) return;
 
         double fov = cir.getReturnValue();
-        cir.setReturnValue((float) (fov / zoom.getFactor()));
+        cir.setReturnValue((float) (fov / facteur));
     }
 }

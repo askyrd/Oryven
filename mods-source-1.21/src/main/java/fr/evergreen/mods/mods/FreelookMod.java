@@ -89,6 +89,7 @@ public class FreelookMod extends HudMod {
             if (down && !enfoncee) {
                 if (!active) {
                     saved = client.options.getPerspective();
+                    saisirRegard(client);
                     client.options.setPerspective(vue);
                     active = true;
                 } else {
@@ -107,6 +108,7 @@ public class FreelookMod extends HudMod {
             // deja etre en vue exterieure, et le relachement doit le ramener
             // a son reglage, pas a la premiere personne d'office.
             saved = client.options.getPerspective();
+                    saisirRegard(client);
             client.options.setPerspective(vue);
             active = true;
         } else if (!down && active) {
@@ -114,6 +116,46 @@ public class FreelookMod extends HudMod {
             saved = null;
             active = false;
         }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Le regard libre lui-meme                                            */
+    /* ------------------------------------------------------------------ */
+    /*
+     * Changer de perspective ne suffisait pas : le catalogue promet
+     * « regarder sans tourner », et la souris faisait toujours pivoter le
+     * personnage. Pendant le regard libre, la souris deplace donc un angle a
+     * part (camYaw, camPitch), que la camera lit a la place de celui du
+     * joueur (voir RegardLibreCameraMixin) ; le joueur, lui, garde le cap
+     * qu'il avait — on peut regarder derriere soi en courant droit devant.
+     */
+    private float camYaw, camPitch;
+
+    private void saisirRegard(MinecraftClient client) {
+        if (client.player == null) return;
+        camYaw = client.player.getYaw();
+        camPitch = client.player.getPitch();
+    }
+
+    /** Vrai tant que la camera suit le regard libre plutot que le joueur. */
+    public static boolean regardLibre() {
+        FreelookMod m = instance;
+        return m != null && m.active && m.isEnabled();
+    }
+
+    public static float camYaw() { return instance == null ? 0f : instance.camYaw; }
+    public static float camPitch() { return instance == null ? 0f : instance.camPitch; }
+
+    /**
+     * Prend un mouvement de souris, en degres. Rend faux si le regard libre
+     * n'est pas actif : le mouvement revient alors au joueur.
+     */
+    public static boolean tourner(float dYaw, float dPitch) {
+        if (!regardLibre()) return false;
+        FreelookMod m = instance;
+        m.camYaw += dYaw;
+        m.camPitch = Math.max(-90f, Math.min(90f, m.camPitch + dPitch));
+        return true;
     }
 
     @Override

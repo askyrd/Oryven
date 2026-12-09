@@ -1,0 +1,14 @@
+{
+  "src": "C:/chemin/vers/fond.mp4",
+  "out": "C:/chemin/vers/sortie",
+  "fps": 12,
+  "largeur": 1600,
+  "hauteur": 896,
+  "tuile": 64,
+  "qualite": 0.80,
+  "cle": 10,
+  "seuilPixel": 60,
+  "seuilMoyen": 3.5,
+  "seuilPart": 0.01,
+  "apercu": [600, 1240]
+}

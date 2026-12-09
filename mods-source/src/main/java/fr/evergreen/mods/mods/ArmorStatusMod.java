@@ -18,7 +18,10 @@ import net.minecraft.item.ItemStack;
  */
 public class ArmorStatusMod extends HudMod {
 
-    private static final String[] LABELS = { "Bottes", "Jambes", "Torse", "Casque", "Main" };
+    /* Du haut vers le bas, comme sur le joueur et comme en 1.21 : armor[] range
+       les pieces des bottes au casque, et la liste commencait par les bottes. */
+    private static final int[] ORDRE = { 3, 2, 1, 0 };
+    private static final String[] LABELS = { "Casque", "Torse", "Jambes", "Bottes", "Main" };
 
     public ArmorStatusMod() {
         this.x = 10;
@@ -39,7 +42,7 @@ public class ArmorStatusMod extends HudMod {
         final boolean pourcent = opt("pourcent", true);
 
         for (int i = 0; i < dernier; i++) {
-            ItemStack stack = (i < 4) ? player.inventory.armor[i] : player.inventory.getMainHandStack();
+            ItemStack stack = (i < 4) ? player.inventory.armor[ORDRE[i]] : player.inventory.getMainHandStack();
             if (stack == null) continue;
 
             if (stack.isDamageable()) {

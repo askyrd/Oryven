@@ -81,7 +81,12 @@ for (const [f, src] of sources) {
     if (!champs) continue;
 
     const { ligne, champs: lus } = champsLus(src, lignes, m.index, v);
+    /* Sans await, une fonction async rend une PROMESSE : `.then`, `.catch`
+       et `.finally` sont les siens, pas des champs de l'objet attendu
+       (main.js : `const solde = portefeuille(); solde.catch(...)`). */
+    const promesse = !/\bawait\s+[A-Za-z_$][\w$]*\s*\($/.test(m[0]);
     for (const champ of lus) {
+      if (promesse && (champ === "then" || champ === "catch" || champ === "finally")) continue;
       lectures.push({ f, v, fn, champ });
       if (!champs.has(champ)) {
         fantomes.push({ f, ligne, lu: v + "." + champ, fn,

@@ -19,7 +19,9 @@
     "TableauScoresMixin",
     "EtiquetteSoiMixin",
     "JetonJournalMixin",
-    "ClientBrandMixin"
+    "ClientBrandMixin",
+    "RegardLibreMixin",
+    "RegardLibreCameraMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -234,15 +234,16 @@ console.log("=== Cote LAUNCHER : tout chemin qui change l'equipement reecrit ===
 
   /* Hors partie, on n'ecrit RIEN : le lancement ecrira ces fichiers de toute
      facon, et les dater d'avance tromperait qui les lit. */
-  ok(/if \(!dossierCosmetiquesEnJeu\) return;/.test(src),
+  ok(/if \(!dossiersCosmetiquesEnJeu\.size\) return;/.test(src),
      "hors partie, rien n'est reecrit");
 
   /* Le dossier retenu est celui de CETTE partie — le reglage global peut
      viser un autre dossier que celui de la version lancee. Le meme defaut,
-     dans sa version spatiale, est deja documente au lancement. */
-  ok(/dossierCosmetiquesEnJeu = gameDir;/.test(src),
+     dans sa version spatiale, est deja documente au lancement. Depuis les
+     instances multiples, c'est un ENSEMBLE : un dossier par partie lancee. */
+  ok(/dossiersCosmetiquesEnJeu\.add\(gameDir\);/.test(src),
      "le dossier retenu est celui de la partie lancee");
-  ok((src.match(/dossierCosmetiquesEnJeu = null;/g) || []).length >= 2,
+  ok(/dossiersCosmetiquesEnJeu\.delete\(gameDir\);/.test(src),
      "et il est relache quand la partie s'arrete");
 
   /* Le solde : `write()` sans argument retombe sur le portefeuille LOCAL.

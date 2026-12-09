@@ -24,7 +24,10 @@
     "ChatCommandeMixin",
     "CanalEmoteMixin",
     "JetonJournalMixin",
-    "MoletteZoomMixin"
+    "MoletteZoomMixin",
+    "ViseurVanillaMixin",
+    "RegardLibreMixin",
+    "RegardLibreCameraMixin"
   ],
   "injectors": {
     "defaultRequire": 1

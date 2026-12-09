@@ -238,8 +238,10 @@ console.log("\n=== Les cles de traduction ne sont plus affichees brutes ===");
      « potion.moveSpeed », et c'etait affiche tel quel sous les yeux du
      joueur. */
   const pot = codeSeul(read("mods/PotionEffectsMod.java"));
-  ok(/lisible\(e\.getTranslationKey\(\)\)/.test(pot),
-     "le nom d'effet passe par un nettoyage");
+  /* Traduit par la langue du jeu (I18n) ; le nettoyage reste le repli quand
+     la cle n'a pas de traduction. */
+  ok(/traduit\(e\.getTranslationKey\(\)\)/.test(pot) && /return lisible\(cle\)/.test(pot),
+     "le nom d'effet passe par la traduction du jeu, puis un nettoyage");
   ok(!/nom = e\.getTranslationKey\(\)|name = e\.getTranslationKey\(\)/.test(pot),
      "et jamais directement a l'affichage");
 }

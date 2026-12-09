@@ -441,6 +441,7 @@ public final class ModManager {
             }
 
             positionsHud.clear();
+            couleursHud.clear(); // sinon une couleur retiree survit au rechargement
             if (root.has("modsHud") && root.get("modsHud").isJsonObject()) {
                 JsonObject h = root.getAsJsonObject("modsHud");
                 for (String cle : h.keySet()) {

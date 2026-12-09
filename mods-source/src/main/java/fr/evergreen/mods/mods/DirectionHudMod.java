@@ -19,8 +19,11 @@ public class DirectionHudMod extends HudMod {
 		MinecraftClient client = MinecraftClient.getInstance();
 		if (client.player == null) return;
 
-		// yaw est un champ direct en 1.8.9 (pas de getYaw()).
-		float yaw = client.player.yaw % 360;
+		/* yaw est un champ direct en 1.8.9 (pas de getYaw()). Il vaut 0 face
+		   au SUD (+Z) et 180 au nord : pris tel quel, la boussole affichait
+		   « N » face au sud. On le ramene a un cap ou 0 est le nord, comme
+		   la 1.21 le fait deja. */
+		float yaw = (client.player.yaw + 180f) % 360;
 		if (yaw < 0) yaw += 360;
 
 		/* Index sur huit secteurs de 45 degres, decale d'un demi-secteur
@@ -42,7 +45,7 @@ public class DirectionHudMod extends HudMod {
 		   servent pas au meme moment, et ensemble ils font une ligne deux
 		   fois plus large. */
 		drawPair(context, "Face", opt("degres", true)
-			? (direction + "  " + String.format("%.0f", yaw) + "\u00B0")
+			? (direction + "  " + String.format(java.util.Locale.ROOT, "%.0f", yaw) + "\u00B0")
 			: direction);
 	}
 

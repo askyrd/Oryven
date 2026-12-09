@@ -24,7 +24,12 @@ public class GameRendererMixin {
         if (!ModManager.isModEnabled("zoom")) return;
 
         ZoomMod zoom = ZoomMod.instance;
-        if (zoom == null || !zoom.isZooming()) return;
+        /* Le facteur LISSE et non la touche : en testant isZooming(), le
+           relachement coupait la transition douce et la vue sautait d'un coup.
+           Et seulement quand le champ suit les reglages (changingFov) : le
+           meme appel sert a la main du joueur, qu'on grossissait avec. */
+        if (zoom == null || !changingFov) return;
+        if (zoom.getFactor(tickDelta) == 1.0) return;
 
         float fov = cir.getReturnValue();
         /* Interpole : le facteur avance a chaque battement (vingt par

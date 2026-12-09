@@ -818,8 +818,31 @@ route que le launcher. « Launcher injoignable » corrige : delai de lecture
 - Plusieurs parties a la fois ; le temps de jeu ne compte qu'une fois.
 - Police des menus rasterisee a la densite reelle de l'ecran, lettres
   alignees au pixel. Non teste en jeu.
-- Video de fond : NON amelioree (768 px, 10 i/s) — pas de ffmpeg sur la
-  machine pour la reencoder.
+- Video de fond : REFAITE le 09/12 — 1600 x 896 a 12 i/s (avant 768 px, 10 i/s),
+  format OFND v2 par tuiles (seules les tuiles qui changent sont stockees),
+  54 Mo. Encodeur sans ffmpeg, sur l Electron du launcher : tools/fond-menu/.
+  Decodage mesure a 11,6 ms par image en moyenne. Non teste en jeu.
+
+### Revue complete des mods (09/12)
+
+Corriges dans les deux arbres sauf mention :
+- Regard libre reel (mixins RegardLibre*) : la souris tourne la camera,
+  plus le joueur ; avant, seule la perspective changeait.
+- Coordonnees : direction et biome ajoutes (promis par le catalogue),
+  chacun desactivable ; arrondi par plancher et format Locale.ROOT.
+- 1.8.9 : viseur en double (ViseurVanillaMixin), heure du chat ajoutee
+  trois fois (ChatHudMixin vise la bonne surcharge), boussole inversee,
+  armure dans le bon ordre, noms de potions traduits, zoom lisse au
+  relachement et main non zoomee, pastille verte dans la liste Tab.
+- 1.21 : zoom interpole entre deux battements, touches AZERTY dans
+  Keystrokes, hauteurs de ligne reelles (Waypoints, Potions, Armure,
+  BossBar, Nametag).
+- Hauteur declaree juste pour les mods de deux lignes (ItemPhysics, Tab),
+  particules « ocean » visibles hors de l eau, infobulle : identifiant
+  desactive par defaut, couleurs HUD videes au rechargement, une erreur de
+  classe (LinkageError) dans un mod ne casse plus tout le HUD.
+- Toutes les cibles de mixin verifiees resolues dans les jars construits.
+  Rien de tout cela n est encore teste en jeu.
 
 ## Reste a faire
 

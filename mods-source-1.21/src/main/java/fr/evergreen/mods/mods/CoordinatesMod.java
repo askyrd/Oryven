@@ -32,7 +32,42 @@ public class CoordinatesMod extends HudMod {
 		final String fmt = opt("axes", false)
 			? "X " + n + "  Y " + n + "  Z " + n
 			: n + " " + n + " " + n;
-		drawPair(context, "Pos", String.format(fmt, x, y, z));
+		/* Sans decimale, la case et non l arrondi : 127,6 est dans le bloc 127,
+		   comme le dit F3, et « 128 » envoyait le joueur un bloc trop loin. */
+		if (d == 0) { x = Math.floor(x); y = Math.floor(y); z = Math.floor(z); }
+		drawPair(context, "Pos", String.format(java.util.Locale.ROOT, fmt, x, y, z));
+
+		/* Le catalogue promet « coordonnees, biome et direction » : les deux
+		 * dernieres n'etaient jamais dessinees. Une ligne chacune, sous la
+		 * position, chacune desactivable. */
+		final int pas = fr.evergreen.mods.StyleHud.hauteurLigne() + 1;
+		int ly = this.y + pas;
+		if (opt("direction", true)) {
+			fr.evergreen.mods.StyleHud.paire(context, this.x, ly, "Dir", rose(client.player.getYaw()), this.color);
+			ly += pas;
+		}
+		if (opt("biome", true)) {
+			String b = null;
+			try { b = client.world.getBiome(client.player.getBlockPos()).getKey()
+				.map(k -> net.minecraft.text.Text.translatable(k.getValue().toTranslationKey("biome")).getString())
+				.orElse(null); } catch (Throwable ignore) { /* pas de biome lisible */ }
+			if (b != null && !b.isEmpty()) {
+				fr.evergreen.mods.StyleHud.paire(context, this.x, ly, "Biome", b, this.color);
+			}
+		}
+	}
+
+	/** Le cap en huit points ; dans Minecraft, un lacet de 0 regarde le sud. */
+	private static String rose(float lacet) {
+		final String[] r = { "S", "SO", "O", "NO", "N", "NE", "E", "SE" };
+		float l = ((lacet % 360f) + 360f) % 360f;
+		return r[Math.round(l / 45f) % 8];
+	}
+
+	@Override
+	public int hauteur() {
+		int lignes = 1 + (opt("direction", true) ? 1 : 0) + (opt("biome", true) ? 1 : 0);
+		return lignes * (fr.evergreen.mods.StyleHud.hauteurLigne() + 1);
 	}
 
 	@Override
@@ -44,7 +79,11 @@ public class CoordinatesMod extends HudMod {
 			Reglage.curseur("decimales", "Decimales",
 				"Zero suffit pour revenir a un endroit", 0, 2, 1, 0),
 			Reglage.bascule("axes", "Nommer les axes",
-				"« X 128  Y -63  Z 512 » au lieu de « 128 -63 512 »", false));
+				"« X 128  Y -63  Z 512 » au lieu de « 128 -63 512 »", false),
+			Reglage.bascule("direction", "Direction",
+				"Le cap en huit points, sous la position", true),
+			Reglage.bascule("biome", "Biome",
+				"Le biome sous tes pieds", true));
 	}
 
 	@Override

@@ -123,7 +123,7 @@ public class CosmeticParticlesMod extends HudMod {
             case "mystic":    return ParticleType.ENCHANTMENT_TABLE;
             case "galaxy":    return ParticleType.NETHER_PORTAL;
             case "dragon":    return ParticleType.LAVA_DRIP;
-            case "ocean":     return ParticleType.BUBBLE;
+            case "ocean":     return ParticleType.WATER; // BUBBLE meurt hors de l eau
             case "neon":      return ParticleType.FIREWORK_SPARK;
             case "cyber":     return ParticleType.CRIT_MAGIC;
             case "rainbow":   return ParticleType.CRIT;

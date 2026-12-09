@@ -138,6 +138,6 @@ public class BossBarMod extends HudMod {
 
     @Override
     public int hauteur() {
-        return Math.max(1, lignesDessinees) * 13;
+        return Math.max(1, lignesDessinees) * (StyleHud.hauteurLigne() + 1);
     }
 }

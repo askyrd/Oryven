@@ -126,7 +126,7 @@ public class CosmeticKillEffectMod extends HudMod {
             case "sakura"           -> ParticleTypes.CHERRY_LEAVES;
             case "mystic"           -> ParticleTypes.ENCHANT;
             case "galaxy"           -> ParticleTypes.PORTAL;
-            case "ocean"            -> ParticleTypes.BUBBLE;
+            case "ocean"            -> ParticleTypes.SPLASH; // BUBBLE meurt hors de l eau
             case "nature", "forest", "emerald" -> ParticleTypes.HAPPY_VILLAGER;
             case "cyber"            -> ParticleTypes.WAX_ON;
             default                 -> ParticleTypes.CRIT;

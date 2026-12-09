@@ -75,7 +75,7 @@ public class ItemTooltipMod extends HudMod {
                           .formatted(Formatting.GRAY));
         }
 
-        if (vu("identifiant")) {
+        if (vu("identifiant", false)) {
             lines.add(Text.literal(Registries.ITEM.getId(stack.getItem()).toString())
                       .formatted(Formatting.DARK_GRAY));
         }
@@ -87,7 +87,11 @@ public class ItemTooltipMod extends HudMod {
      *  n'existe forcement : elle passe donc par ModManager, comme
      *  ChatMod.decorate. C'est la forme de l'evenement qui l'impose. */
     private static boolean vu(String cle) {
-        return "1".equals(fr.evergreen.mods.ModManager.option("tooltip", cle, "1"));
+        return vu(cle, true);
+    }
+
+    private static boolean vu(String cle, boolean defaut) {
+        return "1".equals(fr.evergreen.mods.ModManager.option("tooltip", cle, defaut ? "1" : "0"));
     }
 
     @Override
@@ -98,7 +102,7 @@ public class ItemTooltipMod extends HudMod {
             Reglage.bascule("quantite", "Quantite",
                 "Le nombre d'objets de la pile, deja lisible sur l'icone", true),
             Reglage.bascule("identifiant", "Identifiant technique",
-                "Utile pour ecrire une commande, bruit le reste du temps", true));
+                "Utile pour ecrire une commande, bruit le reste du temps", false));
     }
 
     /* Le mod n'a pas de presence a l'ecran : tout se joue dans l'infobulle. */

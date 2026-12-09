@@ -55,19 +55,17 @@ public final class FondMenu {
     private static boolean video(int w, int h) {
         try {
             FluxVideo f = flux();
-            int[] px = f.prendre();
+            if (!f.pret()) return false;
             MinecraftClient c = MinecraftClient.getInstance();
-            if (px != null) {
-                if (texture == null) {
-                    texture = new NativeImageBackedTexture(f.largeur(), f.hauteur());
-                    c.getTextureManager().loadTexture(ID, texture);
-                }
-                int[] dest = texture.getPixels();
-                if (dest.length == px.length) {
-                    System.arraycopy(px, 0, dest, 0, px.length);
-                    texture.upload();
-                    aUneImage = true;
-                }
+            if (texture == null) {
+                texture = new NativeImageBackedTexture(f.largeur(), f.hauteur());
+                c.getTextureManager().loadTexture(ID, texture);
+            }
+            /* La copie se fait dans les pixels de la texture, sous le verrou du
+               flux : aucun tableau neuf par image. */
+            if (f.copierDans(texture.getPixels())) {
+                texture.upload();
+                aUneImage = true;
             }
             if (!aUneImage || texture == null) return false;
 

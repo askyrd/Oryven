@@ -124,13 +124,13 @@ public class KeystrokesMod extends HudMod {
 		}
 
 		// Rangee 1 : W, centre.
-		touche(context, x + T + E, y, T, "W", 0, maintenant);
+		touche(context, x + T + E, y, T, nom(client.options.forwardKey, "W"), 0, maintenant);
 
 		// Rangee 2 : A S D.
 		int y2 = y + T + E;
-		touche(context, x,               y2, T, "A", 1, maintenant);
-		touche(context, x + T + E,       y2, T, "S", 2, maintenant);
-		touche(context, x + (T + E) * 2, y2, T, "D", 3, maintenant);
+		touche(context, x,               y2, T, nom(client.options.leftKey, "A"), 1, maintenant);
+		touche(context, x + T + E,       y2, T, nom(client.options.backKey, "S"), 2, maintenant);
+		touche(context, x + (T + E) * 2, y2, T, nom(client.options.rightKey, "D"), 3, maintenant);
 
 		if (!souris) return;
 
@@ -140,6 +140,20 @@ public class KeystrokesMod extends HudMod {
 		int lLmb = T * 2 + E;
 		toucheLarge(context, x, y3, lLmb, T, "LMB", 4, maintenant);
 		toucheLarge(context, x + lLmb + E, y3, T, T, "RMB", 5, maintenant);
+	}
+
+	/* Le nom de la touche REELLEMENT liee, pas « W » en dur : sur un clavier
+	   AZERTY on avance avec Z, et un joueur qui a remappe ses touches voyait
+	   s'allumer une lettre qu'il n'utilise pas. GLFW connait la disposition
+	   du clavier ; la 1.8.9, elle, nomme les touches par leur position. */
+	private static String nom(net.minecraft.client.option.KeyBinding k, String defaut) {
+		try {
+			String n = k.getBoundKeyLocalizedText().getString();
+			if (n == null || n.isEmpty()) return defaut;
+			return n.length() <= 2 ? n.toUpperCase(java.util.Locale.ROOT) : n;
+		} catch (RuntimeException e) {
+			return defaut;
+		}
 	}
 
 	private void touche(DrawContext ctx, int tx, int ty, int cote,

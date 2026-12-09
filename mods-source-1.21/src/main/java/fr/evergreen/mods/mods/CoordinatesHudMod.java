@@ -27,7 +27,7 @@ public class CoordinatesHudMod extends HudMod {
 		   c'est celui que tout le monde emploie, et les X: Y: Z: doublaient la
 		   largeur pour ne rien ajouter. Mais qui DICTE des coordonnees a voix
 		   haute les veut. */
-		drawPair(context, "Block", opt("axes", false)
+		drawPair(context, "Bloc", opt("axes", false)
 			? ("X " + bx + "  Y " + by + "  Z " + bz)
 			: (bx + " " + by + " " + bz));
 	}

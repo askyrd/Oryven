@@ -37,7 +37,9 @@ import java.util.UUID;
 public class PlayerListHudMixin {
 
     /** Losange plein. Present dans la police par defaut de Minecraft. */
-    private static final String MARK = "❖ ";
+    /* Vert, comme le promet le catalogue (« losange vert ») et comme la 1.21 :
+       §a pour le losange, §r pour rendre au nom ses propres couleurs. */
+    private static final String MARK = "\u00a7a\u2756 \u00a7r";
 
     @Inject(method = "getPlayerName", at = @At("RETURN"), cancellable = true, require = 0)
     private void evergreen$mark(PlayerListEntry entry, CallbackInfoReturnable<String> cir) {

@@ -139,7 +139,7 @@ public class CosmeticKillEffectMod extends HudMod {
             case "sakura":                return ParticleType.SPELL;
             case "mystic":                return ParticleType.ENCHANTMENT_TABLE;
             case "galaxy":                return ParticleType.NETHER_PORTAL;
-            case "ocean":                 return ParticleType.BUBBLE;
+            case "ocean":                 return ParticleType.WATER; // BUBBLE meurt hors de l eau
             case "nature": case "forest": case "emerald": return ParticleType.HAPPY_VILLAGER;
             case "cyber":                 return ParticleType.CRIT_MAGIC;
             default:                      return ParticleType.CRIT;

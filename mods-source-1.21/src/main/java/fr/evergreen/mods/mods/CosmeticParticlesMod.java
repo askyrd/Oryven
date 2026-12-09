@@ -104,7 +104,7 @@ public class CosmeticParticlesMod extends HudMod {
             case "mystic"    -> ParticleTypes.ENCHANT;
             case "galaxy"    -> ParticleTypes.PORTAL;
             case "dragon"    -> ParticleTypes.DRIPPING_LAVA;
-            case "ocean"     -> ParticleTypes.BUBBLE;
+            case "ocean"     -> ParticleTypes.SPLASH; // BUBBLE meurt hors de l eau
             case "neon"      -> ParticleTypes.GLOW;
             case "cyber"     -> ParticleTypes.WAX_ON;
             case "rainbow"   -> ParticleTypes.CRIT;

@@ -88,7 +88,12 @@ public class DamageTintMod extends HudMod {
 	@Override
 	public void tick() {
 		MinecraftClient client = MinecraftClient.getInstance();
-		if (client.player == null) return;
+		if (client.player == null) {
+			/* Hors partie : on oublie la vie, sans quoi rejoindre un monde avec
+			   moins de vie que le precedent declenchait un flash sans coup. */
+			lastHealth = -1;
+			return;
+		}
 
 		float health = client.player.getHealth();
 		// Comparaison a la sante precedente, pas au max : getMaxHealth() ne

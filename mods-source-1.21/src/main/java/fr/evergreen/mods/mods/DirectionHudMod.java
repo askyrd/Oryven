@@ -38,7 +38,7 @@ public class DirectionHudMod extends HudMod {
 		   construction ou a decrire un cap a quelqu'un. Les deux ne servent pas
 		   au meme moment, et ensemble ils font une ligne deux fois plus large. */
 		drawPair(context, "Face", opt("degres", true)
-			? (direction + "  " + String.format("%.0f", yaw) + "\u00B0")
+			? (direction + "  " + String.format(java.util.Locale.ROOT, "%.0f", yaw) + "\u00B0")
 			: direction);
 	}
 

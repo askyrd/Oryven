@@ -31,6 +31,10 @@ public class ZoomMod extends HudMod {
     private KeyBinding key;
     private double factor = 4.0;
     private double smoothed = 1.0;
+    /* Valeur du battement precedent : le rendu interpole entre les deux.
+       Sans elle, le champ avancait par paliers de vingt par seconde, visibles
+       a 144 images par seconde. */
+    private double precedent = 1.0;
 
     public ZoomMod() {
         instance = this;
@@ -60,8 +64,10 @@ public class ZoomMod extends HudMod {
      * Sans lissage, l'entree et la sortie de zoom sont instantanees et
      * desorientent : l'oeil perd le point qu'il suivait.
      */
-    public double getFactor() {
-        return smoothed;
+    public double getFactor(float tickDelta) {
+        if (tickDelta < 0f) tickDelta = 0f;
+        if (tickDelta > 1f) tickDelta = 1f;
+        return precedent + (smoothed - precedent) * tickDelta;
     }
 
     /**
@@ -83,6 +89,7 @@ public class ZoomMod extends HudMod {
 
     @Override
     public void tick() {
+        precedent = smoothed;
         double target = isZooming() ? factor : 1.0;
         /* Sans adoucissement, le champ de vision saute d'un coup : c'est
            plus reactif, et beaucoup moins confortable sur une longue
@@ -90,9 +97,10 @@ public class ZoomMod extends HudMod {
            qu'un choix impose. */
         if (!opt("doux", true)) {
             smoothed = target;
+            precedent = target;
             return;
         }
-        smoothed += (target - smoothed) * 0.35;
+        smoothed += (target - smoothed) * 0.5;
         if (Math.abs(target - smoothed) < 0.01) smoothed = target;
     }
 

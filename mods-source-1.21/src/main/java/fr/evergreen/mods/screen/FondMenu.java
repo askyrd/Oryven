@@ -8,7 +8,10 @@ import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.util.Identifier;
 
+import org.lwjgl.system.MemoryUtil;
+
 import java.io.File;
+import java.nio.IntBuffer;
 
 /**
  * Le fond de tous les menus Oryven (1.21) : la video de fond, image par
@@ -40,7 +43,7 @@ public final class FondMenu {
             MinecraftClient c = MinecraftClient.getInstance();
             File f = (c == null || c.runDirectory == null) ? null
                 : new File(new File(new File(c.runDirectory, "evergreen"), "fond"), "menu.pack");
-            flux = new FluxVideo(f);
+            flux = new FluxVideo(f, true);
         }
         return flux;
     }
@@ -56,17 +59,19 @@ public final class FondMenu {
     private static boolean video(DrawContext ctx, int w, int h) {
         try {
             FluxVideo f = flux();
-            int[] px = f.prendre();
+            if (!f.pret()) return false;
             MinecraftClient c = MinecraftClient.getInstance();
-            if (px != null) {
-                if (texture == null) {
-                    texture = new TextureLisse(f.largeur(), f.hauteur());
-                    c.getTextureManager().registerTexture(ID, texture);
-                }
-                NativeImage img = texture.getImage();
-                if (img != null && img.getWidth() * img.getHeight() == px.length) {
-                    int lw = img.getWidth();
-                    for (int i = 0; i < px.length; i++) img.setColorArgb(i % lw, i / lw, px[i] | 0xFF000000);
+            if (texture == null) {
+                texture = new TextureLisse(f.largeur(), f.hauteur());
+                c.getTextureManager().registerTexture(ID, texture);
+            }
+            /* Copie directe dans la memoire de l'image (RGBA, soit ABGR en
+               entier) : setColorArgb pixel par pixel coutait plus d'un million
+               d'appels par image sur le fil de rendu. */
+            NativeImage img = texture.getImage();
+            if (img != null && img.getWidth() == f.largeur() && img.getHeight() == f.hauteur()) {
+                IntBuffer memoire = MemoryUtil.memIntBuffer(img.imageId(), f.largeur() * f.hauteur());
+                if (f.copierDans(memoire)) {
                     texture.upload();
                     aUneImage = true;
                 }

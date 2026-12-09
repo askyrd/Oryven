@@ -50,11 +50,10 @@ public class PotionEffectsMod extends HudMod {
         for (StatusEffectInstance e : effects) {
             if (poses++ >= maxLignes) break;
             /* getTranslationKey() rend « potion.moveSpeed », pas « Vitesse ».
-               C'etait affiche tel quel : une cle interne, sous les yeux du
-               joueur. On la nettoie faute de table de traduction accessible
-               ici — imparfait, mais lisible, ce que la cle brute n'etait
-               pas. */
-            String nom = lisible(e.getTranslationKey());
+               La table de langue du jeu (I18n.translate, relevee dans le jar
+               mappe de la 1.8.9) donne le nom dans la langue du joueur ; le
+               decoupage de la cle ne sert plus que si elle manque. */
+            String nom = traduit(e.getTranslationKey());
 
             int amp = e.getAmplifier();
             if (amp > 0) nom += " " + toRoman(amp + 1);
@@ -94,6 +93,17 @@ public class PotionEffectsMod extends HudMod {
      * nom decoupe vaut mieux qu'une cle interne, et c'est reversible le jour
      * ou la vraie table sera branchee.
      */
+    static String traduit(String cle) {
+        try {
+            String t = net.minecraft.client.resource.language.I18n.translate(cle);
+            /* Une cle absente de la table revient telle quelle. */
+            if (t != null && t.length() > 0 && !t.equals(cle)) return t;
+        } catch (RuntimeException ignore) {
+            /* Table indisponible : le decoupage fera l affaire. */
+        }
+        return lisible(cle);
+    }
+
     static String lisible(String cle) {
         if (cle == null || cle.length() == 0) return "?";
         String court = cle.substring(cle.lastIndexOf('.') + 1);

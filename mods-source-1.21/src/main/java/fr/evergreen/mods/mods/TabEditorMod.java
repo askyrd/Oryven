@@ -68,6 +68,13 @@ public class TabEditorMod extends HudMod {
                 "Moyenne et pire valeur de la partie", true));
     }
 
+    /** Deux lignes quand la seconde est allumee : l'editeur HUD et le
+     *  rangement doivent le savoir, sinon le mod du dessous est recouvert. */
+    @Override
+    public int hauteur() {
+        return (opt("latence", true) ? 2 : 1) * (StyleHud.hauteurLigne() + 1);
+    }
+
     @Override
     public String getModId() {
         return "tabeditor";

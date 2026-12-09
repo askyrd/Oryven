@@ -101,7 +101,10 @@ function corps(signature) {
         /* Elle doit etre gardee par une condition sur enPartie() placee AVANT
            elle. On borne la recherche en arriere pour qu'un enPartie() situe
            ailleurs dans le fichier ne la satisfasse pas par accident. */
-        const avant = code.slice(Math.max(0, i - 700), i);
+        /* 1200 : la bande des serveurs (garde `if (enPartie()) return;` en
+           tete de drawServeurs) dessine ses tuiles avant le bouton « Gerer »,
+           ce qui eloigne la garde de plus de 700 caracteres. */
+        const avant = code.slice(Math.max(0, i - 1200), i);
         ok(/!\s*enPartie\(\)|enPartie\(\)\s*\)\s*\{[^}]*$|if\s*\(\s*enPartie\(\)\s*\)/.test(avant),
            quoi + " n'est pose que hors partie");
       }

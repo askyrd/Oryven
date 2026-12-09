@@ -82,7 +82,10 @@ public final class HudRenderer {
                 if (!mod.isEnabled()) continue;
                 try {
                     mod.render(context, tickCounter);
-                } catch (Exception e) {
+                } catch (RuntimeException | LinkageError e) {
+                    /* LinkageError aussi : une methode du jeu absente de cette
+                       version (NoSuchMethodError) n'est pas une Exception, et
+                       elle aurait fait tomber le jeu a chaque image. */
                     fail(mod, "rendu", e);
                     i--;
                 }
@@ -161,12 +164,12 @@ public final class HudRenderer {
         for (int i = 0; i < mods.size(); i++) {
             HudMod mod = mods.get(i);
             if (!mod.isEnabled()) {
-                try { mod.tickEteint(); } catch (Exception ignore) { }
+                try { mod.tickEteint(); } catch (RuntimeException | LinkageError ignore) { }
                 continue;
             }
             try {
                 mod.tick();
-            } catch (Exception e) {
+            } catch (RuntimeException | LinkageError e) {
                 fail(mod, "battement", e);
                 i--;
             }
@@ -180,7 +183,7 @@ public final class HudRenderer {
      * reproduirait soixante fois par seconde et rendrait le fichier de log
      * inexploitable en quelques secondes.
      */
-    private static void fail(HudMod mod, String phase, Exception e) {
+    private static void fail(HudMod mod, String phase, Throwable e) {
         EverGreenModsEntrypoint.LOGGER.error(
             "Mod '" + mod.getModId() + "' desactive apres une erreur de " + phase + ".", e);
         mods.remove(mod);

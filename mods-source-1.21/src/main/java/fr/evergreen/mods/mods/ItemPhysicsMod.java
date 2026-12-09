@@ -128,6 +128,13 @@ public class ItemPhysicsMod extends HudMod {
                 "Le temps avant que le premier objet au sol disparaisse", true));
     }
 
+    /** Deux lignes quand la seconde est allumee : l'editeur HUD et le
+     *  rangement doivent le savoir, sinon le mod du dessous est recouvert. */
+    @Override
+    public int hauteur() {
+        return (opt("disparition", true) ? 2 : 1) * (StyleHud.hauteurLigne() + 1);
+    }
+
     @Override
     public String getModId() {
         return "itemphysics";

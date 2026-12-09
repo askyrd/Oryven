@@ -108,12 +108,24 @@ public class ItemTooltipMod extends HudMod {
 
         /* Gris fonce : l'identifiant sert quand on ecrit une commande, il
            n'a pas a disputer la vedette au nom de l'objet. */
-        if (vu("identifiant")) lines.add("\u00a78" + stack.getTranslationKey());
+        /* L identifiant du REGISTRE (« minecraft:diamond_sword »), celui qu on
+           tape dans une commande ; getTranslationKey() rendait la cle de
+           langue (« item.swordDiamond »), qui ne sert dans aucune commande. */
+        if (vu("identifiant", false)) {
+            Object id = null;
+            try { id = net.minecraft.item.Item.REGISTRY.getIdentifier(stack.getItem()); }
+            catch (RuntimeException ignore) { }
+            lines.add("\u00a78" + (id != null ? id.toString() : stack.getTranslationKey()));
+        }
     }
 
     /** Un reglage de CE mod, lisible depuis une methode statique. */
     private static boolean vu(String cle) {
-        return "1".equals(fr.evergreen.mods.ModManager.option("tooltip", cle, "1"));
+        return vu(cle, true);
+    }
+
+    private static boolean vu(String cle, boolean defaut) {
+        return "1".equals(fr.evergreen.mods.ModManager.option("tooltip", cle, defaut ? "1" : "0"));
     }
 
     @Override
@@ -124,7 +136,7 @@ public class ItemTooltipMod extends HudMod {
             Reglage.bascule("quantite", "Quantite",
                 "Le nombre d'objets de la pile, deja lisible sur l'icone", true),
             Reglage.bascule("identifiant", "Identifiant technique",
-                "Utile pour ecrire une commande, bruit le reste du temps", true));
+                "Utile pour ecrire une commande, bruit le reste du temps", false));
     }
 
     /* Le mod n'a pas de presence a l'ecran : tout se joue dans l'infobulle. */

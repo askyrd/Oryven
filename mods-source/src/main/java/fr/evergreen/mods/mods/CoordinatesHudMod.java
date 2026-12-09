@@ -28,7 +28,7 @@ public class CoordinatesHudMod extends HudMod {
 		/* Les lettres sont facultatives : dans « 128 -63 512 » l'ordre
 		   suffit, c'est celui que tout le monde emploie. Mais qui DICTE
 		   des coordonnees a voix haute les veut. */
-		drawPair(context, "Block", opt("axes", false)
+		drawPair(context, "Bloc", opt("axes", false)
 			? ("X " + pos.getX() + "  Y " + pos.getY() + "  Z " + pos.getZ())
 			: (pos.getX() + " " + pos.getY() + " " + pos.getZ()));
 	}

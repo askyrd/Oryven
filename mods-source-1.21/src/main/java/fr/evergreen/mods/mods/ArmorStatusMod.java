@@ -36,7 +36,7 @@ public class ArmorStatusMod extends HudMod {
         EquipmentSlot.MAINHAND,
     };
 
-    private static final String[] LABELS = { "Tete", "Torse", "Jambes", "Pieds", "Main" };
+    private static final String[] LABELS = { "Casque", "Torse", "Jambes", "Bottes", "Main" };
 
     public ArmorStatusMod() {
         this.x = 10;
@@ -117,6 +117,6 @@ public class ArmorStatusMod extends HudMod {
 
     @Override
     public int hauteur() {
-        return Math.max(1, lignesDessinees) * (13);
+        return Math.max(1, lignesDessinees) * (StyleHud.hauteurLigne() + 1);
     }
 }

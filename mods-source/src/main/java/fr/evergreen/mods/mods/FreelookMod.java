@@ -9,7 +9,8 @@ import net.minecraft.client.MinecraftClient;
 import org.lwjgl.input.Keyboard;
 
 /**
- * Regard libre : bascule en vue exterieure tant que la touche est maintenue.
+ * Regard libre : vue exterieure, et la souris tourne la camera sans tourner
+ * le joueur, tant que la touche est maintenue (Alt gauche).
  *
  * Touche interrogee directement (voir ZoomMod pour la raison : pas de
  * KeyBindingHelper utilisable). options.perspective est un entier ici, pas
@@ -51,6 +52,7 @@ public class FreelookMod extends HudMod {
             /* Maintenue : on entre en la tenant, on sort en la lachant. */
             if (down && !active) {
                 saved = client.options.perspective;
+                saisirRegard(client);
                 client.options.perspective = vue;
                 active = true;
             } else if (!down && active) {
@@ -70,6 +72,7 @@ public class FreelookMod extends HudMod {
         if (down && !enfoncee) {
             if (!active) {
                 saved = client.options.perspective;
+                saisirRegard(client);
                 client.options.perspective = vue;
                 active = true;
             } else {
@@ -79,6 +82,46 @@ public class FreelookMod extends HudMod {
             }
         }
         enfoncee = down;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Le regard libre lui-meme                                            */
+    /* ------------------------------------------------------------------ */
+    /*
+     * Changer de perspective ne suffisait pas : le catalogue promet
+     * « regarder sans tourner », et la souris faisait toujours pivoter le
+     * personnage. Pendant le regard libre, la souris deplace donc un angle a
+     * part (camYaw, camPitch), que la camera lit a la place de celui du
+     * joueur (voir RegardLibreCameraMixin) ; le joueur, lui, garde le cap
+     * qu'il avait — on peut regarder derriere soi en courant droit devant.
+     */
+    private float camYaw, camPitch;
+
+    private void saisirRegard(MinecraftClient client) {
+        if (client.player == null) return;
+        camYaw = client.player.yaw;
+        camPitch = client.player.pitch;
+    }
+
+    /** Vrai tant que la camera suit le regard libre plutot que le joueur. */
+    public static boolean regardLibre() {
+        FreelookMod m = instance;
+        return m != null && m.active && m.isEnabled();
+    }
+
+    public static float camYaw() { return instance == null ? 0f : instance.camYaw; }
+    public static float camPitch() { return instance == null ? 0f : instance.camPitch; }
+
+    /**
+     * Prend un mouvement de souris, en degres. Rend faux si le regard libre
+     * n'est pas actif : le mouvement revient alors au joueur.
+     */
+    public static boolean tourner(float dYaw, float dPitch) {
+        if (!regardLibre()) return false;
+        FreelookMod m = instance;
+        m.camYaw += dYaw;
+        m.camPitch = Math.max(-90f, Math.min(90f, m.camPitch + dPitch));
+        return true;
     }
 
     @Override

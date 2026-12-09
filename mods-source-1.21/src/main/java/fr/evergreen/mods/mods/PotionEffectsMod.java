@@ -138,6 +138,6 @@ public class PotionEffectsMod extends HudMod {
 
     @Override
     public int hauteur() {
-        return Math.max(1, lignesDessinees) * (11);
+        return Math.max(1, lignesDessinees) * (StyleHud.hauteurLigne() + 1);
     }
 }
