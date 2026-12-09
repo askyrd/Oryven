@@ -154,7 +154,8 @@ journalCoherent($d, 'usurpation');
 /* ================================================================ */
 /* 4. Comptes hors-ligne et sans licence Minecraft : tout refuse      */
 /* ================================================================ */
-$routes = ['/bank/state', '/bank/transfer', '/bank/gift', '/bank/savings', '/bank/tier', '/bank/plus', '/bank/settings'];
+$routes = ['/bank/state', '/bank/transfer', '/bank/gift', '/bank/savings', '/bank/tier', '/bank/plus',
+    '/bank/plus-cancel', '/bank/module', '/bank/module-cancel', '/bank/settings'];
 foreach ($routes as $route) {
     [$s] = $r->traiter('POST', $route, [], '{}', '10.9.9.1');
     egal(401, $s, "hors-ligne (sans jeton) refuse sur $route");
@@ -518,6 +519,102 @@ journalCoherent($d, 'ouverture');
 $g = new Gestion($d, new Catalogue(__DIR__.'/../data'), 'admin-test');
 $g->ajusterCoins(ALICE, -456, 'test');
 journalCoherent($d, 'ajustement admin');
+
+/* ================================================================ */
+/* Modules cumulables : Extra+, BusinessMan, Trader                   */
+/* ================================================================ */
+/* Extra+ : prix, actif dans l'etat. */
+[$d, $r] = monde();
+crediter($d, ALICE, 2000);
+[, $b] = appel($r, '/bank/module', ['module' => 'extra', 'mois' => 1, 'idempotency_key' => cle()], 'jeton-alice');
+egal(300, $b['prix'] ?? null, 'Extra+ 1 mois = 300');
+egal(2000 - 300, solde($d, ALICE), 'Extra+ preleve 300');
+[, $e] = appel($r, '/bank/state', [], 'jeton-alice');
+$extra = null;
+foreach ($e['modules'] as $m) { if (($m['id'] ?? '') === 'extra') { $extra = $m; } }
+verifier($extra !== null && ! empty($extra['active']), 'Extra+ actif dans l etat');
+journalCoherent($d, 'module extra');
+
+/* BusinessMan : quotas de cosmetiques x2. */
+[$d, $r] = monde();
+crediter($d, ALICE, 2000);
+appel($r, '/bank/module', ['module' => 'business', 'idempotency_key' => cle()], 'jeton-alice');
+[, $e] = appel($r, '/bank/state', [], 'jeton-alice');
+egal(2, $e['limits']['cosmetics_sent']['max'] ?? null, 'BusinessMan : cosmetiques envoyes basic 1 -> x2 = 2');
+egal(2, $e['limits']['cosmetics_received']['max'] ?? null, 'BusinessMan : cosmetiques recus x2');
+
+/* Trader : epargne +35 %, reception +15 %. */
+[$d, $r] = monde();
+crediter($d, ALICE, 2000);
+appel($r, '/bank/module', ['module' => 'trader', 'idempotency_key' => cle()], 'jeton-alice');
+[, $e] = appel($r, '/bank/state', [], 'jeton-alice');
+egal(intdiv(15000 * 135, 100), $e['savings_max'] ?? null, 'Trader : epargne basic 15000 -> +35% = 20250');
+egal(intdiv(2500 * 115, 100), $e['limits']['reception']['max'] ?? null, 'Trader : reception basic 2500 -> +15% = 2875');
+
+/* Cumul : Extra+ (+40) avec Oryven+ (35) -> plafond d'amis a 75. */
+[$d, $r] = monde();
+crediter($d, ALICE, 3000);
+appel($r, '/bank/plus', ['idempotency_key' => cle()], 'jeton-alice');
+appel($r, '/bank/module', ['module' => 'extra', 'idempotency_key' => cle()], 'jeton-alice');
+[$s] = appel($r, '/friends/request', ['target_pseudo' => 'Carol'], 'jeton-alice');
+egal(200, $s, 'cumul Oryven+ + Extra+ : la demande d ami passe (plafond 75)');
+
+/* ================================================================ */
+/* Annulation d'Oryven+ : remboursement prorata NET (prix - bonus)    */
+/* ================================================================ */
+[$d, $r] = monde();
+crediter($d, ALICE, 2000);
+appel($r, '/bank/plus', ['idempotency_key' => cle()], 'jeton-alice'); // -1000 +500 bonus
+egal(1500, solde($d, ALICE), 'Oryven+ 1 mois : -1000 +500 bonus');
+$horloge += 15 * J; // moitie
+[, $b] = appel($r, '/bank/plus-cancel', ['idempotency_key' => cle()], 'jeton-alice');
+egal(250, $b['rembourse'] ?? null, 'annulation Oryven+ a mi-parcours : 250 (net 500 / 2)');
+egal(1750, solde($d, ALICE), 'remboursement net credite');
+[, $e] = appel($r, '/bank/state', [], 'jeton-alice');
+verifier(empty($e['plus']['active']), 'Oryven+ inactif apres annulation');
+journalCoherent($d, 'annulation plus');
+
+/* Acheter puis annuler tout de suite ne cree pas de coins (net = 0). */
+[$d, $r] = monde();
+crediter($d, ALICE, 2000);
+appel($r, '/bank/plus', ['idempotency_key' => cle()], 'jeton-alice');
+appel($r, '/bank/plus-cancel', ['idempotency_key' => cle()], 'jeton-alice');
+egal(2000, solde($d, ALICE), 'achat puis annulation immediate : solde inchange (aucun coin cree)');
+
+/* ================================================================ */
+/* Annulation d'un module : remboursement prorata                     */
+/* ================================================================ */
+[$d, $r] = monde();
+crediter($d, ALICE, 2000);
+appel($r, '/bank/module', ['module' => 'trader', 'idempotency_key' => cle()], 'jeton-alice'); // 600
+egal(1400, solde($d, ALICE), 'Trader 1 mois paye 600');
+$horloge += 15 * J;
+[, $b] = appel($r, '/bank/module-cancel', ['module' => 'trader', 'idempotency_key' => cle()], 'jeton-alice');
+egal(300, $b['rembourse'] ?? null, 'annulation Trader a mi-parcours : 300 (600 / 2)');
+egal(1700, solde($d, ALICE), 'remboursement module credite');
+[, $e] = appel($r, '/bank/state', [], 'jeton-alice');
+$tr = null;
+foreach ($e['modules'] as $m) { if (($m['id'] ?? '') === 'trader') { $tr = $m; } }
+verifier($tr !== null && empty($tr['active']), 'Trader inactif apres annulation');
+journalCoherent($d, 'annulation module');
+
+/* ================================================================ */
+/* Gel administratif : toutes les operations refusees                 */
+/* ================================================================ */
+[$d, $r] = monde();
+crediter($d, ALICE, 1000);
+$g = new Gestion($d, new Catalogue(__DIR__.'/../data'), 'admin-test');
+$g->geler(ALICE, 'test gel');
+[, $b] = appel($r, '/bank/transfer', ['to' => 'Bob_2', 'amount' => 100, 'idempotency_key' => cle()], 'jeton-alice');
+egal('compte_gele', $b['error'] ?? null, 'compte gele : transfert refuse');
+[, $b] = appel($r, '/bank/savings', ['action' => 'deposit', 'amount' => 100, 'idempotency_key' => cle()], 'jeton-alice');
+egal('compte_gele', $b['error'] ?? null, 'compte gele : epargne refusee');
+[, $e] = appel($r, '/bank/state', [], 'jeton-alice');
+verifier(! empty($e['frozen']), 'etat : frozen = true');
+$g->degeler(ALICE, 'test degel');
+[$s2] = appel($r, '/bank/transfer', ['to' => 'Bob_2', 'amount' => 100, 'idempotency_key' => cle()], 'jeton-alice');
+egal(200, $s2, 'apres degel : le transfert passe');
+journalCoherent($d, 'gel');
 
 /* ================================================================ */
 /* 1. Double depense : deux processus, un seul passe                  */

@@ -2114,6 +2114,9 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 .bank-msg.good { color: var(--ok); }
 .bank-msg.bad { color: var(--danger); }
 .bank-ferme { padding: 22px 24px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.bank-gel { padding: 14px 18px; margin: 0 0 20px; background: var(--surface2); border: 1px solid var(--warn); border-radius: var(--radius-s); color: var(--text2); }
+.bank-gel strong { color: var(--warn); }
+.bank-modules { margin-bottom: 26px; }
 .bank-ligne { display: flex; gap: 10px; margin-bottom: 12px; }
 .bank-ligne > * { flex: 1; min-width: 0; }
 .bank-acts { display: flex; gap: 10px; }

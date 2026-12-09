@@ -176,7 +176,15 @@ final class Depot
             return;
         }
         $niveau = (int) ($this->reglage('schema') ?? '1');
+        if ($niveau >= 5) {
+            $this->schemaAJour = true;
+
+            return;
+        }
         if ($niveau >= 4) {
+            /* Niveau 5 : gel, prorata d'Oryven+, table des modules. */
+            $this->ajouterColonnesModules();
+            $this->poserReglage('schema', '5');
             $this->schemaAJour = true;
 
             return;
@@ -184,7 +192,8 @@ final class Depot
         if ($niveau >= 3) {
             /* Niveau 4 : colonnes de prorata sur une Banque deja en service. */
             $this->ajouterColonnesProrata();
-            $this->poserReglage('schema', '4');
+            $this->ajouterColonnesModules();
+            $this->poserReglage('schema', '5');
             $this->schemaAJour = true;
 
             return;
@@ -193,7 +202,8 @@ final class Depot
             /* Niveau 3 : les tables de la Banque, creees sur une base deja en service. */
             $this->creerTables(Banque::tables($this->mysql()));
             $this->ajouterColonnesProrata();
-            $this->poserReglage('schema', '4');
+            $this->ajouterColonnesModules();
+            $this->poserReglage('schema', '5');
             $this->schemaAJour = true;
 
             return;
@@ -217,8 +227,41 @@ final class Depot
         }
         $this->creerTables(Banque::tables($this->mysql()));
         $this->ajouterColonnesProrata();
-        $this->poserReglage('schema', '4');
+        $this->ajouterColonnesModules();
+        $this->poserReglage('schema', '5');
         $this->schemaAJour = true;
+    }
+
+    /**
+     * Niveau 5 : colonnes du gel et du prorata d'Oryven+ sur `accounts`, plus
+     * la table `account_modules`. Rejouable : chaque colonne n'est ajoutee que
+     * si elle manque, la table n'est creee que si elle n'existe pas.
+     */
+    private function ajouterColonnesModules(): void
+    {
+        $colonnes = [
+            'plus_valeur_remb' => 'BIGINT NOT NULL DEFAULT 0',
+            'plus_debut_ms' => 'BIGINT NULL',
+            'plus_periode_ms' => 'BIGINT NULL',
+            'gele' => 'TINYINT NOT NULL DEFAULT 0',
+        ];
+        $existantes = [];
+        if ($this->mysql()) {
+            foreach ($this->tous('SHOW COLUMNS FROM accounts') as $c) {
+                $existantes[] = strtolower((string) $c['Field']);
+            }
+        } else {
+            foreach ($this->tous('PRAGMA table_info(accounts)') as $c) {
+                $existantes[] = strtolower((string) $c['name']);
+            }
+        }
+        foreach ($colonnes as $nom => $type) {
+            if (! in_array($nom, $existantes, true)) {
+                $this->pdo->exec('ALTER TABLE accounts ADD COLUMN '.$nom.' '.$type);
+            }
+        }
+
+        $this->creerTables(['account_modules' => Banque::tables($this->mysql())['account_modules']]);
     }
 
     /**

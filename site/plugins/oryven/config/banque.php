@@ -66,6 +66,9 @@ return [
         'mois_possibles' => [1, 3, 6, 12],
         'comptes' => [1 => 0, 3 => 50, 6 => 75, 12 => 100],
         'plus'    => ['prix_mois' => 1000, 1 => 0, 3 => 24, 6 => 33, 12 => 45],
+        /* Grille commune aux modules (Extra+, BusinessMan, Trader), la meme
+           qu'Oryven+. Chaque module a son propre prix mensuel plus bas. */
+        'modules' => [1 => 0, 3 => 24, 6 => 33, 12 => 45],
     ],
 
     /* Une periode d'interets. */
@@ -81,6 +84,38 @@ return [
         'bonus' => 500,
         'amis_max' => 35,
         'multiplicateur_jeu' => 2,
+    ],
+
+    /*
+     * Modules : abonnements CUMULABLES entre eux et avec Oryven+, vendus au
+     * mois comme Oryven+ (grille engagements.modules). Pas de bonus. Chacun
+     * modifie des plafonds, jamais un solde. Leur effet est additif :
+     *
+     *  - extra    : +40 amis (avec Oryven+ a 35 : 10 + 25 + 40 = 75).
+     *  - business : cosmetiques envoyes ET recus x2 (selon l'offre de compte).
+     *  - trader   : epargne +35 %, reception d'argent +15 %.
+     *
+     * Les pourcentages sont en pour-cent (35 = +35 %) ; le multiplicateur est
+     * un entier. Ajouter un module = une entree ici + rien d'autre (le code
+     * boucle sur cette table).
+     */
+    'modules' => [
+        'extra' => [
+            'nom' => 'Extra+',
+            'prix_mois' => 300,
+            'amis_bonus' => 40,
+        ],
+        'business' => [
+            'nom' => 'BusinessMan',
+            'prix_mois' => 600,
+            'cosmetiques_mult' => 2,
+        ],
+        'trader' => [
+            'nom' => 'Trader',
+            'prix_mois' => 600,
+            'epargne_pct' => 35,
+            'reception_pct' => 15,
+        ],
     ],
 
     /* Sans Oryven+. */

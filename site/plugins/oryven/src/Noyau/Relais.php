@@ -70,6 +70,9 @@ final class Relais
         '/bank/savings' => ['normal', true, ['POST' => 'banqueEpargne']],
         '/bank/tier' => ['normal', true, ['POST' => 'banqueNiveau']],
         '/bank/plus' => ['normal', true, ['POST' => 'banquePlus']],
+        '/bank/plus-cancel' => ['normal', true, ['POST' => 'banquePlusAnnuler']],
+        '/bank/module' => ['normal', true, ['POST' => 'banqueModule']],
+        '/bank/module-cancel' => ['normal', true, ['POST' => 'banqueModuleAnnuler']],
         '/bank/settings' => ['normal', true, ['POST' => 'banqueReglages']],
     ];
 
@@ -542,12 +545,18 @@ final class Relais
             [$uuid, $uuid])['n'] ?? 0);
     }
 
-    /** 10 amis, 35 avec Oryven+ (config/banque.php), jamais plus que AMIS_MAX. */
+    /** 10 amis, 35 avec Oryven+, +40 avec Extra+ (cumulable), jamais plus que AMIS_MAX. */
     private function maxAmis(string $uuid): int
     {
         $c = Banque::config();
+        $max = (int) ($this->banque->plusActifPour($uuid) ? $c['plus']['amis_max'] : $c['amis_max']);
+        foreach (($c['modules'] ?? []) as $cle => $m) {
+            if (isset($m['amis_bonus']) && $this->banque->moduleActifPour($uuid, $cle)) {
+                $max += (int) $m['amis_bonus'];
+            }
+        }
 
-        return min(self::AMIS_MAX, (int) ($this->banque->plusActifPour($uuid) ? $c['plus']['amis_max'] : $c['amis_max']));
+        return min(self::AMIS_MAX, $max);
     }
 
     private function amitieParId(mixed $brut): ?array
@@ -930,6 +939,27 @@ final class Relais
         $b = $this->banqueCorps($corps);
 
         return $b === null ? self::mauvaisJson() : $this->banque->acheterPlus($id, $b);
+    }
+
+    private function banquePlusAnnuler(string $corps, array $e, array $id): array
+    {
+        $b = $this->banqueCorps($corps);
+
+        return $b === null ? self::mauvaisJson() : $this->banque->annulerPlus($id, $b);
+    }
+
+    private function banqueModule(string $corps, array $e, array $id): array
+    {
+        $b = $this->banqueCorps($corps);
+
+        return $b === null ? self::mauvaisJson() : $this->banque->acheterModule($id, $b);
+    }
+
+    private function banqueModuleAnnuler(string $corps, array $e, array $id): array
+    {
+        $b = $this->banqueCorps($corps);
+
+        return $b === null ? self::mauvaisJson() : $this->banque->annulerModule($id, $b);
     }
 
     private function banqueReglages(string $corps, array $e, array $id): array

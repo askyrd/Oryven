@@ -161,7 +161,7 @@ const CLE = "a".repeat(32);
 
   console.log("\n=== Canaux IPC ===");
   await test("bank-op : liste blanche des operations et objet obligatoire", () => {
-    assert.match(main, /const OPERATIONS_BANQUE = new Set\(\["transfer", "gift", "savings", "tier", "plus", "settings"\]\)/);
+    assert.match(main, /const OPERATIONS_BANQUE = new Set\(\["transfer", "gift", "savings", "tier", "plus", "plus_cancel", "module", "module_cancel", "settings"\]\)/);
     assert.match(main, /!donnees \|\| typeof donnees !== "object" \|\| Array\.isArray\(donnees\)/);
   });
   await test("compte hors-ligne : la Banque est fermee avant tout appel", () => {

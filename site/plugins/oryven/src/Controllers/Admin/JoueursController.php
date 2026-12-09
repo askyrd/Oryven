@@ -105,6 +105,18 @@ class JoueursController extends Controller
             'Bannissement leve.');
     }
 
+    public function geler(Request $request, string $uuid)
+    {
+        return $this->agir($uuid, fn (Gestion $g) => $g->geler($uuid, (string) $request->input('motif', '')),
+            'Compte banque gele : toute operation est refusee.');
+    }
+
+    public function degeler(Request $request, string $uuid)
+    {
+        return $this->agir($uuid, fn (Gestion $g) => $g->degeler($uuid, (string) $request->input('motif', '')),
+            'Compte banque degele.');
+    }
+
     /** Telecharge toutes les donnees du joueur en JSON (demande d'acces RGPD). */
     public function exporter(string $uuid)
     {

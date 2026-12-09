@@ -659,6 +659,9 @@
         </div>
 
         <div id="bankCorps" hidden>
+          <div class="bank-gel" id="bankGel" hidden>
+            <p>Ton compte en banque est <strong>gele</strong> par un administrateur : aucune operation (envoi, reception, epargne, abonnement) n'est acceptee pour le moment.</p>
+          </div>
           <div class="bank-hero">
             <!-- La carte du compte courant, a la couleur du niveau :
                  Basic vert, Gold dore, Black noir. -->
@@ -739,10 +742,17 @@
             <div class="field">
               <label>Licence Oryven+ <span class="ram-val" id="bankPlusEtat"></span></label>
               <p class="hint" id="bankPlusAide"></p>
-              <button class="btn solid" id="bankPlusAcheter">Prendre Oryven+…</button>
+              <div class="bank-acts">
+                <button class="btn solid" id="bankPlusAcheter">Prendre Oryven+…</button>
+                <button class="btn ghost" id="bankPlusAnnuler" hidden>Annuler Oryven+…</button>
+              </div>
               <label class="bank-case"><input type="checkbox" id="bankPlusAuto"> Renouvellement automatique</label>
             </div>
           </div>
+
+          <h2 class="sec">Modules</h2>
+          <p class="hint" id="bankModulesAide">Des abonnements en plus, cumulables entre eux et avec Oryven+. Choisis une duree a la souscription ; les engagements longs donnent une reduction.</p>
+          <div class="board bank-modules" id="bankModules"></div>
 
           <h2 class="sec">Limites restantes</h2>
           <div class="board bank-limites" id="bankLimites"></div>

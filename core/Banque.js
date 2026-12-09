@@ -19,6 +19,9 @@ const CLE = /^[A-Za-z0-9_-]{16,64}$/;
 const COSMETIQUE = /^[a-z0-9._-]{1,64}$/;
 const MONTANT_MAX = 1000000;
 const NIVEAUX = ["gold", "black"];
+/* Modules cumulables. Le relais seul fixe prix et effet (config/banque.php) ;
+   ici on ne verifie que la forme de la cle. */
+const MODULES = ["extra", "business", "trader"];
 /* Durees d'engagement, en mois. Le relais seul fixe le PRIX de chaque duree
    (voir config/banque.php) ; ici on ne verifie que la forme. */
 const MOIS_ENGAGEMENT = [1, 3, 6, 12];
@@ -56,9 +59,26 @@ function verifier(op, d) {
     case "plus":
       if (!moisValide(o.mois)) return "Duree d'engagement invalide.";
       return cle();
+    case "plus_cancel":
+      return cle();
+    case "module":
+      if (!MODULES.includes(o.module)) return "Module inconnu.";
+      if (!moisValide(o.mois)) return "Duree d'engagement invalide.";
+      return cle();
+    case "module_cancel":
+      if (!MODULES.includes(o.module)) return "Module inconnu.";
+      return cle();
     case "settings": {
       const champs = ["auto_renew", "plus_auto_renew"].filter((k) => k in o);
-      if (!champs.length || champs.some((k) => typeof o[k] !== "boolean")) return "Reglage invalide.";
+      if (champs.some((k) => typeof o[k] !== "boolean")) return "Reglage invalide.";
+      const aModules = o.modules && typeof o.modules === "object" && !Array.isArray(o.modules);
+      if (o.modules !== undefined && !aModules) return "Reglage invalide.";
+      if (aModules) {
+        for (const [k, v] of Object.entries(o.modules)) {
+          if (!MODULES.includes(k) || typeof v !== "boolean") return "Reglage invalide.";
+        }
+      }
+      if (!champs.length && !(aModules && Object.keys(o.modules).length)) return "Reglage invalide.";
       return null;
     }
     default:
@@ -74,7 +94,10 @@ function nettoyer(op, o) {
     savings: ["action", "amount", "idempotency_key"],
     tier: ["tier", "mois", "idempotency_key"],
     plus: ["mois", "idempotency_key"],
-    settings: ["auto_renew", "plus_auto_renew"],
+    plus_cancel: ["idempotency_key"],
+    module: ["module", "mois", "idempotency_key"],
+    module_cancel: ["module", "idempotency_key"],
+    settings: ["auto_renew", "plus_auto_renew", "modules"],
   }[op] || [];
   const r = {};
   for (const k of garder) if (k in o) r[k] = o[k];
@@ -88,6 +111,9 @@ const ROUTES = {
   savings: "/bank/savings",
   tier: "/bank/tier",
   plus: "/bank/plus",
+  plus_cancel: "/bank/plus-cancel",
+  module: "/bank/module",
+  module_cancel: "/bank/module-cancel",
   settings: "/bank/settings",
 };
 
@@ -120,6 +146,10 @@ const MESSAGES = {
   courant_plein: "Ce retrait depasserait le solde maximum de ton compte courant.",
   niveau_invalide: "Niveau de compte inconnu.",
   plus_deja_actif: "Ta licence Oryven+ est deja active : active le renouvellement pour la prolonger.",
+  plus_inactif: "Tu n'as pas de licence Oryven+ active a annuler.",
+  module_invalide: "Module inconnu.",
+  module_inactif: "Ce module n'est pas actif.",
+  compte_gele: "Ton compte en banque est gele : contacte un administrateur.",
   reglage_invalide: "Reglage invalide.",
   trop_d_operations: "Trop d'operations en une minute : patiente un peu.",
   trop_de_requetes: "Trop de requetes : patiente un peu.",

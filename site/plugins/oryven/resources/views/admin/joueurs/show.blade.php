@@ -145,6 +145,38 @@
                     </form>
                 </div>
             </div>
+
+            {{-- Gel du compte banque --}}
+            <div class="card shadow mb-4 @if(!empty($f['gele'])) border-warning @endif">
+                <div class="card-header"><h3 class="h6 mb-0"><i class="bi bi-snow"></i> Compte banque</h3></div>
+                <div class="card-body">
+                    @if(!empty($f['gele']))
+                        <p class="text-warning mb-2">Compte GELE : aucun envoi, reception, epargne ni abonnement n'est accepte.</p>
+                        <form method="POST" action="{{ route('oryven.admin.joueurs.degeler', $j['uuid']) }}" class="d-flex gap-2">
+                            @csrf
+                            <input type="text" name="motif" class="form-control" placeholder="Pourquoi degeler" maxlength="255">
+                            <button class="btn btn-warning" type="submit">Degeler</button>
+                        </form>
+                    @else
+                        <p class="small text-muted">Gele, le compte ne peut plus bouger d'argent en banque (le launcher continue de se lancer : ce n'est pas un bannissement).</p>
+                        <form method="POST" action="{{ route('oryven.admin.joueurs.geler', $j['uuid']) }}" class="d-flex gap-2"
+                              onsubmit="return confirm('Geler le compte banque de ce joueur ?')">
+                            @csrf
+                            <input type="text" name="motif" class="form-control" placeholder="Motif (obligatoire)" maxlength="255" required>
+                            <button class="btn btn-outline-warning" type="submit"><i class="bi bi-snow"></i> Geler</button>
+                        </form>
+                    @endif
+                    @if(!empty($f['banque_modules']))
+                        <hr>
+                        <p class="small mb-1">Modules actifs :</p>
+                        <ul class="small mb-0">
+                            @foreach($f['banque_modules'] as $mod)
+                                <li>{{ $mod['module'] }} &middot; expire le {{ $date(\Azuriom\Plugin\Oryven\Noyau\Regles::iso((int) $mod['expires_at'])) }}</li>
+                            @endforeach
+                        </ul>
+                    @endif
+                </div>
+            </div>
         </div>
     </div>
 

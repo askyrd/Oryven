@@ -115,6 +115,9 @@ final class Banque
             $e = $this->c['engagements']['plus'];
             $base = (int) $e['prix_mois'];
             $reduc = (int) ($e[$mois] ?? 0);
+        } elseif (isset($this->c['modules'][$quoi])) {
+            $base = (int) $this->c['modules'][$quoi]['prix_mois'];
+            $reduc = (int) ($this->c['engagements']['modules'][$mois] ?? 0);
         } else {
             $base = (int) $this->niveau($quoi)['prix'];
             $reduc = (int) ($this->c['engagements']['comptes'][$mois] ?? 0);
@@ -131,13 +134,103 @@ final class Banque
         $out = [];
         foreach ($this->moisPossibles() as $m) {
             $tarif = $this->tarifEngagement($quoi, $m);
-            $reduc = $quoi === 'plus'
-                ? (int) ($this->c['engagements']['plus'][$m] ?? 0)
-                : (int) ($this->c['engagements']['comptes'][$m] ?? 0);
+            if ($quoi === 'plus') {
+                $reduc = (int) ($this->c['engagements']['plus'][$m] ?? 0);
+            } elseif (isset($this->c['modules'][$quoi])) {
+                $reduc = (int) ($this->c['engagements']['modules'][$m] ?? 0);
+            } else {
+                $reduc = (int) ($this->c['engagements']['comptes'][$m] ?? 0);
+            }
             $out[] = ['mois' => $m, 'prix' => $tarif['prix'], 'reduction_pm' => $reduc];
         }
 
         return $out;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Modules cumulables (Extra+, BusinessMan, Trader)                     */
+    /* ------------------------------------------------------------------ */
+
+    /** Cles de modules declarees dans la config. */
+    public function modulesPossibles(): array
+    {
+        return array_keys($this->c['modules'] ?? []);
+    }
+
+    /** Modules ACTIFS (non expires) d'un joueur, lus sans rien ecrire. */
+    private function modulesActifs(string $uuid, int $t): array
+    {
+        $lignes = $this->d->tous('SELECT module FROM account_modules WHERE uuid = ? AND expires_at > ?', [$uuid, $t]);
+
+        return array_column($lignes, 'module');
+    }
+
+    /** Un module donne est-il actif pour ce joueur ? (lecture seule) */
+    public function moduleActifPour(string $uuid, string $module): bool
+    {
+        $a = $this->d->un('SELECT expires_at FROM account_modules WHERE uuid = ? AND module = ?', [$uuid, $module]);
+
+        return $a !== null && (int) $a['expires_at'] > $this->maintenant();
+    }
+
+    /**
+     * Plafonds du niveau APRES application des modules actifs.
+     * BusinessMan multiplie les quotas de cosmetiques ; Trader releve
+     * l'epargne et la reception. Rien ici ne touche un solde.
+     */
+    private function limitesEffectives(string $uuid, array $a, int $t): array
+    {
+        $niv = $this->niveau($this->tierActif($a, $t));
+        $actifs = $this->modulesActifs($uuid, $t);
+        $m = $this->c['modules'] ?? [];
+
+        if (in_array('business', $actifs, true)) {
+            $mult = max(1, (int) ($m['business']['cosmetiques_mult'] ?? 1));
+            $niv['cosmetiques_envoi'] = (int) $niv['cosmetiques_envoi'] * $mult;
+            $niv['cosmetiques_reception'] = (int) $niv['cosmetiques_reception'] * $mult;
+        }
+        if (in_array('trader', $actifs, true)) {
+            $pe = (int) ($m['trader']['epargne_pct'] ?? 0);
+            $pr = (int) ($m['trader']['reception_pct'] ?? 0);
+            $niv['epargne_max'] = intdiv((int) $niv['epargne_max'] * (100 + $pe), 100);
+            $niv['reception_max'] = intdiv((int) $niv['reception_max'] * (100 + $pr), 100);
+        }
+
+        return $niv;
+    }
+
+    /** Valeur remboursable restante d'un module (meme modele que le compte). */
+    private function remboursementModule(array $ligne, int $t): int
+    {
+        $exp = (int) $ligne['expires_at'];
+        $periode = (int) $ligne['periode_ms'];
+        $valeur = (int) $ligne['valeur_remb'];
+        if ($exp <= $t || $periode <= 0 || $valeur <= 0) {
+            return 0;
+        }
+
+        return intdiv($valeur * min($exp - $t, $periode), $periode);
+    }
+
+    /** Valeur NETTE remboursable restante d'Oryven+ (prix moins bonus). */
+    private function remboursementPlus(array $a, int $t): int
+    {
+        $exp = $a['oryven_plus_expires_at'] === null ? 0 : (int) $a['oryven_plus_expires_at'];
+        $periode = (int) ($a['plus_periode_ms'] ?? 0);
+        $valeur = (int) ($a['plus_valeur_remb'] ?? 0);
+        if ($exp <= $t || $periode <= 0 || $valeur <= 0) {
+            return 0;
+        }
+
+        return intdiv($valeur * min($exp - $t, $periode), $periode);
+    }
+
+    /** Le compte est-il gele par un administrateur ? */
+    public function estGele(string $uuid): bool
+    {
+        $a = $this->d->un('SELECT gele FROM accounts WHERE uuid = ?', [$uuid]);
+
+        return $a !== null && (int) ($a['gele'] ?? 0) === 1;
     }
 
     /**
@@ -186,10 +279,30 @@ final class Banque
                 'balance_savings BIGINT NOT NULL DEFAULT 0',
                 'savings_last_interest_at BIGINT NOT NULL',
                 'oryven_plus_expires_at BIGINT NULL',
+                /* Prorata d'Oryven+ pour l'annulation : valeur NETTE (prix moins
+                   bonus deja verse) qui decroit lineairement sur la periode. */
+                'plus_valeur_remb BIGINT NOT NULL DEFAULT 0',
+                'plus_debut_ms BIGINT NULL',
+                'plus_periode_ms BIGINT NULL',
                 'auto_renew TINYINT NOT NULL DEFAULT 0',
                 'plus_auto_renew TINYINT NOT NULL DEFAULT 0',
+                /* Compte gele par un administrateur : toute operation refusee. */
+                'gele TINYINT NOT NULL DEFAULT 0',
                 'opened_at BIGINT NOT NULL',
             ], []],
+            /* Modules cumulables (Extra+, BusinessMan, Trader). Une ligne par
+               module souscrit ; supprimee quand il expire sans renouvellement.
+               Meme modele de prorata que les offres de compte. */
+            'account_modules' => [[
+                'uuid VARCHAR(36) NOT NULL',
+                'module VARCHAR(16) NOT NULL',
+                'expires_at BIGINT NOT NULL',
+                'auto_renew TINYINT NOT NULL DEFAULT 0',
+                'valeur_remb BIGINT NOT NULL DEFAULT 0',
+                'debut_ms BIGINT NOT NULL',
+                'periode_ms BIGINT NOT NULL',
+                'PRIMARY KEY (uuid, module)',
+            ], ['uuid']],
             'ledger' => [[
                 $id,
                 'type VARCHAR(24) NOT NULL',
@@ -386,6 +499,9 @@ final class Banque
             /* Le renouvellement auto porte sur UN mois, au tarif mensuel. */
             $tarifPlus = $this->tarifEngagement('plus', 1);
             $prixPlus = $tarifPlus['prix'];
+            $plusVal = 0;
+            $plusDebut = $plus;
+            $plusPeriode = $tarifPlus['duree'];
             $n = 0;
             while ($plus <= $t && $coins >= $prixPlus && $n < self::RENOUVELLEMENTS_MAX) {
                 $coins -= $prixPlus;
@@ -395,10 +511,59 @@ final class Banque
                     $coins += $bonus;
                     $this->ecrire('bonus_plus', $uuid, 'courant', $bonus, $coins, $plus);
                 }
+                /* Prorata net de l'annulation : ce mois a coute $prixPlus et a
+                   verse $bonus, donc sa valeur remboursable est la difference. */
+                $plusVal = max(0, $prixPlus - $bonus);
+                $plusDebut = $plus;
+                $plusPeriode = $tarifPlus['duree'];
                 $plus += $tarifPlus['duree'];
                 $n++;
             }
-            $this->d->executer('UPDATE accounts SET oryven_plus_expires_at = ? WHERE uuid = ?', [$plus, $uuid]);
+            $this->d->executer(
+                'UPDATE accounts SET oryven_plus_expires_at = ?, plus_valeur_remb = ?, plus_debut_ms = ?, plus_periode_ms = ? WHERE uuid = ?',
+                [$plus, $plusVal, $plusDebut, $plusPeriode, $uuid]);
+            $this->poserCourant($uuid, $coins);
+        }
+
+        /* 2bis. Modules cumulables (Extra+, BusinessMan, Trader) : meme regle.
+           Chaque module expire se renouvelle s'il est en auto et payable,
+           sinon sa ligne disparait (l'effet cesse). */
+        $modules = $this->d->tous('SELECT * FROM account_modules WHERE uuid = ? AND expires_at <= ?', [$uuid, $t]);
+        $toucheModule = false;
+        foreach ($modules as $mrow) {
+            $module = (string) $mrow['module'];
+            if (! isset($this->c['modules'][$module])) {
+                $this->d->executer('DELETE FROM account_modules WHERE uuid = ? AND module = ?', [$uuid, $module]);
+                $toucheModule = true;
+
+                continue;
+            }
+            $exp = (int) $mrow['expires_at'];
+            $tarif = $this->tarifEngagement($module, 1);
+            $prix = $tarif['prix'];
+            $val = (int) $mrow['valeur_remb'];
+            $debut = (int) $mrow['debut_ms'];
+            $periode = (int) $mrow['periode_ms'];
+            $n = 0;
+            while ($exp <= $t && (int) $mrow['auto_renew'] === 1 && $coins >= $prix && $n < self::RENOUVELLEMENTS_MAX) {
+                $coins -= $prix;
+                $this->ecrire('module', $uuid, 'courant', -$prix, $coins, $exp, '', '', $module.' renouvele');
+                $val = $prix;
+                $debut = $exp;
+                $periode = $tarif['duree'];
+                $exp += $tarif['duree'];
+                $n++;
+            }
+            if ($exp <= $t) {
+                $this->d->executer('DELETE FROM account_modules WHERE uuid = ? AND module = ?', [$uuid, $module]);
+            } else {
+                $this->d->executer(
+                    'UPDATE account_modules SET expires_at = ?, valeur_remb = ?, debut_ms = ?, periode_ms = ? WHERE uuid = ? AND module = ?',
+                    [$exp, $val, $debut, $periode, $uuid, $module]);
+            }
+            $toucheModule = true;
+        }
+        if ($toucheModule) {
             $this->poserCourant($uuid, $coins);
         }
 
@@ -410,7 +575,9 @@ final class Banque
             return false;
         }
         $epargne = (int) $a['balance_savings'];
-        $capE = (int) $niv['epargne_max'];
+        /* Trader releve le plafond d'epargne : les interets suivent. Le
+           plafond du compte courant, lui, ne bouge pas avec les modules. */
+        $capE = (int) $this->limitesEffectives($uuid, $a, $t)['epargne_max'];
         $capC = (int) $niv['courant_max'];
         $versE = 0;
         $versC = 0;
@@ -479,15 +646,35 @@ final class Banque
         $a = $this->compte($uuid);
         $tier = $this->tierActif($a, $t);
         $niv = $this->niveau($tier);
+        /* Plafonds apres modules (epargne/reception releves, cosmetiques x2). */
+        $eff = $this->limitesEffectives($uuid, $a, $t);
         $coins = $this->courant($uuid);
         $epargne = (int) $a['balance_savings'];
         $periode = (int) $this->c['interets_periode_h'] * self::HEURE_MS;
 
-        $base = min($epargne, (int) $niv['epargne_max']);
+        $base = min($epargne, (int) $eff['epargne_max']);
         $estime = intdiv($base * (int) $niv['interets_pb'], 10000);
-        $dansE = min($estime, max(0, (int) $niv['epargne_max'] - $epargne));
+        $dansE = min($estime, max(0, (int) $eff['epargne_max'] - $epargne));
         $dansC = min($estime - $dansE, max(0, (int) $niv['courant_max'] - $coins));
         $pleins = $estime > 0 && $dansE + $dansC < $estime;
+
+        /* Modules cumulables : etat de chacun pour la page Banque. */
+        $modules = [];
+        foreach (($this->c['modules'] ?? []) as $cle => $m) {
+            $row = $this->d->un('SELECT * FROM account_modules WHERE uuid = ? AND module = ?', [$uuid, $cle]);
+            $actifM = $row !== null && (int) $row['expires_at'] > $t;
+            $modules[] = [
+                'id' => $cle,
+                'nom' => (string) $m['nom'],
+                'prix_mois' => (int) $m['prix_mois'],
+                'active' => $actifM,
+                'expires_at' => $actifM ? (int) $row['expires_at'] : null,
+                'auto_renew' => $row !== null && (int) $row['auto_renew'] === 1,
+                'refund_estimate' => $row !== null ? $this->remboursementModule($row, $t) : 0,
+                'engagements' => $this->grilleEngagement($cle),
+                'effets' => array_intersect_key($m, array_flip(['amis_bonus', 'cosmetiques_mult', 'epargne_pct', 'reception_pct'])),
+            ];
+        }
 
         $niveaux = [];
         foreach ($this->c['niveaux'] as $cle => $n) {
@@ -511,24 +698,27 @@ final class Banque
             'current_max' => (int) $niv['courant_max'],
             'account_full' => $coins >= (int) $niv['courant_max'],
             'savings' => $epargne,
-            'savings_max' => (int) $niv['epargne_max'],
+            'savings_max' => (int) $eff['epargne_max'],
             'interest_rate_bp' => (int) $niv['interets_pb'],
             'next_interest_at' => (int) $a['savings_last_interest_at'] + $periode,
             'next_interest_estimate' => $dansE + $dansC,
             'interest_paused' => $pause || $pleins,
+            'frozen' => (int) ($a['gele'] ?? 0) === 1,
             'plus' => [
                 'active' => $this->plusActif($a, $t),
                 'expires_at' => $a['oryven_plus_expires_at'] === null ? null : (int) $a['oryven_plus_expires_at'],
                 'auto_renew' => (int) $a['plus_auto_renew'] === 1,
+                'refund_estimate' => $this->remboursementPlus($a, $t),
                 'engagements' => $this->grilleEngagement('plus'),
             ] + $this->c['plus'],
+            'modules' => $modules,
             'limits' => [
-                'reception' => ['used' => $this->recuSurFenetre($uuid, $niv, $t), 'max' => (int) $niv['reception_max'],
+                'reception' => ['used' => $this->recuSurFenetre($uuid, $niv, $t), 'max' => (int) $eff['reception_max'],
                     'window_h' => (int) $niv['reception_fenetre_h']],
                 'cosmetics_sent' => ['used' => $this->cosmetiquesSurFenetre($uuid, 'cosmetique_envoye', $t),
-                    'max' => (int) $niv['cosmetiques_envoi'], 'window_days' => (int) $this->c['cosmetiques_fenetre_jours']],
+                    'max' => (int) $eff['cosmetiques_envoi'], 'window_days' => (int) $this->c['cosmetiques_fenetre_jours']],
                 'cosmetics_received' => ['used' => $this->cosmetiquesSurFenetre($uuid, 'cosmetique_recu', $t),
-                    'max' => (int) $niv['cosmetiques_reception'], 'window_days' => (int) $this->c['cosmetiques_fenetre_jours']],
+                    'max' => (int) $eff['cosmetiques_reception'], 'window_days' => (int) $this->c['cosmetiques_fenetre_jours']],
             ],
             'tiers' => $niveaux,
             'subscription_days' => (int) $this->c['abonnement_jours'],
@@ -669,6 +859,12 @@ final class Banque
             if ($this->dejaFait($cle)) {
                 return [200, ['ok' => true, 'replayed' => true, 'current' => $this->courant($id['uuid'])]];
             }
+            if ($this->estGele($id['uuid'])) {
+                return self::refus(403, 'compte_gele');
+            }
+            if ($this->estGele($dest['uuid'])) {
+                return self::refus(409, 'destinataire_indisponible');
+            }
             $this->actualiser($id['uuid']);
             $this->actualiser($dest['uuid']);
 
@@ -677,7 +873,7 @@ final class Banque
                 return self::refus(409, 'solde_insuffisant', ['current' => $avant]);
             }
             $aDest = $this->compte($dest['uuid']);
-            $nivDest = $this->niveau($this->tierActif($aDest, $t));
+            $nivDest = $this->limitesEffectives($dest['uuid'], $aDest, $t);
             $chezLui = $this->courant($dest['uuid']);
             if ($chezLui + $montant > (int) $nivDest['courant_max']) {
                 return self::refus(409, 'destinataire_plein');
@@ -728,6 +924,12 @@ final class Banque
             if ($this->dejaFait($cle)) {
                 return [200, ['ok' => true, 'replayed' => true]];
             }
+            if ($this->estGele($id['uuid'])) {
+                return self::refus(403, 'compte_gele');
+            }
+            if ($this->estGele($dest['uuid'])) {
+                return self::refus(409, 'destinataire_indisponible');
+            }
             if (! $this->d->un('SELECT 1 AS x FROM cosmetiques WHERE uuid = ? AND cosmetic_id = ?', [$id['uuid'], $piece['id']])) {
                 return self::refus(409, 'cosmetique_non_possede');
             }
@@ -742,8 +944,8 @@ final class Banque
             }
             $this->actualiser($id['uuid']);
             $this->actualiser($dest['uuid']);
-            $nivMoi = $this->niveau($this->tierActif($this->compte($id['uuid']), $t));
-            $nivLui = $this->niveau($this->tierActif($this->compte($dest['uuid']), $t));
+            $nivMoi = $this->limitesEffectives($id['uuid'], $this->compte($id['uuid']), $t);
+            $nivLui = $this->limitesEffectives($dest['uuid'], $this->compte($dest['uuid']), $t);
             if ($this->cosmetiquesSurFenetre($id['uuid'], 'cosmetique_envoye', $t) >= (int) $nivMoi['cosmetiques_envoi']) {
                 return self::refus(409, 'quota_envoi_atteint');
             }
@@ -790,9 +992,12 @@ final class Banque
             if ($this->dejaFait($cle)) {
                 return [200, ['ok' => true, 'replayed' => true]];
             }
+            if ($this->estGele($id['uuid'])) {
+                return self::refus(403, 'compte_gele');
+            }
             $this->actualiser($id['uuid']);
             $a = $this->compte($id['uuid']);
-            $niv = $this->niveau($this->tierActif($a, $t));
+            $niv = $this->limitesEffectives($id['uuid'], $a, $t);
             $coins = $this->courant($id['uuid']);
             $epargne = (int) $a['balance_savings'];
 
@@ -847,6 +1052,9 @@ final class Banque
             $this->verrouiller([$id['uuid'] => $id['name']]);
             if ($this->dejaFait($cle)) {
                 return [200, ['ok' => true, 'replayed' => true]];
+            }
+            if ($this->estGele($id['uuid'])) {
+                return self::refus(403, 'compte_gele');
             }
             $this->actualiser($id['uuid']);
             $a = $this->compte($id['uuid']);
@@ -921,6 +1129,9 @@ final class Banque
             if ($this->dejaFait($cle)) {
                 return [200, ['ok' => true, 'replayed' => true]];
             }
+            if ($this->estGele($id['uuid'])) {
+                return self::refus(403, 'compte_gele');
+            }
             $this->actualiser($id['uuid']);
             $a = $this->compte($id['uuid']);
             /* Une licence active ne se rachete pas : chaque achat verse le
@@ -948,10 +1159,178 @@ final class Banque
             }
             $expire = $t + $tarif['duree'];
             $this->poserCourant($id['uuid'], $coins);
-            $this->d->executer('UPDATE accounts SET oryven_plus_expires_at = ? WHERE uuid = ?', [$expire, $id['uuid']]);
+            /* Prorata d'annulation : valeur NETTE (prix moins bonus deja verse),
+               repartie sur toute la duree achetee. Annuler juste apres l'achat
+               ne rend donc jamais plus que ce qui a reellement coute. */
+            $net = max(0, $prix - $bonus);
+            $this->d->executer(
+                'UPDATE accounts SET oryven_plus_expires_at = ?, plus_valeur_remb = ?, plus_debut_ms = ?, plus_periode_ms = ? WHERE uuid = ?',
+                [$expire, $net, $t, $tarif['duree'], $id['uuid']]);
             Relais::ecrireMouvement($this->d, $id['uuid'], $id['name'], $bonus - $prix, 'purchase', 'Oryven+ '.$mois.'m', 'banque', $t);
 
             return [200, ['ok' => true, 'expires_at' => $expire, 'current' => $coins, 'bonus' => $bonus, 'prix' => $prix, 'mois' => $mois]];
+        });
+    }
+
+    /**
+     * Annule Oryven+ : rembourse au prorata la valeur NETTE restante (prix
+     * moins bonus) et termine la licence tout de suite. Le renouvellement
+     * automatique est coupe. Le bonus deja verse n'est pas repris.
+     */
+    public function annulerPlus(array $id, array $b): array
+    {
+        $cle = self::cle($id['uuid'], $b['idempotency_key'] ?? null);
+        if ($cle === null) {
+            return self::refus(400, 'cle_idempotence_invalide');
+        }
+        if ($this->tropRapide($id['uuid'])) {
+            return self::refus(429, 'trop_d_operations');
+        }
+
+        return $this->d->transaction(function () use ($id, $cle) {
+            $t = $this->maintenant();
+            $this->verrouiller([$id['uuid'] => $id['name']]);
+            if ($this->dejaFait($cle)) {
+                return [200, ['ok' => true, 'replayed' => true]];
+            }
+            if ($this->estGele($id['uuid'])) {
+                return self::refus(403, 'compte_gele');
+            }
+            $this->actualiser($id['uuid']);
+            $a = $this->compte($id['uuid']);
+            if (! $this->plusActif($a, $t)) {
+                return self::refus(409, 'plus_inactif');
+            }
+            $remb = $this->remboursementPlus($a, $t);
+            $coins = $this->courant($id['uuid']);
+            $cap = (int) $this->niveau($this->tierActif($a, $t))['courant_max'];
+            $remb = max(0, min($remb, $cap - $coins)); // jamais au-dela du plafond du compte
+            if ($remb > 0) {
+                $coins += $remb;
+                $this->ecrire('remboursement', $id['uuid'], 'courant', $remb, $coins, $t, '', '', 'annulation Oryven+', $cle);
+                $this->poserCourant($id['uuid'], $coins);
+                Relais::ecrireMouvement($this->d, $id['uuid'], $id['name'], $remb, 'reward', 'annulation Oryven+', 'banque', $t);
+            } else {
+                /* Trace l'annulation meme sans remboursement, pour l'idempotence. */
+                $this->ecrire('oryven_plus', $id['uuid'], 'courant', 0, $coins, $t, '', '', 'annulee', $cle);
+            }
+            $this->d->executer(
+                'UPDATE accounts SET oryven_plus_expires_at = NULL, plus_auto_renew = 0, plus_valeur_remb = 0, plus_debut_ms = NULL, plus_periode_ms = NULL WHERE uuid = ?',
+                [$id['uuid']]);
+
+            return [200, ['ok' => true, 'rembourse' => $remb, 'current' => $coins]];
+        });
+    }
+
+    /** Souscrit ou prolonge un module (Extra+, BusinessMan, Trader) a la duree choisie. */
+    public function acheterModule(array $id, array $b): array
+    {
+        $module = is_string($b['module'] ?? null) ? $b['module'] : '';
+        if (! isset($this->c['modules'][$module])) {
+            return self::refus(400, 'module_invalide');
+        }
+        $cle = self::cle($id['uuid'], $b['idempotency_key'] ?? null);
+        if ($cle === null) {
+            return self::refus(400, 'cle_idempotence_invalide');
+        }
+        if ($this->tropRapide($id['uuid'])) {
+            return self::refus(429, 'trop_d_operations');
+        }
+        $mois = $this->moisAdmis($b['mois'] ?? null);
+
+        return $this->d->transaction(function () use ($id, $module, $mois, $cle) {
+            $t = $this->maintenant();
+            $this->verrouiller([$id['uuid'] => $id['name']]);
+            if ($this->dejaFait($cle)) {
+                return [200, ['ok' => true, 'replayed' => true]];
+            }
+            if ($this->estGele($id['uuid'])) {
+                return self::refus(403, 'compte_gele');
+            }
+            $this->actualiser($id['uuid']);
+            $tarif = $this->tarifEngagement($module, $mois);
+            $prix = $tarif['prix'];
+            $duree = $tarif['duree'];
+            $coins = $this->courant($id['uuid']);
+            if ($coins < $prix) {
+                return self::refus(409, 'solde_insuffisant', ['current' => $coins, 'missing' => $prix - $coins]);
+            }
+
+            /* Prolongation si le module est deja actif : on reporte la valeur
+               restante, comme pour une offre de compte. Sinon on repart a neuf. */
+            $row = $this->d->un('SELECT * FROM account_modules WHERE uuid = ? AND module = ?', [$id['uuid'], $module]);
+            $actif = $row !== null && (int) $row['expires_at'] > $t;
+            $autoRenew = $row !== null ? (int) $row['auto_renew'] : 0;
+            if ($actif) {
+                $reste = $this->remboursementModule($row, $t);
+                $exp0 = (int) $row['expires_at'];
+                $resteDuree = max(0, min($exp0 - $t, (int) $row['periode_ms']));
+                $expire = $exp0 + $duree;
+                $valeur = $reste + $prix;
+                $periode = $resteDuree + $duree;
+            } else {
+                $expire = $t + $duree;
+                $valeur = $prix;
+                $periode = $duree;
+            }
+
+            $coins -= $prix;
+            $this->ecrire('module', $id['uuid'], 'courant', -$prix, $coins, $t, '', '', $module.' '.$mois.'m', $cle);
+            $this->poserCourant($id['uuid'], $coins);
+            $this->d->remplacer('account_modules', [
+                'uuid' => $id['uuid'], 'module' => $module, 'expires_at' => $expire, 'auto_renew' => $autoRenew,
+                'valeur_remb' => $valeur, 'debut_ms' => $t, 'periode_ms' => $periode,
+            ], ['uuid', 'module']);
+            Relais::ecrireMouvement($this->d, $id['uuid'], $id['name'], -$prix, 'purchase', $this->c['modules'][$module]['nom'].' '.$mois.'m', 'banque', $t);
+
+            return [200, ['ok' => true, 'module' => $module, 'expires_at' => $expire, 'current' => $coins, 'prix' => $prix, 'mois' => $mois]];
+        });
+    }
+
+    /** Annule un module : rembourse au prorata la valeur restante et le termine. */
+    public function annulerModule(array $id, array $b): array
+    {
+        $module = is_string($b['module'] ?? null) ? $b['module'] : '';
+        if (! isset($this->c['modules'][$module])) {
+            return self::refus(400, 'module_invalide');
+        }
+        $cle = self::cle($id['uuid'], $b['idempotency_key'] ?? null);
+        if ($cle === null) {
+            return self::refus(400, 'cle_idempotence_invalide');
+        }
+        if ($this->tropRapide($id['uuid'])) {
+            return self::refus(429, 'trop_d_operations');
+        }
+
+        return $this->d->transaction(function () use ($id, $module, $cle) {
+            $t = $this->maintenant();
+            $this->verrouiller([$id['uuid'] => $id['name']]);
+            if ($this->dejaFait($cle)) {
+                return [200, ['ok' => true, 'replayed' => true]];
+            }
+            if ($this->estGele($id['uuid'])) {
+                return self::refus(403, 'compte_gele');
+            }
+            $this->actualiser($id['uuid']);
+            $row = $this->d->un('SELECT * FROM account_modules WHERE uuid = ? AND module = ?', [$id['uuid'], $module]);
+            if ($row === null || (int) $row['expires_at'] <= $t) {
+                return self::refus(409, 'module_inactif');
+            }
+            $remb = $this->remboursementModule($row, $t);
+            $coins = $this->courant($id['uuid']);
+            $cap = (int) $this->niveau($this->tierActif($this->compte($id['uuid']), $t))['courant_max'];
+            $remb = max(0, min($remb, $cap - $coins));
+            if ($remb > 0) {
+                $coins += $remb;
+                $this->ecrire('remboursement', $id['uuid'], 'courant', $remb, $coins, $t, '', '', 'annulation '.$module, $cle);
+                $this->poserCourant($id['uuid'], $coins);
+                Relais::ecrireMouvement($this->d, $id['uuid'], $id['name'], $remb, 'reward', 'annulation '.$this->c['modules'][$module]['nom'], 'banque', $t);
+            } else {
+                $this->ecrire('module', $id['uuid'], 'courant', 0, $coins, $t, '', '', $module.' annule', $cle);
+            }
+            $this->d->executer('DELETE FROM account_modules WHERE uuid = ? AND module = ?', [$id['uuid'], $module]);
+
+            return [200, ['ok' => true, 'module' => $module, 'rembourse' => $remb, 'current' => $coins]];
         });
     }
 
@@ -966,14 +1345,31 @@ final class Banque
                 $champs[$k] = $b[$k] ? 1 : 0;
             }
         }
-        if (! $champs) {
+        /* Renouvellement automatique d'un module : b['modules'] = {extra:true,...}. */
+        $modules = [];
+        if (array_key_exists('modules', $b)) {
+            if (! is_array($b['modules'])) {
+                return self::refus(400, 'reglage_invalide');
+            }
+            foreach ($b['modules'] as $cle => $v) {
+                if (! isset($this->c['modules'][$cle]) || ! is_bool($v)) {
+                    return self::refus(400, 'reglage_invalide');
+                }
+                $modules[$cle] = $v ? 1 : 0;
+            }
+        }
+        if (! $champs && ! $modules) {
             return self::refus(400, 'reglage_invalide');
         }
 
-        return $this->d->transaction(function () use ($id, $champs) {
+        return $this->d->transaction(function () use ($id, $champs, $modules) {
             $this->verrouiller([$id['uuid'] => $id['name']]);
             foreach ($champs as $k => $v) {
                 $this->d->executer('UPDATE accounts SET '.$k.' = ? WHERE uuid = ?', [$v, $id['uuid']]);
+            }
+            foreach ($modules as $cle => $v) {
+                /* Ne touche qu'un module reellement souscrit. */
+                $this->d->executer('UPDATE account_modules SET auto_renew = ? WHERE uuid = ? AND module = ?', [$v, $id['uuid'], $cle]);
             }
             $pause = $this->actualiser($id['uuid']);
 

@@ -143,6 +143,9 @@ final class Gestion
         }
         $lic = $this->d->un('SELECT * FROM licences WHERE uuid = ?', [$uuid]);
         $t = $this->maintenant();
+        $this->d->mettreANiveau();
+        $banque = $this->d->un('SELECT * FROM accounts WHERE uuid = ?', [$uuid]);
+        $modules = $this->d->tous('SELECT * FROM account_modules WHERE uuid = ? AND expires_at > ? ORDER BY module', [$uuid, $t]);
 
         $possedes = $this->d->tous('SELECT * FROM cosmetiques WHERE uuid = ? ORDER BY acquis_le DESC', [$uuid]);
         foreach ($possedes as &$c) {
@@ -156,6 +159,9 @@ final class Gestion
             'licence' => $lic,
             'etat' => (int) $j['banni'] === 1 ? 'banned' : Regles::etatLicence($lic, $t),
             'portefeuille' => $this->d->un('SELECT * FROM portefeuilles WHERE uuid = ?', [$uuid]),
+            'banque' => $banque,
+            'banque_modules' => $modules,
+            'gele' => $banque !== null && (int) ($banque['gele'] ?? 0) === 1,
             'cosmetiques' => $possedes,
             'transactions' => $this->d->tous('SELECT * FROM transactions WHERE uuid = ? ORDER BY id DESC LIMIT 50', [$uuid]),
             'connexions' => $this->d->tous('SELECT * FROM connexions WHERE uuid = ? ORDER BY id DESC LIMIT 30', [$uuid]),
@@ -293,6 +299,42 @@ final class Gestion
         $j = $this->joueurExistant($uuid);
         $this->d->executer('UPDATE joueurs SET banni = 0, motif_ban = NULL, banni_le = NULL WHERE uuid = ?', [$j['uuid']]);
         $this->tracer('debannissement', $j, 'bannissement leve', $motif);
+    }
+
+    /**
+     * Gele le compte en banque : plus aucune operation (envoi, reception,
+     * epargne, abonnement, module) n'est acceptee tant qu'il est gele. Le ban
+     * empeche de lancer le jeu ; le gel ne touche QUE la banque.
+     *
+     * Le compte est ouvert proprement au besoin (ligne « ouverture » qui
+     * reprend le solde), pour que le gel survive au premier passage en banque.
+     */
+    public function geler(string $uuid, string $motif): void
+    {
+        $j = $this->joueurExistant($uuid);
+        $motif = mb_substr(trim($motif), 0, 255);
+        $this->exiger($motif !== '', 'Indique un motif : il est trace.');
+
+        $this->d->transaction(function () use ($j, $motif) {
+            $t = $this->maintenant();
+            $this->d->mettreANiveau();
+            Relais::creerPortefeuille($this->d, $j['uuid'], $j['pseudo'], $t);
+            $w = $this->d->un('SELECT coins FROM portefeuilles WHERE uuid = ?'.$this->d->pourMaj(), [$j['uuid']]);
+            $coins = (int) ($w['coins'] ?? 0);
+            /* Ouvre le compte (ligne « ouverture ») s'il ne l'etait pas, sans
+               mouvement puisque le solde ne change pas. */
+            Banque::journaliserCourant($this->d, $j['uuid'], $coins, $coins, 'ouverture', '', $t);
+            $this->d->executer('UPDATE accounts SET gele = 1 WHERE uuid = ?', [$j['uuid']]);
+            $this->tracer('gel', $j, 'compte banque gele', $motif);
+        });
+    }
+
+    public function degeler(string $uuid, string $motif = ''): void
+    {
+        $j = $this->joueurExistant($uuid);
+        $this->d->mettreANiveau();
+        $this->d->executer('UPDATE accounts SET gele = 0 WHERE uuid = ?', [$j['uuid']]);
+        $this->tracer('degel', $j, 'compte banque degele', $motif);
     }
 
     /**

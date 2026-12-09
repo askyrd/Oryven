@@ -4534,7 +4534,7 @@ ipcMain.handle("bank-state", async () => {
   return noterPlus(await bank.etat());
 });
 
-const OPERATIONS_BANQUE = new Set(["transfer", "gift", "savings", "tier", "plus", "settings"]);
+const OPERATIONS_BANQUE = new Set(["transfer", "gift", "savings", "tier", "plus", "plus_cancel", "module", "module_cancel", "settings"]);
 ipcMain.handle("bank-op", async (_e, op, donnees) => {
   if (typeof op !== "string" || !OPERATIONS_BANQUE.has(op)) {
     return { ok: false, error: "forme", message: "Operation inconnue." };

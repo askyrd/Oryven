@@ -4639,6 +4639,7 @@ function bankPeindre() {
     if (n.id !== "basic") {
       const b = el("button", "btn " + (n.id === e.tier ? "ghost" : "solid") + " tight",
         n.id === e.tier ? "Prolonger…" : "Passer en " + n.nom + "…");
+      b.disabled = !!e.frozen;
       b.addEventListener("click", () => bankNiveau(n));
       t.append(b);
     }
@@ -4658,6 +4659,17 @@ function bankPeindre() {
     + ", support prioritaire (48 h), et comptes hors-ligne dans le launcher.";
   $("bankPlusAcheter").hidden = !!p.active;
   $("bankPlusAuto").checked = !!p.auto_renew;
+  const bAnn = $("bankPlusAnnuler");
+  bAnn.hidden = !p.active;
+  bAnn.textContent = p.active && p.refund_estimate
+    ? "Annuler Oryven+ (≈ " + fmtCoins(p.refund_estimate) + " OC)…"
+    : "Annuler Oryven+…";
+
+  bankModulesPeindre();
+
+  /* Gel administratif : banniere visible, operations verrouillees. */
+  $("bankGel").hidden = !e.frozen;
+  bankGelAppliquer(!!e.frozen);
 
   const hist = $("bankHist");
   hist.replaceChildren();
@@ -4837,6 +4849,101 @@ async function bankNiveau(n) {
   await bankOperation("tier", { tier: n.id, mois, idempotency_key: bankCle() }, "Compte " + n.nom + " actif.");
 }
 
+/* Les modules cumulables (Extra+, BusinessMan, Trader). */
+function descriptionModule(m) {
+  const ef = (m && m.effets) || {};
+  if (ef.amis_bonus) return "+" + ef.amis_bonus + " amis, cumulable avec Oryven+.";
+  if (ef.cosmetiques_mult) return "Cosmetiques envoyes et recus x" + ef.cosmetiques_mult + " (selon ton offre de compte).";
+  if (ef.epargne_pct || ef.reception_pct) {
+    const p = [];
+    if (ef.epargne_pct) p.push("epargne +" + ef.epargne_pct + " %");
+    if (ef.reception_pct) p.push("reception d'argent +" + ef.reception_pct + " %");
+    return p.join(", ") + ".";
+  }
+  return "";
+}
+
+function bankModulesPeindre() {
+  const box = $("bankModules");
+  if (!box || !bankEtat) return;
+  box.replaceChildren();
+  const mods = Array.isArray(bankEtat.modules) ? bankEtat.modules : [];
+  const gele = !!bankEtat.frozen;
+  if (!mods.length) { box.append(el("p", "jr-vide", "Aucun module disponible.")); return; }
+  for (const m of mods) {
+    const prix = Array.isArray(m.engagements) && m.engagements.length ? m.engagements[0].prix : m.prix_mois;
+    const t = bankTuile(m.nom, m.active ? "Actif" : "des " + fmtCoins(prix) + " / mois", m.active ? "good" : "",
+      descriptionModule(m));
+    t.classList.add("bank-niv");
+    if (m.active) {
+      t.classList.add("actuel");
+      t.append(el("p", "hint", "Actif jusqu'au " + fmtDate(m.expires_at)
+        + (m.refund_estimate ? " · ≈ " + fmtCoins(m.refund_estimate) + " OC remboursables" : "")));
+      const row = el("div", "bank-acts");
+      const bPro = el("button", "btn ghost tight", "Prolonger…");
+      bPro.disabled = gele;
+      bPro.addEventListener("click", () => bankModuleAcheter(m));
+      const bAnn = el("button", "btn ghost tight", "Annuler…");
+      bAnn.disabled = gele;
+      bAnn.addEventListener("click", () => bankModuleAnnuler(m));
+      row.append(bPro, bAnn);
+      t.append(row);
+      const lab = el("label", "bank-case");
+      const chk = el("input", "");
+      chk.type = "checkbox";
+      chk.checked = !!m.auto_renew;
+      chk.disabled = gele;
+      chk.addEventListener("change", () => bankModuleAuto(m, chk.checked));
+      lab.append(chk, document.createTextNode(" Renouvellement automatique"));
+      t.append(lab);
+    } else {
+      const b = el("button", "btn solid tight", "Prendre " + m.nom + "…");
+      b.disabled = gele;
+      b.addEventListener("click", () => bankModuleAcheter(m));
+      t.append(b);
+    }
+    box.append(t);
+  }
+}
+
+/** Verrouille (ou libere) les operations de la page quand le compte est gele. */
+function bankGelAppliquer(gele) {
+  for (const id of ["bankEnvoyer", "bankCadeau", "bankDeposer", "bankRetirer", "bankDest", "bankMontant",
+    "bankCadeauDest", "bankCadeauPiece", "bankEpMontant", "bankPlusAcheter", "bankPlusAnnuler", "bankPlusAuto"]) {
+    const n = $(id);
+    if (n) n.disabled = gele;
+  }
+  $("bankAuto").disabled = gele || !bankEtat || bankEtat.tier === "basic";
+}
+
+async function bankModuleAcheter(m) {
+  if (!bankEtat) return;
+  const options = Array.isArray(m.engagements) && m.engagements.length
+    ? m.engagements
+    : [{ mois: 1, prix: m.prix_mois, reduction_pm: 0 }];
+  const titre = (m.active ? "Prolonger " + m.nom : "Prendre " + m.nom) + " ?";
+  const lead = "Choisis la duree de ton engagement — les engagements longs donnent une reduction. " + descriptionModule(m);
+  const mois = await choisirEngagement(titre, lead, options, "", "Valider et payer");
+  if (!mois) return;
+  await bankOperation("module", { module: m.id, mois, idempotency_key: bankCle() },
+    m.nom + (m.active ? " prolonge." : " actif."));
+}
+
+async function bankModuleAnnuler(m) {
+  if (!bankEtat) return;
+  const r = m.refund_estimate || 0;
+  const ok = await demanderConfirmation("Annuler " + m.nom + " ?",
+    "Le temps non utilise est rembourse au prorata (environ " + fmtCoins(r)
+    + " Ory Coins). Le module s'arrete tout de suite.", "Annuler le module");
+  if (!ok) return;
+  await bankOperation("module_cancel", { module: m.id, idempotency_key: bankCle() }, m.nom + " annule.");
+}
+
+function bankModuleAuto(m, actif) {
+  bankOperation("settings", { modules: { [m.id]: actif } },
+    actif ? "Renouvellement de " + m.nom + " active." : "Renouvellement de " + m.nom + " desactive.");
+}
+
 $("bankPlusAcheter").addEventListener("click", async () => {
   const p = bankEtat && bankEtat.plus;
   if (!p) return;
@@ -4849,6 +4956,18 @@ $("bankPlusAcheter").addEventListener("click", async () => {
     options, "", "Valider et payer");
   if (!mois) return;
   await bankOperation("plus", { mois, idempotency_key: bankCle() }, "Licence Oryven+ active.");
+});
+
+$("bankPlusAnnuler").addEventListener("click", async () => {
+  const p = bankEtat && bankEtat.plus;
+  if (!p || !p.active) return;
+  const r = p.refund_estimate || 0;
+  const ok = await demanderConfirmation("Annuler la Licence Oryven+ ?",
+    "Le temps non utilise est rembourse au prorata (environ " + fmtCoins(r)
+    + " Ory Coins, net du bonus deja verse). La licence s'arrete tout de suite et le renouvellement est coupe.",
+    "Annuler Oryven+");
+  if (!ok) return;
+  await bankOperation("plus_cancel", { idempotency_key: bankCle() }, "Licence Oryven+ annulee.");
 });
 
 $("bankAuto").addEventListener("change", () => {
