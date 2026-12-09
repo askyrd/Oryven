@@ -116,8 +116,17 @@ public final class Echelle {
         return f;
     }
 
+    /* Le facteur de l'ecran en cours de dessin : la police s'en sert pour
+       savoir combien de pixels REELS vaut une unite d'interface. */
+    private static float actuel = 1f;
+
+    public static float actuel() {
+        return actuel;
+    }
+
     /** Entre dans le repere agrandi. A refermer par sortir(). */
     public static void entrer(float facteur) {
+        actuel = facteur;
         if (facteur == 1f) return;
         GlStateManager.pushMatrix();
         GlStateManager.scale(facteur, facteur, 1f);
@@ -125,6 +134,7 @@ public final class Echelle {
 
     /** Revient au repere du jeu. */
     public static void sortir(float facteur) {
+        actuel = 1f;
         if (facteur == 1f) return;
         GlStateManager.popMatrix();
     }

@@ -192,15 +192,27 @@ public final class Ui {
         return w;
     }
 
-    /** Une tuile de serveur de la bande gauche : initiale, et point d'etat si connu. */
+    /** Une tuile de serveur de la bande gauche : son icone (sinon son initiale), et point d'etat si connu. */
     public static void tuileServeur(DrawContext ctx, List<Zone> zones, int x, int y, int t,
-                                       String nom, int etat, int mx, int my, Runnable action) {
+                                       String nom, String adresse, int etat, int mx, int my, Runnable action) {
         boolean survol = Draw.hover(mx, my, x, y, t, t);
         int teinte = 0xFF000000 | (nom.hashCode() & 0x3F3F3F) | 0x202020;
         Draw.roundRect(ctx, x, y, t, t, 3, survol ? Draw.alpha(0xFF2A2A30, 240) : Draw.alpha(0xFF141417, 225));
-        Draw.roundRect(ctx, x + 3, y + 3, t - 6, t - 6, 2, teinte);
-        String ini = nom.length() > 0 ? nom.substring(0, 1).toUpperCase() : "?";
-        Draw.centered(ctx, ini, x + t / 2, y + (t - 8) / 2, Draw.TEXT);
+        net.minecraft.util.Identifier icone = fr.evergreen.mods.IconesServeurs.texture(adresse);
+        boolean dessinee = false;
+        if (icone != null) {
+            try {
+                ctx.drawTexturedQuad(icone, x + 2, y + 2, x + t - 2, y + t - 2, 0f, 0f, 1f, 1f);
+                dessinee = true;
+            } catch (Throwable ignore) {
+                dessinee = false;   // l'initiale prend le relais
+            }
+        }
+        if (!dessinee) {
+            Draw.roundRect(ctx, x + 3, y + 3, t - 6, t - 6, 2, teinte);
+            String ini = nom.length() > 0 ? nom.substring(0, 1).toUpperCase() : "?";
+            Draw.centered(ctx, ini, x + t / 2, y + (t - 8) / 2, Draw.TEXT);
+        }
         if (etat != 0) {
             Draw.rect(ctx, x + t - 6, y + t - 6, 5, 5, 0xFF000000);
             Draw.rect(ctx, x + t - 5, y + t - 5, 3, 3, etat);

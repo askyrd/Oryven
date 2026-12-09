@@ -131,7 +131,16 @@ public final class Echelle {
     }
 
     /** Entre dans le repere agrandi. A refermer par sortir(). */
+    /* Le facteur de l'ecran en cours de dessin : la police s'en sert pour
+       savoir combien de pixels REELS vaut une unite d'interface. */
+    private static float actuel = 1f;
+
+    public static float actuel() {
+        return actuel;
+    }
+
     public static void entrer(DrawContext ctx, float facteur) {
+        actuel = facteur;
         if (facteur == 1f || ctx == null) return;
         ctx.getMatrices().pushMatrix();
         ctx.getMatrices().scale(facteur, facteur);
@@ -139,6 +148,7 @@ public final class Echelle {
 
     /** Revient au repere du jeu. */
     public static void sortir(DrawContext ctx, float facteur) {
+        actuel = 1f;
         if (facteur == 1f || ctx == null) return;
         ctx.getMatrices().popMatrix();
     }

@@ -441,7 +441,7 @@ const ARBRES = [
     /* Et quand il n'y a pas de joueur — ecran-titre — l'apercu montrait
        un cadre vide sans un mot. C'est pourtant la qu'on prepare son
        equipement. */
-    ok(/dessinerApercuAPlat\(ctx\);/.test(boutique),
+    ok(/if \(client\.player == null\) \{\s*dessinerApercuAPlat\(ctx[,)]/.test(boutique),
        "hors partie, l'apercu se compose a plat au lieu de ne rien montrer");
     ok(!/if \(client == null \|\| client\.player == null\) return;/.test(boutique),
        "l'apercu ne disparait plus en silence faute de joueur");

@@ -32,10 +32,12 @@ public final class StatutServeurs {
         public final boolean enLigne;
         public final int joueurs, max, ping;
         public final String motd;
+        /** L'icone du serveur, PNG en base64 (sans en-tete), ou "" s'il n'en a pas. */
+        public final String icone;
 
-        Etat(boolean enLigne, int joueurs, int max, int ping, String motd) {
+        Etat(boolean enLigne, int joueurs, int max, int ping, String motd, String icone) {
             this.enLigne = enLigne; this.joueurs = joueurs; this.max = max;
-            this.ping = ping; this.motd = motd;
+            this.ping = ping; this.motd = motd; this.icone = icone;
         }
     }
 
@@ -94,7 +96,7 @@ public final class StatutServeurs {
             BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8));
             try {
                 String l;
-                while ((l = r.readLine()) != null && sb.length() < 200000) sb.append(l);
+                while ((l = r.readLine()) != null && sb.length() < 1200000) sb.append(l);   // seize icones de 64 Ko au plus
             } finally {
                 r.close();
             }
@@ -109,7 +111,7 @@ public final class StatutServeurs {
                 String adr = texte(s, "address");
                 if (adr.length() == 0) continue;
                 boolean en = s.has("online") && s.get("online").isJsonPrimitive() && s.get("online").getAsBoolean();
-                m.put(adr, new Etat(en, entier(s, "players"), entier(s, "max"), entier(s, "ping"), texte(s, "motd")));
+                m.put(adr, new Etat(en, entier(s, "players"), entier(s, "max"), entier(s, "ping"), texte(s, "motd"), texte(s, "icon")));
             }
             return m;
         } catch (Throwable t) {

@@ -2,7 +2,7 @@ package fr.evergreen.mods.screen;
 
 import fr.evergreen.mods.CoffreEverGreen;
 import fr.evergreen.mods.CosmeticState;
-import fr.evergreen.mods.LauncherEverGreen;
+import fr.evergreen.mods.BoutiqueEverGreen;
 import fr.evergreen.mods.ModManager;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -39,13 +39,13 @@ import java.util.Map;
  * puisqu'elle passe par exactement le meme chemin que le rendu en jeu.
  *
  * ------------------------------------------------------------------------
- * Acheter se fait dans le launcher
+ * Acheter se fait AUSSI en jeu (onglet BOUTIQUE)
  * ------------------------------------------------------------------------
  *
- * Le bouton du bas l'ouvre a la boutique. Rejouer l'achat ici demanderait le
- * catalogue, le portefeuille, le barrage de licence et la confirmation —
- * c'est-a-dire une seconde boutique a maintenir, et ce serait celle-la qu'on
- * oublierait de corriger.
+ * Le jeu DEMANDE, le launcher DECIDE (BoutiqueEverGreen) : meme route que le
+ * bouton Acheter du launcher, meme relais, meme solde. Il n'y a donc pas de
+ * seconde boutique a maintenir — cet ecran ne calcule aucun prix. Un achat
+ * se confirme d'un second clic.
  */
 public class EverGreenCosmetiquesScreen extends Screen {
 
@@ -81,8 +81,108 @@ public class EverGreenCosmetiquesScreen extends Screen {
     private volatile long noticeUntil = 0;
 
     public EverGreenCosmetiquesScreen(Screen parent) {
+        this(parent, false);
+    }
+
+    public EverGreenCosmetiquesScreen(Screen parent, boolean boutique) {
         super(Text.literal("Cosmetiques Oryven"));
         this.parent = parent;
+        this.boutique = boutique;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* La boutique                                                         */
+    /* ------------------------------------------------------------------ */
+
+    private boolean boutique;
+    private volatile BoutiqueEverGreen.Etat etat;
+    private volatile boolean chargement = false;
+    private volatile boolean echec = false;
+    private volatile boolean achat = false;
+    private String choisi = null;
+    private String arme = null;
+    private long armeJusqua = 0;
+    private int offsetBoutique = 0;
+    private String ongletBoutique = null;
+
+    /** Le catalogue, lu hors du fil de rendu a l'ouverture (jamais dans le constructeur). */
+    @Override
+    protected void init() {
+        super.init();
+        if (etat == null && !chargement) recharger();
+    }
+
+    private void recharger() {
+        chargement = true;
+        echec = false;
+        Thread t = new Thread(() -> {
+            try {
+                BoutiqueEverGreen.Etat e = BoutiqueEverGreen.etat();
+                if (e != null) etat = e; else echec = true;
+            } finally {
+                chargement = false;
+            }
+        }, "Oryven-boutique");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private static int rangRarete(String r) {
+        if (r == null) return 0;
+        switch (r.toLowerCase()) {
+            case "common": return 1;
+            case "rare": return 2;
+            case "epic": return 3;
+            case "legendary": return 4;
+            default: return 0;
+        }
+    }
+
+    private static String libelleRarete(String r) {
+        switch (rangRarete(r)) {
+            case 1: return "Commun";
+            case 2: return "Rare";
+            case 3: return "Epique";
+            case 4: return "Legendaire";
+            default: return r == null ? "" : r;
+        }
+    }
+
+    private static int couleurRarete(String r) {
+        switch (rangRarete(r)) {
+            case 2: return Draw.ACCENT_T;
+            case 3: return 0xFFB58CFF;
+            case 4: return Draw.GOLD;
+            default: return Draw.MUTED;
+        }
+    }
+
+    private static String emplacement(BoutiqueEverGreen.Piece p) {
+        CoffreEverGreen.Piece c = CoffreEverGreen.piece(p.id);
+        return c == null || c.slot() == null ? "" : c.slot();
+    }
+
+    /** Le catalogue de l'emplacement choisi, du plus rare au plus commun. */
+    private List<BoutiqueEverGreen.Piece> visibles() {
+        BoutiqueEverGreen.Etat e = etat;
+        List<BoutiqueEverGreen.Piece> out = new ArrayList<>();
+        if (e == null) return out;
+        for (BoutiqueEverGreen.Piece p : e.pieces) {
+            if (ongletBoutique == null || ongletBoutique.equals(emplacement(p))) out.add(p);
+        }
+        out.sort((a, b) -> {
+            int ra = rangRarete(a.rarete), rb = rangRarete(b.rarete);
+            if (ra != rb) return Integer.compare(rb, ra);
+            return Integer.compare(b.prix, a.prix);
+        });
+        return out;
+    }
+
+    private BoutiqueEverGreen.Piece pieceChoisie() {
+        BoutiqueEverGreen.Etat e = etat;
+        if (e == null || choisi == null) return null;
+        for (BoutiqueEverGreen.Piece p : e.pieces) if (p.id.equals(choisi)) return p;
+        return null;
     }
 
     @Override
@@ -124,16 +224,49 @@ public class EverGreenCosmetiquesScreen extends Screen {
         /* La video de fond des menus, voilee : la page reste lisible. */
         FondMenu.dessiner(ctx, width, height, 170);
 
-        Draw.text(ctx, "COSMETIQUES", PAD, PAD, Draw.TEXT);
         Map<String, CosmeticState.Piece> equipes = CosmeticState.equipes();
-        Draw.text(ctx, equipes.size() + " equipe(s)  ·  "
-                       + CosmeticState.coins() + " Ory Coins",
-                  PAD, PAD + 12, Draw.TEXT2);
+        int tx = ongletMode(ctx, PAD, PAD - 4, "CASIER", !boutique, false, mouseX, mouseY);
+        ongletMode(ctx, tx + 4, PAD - 4, "BOUTIQUE", boutique, true, mouseX, mouseY);
+
+        /* Le solde, en haut a droite : celui du launcher si la boutique l'a
+           lu, sinon celui depose au lancement. */
+        BoutiqueEverGreen.Etat e = etat;
+        int coins = e != null ? e.coins : CosmeticState.coins();
+        String solde = String.format(java.util.Locale.FRANCE, "%,d", coins).replace('\u00a0', ' ').replace('\u202f', ' ') + " Ory Coins";
+        int sw = Draw.width(solde) + 20;
+        int sx = width - PAD - sw;
+        Draw.roundRect(ctx, sx, PAD - 5, sw, 18, 3, Draw.alpha(Draw.BG2, 225));
+        Draw.outline(ctx, sx, PAD - 5, sw, 18, Draw.alpha(Draw.GOLD, 110));
+        Draw.rect(ctx, sx + 8, PAD + 2, 4, 4, Draw.GOLD);
+        Draw.text(ctx, solde, sx + 15, PAD, Draw.GOLD);
+
+        Draw.text(ctx, boutique ? "Achete et equipe sans quitter la partie."
+                                : equipes.size() + " equipe(s)  ·  clique une piece pour la porter",
+                  PAD, PAD + 14, Draw.MUTED);
         Draw.rect(ctx, PAD, PAD + 26, width - PAD * 2, 1, Draw.LINE);
 
         drawApercu(ctx, mouseX, mouseY);
-        drawListe(ctx, equipes);
+        if (boutique) drawBoutique(ctx, mouseX, mouseY);
+        else drawListe(ctx, equipes);
         drawPied(ctx, mouseX, mouseY);
+    }
+
+    private int ongletMode(DrawContext ctx, int x, int y, String texte, boolean actif, boolean versBoutique,
+                           int mouseX, int mouseY) {
+        int w = Draw.width(texte) + 18;
+        int h = 15;
+        boolean survol = !actif && Draw.hover(mouseX, mouseY, x, y, w, h);
+        if (actif) {
+            Draw.roundRect(ctx, x, y, w, h, 2, Draw.alpha(Draw.SURFACE, 235));
+            Draw.rect(ctx, x + 4, y + h - 2, w - 8, 1, Draw.ACCENT_T);
+        } else if (survol) {
+            Draw.roundRect(ctx, x, y, w, h, 2, Draw.alpha(Draw.SURFACE, 150));
+        }
+        Draw.text(ctx, texte, x + 9, y + 4, actif ? Draw.TEXT : survol ? Draw.TEXT2 : Draw.MUTED);
+        if (!actif) {
+            hotspots.add(new Hotspot(x, y, w, h, () -> { boutique = versBoutique; arme = null; }));
+        }
+        return x + w;
     }
 
     /** La colonne de droite : le personnage, tel qu'il est en jeu. */
@@ -141,7 +274,7 @@ public class EverGreenCosmetiquesScreen extends Screen {
         final int largeur = 150;
         final int x = width - PAD - largeur;
         final int y = PAD + 40;
-        final int hauteur = Math.min(220, height - y - 60);
+        final int hauteur = Math.min(220, height - y - 60 - (boutique ? 100 : 0));
 
         Draw.panel(ctx, x, y, largeur, hauteur, Draw.BG2, Draw.LINE);
         Draw.text(ctx, "APERCU", x + 10, y + 8, Draw.ACCENT_T);
@@ -287,10 +420,9 @@ public class EverGreenCosmetiquesScreen extends Screen {
             Draw.centered(ctx, "Les pieces achetees dans la boutique apparaissent ici.",
                           cx, by0 + 28, Draw.MUTED);
             final int bw = 150, bh = 22, bx = cx - bw / 2, by = by0 + ch - bh - 14;
-            Ui.boutonAccent(ctx, null, bx, by, bw, bh, "boutique", "OUVRIR LA BOUTIQUE",
+            Ui.boutonAccent(ctx, null, bx, by, bw, bh, "boutique", "VOIR LA BOUTIQUE",
                             mouseX, mouseY, null);
-            hotspots.add(new Hotspot(bx, by, bw, bh,
-                () -> LauncherEverGreen.ouvrir("shop", this::showNotice)));
+            hotspots.add(new Hotspot(bx, by, bw, bh, () -> boutique = true));
             return;
         }
         if (onglet == null || !coffre.containsKey(onglet)) onglet = coffre.keySet().iterator().next();
@@ -373,6 +505,185 @@ public class EverGreenCosmetiquesScreen extends Screen {
                        + " / " + rangees + "  ·  molette";
             Draw.text(ctx, pos, x, height - 44, Draw.MUTED);
         }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Onglet BOUTIQUE : emplacements, grille, puis achat sous l'apercu    */
+    /* ------------------------------------------------------------------ */
+
+    private void drawBoutique(DrawContext ctx, int mouseX, int mouseY) {
+        final int x = PAD;
+        final int w = width - PAD * 2 - 170;
+        final int bas = height - 52;
+        BoutiqueEverGreen.Etat e = etat;
+
+        if (e == null) {
+            int cx = x + w / 2, cw = 280, ch = 84;
+            int bx0 = cx - cw / 2, by0 = height / 2 - ch / 2 - 10;
+            Draw.roundRect(ctx, bx0, by0, cw, ch, 4, Draw.alpha(Draw.BG2, 225));
+            Draw.outline(ctx, bx0, by0, cw, ch, Draw.alpha(Draw.LINE, 200));
+            if (chargement || !echec) {
+                Draw.centered(ctx, "Chargement de la boutique...", cx, by0 + 24, Draw.TEXT);
+                Draw.centered(ctx, "Le launcher verifie ton solde.", cx, by0 + 38, Draw.MUTED);
+            } else {
+                Draw.centered(ctx, "Le launcher n'a pas repondu.", cx, by0 + 14, Draw.TEXT);
+                Draw.centered(ctx, "Il doit rester ouvert pendant que tu joues.", cx, by0 + 28, Draw.MUTED);
+                int bw = 120, bh = 20, bx = cx - bw / 2, by = by0 + ch - bh - 10;
+                Ui.boutonAccent(ctx, null, bx, by, bw, bh, null, "REESSAYER", mouseX, mouseY, null);
+                hotspots.add(new Hotspot(bx, by, bw, bh, this::recharger));
+            }
+            return;
+        }
+
+        /* Les emplacements, en pastilles : TOUT puis chacun avec son nombre. */
+        Map<String, Integer> n = new java.util.LinkedHashMap<>();
+        for (BoutiqueEverGreen.Piece p : e.pieces) n.merge(emplacement(p), 1, Integer::sum);
+        int tx = x, ty = PAD + 34;
+        tx = pastille(ctx, tx, ty, "TOUT  " + e.pieces.size(), ongletBoutique == null, null, mouseX, mouseY);
+        for (Map.Entry<String, String> l : LIBELLES.entrySet()) {
+            Integer c = n.get(l.getKey());
+            if (c == null) continue;
+            String lib = l.getValue().toUpperCase() + "  " + c;
+            if (tx + Draw.width(lib) + 14 > x + w) { tx = x; ty += 18; }
+            tx = pastille(ctx, tx, ty, lib, l.getKey().equals(ongletBoutique), l.getKey(), mouseX, mouseY);
+        }
+
+        List<BoutiqueEverGreen.Piece> pieces = visibles();
+        int y = ty + 22;
+        final int tuile = 64, gap = 6, hTuile = tuile + 26;
+        final int cols = Math.max(1, (w + gap) / (tuile + gap));
+        final int rangees = (pieces.size() + cols - 1) / cols;
+        final int vis = Math.max(1, (bas - y) / (hTuile + gap));
+        int max = Math.max(0, rangees - vis);
+        if (offsetBoutique > max) offsetBoutique = max;
+        if (offsetBoutique < 0) offsetBoutique = 0;
+
+        for (int r = offsetBoutique; r < rangees && r < offsetBoutique + vis; r++) {
+            for (int c = 0; c < cols; c++) {
+                int i = r * cols + c;
+                if (i >= pieces.size()) break;
+                final BoutiqueEverGreen.Piece p = pieces.get(i);
+                int px = x + c * (tuile + gap);
+                int py = y + (r - offsetBoutique) * (hTuile + gap);
+                boolean survol = Draw.hover(mouseX, mouseY, px, py, tuile, hTuile);
+                boolean sel = p.id.equals(choisi);
+                int rar = couleurRarete(p.rarete);
+
+                Draw.roundRect(ctx, px, py, tuile, hTuile, 3,
+                    Draw.alpha(survol || sel ? Draw.SURFACE : Draw.BG2, sel ? 240 : 190));
+                Draw.outline(ctx, px, py, tuile, hTuile,
+                    sel ? Draw.ACCENT_T : survol ? Draw.TEXT2 : Draw.alpha(Draw.LINE, 150));
+                Draw.vGradient(ctx, px + 3, py + 3, tuile - 6, tuile - 8,
+                    Draw.alpha(0xFF000000, 80), Draw.alpha(rar, 50));
+                if (!dessinerVignette(ctx, CoffreEverGreen.piece(p.id), px + 10, py + 6, tuile - 20)) {
+                    String ini = p.nom == null || p.nom.isEmpty() ? "?" : p.nom.substring(0, Math.min(2, p.nom.length())).toUpperCase();
+                    int iw = Draw.largeurGrand(ini, 2f);
+                    Draw.grand(ctx, ini, px + (tuile - iw) / 2, py + tuile / 2 - 10, 2f, rar);
+                }
+                Draw.rect(ctx, px + 3, py + tuile - 6, tuile - 6, 2, rar);
+                Draw.text(ctx, Draw.truncate(p.nom, tuile - 6), px + 3, py + tuile - 1,
+                          p.possedee ? Draw.TEXT : Draw.TEXT2);
+                String etiquette = p.equipee ? "EQUIPEE" : p.possedee ? "POSSEDEE" : p.prix + " OC";
+                Draw.text(ctx, etiquette, px + 3, py + tuile + 10,
+                          p.equipee ? Draw.ACCENT_T : p.possedee ? Draw.TEXT2 : Draw.GOLD);
+                hotspots.add(new Hotspot(px, py, tuile, hTuile, () -> {
+                    if (!p.id.equals(choisi)) arme = null;
+                    choisi = p.id;
+                }));
+            }
+        }
+        if (rangees > vis) {
+            Draw.text(ctx, pieces.size() + " piece(s)  ·  rangees " + (offsetBoutique + 1) + "-"
+                         + Math.min(rangees, offsetBoutique + vis) + " / " + rangees + "  ·  molette",
+                      x, height - 44, Draw.MUTED);
+        }
+        drawAchat(ctx, mouseX, mouseY);
+    }
+
+    private int pastille(DrawContext ctx, int tx, int ty, String lib, boolean choisie, String slot,
+                         int mouseX, int mouseY) {
+        int lw = Draw.width(lib) + 14;
+        boolean survol = Draw.hover(mouseX, mouseY, tx, ty, lw, 15);
+        Draw.roundRect(ctx, tx, ty, lw, 15, 3,
+            choisie ? Draw.alpha(Draw.ACCENT_T, 70) : survol ? Draw.alpha(Draw.SURFACE, 200) : Draw.alpha(Draw.BG, 170));
+        Draw.outline(ctx, tx, ty, lw, 15, choisie ? Draw.ACCENT_T : Draw.alpha(Draw.LINE, 140));
+        Draw.text(ctx, lib, tx + 7, ty + 4, choisie ? Draw.TEXT : Draw.TEXT2);
+        hotspots.add(new Hotspot(tx, ty, lw, 15, () -> { ongletBoutique = slot; offsetBoutique = 0; }));
+        return tx + lw + 4;
+    }
+
+    /** Sous l'apercu : la piece choisie, et le bouton qui l'achete ou l'equipe. */
+    private void drawAchat(DrawContext ctx, int mouseX, int mouseY) {
+        final int largeur = 150;
+        final int x = width - PAD - largeur;
+        final int y = PAD + 40 + Math.min(220, height - (PAD + 40) - 60 - 100) + 6;
+        final int h = 92;
+        Draw.panel(ctx, x, y, largeur, h, Draw.BG2, Draw.LINE);
+        BoutiqueEverGreen.Piece p = pieceChoisie();
+        if (p == null) {
+            Draw.centered(ctx, "Choisis une piece.", x + largeur / 2, y + h / 2 - 4, Draw.MUTED);
+            return;
+        }
+        Draw.text(ctx, Draw.truncate(p.nom, largeur - 16), x + 8, y + 8, Draw.TEXT);
+        Draw.text(ctx, libelleRarete(p.rarete), x + 8, y + 20, couleurRarete(p.rarete));
+        String ou = CoffreEverGreen.ouCaSeVoit(emplacement(p));
+        if (!ou.isEmpty()) Draw.text(ctx, Draw.truncate(ou, largeur - 16), x + 8, y + 32, Draw.MUTED);
+
+        final int bw = largeur - 16, bh = 20, bx = x + 8, by = y + h - bh - 18;
+        final BoutiqueEverGreen.Piece piece = p;
+        if (p.equipee) {
+            Draw.roundRect(ctx, bx, by, bw, bh, 3, Draw.alpha(Draw.ACCENT_T, 50));
+            Draw.centered(ctx, "EQUIPEE", bx + bw / 2, by + 6, Draw.ACCENT_T);
+        } else if (p.possedee) {
+            Ui.boutonAccent(ctx, null, bx, by, bw, bh, null, "EQUIPER", mouseX, mouseY, null);
+            hotspots.add(new Hotspot(bx, by, bw, bh, () -> agir(piece)));
+        } else {
+            int manque = p.prix - etat.coins;
+            boolean confirmer = p.id.equals(arme) && System.currentTimeMillis() < armeJusqua;
+            if (manque > 0) {
+                Draw.roundRect(ctx, bx, by, bw, bh, 3, Draw.alpha(Draw.BG, 220));
+                Draw.centered(ctx, "Il manque " + manque + " OC", bx + bw / 2, by + 6, Draw.MUTED);
+            } else {
+                Ui.boutonAccent(ctx, null, bx, by, bw, bh, null,
+                    (confirmer ? "CONFIRMER - " : "ACHETER - ") + p.prix + " OC", mouseX, mouseY, null);
+                hotspots.add(new Hotspot(bx, by, bw, bh, () -> {
+                    if (piece.id.equals(arme) && System.currentTimeMillis() < armeJusqua) {
+                        arme = null;
+                        agir(piece);
+                    } else {
+                        arme = piece.id;
+                        armeJusqua = System.currentTimeMillis() + 5000;
+                    }
+                }));
+            }
+            Draw.centered(ctx, confirmer ? "Clique encore pour payer." : manque > 0 ? "Joue pour en gagner." : "Debite ton compte courant.",
+                          bx + bw / 2, by + bh + 5, confirmer ? Draw.WARN : Draw.MUTED);
+        }
+    }
+
+    /** Acheter ou equiper hors du fil de rendu ; le launcher fait foi, on relit ensuite. */
+    private void agir(final BoutiqueEverGreen.Piece p) {
+        if (achat) return;
+        achat = true;
+        showNotice(p.possedee ? "Equipement..." : "Achat...");
+        Thread t = new Thread(() -> {
+            try {
+                String err = p.possedee ? BoutiqueEverGreen.equiper(p.id) : BoutiqueEverGreen.acheter(p.id);
+                if (err != null) {
+                    showNotice(err);
+                    return;
+                }
+                BoutiqueEverGreen.Etat e = BoutiqueEverGreen.etat();
+                if (e != null) etat = e;
+                CosmeticState.load();
+                CoffreEverGreen.load();
+                showNotice(p.possedee ? p.nom + " equipee." : p.nom + " achetee. Elle est dans ton casier.");
+            } finally {
+                achat = false;
+            }
+        }, "Oryven-achat");
+        t.setDaemon(true);
+        t.start();
     }
 
     /** Equipe hors du fil de rendu : la requete au launcher peut prendre une seconde. */
@@ -470,18 +781,16 @@ public class EverGreenCosmetiquesScreen extends Screen {
             }
         }
 
-        if (notice == null) {
-            /* Acheter se fait dans le launcher : la boutique y a son
-               catalogue, son portefeuille et son barrage de licence. */
+        if (notice == null && !boutique) {
+            /* Le casier mene a la boutique, en jeu. */
             final int aw = 150;
             boolean sv = Draw.hover(mouseX, mouseY, PAD, by, aw, 16);
             Draw.roundRect(ctx, PAD, by, aw, 16, 2,
                 sv ? Draw.alpha(Draw.SURFACE, 235) : Draw.alpha(Draw.BG2, 190));
             Draw.outline(ctx, PAD, by, aw, 16, sv ? Draw.WARN : Draw.LINE);
-            Draw.centered(ctx, "OUVRIR LA BOUTIQUE", PAD + aw / 2, by + 4,
+            Draw.centered(ctx, "VOIR LA BOUTIQUE", PAD + aw / 2, by + 4,
                           sv ? Draw.TEXT : Draw.TEXT2);
-            hotspots.add(new Hotspot(PAD, by, aw, 16,
-                () -> LauncherEverGreen.ouvrir("shop", this::showNotice)));
+            hotspots.add(new Hotspot(PAD, by, aw, 16, () -> boutique = true));
         }
 
         final int bw = 74;
@@ -506,7 +815,8 @@ public class EverGreenCosmetiquesScreen extends Screen {
        molette, tout ce qui suit serait inatteignable. */
     @Override
     public boolean mouseScrolled(double mx, double my, double h, double v) {
-        offset -= (int) Math.signum(v);
+        if (boutique) offsetBoutique -= (int) Math.signum(v);
+        else offset -= (int) Math.signum(v);
         return true;
     }
 

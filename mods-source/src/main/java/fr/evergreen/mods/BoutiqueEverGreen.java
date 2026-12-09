@@ -43,6 +43,7 @@ import java.util.List;
 public final class BoutiqueEverGreen {
 
     private static final int TIMEOUT_MS = 3000;
+    private static final int LECTURE_CATALOGUE_MS = 15000;
 
     private BoutiqueEverGreen() {
     }
@@ -87,7 +88,11 @@ public final class BoutiqueEverGreen {
         }
 
         try {
-            String corps = get(api + "/v1/shop", jeton);
+            /* Le launcher resynchronise les possessions ET lit le solde aupres
+               du serveur avant de repondre : deux allers-retours sur Internet.
+               Trois secondes n'y suffisaient pas, et l'ecran annoncait alors
+               « launcher injoignable » a un launcher bien ouvert. */
+            String corps = get(api + "/v1/shop", jeton, LECTURE_CATALOGUE_MS);
             if (corps == null) return null;
 
             JsonObject o = new JsonParser().parse(corps).getAsJsonObject();
@@ -179,7 +184,7 @@ public final class BoutiqueEverGreen {
             conn = (HttpURLConnection) new URL(api + chemin).openConnection();
             conn.setRequestMethod("POST");
             conn.setConnectTimeout(TIMEOUT_MS);
-            conn.setReadTimeout(TIMEOUT_MS);
+            conn.setReadTimeout(LECTURE_CATALOGUE_MS);   // un achat passe par le serveur : ne pas le croire perdu
             conn.setDoOutput(true);
             conn.setInstanceFollowRedirects(false);
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
@@ -227,11 +232,15 @@ public final class BoutiqueEverGreen {
     /* ------------------------------------------------------------------ */
 
     private static String get(String url, String jeton) throws IOException {
+        return get(url, jeton, TIMEOUT_MS);
+    }
+
+    private static String get(String url, String jeton, int lecture) throws IOException {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
         try {
             conn.setRequestMethod("GET");
             conn.setConnectTimeout(TIMEOUT_MS);
-            conn.setReadTimeout(TIMEOUT_MS);
+            conn.setReadTimeout(lecture);
             conn.setInstanceFollowRedirects(false);
             conn.setRequestProperty("X-EverGreen-Local", jeton);
             if (conn.getResponseCode() != 200) return null;

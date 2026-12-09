@@ -192,15 +192,17 @@ public final class Ui {
         return w;
     }
 
-    /** Une tuile de serveur de la bande gauche : initiale, et point d'etat si connu. */
+    /** Une tuile de serveur de la bande gauche : son icone (sinon son initiale), et point d'etat si connu. */
     public static void tuileServeur(DrawContext ctx, List<Zone> zones, int x, int y, int t,
-                                       String nom, int etat, int mx, int my, Runnable action) {
+                                       String nom, String adresse, int etat, int mx, int my, Runnable action) {
         boolean survol = Draw.hover(mx, my, x, y, t, t);
         int teinte = 0xFF000000 | (nom.hashCode() & 0x3F3F3F) | 0x202020;
         Draw.roundRect(ctx, x, y, t, t, 3, survol ? Draw.alpha(0xFF2A2A30, 240) : Draw.alpha(0xFF141417, 225));
-        Draw.roundRect(ctx, x + 3, y + 3, t - 6, t - 6, 2, teinte);
-        String ini = nom.length() > 0 ? nom.substring(0, 1).toUpperCase() : "?";
-        Draw.centered(ctx, ini, x + t / 2, y + (t - 8) / 2, Draw.TEXT);
+        if (!dessinerIcone(fr.evergreen.mods.IconesServeurs.texture(adresse), x + 2, y + 2, t - 4)) {
+            Draw.roundRect(ctx, x + 3, y + 3, t - 6, t - 6, 2, teinte);
+            String ini = nom.length() > 0 ? nom.substring(0, 1).toUpperCase() : "?";
+            Draw.centered(ctx, ini, x + t / 2, y + (t - 8) / 2, Draw.TEXT);
+        }
         if (etat != 0) {
             Draw.rect(ctx, x + t - 6, y + t - 6, 5, 5, 0xFF000000);
             Draw.rect(ctx, x + t - 5, y + t - 5, 3, 3, etat);
@@ -211,6 +213,20 @@ public final class Ui {
             Draw.textNoShadow(ctx, nom, x + t + 11, y + (t - 14) / 2 + 3, Draw.TEXT);
         }
         if (action != null) zones.add(new Zone(x, y, t, t, action, nom));
+    }
+
+    /** L'icone du serveur, en carre de cote `c`. Faux s'il n'y en a pas : la tuile garde son initiale. */
+    private static boolean dessinerIcone(net.minecraft.util.Identifier tex, int x, int y, int c) {
+        if (tex == null) return false;
+        try {
+            com.mojang.blaze3d.platform.GlStateManager.color(1f, 1f, 1f, 1f);
+            com.mojang.blaze3d.platform.GlStateManager.enableBlend();
+            net.minecraft.client.MinecraftClient.getInstance().getTextureManager().bindTexture(tex);
+            net.minecraft.client.gui.DrawableHelper.drawTexture(x, y, 0f, 0f, c, c, (float) c, (float) c);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     /* ------------------------------------------------------------------ */

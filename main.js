@@ -10,7 +10,22 @@ const auth = require("./auth.js");
 const gameLauncher = require("./launcher.js");
 
 let win;
-let child = null;
+/* Les parties en cours : processus du jeu -> dossier de jeu.
+ *
+ * Plusieurs instances peuvent tourner ensemble (deux versions, ou deux
+ * comptes). Le temps de jeu, lui, ne compte qu'UNE fois tant qu'au moins une
+ * partie est ouverte : deux fenetres ne doivent pas rapporter double. */
+const parties = new Map();
+
+/** Arrete toutes les parties, sur l'objet ChildProcess reel (jamais un pid nu). */
+function tuerParties() {
+  let tuees = 0;
+  for (const proc of parties.keys()) {
+    try { proc.kill(); tuees++; } catch { /* deja ferme */ }
+  }
+  parties.clear();
+  return tuees;
+}
 let cancelAuth = false;
 
 /* ================================================================== */
@@ -155,6 +170,7 @@ const { SkinInstaller } = require("./core/SkinInstaller");
 const { LocalApi } = require("./core/LocalApi");
 const { createFriendsClient } = require("./core/FriendsManager");
 const { createWalletClient } = require("./core/WalletManager");
+const { createBankClient, droitHorsLigne } = require("./core/Banque");
 const { createCosmeticClient } = require("./core/CosmeticRelay");
 const { parseServerAddress, flatMotd } = require("./core/ServerAddress");
 /* L'origine du relais vit dans UN seul fichier : elle etait ecrite neuf fois,
@@ -332,7 +348,19 @@ const localApi = new LocalApi(console, {
     /* Meme resynchronisation que l'onglet Boutique : sans elle, l'ecran en
        jeu affiche une possession perimee — une piece retiree cote serveur y
        resterait marquee comme acquise. */
-    if (liveSession) await reconcileServerCosmetics(liveSession.uuid);
+    /* Le solde se lit EN MEME TEMPS que la resynchronisation, et celle-ci a
+       un budget : enchainees, les deux allers-retours au relais depassaient
+       ce que l'ecran en jeu attendait, et il annoncait « launcher
+       injoignable » a un launcher bien ouvert. Passe le budget, on repond
+       avec le coffre local ; la resynchronisation finit en arriere-plan. */
+    const solde = portefeuille();
+    solde.catch(() => {});   // rejet lu plus bas par l'await : pas de « rejet non traite » entre-temps
+    if (liveSession) {
+      await Promise.race([
+        reconcileServerCosmetics(liveSession.uuid).catch(() => {}),
+        new Promise((r) => setTimeout(r, 6000)),
+      ]);
+    }
 
     /* shop.list() rend deja un tableau enrichi — owned, equipped, affordable
        y sont calcules a partir du meme coffre et du meme solde que l'onglet
@@ -350,7 +378,7 @@ const localApi = new LocalApi(console, {
     /* Le solde vient de la source qui fait foi, pas du solde local : en mode
        Microsoft, l'ecran en jeu annoncait sinon un solde (local, fige a zero)
        different de celui du launcher, pour le meme joueur. */
-    const { balance } = await portefeuille();
+    const { balance } = await solde;
     return { coins: balance, items };
   },
   /* Le solde seul, pour la pastille du menu en jeu.
@@ -1092,7 +1120,7 @@ function cosmeticInst(gameDir) {
  * que le jeu ne regardait jamais ». Il revenait ici dans sa version
  * TEMPORELLE : le bon dossier, mais une seule fois.
  */
-let dossierCosmetiquesEnJeu = null;
+const dossiersCosmetiquesEnJeu = new Set();
 
 /**
  * Reecrit ce que le jeu lit, pour qu'un changement prenne effet tout de
@@ -1109,7 +1137,7 @@ let dossierCosmetiquesEnJeu = null;
  * de lui-meme : rien a lui signaler.
  */
 async function rafraichirCosmetiquesEnJeu(quoi) {
-  if (!dossierCosmetiquesEnJeu) return;
+  if (!dossiersCosmetiquesEnJeu.size) return;
 
   /* Le MEME solde que celui qu'ecrit le lancement.
    *
@@ -1125,7 +1153,7 @@ async function rafraichirCosmetiquesEnJeu(quoi) {
   }
 
   try {
-    cosmeticInst(dossierCosmetiquesEnJeu).write(solde);
+    for (const dossier of dossiersCosmetiquesEnJeu) cosmeticInst(dossier).write(solde);
     console.log("Cosmetiques reecrits pour la partie en cours (" + quoi + ").");
   } catch (e) {
     /* Un echec d'ecriture ne doit pas faire echouer l'action : la piece EST
@@ -1506,7 +1534,7 @@ process.on("uncaughtException", (e) => {
      suivants — c'est le dernier moment ou ils peuvent s'executer. */
   try { playtime.stop(); } catch { /* les dernieres minutes de jeu, pas la partie */ }
   try { saveMgr.flush(); } catch { /* l ecriture differee ; le disque garde l avant-derniere */ }
-  try { if (child) child.kill(); } catch { /* le jeu survit au launcher : genant, pas destructeur */ }
+  try { tuerParties(); } catch { /* le jeu survit au launcher : genant, pas destructeur */ }
 
   app.exit(1);
 });
@@ -1627,7 +1655,7 @@ app.on("before-quit", () => {
      devient nul) et n'envoie alors aucun signal a personne. Un pid nu, lui,
      reste un numero — rien ne garantit qu'il designe encore CE processus au
      moment ou ce code s'execute. */
-  if (child) { try { child.kill(); } catch { /* idem : le jeu reste ouvert seul */ } }
+  try { tuerParties(); } catch { /* idem : le jeu reste ouvert seul */ }
   // Le temps de jeu est enregistre par lots pour epargner le disque ; sans
   // cette ecriture finale, la derniere poignee de minutes serait perdue.
   playtime.stop();
@@ -3242,6 +3270,7 @@ ipcMain.handle("auth-login", async (_e, opts) => {
     /* Le droit admin appartenait au compte PRECEDENT : un nouveau compte le
        reprouve par sa propre licence (meme regle que la deconnexion). */
     adminVerifie = false;
+    plusJusqua = 0;
     await poserSessionRelais(r);
     /* Sans attendre : le jeton de presence ne sert qu'au badge, et une
        connexion reussie ne doit pas se faire retarder par lui. */
@@ -3465,6 +3494,7 @@ ipcMain.handle("auth-logout", () => {
    * famille que le solde serveur garde apres deconnexion, corrige juste
    * au-dessus. */
   adminVerifie = false;
+  plusJusqua = 0;
 
   /* Et dans l'autre sens : la pastille doit revenir au portefeuille local,
      sans quoi elle continue d'afficher le solde d'un compte deconnecte. */
@@ -3567,7 +3597,8 @@ async function lancerPartie(versionId) {
       || versionId.includes("..")) {
     return { ok: false, error: "Identifiant de version invalide." };
   }
-  if (child) return { ok: false, error: "Une partie est deja en cours." };
+  /* Plusieurs parties peuvent tourner ensemble : seul le LANCEMENT est
+     exclusif (voir lancementEnCours), pas le jeu. */
   if (!cfg.account) return { ok: false, error: "Aucun compte connecte." };
 
   const reglages = Profils.reglages(cfg, versionId);
@@ -3659,11 +3690,11 @@ async function lancerPartie(versionId) {
      * contournement a portee de reglage, pas celui a portee d'editeur de
      * code. Le seul controle qui tienne vraiment est cote serveur
      * Minecraft (liste blanche), pas ici. */
-    if (!adminVerifie && !devHorsLigne) {
+    if (!droitHorsLigne({ admin: adminVerifie, dev: devHorsLigne, plusJusqua })) {
       return {
         ok: false,
-        error: "Le mode hors-ligne est reserve aux comptes administrateurs. "
-             + "Connecte-toi avec ton compte Microsoft pour jouer.",
+        error: "Les comptes hors-ligne demandent une Licence Oryven+ active (ou un compte administrateur). "
+             + "Connecte-toi avec ton compte Microsoft : ton compte hors-ligne reste enregistre.",
       };
     }
     sess = { name: cfg.account.name, uuid: cfg.account.uuid, accessToken: "0", type: "legacy" };
@@ -3894,7 +3925,7 @@ async function lancerPartie(versionId) {
        partie, et donc celui qu'il faut reecrire si l'equipement change. Le
        reglage global ne ferait pas l'affaire — il peut viser un autre
        dossier que celui de cette version. */
-    dossierCosmetiquesEnJeu = gameDir;
+    dossiersCosmetiquesEnJeu.add(gameDir);
   } catch (e) {
     console.error("Cosmetiques non transmis au jeu.", e);
   }
@@ -4012,6 +4043,10 @@ async function lancerPartie(versionId) {
     console.error("Detection du profil Fabric impossible.", e);
   }
 
+  /* `proc` est connu au retour de launch() ; `fini` dit si le jeu s'est
+     deja ferme avant (plantage immediat) : il n'est alors pas enregistre. */
+  let proc = null;
+  let fini = false;
   try {
     const r = await gameLauncher.launch({
       gameDir, versionId: versionLancee, session: sess,
@@ -4033,31 +4068,27 @@ async function lancerPartie(versionId) {
     (p) => win && win.webContents.send("game-progress", p),
     (l) => win && win.webContents.send("game-log", String(l).slice(0, 4000)),
     (code) => {
-      child = null;
-
-      /* Plus de partie : plus rien a reecrire. Garder le dossier ferait
-         ecrire dans le dossier de jeu a chaque clic de la boutique du
-         launcher, hors partie — inutile, et trompeur pour qui lirait les
-         dates de ces fichiers pour savoir quand on a joue. */
-      dossierCosmetiquesEnJeu = null;
-      // Le temps de jeu ne se compte que pendant que Minecraft tourne :
-      // laisser le launcher ouvert la nuit ne doit rien rapporter.
-      playtime.stop();
-      stopPlaytimeClaims();
-      /* Le jeu est ferme, le launcher reste : on repasse « En ligne »
-         au lieu de disparaitre. `child` est remis a nul juste avant. */
-      majPresence();
-      arreterSurveillance();
-      win && win.webContents.send("game-exit", { code });
+      fini = true;
+      if (proc) parties.delete(proc);
+      finDePartie(gameDir);
+      win && win.webContents.send("game-exit", { code, restantes: parties.size });
     });
 
     /* L'objet ChildProcess reel, pas seulement son pid : c'est ce qui
        permet a game-kill et before-quit de s'arreter sur LE processus
        lance ici, jamais sur un autre qui aurait herite du meme pid apres
        coup — voir le commentaire dans launcher.js sur ce point. */
-    child = r.process;
-    playtime.start();
-    startPlaytimeClaims();
+    proc = r.process;
+    if (fini) {
+      /* Le jeu s'est deja ferme : rien a suivre. */
+      return { ok: false, error: "Le jeu s'est ferme des son demarrage. Voir le Journal." };
+    }
+    const premiere = parties.size === 0;
+    parties.set(proc, gameDir);
+    if (premiere) {
+      playtime.start();
+      startPlaytimeClaims();
+    }
 
     /* Surveillance du dossier mods pendant la partie.
      *
@@ -4091,11 +4122,33 @@ async function lancerPartie(versionId) {
     return { ok: true, pid: r.pid, java: r.java.major, rejectedJvm: r.rejectedJvm,
              cosmetics: cosmeticResult, jarRepare };
   } catch (err) {
-    child = null;
     /* Le lancement a echoue APRES l'ecriture des cosmetiques : le dossier a
        ete retenu pour une partie qui n'existera pas. */
-    dossierCosmetiquesEnJeu = null;
+    if (proc) parties.delete(proc);
+    finDePartie(gameDir);
     return { ok: false, error: err.message };
+  }
+}
+
+/**
+ * Une partie s'est fermee (ou n'a pas demarre). Ce qui appartenait a son
+ * dossier s'arrete si plus aucune partie ne l'utilise ; le temps de jeu et
+ * la presence « en jeu » s'arretent avec la DERNIERE partie.
+ */
+function finDePartie(gameDir) {
+  const dossierEncoreUtilise = [...parties.values()].includes(gameDir);
+  if (!dossierEncoreUtilise) {
+    /* Plus de partie dans ce dossier : plus rien a y reecrire. */
+    dossiersCosmetiquesEnJeu.delete(gameDir);
+    arreterSurveillance(gameDir);
+  }
+  if (parties.size === 0) {
+    // Le temps de jeu ne se compte que pendant que Minecraft tourne :
+    // laisser le launcher ouvert la nuit ne doit rien rapporter.
+    playtime.stop();
+    stopPlaytimeClaims();
+    /* Le jeu est ferme, le launcher reste : on repasse « En ligne ». */
+    majPresence();
   }
 }
 
@@ -4103,10 +4156,12 @@ async function lancerPartie(versionId) {
  * Surveillance anti-triche pendant la partie
  * ------------------------------------------------------------------------ */
 
-let surveillance = null;
+/* Une surveillance par dossier de jeu : deux parties dans deux dossiers ont
+   chacune leur dossier mods. */
+const surveillances = new Map();
 
 function demarrerSurveillance(gameDir) {
-  arreterSurveillance();
+  if (surveillances.has(gameDir)) return;   // deja surveille par une autre partie
 
   if (cfg.blockUnknownMods === false) {
     /* Le joueur a explicitement desactive le blocage des mods inconnus. Le
@@ -4116,16 +4171,21 @@ function demarrerSurveillance(gameDir) {
     return;
   }
 
-  surveillance = new SurveillanceMods(
+  const surveillance = new SurveillanceMods(
     path.join(gameDir, "mods"),
     (detail) => reagirAnomalie(detail),
     console);
+  surveillances.set(gameDir, surveillance);
   surveillance.demarrer();
 }
 
-function arreterSurveillance() {
-  if (surveillance) surveillance.arreter();
-  surveillance = null;
+/** Arrete la surveillance d'un dossier, ou de tous sans argument. */
+function arreterSurveillance(gameDir) {
+  for (const [dossier, surveillance] of surveillances) {
+    if (gameDir !== undefined && dossier !== gameDir) continue;
+    surveillance.arreter();
+    surveillances.delete(dossier);
+  }
 }
 
 /**
@@ -4139,14 +4199,16 @@ function arreterSurveillance() {
 function reagirAnomalie(detail) {
   console.warn("Arret du jeu — " + detail.resume);
 
+  /* Toutes les parties : un dossier mods altere ne dit pas laquelle triche. */
   try {
-    if (child) child.kill();
+    tuerParties();
   } catch (e) {
     console.error("Arret du jeu impossible :", e.message);
   }
-  child = null;
-
+  dossiersCosmetiquesEnJeu.clear();
+  arreterSurveillance();
   playtime.stop();
+  stopPlaytimeClaims();
   majPresence();
 
   for (const w of BrowserWindow.getAllWindows()) {
@@ -4162,11 +4224,15 @@ function reagirAnomalie(detail) {
 }
 
 ipcMain.handle("game-kill", () => {
-  if (!child) return { ok: false };
+  if (!parties.size) return { ok: false };
   // Meme raison que before-quit : .kill() sur l'objet reel, jamais sur un
   // pid nu qui pourrait entre-temps avoir ete redonne a un autre processus.
-  try { child.kill(); child = null; return { ok: true }; }
-  catch (e) { return { ok: false, error: e.message }; }
+  // Chaque processus tue declenche sa propre sortie (finDePartie).
+  let tuees = 0;
+  for (const proc of [...parties.keys()]) {
+    try { proc.kill(); tuees++; } catch { /* deja ferme */ }
+  }
+  return tuees > 0 ? { ok: true, tuees } : { ok: false, error: "aucune partie n'a pu etre arretee" };
 });
 
 /* ================================================================== */
@@ -4341,6 +4407,70 @@ function cheminReseau(p) {
    (403 et une page HTML) mais repond normalement a cette machine. */
 const friends = createFriendsClient(relayPost, undefined, auth.getJson);
 const walletRelay = createWalletClient(relayPost);
+const bank = createBankClient(relayPost);
+
+/* ================================================================== */
+/* IPC : Banque                                                        */
+/* ================================================================== */
+
+/* Echeance de la Licence Oryven+, lue au serveur pendant CETTE session
+   avec le compte Microsoft. En memoire seulement (comme adminVerifie) :
+   un champ de config.json se modifierait a la main. */
+let plusJusqua = 0;
+function noterPlus(r) {
+  if (!r || r.ok !== true || !r.plus) return r;
+  const x = Number(r.plus.expires_at);
+  plusJusqua = r.plus.active === true && Number.isFinite(x) ? x : 0;
+  return r;
+}
+
+/* La Banque n'existe que pour un compte Microsoft avec Minecraft : un compte
+   hors-ligne n'a aucune identite que le serveur puisse verifier. */
+function banqueFermee() {
+  if ((cfg.authMode || "offline") !== "msa" || !liveSession || liveSession.type !== "msa") {
+    return { ok: false, error: "compte_hors_ligne",
+      message: "La Banque est reservee aux comptes Microsoft avec une licence Minecraft valide." };
+  }
+  return null;
+}
+
+ipcMain.handle("bank-state", async () => {
+  const ferme = banqueFermee();
+  if (ferme) return ferme;
+  return noterPlus(await bank.etat());
+});
+
+const OPERATIONS_BANQUE = new Set(["transfer", "gift", "savings", "tier", "plus", "settings"]);
+ipcMain.handle("bank-op", async (_e, op, donnees) => {
+  if (typeof op !== "string" || !OPERATIONS_BANQUE.has(op)) {
+    return { ok: false, error: "forme", message: "Operation inconnue." };
+  }
+  if (!donnees || typeof donnees !== "object" || Array.isArray(donnees)) {
+    return { ok: false, error: "forme", message: "Demande invalide." };
+  }
+  const ferme = banqueFermee();
+  if (ferme) return ferme;
+  /* Un cosmetique equipe ne part pas : le serveur le verifie aussi (par la
+     presence), mais le launcher le sait avant lui. */
+  if (op === "gift") {
+    const equipes = Object.values(cosmetics.equippedAll() || {});
+    if (equipes.includes(donnees.cosmetic_id)) {
+      return { ok: false, error: "cosmetique_equipe",
+        message: "Ce cosmetique est equipe : retire-le avant de l'envoyer." };
+    }
+  }
+  const r = await bank.operation(op, donnees);
+  if (r && r.ok === true) {
+    if (op === "gift" && liveSession) {
+      reconcileServerCosmetics(liveSession.uuid, true).catch((e) => console.error("Cosmetiques : " + e.message));
+    }
+    /* La pastille de solde suit le compte courant. */
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) w.webContents.send("bank-changed");
+    }
+  }
+  return r;
+});
 const cosmeticRelay = createCosmeticClient(relayPost);
 
 /* ------------------------------------------------------------------ */
@@ -4397,7 +4527,7 @@ function majPresence() {
     api.stop();
     return;
   }
-  if (child) {
+  if (parties.size) {
     /* Le jeu tourne : l'annonce « jeu » part de game-launch. On ne la
        relance que si un passage par Invisible l'avait coupee. */
     if (!api.active) {
@@ -4644,6 +4774,9 @@ ipcMain.handle("license-status", async () => {
   // de la session, bien avant que le joueur clique sur Jouer.
   adminVerifie = lic.licensed === true && lic.admin === true;
   licencePrincipale = resumeLicence(lic) || licencePrincipale;
+  /* L'etat Oryven+ se lit en meme temps, sans attendre : c'est lui qui
+     ouvre les comptes hors-ligne. */
+  if (lic.licensed === true) bank.etat().then(noterPlus).catch((e) => console.error("Banque : " + e.message));
 
   /* Uniquement si le relais a REPONDU. Une panne rend `status` absent, et
      l'observer comme un changement annoncerait « licence refusee » a un
@@ -5135,6 +5268,15 @@ async function resoudreCibleMinecraft(parsed) {
  * latence. Sert l onglet Serveurs du launcher ET l ecran multijoueur du
  * jeu, par l API locale : une seule implementation, une seule garde.
  */
+/** L'icone envoyee par un serveur : un PNG en base64 et rien d'autre, borne
+    (c'est un tiers qui la fournit). Certains serveurs coupent le base64 par
+    des retours a la ligne : on les retire avant de verifier. */
+function iconeServeur(brut) {
+  if (typeof brut !== "string" || brut.length > 70000) return null;
+  const f = brut.replace(/[\r\n]/g, "");
+  return f.length <= 65536 && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(f) ? f : null;
+}
+
 async function pingServeur(address) {
   const parsed = parseServerAddress(address);
   if (!parsed.ok) return { ok: false, error: parsed.error };
@@ -5204,6 +5346,9 @@ async function pingServeur(address) {
           online: j.players && Number.isSafeInteger(j.players.online) ? j.players.online : null,
           max: j.players && Number.isSafeInteger(j.players.max) ? j.players.max : null,
           ping: Date.now() - t0,
+          /* L'icone du serveur (64x64), telle qu'il l'envoie. Un PNG en base64
+             et rien d'autre, borne : c'est un tiers qui la fournit. */
+          favicon: iconeServeur(j.favicon),
         };
 
         /* Et rien entre le desarmement et la reponse.

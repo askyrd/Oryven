@@ -19,7 +19,10 @@ let cfg = {};
 let info = {};
 let allVersions = [];
 let picked = null;
+/* `running` : un LANCEMENT est en route (installation, demarrage). Les
+   parties deja ouvertes se comptent a part : on peut en ouvrir une autre. */
 let running = false;
+let partiesOuvertes = 0;
 let verifUri = "https://microsoft.com/link";
 
 /* =========================================================================
@@ -177,6 +180,7 @@ function go(id) {
   if (id === "shaders") renderShaders();
   if (id === "mods") renderFabric();
   if (id === "friends") renderFriends();
+  if (id === "bank") renderBank();
   if (id === "skins") renderSkins();
   if (id === "home") renderHomeFriends();
   majVideoAccueil();
@@ -2221,7 +2225,7 @@ function refreshLaunch() {
 
   if (running) {
     btn.disabled = true;
-    $("launchSub").textContent = "Partie en cours";
+    $("launchSub").textContent = "Lancement en cours";
   } else if (!picked) {
     btn.disabled = true;
     $("launchSub").textContent = "Selectionne une version";
@@ -2230,7 +2234,10 @@ function refreshLaunch() {
     $("launchSub").textContent = "Connecte un compte pour jouer";
   } else {
     btn.disabled = false;
-    $("launchSub").textContent = "Pret \u00b7 " + picked;
+    $("launchSub").textContent = partiesOuvertes > 0
+      ? (partiesOuvertes === 1 ? "1 partie ouverte" : partiesOuvertes + " parties ouvertes")
+        + " \u00b7 en lancer une autre"
+      : "Pret \u00b7 " + picked;
   }
 
   /* Le nombre de mods actifs a eu sa pastille ici, a cote du bouton. Elle
@@ -2275,13 +2282,17 @@ $("launchBtn").addEventListener("click", async () => {
       "Ce compte Minecraft n'est pas autorise a utiliser votre licence actuelle. "
       + "Seul le compte autorise par votre licence peut lancer le jeu.", "bad");
   }
+  running = false;
   if (!r || !r.ok) {
-    running = false;
     refreshLaunch();
-    $("killBtn").hidden = true;
+    $("killBtn").hidden = partiesOuvertes === 0;
     setProgress(0, r && r.error ? r.error : "Lancement impossible.");
     pushLog(r && r.error ? r.error : "Lancement impossible.", "err");
+    return;
   }
+  /* Le jeu tourne : le bouton se rouvre pour une autre instance. */
+  partiesOuvertes++;
+  refreshLaunch();
 });
 
 $("killBtn").addEventListener("click", async () => {
@@ -2311,9 +2322,10 @@ eg.onGameProgress((p) => {
 eg.onGameLog((line) => pushLog(line, /error|exception|severe/i.test(line) ? "err" : ""));
 
 eg.onGameExit((e) => {
-  running = false;
+  /* Le launcher dit combien il en reste ; a defaut, on decompte. */
+  partiesOuvertes = e && Number.isInteger(e.restantes) ? e.restantes : Math.max(0, partiesOuvertes - 1);
   refreshLaunch();
-  $("killBtn").hidden = true;
+  $("killBtn").hidden = partiesOuvertes === 0 && !running;
   const code = e && typeof e.code === "number" ? e.code : "?";
   setProgress(0, code === 0 ? "Partie terminee." : "Le jeu s'est ferme (code " + code + ").");
   pushLog("Fin de la partie. Code de sortie : " + code, code === 0 ? "sys" : "err");
@@ -2326,7 +2338,7 @@ eg.onGameExit((e) => {
  * jar en quarantaine, un gestionnaire de mods lance a cote — donc le
  * message nomme les fichiers plutot que d'accuser. */
 eg.onModsAnomalie((d) => {
-  running = false;
+  partiesOuvertes = 0;
   refreshLaunch();
   $("killBtn").hidden = true;
   setProgress(0, "Partie arretee : le dossier mods a change.");
@@ -4382,6 +4394,341 @@ async function refreshWallet() {
       t.hidden = false;   // cachee tant qu'il n'y a rien a compter : un tiret seul ne dit rien
     }
   } catch { /* le solde restera a sa derniere valeur connue */ }
+}
+
+/* =========================================================================
+   Banque
+   =========================================================================
+
+   La page n'additionne rien : soldes, plafonds, interets et quotas viennent
+   du serveur a chaque affichage. Elle ne fait que montrer, et envoyer des
+   demandes ; tout refus revient avec sa phrase (core/Banque.js).
+
+   Chaque operation porte une cle d'idempotence tiree UNE fois, quand le
+   joueur confirme : un double clic, ou une requete renvoyee apres une
+   coupure, ne debite jamais deux fois. */
+
+let bankEtat = null;
+let bankOccupe = false;
+
+const fmtCoins = (n) => Number(n || 0).toLocaleString("fr-FR");
+const fmtDate = (ms) => (ms ? new Date(ms).toLocaleString("fr-FR", {
+  day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+}) : "—");
+
+function bankCle() {
+  if (window.crypto && typeof window.crypto.randomUUID === "function") {
+    return window.crypto.randomUUID().replace(/-/g, "");
+  }
+  const o = new Uint8Array(16);
+  window.crypto.getRandomValues(o);
+  return Array.from(o, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function bankMessage(texte, sorte) {
+  const m = $("bankMsg");
+  m.textContent = texte || "";
+  m.hidden = !texte;
+  m.classList.toggle("bad", sorte === "bad");
+  m.classList.toggle("good", sorte === "good");
+}
+
+function bankTuile(cle, valeur, classe, note) {
+  const t = el("div", "board-row");
+  t.append(el("span", "board-key", cle), el("span", "board-val" + (classe ? " " + classe : ""), valeur));
+  if (note) t.append(el("span", "hint", note));
+  return t;
+}
+
+const LIBELLES_OPERATION = {
+  ouverture: "Ouverture du compte",
+  transfert_envoye: "Envoi",
+  transfert_recu: "Reception",
+  cosmetique_envoye: "Cosmetique envoye",
+  cosmetique_recu: "Cosmetique recu",
+  epargne_depot: "Depot en epargne",
+  epargne_retrait: "Retrait d'epargne",
+  interets: "Interets",
+  abonnement: "Abonnement",
+  oryven_plus: "Licence Oryven+",
+  bonus_plus: "Bonus Oryven+",
+  temps_de_jeu: "Temps de jeu",
+  code_promo: "Code promotionnel",
+  achat_boutique: "Achat en boutique",
+  ajustement_admin: "Ajustement de l'administration",
+};
+
+function bankPeindre() {
+  const e = bankEtat;
+  if (!e) return;
+  const niveaux = Array.isArray(e.tiers) ? e.tiers : [];
+  const niv = niveaux.find((n) => n.id === e.tier) || { nom: e.tier };
+
+  /* La carte : couleur du niveau, solde en grand, jauge jusqu'au plafond. */
+  const pct = (a, b) => (b > 0 ? Math.max(0, Math.min(100, (a / b) * 100)) : 0);
+  const niveauConnu = ["basic", "gold", "black"].includes(e.tier) ? e.tier : "basic";
+  $("bankCarte").dataset.niveau = niveauConnu;
+  $("bankCarteNiveau").textContent = niv.nom || e.tier;
+  $("bankCarteSolde").textContent = fmtCoins(e.current) + " OC";
+  $("bankCarteJauge").style.width = pct(e.current, e.current_max) + "%";
+  $("bankCarteTitulaire").textContent = (cfg && cfg.account && cfg.account.name) || "";
+  $("bankCartePlafond").textContent = e.account_full
+    ? "Compte plein"
+    : "Plafond " + fmtCoins(e.current_max);
+  $("bankCarte").classList.toggle("plein", !!e.account_full);
+
+  /* L'epargne comme un objectif : le plafond du niveau. */
+  $("bankEpSolde").textContent = fmtCoins(e.savings) + " OC";
+  $("bankEpJauge").style.width = pct(e.savings, e.savings_max) + "%";
+  $("bankEpTaux").textContent = "+" + (e.interest_rate_bp / 100).toLocaleString("fr-FR") + " %";
+  $("bankEpObjectif").textContent = e.savings >= e.savings_max
+    ? "Objectif atteint : " + fmtCoins(e.savings_max)
+    : "Objectif " + fmtCoins(e.savings_max) + " · encore " + fmtCoins(e.savings_max - e.savings);
+  $("bankEpProchain").textContent = e.interest_paused
+    ? "Interets en pause : comptes pleins."
+    : e.savings > 0
+      ? "+" + fmtCoins(e.next_interest_estimate) + " le " + fmtDate(e.next_interest_at)
+      : "Interets toutes les 72 h";
+
+  const soldes = $("bankSoldes");
+  soldes.replaceChildren(
+    bankTuile("Compte", niv.nom || e.tier, "",
+      e.tier_expires_at ? "Jusqu'au " + fmtDate(e.tier_expires_at) : "Gratuit, sans echeance"),
+    bankTuile("Licence Oryven+", e.plus && e.plus.active ? "Active" : "Inactive", e.plus && e.plus.active ? "good" : "",
+      e.plus && e.plus.active ? "Jusqu'au " + fmtDate(e.plus.expires_at) : ""));
+
+  const l = e.limits || {};
+  const r = l.reception || {};
+  const cs = l.cosmetics_sent || {};
+  const cr = l.cosmetics_received || {};
+  $("bankLimites").replaceChildren(
+    bankTuile("Reception", fmtCoins(r.used) + " / " + fmtCoins(r.max), r.used >= r.max ? "warn" : "",
+      "Sur " + r.window_h + " h glissantes"),
+    bankTuile("Cosmetiques envoyes", cs.used + " / " + cs.max, cs.used >= cs.max ? "warn" : "",
+      "Sur " + cs.window_days + " jours glissants"),
+    bankTuile("Cosmetiques recus", cr.used + " / " + cr.max, cr.used >= cr.max ? "warn" : "",
+      "Sur " + cr.window_days + " jours glissants"));
+
+  $("bankTaux").textContent = "+" + (e.interest_rate_bp / 100).toLocaleString("fr-FR") + " % / 72 h";
+  $("bankInterets").textContent = e.interest_paused
+    ? "Comptes pleins : les interets sont en pause."
+    : e.savings > 0
+      ? "Prochains interets le " + fmtDate(e.next_interest_at) + " : environ +" + fmtCoins(e.next_interest_estimate)
+        + " Ory Coins. Une fois l'epargne pleine, ils arrivent sur le compte courant."
+      : "Depose des Ory Coins pour toucher des interets toutes les 72 h.";
+
+  $("bankNiveau").textContent = niv.nom || "";
+  $("bankNiveauAide").textContent = e.tier === "basic"
+    ? "Un compte superieur releve tes plafonds. Paye sur le compte courant, pour " + e.subscription_days + " jours."
+    : "Actif jusqu'au " + fmtDate(e.tier_expires_at) + ". A l'echeance sans renouvellement, tu repasses en Basic sans rien perdre.";
+  const grille = $("bankNiveaux");
+  grille.replaceChildren();
+  for (const n of niveaux) {
+    const t = bankTuile(n.nom, n.prix ? fmtCoins(n.prix) + " / " + e.subscription_days + " j" : "Gratuit", n.id === e.tier ? "good" : "",
+      "Courant " + fmtCoins(n.courant_max) + " · epargne " + fmtCoins(n.epargne_max) + " a +" + (n.interets_pb / 100).toLocaleString("fr-FR")
+      + " % · reception " + fmtCoins(n.reception_max) + " / " + n.reception_fenetre_h + " h · cosmetiques " + n.cosmetiques_envoi + " / 30 j");
+    const COULEUR_NIVEAU = { basic: "bank-niv-basic", gold: "bank-niv-gold", black: "bank-niv-black" };
+    if (COULEUR_NIVEAU[n.id]) t.classList.add("bank-niv", COULEUR_NIVEAU[n.id]);
+    if (n.id === e.tier) t.classList.add("actuel");
+    if (n.id !== "basic") {
+      const b = el("button", "btn " + (n.id === e.tier ? "ghost" : "solid") + " tight",
+        n.id === e.tier ? "Prolonger…" : "Passer en " + n.nom + "…");
+      b.addEventListener("click", () => bankNiveau(n));
+      t.append(b);
+    }
+    grille.append(t);
+  }
+  $("bankAuto").checked = !!e.auto_renew;
+  $("bankAuto").disabled = e.tier === "basic";
+
+  const p = e.plus || {};
+  $("bankPlusEtat").textContent = p.active ? "Active" : "Inactive";
+  $("bankPlusAide").textContent = (p.active ? "Active jusqu'au " + fmtDate(p.expires_at) + ". " : "")
+    + fmtCoins(p.prix) + " Ory Coins / " + p.duree_jours + " jours, avec " + fmtCoins(p.bonus) + " Ory Coins verses a chaque periode. "
+    + "Amis : " + p.amis_max + " au lieu de 10, gains de temps de jeu x" + p.multiplicateur_jeu
+    + ", support prioritaire (48 h), et comptes hors-ligne dans le launcher.";
+  $("bankPlusAcheter").hidden = !!p.active;
+  $("bankPlusAuto").checked = !!p.auto_renew;
+
+  const hist = $("bankHist");
+  hist.replaceChildren();
+  const lignes = Array.isArray(e.history) ? e.history : [];
+  if (!lignes.length) hist.append(el("p", "jr-vide", "Aucune operation pour l'instant."));
+  for (const h of lignes) {
+    const row = el("div", "bank-op");
+    let quoi = LIBELLES_OPERATION[h.type] || h.type;
+    if (h.other) quoi += (h.type.endsWith("recu") ? " de " : " a ") + h.other;
+    if (h.detail && (h.type.startsWith("cosmetique") || h.type === "achat_boutique")) quoi += " (" + h.detail + ")";
+    const montant = h.account === "objet" ? "" : (h.amount > 0 ? "+" : "") + fmtCoins(h.amount);
+    row.append(
+      el("span", "bank-op-date", fmtDate(h.at)),
+      el("span", "bank-op-quoi", quoi + (h.account === "epargne" ? " · epargne" : "")),
+      el("span", "bank-op-montant" + (h.amount > 0 ? " good" : h.amount < 0 ? " bad" : ""), montant),
+      el("span", "bank-op-solde", h.account === "objet" ? "" : fmtCoins(h.balance_after)));
+    hist.append(row);
+  }
+}
+
+async function bankCadeauxPossibles() {
+  const sel = $("bankCadeauPiece");
+  sel.replaceChildren();
+  let items = [];
+  try {
+    items = await eg.shopList({});
+  } catch (e) {
+    bankMessage("Liste des cosmetiques illisible : " + e.message, "bad");
+  }
+  const possedes = (Array.isArray(items) ? items : []).filter((it) => it.owned && !it.equipped);
+  if (!possedes.length) {
+    const o = el("option", null, "Aucun cosmetique non equipe a envoyer");
+    o.value = "";
+    sel.append(o);
+  }
+  for (const it of possedes) {
+    const o = el("option", null, it.name || it.id);
+    o.value = it.id;
+    sel.append(o);
+  }
+  $("bankCadeau").disabled = !possedes.length;
+}
+
+async function renderBank() {
+  let r;
+  try {
+    r = await eg.bankState();
+  } catch (e) {
+    r = { ok: false, message: "Banque injoignable : " + e.message };
+  }
+  const ferme = r && r.error === "compte_hors_ligne";
+  $("bankFerme").hidden = !ferme;
+  if (ferme) {
+    $("bankCorps").hidden = true;
+    bankMessage("");
+    return;
+  }
+  if (!r || r.ok !== true) {
+    bankMessage(r && r.message ? r.message : "Banque indisponible.", "bad");
+    $("bankCorps").hidden = !bankEtat;
+    return;
+  }
+  bankEtat = r;
+  $("bankCorps").hidden = false;
+  bankPeindre();
+  bankCadeauxPossibles();
+}
+
+/** Envoie une operation ; rend la reponse. Un seul envoi a la fois. */
+async function bankOperation(op, donnees, reussite) {
+  if (bankOccupe) return null;
+  bankOccupe = true;
+  document.querySelectorAll("#bank button").forEach((b) => { b.disabled = true; });
+  try {
+    const r = await eg.bankOp(op, donnees);
+    if (r && r.ok === true) {
+      bankMessage(reussite, "good");
+      if (typeof refreshWallet === "function") refreshWallet();
+    } else {
+      bankMessage((r && r.message) || "Operation refusee.", "bad");
+    }
+    return r;
+  } catch (e) {
+    bankMessage("Operation interrompue : " + e.message, "bad");
+    return null;
+  } finally {
+    bankOccupe = false;
+    document.querySelectorAll("#bank button").forEach((b) => { b.disabled = false; });
+    await renderBank();
+  }
+}
+
+function bankMontant(id) {
+  const v = Number($(id).value);
+  if (!Number.isInteger(v) || v <= 0) {
+    bankMessage("Montant invalide : un nombre entier superieur a 0.", "bad");
+    return null;
+  }
+  return v;
+}
+
+$("bankRelire").addEventListener("click", () => { bankMessage(""); renderBank(); });
+
+$("bankEnvoyer").addEventListener("click", async () => {
+  const to = $("bankDest").value.trim();
+  const amount = bankMontant("bankMontant");
+  if (!amount || !bankEtat) return;
+  if (!/^[A-Za-z0-9_]{3,16}$/.test(to)) { bankMessage("Pseudo invalide : 3 a 16 lettres, chiffres ou _.", "bad"); return; }
+  const apres = bankEtat.current - amount;
+  if (apres < 0) { bankMessage("Solde du compte courant insuffisant.", "bad"); return; }
+  const ok = await demanderConfirmation("Envoyer " + fmtCoins(amount) + " Ory Coins ?",
+    "Destinataire : " + to + ". Ton compte courant passera de " + fmtCoins(bankEtat.current) + " a " + fmtCoins(apres)
+    + " Ory Coins. Un transfert accepte ne s'annule pas.", "Envoyer");
+  if (!ok) return;
+  const r = await bankOperation("transfer", { to, amount, idempotency_key: bankCle() },
+    fmtCoins(amount) + " Ory Coins envoyes a " + to + ".");
+  if (r && r.ok) { $("bankMontant").value = ""; }
+});
+
+$("bankCadeau").addEventListener("click", async () => {
+  const to = $("bankCadeauDest").value.trim();
+  const sel = $("bankCadeauPiece");
+  const id = sel.value;
+  if (!id) return;
+  if (!/^[A-Za-z0-9_]{3,16}$/.test(to)) { bankMessage("Pseudo invalide : 3 a 16 lettres, chiffres ou _.", "bad"); return; }
+  const nom = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent : id;
+  const ok = await demanderConfirmation("Offrir « " + nom + " » ?",
+    "Destinataire : " + to + ". Le cosmetique quittera ton inventaire et compte dans ton quota d'envois.", "Offrir");
+  if (!ok) return;
+  await bankOperation("gift", { to, cosmetic_id: id, idempotency_key: bankCle() }, "« " + nom + " » offert a " + to + ".");
+});
+
+$("bankDeposer").addEventListener("click", async () => {
+  const amount = bankMontant("bankEpMontant");
+  if (!amount) return;
+  const r = await bankOperation("savings", { action: "deposit", amount, idempotency_key: bankCle() },
+    fmtCoins(amount) + " Ory Coins deposes en epargne.");
+  if (r && r.ok) $("bankEpMontant").value = "";
+});
+
+$("bankRetirer").addEventListener("click", async () => {
+  const amount = bankMontant("bankEpMontant");
+  if (!amount) return;
+  const r = await bankOperation("savings", { action: "withdraw", amount, idempotency_key: bankCle() },
+    fmtCoins(amount) + " Ory Coins retires de l'epargne.");
+  if (r && r.ok) $("bankEpMontant").value = "";
+});
+
+async function bankNiveau(n) {
+  if (!bankEtat) return;
+  const meme = n.id === bankEtat.tier;
+  const ok = await demanderConfirmation((meme ? "Prolonger " : "Passer en ") + n.nom + " ?",
+    fmtCoins(n.prix) + " Ory Coins preleves sur ton compte courant pour " + bankEtat.subscription_days + " jours"
+    + (meme ? ", ajoutes a l'echeance actuelle." : ". Le changement est immediat ; un abonnement en cours n'est pas rembourse."),
+    "Payer " + fmtCoins(n.prix));
+  if (!ok) return;
+  await bankOperation("tier", { tier: n.id, idempotency_key: bankCle() }, "Compte " + n.nom + " actif.");
+}
+
+$("bankPlusAcheter").addEventListener("click", async () => {
+  const p = bankEtat && bankEtat.plus;
+  if (!p) return;
+  const ok = await demanderConfirmation("Prendre la Licence Oryven+ ?",
+    fmtCoins(p.prix) + " Ory Coins preleves sur ton compte courant pour " + p.duree_jours + " jours, puis "
+    + fmtCoins(p.bonus) + " Ory Coins verses tout de suite (dans la limite de ton plafond).", "Payer " + fmtCoins(p.prix));
+  if (!ok) return;
+  await bankOperation("plus", { idempotency_key: bankCle() }, "Licence Oryven+ active.");
+});
+
+$("bankAuto").addEventListener("change", () => {
+  bankOperation("settings", { auto_renew: $("bankAuto").checked },
+    $("bankAuto").checked ? "Renouvellement du compte active." : "Renouvellement du compte desactive.");
+});
+$("bankPlusAuto").addEventListener("change", () => {
+  bankOperation("settings", { plus_auto_renew: $("bankPlusAuto").checked },
+    $("bankPlusAuto").checked ? "Renouvellement d'Oryven+ active." : "Renouvellement d'Oryven+ desactive.");
+});
+
+if (eg.onBankChanged) {
+  eg.onBankChanged(() => { if (currentView() === "bank" && !bankOccupe) renderBank(); });
 }
 
 if (eg.onCoinsChanged) {

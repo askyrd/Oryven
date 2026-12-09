@@ -1117,6 +1117,11 @@ function createApi(options = {}) {
         max: x && x.ok ? nombre(x.max) : null,
         ping: x && x.ok ? nombre(x.ping) : null,
         motd: x && x.ok ? String(x.motd || "").slice(0, 120) : "",
+        /* Le base64 seul, sans l'en-tete data: ; le jeu verifie encore que
+           c'est un PNG d'au plus 64x64 avant d'en faire une texture. */
+        icon: x && x.ok && typeof x.favicon === "string" && x.favicon.length <= 65536
+          && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(x.favicon)
+          ? x.favicon.slice("data:image/png;base64,".length) : null,
       }));
       return json(res, 200, { ok: true, servers });
     }

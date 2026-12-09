@@ -37,6 +37,7 @@ const PERIME = {
   "skin-upload": ["skin-profile"], "skin-reset": ["skin-profile"], "cape-select": ["skin-profile"],
   "shop-buy": ["shop-list"], "cosmetic-equip": ["shop-list"], "cosmetic-unequip": ["shop-list"],
   "cosmetic-unequip-all": ["shop-list"], "promo-redeem": ["shop-list"],
+  "bank-op": ["shop-list"],
   "shader-select": ["shader-status"], "shader-remove": ["shader-status"],
   "fabric-install": ["fabric-status"],
   "cfg-set": ["java-status", "fabric-status", "security-audit"],
@@ -210,6 +211,11 @@ contextBridge.exposeInMainWorld("eg", {
 
   /* Boutique et monnaie */
   walletGet:     ()      => ipcRenderer.invoke("wallet-get"),
+
+  /* Banque : jamais en cache, l'argent se relit toujours au serveur. */
+  bankState:     ()      => ipcRenderer.invoke("bank-state"),
+  bankOp:        (op, d) => ipcRenderer.invoke("bank-op", op, d),
+  onBankChanged: (cb)    => on("bank-changed", cb),
 
   /* Combien de joueurs utilisent le launcher, la maintenant. */
   enLigne:       ()      => ipcRenderer.invoke("en-ligne"),

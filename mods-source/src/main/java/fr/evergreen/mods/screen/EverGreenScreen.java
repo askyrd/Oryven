@@ -3,7 +3,6 @@ package fr.evergreen.mods.screen;
 import fr.evergreen.mods.DossiersEverGreen;
 import fr.evergreen.mods.EverGreenModsEntrypoint;
 import fr.evergreen.mods.Fond;
-import fr.evergreen.mods.LauncherEverGreen;
 import fr.evergreen.mods.ModManager;
 import fr.evergreen.mods.StatutServeurs;
 import fr.evergreen.mods.PortefeuilleEverGreen;
@@ -196,13 +195,13 @@ public class EverGreenScreen extends Screen {
         /* En partie, rejoindre un autre serveur abandonnerait celui-ci. */
         if (enPartie()) return;
         final MinecraftClient mc = this.client;
-        final int t = 24, x = 12;
+        final int t = 28, x = 12;
         int y = 12;
         List<String> liste = ModManager.servers();
         int place = Math.max(0, (height - 60 - y) / (t + 6) - 1);
         for (int i = 0; i < liste.size() && i < place; i++) {
             final String addr = liste.get(i);
-            Ui.tuileServeur(ctx, hotspots, x, y, t, nomServeur(addr), Ui.couleurServeur(addr), mx, my,
+            Ui.tuileServeur(ctx, hotspots, x, y, t, nomServeur(addr), addr, Ui.couleurServeur(addr), mx, my,
                 new Runnable() { public void run() { rejoindre(addr); } });
             y += t + 6;
         }
@@ -322,13 +321,9 @@ public class EverGreenScreen extends Screen {
         } });
     }
 
-    /** La boutique vit dans le launcher : capes illustrees et apercu 3D. */
+    /** La boutique s'ouvre EN JEU : acheter ne demande plus de quitter la partie. */
     private void boutique() {
-        showNotice("Ouverture du launcher...");
-        Fond.executer("launcher", new Runnable() { public void run() {
-            String erreur = LauncherEverGreen.ouvrir("shop");
-            showNotice(erreur != null ? erreur : "Boutique ouverte dans le launcher.");
-        } });
+        this.client.setScreen(new EverGreenBoutiqueScreen(this, false));
     }
 
     private void showNotice(String message) {

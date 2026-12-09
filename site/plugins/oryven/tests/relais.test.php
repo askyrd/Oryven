@@ -494,7 +494,7 @@ $vieille->executer('CREATE TABLE reglages (cle VARCHAR(64) NOT NULL PRIMARY KEY,
 $vieille->mettreANiveau();
 $cols = array_column($vieille->tous('PRAGMA table_info(presences)'), 'name');
 verifier(in_array('etat', $cols, true) && in_array('depuis', $cols, true), 'mise a niveau : etat et depuis ajoutes');
-egal('2', $vieille->reglage('schema'), 'niveau de schema note');
+egal('3', $vieille->reglage('schema'), 'niveau de schema note');
 (new Depot($vieille->pdo()))->mettreANiveau();
 [$st] = appel($r, 'POST', '/friends/remove', ['friendship_id' => $idAmitie], $A);
 egal(200, $st, 'retrait');

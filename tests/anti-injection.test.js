@@ -316,7 +316,9 @@ console.log("\n=== L'arret du jeu est explique, jamais silencieux ===");
   const bloc = src.slice(src.indexOf("function reagirAnomalie"),
                          src.indexOf("ipcMain.handle(\"game-kill\""));
 
-  ok(/child\.kill\(\)/.test(bloc), "le jeu est bien arrete");
+  const tuer = src.slice(src.indexOf("function tuerParties"), src.indexOf("function tuerParties") + 400);
+  ok(/tuerParties\(\)/.test(bloc) && /proc\.kill\(\)/.test(tuer),
+     "le jeu est bien arrete (toutes les parties, sur le processus reel)");
   ok(/mods-anomalie/.test(bloc), "et l'interface est prevenue");
 
   /* La cause est souvent innocente — antivirus, gestionnaire de mods

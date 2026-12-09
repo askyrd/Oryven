@@ -333,12 +333,16 @@ final class Gestion
         $id = $j['uuid'];
         $this->tracer('export', $j, 'export des donnees (demande d\'acces)');
 
+        $this->d->mettreANiveau();
+
         return [
             'genere_le' => Regles::iso($this->maintenant()),
             'responsable' => 'Oryven Client - oryvenclient@gmail.com',
             'joueur' => $j,
             'licence' => $this->d->un('SELECT * FROM licences WHERE uuid = ?', [$id]),
             'portefeuille' => $this->d->un('SELECT uuid, pseudo, coins, playtime_ms, last_claim_at FROM portefeuilles WHERE uuid = ?', [$id]),
+            'banque_compte' => $this->d->un('SELECT * FROM accounts WHERE uuid = ?', [$id]),
+            'banque_journal' => $this->d->tous('SELECT type, compte, amount, balance_after, detail, created_at FROM ledger WHERE account_uuid = ? ORDER BY id', [$id]),
             'mouvements_ory_coins' => $this->d->tous('SELECT montant, type, description, cree_le FROM transactions WHERE uuid = ? ORDER BY id', [$id]),
             'cosmetiques' => $this->d->tous('SELECT cosmetic_id, origine, acquis_le FROM cosmetiques WHERE uuid = ? ORDER BY acquis_le', [$id]),
             'amities' => $this->d->tous('SELECT requester_id, requester_pseudo, addressee_id, addressee_pseudo, status, cree_le FROM amities WHERE requester_id = ? OR addressee_id = ?', [$id, $id]),
@@ -357,6 +361,11 @@ final class Gestion
             $d->executer('DELETE FROM '.$table.' WHERE uuid = ?', [$uuid]);
         }
         $d->executer('DELETE FROM amities WHERE requester_id = ? OR addressee_id = ?', [$uuid, $uuid]);
+        /* Le journal de la Banque est immuable, SAUF devant l'effacement
+           demande par le joueur (RGPD) : la loi passe avant. */
+        $d->mettreANiveau();
+        $d->executer('DELETE FROM accounts WHERE uuid = ?', [$uuid]);
+        $d->executer('DELETE FROM ledger WHERE account_uuid = ?', [$uuid]);
 
         if ($garderBan) {
             $d->executer("UPDATE joueurs SET pseudo = '', premiere_vue = NULL, derniere_vue = NULL, tentatives = 0 WHERE uuid = ?", [$uuid]);
@@ -389,6 +398,8 @@ final class Gestion
             $apres = min($apres, Relais::MAX_BALANCE);
 
             $this->d->executer('UPDATE portefeuilles SET coins = ? WHERE uuid = ?', [$apres, $j['uuid']]);
+            $this->d->mettreANiveau();
+            Banque::journaliserCourant($this->d, $j['uuid'], $avant, $apres, 'ajustement_admin', '', $t);
             Relais::ecrireMouvement($this->d, $j['uuid'], $j['pseudo'], $apres - $avant, 'admin', $motif, $this->admin, $t);
             $this->tracer('coins', $j, sprintf('%+d Ory Coins (%d -> %d)', $apres - $avant, $avant, $apres), $motif);
 

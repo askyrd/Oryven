@@ -1,0 +1,833 @@
+<?php
+
+namespace Azuriom\Plugin\Oryven\Noyau;
+
+use Throwable;
+
+/**
+ * La Banque Oryven : TOUTE la logique d'argent entre joueurs.
+ *
+ * ------------------------------------------------------------------------
+ * Ou vivent les soldes
+ * ------------------------------------------------------------------------
+ *
+ *  - compte courant : `portefeuilles.coins`, la colonne qui portait deja les
+ *    Ory Coins de chaque joueur. Pas de copie dans `accounts` : deux colonnes
+ *    pour un meme solde finissent toujours par diverger, et aucun coin
+ *    existant n'a a etre migre (donc aucun ne peut se perdre) ;
+ *  - epargne, niveau, abonnements : table `accounts` ;
+ *  - journal immuable : table `ledger`. Jamais de UPDATE ni de DELETE dessus
+ *    (sauf l'effacement RGPD d'un compte, obligation legale).
+ *
+ * A l'ouverture d'un compte, une ligne « ouverture » reprend le solde deja
+ * present : la somme des mouvements d'un compte egale donc toujours son
+ * solde, ce que les tests verifient apres chaque scenario.
+ *
+ * ------------------------------------------------------------------------
+ * Concurrence
+ * ------------------------------------------------------------------------
+ *
+ * Chaque operation est UNE transaction qui commence par verrouiller les
+ * lignes de portefeuille concernees (SELECT ... FOR UPDATE sous MySQL,
+ * BEGIN IMMEDIATE sous SQLite), dans l'ordre des UUID pour qu'un transfert
+ * A->B et un transfert B->A ne s'attendent pas l'un l'autre. La cle
+ * d'idempotence est verifiee APRES le verrou : deux envois simultanes de la
+ * meme demande passent l'un apres l'autre, et le second trouve la trace du
+ * premier.
+ *
+ * ------------------------------------------------------------------------
+ * Le temps
+ * ------------------------------------------------------------------------
+ *
+ * Pas de tache planifiee : interets, renouvellements et expirations sont
+ * calcules a la lecture (`actualiser`), dans la transaction, avec l'horloge
+ * du serveur. Rien ne vient de l'horloge du client.
+ */
+final class Banque
+{
+    public const JOUR_MS = 86400000;
+    public const HEURE_MS = 3600000;
+
+    /** Au-dela, une absence tres longue ne fait que sauter des periodes. */
+    private const PERIODES_MAX = 2000;
+    private const RENOUVELLEMENTS_MAX = 120;
+
+    private array $c;
+
+    /** @var callable */
+    private $horloge;
+
+    /** @var callable */
+    private $mojangNom;
+
+    public function __construct(private Depot $d, callable $horloge, callable $mojangNom, ?array $config = null)
+    {
+        $this->c = $config ?? self::config();
+        $this->horloge = $horloge;
+        $this->mojangNom = $mojangNom;
+    }
+
+    public static function config(): array
+    {
+        static $c = null;
+
+        return $c ??= require __DIR__.'/../../config/banque.php';
+    }
+
+    private function maintenant(): int
+    {
+        return ($this->horloge)();
+    }
+
+    public function niveau(string $tier): array
+    {
+        return $this->c['niveaux'][$tier] ?? $this->c['niveaux']['basic'];
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Schema                                                              */
+    /* ------------------------------------------------------------------ */
+
+    public static function tables(bool $mysql): array
+    {
+        $id = $mysql
+            ? 'id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY'
+            : 'id INTEGER PRIMARY KEY AUTOINCREMENT';
+
+        return [
+            'accounts' => [[
+                'uuid VARCHAR(36) NOT NULL PRIMARY KEY',
+                "tier VARCHAR(8) NOT NULL DEFAULT 'basic'",
+                'tier_expires_at BIGINT NULL',
+                'balance_savings BIGINT NOT NULL DEFAULT 0',
+                'savings_last_interest_at BIGINT NOT NULL',
+                'oryven_plus_expires_at BIGINT NULL',
+                'auto_renew TINYINT NOT NULL DEFAULT 0',
+                'plus_auto_renew TINYINT NOT NULL DEFAULT 0',
+                'opened_at BIGINT NOT NULL',
+            ], []],
+            'ledger' => [[
+                $id,
+                'type VARCHAR(24) NOT NULL',
+                'account_uuid VARCHAR(36) NOT NULL',
+                "compte VARCHAR(8) NOT NULL DEFAULT 'courant'",
+                "from_uuid VARCHAR(36) NOT NULL DEFAULT ''",
+                "to_uuid VARCHAR(36) NOT NULL DEFAULT ''",
+                'amount BIGINT NOT NULL',
+                'balance_after BIGINT NOT NULL',
+                "detail VARCHAR(64) NOT NULL DEFAULT ''",
+                'created_at BIGINT NOT NULL',
+                'idempotency_key VARCHAR(120) NULL UNIQUE',
+            ], ['account_uuid', 'created_at']],
+        ];
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Ouverture, verrous, journal                                         */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * Verrouille les portefeuilles (dans l'ordre des UUID) et ouvre les
+     * comptes qui ne le sont pas encore. A appeler DANS une transaction.
+     *
+     * @param array<string,string> $joueurs uuid => pseudo
+     */
+    public function verrouiller(array $joueurs): void
+    {
+        $t = $this->maintenant();
+        ksort($joueurs);
+        foreach ($joueurs as $uuid => $pseudo) {
+            Relais::creerPortefeuille($this->d, $uuid, $pseudo, $t);
+            $this->d->un('SELECT uuid FROM portefeuilles WHERE uuid = ?'.$this->d->pourMaj(), [$uuid]);
+            $this->ouvrir($uuid, $t);
+        }
+    }
+
+    /** Ouvre le compte : la ligne « ouverture » reprend le solde existant. */
+    private function ouvrir(string $uuid, int $t): void
+    {
+        $ne = $this->d->insererSiAbsent('accounts', [
+            'uuid' => $uuid, 'tier' => 'basic', 'balance_savings' => 0,
+            'savings_last_interest_at' => $t, 'opened_at' => $t,
+        ]);
+        if ($ne) {
+            $coins = $this->courant($uuid);
+            $this->ecrire('ouverture', $uuid, 'courant', $coins, $coins, $t);
+        }
+    }
+
+    public function courant(string $uuid): int
+    {
+        return (int) ($this->d->un('SELECT coins FROM portefeuilles WHERE uuid = ?', [$uuid])['coins'] ?? 0);
+    }
+
+    public function compte(string $uuid): array
+    {
+        return $this->d->un('SELECT * FROM accounts WHERE uuid = ?', [$uuid]);
+    }
+
+    private function poserCourant(string $uuid, int $coins): void
+    {
+        $this->d->executer('UPDATE portefeuilles SET coins = ? WHERE uuid = ?', [$coins, $uuid]);
+    }
+
+    private function ecrire(string $type, string $uuid, string $compte, int $montant, int $apres, int $t,
+        string $de = '', string $vers = '', string $detail = '', ?string $cle = null): void
+    {
+        $this->d->inserer('ledger', [
+            'type' => $type, 'account_uuid' => $uuid, 'compte' => $compte,
+            'from_uuid' => $de, 'to_uuid' => $vers, 'amount' => $montant, 'balance_after' => $apres,
+            'detail' => mb_substr($detail, 0, 64), 'created_at' => $t, 'idempotency_key' => $cle,
+        ]);
+    }
+
+    /**
+     * Mouvement du compte courant venu d'ailleurs (boutique, temps de jeu,
+     * code, ajustement d'un administrateur). Ouvre le compte au besoin AVANT
+     * le changement, pour que la ligne d'ouverture porte l'ancien solde.
+     * Le portefeuille doit deja etre verrouille par l'appelant.
+     */
+    public static function journaliserCourant(Depot $d, string $uuid, int $avant, int $apres, string $type,
+        string $detail, int $t): void
+    {
+        if ($d->insererSiAbsent('accounts', [
+            'uuid' => $uuid, 'tier' => 'basic', 'balance_savings' => 0,
+            'savings_last_interest_at' => $t, 'opened_at' => $t,
+        ])) {
+            $d->inserer('ledger', [
+                'type' => 'ouverture', 'account_uuid' => $uuid, 'compte' => 'courant', 'from_uuid' => '', 'to_uuid' => '',
+                'amount' => $avant, 'balance_after' => $avant, 'detail' => '', 'created_at' => $t, 'idempotency_key' => null,
+            ]);
+        }
+        if ($apres !== $avant) {
+            $d->inserer('ledger', [
+                'type' => $type, 'account_uuid' => $uuid, 'compte' => 'courant', 'from_uuid' => '', 'to_uuid' => '',
+                'amount' => $apres - $avant, 'balance_after' => $apres, 'detail' => mb_substr($detail, 0, 64),
+                'created_at' => $t, 'idempotency_key' => null,
+            ]);
+        }
+    }
+
+    /** Cle d'idempotence propre au joueur : celle d'un autre ne peut pas bloquer la sienne. */
+    public static function cle(string $uuid, mixed $brut): ?string
+    {
+        if (! is_string($brut) || ! preg_match('/^[A-Za-z0-9_-]{16,64}$/', $brut)) {
+            return null;
+        }
+
+        return $uuid.':'.$brut;
+    }
+
+    private function dejaFait(string $cle): bool
+    {
+        return $this->d->un('SELECT id FROM ledger WHERE idempotency_key = ?', [$cle]) !== null;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Etat calcule a la lecture                                           */
+    /* ------------------------------------------------------------------ */
+
+    public function plusActif(array $a, int $t): bool
+    {
+        return $a['oryven_plus_expires_at'] !== null && (int) $a['oryven_plus_expires_at'] > $t;
+    }
+
+    /** Oryven+ actif, lu sans rien ecrire (temps de jeu, amis, lancement hors-ligne). */
+    public function plusActifPour(string $uuid): bool
+    {
+        $a = $this->d->un('SELECT oryven_plus_expires_at FROM accounts WHERE uuid = ?', [$uuid]);
+
+        return $a !== null && $this->plusActif($a, $this->maintenant());
+    }
+
+    /** Plafond du compte courant du joueur, sans rien ecrire. */
+    public function plafondCourant(string $uuid): int
+    {
+        $a = $this->d->un('SELECT tier, tier_expires_at FROM accounts WHERE uuid = ?', [$uuid]);
+        $tier = ($a !== null && $a['tier'] !== 'basic' && (int) $a['tier_expires_at'] > $this->maintenant())
+            ? $a['tier'] : 'basic';
+
+        return (int) $this->niveau($tier)['courant_max'];
+    }
+
+    /**
+     * Renouvellements, expirations, interets. Portefeuille deja verrouille.
+     * Rend vrai si des interets n'ont pas pu etre generes (comptes pleins).
+     */
+    public function actualiser(string $uuid): bool
+    {
+        $t = $this->maintenant();
+        $a = $this->compte($uuid);
+        $coins = $this->courant($uuid);
+
+        /* 1. Niveau du compte. */
+        $tier = $a['tier'];
+        $expire = $a['tier_expires_at'] === null ? null : (int) $a['tier_expires_at'];
+        if ($tier !== 'basic' && $expire !== null && $expire <= $t) {
+            $prix = (int) $this->niveau($tier)['prix'];
+            $duree = (int) $this->c['abonnement_jours'] * self::JOUR_MS;
+            $n = 0;
+            while ($expire <= $t && (int) $a['auto_renew'] === 1 && $coins >= $prix && $n < self::RENOUVELLEMENTS_MAX) {
+                $coins -= $prix;
+                $this->ecrire('abonnement', $uuid, 'courant', -$prix, $coins, $expire, '', '', $tier.' renouvele');
+                $expire += $duree;
+                $n++;
+            }
+            if ($expire <= $t) {
+                /* Fin d'abonnement : retour en Basic, RIEN n'est retire. */
+                $tier = 'basic';
+                $expire = null;
+            }
+            $this->d->executer('UPDATE accounts SET tier = ?, tier_expires_at = ? WHERE uuid = ?', [$tier, $expire, $uuid]);
+            $this->poserCourant($uuid, $coins);
+        }
+        $niv = $this->niveau($tier);
+
+        /* 2. Licence Oryven+ : renouvelee a echeance si demande et payable. */
+        $plus = $a['oryven_plus_expires_at'] === null ? null : (int) $a['oryven_plus_expires_at'];
+        if ($plus !== null && $plus <= $t && (int) $a['plus_auto_renew'] === 1) {
+            $p = $this->c['plus'];
+            $n = 0;
+            while ($plus <= $t && $coins >= (int) $p['prix'] && $n < self::RENOUVELLEMENTS_MAX) {
+                $coins -= (int) $p['prix'];
+                $this->ecrire('oryven_plus', $uuid, 'courant', -(int) $p['prix'], $coins, $plus, '', '', 'renouvele');
+                $bonus = max(0, min((int) $p['bonus'], (int) $niv['courant_max'] - $coins));
+                if ($bonus > 0) {
+                    $coins += $bonus;
+                    $this->ecrire('bonus_plus', $uuid, 'courant', $bonus, $coins, $plus);
+                }
+                $plus += (int) $p['duree_jours'] * self::JOUR_MS;
+                $n++;
+            }
+            $this->d->executer('UPDATE accounts SET oryven_plus_expires_at = ? WHERE uuid = ?', [$plus, $uuid]);
+            $this->poserCourant($uuid, $coins);
+        }
+
+        /* 3. Interets, periode par periode. */
+        $periode = (int) $this->c['interets_periode_h'] * self::HEURE_MS;
+        $depuis = (int) $a['savings_last_interest_at'];
+        $periodes = intdiv(max(0, $t - $depuis), $periode);
+        if ($periodes <= 0) {
+            return false;
+        }
+        $epargne = (int) $a['balance_savings'];
+        $capE = (int) $niv['epargne_max'];
+        $capC = (int) $niv['courant_max'];
+        $versE = 0;
+        $versC = 0;
+        $pause = false;
+        $aCalculer = min($periodes, self::PERIODES_MAX);
+        for ($i = 0; $i < $aCalculer; $i++) {
+            /* Pas d'interets sur ce qui depasse le plafond (compte redescendu de niveau). */
+            $base = min($epargne, $capE);
+            $interet = intdiv($base * (int) $niv['interets_pb'], 10000);
+            if ($interet <= 0) {
+                continue;
+            }
+            $dansE = min($interet, max(0, $capE - $epargne));
+            $reste = $interet - $dansE;
+            $dansC = min($reste, max(0, $capC - $coins));
+            if ($reste > $dansC) {
+                $pause = true;   // la part qui ne rentre nulle part n'est pas generee
+            }
+            $epargne += $dansE;
+            $coins += $dansC;
+            $versE += $dansE;
+            $versC += $dansC;
+        }
+
+        $this->d->executer('UPDATE accounts SET balance_savings = ?, savings_last_interest_at = ? WHERE uuid = ?',
+            [$epargne, $depuis + $periodes * $periode, $uuid]);
+        $this->poserCourant($uuid, $coins);
+        $detail = $periodes.' periode(s)';
+        if ($versE > 0) {
+            $this->ecrire('interets', $uuid, 'epargne', $versE, $epargne, $t, '', '', $detail);
+        }
+        if ($versC > 0) {
+            $this->ecrire('interets', $uuid, 'courant', $versC, $coins, $t, '', '', $detail.', epargne pleine');
+        }
+
+        return $pause;
+    }
+
+    /** Somme recue d'autres joueurs sur la fenetre glissante du niveau. */
+    private function recuSurFenetre(string $uuid, array $niv, int $t): int
+    {
+        $depuis = $t - (int) $niv['reception_fenetre_h'] * self::HEURE_MS;
+
+        return (int) ($this->d->un("SELECT COALESCE(SUM(amount), 0) AS s FROM ledger WHERE account_uuid = ?
+            AND type = 'transfert_recu' AND created_at > ?", [$uuid, $depuis])['s'] ?? 0);
+    }
+
+    private function cosmetiquesSurFenetre(string $uuid, string $type, int $t): int
+    {
+        $depuis = $t - (int) $this->c['cosmetiques_fenetre_jours'] * self::JOUR_MS;
+
+        return (int) ($this->d->un('SELECT COUNT(*) AS n FROM ledger WHERE account_uuid = ? AND type = ? AND created_at > ?',
+            [$uuid, $type, $depuis])['n'] ?? 0);
+    }
+
+    private function tierActif(array $a, int $t): string
+    {
+        return ($a['tier'] !== 'basic' && $a['tier_expires_at'] !== null && (int) $a['tier_expires_at'] > $t)
+            ? $a['tier'] : 'basic';
+    }
+
+    /** Ce que la page Banque affiche. Portefeuille deja verrouille et actualise. */
+    public function etat(string $uuid, bool $pause): array
+    {
+        $t = $this->maintenant();
+        $a = $this->compte($uuid);
+        $tier = $this->tierActif($a, $t);
+        $niv = $this->niveau($tier);
+        $coins = $this->courant($uuid);
+        $epargne = (int) $a['balance_savings'];
+        $periode = (int) $this->c['interets_periode_h'] * self::HEURE_MS;
+
+        $base = min($epargne, (int) $niv['epargne_max']);
+        $estime = intdiv($base * (int) $niv['interets_pb'], 10000);
+        $dansE = min($estime, max(0, (int) $niv['epargne_max'] - $epargne));
+        $dansC = min($estime - $dansE, max(0, (int) $niv['courant_max'] - $coins));
+        $pleins = $estime > 0 && $dansE + $dansC < $estime;
+
+        $niveaux = [];
+        foreach ($this->c['niveaux'] as $cle => $n) {
+            $niveaux[] = ['id' => $cle] + $n;
+        }
+
+        return [
+            'ok' => true,
+            'tier' => $tier,
+            'tier_expires_at' => $tier === 'basic' ? null : (int) $a['tier_expires_at'],
+            'auto_renew' => (int) $a['auto_renew'] === 1,
+            'current' => $coins,
+            'current_max' => (int) $niv['courant_max'],
+            'account_full' => $coins >= (int) $niv['courant_max'],
+            'savings' => $epargne,
+            'savings_max' => (int) $niv['epargne_max'],
+            'interest_rate_bp' => (int) $niv['interets_pb'],
+            'next_interest_at' => (int) $a['savings_last_interest_at'] + $periode,
+            'next_interest_estimate' => $dansE + $dansC,
+            'interest_paused' => $pause || $pleins,
+            'plus' => [
+                'active' => $this->plusActif($a, $t),
+                'expires_at' => $a['oryven_plus_expires_at'] === null ? null : (int) $a['oryven_plus_expires_at'],
+                'auto_renew' => (int) $a['plus_auto_renew'] === 1,
+            ] + $this->c['plus'],
+            'limits' => [
+                'reception' => ['used' => $this->recuSurFenetre($uuid, $niv, $t), 'max' => (int) $niv['reception_max'],
+                    'window_h' => (int) $niv['reception_fenetre_h']],
+                'cosmetics_sent' => ['used' => $this->cosmetiquesSurFenetre($uuid, 'cosmetique_envoye', $t),
+                    'max' => (int) $niv['cosmetiques_envoi'], 'window_days' => (int) $this->c['cosmetiques_fenetre_jours']],
+                'cosmetics_received' => ['used' => $this->cosmetiquesSurFenetre($uuid, 'cosmetique_recu', $t),
+                    'max' => (int) $niv['cosmetiques_reception'], 'window_days' => (int) $this->c['cosmetiques_fenetre_jours']],
+            ],
+            'tiers' => $niveaux,
+            'subscription_days' => (int) $this->c['abonnement_jours'],
+            'history' => $this->historique($uuid, 40),
+        ];
+    }
+
+    public function historique(string $uuid, int $n): array
+    {
+        $lignes = $this->d->tous('SELECT id, type, compte, from_uuid, to_uuid, amount, balance_after, detail, created_at
+            FROM ledger WHERE account_uuid = ? ORDER BY created_at DESC, id DESC LIMIT '.max(1, min(100, $n)), [$uuid]);
+        $autres = [];
+        foreach ($lignes as $l) {
+            foreach (['from_uuid', 'to_uuid'] as $k) {
+                if ($l[$k] !== '' && $l[$k] !== $uuid) {
+                    $autres[$l[$k]] = true;
+                }
+            }
+        }
+        $pseudos = [];
+        foreach (array_keys($autres) as $u) {
+            $pseudos[$u] = (string) ($this->d->un('SELECT pseudo FROM joueurs WHERE uuid = ?', [$u])['pseudo'] ?? '');
+        }
+
+        return array_map(function ($l) use ($uuid, $pseudos) {
+            $autre = $l['from_uuid'] !== '' && $l['from_uuid'] !== $uuid ? $l['from_uuid']
+                : ($l['to_uuid'] !== '' && $l['to_uuid'] !== $uuid ? $l['to_uuid'] : '');
+
+            return [
+                'id' => (int) $l['id'], 'type' => $l['type'], 'account' => $l['compte'],
+                'amount' => (int) $l['amount'], 'balance_after' => (int) $l['balance_after'],
+                'detail' => $l['detail'], 'at' => (int) $l['created_at'],
+                'other' => $autre === '' ? null : ($pseudos[$autre] ?? ''),
+            ];
+        }, $lignes);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Operations                                                          */
+    /* ------------------------------------------------------------------ */
+
+    /** Ecretage par JOUEUR, dans la table des debits (purgee : memoire bornee). */
+    private function tropRapide(string $uuid): bool
+    {
+        $fenetre = intdiv($this->maintenant(), 60000);
+        $cle = 'banque:'.substr(hash('sha256', $uuid), 0, 32).':'.$fenetre;
+        $sql = $this->d->mysql()
+            ? 'INSERT INTO debits (cle, compteur, fenetre) VALUES (?, 1, ?) ON DUPLICATE KEY UPDATE compteur = compteur + 1'
+            : 'INSERT INTO debits (cle, compteur, fenetre) VALUES (?, 1, ?) ON CONFLICT(cle) DO UPDATE SET compteur = compteur + 1';
+        $this->d->executer($sql, [$cle, $fenetre]);
+        $n = (int) ($this->d->un('SELECT compteur FROM debits WHERE cle = ?', [$cle])['compteur'] ?? 0);
+
+        return $n > (int) $this->c['operations_par_minute'];
+    }
+
+    private static function refus(int $statut, string $code, array $plus = []): array
+    {
+        return [$statut, ['ok' => false, 'error' => $code] + $plus];
+    }
+
+    private function montant(mixed $v): ?int
+    {
+        if (! is_int($v) || $v <= 0 || $v > (int) $this->c['montant_max']) {
+            return null;
+        }
+
+        return $v;
+    }
+
+    /** Resout un pseudo en joueur CONNU du relais. Rend [uuid, pseudo] ou un refus. */
+    private function destinataire(mixed $brut): array
+    {
+        $pseudo = trim((string) (is_string($brut) ? $brut : ''));
+        if (! Regles::estPseudo($pseudo)) {
+            return ['refus' => self::refus(400, 'pseudo_invalide')];
+        }
+        try {
+            $r = ($this->mojangNom)($pseudo);
+        } catch (Throwable) {
+            return ['refus' => self::refus(503, 'resolution_pseudo_indisponible')];
+        }
+        if ($r['statut'] === 204 || $r['statut'] === 404) {
+            return ['refus' => self::refus(404, 'destinataire_inconnu')];
+        }
+        if ($r['statut'] < 200 || $r['statut'] >= 300) {
+            return ['refus' => self::refus(503, 'resolution_pseudo_indisponible')];
+        }
+        $profil = json_decode((string) $r['corps'], true);
+        $uuid = Regles::uuidCanonique($profil['id'] ?? '');
+        if ($uuid === '') {
+            return ['refus' => self::refus(404, 'destinataire_inconnu')];
+        }
+        $j = $this->d->un('SELECT uuid, pseudo, banni FROM joueurs WHERE uuid = ?', [$uuid]);
+        if ($j === null) {
+            return ['refus' => self::refus(404, 'destinataire_sans_oryven')];
+        }
+        if ((int) $j['banni'] === 1) {
+            return ['refus' => self::refus(403, 'destinataire_indisponible')];
+        }
+
+        return ['uuid' => $uuid, 'pseudo' => (string) ($profil['name'] ?? $j['pseudo'])];
+    }
+
+    public function consulter(array $id): array
+    {
+        return $this->d->transaction(function () use ($id) {
+            $this->verrouiller([$id['uuid'] => $id['name']]);
+            $pause = $this->actualiser($id['uuid']);
+
+            return [200, $this->etat($id['uuid'], $pause)];
+        });
+    }
+
+    public function envoyerCoins(array $id, array $b): array
+    {
+        $montant = $this->montant($b['amount'] ?? null);
+        if ($montant === null) {
+            return self::refus(400, 'montant_invalide');
+        }
+        $cle = self::cle($id['uuid'], $b['idempotency_key'] ?? null);
+        if ($cle === null) {
+            return self::refus(400, 'cle_idempotence_invalide');
+        }
+        $dest = $this->destinataire($b['to'] ?? null);
+        if (isset($dest['refus'])) {
+            return $dest['refus'];
+        }
+        if ($dest['uuid'] === $id['uuid']) {
+            return self::refus(400, 'soi_meme');
+        }
+        if ($this->tropRapide($id['uuid'])) {
+            return self::refus(429, 'trop_d_operations');
+        }
+
+        return $this->d->transaction(function () use ($id, $dest, $montant, $cle) {
+            $t = $this->maintenant();
+            $this->verrouiller([$id['uuid'] => $id['name'], $dest['uuid'] => $dest['pseudo']]);
+            if ($this->dejaFait($cle)) {
+                return [200, ['ok' => true, 'replayed' => true, 'current' => $this->courant($id['uuid'])]];
+            }
+            $this->actualiser($id['uuid']);
+            $this->actualiser($dest['uuid']);
+
+            $avant = $this->courant($id['uuid']);
+            if ($avant < $montant) {
+                return self::refus(409, 'solde_insuffisant', ['current' => $avant]);
+            }
+            $aDest = $this->compte($dest['uuid']);
+            $nivDest = $this->niveau($this->tierActif($aDest, $t));
+            $chezLui = $this->courant($dest['uuid']);
+            if ($chezLui + $montant > (int) $nivDest['courant_max']) {
+                return self::refus(409, 'destinataire_plein');
+            }
+            $recu = $this->recuSurFenetre($dest['uuid'], $nivDest, $t);
+            if ($recu + $montant > (int) $nivDest['reception_max']) {
+                return self::refus(409, 'destinataire_limite_reception',
+                    ['window_h' => (int) $nivDest['reception_fenetre_h']]);
+            }
+
+            $this->poserCourant($id['uuid'], $avant - $montant);
+            $this->poserCourant($dest['uuid'], $chezLui + $montant);
+            $this->ecrire('transfert_envoye', $id['uuid'], 'courant', -$montant, $avant - $montant, $t,
+                $id['uuid'], $dest['uuid'], '', $cle);
+            $this->ecrire('transfert_recu', $dest['uuid'], 'courant', $montant, $chezLui + $montant, $t,
+                $id['uuid'], $dest['uuid'], '', $cle.':recu');
+            Relais::ecrireMouvement($this->d, $id['uuid'], $id['name'], -$montant, 'transfer', 'envoi a '.$dest['pseudo'], 'banque', $t);
+            Relais::ecrireMouvement($this->d, $dest['uuid'], $dest['pseudo'], $montant, 'transfer', 'recu de '.$id['name'], 'banque', $t);
+
+            return [200, ['ok' => true, 'current' => $avant - $montant, 'to' => $dest['pseudo'], 'amount' => $montant]];
+        });
+    }
+
+    public function envoyerCosmetique(array $id, array $b, Catalogue $catalogue): array
+    {
+        $piece = $catalogue->piece((string) ($b['cosmetic_id'] ?? ''));
+        if ($piece === null) {
+            return self::refus(404, 'piece_inconnue');
+        }
+        $cle = self::cle($id['uuid'], $b['idempotency_key'] ?? null);
+        if ($cle === null) {
+            return self::refus(400, 'cle_idempotence_invalide');
+        }
+        $dest = $this->destinataire($b['to'] ?? null);
+        if (isset($dest['refus'])) {
+            return $dest['refus'];
+        }
+        if ($dest['uuid'] === $id['uuid']) {
+            return self::refus(400, 'soi_meme');
+        }
+        if ($this->tropRapide($id['uuid'])) {
+            return self::refus(429, 'trop_d_operations');
+        }
+
+        return $this->d->transaction(function () use ($id, $dest, $piece, $cle) {
+            $t = $this->maintenant();
+            $this->verrouiller([$id['uuid'] => $id['name'], $dest['uuid'] => $dest['pseudo']]);
+            if ($this->dejaFait($cle)) {
+                return [200, ['ok' => true, 'replayed' => true]];
+            }
+            if (! $this->d->un('SELECT 1 AS x FROM cosmetiques WHERE uuid = ? AND cosmetic_id = ?', [$id['uuid'], $piece['id']])) {
+                return self::refus(409, 'cosmetique_non_possede');
+            }
+            /* Equipe = annonce dans la presence encore valide du joueur. */
+            $pres = $this->d->un('SELECT cos FROM presences WHERE uuid = ? AND expire > ?', [$id['uuid'], $t]);
+            $equipes = $pres === null ? [] : (json_decode((string) $pres['cos'], true) ?: []);
+            if (in_array($piece['id'], $equipes, true)) {
+                return self::refus(409, 'cosmetique_equipe');
+            }
+            if ($this->d->un('SELECT 1 AS x FROM cosmetiques WHERE uuid = ? AND cosmetic_id = ?', [$dest['uuid'], $piece['id']])) {
+                return self::refus(409, 'destinataire_possede_deja');
+            }
+            $this->actualiser($id['uuid']);
+            $this->actualiser($dest['uuid']);
+            $nivMoi = $this->niveau($this->tierActif($this->compte($id['uuid']), $t));
+            $nivLui = $this->niveau($this->tierActif($this->compte($dest['uuid']), $t));
+            if ($this->cosmetiquesSurFenetre($id['uuid'], 'cosmetique_envoye', $t) >= (int) $nivMoi['cosmetiques_envoi']) {
+                return self::refus(409, 'quota_envoi_atteint');
+            }
+            if ($this->cosmetiquesSurFenetre($dest['uuid'], 'cosmetique_recu', $t) >= (int) $nivLui['cosmetiques_reception']) {
+                return self::refus(409, 'destinataire_quota_reception');
+            }
+
+            /* Quitte l'un et arrive chez l'autre dans la MEME transaction. */
+            $this->d->executer('DELETE FROM cosmetiques WHERE uuid = ? AND cosmetic_id = ?', [$id['uuid'], $piece['id']]);
+            $this->d->inserer('cosmetiques', [
+                'uuid' => $dest['uuid'], 'cosmetic_id' => $piece['id'], 'pseudo' => $dest['pseudo'],
+                'origine' => 'cadeau', 'acquis_le' => Regles::iso($t),
+            ]);
+            $this->ecrire('cosmetique_envoye', $id['uuid'], 'objet', 0, $this->courant($id['uuid']), $t,
+                $id['uuid'], $dest['uuid'], $piece['id'], $cle);
+            $this->ecrire('cosmetique_recu', $dest['uuid'], 'objet', 0, $this->courant($dest['uuid']), $t,
+                $id['uuid'], $dest['uuid'], $piece['id'], $cle.':recu');
+
+            return [200, ['ok' => true, 'to' => $dest['pseudo'], 'cosmetic_id' => $piece['id']]];
+        });
+    }
+
+    public function epargne(array $id, array $b): array
+    {
+        $action = $b['action'] ?? null;
+        if ($action !== 'deposit' && $action !== 'withdraw') {
+            return self::refus(400, 'action_invalide');
+        }
+        $montant = $this->montant($b['amount'] ?? null);
+        if ($montant === null) {
+            return self::refus(400, 'montant_invalide');
+        }
+        $cle = self::cle($id['uuid'], $b['idempotency_key'] ?? null);
+        if ($cle === null) {
+            return self::refus(400, 'cle_idempotence_invalide');
+        }
+        if ($this->tropRapide($id['uuid'])) {
+            return self::refus(429, 'trop_d_operations');
+        }
+
+        return $this->d->transaction(function () use ($id, $action, $montant, $cle) {
+            $t = $this->maintenant();
+            $this->verrouiller([$id['uuid'] => $id['name']]);
+            if ($this->dejaFait($cle)) {
+                return [200, ['ok' => true, 'replayed' => true]];
+            }
+            $this->actualiser($id['uuid']);
+            $a = $this->compte($id['uuid']);
+            $niv = $this->niveau($this->tierActif($a, $t));
+            $coins = $this->courant($id['uuid']);
+            $epargne = (int) $a['balance_savings'];
+
+            if ($action === 'deposit') {
+                if ($coins < $montant) {
+                    return self::refus(409, 'solde_insuffisant', ['current' => $coins]);
+                }
+                if ($epargne + $montant > (int) $niv['epargne_max']) {
+                    return self::refus(409, 'epargne_pleine', ['room' => max(0, (int) $niv['epargne_max'] - $epargne)]);
+                }
+                $coins -= $montant;
+                $epargne += $montant;
+                $this->ecrire('epargne_depot', $id['uuid'], 'courant', -$montant, $coins, $t, '', '', '', $cle);
+                $this->ecrire('epargne_depot', $id['uuid'], 'epargne', $montant, $epargne, $t, '', '', '', $cle.':e');
+            } else {
+                if ($epargne < $montant) {
+                    return self::refus(409, 'epargne_insuffisante', ['savings' => $epargne]);
+                }
+                if ($coins + $montant > (int) $niv['courant_max']) {
+                    return self::refus(409, 'courant_plein', ['room' => max(0, (int) $niv['courant_max'] - $coins)]);
+                }
+                $coins += $montant;
+                $epargne -= $montant;
+                $this->ecrire('epargne_retrait', $id['uuid'], 'epargne', -$montant, $epargne, $t, '', '', '', $cle.':e');
+                $this->ecrire('epargne_retrait', $id['uuid'], 'courant', $montant, $coins, $t, '', '', '', $cle);
+            }
+            $this->poserCourant($id['uuid'], $coins);
+            $this->d->executer('UPDATE accounts SET balance_savings = ? WHERE uuid = ?', [$epargne, $id['uuid']]);
+
+            return [200, ['ok' => true, 'current' => $coins, 'savings' => $epargne]];
+        });
+    }
+
+    public function changerNiveau(array $id, array $b): array
+    {
+        $tier = $b['tier'] ?? null;
+        if (! is_string($tier) || ! isset($this->c['niveaux'][$tier]) || $tier === 'basic') {
+            return self::refus(400, 'niveau_invalide');
+        }
+        $cle = self::cle($id['uuid'], $b['idempotency_key'] ?? null);
+        if ($cle === null) {
+            return self::refus(400, 'cle_idempotence_invalide');
+        }
+        if ($this->tropRapide($id['uuid'])) {
+            return self::refus(429, 'trop_d_operations');
+        }
+
+        return $this->d->transaction(function () use ($id, $tier, $cle) {
+            $t = $this->maintenant();
+            $this->verrouiller([$id['uuid'] => $id['name']]);
+            if ($this->dejaFait($cle)) {
+                return [200, ['ok' => true, 'replayed' => true]];
+            }
+            $this->actualiser($id['uuid']);
+            $a = $this->compte($id['uuid']);
+            $prix = (int) $this->niveau($tier)['prix'];
+            $coins = $this->courant($id['uuid']);
+            if ($coins < $prix) {
+                return self::refus(409, 'solde_insuffisant', ['current' => $coins, 'missing' => $prix - $coins]);
+            }
+            $duree = (int) $this->c['abonnement_jours'] * self::JOUR_MS;
+            $actuel = $this->tierActif($a, $t);
+            /* Meme niveau : prolonge. Autre niveau : change tout de suite. */
+            $expire = $actuel === $tier ? (int) $a['tier_expires_at'] + $duree : $t + $duree;
+            $coins -= $prix;
+            $this->poserCourant($id['uuid'], $coins);
+            $this->d->executer('UPDATE accounts SET tier = ?, tier_expires_at = ? WHERE uuid = ?', [$tier, $expire, $id['uuid']]);
+            $this->ecrire('abonnement', $id['uuid'], 'courant', -$prix, $coins, $t, '', '', $tier, $cle);
+            Relais::ecrireMouvement($this->d, $id['uuid'], $id['name'], -$prix, 'purchase', 'compte '.$tier, 'banque', $t);
+
+            return [200, ['ok' => true, 'tier' => $tier, 'tier_expires_at' => $expire, 'current' => $coins]];
+        });
+    }
+
+    public function acheterPlus(array $id, array $b): array
+    {
+        $cle = self::cle($id['uuid'], $b['idempotency_key'] ?? null);
+        if ($cle === null) {
+            return self::refus(400, 'cle_idempotence_invalide');
+        }
+        if ($this->tropRapide($id['uuid'])) {
+            return self::refus(429, 'trop_d_operations');
+        }
+
+        return $this->d->transaction(function () use ($id, $cle) {
+            $t = $this->maintenant();
+            $this->verrouiller([$id['uuid'] => $id['name']]);
+            if ($this->dejaFait($cle)) {
+                return [200, ['ok' => true, 'replayed' => true]];
+            }
+            $this->actualiser($id['uuid']);
+            $a = $this->compte($id['uuid']);
+            /* Une licence active ne se rachete pas : chaque achat verse le
+               bonus, et le bonus depasse le prix. Racheter en boucle creerait
+               des coins a l'infini ; seul le temps qui passe en donne. */
+            if ($this->plusActif($a, $t)) {
+                return self::refus(409, 'plus_deja_actif');
+            }
+            $p = $this->c['plus'];
+            $coins = $this->courant($id['uuid']);
+            if ($coins < (int) $p['prix']) {
+                return self::refus(409, 'solde_insuffisant', ['current' => $coins, 'missing' => (int) $p['prix'] - $coins]);
+            }
+            $coins -= (int) $p['prix'];
+            $this->ecrire('oryven_plus', $id['uuid'], 'courant', -(int) $p['prix'], $coins, $t, '', '', 'achat', $cle);
+            $cap = (int) $this->niveau($this->tierActif($a, $t))['courant_max'];
+            $bonus = max(0, min((int) $p['bonus'], $cap - $coins));
+            if ($bonus > 0) {
+                $coins += $bonus;
+                $this->ecrire('bonus_plus', $id['uuid'], 'courant', $bonus, $coins, $t);
+            }
+            $expire = $t + (int) $p['duree_jours'] * self::JOUR_MS;
+            $this->poserCourant($id['uuid'], $coins);
+            $this->d->executer('UPDATE accounts SET oryven_plus_expires_at = ? WHERE uuid = ?', [$expire, $id['uuid']]);
+            Relais::ecrireMouvement($this->d, $id['uuid'], $id['name'], $bonus - (int) $p['prix'], 'purchase', 'Oryven+', 'banque', $t);
+
+            return [200, ['ok' => true, 'expires_at' => $expire, 'current' => $coins, 'bonus' => $bonus]];
+        });
+    }
+
+    public function reglages(array $id, array $b): array
+    {
+        $champs = [];
+        foreach (['auto_renew', 'plus_auto_renew'] as $k) {
+            if (array_key_exists($k, $b)) {
+                if (! is_bool($b[$k])) {
+                    return self::refus(400, 'reglage_invalide');
+                }
+                $champs[$k] = $b[$k] ? 1 : 0;
+            }
+        }
+        if (! $champs) {
+            return self::refus(400, 'reglage_invalide');
+        }
+
+        return $this->d->transaction(function () use ($id, $champs) {
+            $this->verrouiller([$id['uuid'] => $id['name']]);
+            foreach ($champs as $k => $v) {
+                $this->d->executer('UPDATE accounts SET '.$k.' = ? WHERE uuid = ?', [$v, $id['uuid']]);
+            }
+            $pause = $this->actualiser($id['uuid']);
+
+            return [200, $this->etat($id['uuid'], $pause)];
+        });
+    }
+}

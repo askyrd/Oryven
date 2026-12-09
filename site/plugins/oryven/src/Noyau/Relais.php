@@ -64,6 +64,13 @@ final class Relais
         '/v1/session' => ['preuve', false, ['POST' => 'session']],
         '/v1/version' => ['lecture', false, ['GET' => 'version']],
         '/v1/diagnostic' => ['normal', true, ['POST' => 'diagnostic']],
+        '/bank/state' => ['normal', true, ['POST' => 'banqueEtat']],
+        '/bank/transfer' => ['normal', true, ['POST' => 'banqueTransfert']],
+        '/bank/gift' => ['normal', true, ['POST' => 'banqueCadeau']],
+        '/bank/savings' => ['normal', true, ['POST' => 'banqueEpargne']],
+        '/bank/tier' => ['normal', true, ['POST' => 'banqueNiveau']],
+        '/bank/plus' => ['normal', true, ['POST' => 'banquePlus']],
+        '/bank/settings' => ['normal', true, ['POST' => 'banqueReglages']],
     ];
 
     /** @var callable(string): array{statut:int, corps:string} */
@@ -91,7 +98,11 @@ final class Relais
         $this->clesCertificat = $options['clesCertificat'] ?? Certificat::CLES_CERTIFICAT;
         $this->clesProfil = $options['clesProfil'] ?? Certificat::CLES_PROFIL;
         $this->poivre = (string) ($options['poivre'] ?? '');
+        $this->banque = new Banque($this->d, fn () => $this->maintenant(), fn (string $p) => ($this->mojangNom)($p),
+            $options['banque'] ?? null);
     }
+
+    private Banque $banque;
 
     /**
      * Seconde moitie du secret des jetons, hors de la base (la cle APP_KEY
@@ -165,6 +176,7 @@ final class Relais
                     return [401, ['ok' => false, 'error' => 'non_authentifie']];
                 }
                 $id = $vu['identity'];
+                $this->d->mettreANiveau();
 
                 /* Un bannissement prend effet TOUT DE SUITE. Les sessions
                    (12 h) emises avant le ban ouvraient encore boutique, amis
@@ -321,6 +333,11 @@ final class Relais
            « client refuse » (blocage d'adresse) : c'est l'erreur qui a coute
            le plus de temps le 13/09/2026. */
         if ($r['statut'] === 401) {
+            return ['ok' => false, 'cause' => 'refuse'];
+        }
+        /* 404 sur /minecraft/profile : compte Microsoft SANS Minecraft. Ce
+           n'est pas une panne, c'est un refus (Banque comprise). */
+        if ($r['statut'] === 404) {
             return ['ok' => false, 'cause' => 'refuse'];
         }
         if ($r['statut'] < 200 || $r['statut'] >= 300) {
@@ -506,7 +523,9 @@ final class Relais
         }
         $amis = (int) ($this->d->un("SELECT COUNT(*) AS n FROM amities WHERE status = 'accepted' AND (requester_id = ? OR addressee_id = ?)",
             [$uuid, $uuid])['n'] ?? 0);
-        if ($amis >= self::AMIS_MAX) {
+        $c = Banque::config();
+        $maxAmis = min(self::AMIS_MAX, (int) ($this->banque->plusActifPour($uuid) ? $c['plus']['amis_max'] : $c['amis_max']));
+        if ($amis >= $maxAmis) {
             return [409, ['ok' => false, 'error' => 'liste_amis_pleine']];
         }
 
@@ -725,13 +744,26 @@ final class Relais
             }
 
             $consomme = $coins * self::MS_PAR_COIN;
-            $apres = min($avant + $coins, self::MAX_BALANCE);
+            /* Oryven+ double le gain ; le plafond du compte courant l'arrete.
+               Au plafond, le temps passe n'est pas mis de cote : il est perdu
+               (« Compte plein »), sinon il retomberait d'un coup plus tard. */
+            if ($this->banque->plusActifPour($id['uuid'])) {
+                $coins *= (int) Banque::config()['plus']['multiplicateur_jeu'];
+            }
+            $plafond = $this->banque->plafondCourant($id['uuid']);
+            $apres = max($avant, min($avant + $coins, $plafond));
             $this->d->executer(
                 'UPDATE portefeuilles SET coins = ?, playtime_ms = playtime_ms + ?, last_claim_at = ?, pseudo = ? WHERE uuid = ?',
                 [$apres, $consomme, $dernier + $consomme, $id['name'], $id['uuid']]);
+            Banque::journaliserCourant($this->d, $id['uuid'], $avant, $apres, 'temps_de_jeu', '', $t);
             self::ecrireMouvement($this->d, $id['uuid'], $id['name'], $apres - $avant, 'reward', 'temps de jeu', 'relais', $t);
 
-            return [200, ['ok' => true, 'credited' => $apres - $avant, 'coins' => $apres]];
+            $r = ['ok' => true, 'credited' => $apres - $avant, 'coins' => $apres];
+            if ($apres >= $plafond) {
+                $r['reason'] = 'compte_plein';
+            }
+
+            return [200, $r];
         });
     }
 
@@ -763,12 +795,18 @@ final class Relais
             }
 
             $avant = (int) $w['coins'];
-            $apres = min($avant + max(0, (int) ($entree['coins'] ?? 0)), self::MAX_BALANCE);
+            $gain = max(0, (int) ($entree['coins'] ?? 0));
+            /* Refuse plutot que tronque : le code reste utilisable plus tard. */
+            if ($gain > 0 && $avant + $gain > $this->banque->plafondCourant($id['uuid'])) {
+                return [409, ['ok' => false, 'error' => 'compte_plein', 'coins' => $avant]];
+            }
+            $apres = $avant + $gain;
             $deja[] = $empreinte;
             /* L'empreinte part dans la MEME ecriture que le solde : sinon une
                panne entre les deux permettrait de rejouer le code. */
             $this->d->executer('UPDATE portefeuilles SET coins = ?, codes = ? WHERE uuid = ?',
                 [$apres, json_encode($deja), $id['uuid']]);
+            Banque::journaliserCourant($this->d, $id['uuid'], $avant, $apres, 'code_promo', '', $t);
             self::ecrireMouvement($this->d, $id['uuid'], $id['name'], $apres - $avant, 'reward',
                 'code '.($entree['label'] ?? 'sans libelle'), 'relais', $t);
 
@@ -804,6 +842,7 @@ final class Relais
 
             $apres = $avant - $prix;
             $this->d->executer('UPDATE portefeuilles SET coins = ? WHERE uuid = ?', [$apres, $id['uuid']]);
+            Banque::journaliserCourant($this->d, $id['uuid'], $avant, $apres, 'achat_boutique', $piece['id'], $t);
             $this->d->inserer('cosmetiques', [
                 'uuid' => $id['uuid'], 'cosmetic_id' => $piece['id'], 'pseudo' => $id['name'],
                 'origine' => 'achat', 'acquis_le' => Regles::iso($t),
@@ -819,6 +858,62 @@ final class Relais
         $lignes = $this->d->tous('SELECT cosmetic_id FROM cosmetiques WHERE uuid = ? ORDER BY acquis_le', [$id['uuid']]);
 
         return [200, ['ok' => true, 'owned' => array_column($lignes, 'cosmetic_id')]];
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Banque (voir Banque.php)                                            */
+    /* ------------------------------------------------------------------ */
+
+    private function banqueCorps(string $corps): ?array
+    {
+        return $corps === '' ? [] : self::json($corps);
+    }
+
+    private function banqueEtat(string $corps, array $e, array $id): array
+    {
+        return $this->banque->consulter($id);
+    }
+
+    private function banqueTransfert(string $corps, array $e, array $id): array
+    {
+        $b = $this->banqueCorps($corps);
+
+        return $b === null ? self::mauvaisJson() : $this->banque->envoyerCoins($id, $b);
+    }
+
+    private function banqueCadeau(string $corps, array $e, array $id): array
+    {
+        $b = $this->banqueCorps($corps);
+
+        return $b === null ? self::mauvaisJson() : $this->banque->envoyerCosmetique($id, $b, $this->catalogue);
+    }
+
+    private function banqueEpargne(string $corps, array $e, array $id): array
+    {
+        $b = $this->banqueCorps($corps);
+
+        return $b === null ? self::mauvaisJson() : $this->banque->epargne($id, $b);
+    }
+
+    private function banqueNiveau(string $corps, array $e, array $id): array
+    {
+        $b = $this->banqueCorps($corps);
+
+        return $b === null ? self::mauvaisJson() : $this->banque->changerNiveau($id, $b);
+    }
+
+    private function banquePlus(string $corps, array $e, array $id): array
+    {
+        $b = $this->banqueCorps($corps);
+
+        return $b === null ? self::mauvaisJson() : $this->banque->acheterPlus($id, $b);
+    }
+
+    private function banqueReglages(string $corps, array $e, array $id): array
+    {
+        $b = $this->banqueCorps($corps);
+
+        return $b === null ? self::mauvaisJson() : $this->banque->reglages($id, $b);
     }
 
     /* ------------------------------------------------------------------ */

@@ -66,6 +66,17 @@ verifier("le relais PHP sert toutes les routes du Worker, avec les memes methode
   }
 
   assert.ok(Object.keys(routesW).length >= 20, "lecture des routes du Worker suspecte");
+
+  /* La Banque est nee APRES le Worker (09/12/2026) : elle n'existe que sur
+     le relais PHP. Ses routes sont listees ici, exactement, et le reste
+     doit toujours egaler le Worker. */
+  const BANQUE = ["/bank/gift", "/bank/plus", "/bank/savings", "/bank/settings", "/bank/state", "/bank/tier", "/bank/transfer"];
+  const banque = Object.keys(routesP).filter((k) => k.startsWith("/bank/")).sort();
+  assert.deepStrictEqual(banque, BANQUE, "routes de la Banque");
+  for (const k of banque) {
+    assert.deepStrictEqual(routesP[k], ["POST"], k + " en POST seulement");
+    delete routesP[k];
+  }
   assert.deepStrictEqual(routesP, routesW);
 });
 

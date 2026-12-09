@@ -2071,3 +2071,135 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 .fr-sub.etat-launcher, .fr-head-sub.etat-launcher, .home-fr-etat.etat-launcher { color: var(--warn, #d9a441); }
 .fr-sub.etat-off, .fr-head-sub.etat-off, .home-fr-etat.etat-off { color: var(--muted); }
 .fr-head-detail { margin-top: 3px; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ------------------------------ Banque ---------------------------------- */
+/* Mise en page seulement : tuiles (.board), cartes (.field), boutons et
+   champs existants. Aucune couleur nouvelle. */
+.bank-msg { margin: 0 0 18px; font-family: var(--data); font-size: 13px; color: var(--text2); }
+.bank-msg.good { color: var(--ok); }
+.bank-msg.bad { color: var(--danger); }
+.bank-ferme { padding: 22px 24px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.bank-ligne { display: flex; gap: 10px; margin-bottom: 12px; }
+.bank-ligne > * { flex: 1; min-width: 0; }
+.bank-acts { display: flex; gap: 10px; }
+.bank-case { margin-top: 14px; font-size: 13.5px !important; font-weight: 500 !important; justify-content: flex-start !important; gap: 8px !important; color: var(--text2); }
+.field .board-row .btn { margin-top: 4px; }
+#bank .field .board { grid-template-columns: 1fr; margin: 6px 0 0; }
+.bank-hist { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.bank-op {
+  display: grid; grid-template-columns: 150px 1fr 110px 110px; gap: 14px; align-items: baseline;
+  padding: 11px 4px; border-bottom: 1px solid var(--line);
+  font-size: 13.5px; color: var(--text2);
+}
+.bank-op-quoi { min-width: 0; overflow-wrap: anywhere; }
+.bank-op-date, .bank-op-solde { font-family: var(--data); font-size: 12.5px; color: var(--muted); }
+.bank-op-montant { font-family: var(--data); text-align: right; color: var(--text); }
+.bank-op-montant.good { color: var(--ok); }
+.bank-op-montant.bad { color: var(--danger); }
+.bank-op-solde { text-align: right; }
+
+/* ---- Banque : la carte et l'objectif d'epargne ------------------------- */
+.bank-hero {
+  display: grid;
+  grid-template-columns: minmax(300px, 1.15fr) minmax(240px, 1fr) minmax(200px, .8fr);
+  gap: 18px;
+  align-items: stretch;
+  margin-bottom: 26px;
+}
+@media (max-width: 1180px) { .bank-hero { grid-template-columns: 1fr 1fr; } .bank-cote { grid-column: 1 / -1; } }
+
+.bank-carte {
+  --c1: #1F8A57;
+  --c2: #0C3B26;
+  --c-txt: #F4FFF8;
+  --c-ligne: rgba(255, 255, 255, .22);
+  --c-jauge: #8CF0BE;
+  position: relative; overflow: hidden;
+  display: flex; flex-direction: column;
+  aspect-ratio: 1.586; min-height: 190px;
+  padding: 20px 22px;
+  border-radius: 16px;
+  color: var(--c-txt);
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(255, 255, 255, .18), transparent 55%),
+    linear-gradient(135deg, var(--c1), var(--c2));
+  border: 1px solid var(--c-ligne);
+  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(255, 255, 255, .15);
+}
+/* Un reflet en diagonale, comme sur une carte plastifiee. */
+.bank-carte::after {
+  content: ""; position: absolute; inset: -40% -10% auto auto; width: 70%; height: 180%;
+  background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, .08) 50%, transparent 60%);
+  transform: rotate(8deg); pointer-events: none;
+}
+.bank-carte[data-niveau="gold"] {
+  --c1: #F2C94C;
+  --c2: #A87512;
+  --c-txt: #241803;
+  --c-ligne: rgba(255, 240, 190, .55);
+  --c-jauge: #3A2A06;
+}
+.bank-carte[data-niveau="black"] {
+  --c1: #2A2A30;
+  --c2: #050506;
+  --c-txt: #F4F4F5;
+  --c-ligne: rgba(255, 255, 255, .16);
+  --c-jauge: #E8E8EC;
+}
+.bank-carte-haut { display: flex; justify-content: space-between; align-items: baseline; }
+.bank-carte-marque { font-family: var(--display); font-weight: 800; font-size: 17px; letter-spacing: .02em; }
+.bank-carte-niveau { font-family: var(--data); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; opacity: .85; }
+.bank-puce {
+  width: 38px; height: 28px; margin: 14px 0 auto; border-radius: 6px;
+  background: linear-gradient(135deg, #F6E2A0, #B8913A);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25);
+}
+.bank-carte-label, .bank-objectif .bank-carte-label {
+  font-size: 11.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; opacity: .8;
+}
+.bank-carte-solde { font-family: var(--display); font-size: clamp(26px, 2.6vw, 36px); font-weight: 800; line-height: 1.15; margin: 2px 0 10px; }
+.bank-jauge { height: 5px; border-radius: 3px; background: rgba(0, 0, 0, .28); overflow: hidden; }
+.bank-jauge > span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--c-jauge, var(--ok)); transition: width .4s ease; }
+.bank-carte-bas { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; font-family: var(--data); font-size: 12.5px; opacity: .9; }
+.bank-carte.plein .bank-carte-bas span:last-child { font-weight: 700; }
+
+.bank-objectif {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 20px 22px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--surface2), var(--surface));
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+.bank-objectif-haut { display: flex; justify-content: space-between; align-items: center; color: var(--text2); }
+.bank-objectif-taux {
+  font-family: var(--data); font-size: 12.5px; font-weight: 700; color: var(--ok);
+  padding: 3px 8px; border-radius: 999px; background: rgba(95, 211, 154, .12);
+}
+.bank-objectif-solde { font-family: var(--display); font-size: clamp(26px, 2.6vw, 36px); font-weight: 800; margin: 18px 0 auto; }
+.bank-objectif .bank-jauge { background: var(--line); height: 7px; }
+.bank-objectif .bank-jauge > span { background: linear-gradient(90deg, var(--ok), var(--accent)); }
+.bank-objectif-but { font-size: 13px; color: var(--text2); }
+
+.bank-cote { align-content: start; }
+
+/* Les niveaux dans « Mon compte » : un filet a la couleur de la carte. */
+.bank-niv { position: relative; padding-left: 18px !important; }
+.bank-niv::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 4px; border-radius: 2px; }
+.bank-niv-basic::before { background: #2FB574; }
+.bank-niv-gold::before { background: #F2C94C; }
+.bank-niv-black::before { background: linear-gradient(#3A3A42, #0A0A0B); box-shadow: 0 0 0 1px var(--line2); }
+.bank-niv.actuel { border-color: var(--line2) !important; }
+
+/* La case a cocher a cote de son libelle, pas etiree sur toute la largeur. */
+.bank-case { display: flex !important; align-items: center; }
+.bank-case input[type="checkbox"] { width: auto; flex: 0 0 auto; margin: 0; }
+
+/* ---- Banque : sections rangees ------------------------------------------ */
+.bank-ops { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.bank-abos { display: grid !important; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 18px; }
+#bank .bank-abos #bankNiveaux { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.bank-limites { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 1180px) {
+  .bank-ops, .bank-abos, #bank .bank-abos #bankNiveaux, .bank-limites { grid-template-columns: 1fr; }
+}

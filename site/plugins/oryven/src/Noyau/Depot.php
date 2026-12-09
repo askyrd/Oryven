@@ -175,7 +175,16 @@ final class Depot
         if ($this->schemaAJour) {
             return;
         }
-        if ((int) ($this->reglage('schema') ?? '1') >= 2) {
+        $niveau = (int) ($this->reglage('schema') ?? '1');
+        if ($niveau >= 3) {
+            $this->schemaAJour = true;
+
+            return;
+        }
+        if ($niveau >= 2) {
+            /* Niveau 3 : les tables de la Banque, creees sur une base deja en service. */
+            $this->creerTables(Banque::tables($this->mysql()));
+            $this->poserReglage('schema', '3');
             $this->schemaAJour = true;
 
             return;
@@ -197,7 +206,8 @@ final class Depot
                 }
             }
         }
-        $this->poserReglage('schema', '2');
+        $this->creerTables(Banque::tables($this->mysql()));
+        $this->poserReglage('schema', '3');
         $this->schemaAJour = true;
     }
 
@@ -330,6 +340,12 @@ final class Depot
             ], []],
         ];
 
+        $this->creerTables($tables + Banque::tables($this->mysql()));
+    }
+
+    /** CREATE TABLE IF NOT EXISTS pour chaque table, avec ses index. */
+    private function creerTables(array $tables): void
+    {
         foreach ($tables as $nom => [$colonnes, $index]) {
             if ($this->mysql()) {
                 foreach ($index as $col) {

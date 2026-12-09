@@ -53,10 +53,13 @@ public final class Police {
         try {
             MinecraftClient c = MinecraftClient.getInstance();
             if (c == null || c.getTextureManager() == null) { tente = false; return; }
-            texte = lire(3f, 512);
+            float d = densiteVoulue();
+            texte = lire(d, cotePour(d));
             titre = lire(8f, 2048);
             if (texte == null || titre == null) return;
             c.getTextureManager().registerTexture(ID_TEXTE, new TextureLisse("evergreen:police/texte", image(texte.image)));
+            PLANCHES.put(texte.densite, texte);
+            IDS.put(texte.densite, ID_TEXTE);
             c.getTextureManager().registerTexture(ID_TITRE, new TextureLisse("evergreen:police/titre", image(titre.image)));
             pret = true;
         } catch (Throwable t) {
@@ -84,6 +87,79 @@ public final class Police {
         }
     }
 
+    /* Une planche par densite rencontree (quatre au plus) : le HUD et les
+       menus n'ont pas la meme echelle, et reconstruire a chaque changement
+       ferait une planche par image. */
+    private static final java.util.Map<Float, PoliceAtlas> PLANCHES = new java.util.HashMap<Float, PoliceAtlas>();
+    private static final java.util.Map<Float, Identifier> IDS = new java.util.HashMap<Float, Identifier>();
+    private static Identifier idTexte = ID_TEXTE;
+
+    private static void reconstruireSiBesoin() {
+        float d = densiteVoulue();
+        if (texte == null || Math.abs(texte.densite - d) < 0.01f) return;
+        PoliceAtlas a = PLANCHES.get(d);
+        if (a == null) {
+            if (PLANCHES.size() >= 4) return;     // on garde la planche en cours
+            try {
+                a = lire(d, cotePour(d));
+                if (a == null) return;
+                Identifier id = Identifier.of("evergreen", "police/texte_" + Math.round(d * 4));
+                MinecraftClient.getInstance().getTextureManager().registerTexture(id, new TextureLisse("evergreen:police/texte_" + Math.round(d * 4), image(a.image)));
+                PLANCHES.put(d, a);
+                IDS.put(d, id);
+            } catch (Throwable t) {
+                return;   // l'ancienne planche reste : moins net, jamais absent
+            }
+        }
+        texte = a;
+        idTexte = IDS.get(d);
+    }
+
+    private static float echelleJeu() {
+        try {
+            return (float) MinecraftClient.getInstance().getWindow().getScaleFactor();
+        } catch (Throwable t) {
+            return 0f;
+        }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Nettete                                                             */
+    /* ------------------------------------------------------------------ */
+
+    /*
+     * La planche du texte courant etait rasterisee a 3 pixels par unite, quel
+     * que soit l'ecran. Une unite d'interface vaut pourtant 1,7 pixel reel sur
+     * un ecran 1080p et plus de 3 en 4K : la planche etait reduite ou etiree
+     * par filtrage, et chaque lettre tombait a cheval sur deux pixels. D'ou
+     * un texte flou, surtout visible de pres.
+     *
+     * On rasterise donc a la densite REELLE de l'ecran (echelle du jeu fois
+     * celle des menus), et l'on pose chaque ligne sur un pixel entier : une
+     * lettre de la planche = un pixel de l'ecran. La planche se reconstruit
+     * quand la densite change (fenetre redimensionnee, echelle modifiee).
+     */
+    private static float densiteVoulue() {
+        float ppu = echelleJeu() * Echelle.actuel();
+        if (!(ppu > 0f)) ppu = 3f;
+        ppu = Math.round(ppu * 4f) / 4f;
+        return Math.max(1.5f, Math.min(8f, ppu));
+    }
+
+    private static int cotePour(float densite) {
+        int besoin = (int) Math.ceil(512f * densite / 3f);
+        int cote = 256;
+        while (cote < besoin) cote <<= 1;
+        return cote;
+    }
+
+    /** Aligne une coordonnee d'interface sur le pixel reel le plus proche. */
+    private static float aligner(float v) {
+        float ppu = echelleJeu() * Echelle.actuel();
+        if (!(ppu > 0f)) return v;
+        return Math.round(v * ppu) / ppu;
+    }
+
     public static float largeur(String s, float taille) {
         if (s == null || !prete()) return 0;
         return texte.largeur(s, 5f) * taille;
@@ -91,15 +167,16 @@ public final class Police {
 
     public static void dessiner(DrawContext ctx, String s, float x, float y, int couleur, float taille) {
         if (s == null || s.isEmpty() || !prete()) return;
+        if (taille <= 1.5f) reconstruireSiBesoin();
         PoliceAtlas p = taille > 1.5f ? titre : texte;
-        Identifier id = p == titre ? ID_TITRE : ID_TEXTE;
+        Identifier id = p == titre ? ID_TITRE : idTexte;
         MinecraftClient c = MinecraftClient.getInstance();
         if ((couleur >>> 24) == 0) couleur |= 0xFF000000;
 
         /* Repere : origine sur la ligne de base, une unite = un pixel de planche. */
         float d = p.densite / taille;
         ctx.getMatrices().pushMatrix();
-        ctx.getMatrices().translate(x, y + PoliceAtlas.BASE * taille);
+        ctx.getMatrices().translate(aligner(x), aligner(y + PoliceAtlas.BASE * taille));
         ctx.getMatrices().scale(1f / d, 1f / d);
         float stylo = 0;
         try {

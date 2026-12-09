@@ -298,7 +298,7 @@ console.log("\n=== Le menu titre suit le langage visuel du client ===");
   /* Les serveurs de la bande gauche viennent de la meme et unique liste
      que l'ecran multijoueur, et aucun etat n'y est invente. */
   ok(/ModManager\.servers\(\)/.test(screen), "les serveurs viennent de la liste du launcher");
-  ok(/nomServeur\(addr\), Ui\.couleurServeur\(addr\)/.test(screen)
+  ok(/nomServeur\(addr\), addr, Ui\.couleurServeur\(addr\)/.test(screen)
      && /return 0;/.test(read("screen/Ui.java")),
      "le point d etat vient du ping du launcher, rien sans mesure");
   const multi = read("screen/EverGreenMultiplayerScreen.java");

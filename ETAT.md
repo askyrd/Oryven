@@ -783,6 +783,44 @@ Le rendu lui-meme : aucun pixel affiche. La structure est prouvee, la
 palette prouvee identique, l'apparence reste a constater au premier
 lancement.
 
+## Banque, boutique en jeu, instances multiples (09/12/2026)
+
+### Banque — branchee sur la base Oryven (MySQL du site)
+
+- Le serveur fait foi : plugin Azuriom `site/plugins/oryven`, fichiers
+  `config/banque.php` (tous les chiffres) et `src/Noyau/Banque.php`.
+- Le compte courant EST `portefeuilles.coins` (aucune copie). La table
+  `accounts` porte le niveau, l'epargne et les abonnements ; `ledger` est un
+  journal immuable (ligne d'ouverture = solde existant, rien n'est perdu).
+- Tables creees automatiquement au niveau de schema 3 (`mettreANiveau`).
+- Basic / Gold / Black, epargne +1,5 / +2 / +2,5 % par 72 h, Oryven+ 250
+  coins / 7 jours avec bonus 500 (voulu), transferts de coins et de
+  cosmetiques avec fenetres glissantes, cles d'idempotence, verrous FOR UPDATE.
+- Authentification : la session ss1 (preuve par certificat), PAS le jeton
+  Minecraft brut — la revue de securite du 06/12 interdit de l'envoyer au site.
+
+Verifie : 174 controles PHP reels (SQLite) dont double depense par deux
+processus, 13/13 fautes injectees detectees, 36 controles cote launcher,
+160 controles du relais. Non verifie : le rendu visuel de la page, MySQL
+reel (FOR UPDATE, UNIQUE avec NULL), le serveur en ligne (non deploye).
+
+### Boutique en jeu (1.8.9 et 1.21)
+
+Ecran a onglets Casier / Boutique, achat confirme d'un second clic, meme
+route que le launcher. « Launcher injoignable » corrige : delai de lecture
+3 s -> 15 s, et le launcher lit le solde en parallele de la resynchronisation
+(budget 6 s). Compile dans les deux arbres ; non teste en jeu.
+
+### Icones des serveurs, instances multiples, nettete
+
+- Le ping renvoie le favicon (PNG base64 borne a 64 Ko) ; le mod n'en fait
+  une texture qu'apres avoir lu l'en-tete PNG (64x64 au plus).
+- Plusieurs parties a la fois ; le temps de jeu ne compte qu'une fois.
+- Police des menus rasterisee a la densite reelle de l'ecran, lettres
+  alignees au pixel. Non teste en jeu.
+- Video de fond : NON amelioree (768 px, 10 i/s) — pas de ffmpeg sur la
+  machine pour la reencoder.
+
 ## Reste a faire
 
 - Premier build reel contre les vraies bibliotheques, et correction
