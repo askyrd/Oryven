@@ -649,10 +649,10 @@
           </div>
           <div class="head-tools">
             <div class="bank-theme-choix" id="bankThemeChoix" hidden>
-              <span class="bank-theme-label">Theme Black</span>
+              <span class="bank-theme-label">Disposition Black</span>
               <button class="btn ghost tight bank-theme-btn" id="bankThemeOryven" data-theme="oryven">Oryven</button>
-              <button class="btn ghost tight bank-theme-btn" id="bankThemeEmeraude" data-theme="emeraude">Emeraude</button>
-              <button class="btn ghost tight bank-theme-btn" id="bankThemeOrnoir" data-theme="ornoir">Or Noir</button>
+              <button class="btn ghost tight bank-theme-btn" id="bankThemeDisp1" data-theme="disp1">Disposition 1</button>
+              <button class="btn ghost tight bank-theme-btn" id="bankThemeDisp2" data-theme="disp2">Disposition 2</button>
             </div>
             <button class="btn ghost tight" id="bankRelire">Actualiser</button>
           </div>
@@ -668,6 +668,7 @@
           <div class="bank-gel" id="bankGel" hidden>
             <p>Ton compte en banque est <strong>gele</strong> par un administrateur : aucune operation (envoi, reception, epargne, abonnement) n'est acceptee pour le moment.</p>
           </div>
+          <div class="bank-sec bank-sec-hero">
           <div class="bank-hero">
             <!-- La carte du compte courant, a la couleur du niveau :
                  Basic vert, Gold dore, Black noir. -->
@@ -700,6 +701,7 @@
 
             <div class="board bank-cote" id="bankSoldes"></div>
           </div>
+          </div>
 
           <!-- Actions rapides : amenent au bon champ / a la bonne section. -->
           <div class="bank-actions" id="bankActions">
@@ -709,10 +711,13 @@
             <button class="btn ghost bank-action" id="bankActHisto"><span class="bank-action-ic" aria-hidden="true">🕘</span> Historique</button>
           </div>
 
+          <div class="bank-sec bank-sec-flux">
           <h2 class="sec">Entrees &amp; sorties</h2>
           <p class="hint" id="bankFluxAide">Tes mouvements des derniers mois : en clair ce qui entre, en sombre ce qui sort.</p>
           <div class="bank-flux" id="bankFlux"></div>
+          </div>
 
+          <div class="bank-sec bank-sec-ops">
           <h2 class="sec">Operations</h2>
           <div class="fields bank-ops">
             <div class="field">
@@ -747,21 +752,30 @@
               </div>
             </div>
           </div>
+          </div>
 
+          <div class="bank-sec bank-sec-forfait">
           <h2 class="sec">Mon forfait</h2>
           <p class="hint" id="bankNiveauAide"></p>
           <div class="board bank-niveaux" id="bankNiveaux"></div>
           <label class="bank-case"><input type="checkbox" id="bankAuto"> Renouvellement automatique du forfait</label>
+          </div>
 
+          <div class="bank-sec bank-sec-options">
           <h2 class="sec">Options &amp; avantages</h2>
           <p class="hint" id="bankModulesAide">Des avantages cumulables entre eux et avec ton forfait. Choisis une duree a la souscription ; les engagements longs donnent une reduction.</p>
           <div class="board bank-modules" id="bankModules"></div>
+          </div>
 
+          <div class="bank-sec bank-sec-limites">
           <h2 class="sec">Limites restantes</h2>
           <div class="board bank-limites" id="bankLimites"></div>
+          </div>
 
+          <div class="bank-sec bank-sec-hist">
           <h2 class="sec">Historique</h2>
           <div class="bank-hist" id="bankHist"></div>
+          </div>
         </div>
       </section>
 

@@ -4983,11 +4983,12 @@ function bankFluxPeindre() {
   box.append(graphe, legende);
 }
 
-/* Themes de la page Banque. « emeraude » et « ornoir » sont reserves au
-   forfait Black : on ne les applique QUE si le compte est Black a l'instant du
-   rendu (un compte qui perd le Black revient au theme Oryven), et le selecteur
-   ne s'affiche que pour lui. Le choix est memorise dans la config. */
-const THEMES_BANQUE = ["oryven", "emeraude", "ornoir"];
+/* Dispositions de la page Banque. « disp1 » et « disp2 » ne changent AUCUNE
+   couleur : ce sont deux agencements differents (grille), reserves au forfait
+   Black. On ne les applique QUE si le compte est Black a l'instant du rendu (un
+   compte qui perd le Black revient a la disposition Oryven), et le selecteur ne
+   s'affiche que pour lui. Le choix est memorise dans la config. */
+const THEMES_BANQUE = ["oryven", "disp1", "disp2"];
 function bankThemeAppliquer() {
   const bank = $("bank");
   if (!bank) return;

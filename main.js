@@ -1734,7 +1734,7 @@ const ALLOWED_KEYS = new Set([
    « emeraude » et « ornoir » sont des habillages reserves au forfait Black —
    le renderer ne les applique que si le compte est Black a l'instant du rendu
    (un compte qui perd le Black repasse au theme par defaut). */
-const THEMES_BANQUE = new Set(["oryven", "emeraude", "ornoir"]);
+const THEMES_BANQUE = new Set(["oryven", "disp1", "disp2"]);
 
 /* Statuts possibles.
  *

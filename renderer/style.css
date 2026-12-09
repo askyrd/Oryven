@@ -2142,32 +2142,76 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 .bank-theme-label { font-size: 12px; color: var(--text2); margin-right: 2px; }
 .bank-theme-btn.actif { border-color: var(--accent) !important; color: var(--accent-t) !important; }
 
-/* Theme Emeraude (inspire de l'ecran 2) : vert EverGreen. On ne retinte QUE
-   l'interface (fond, accents, surfaces, graphique) : la carte garde ses
-   couleurs par forfait (data-niveau), jamais touchee par le theme. */
-#bank[data-theme="emeraude"] {
-  --accent: #27c07a; --accent-d: #1f9c62; --accent-t: #74e6ac;
-  background:
-    radial-gradient(1100px 460px at 18% -16%, rgba(39, 192, 122, .12), transparent 62%),
-    radial-gradient(900px 420px at 92% 4%, rgba(39, 192, 122, .06), transparent 60%);
-}
-#bank[data-theme="emeraude"] .board,
-#bank[data-theme="emeraude"] .bank-flux { border-color: rgba(39, 192, 122, .28); }
-#bank[data-theme="emeraude"] .bank-action { border-color: rgba(39, 192, 122, .22); }
-#bank[data-theme="emeraude"] .bank-hero { box-shadow: 0 0 0 1px rgba(39, 192, 122, .18) inset; }
+/* Les deux « themes » Black ne changent AUCUNE couleur (on reste sur la palette
+   Oryven sombre d'origine) : ils changent l'AGENCEMENT de la page. Chaque bloc
+   logique est enveloppe dans un .bank-sec ; par defaut (theme oryven) la page
+   reste empilee en une colonne, et les dispositions reorganisent ces blocs en
+   grille. */
+.bank-sec { min-width: 0; }
 
-/* Theme Or Noir (inspire de l'ecran 3) : or sur noir. Meme principe : seule
-   l'interface change, la carte reste a ses couleurs de forfait. */
-#bank[data-theme="ornoir"] {
-  --accent: #e6c06a; --accent-d: #c9a24e; --accent-t: #f2d58c;
-  background:
-    radial-gradient(1100px 460px at 50% -16%, rgba(230, 192, 106, .11), transparent 60%),
-    linear-gradient(180deg, rgba(10, 10, 11, .55), transparent 220px);
+/* Disposition 1 — inspiree de l'ecran 2 : banniere en haut sur toute la largeur,
+   puis des paires gauche/droite, operations pleine largeur, historique/limites. */
+#bank[data-theme="disp1"] #bankCorps {
+  display: grid; grid-template-columns: 1fr 1fr;
+  column-gap: 18px; row-gap: 14px; align-items: start;
 }
-#bank[data-theme="ornoir"] .board,
-#bank[data-theme="ornoir"] .bank-flux { border-color: rgba(230, 192, 106, .26); }
-#bank[data-theme="ornoir"] .bank-action { border-color: rgba(230, 192, 106, .20); }
-#bank[data-theme="ornoir"] .bank-hero { box-shadow: 0 0 0 1px rgba(230, 192, 106, .16) inset; }
+#bank[data-theme="disp1"] .bank-gel         { grid-column: 1 / -1; order: -1; }
+#bank[data-theme="disp1"] .bank-sec-hero    { grid-column: 1 / -1; order: 1; }
+#bank[data-theme="disp1"] .bank-sec-flux    { grid-column: 1; order: 2; }
+#bank[data-theme="disp1"] .bank-actions     { grid-column: 2; order: 3; grid-template-columns: 1fr 1fr; align-content: start; }
+#bank[data-theme="disp1"] .bank-sec-forfait { grid-column: 1; order: 4; }
+#bank[data-theme="disp1"] .bank-sec-options { grid-column: 2; order: 5; }
+#bank[data-theme="disp1"] .bank-sec-ops     { grid-column: 1 / -1; order: 6; }
+#bank[data-theme="disp1"] .bank-sec-hist    { grid-column: 1; order: 7; }
+#bank[data-theme="disp1"] .bank-sec-limites { grid-column: 2; order: 8; }
+
+/* Disposition 2 — inspiree de l'ecran 3 : cockpit en 3 zones, avec un rail de
+   droite (actions rapides en liste verticale) le long de la colonne principale. */
+#bank[data-theme="disp2"] #bankCorps {
+  display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
+  column-gap: 18px; row-gap: 14px; align-items: start;
+}
+#bank[data-theme="disp2"] .bank-gel         { grid-column: 1 / -1; order: -1; }
+#bank[data-theme="disp2"] .bank-sec-hero    { grid-column: 1; order: 1; }
+#bank[data-theme="disp2"] .bank-actions {
+  grid-column: 2; grid-row: span 3; order: 2; align-self: stretch;
+  grid-template-columns: 1fr; align-content: start; gap: 8px;
+  padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface);
+}
+#bank[data-theme="disp2"] .bank-action { justify-content: flex-start; }
+#bank[data-theme="disp2"] .bank-sec-flux    { grid-column: 1; order: 3; }
+#bank[data-theme="disp2"] .bank-sec-forfait { grid-column: 1; order: 4; }
+#bank[data-theme="disp2"] .bank-sec-ops     { grid-column: 1; order: 5; }
+#bank[data-theme="disp2"] .bank-sec-options { grid-column: 2; order: 6; }
+#bank[data-theme="disp2"] .bank-sec-hist    { grid-column: 1; order: 7; }
+#bank[data-theme="disp2"] .bank-sec-limites { grid-column: 2; order: 8; }
+
+/* Dans les deux dispositions, le premier titre d'un bloc ne doit pas pousser
+   la cellule vers le bas. */
+#bank[data-theme="disp1"] .bank-sec > .sec:first-child,
+#bank[data-theme="disp2"] .bank-sec > .sec:first-child { margin-top: 0; }
+
+/* En fenetre etroite, les deux dispositions repassent en une colonne. */
+@media (max-width: 1180px) {
+  #bank[data-theme="disp1"] #bankCorps,
+  #bank[data-theme="disp2"] #bankCorps { grid-template-columns: 1fr; }
+  #bank[data-theme="disp1"] .bank-sec-hero,
+  #bank[data-theme="disp1"] .bank-sec-flux,
+  #bank[data-theme="disp1"] .bank-actions,
+  #bank[data-theme="disp1"] .bank-sec-forfait,
+  #bank[data-theme="disp1"] .bank-sec-options,
+  #bank[data-theme="disp1"] .bank-sec-ops,
+  #bank[data-theme="disp1"] .bank-sec-hist,
+  #bank[data-theme="disp1"] .bank-sec-limites,
+  #bank[data-theme="disp2"] .bank-sec-hero,
+  #bank[data-theme="disp2"] .bank-actions,
+  #bank[data-theme="disp2"] .bank-sec-flux,
+  #bank[data-theme="disp2"] .bank-sec-forfait,
+  #bank[data-theme="disp2"] .bank-sec-ops,
+  #bank[data-theme="disp2"] .bank-sec-options,
+  #bank[data-theme="disp2"] .bank-sec-hist,
+  #bank[data-theme="disp2"] .bank-sec-limites { grid-column: 1 / -1; grid-row: auto; }
+}
 .bank-ligne { display: flex; gap: 10px; margin-bottom: 12px; }
 .bank-ligne > * { flex: 1; min-width: 0; }
 .bank-acts { display: flex; gap: 10px; }
