@@ -209,10 +209,13 @@ public final class FondEverGreen {
             graine = suivant(graine);
             final boolean grosse = (graine & 7) == 0;
 
-            /* Une periode lente — six secondes — et differente par etoile.
-               Un scintillement rapide attire l'oeil loin du menu. */
-            final float cycle = tempsMs / 6000f * 6.2832f + phase;
-            final int a = 40 + (int) (70f * (0.5f + 0.5f * (float) Math.sin(cycle)));
+            /* Une periode tres lente — neuf secondes — et differente par
+               etoile, avec une variation d'opacite volontairement FAIBLE :
+               les etoiles respirent sans « briller a la suite ». Une forte
+               amplitude donnait des rectangles clairs qui s'allumaient tour a
+               tour, visibles a l'oeil nu par-dessus le menu. */
+            final float cycle = tempsMs / 9000f * 6.2832f + phase;
+            final int a = 58 + (int) (16f * (0.5f + 0.5f * (float) Math.sin(cycle)));
 
             final int taille = grosse ? 2 : 1;
             p.rect(x, y, taille, taille, alpha(CLAIR, a));

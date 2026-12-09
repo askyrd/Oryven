@@ -55,6 +55,24 @@ const CLE = "a".repeat(32);
     assert.ok(verifier("tier", { tier: "diamond", idempotency_key: CLE }));
     assert.strictEqual(verifier("tier", { tier: "black", idempotency_key: CLE }), null);
   });
+  await test("engagement : 1, 3, 6 ou 12 mois ; rien d'autre", () => {
+    for (const m of [1, 3, 6, 12]) {
+      assert.strictEqual(verifier("tier", { tier: "gold", mois: m, idempotency_key: CLE }), null, "tier " + m);
+      assert.strictEqual(verifier("plus", { mois: m, idempotency_key: CLE }), null, "plus " + m);
+    }
+    /* mois absent => un mois, compatible avec un ancien client. */
+    assert.strictEqual(verifier("tier", { tier: "gold", idempotency_key: CLE }), null);
+    for (const m of [0, 2, 24, 1.5, "3", -1, null]) {
+      assert.ok(verifier("tier", { tier: "gold", mois: m, idempotency_key: CLE }), "tier " + String(m));
+      assert.ok(verifier("plus", { mois: m, idempotency_key: CLE }), "plus " + String(m));
+    }
+  });
+  await test("nettoyer garde mois pour tier et plus, et rien d'autre", () => {
+    const t = nettoyer("tier", { tier: "gold", mois: 3, idempotency_key: CLE, uuid: "x", prix: 999 });
+    assert.deepStrictEqual(Object.keys(t).sort(), ["idempotency_key", "mois", "tier"]);
+    const p = nettoyer("plus", { mois: 6, idempotency_key: CLE, name: "z" });
+    assert.deepStrictEqual(Object.keys(p).sort(), ["idempotency_key", "mois"]);
+  });
   await test("reglages : booleens seulement", () => {
     assert.ok(verifier("settings", { auto_renew: "true" }));
     assert.ok(verifier("settings", {}));

@@ -35,7 +35,7 @@ final class Relais
     public const AMIS_MAX = 300;                // amis acceptes
 
     public const MAX_BALANCE = 1000000000000;
-    public const MS_PAR_COIN = 720000;          // 5 Ory Coins par heure de jeu
+    public const MS_PAR_COIN = 360000;          // 10 Ory Coins par heure de jeu
     public const MAX_CLAIM_MS = 86400000;       // un versement ne couvre jamais plus d'un jour
     public const PROMO_MIN_LEN = 16;
 

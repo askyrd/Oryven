@@ -22,7 +22,7 @@ const T_BOB   = "jeton-bob";
 const ALICE = "11111111-1111-4111-8111-111111111111";
 const BOB   = "22222222-2222-4222-8222-222222222222";
 
-const MS_PER_COIN = 3600000 / 5;   // 5 coins par heure, soit un coin / 12 min
+const MS_PER_COIN = 3600000 / 10;   // 10 coins par heure, soit un coin / 6 min
 
 let fails = 0;
 const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
@@ -94,11 +94,11 @@ const req = (p, body, token = T_ALICE) => relayReq(p, body, token);
     wallet.coins = 0;
 
     /* Le client en annonce dix. Il ne doit obtenir que les deux que
-       l'horloge autorise : 2 h a 5 coins/h = 10 coins. */
+       l'horloge autorise : 2 h a 10 coins/h = 20 coins. */
     const r = await worker.fetch(req("/wallet/claim-playtime", { played_ms: 10 * 3600000 }), env, ctx);
     const d = await r.json();
     ok(d.ok === true, "versement accepte");
-    ok(d.credited === 10, "dix heures annoncees, deux heures versees (10 coins) : " + d.credited);
+    ok(d.credited === 20, "dix heures annoncees, deux heures versees (20 coins) : " + d.credited);
 
     /* Immediatement apres, le repere a avance d'exactement ce qui a ete
        paye : reclamer a nouveau ne rapporte plus rien. C'est l'invariant qui
@@ -108,7 +108,7 @@ const req = (p, body, token = T_ALICE) => relayReq(p, body, token);
     ok(d2.credited === 0, "reclamer aussitot ne rapporte rien de plus : " + d2.credited);
 
     const g = await (await worker.fetch(req("/wallet/get", {}), env, ctx)).json();
-    ok(g.coins === 10, "solde final coherent : " + g.coins);
+    ok(g.coins === 20, "solde final coherent : " + g.coins);
   }
 
   console.log("\n=== Temps de jeu : une duree annoncee plus courte reduit le versement ===");
@@ -117,7 +117,7 @@ const req = (p, body, token = T_ALICE) => relayReq(p, body, token);
     wallet.last_claim_at = new Date(Date.now() - 2 * 3600000).toISOString();
     const avant = wallet.coins;
 
-    // Deux heures se sont ecoulees, mais le joueur n'a joue que 36 minutes.
+    // Deux heures se sont ecoulees, mais le joueur n'a joue que 18 minutes.
     const r = await worker.fetch(req("/wallet/claim-playtime", { played_ms: 3 * MS_PER_COIN }), env, ctx);
     const d = await r.json();
     ok(d.credited === 3, "la duree annoncee plafonne aussi, vers le bas : " + d.credited);

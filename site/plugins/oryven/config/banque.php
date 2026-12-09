@@ -47,8 +47,26 @@ return [
         ],
     ],
 
-    /* Duree d'un abonnement de compte (Gold, Black). */
+    /* Duree d'un abonnement de compte (Gold, Black), et unite d'un « mois »
+       d'engagement. */
     'abonnement_jours' => 30,
+
+    /*
+     * Engagements : on paie plusieurs mois d'un coup contre une reduction.
+     *
+     * Les durees sont en MOIS (1 mois = abonnement_jours). La reduction est en
+     * points de mille : 50 = 5 %, 24 = 2,4 %. Prix facture =
+     *   floor( prix_mois * mois * (1000 - reduction) / 1000 ).
+     *
+     * `comptes` s'applique a Gold et Black (prix_mois = niveaux[tier].prix).
+     * `plus` a sa propre grille et son propre prix mensuel (Oryven+ etait
+     * vendu par 7 jours ; 1 mois ~ 4 semaines a 250 = 1000).
+     */
+    'engagements' => [
+        'mois_possibles' => [1, 3, 6, 12],
+        'comptes' => [1 => 0, 3 => 50, 6 => 75, 12 => 100],
+        'plus'    => ['prix_mois' => 1000, 1 => 0, 3 => 24, 6 => 33, 12 => 45],
+    ],
 
     /* Une periode d'interets. */
     'interets_periode_h' => 72,

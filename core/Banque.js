@@ -19,6 +19,14 @@ const CLE = /^[A-Za-z0-9_-]{16,64}$/;
 const COSMETIQUE = /^[a-z0-9._-]{1,64}$/;
 const MONTANT_MAX = 1000000;
 const NIVEAUX = ["gold", "black"];
+/* Durees d'engagement, en mois. Le relais seul fixe le PRIX de chaque duree
+   (voir config/banque.php) ; ici on ne verifie que la forme. */
+const MOIS_ENGAGEMENT = [1, 3, 6, 12];
+
+/* mois absent => 1 (un mois), pour rester compatible avec un ancien client. */
+function moisValide(v) {
+  return v === undefined || MOIS_ENGAGEMENT.includes(v);
+}
 
 function montantValide(v) {
   return Number.isInteger(v) && v > 0 && v <= MONTANT_MAX;
@@ -43,8 +51,10 @@ function verifier(op, d) {
       return cle();
     case "tier":
       if (!NIVEAUX.includes(o.tier)) return "Niveau de compte inconnu.";
+      if (!moisValide(o.mois)) return "Duree d'engagement invalide.";
       return cle();
     case "plus":
+      if (!moisValide(o.mois)) return "Duree d'engagement invalide.";
       return cle();
     case "settings": {
       const champs = ["auto_renew", "plus_auto_renew"].filter((k) => k in o);
@@ -62,8 +72,8 @@ function nettoyer(op, o) {
     transfer: ["to", "amount", "idempotency_key"],
     gift: ["to", "cosmetic_id", "idempotency_key"],
     savings: ["action", "amount", "idempotency_key"],
-    tier: ["tier", "idempotency_key"],
-    plus: ["idempotency_key"],
+    tier: ["tier", "mois", "idempotency_key"],
+    plus: ["mois", "idempotency_key"],
     settings: ["auto_renew", "plus_auto_renew"],
   }[op] || [];
   const r = {};

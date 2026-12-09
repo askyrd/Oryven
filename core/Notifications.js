@@ -76,7 +76,7 @@ const MAX = 60;
  * corrigee par ailleurs ; ce filet n'est plus que la ceinture. */
 const FENETRE_DOUBLON_MS = 10 * 60 * 1000;
 
-/* Au-dessous, c'est du temps de jeu : cinq pieces par heure, donc jamais
+/* Au-dessous, c'est du temps de jeu : dix pieces par heure, donc jamais
    plus de quelques dizaines entre deux observations. Au-dessus, quelqu'un
    a credite le compte a la main.
 

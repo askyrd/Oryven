@@ -66,7 +66,7 @@ console.log("\n=== Le temps de jeu n'est pas annonce, un credit admin si ===");
   const n = neuf();
   n.observer({ licence: "active", coins: 1000, source: "local", demandes: [] });
 
-  /* Cinq pieces par heure : entre deux observations, la hausse est toujours
+  /* Dix pieces par heure : entre deux observations, la hausse est toujours
      petite. L'annoncer ferait sonner la pastille en permanence. Cela vaut
      pour le portefeuille LOCAL, dont rien ne reporte les gains au repere. */
   ok(n.observer({ licence: "active", coins: 1000 + SEUIL_CREDIT - 1, source: "local", demandes: [] }) === 0,

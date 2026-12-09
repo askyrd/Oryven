@@ -41,7 +41,11 @@ const bloc = app.slice(app.indexOf("const PAL_PROFONDES"),
 
 const ctx = { document };
 new dom.window.Function("document", "ctx",
-  bloc + "\n"
+  /* L'onglet Securite est reserve aux admins : la palette lit `estAdmin`.
+     On l'expose au test par un setter qui partage la meme fermeture. */
+  "var estAdmin = true;\n"
+  + "ctx.setAdmin = (v) => { estAdmin = v; };\n"
+  + bloc + "\n"
   + extraire("palDestinations") + "\n"
   + extraire("palPlat") + "\n"
   + extraire("palChercher") + "\n"
@@ -52,9 +56,15 @@ new dom.window.Function("document", "ctx",
   + "ctx.palNomVue = palNomVue;"
 )(document, ctx);
 
+/* Session admin pour les blocs « miroir » et « recherche » : l'onglet
+   Securite est alors visible, comme apres une licence admin verifiee. */
+ctx.setAdmin(true);
+document.querySelector('.nav[data-go="security"]').hidden = false;
+
 console.log("\n=== Les vues sont derivees du balisage, pas recopiees ===");
 {
   const vuesBalisage = [...document.querySelectorAll(".nav[data-go]")]
+    .filter((n) => !n.hidden)   // un onglet masque n'est pas dans la palette
     .map((n) => n.dataset.go);
   const dest = ctx.palDestinations().filter((d) => d.page).map((d) => d.vue);
 
@@ -160,6 +170,25 @@ console.log("\n=== Le raccourci ne vole pas la frappe d'un champ ===");
 
   ok(/\(e\.ctrlKey \|\| e\.metaKey\)/.test(app),
      "Ctrl+K fonctionne aussi en Cmd+K");
+}
+
+console.log("\n=== La page Securite ne s'offre qu'aux administrateurs ===");
+{
+  /* Admin : Securite est proposee, comme vue et comme entree profonde. */
+  ctx.setAdmin(true);
+  document.querySelector('.nav[data-go="security"]').hidden = false;
+  const admin = ctx.palDestinations().map((d) => d.vue);
+  ok(admin.includes("security"), "admin : la palette propose Securite");
+  ok(ctx.palChercher("audit").some((d) => d.vue === "security"),
+     "admin : « audit » mene a Securite");
+
+  /* Joueur lambda : l'onglet est masque et aucune entree n'y conduit. */
+  ctx.setAdmin(false);
+  document.querySelector('.nav[data-go="security"]').hidden = true;
+  const lambda = ctx.palDestinations().map((d) => d.vue);
+  ok(!lambda.includes("security"), "non-admin : Securite absente de la palette");
+  ok(ctx.palChercher("audit").every((d) => d.vue !== "security"),
+     "non-admin : « audit » ne mene jamais a Securite");
 }
 
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));

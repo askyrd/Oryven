@@ -1721,6 +1721,41 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 .modal-card h2 { margin: 0; font-family: var(--display); font-size: 20px; font-weight: 700; letter-spacing: -.025em; color: var(--text); }
 .modal-lead { margin: 10px 0 0; font-size: 14px; line-height: 1.6; color: var(--text2); }
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+
+/* Choix de la duree d'engagement (boite de souscription). */
+.eng-avert {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+  border-radius: var(--radius-s);
+}
+.eng-options { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.eng-opt {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  text-align: left;
+  background: var(--surface2);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-s);
+  cursor: pointer;
+  color: var(--text);
+}
+.eng-opt:hover { border-color: var(--accent); }
+.eng-opt[aria-checked="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.eng-opt-duree { font-weight: 700; font-size: 15px; min-width: 72px; }
+.eng-opt-prix { flex: 1; font-size: 14px; color: var(--text2); }
+.eng-opt-reduc { font-size: 12px; color: var(--text2); }
+.eng-opt-reduc.good { color: var(--accent); font-weight: 600; }
 .claim-input {
   width: 100%;
   margin: 18px 0 12px;

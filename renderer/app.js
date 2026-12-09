@@ -168,7 +168,21 @@ const majorOf = (id) => { const m = String(id).match(/^(\d+\.\d+)/); return m ? 
    Navigation
    ------------------------------------------------------------------------- */
 
+/* La page Securite (audit d'integrite) est reservee aux administrateurs : un
+   joueur lambda ne voit pas l'onglet et ne peut pas l'atteindre. Le droit vit
+   cote main (adminVerifie) ; ici on ne fait que refleter ce qu'il annonce. */
+let estAdmin = false;
+function majAccesAdmin(v) {
+  estAdmin = !!v;
+  const btn = document.querySelector('.nav[data-go="security"]');
+  if (btn) btn.hidden = !estAdmin;
+  if (!estAdmin && currentView() === "security") go("home");
+}
+
 function go(id) {
+  /* Acces direct interdit aux non-admins, meme par un data-go ou une vue
+     restauree au demarrage. */
+  if (id === "security" && !estAdmin) id = "home";
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.id === id));
   document.querySelectorAll(".nav").forEach((n) => n.classList.toggle("on", n.dataset.go === id));
   const v = $(id);
@@ -270,13 +284,17 @@ let palIndex = 0;       // la ligne surlignee
 
 /** Toutes les destinations : les vues, lues du balisage, plus les profondes. */
 function palDestinations() {
-  const vues = [...document.querySelectorAll(".nav[data-go]")].map((n) => ({
-    label: n.dataset.label || n.dataset.go,
-    vue: n.dataset.go,
-    mots: (n.dataset.label || "") + " " + n.dataset.go,
-    page: true,
-  }));
-  return vues.concat(PAL_PROFONDES);
+  const vues = [...document.querySelectorAll(".nav[data-go]")]
+    .filter((n) => !n.hidden)   // un onglet masque (Securite hors admin) n'est pas proposable
+    .map((n) => ({
+      label: n.dataset.label || n.dataset.go,
+      vue: n.dataset.go,
+      mots: (n.dataset.label || "") + " " + n.dataset.go,
+      page: true,
+    }));
+  /* Les entrees profondes vers une vue reservee disparaissent avec elle. */
+  const profondes = PAL_PROFONDES.filter((d) => !(d.vue === "security" && !estAdmin));
+  return vues.concat(profondes);
 }
 
 /** Sans accents et en minuscules : « Memoire » doit repondre a « memoire ». */
@@ -769,6 +787,10 @@ async function checkLicenceGate(arriere) {
   } catch (e) {
     return;   // IPC indisponible : on ne bloque pas sur notre propre panne
   }
+
+  /* Le droit admin suit chaque verification : accorde quand le relais
+     confirme une licence `admin`, retire des qu'il ne la confirme plus. */
+  majAccesAdmin(!!(r && r.admin));
 
   if (!r || r.applicable === false || r.licensed) { closeLicGate(); return; }
 
@@ -1542,6 +1564,70 @@ $("askModal").addEventListener("click", (e) => {
 $("askInput").addEventListener("keydown", (e) => {
   if (e.key === "Enter") askFermer($("askInput").value);
 });
+
+/* -------------------------------------------------------------------------
+ * Choix d'une duree d'engagement (1, 3, 6, 12 mois).
+ *
+ * Les prix et les reductions viennent du relais (bankEtat), jamais calcules
+ * ici. Rend le nombre de mois choisi, ou null si l'on annule.
+ * ------------------------------------------------------------------------- */
+let engEnCours = null;
+let engMois = null;
+
+function engFermer(valeur) {
+  $("engModal").hidden = true;
+  const f = engEnCours;
+  engEnCours = null;
+  if (f) f(valeur);
+}
+
+/**
+ * @param titre   titre de la boite
+ * @param lead    phrase d'introduction
+ * @param options [{ mois, prix, reduction_pm }] fournies par le serveur
+ * @param avert   message d'avertissement (prorata) ou "" / null
+ * @param motBouton texte du bouton de validation
+ */
+function choisirEngagement(titre, lead, options, avert, motBouton) {
+  askFermer(null);
+  engMois = Array.isArray(options) && options.length ? options[0].mois : 1;
+  $("engTitre").textContent = titre;
+  $("engLead").textContent = lead || "";
+  $("engLead").hidden = !lead;
+  $("engAvert").textContent = avert || "";
+  $("engAvert").hidden = !avert;
+  $("engOui").textContent = motBouton || "Valider";
+
+  const grille = $("engOptions");
+  grille.replaceChildren();
+  for (const o of (options || [])) {
+    const b = el("button", "eng-opt", "");
+    b.type = "button";
+    b.setAttribute("role", "radio");
+    const titreMois = o.mois === 1 ? "1 mois" : o.mois + " mois";
+    const reduc = o.reduction_pm > 0 ? "-" + (o.reduction_pm / 10).toLocaleString("fr-FR") + " %" : "Sans reduction";
+    b.append(
+      el("span", "eng-opt-duree", titreMois),
+      el("span", "eng-opt-prix", fmtCoins(o.prix) + " Ory Coins"),
+      el("span", "eng-opt-reduc" + (o.reduction_pm > 0 ? " good" : ""), reduc));
+    const choisir = () => {
+      engMois = o.mois;
+      for (const autre of grille.children) autre.setAttribute("aria-checked", autre === b ? "true" : "false");
+    };
+    b.setAttribute("aria-checked", o.mois === engMois ? "true" : "false");
+    b.addEventListener("click", choisir);
+    grille.append(b);
+  }
+  $("engModal").hidden = false;
+  $("engOui").focus();
+  return new Promise((resoudre) => { engEnCours = (v) => resoudre(v); });
+}
+
+$("engOui").addEventListener("click", () => engFermer(engMois));
+$("engNon").addEventListener("click", () => engFermer(null));
+$("engModal").addEventListener("click", (e) => {
+  if (e.target === $("engModal")) engFermer(null);
+});
 /* Echap ferme UNE couche : celle du dessus.
  *
  * Chaque couche avait son propre ecouteur sur le document, et tous
@@ -1549,7 +1635,8 @@ $("askInput").addEventListener("keydown", (e) => {
  * fermait la boite, le panneau de version dessous et le menu du compte d'un
  * coup. Un seul gestionnaire, dans l'ordre d'empilement. */
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && askEnCours) askFermer(null);
+  if (e.key === "Escape" && engEnCours) engFermer(null);
+  else if (e.key === "Escape" && askEnCours) askFermer(null);
   else if (e.key !== "Escape") return;
   else if (!$("palModal").hidden) palFermer();
   else if (!$("claimModal").hidden) closeClaim();
@@ -4532,13 +4619,18 @@ function bankPeindre() {
       : "Depose des Ory Coins pour toucher des interets toutes les 72 h.";
 
   $("bankNiveau").textContent = niv.nom || "";
+  /* Etat « vide » explicite quand aucune offre de compte n'est active. */
   $("bankNiveauAide").textContent = e.tier === "basic"
-    ? "Un compte superieur releve tes plafonds. Paye sur le compte courant, pour " + e.subscription_days + " jours."
-    : "Actif jusqu'au " + fmtDate(e.tier_expires_at) + ". A l'echeance sans renouvellement, tu repasses en Basic sans rien perdre.";
+    ? "Aucun abonnement de compte pour l'instant — tu es en Basic (gratuit). Voici les offres disponibles : choisis une duree au moment de souscrire, les engagements longs donnent une reduction."
+    : "Abonnement " + (niv.nom || e.tier) + " actif jusqu'au " + fmtDate(e.tier_expires_at)
+      + ". A l'echeance sans renouvellement, tu repasses en Basic sans rien perdre. Tu peux prolonger ou changer d'offre ci-dessous.";
   const grille = $("bankNiveaux");
   grille.replaceChildren();
   for (const n of niveaux) {
-    const t = bankTuile(n.nom, n.prix ? fmtCoins(n.prix) + " / " + e.subscription_days + " j" : "Gratuit", n.id === e.tier ? "good" : "",
+    /* Prix affiche = celui d'un mois ; la grille complete (3/6/12 mois avec
+       reduction) s'ouvre dans la boite de souscription. */
+    const prixMois = n.prix ? "des " + fmtCoins(n.prix) + " / mois" : "Gratuit";
+    const t = bankTuile(n.nom, prixMois, n.id === e.tier ? "good" : "",
       "Courant " + fmtCoins(n.courant_max) + " · epargne " + fmtCoins(n.epargne_max) + " a +" + (n.interets_pb / 100).toLocaleString("fr-FR")
       + " % · reception " + fmtCoins(n.reception_max) + " / " + n.reception_fenetre_h + " h · cosmetiques " + n.cosmetiques_envoi + " / 30 j");
     const COULEUR_NIVEAU = { basic: "bank-niv-basic", gold: "bank-niv-gold", black: "bank-niv-black" };
@@ -4557,8 +4649,11 @@ function bankPeindre() {
 
   const p = e.plus || {};
   $("bankPlusEtat").textContent = p.active ? "Active" : "Inactive";
-  $("bankPlusAide").textContent = (p.active ? "Active jusqu'au " + fmtDate(p.expires_at) + ". " : "")
-    + fmtCoins(p.prix) + " Ory Coins / " + p.duree_jours + " jours, avec " + fmtCoins(p.bonus) + " Ory Coins verses a chaque periode. "
+  const prixPlusMois = Array.isArray(p.engagements) && p.engagements.length ? p.engagements[0].prix : p.prix;
+  $("bankPlusAide").textContent = (p.active
+      ? "Active jusqu'au " + fmtDate(p.expires_at) + ". "
+      : "Aucune licence Oryven+ pour l'instant. ")
+    + "A partir de " + fmtCoins(prixPlusMois) + " Ory Coins / mois, avec " + fmtCoins(p.bonus) + " Ory Coins verses a l'achat. "
     + "Amis : " + p.amis_max + " au lieu de 10, gains de temps de jeu x" + p.multiplicateur_jeu
     + ", support prioritaire (48 h), et comptes hors-ligne dans le launcher.";
   $("bankPlusAcheter").hidden = !!p.active;
@@ -4711,25 +4806,49 @@ $("bankRetirer").addEventListener("click", async () => {
   if (r && r.ok) $("bankEpMontant").value = "";
 });
 
+const RANG_NIVEAU = { basic: 0, gold: 1, black: 2 };
+
 async function bankNiveau(n) {
   if (!bankEtat) return;
   const meme = n.id === bankEtat.tier;
-  const ok = await demanderConfirmation((meme ? "Prolonger " : "Passer en ") + n.nom + " ?",
-    fmtCoins(n.prix) + " Ory Coins preleves sur ton compte courant pour " + bankEtat.subscription_days + " jours"
-    + (meme ? ", ajoutes a l'echeance actuelle." : ". Le changement est immediat ; un abonnement en cours n'est pas rembourse."),
-    "Payer " + fmtCoins(n.prix));
-  if (!ok) return;
-  await bankOperation("tier", { tier: n.id, idempotency_key: bankCle() }, "Compte " + n.nom + " actif.");
+  const actif = bankEtat.tier !== "basic";
+  const change = actif && !meme;
+  const inferieur = change && (RANG_NIVEAU[n.id] || 0) < (RANG_NIVEAU[bankEtat.tier] || 0);
+  const options = Array.isArray(n.engagements) && n.engagements.length
+    ? n.engagements
+    : [{ mois: 1, prix: n.prix, reduction_pm: 0 }];
+
+  let avert = "";
+  if (change) {
+    const r = bankEtat.refund_estimate || 0;
+    const actuel = (bankEtat.tiers || []).find((x) => x.id === bankEtat.tier);
+    const nomActuel = (actuel && actuel.nom) || bankEtat.tier;
+    avert = (inferieur ? "Tu as une offre superieure (" + nomActuel + "). " : "Tu as deja " + nomActuel + " en cours. ")
+      + "Le temps non utilise est rembourse au prorata (environ " + fmtCoins(r)
+      + " Ory Coins) puis la nouvelle offre est facturee.";
+  }
+
+  const titre = (meme ? "Prolonger " + n.nom : "Passer " + (inferieur ? "a " : "en ") + n.nom) + " ?";
+  const lead = meme
+    ? "Choisis la duree a ajouter a ton abonnement actuel. Plus l'engagement est long, plus la reduction est forte."
+    : "Choisis la duree de ton engagement. Plus il est long, plus la reduction est forte.";
+  const mois = await choisirEngagement(titre, lead, options, avert, "Valider et payer");
+  if (!mois) return;
+  await bankOperation("tier", { tier: n.id, mois, idempotency_key: bankCle() }, "Compte " + n.nom + " actif.");
 }
 
 $("bankPlusAcheter").addEventListener("click", async () => {
   const p = bankEtat && bankEtat.plus;
   if (!p) return;
-  const ok = await demanderConfirmation("Prendre la Licence Oryven+ ?",
-    fmtCoins(p.prix) + " Ory Coins preleves sur ton compte courant pour " + p.duree_jours + " jours, puis "
-    + fmtCoins(p.bonus) + " Ory Coins verses tout de suite (dans la limite de ton plafond).", "Payer " + fmtCoins(p.prix));
-  if (!ok) return;
-  await bankOperation("plus", { idempotency_key: bankCle() }, "Licence Oryven+ active.");
+  const options = Array.isArray(p.engagements) && p.engagements.length
+    ? p.engagements
+    : [{ mois: 1, prix: p.prix, reduction_pm: 0 }];
+  const mois = await choisirEngagement("Prendre la Licence Oryven+ ?",
+    "Choisis la duree de ton engagement. Le bonus de " + fmtCoins(p.bonus)
+    + " Ory Coins est verse une fois, a l'achat (dans la limite de ton plafond).",
+    options, "", "Valider et payer");
+  if (!mois) return;
+  await bankOperation("plus", { mois, idempotency_key: bankCle() }, "Licence Oryven+ active.");
 });
 
 $("bankAuto").addEventListener("change", () => {

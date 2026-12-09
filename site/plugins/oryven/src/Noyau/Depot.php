@@ -176,7 +176,15 @@ final class Depot
             return;
         }
         $niveau = (int) ($this->reglage('schema') ?? '1');
+        if ($niveau >= 4) {
+            $this->schemaAJour = true;
+
+            return;
+        }
         if ($niveau >= 3) {
+            /* Niveau 4 : colonnes de prorata sur une Banque deja en service. */
+            $this->ajouterColonnesProrata();
+            $this->poserReglage('schema', '4');
             $this->schemaAJour = true;
 
             return;
@@ -184,7 +192,8 @@ final class Depot
         if ($niveau >= 2) {
             /* Niveau 3 : les tables de la Banque, creees sur une base deja en service. */
             $this->creerTables(Banque::tables($this->mysql()));
-            $this->poserReglage('schema', '3');
+            $this->ajouterColonnesProrata();
+            $this->poserReglage('schema', '4');
             $this->schemaAJour = true;
 
             return;
@@ -207,8 +216,52 @@ final class Depot
             }
         }
         $this->creerTables(Banque::tables($this->mysql()));
-        $this->poserReglage('schema', '3');
+        $this->ajouterColonnesProrata();
+        $this->poserReglage('schema', '4');
         $this->schemaAJour = true;
+    }
+
+    /**
+     * Colonnes de prorata sur `accounts`, puis remplissage des abonnements
+     * deja en cours (hypothese : un mois d'engagement, prix de base du tier).
+     * Rejouable : chaque colonne n'est ajoutee que si elle manque.
+     */
+    private function ajouterColonnesProrata(): void
+    {
+        $colonnes = [
+            'tier_valeur_remb' => 'BIGINT NOT NULL DEFAULT 0',
+            'tier_debut_ms' => 'BIGINT NULL',
+            'tier_periode_ms' => 'BIGINT NULL',
+        ];
+        $existantes = [];
+        if ($this->mysql()) {
+            foreach ($this->tous('SHOW COLUMNS FROM accounts') as $c) {
+                $existantes[] = strtolower((string) $c['Field']);
+            }
+        } else {
+            foreach ($this->tous('PRAGMA table_info(accounts)') as $c) {
+                $existantes[] = strtolower((string) $c['name']);
+            }
+        }
+        foreach ($colonnes as $nom => $type) {
+            if (! in_array($nom, $existantes, true)) {
+                $this->pdo->exec('ALTER TABLE accounts ADD COLUMN '.$nom.' '.$type);
+            }
+        }
+
+        /* Remplissage des offres en cours : valeur = prix de base du tier,
+           periode = un mois, debut = echeance - un mois. */
+        $cfg = Banque::config();
+        $periode = (int) $cfg['abonnement_jours'] * Banque::JOUR_MS;
+        foreach ($cfg['niveaux'] as $tier => $n) {
+            if ($tier === 'basic') {
+                continue;
+            }
+            $this->pdo->prepare(
+                'UPDATE accounts SET tier_valeur_remb = ?, tier_periode_ms = ?, tier_debut_ms = tier_expires_at - ? '
+                .'WHERE tier = ? AND tier_expires_at IS NOT NULL AND (tier_periode_ms IS NULL OR tier_periode_ms = 0)')
+                ->execute([(int) $n['prix'], $periode, $periode, $tier]);
+        }
     }
 
     /**

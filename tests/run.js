@@ -174,6 +174,10 @@ const eg = {
      stub rend « a jour » : ces tests portent sur autre chose, et un
      bandeau de mise a jour parasiterait leurs assertions de journal. */
   versionCheck: async () => ({ ok: true, courante: "1.2.0", aJour: true }),
+  /* Session ADMIN : la page Securite n'est visible qu'aux administrateurs,
+     et ce test de fumee exerce justement chaque ecran, Securite comprise.
+     `admin: true` fait reveler l'onglet (majAccesAdmin) au demarrage. */
+  licenseStatus: async () => ({ ok: true, applicable: true, licensed: true, status: "active", admin: true }),
 };
 
 const dom = new JSDOM(html, {
@@ -234,6 +238,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // La barre de progression doit etre masquee au repos
   logs.push("progression masquee    : " + $("prog").hasAttribute("hidden"));
+
+  /* La page Securite est reservee aux admins. On force un controle de licence
+     par un vrai chemin d'UI — le bouton « Reverifier » du cache de licence,
+     qui appelle checkLicenceGate() — pour que la session passe admin (mock
+     `admin: true`) et que l'onglet Securite soit revele avant d'etre exerce. */
+  { const b = $("licGateRetry"); if (b) b.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); }
+  await wait(60);
 
   // Navigation sur chaque ecran
   for (const id of ["versions","mods","servers","skins","journal","options","security","home"]) {

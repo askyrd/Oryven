@@ -128,6 +128,14 @@ const DISPENSES = [
             + "`null` devient `false`.",
   },
   {
+    ou: "renderer/app.js",
+    quoi: "engEnCours = (v) => resoudre",
+    pourquoi: "boite de choix de la duree d'engagement : elle attend un "
+            + "humain, sans echeance. Ses quatre sorties — Valider, Annuler, "
+            + "le voile, Echap — passent toutes par `engFermer`, qui resout "
+            + "toujours (mois choisi, ou null si l'on renonce).",
+  },
+  {
     ou: "renderer/locker-bridge.js",
     quoi: "TextureLoader",
     pourquoi: "three.js rappelle `onLoad` ou `onError`. Une image qui ne "

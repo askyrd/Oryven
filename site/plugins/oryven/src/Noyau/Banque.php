@@ -85,6 +85,84 @@ final class Banque
     }
 
     /* ------------------------------------------------------------------ */
+    /* Engagements (duree + reduction) et prorata                          */
+    /* ------------------------------------------------------------------ */
+
+    /** Durees d'engagement admises, en mois. */
+    public function moisPossibles(): array
+    {
+        return $this->c['engagements']['mois_possibles'] ?? [1];
+    }
+
+    /** Un mois demande par le client, ramene a une valeur admise (defaut 1). */
+    private function moisAdmis(mixed $v): int
+    {
+        $m = is_int($v) ? $v : (is_string($v) && ctype_digit($v) ? (int) $v : 1);
+
+        return in_array($m, $this->moisPossibles(), true) ? $m : 1;
+    }
+
+    /**
+     * Prix (coins) et duree (ms) d'un engagement.
+     *
+     * @param string $quoi  un tier de compte ('gold', 'black') ou 'plus'
+     * @return array{prix:int, duree:int, mois:int}
+     */
+    private function tarifEngagement(string $quoi, int $mois): array
+    {
+        $jour = (int) $this->c['abonnement_jours'];
+        if ($quoi === 'plus') {
+            $e = $this->c['engagements']['plus'];
+            $base = (int) $e['prix_mois'];
+            $reduc = (int) ($e[$mois] ?? 0);
+        } else {
+            $base = (int) $this->niveau($quoi)['prix'];
+            $reduc = (int) ($this->c['engagements']['comptes'][$mois] ?? 0);
+        }
+        // Arrondi vers le bas : en faveur du joueur.
+        $prix = intdiv($base * $mois * (1000 - $reduc), 1000);
+
+        return ['prix' => $prix, 'duree' => $mois * $jour * self::JOUR_MS, 'mois' => $mois];
+    }
+
+    /** Grille complete des durees pour un tier (ou 'plus'), telle que l'UI l'affiche. */
+    private function grilleEngagement(string $quoi): array
+    {
+        $out = [];
+        foreach ($this->moisPossibles() as $m) {
+            $tarif = $this->tarifEngagement($quoi, $m);
+            $reduc = $quoi === 'plus'
+                ? (int) ($this->c['engagements']['plus'][$m] ?? 0)
+                : (int) ($this->c['engagements']['comptes'][$m] ?? 0);
+            $out[] = ['mois' => $m, 'prix' => $tarif['prix'], 'reduction_pm' => $reduc];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Valeur remboursable restante de l'abonnement de COMPTE en cours.
+     *
+     * Une offre vaut `tier_valeur_remb` a son debut et decroit lineairement
+     * jusqu'a zero a l'echeance. On rend la part non encore consommee.
+     */
+    private function remboursementCompte(array $a, int $t): int
+    {
+        if ($a['tier'] === 'basic' || $a['tier_expires_at'] === null) {
+            return 0;
+        }
+        $exp = (int) $a['tier_expires_at'];
+        $periode = (int) ($a['tier_periode_ms'] ?? 0);
+        $valeur = (int) ($a['tier_valeur_remb'] ?? 0);
+        if ($exp <= $t || $periode <= 0 || $valeur <= 0) {
+            return 0;
+        }
+        $reste = min($exp - $t, $periode);
+
+        return intdiv($valeur * $reste, $periode);
+    }
+
+    /* ------------------------------------------------------------------ */
     /* Schema                                                              */
     /* ------------------------------------------------------------------ */
 
@@ -99,6 +177,12 @@ final class Banque
                 'uuid VARCHAR(36) NOT NULL PRIMARY KEY',
                 "tier VARCHAR(8) NOT NULL DEFAULT 'basic'",
                 'tier_expires_at BIGINT NULL',
+                /* Prorata : valeur remboursable de l'offre en cours, son debut
+                   et sa duree totale. L'offre vaut `tier_valeur_remb` a
+                   `tier_debut_ms` et decroit lineairement sur `tier_periode_ms`. */
+                'tier_valeur_remb BIGINT NOT NULL DEFAULT 0',
+                'tier_debut_ms BIGINT NULL',
+                'tier_periode_ms BIGINT NULL',
                 'balance_savings BIGINT NOT NULL DEFAULT 0',
                 'savings_last_interest_at BIGINT NOT NULL',
                 'oryven_plus_expires_at BIGINT NULL',
@@ -278,7 +362,19 @@ final class Banque
                 $tier = 'basic';
                 $expire = null;
             }
-            $this->d->executer('UPDATE accounts SET tier = ?, tier_expires_at = ? WHERE uuid = ?', [$tier, $expire, $uuid]);
+            if ($tier === 'basic') {
+                /* Plus d'offre : rien a rembourser. */
+                $this->d->executer(
+                    'UPDATE accounts SET tier = ?, tier_expires_at = ?, tier_valeur_remb = 0, tier_debut_ms = NULL, tier_periode_ms = NULL WHERE uuid = ?',
+                    [$tier, $expire, $uuid]);
+            } else {
+                /* Le renouvellement auto porte sur un mois a prix de base :
+                   l'offre remboursable repart donc d'un mois a `prix`. */
+                $debut = $expire - $duree;
+                $this->d->executer(
+                    'UPDATE accounts SET tier = ?, tier_expires_at = ?, tier_valeur_remb = ?, tier_debut_ms = ?, tier_periode_ms = ? WHERE uuid = ?',
+                    [$tier, $expire, $prix, $debut, $duree, $uuid]);
+            }
             $this->poserCourant($uuid, $coins);
         }
         $niv = $this->niveau($tier);
@@ -287,16 +383,19 @@ final class Banque
         $plus = $a['oryven_plus_expires_at'] === null ? null : (int) $a['oryven_plus_expires_at'];
         if ($plus !== null && $plus <= $t && (int) $a['plus_auto_renew'] === 1) {
             $p = $this->c['plus'];
+            /* Le renouvellement auto porte sur UN mois, au tarif mensuel. */
+            $tarifPlus = $this->tarifEngagement('plus', 1);
+            $prixPlus = $tarifPlus['prix'];
             $n = 0;
-            while ($plus <= $t && $coins >= (int) $p['prix'] && $n < self::RENOUVELLEMENTS_MAX) {
-                $coins -= (int) $p['prix'];
-                $this->ecrire('oryven_plus', $uuid, 'courant', -(int) $p['prix'], $coins, $plus, '', '', 'renouvele');
+            while ($plus <= $t && $coins >= $prixPlus && $n < self::RENOUVELLEMENTS_MAX) {
+                $coins -= $prixPlus;
+                $this->ecrire('oryven_plus', $uuid, 'courant', -$prixPlus, $coins, $plus, '', '', 'renouvele');
                 $bonus = max(0, min((int) $p['bonus'], (int) $niv['courant_max'] - $coins));
                 if ($bonus > 0) {
                     $coins += $bonus;
                     $this->ecrire('bonus_plus', $uuid, 'courant', $bonus, $coins, $plus);
                 }
-                $plus += (int) $p['duree_jours'] * self::JOUR_MS;
+                $plus += $tarifPlus['duree'];
                 $n++;
             }
             $this->d->executer('UPDATE accounts SET oryven_plus_expires_at = ? WHERE uuid = ?', [$plus, $uuid]);
@@ -392,13 +491,21 @@ final class Banque
 
         $niveaux = [];
         foreach ($this->c['niveaux'] as $cle => $n) {
-            $niveaux[] = ['id' => $cle] + $n;
+            $ligne = ['id' => $cle] + $n;
+            /* Grille des durees d'engagement, prix deja calcule par le serveur
+               (l'UI n'invente aucun chiffre). Basic reste gratuit. */
+            if ($cle !== 'basic') {
+                $ligne['engagements'] = $this->grilleEngagement($cle);
+            }
+            $niveaux[] = $ligne;
         }
 
         return [
             'ok' => true,
             'tier' => $tier,
             'tier_expires_at' => $tier === 'basic' ? null : (int) $a['tier_expires_at'],
+            /* Ce qui serait rembourse si on changeait d'offre maintenant. */
+            'refund_estimate' => $this->remboursementCompte($a, $t),
             'auto_renew' => (int) $a['auto_renew'] === 1,
             'current' => $coins,
             'current_max' => (int) $niv['courant_max'],
@@ -413,6 +520,7 @@ final class Banque
                 'active' => $this->plusActif($a, $t),
                 'expires_at' => $a['oryven_plus_expires_at'] === null ? null : (int) $a['oryven_plus_expires_at'],
                 'auto_renew' => (int) $a['plus_auto_renew'] === 1,
+                'engagements' => $this->grilleEngagement('plus'),
             ] + $this->c['plus'],
             'limits' => [
                 'reception' => ['used' => $this->recuSurFenetre($uuid, $niv, $t), 'max' => (int) $niv['reception_max'],
@@ -732,7 +840,9 @@ final class Banque
             return self::refus(429, 'trop_d_operations');
         }
 
-        return $this->d->transaction(function () use ($id, $tier, $cle) {
+        $mois = $this->moisAdmis($b['mois'] ?? null);
+
+        return $this->d->transaction(function () use ($id, $tier, $mois, $cle) {
             $t = $this->maintenant();
             $this->verrouiller([$id['uuid'] => $id['name']]);
             if ($this->dejaFait($cle)) {
@@ -740,22 +850,56 @@ final class Banque
             }
             $this->actualiser($id['uuid']);
             $a = $this->compte($id['uuid']);
-            $prix = (int) $this->niveau($tier)['prix'];
-            $coins = $this->courant($id['uuid']);
-            if ($coins < $prix) {
-                return self::refus(409, 'solde_insuffisant', ['current' => $coins, 'missing' => $prix - $coins]);
-            }
-            $duree = (int) $this->c['abonnement_jours'] * self::JOUR_MS;
+            $tarif = $this->tarifEngagement($tier, $mois);
+            $prix = $tarif['prix'];
+            $duree = $tarif['duree'];
             $actuel = $this->tierActif($a, $t);
-            /* Meme niveau : prolonge. Autre niveau : change tout de suite. */
-            $expire = $actuel === $tier ? (int) $a['tier_expires_at'] + $duree : $t + $duree;
-            $coins -= $prix;
-            $this->poserCourant($id['uuid'], $coins);
-            $this->d->executer('UPDATE accounts SET tier = ?, tier_expires_at = ? WHERE uuid = ?', [$tier, $expire, $id['uuid']]);
-            $this->ecrire('abonnement', $id['uuid'], 'courant', -$prix, $coins, $t, '', '', $tier, $cle);
-            Relais::ecrireMouvement($this->d, $id['uuid'], $id['name'], -$prix, 'purchase', 'compte '.$tier, 'banque', $t);
 
-            return [200, ['ok' => true, 'tier' => $tier, 'tier_expires_at' => $expire, 'current' => $coins]];
+            /* Changement d'offre (Gold<->Black) : le temps non utilise de
+               l'offre en cours est rembourse au prorata AVANT la nouvelle
+               facturation. Prolongation du MEME tier : pas de remboursement,
+               la valeur restante est reportee. */
+            $change = $actuel !== 'basic' && $actuel !== $tier;
+            $remb = $this->remboursementCompte($a, $t);
+            $coins = $this->courant($id['uuid']);
+
+            /* Il faut pouvoir payer la nouvelle offre une fois le
+               remboursement eventuel encaisse. */
+            $dispo = $coins + ($change ? $remb : 0);
+            if ($dispo < $prix) {
+                return self::refus(409, 'solde_insuffisant', ['current' => $coins, 'missing' => $prix - $dispo]);
+            }
+
+            if ($change && $remb > 0) {
+                $coins += $remb;
+                $this->ecrire('remboursement', $id['uuid'], 'courant', $remb, $coins, $t, '', '', 'prorata '.$actuel);
+                Relais::ecrireMouvement($this->d, $id['uuid'], $id['name'], $remb, 'reward', 'remboursement '.$actuel, 'banque', $t);
+            }
+
+            $coins -= $prix;
+            $this->ecrire('abonnement', $id['uuid'], 'courant', -$prix, $coins, $t, '', '', $tier.' '.$mois.'m', $cle);
+            Relais::ecrireMouvement($this->d, $id['uuid'], $id['name'], -$prix, 'purchase', 'compte '.$tier.' '.$mois.'m', 'banque', $t);
+            $this->poserCourant($id['uuid'], $coins);
+
+            /* Nouvelle offre remboursable : meme tier => on reporte le reste ;
+               tier different => on repart de zero (l'ancien a ete rembourse). */
+            if ($actuel === $tier) {
+                $exp0 = (int) $a['tier_expires_at'];
+                $reste = max(0, min($exp0 - $t, (int) ($a['tier_periode_ms'] ?? 0)));
+                $expire = $exp0 + $duree;
+                $valeur = $remb + $prix;
+                $periode = $reste + $duree;
+            } else {
+                $expire = $t + $duree;
+                $valeur = $prix;
+                $periode = $duree;
+            }
+            $this->d->executer(
+                'UPDATE accounts SET tier = ?, tier_expires_at = ?, tier_valeur_remb = ?, tier_debut_ms = ?, tier_periode_ms = ? WHERE uuid = ?',
+                [$tier, $expire, $valeur, $t, $periode, $id['uuid']]);
+
+            return [200, ['ok' => true, 'tier' => $tier, 'tier_expires_at' => $expire,
+                'current' => $coins, 'rembourse' => $change ? $remb : 0, 'prix' => $prix, 'mois' => $mois]];
         });
     }
 
@@ -769,7 +913,9 @@ final class Banque
             return self::refus(429, 'trop_d_operations');
         }
 
-        return $this->d->transaction(function () use ($id, $cle) {
+        $mois = $this->moisAdmis($b['mois'] ?? null);
+
+        return $this->d->transaction(function () use ($id, $mois, $cle) {
             $t = $this->maintenant();
             $this->verrouiller([$id['uuid'] => $id['name']]);
             if ($this->dejaFait($cle)) {
@@ -784,24 +930,28 @@ final class Banque
                 return self::refus(409, 'plus_deja_actif');
             }
             $p = $this->c['plus'];
+            $tarif = $this->tarifEngagement('plus', $mois);
+            $prix = $tarif['prix'];
             $coins = $this->courant($id['uuid']);
-            if ($coins < (int) $p['prix']) {
-                return self::refus(409, 'solde_insuffisant', ['current' => $coins, 'missing' => (int) $p['prix'] - $coins]);
+            if ($coins < $prix) {
+                return self::refus(409, 'solde_insuffisant', ['current' => $coins, 'missing' => $prix - $coins]);
             }
-            $coins -= (int) $p['prix'];
-            $this->ecrire('oryven_plus', $id['uuid'], 'courant', -(int) $p['prix'], $coins, $t, '', '', 'achat', $cle);
+            $coins -= $prix;
+            $this->ecrire('oryven_plus', $id['uuid'], 'courant', -$prix, $coins, $t, '', '', 'achat '.$mois.'m', $cle);
+            /* Le bonus reste verse une seule fois, quelle que soit la duree :
+               il recompense l'engagement, pas la longueur. */
             $cap = (int) $this->niveau($this->tierActif($a, $t))['courant_max'];
             $bonus = max(0, min((int) $p['bonus'], $cap - $coins));
             if ($bonus > 0) {
                 $coins += $bonus;
                 $this->ecrire('bonus_plus', $id['uuid'], 'courant', $bonus, $coins, $t);
             }
-            $expire = $t + (int) $p['duree_jours'] * self::JOUR_MS;
+            $expire = $t + $tarif['duree'];
             $this->poserCourant($id['uuid'], $coins);
             $this->d->executer('UPDATE accounts SET oryven_plus_expires_at = ? WHERE uuid = ?', [$expire, $id['uuid']]);
-            Relais::ecrireMouvement($this->d, $id['uuid'], $id['name'], $bonus - (int) $p['prix'], 'purchase', 'Oryven+', 'banque', $t);
+            Relais::ecrireMouvement($this->d, $id['uuid'], $id['name'], $bonus - $prix, 'purchase', 'Oryven+ '.$mois.'m', 'banque', $t);
 
-            return [200, ['ok' => true, 'expires_at' => $expire, 'current' => $coins, 'bonus' => $bonus]];
+            return [200, ['ok' => true, 'expires_at' => $expire, 'current' => $coins, 'bonus' => $bonus, 'prix' => $prix, 'mois' => $mois]];
         });
     }
 

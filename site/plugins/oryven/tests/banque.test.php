@@ -347,6 +347,73 @@ egal(0, $e['current'] ?? null, 'jamais de solde negatif');
 journalCoherent($d, 'renouvellement');
 
 /* ================================================================ */
+/* 8bis. Engagements : plusieurs mois contre une reduction           */
+/* ================================================================ */
+/* Gold : 500/mois ; 3 mois -5 %, 6 mois -7,5 %, 12 mois -10 %. */
+[$d, $r] = monde();
+crediter($d, ALICE, 20000);
+[, $b] = appel($r, '/bank/tier', ['tier' => 'gold', 'mois' => 3, 'idempotency_key' => cle()], 'jeton-alice');
+egal(1425, $b['prix'] ?? null, 'Gold 3 mois = 500*3*0,95 = 1425');
+egal(3, $b['mois'] ?? null, 'Gold 3 mois : duree annoncee');
+egal(20000 - 1425, solde($d, ALICE), 'Gold 3 mois : 1425 preleves');
+[, $e] = appel($r, '/bank/state', [], 'jeton-alice');
+egal($horloge + 90 * J, $e['tier_expires_at'] ?? null, 'Gold 3 mois : echeance a +90 jours');
+/* La grille d'engagement part dans l'etat, prix deja calcule par le serveur. */
+$gold = null;
+foreach ($e['tiers'] as $ti) {
+    if (($ti['id'] ?? '') === 'gold') { $gold = $ti; }
+}
+egal(2775, $gold['engagements'][2]['prix'] ?? null, 'grille Gold : 6 mois = 2775');
+egal(5400, $gold['engagements'][3]['prix'] ?? null, 'grille Gold : 12 mois = 5400');
+
+/* Black : 1250/mois, arrondi vers le bas en faveur du joueur. */
+[$d, $r] = monde();
+crediter($d, ALICE, 20000);
+[, $b] = appel($r, '/bank/tier', ['tier' => 'black', 'mois' => 6, 'idempotency_key' => cle()], 'jeton-alice');
+egal(6937, $b['prix'] ?? null, 'Black 6 mois = floor(1250*6*0,925) = 6937');
+
+/* Oryven+ : 1000/mois, grille propre. */
+[$d, $r] = monde();
+crediter($d, ALICE, 20000);
+[, $b] = appel($r, '/bank/plus', ['mois' => 12, 'idempotency_key' => cle()], 'jeton-alice');
+egal(11460, $b['prix'] ?? null, 'Oryven+ 12 mois = floor(1000*12*0,955) = 11460');
+
+/* ================================================================ */
+/* 8ter. Changement d'offre : remboursement au prorata               */
+/* ================================================================ */
+[$d, $r] = monde();
+crediter($d, ALICE, 5000);
+appel($r, '/bank/tier', ['tier' => 'gold', 'idempotency_key' => cle()], 'jeton-alice'); // 1 mois, 500
+egal(4500, solde($d, ALICE), 'Gold 1 mois paye 500');
+$horloge += 15 * J; // moitie de l'offre consommee
+[, $e] = appel($r, '/bank/state', [], 'jeton-alice');
+egal(250, $e['refund_estimate'] ?? null, 'etat : remboursement estime a mi-parcours = 250');
+[, $b] = appel($r, '/bank/tier', ['tier' => 'black', 'idempotency_key' => cle()], 'jeton-alice');
+egal(250, $b['rembourse'] ?? null, 'passage Gold->Black : 250 rembourses au prorata');
+egal('black', $b['tier'] ?? null, 'passage en Black effectif');
+egal(4500 + 250 - 1250, solde($d, ALICE), 'prorata credite puis Black (1250) facture');
+egal($horloge + 30 * J, $b['tier_expires_at'] ?? null, 'nouvelle offre : echeance repart de zero');
+journalCoherent($d, 'prorata');
+
+/* Meme tier : on prolonge, rien n'est rembourse. */
+[$d, $r] = monde();
+crediter($d, ALICE, 5000);
+appel($r, '/bank/tier', ['tier' => 'gold', 'idempotency_key' => cle()], 'jeton-alice');
+$horloge += 15 * J;
+[, $b] = appel($r, '/bank/tier', ['tier' => 'gold', 'idempotency_key' => cle()], 'jeton-alice');
+egal(0, $b['rembourse'] ?? null, 'prolongation du meme tier : aucun remboursement');
+egal(5000 - 1000, solde($d, ALICE), 'prolongation : deux fois 500, sans remboursement');
+journalCoherent($d, 'prolongation');
+
+/* Solde insuffisant une fois le remboursement compte. */
+[$d, $r] = monde();
+crediter($d, ALICE, 500);
+appel($r, '/bank/tier', ['tier' => 'gold', 'idempotency_key' => cle()], 'jeton-alice'); // reste 0
+$horloge += 15 * J; // remboursable 250
+[, $b] = appel($r, '/bank/tier', ['tier' => 'black', 'idempotency_key' => cle()], 'jeton-alice');
+egal('solde_insuffisant', $b['error'] ?? null, 'Black inabordable meme avec le prorata (250 < 1250)');
+
+/* ================================================================ */
 /* 9. L'epargne ne paie ni la boutique ni un autre joueur             */
 /* ================================================================ */
 [$d, $r, $cat] = monde();

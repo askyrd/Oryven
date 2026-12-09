@@ -176,7 +176,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v3H4z M4 9h16v2H4z M4 13h11v2H4z M4 17h11v2H4z"/></svg>
         <span class="nav-label">Journal</span>
       </button>
-      <button class="nav" data-go="security" data-label="Securite" aria-label="Securite" title="Securite">
+      <button class="nav" data-go="security" data-label="Securite" aria-label="Securite" title="Securite" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 5v7c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V5z"/></svg>
         <span class="nav-label">Securite</span>
       </button>
@@ -1044,6 +1044,24 @@
     <div class="modal-actions">
       <button class="btn ghost tight" id="askNon">Annuler</button>
       <button class="btn tight" id="askOui">Valider</button>
+    </div>
+  </div>
+</div>
+
+<!--
+  Choix de la duree d'engagement (1, 3, 6, 12 mois). Les prix viennent du
+  relais, jamais calcules ici. Un bandeau d'avertissement s'affiche quand on
+  change d'offre : le temps non utilise est rembourse au prorata.
+-->
+<div class="modal" id="engModal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="engTitre">
+    <h2 id="engTitre"></h2>
+    <p class="modal-lead" id="engLead"></p>
+    <p class="eng-avert" id="engAvert" hidden></p>
+    <div class="eng-options" id="engOptions" role="radiogroup" aria-label="Duree d'engagement"></div>
+    <div class="modal-actions">
+      <button class="btn ghost tight" id="engNon">Annuler</button>
+      <button class="btn tight" id="engOui">Valider</button>
     </div>
   </div>
 </div>
