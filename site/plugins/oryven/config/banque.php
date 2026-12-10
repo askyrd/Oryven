@@ -23,6 +23,9 @@ return [
             'cosmetiques_reception' => 1,
             'epargne_max' => 15000,
             'interets_pb' => 150,
+            /* Parties simultanees : Basic une seule, Gold deux, Black six
+               (le launcher borne les lancements sur cette valeur). */
+            'instances_max' => 1,
         ],
         'gold' => [
             'nom' => 'Oryven Gold',
@@ -34,6 +37,7 @@ return [
             'cosmetiques_reception' => 3,
             'epargne_max' => 50000,
             'interets_pb' => 200,
+            'instances_max' => 2,
         ],
         'black' => [
             'nom' => 'Oryven Black',
@@ -45,6 +49,7 @@ return [
             'cosmetiques_reception' => 5,
             'epargne_max' => 100000,
             'interets_pb' => 250,
+            'instances_max' => 6,
         ],
     ],
 

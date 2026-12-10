@@ -4631,9 +4631,14 @@ function bankPeindre() {
     /* Prix affiche = celui d'un mois ; la grille complete (3/6/12 mois avec
        reduction) s'ouvre dans la boite de souscription. */
     const prixMois = n.prix ? "des " + fmtCoins(n.prix) + " / mois" : "Gratuit";
+    /* Parties simultanees : vient du relais (instances_max) ; repli client tant
+       que le relais n'a pas la valeur, pour que l'avantage s'affiche quand meme. */
+    const INSTANCES_REPLI = { basic: 1, gold: 2, black: 6 };
+    const inst = Number.isInteger(n.instances_max) ? n.instances_max : (INSTANCES_REPLI[n.id] || 1);
     const t = bankTuile(n.nom, prixMois, n.id === e.tier ? "good" : "",
       "Courant " + fmtCoins(n.courant_max) + " · epargne " + fmtCoins(n.epargne_max) + " a +" + (n.interets_pb / 100).toLocaleString("fr-FR")
-      + " % · reception " + fmtCoins(n.reception_max) + " / " + n.reception_fenetre_h + " h · cosmetiques " + n.cosmetiques_envoi + " / 30 j");
+      + " % · reception " + fmtCoins(n.reception_max) + " / " + n.reception_fenetre_h + " h · cosmetiques " + n.cosmetiques_envoi + " / 30 j"
+      + " · " + (inst > 1 ? inst + " parties en meme temps" : "1 partie a la fois"));
     const COULEUR_NIVEAU = { basic: "bank-niv-basic", gold: "bank-niv-gold", black: "bank-niv-black" };
     if (COULEUR_NIVEAU[n.id]) t.classList.add("bank-niv", COULEUR_NIVEAU[n.id]);
     if (n.id === e.tier) t.classList.add("actuel");

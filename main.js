@@ -3682,6 +3682,31 @@ function verifierIntegrite() {
   return _integrite;
 }
 
+/*
+ * Combien de parties peuvent tourner EN MEME TEMPS, selon le forfait du
+ * compte : Basic une seule, Gold deux, Black six. C'est un AVANTAGE du
+ * forfait, pas un verrou de securite — le joueur reste maitre de sa machine
+ * et peut toujours lancer Minecraft sans nous. Aussi : si le palier n'est pas
+ * lisible (relais injoignable), on ne bloque JAMAIS de jouer.
+ *
+ * La valeur de verite est la config du relais (`instances_max` par niveau,
+ * exposee par bank.etat().tiers) ; cette table n'est qu'un repli hors ligne.
+ */
+const INSTANCES_SIMULTANEES = { basic: 1, gold: 2, black: 6 };
+
+async function instancesDuForfait() {
+  try {
+    const e = await bank.etat();
+    const tier = e && ["basic", "gold", "black"].includes(e.tier) ? e.tier : null;
+    if (tier) {
+      const t = (Array.isArray(e.tiers) ? e.tiers : []).find((n) => n && n.id === tier) || {};
+      const max = Number.isInteger(t.instances_max) ? t.instances_max : INSTANCES_SIMULTANEES[tier];
+      return { max: max > 0 ? max : 1, nom: t.nom || tier };
+    }
+  } catch (_) { /* relais muet : palier inconnu, on laisse jouer */ }
+  return { max: Infinity, nom: "" };
+}
+
 async function lancerPartie(versionId) {
   /* Launcher modifie : on refuse de lancer le jeu. Un fichier du launcher a
      ete change (triche glissee dans le code). On ne bloque pas le launcher
@@ -3714,6 +3739,18 @@ async function lancerPartie(versionId) {
   /* Plusieurs parties peuvent tourner ensemble : seul le LANCEMENT est
      exclusif (voir lancementEnCours), pas le jeu. */
   if (!cfg.account) return { ok: false, error: "Aucun compte connecte." };
+
+  /* Limite d'instances simultanees du forfait. On ne la consulte qu'a partir
+     de la 2e partie : la premiere part toujours, et on evite un appel au
+     relais sur le cas de loin le plus frequent. */
+  if (parties.size > 0) {
+    const { max, nom } = await instancesDuForfait();
+    if (parties.size >= max) {
+      return { ok: false, error: max === 1
+        ? "Forfait " + (nom || "Basic") + " : une seule partie a la fois. Passe en Gold (2 parties) ou Black (6) pour en lancer plusieurs en meme temps."
+        : "Forfait " + nom + " : jusqu'a " + max + " parties en meme temps, et " + parties.size + " sont deja ouvertes." };
+    }
+  }
 
   const reglages = Profils.reglages(cfg, versionId);
   const gameDir = reglages.gameDir || DEFAULT_GAME_DIR;
