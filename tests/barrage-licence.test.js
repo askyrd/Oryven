@@ -96,9 +96,10 @@ console.log("\n=== La sortie n'accorde aucun droit ===");
 {
   /* Le point qui rend le bouton acceptable. S'il venait a donner le droit
      de jouer, tout le raisonnement ci-dessus tomberait. */
-  /* Depuis le 09/12/2026 la regle est droitHorsLigne (admin, dev, ou
-     Oryven+ lue au serveur), testee par banque-launcher. */
-  ok(/!droitHorsLigne\(\{\s*admin:\s*adminVerifie,\s*dev:\s*devHorsLigne,\s*plusJusqua\s*\}\)/.test(MAIN_STRUCT),
+  /* Depuis le 10/12/2026 la regle est droitHorsLigne (admin ou dev
+     seulement ; Oryven+ n'ouvre plus le hors-ligne), testee par
+     banque-launcher. */
+  ok(/!droitHorsLigne\(\{\s*admin:\s*adminVerifie,\s*dev:\s*devHorsLigne\s*\}\)/.test(MAIN_STRUCT),
      "game-launch garde son controle du hors-ligne");
   ok(!/licGateContinuer/.test(MAIN_CODE),
      "le processus principal ne connait meme pas ce bouton");

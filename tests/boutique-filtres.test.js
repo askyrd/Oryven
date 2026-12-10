@@ -23,6 +23,7 @@ const { JSDOM } = require("jsdom");
 const { CosmeticManager, ShopManager, requeteSure } =
   require(path.join(ROOT, "core/ShopManager.js"));
 const { RENDERABLE_SLOTS } = require(path.join(ROOT, "core/CosmeticInstaller.js"));
+const { buildCatalog, pieceVisible } = require(path.join(ROOT, "core/CosmeticCatalog.js"));
 
 let fails = 0;
 const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
@@ -44,15 +45,18 @@ function boutique(solde) {
     const launcher = shop.list({ effet: "launcher" }).concat(shop.list({ effet: "inactif" }));
 
     ok(rendus.length + launcher.length === tout.length,
-       "les deux moities recouvrent le catalogue : "
+       "les deux moities recouvrent la vitrine : "
        + rendus.length + " + " + launcher.length + " = " + tout.length);
-    ok(rendus.length > 0 && launcher.length > 0,
-       "et aucune n'est vide : " + rendus.length + " / " + launcher.length);
+    /* Depuis le masque capes (CosmeticCatalog.SLOTS_VISIBLES, 10/12/2026) la
+       vitrine ne montre que des capes, toutes rendues en jeu : l'autre moitie
+       est vide par construction, et c'est voulu, pas une regression. */
+    ok(rendus.length === tout.length && launcher.length === 0,
+       "la vitrine est entierement rendue en jeu : " + rendus.length + " / " + launcher.length);
 
     /* Le filtre doit s'accorder avec la seule source de verite, pas avec une
        liste recopiee a cote. Une divergence promettrait un rendu qui n'arrive
        pas — ou cacherait une piece qui s'affiche tres bien. */
-    ok(rendus.every((i) => RENDERABLE_SLOTS.has(i.slot)),
+    ok(rendus.length > 0 && rendus.every((i) => RENDERABLE_SLOTS.has(i.slot)),
        "tout ce qui est dit rendu l'est vraiment");
     ok(launcher.every((i) => !RENDERABLE_SLOTS.has(i.slot)),
        "et rien de rendu ne se cache dans l'autre moitie");
@@ -148,44 +152,51 @@ function boutique(solde) {
        Il etait ecrit en dur — 308 — et le retrait des seize capes unies l'a
        rendu faux du jour au lendemain, pour une raison sans rapport avec ce
        que ce test protege : que le resume suive le filtre. */
-    const total = require(ROOT + "/core/CosmeticCatalog").buildCatalog().length;
+    /* Le nombre se DEDUIT du catalogue VISIBLE : la vitrine ne montre que les
+       capes (CosmeticCatalog.SLOTS_VISIBLES), le resume doit compter celles-la,
+       pas les 308 pieces embarquees. */
+    const total = buildCatalog().filter(pieceVisible).length;
     ok(new RegExp("^" + total + " pieces").test(resume()),
-       "sans filtre, le resume compte tout le catalogue (" + total + ") : " + resume());
+       "sans filtre, le resume compte toute la vitrine (" + total + ") : " + resume());
 
     const champ = w.document.getElementById("shopRendu");
     ok(champ !== null, "le filtre « rendu » existe dans le balisage");
 
-    /* Ce bloc filtrait sur « Pas encore actif » : soixante-quatre pieces que
-       rien ne dessinait. Il n'en reste AUCUNE — les chapeaux, etiquettes,
-       animations puis emotes ont tous recu leur rendu — et un filtre qui ne
-       peut plus rendre qu'une grille vide a quitte l'interface.
-
-       Ce que ce test protege n'a pas change : le resume suit le filtre, et
-       chaque carte annonce son etat. On le verifie donc sur l'etat qui reste
-       minoritaire, « Actif dans le launcher » — seize fonds, qui ne se
-       dessineront jamais en jeu par nature. */
-    champ.value = "launcher";
-    champ.dispatchEvent(new w.Event("change", { bubbles: true }));
+    /* Le masque capes a vide la moitie « launcher » (une cape se porte
+       toujours en jeu), donc le filtre « rendu » ne departage plus rien dans
+       la vitrine. Ce que ce test protege reste le meme — le resume suit le
+       filtre, et chaque carte annonce son etat — alors on le verifie sur un
+       filtre qui, lui, retranche : la categorie « Capes classiques ». */
+    const cat = w.document.getElementById("shopCat");
+    ok(cat !== null, "le filtre « categorie » existe dans le balisage");
+    cat.value = "capes";
+    cat.dispatchEvent(new w.Event("change", { bubbles: true }));
     await new Promise((r) => setTimeout(r, 200));
 
-    const attenduLauncher = shop.list({ effet: "launcher" }).length;
-    ok(resume().indexOf(String(attenduLauncher) + " pieces") === 0,
+    const attenduCat = shop.list({ category: "capes" }).length;
+    ok(resume().indexOf(String(attenduCat) + " pieces") === 0,
        "le resume suit le filtre : " + resume());
-    ok(attenduLauncher > 0 && attenduLauncher < total,
-       "et ce n'est pas le catalogue entier : " + attenduLauncher + " / " + total);
+    ok(attenduCat > 0 && attenduCat < total,
+       "et ce n'est pas la vitrine entiere : " + attenduCat + " / " + total);
 
-    /* Ces cartes doivent le DIRE, pas seulement etre filtrables. */
+    /* Ces cartes doivent le DIRE, pas seulement etre filtrables. Les capes se
+       portent en jeu : le badge l'annonce. */
     const badges = [...w.document.querySelectorAll("#shopGrid .piece-ingame")]
       .map((e) => e.textContent);
-    ok(badges.length > 0 && badges.every((t) => t === "Actif dans le launcher"),
+    ok(badges.length > 0 && badges.every((t) => t === "Visible en jeu"),
        "chaque carte annonce son etat reel : " + (badges[0] || "(aucune)"));
 
-    /* Et l'option retiree ne doit pas revenir seule : elle ne se justifierait
+    /* L'option « inactif » ne doit pas revenir seule : elle ne se justifierait
        que si une piece retombait dans cet etat, ce que le coeur signalerait. */
     ok(champ.querySelector('option[value="inactif"]') === null,
        "le filtre ne propose plus un etat que plus aucune piece n'occupe");
     ok(shop.list({ effet: "inactif" }).length === 0,
-       "et le catalogue confirme : aucune piece inerte");
+       "et la vitrine confirme : aucune piece inerte");
+
+    /* On revient a une vitrine complete avant de verifier le budget. */
+    cat.value = "";
+    cat.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 200));
 
     /* Le resume doit dire le budget, pas seulement le compte : c'est la
        raison d'etre de la ligne. */

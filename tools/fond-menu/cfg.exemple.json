@@ -4,11 +4,11 @@
   "fps": 12,
   "largeur": 1600,
   "hauteur": 896,
-  "tuile": 64,
-  "qualite": 0.80,
-  "cle": 10,
-  "seuilPixel": 60,
-  "seuilMoyen": 3.5,
-  "seuilPart": 0.01,
+  "tuile": 48,
+  "qualite": 0.92,
+  "cle": 8,
+  "seuilPixel": 45,
+  "seuilMoyen": 2.5,
+  "seuilPart": 0.008,
   "apercu": [600, 1240]
 }

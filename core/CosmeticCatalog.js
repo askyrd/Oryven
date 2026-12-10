@@ -149,6 +149,28 @@ function rarityFor(price) {
   return RARITIES.find((r) => price <= r.max);
 }
 
+/* ---------------------------------------------------------------------- */
+/* Visibilité en boutique                                                  */
+/* ---------------------------------------------------------------------- */
+
+/**
+ * Emplacements VISIBLES dans les vitrines (boutique et cosmétiques, launcher
+ * comme en jeu). Décision du propriétaire (10/12/2026) : ne montrer que les
+ * capes, le temps que le reste soit fini.
+ *
+ * C'est un masque d'AFFICHAGE, pas une amputation du catalogue : `buildCatalog`
+ * reste complet, la possession n'est pas touchée, une pièce déjà équipée
+ * continue de se porter. Seules les vitrines (ShopManager.list/meta/icons) s'y
+ * réfèrent, et rien ne se perd le jour où on rouvre une catégorie : il suffit
+ * d'ajouter son emplacement ici.
+ */
+const SLOTS_VISIBLES = new Set(["cape"]);
+
+/** Cette pièce se montre-t-elle dans les vitrines ? */
+function pieceVisible(item) {
+  return !!item && SLOTS_VISIBLES.has(item.slot);
+}
+
 /**
  * Prix d'une piece.
  *
@@ -358,6 +380,8 @@ module.exports = {
   CATEGORIE_CAPES_ART,
   STYLES,
   RARITIES,
+  SLOTS_VISIBLES,
+  pieceVisible,
   buildCatalog,
   buildIcon,
   priceFor,

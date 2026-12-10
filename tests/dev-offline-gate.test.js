@@ -73,12 +73,12 @@ console.log("\n=== La porte est fermee dans le launcher empaquete ===");
 console.log("\n=== Elle ne relache que le mode hors-ligne ===");
 {
   /* Le controle du mode hors-ligne, tel qu'il est reellement ecrit. */
-  /* Depuis la Banque (09/12/2026), une Licence Oryven+ active, lue au
-     serveur pendant la session, ouvre aussi le hors-ligne : la regle vit
-     dans droitHorsLigne (core/Banque.js, testee par banque-launcher). */
-  const garde = src.match(/if \(!droitHorsLigne\(\{ admin: adminVerifie, dev: devHorsLigne, plusJusqua \}\)\)/);
+  /* Depuis le 10/12/2026, le hors-ligne est reserve aux administrateurs :
+     Oryven+ ne l'ouvre plus. La regle vit dans droitHorsLigne
+     (core/Banque.js, testee par banque-launcher). */
+  const garde = src.match(/if \(!droitHorsLigne\(\{ admin: adminVerifie, dev: devHorsLigne \}\)\)/);
   ok(garde !== null,
-     "le mode hors-ligne exige adminVerifie, la porte de developpement OU Oryven+");
+     "le mode hors-ligne exige adminVerifie OU la porte de developpement");
 
   /* Et surtout : elle ne doit toucher a RIEN d'autre. Le mode Microsoft
      verifie la licence aupres du relais a chaque lancement ; si la porte

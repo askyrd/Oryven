@@ -3334,7 +3334,6 @@ ipcMain.handle("auth-login", async (_e, opts) => {
     /* Le droit admin appartenait au compte PRECEDENT : un nouveau compte le
        reprouve par sa propre licence (meme regle que la deconnexion). */
     adminVerifie = false;
-    plusJusqua = 0;
     await poserSessionRelais(r);
     /* Sans attendre : le jeton de presence ne sert qu'au badge, et une
        connexion reussie ne doit pas se faire retarder par lui. */
@@ -3558,7 +3557,6 @@ ipcMain.handle("auth-logout", () => {
    * famille que le solde serveur garde apres deconnexion, corrige juste
    * au-dessus. */
   adminVerifie = false;
-  plusJusqua = 0;
 
   /* Et dans l'autre sens : la pastille doit revenir au portefeuille local,
      sans quoi elle continue d'afficher le solde d'un compte deconnecte. */
@@ -3806,10 +3804,10 @@ async function lancerPartie(versionId) {
      * contournement a portee de reglage, pas celui a portee d'editeur de
      * code. Le seul controle qui tienne vraiment est cote serveur
      * Minecraft (liste blanche), pas ici. */
-    if (!droitHorsLigne({ admin: adminVerifie, dev: devHorsLigne, plusJusqua })) {
+    if (!droitHorsLigne({ admin: adminVerifie, dev: devHorsLigne })) {
       return {
         ok: false,
-        error: "Les comptes hors-ligne demandent une Licence Oryven+ active (ou un compte administrateur). "
+        error: "Les comptes hors-ligne sont reserves aux administrateurs. "
              + "Connecte-toi avec ton compte Microsoft : ton compte hors-ligne reste enregistre.",
       };
     }
@@ -4521,17 +4519,6 @@ const bank = createBankClient(relayPost);
 /* IPC : Banque                                                        */
 /* ================================================================== */
 
-/* Echeance de la Licence Oryven+, lue au serveur pendant CETTE session
-   avec le compte Microsoft. En memoire seulement (comme adminVerifie) :
-   un champ de config.json se modifierait a la main. */
-let plusJusqua = 0;
-function noterPlus(r) {
-  if (!r || r.ok !== true || !r.plus) return r;
-  const x = Number(r.plus.expires_at);
-  plusJusqua = r.plus.active === true && Number.isFinite(x) ? x : 0;
-  return r;
-}
-
 /* La Banque n'existe que pour un compte Microsoft avec Minecraft : un compte
    hors-ligne n'a aucune identite que le serveur puisse verifier. */
 function banqueFermee() {
@@ -4545,7 +4532,7 @@ function banqueFermee() {
 ipcMain.handle("bank-state", async () => {
   const ferme = banqueFermee();
   if (ferme) return ferme;
-  return noterPlus(await bank.etat());
+  return await bank.etat();
 });
 
 const OPERATIONS_BANQUE = new Set(["transfer", "gift", "savings", "tier", "plus", "plus_cancel", "module", "module_cancel", "settings"]);
@@ -4882,9 +4869,6 @@ ipcMain.handle("license-status", async () => {
   // de la session, bien avant que le joueur clique sur Jouer.
   adminVerifie = lic.licensed === true && lic.admin === true;
   licencePrincipale = resumeLicence(lic) || licencePrincipale;
-  /* L'etat Oryven+ se lit en meme temps, sans attendre : c'est lui qui
-     ouvre les comptes hors-ligne. */
-  if (lic.licensed === true) bank.etat().then(noterPlus).catch((e) => console.error("Banque : " + e.message));
 
   /* Uniquement si le relais a REPONDU. Une panne rend `status` absent, et
      l'observer comme un changement annoncerait « licence refusee » a un

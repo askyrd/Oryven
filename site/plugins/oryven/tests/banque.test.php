@@ -478,10 +478,10 @@ journalCoherent($d, 'cosmetiques');
 /* Oryven+ : prix, bonus, pas de rachat en boucle, avantages          */
 /* ================================================================ */
 [$d, $r] = monde();
-crediter($d, ALICE, 300);
-[$s, $b] = appel($r, '/bank/plus', ['idempotency_key' => cle()], 'jeton-alice');
+crediter($d, ALICE, 2000);
+[$s, $b] = appel($r, '/bank/plus', ['idempotency_key' => cle()], 'jeton-alice'); // 1 mois : -1000 +750 bonus
 egal(200, $s, 'Oryven+ achete');
-egal(550, solde($d, ALICE), 'Oryven+ : -250 puis +500');
+egal(1750, solde($d, ALICE), 'Oryven+ 1 mois : -1000 puis +750 bonus');
 [, $b] = appel($r, '/bank/plus', ['idempotency_key' => cle()], 'jeton-alice');
 egal('plus_deja_actif', $b['error'] ?? null, 'Oryven+ actif : pas de rachat (sinon coins infinis)');
 appel($r, '/wallet/claim-playtime', ['played_ms' => 0], 'jeton-alice');
@@ -490,9 +490,9 @@ $horloge += H;
 egal(10, $b['credited'] ?? null, 'Oryven+ : temps de jeu x2 (5 -> 10 par heure)');
 [, $e] = appel($r, '/bank/state', [], 'jeton-alice');
 egal(true, $e['plus']['active'] ?? null, 'Oryven+ annonce actif');
-$horloge += 7 * J;
+$horloge += 31 * J;
 [, $e] = appel($r, '/bank/state', [], 'jeton-alice');
-egal(false, $e['plus']['active'] ?? null, 'Oryven+ expire apres 7 jours sans renouvellement');
+egal(false, $e['plus']['active'] ?? null, 'Oryven+ expire apres 1 mois sans renouvellement');
 journalCoherent($d, 'Oryven+');
 
 /* Amis : 10 sans Oryven+, 35 avec */
@@ -503,7 +503,7 @@ for ($i = 0; $i < 10; $i++) {
 }
 [, $b] = appel($r, '/friends/request', ['target_pseudo' => 'Bob_2'], 'jeton-alice');
 egal('liste_amis_pleine', $b['error'] ?? null, 'amis : 10 maximum sans Oryven+');
-crediter($d, ALICE, 250);
+crediter($d, ALICE, 1000);
 appel($r, '/bank/plus', ['idempotency_key' => cle()], 'jeton-alice');
 [$s] = appel($r, '/friends/request', ['target_pseudo' => 'Bob_2'], 'jeton-alice');
 egal(200, $s, 'amis : 35 avec Oryven+');
@@ -582,12 +582,12 @@ egal(200, $s, 'cumul Oryven+ + Extra+ : la demande d ami passe (plafond 75)');
 /* ================================================================ */
 [$d, $r] = monde();
 crediter($d, ALICE, 2000);
-appel($r, '/bank/plus', ['idempotency_key' => cle()], 'jeton-alice'); // -1000 +500 bonus
-egal(1500, solde($d, ALICE), 'Oryven+ 1 mois : -1000 +500 bonus');
+appel($r, '/bank/plus', ['idempotency_key' => cle()], 'jeton-alice'); // -1000 +750 bonus
+egal(1750, solde($d, ALICE), 'Oryven+ 1 mois : -1000 +750 bonus');
 $horloge += 15 * J; // moitie
 [, $b] = appel($r, '/bank/plus-cancel', ['idempotency_key' => cle()], 'jeton-alice');
-egal(250, $b['rembourse'] ?? null, 'annulation Oryven+ a mi-parcours : 250 (net 500 / 2)');
-egal(1750, solde($d, ALICE), 'remboursement net credite');
+egal(125, $b['rembourse'] ?? null, 'annulation Oryven+ a mi-parcours : 125 (net 250 / 2)');
+egal(1875, solde($d, ALICE), 'remboursement net credite');
 [, $e] = appel($r, '/bank/state', [], 'jeton-alice');
 verifier(empty($e['plus']['active']), 'Oryven+ inactif apres annulation');
 journalCoherent($d, 'annulation plus');

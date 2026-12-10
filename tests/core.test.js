@@ -12,7 +12,7 @@ const { CurrencyManager, PlaytimeManager } = require(ROOT + "/core/CurrencyManag
 const { PromoCodeManager, LocalCodeSource, generateCode, hashCode } =
   require(ROOT + "/core/PromoCodeManager");
 const { CosmeticManager, ShopManager } = require(ROOT + "/core/ShopManager");
-const { CATEGORIES, STYLES } = require(ROOT + "/core/CosmeticCatalog");
+const { CATEGORIES, STYLES, pieceVisible } = require(ROOT + "/core/CosmeticCatalog");
 
 let fails = 0;
 const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
@@ -508,44 +508,44 @@ function fresh() {
          "l'emplacement est libre, pas occupe par le fantome");
     }
 
-    // Recherche et filtres
-    ok(shop.list({ category: "wings" }).length === STYLES.length,
-       "filtre categorie : " + STYLES.length + " paires d'ailes");
-    /* Ce controle exigeait que « capes » ne rende rien, du temps ou la
-       categorie avait quitte le catalogue. Elle y est revenue, avec le
-       dessin qui lui manquait. On verifie donc ce qui etait reellement
-       vise — qu'une categorie inconnue ne rend rien — sur un identifiant
-       qui, lui, n'existera jamais. */
+    // Recherche et filtres — la vitrine ne montre que les capes
+    // (CosmeticCatalog.SLOTS_VISIBLES, 10/12/2026). Les filtres s'eprouvent
+    // donc sur elles ; les categories masquees ne rendent rien.
+    ok(shop.list({ category: "capes" }).length === STYLES.length,
+       "filtre categorie : " + STYLES.length + " capes classiques");
+    ok(shop.list({ category: "wings" }).length === 0,
+       "une categorie masquee ne rend rien : ailes");
+    /* Une categorie inconnue ne rend rien non plus — un identifiant qui
+       n'existera jamais, pour ne pas confondre avec une categorie masquee. */
     ok(shop.list({ category: "categorie-qui-n-existe-pas" }).length === 0,
        "et une categorie inconnue ne rend rien");
-    ok(shop.list({ category: "capes" }).length === STYLES.length,
-       "les capes classiques sont au catalogue : " + STYLES.length + " pieces");
-    /* Un style de la grille touche une piece par categorie ; la cape
-       illustree du meme nom s'y ajoute. On mesure donc la regle, pas un
-       total a recopier a chaque ajout. */
+    ok(shop.list({ category: "capesart" }).length > 0,
+       "les capes illustrees sont visibles");
+    /* Un style touche une cape classique (la grille) et, le cas echeant, la
+       cape illustree du meme nom. On mesure la regle, pas un total fige. */
     const feu = shop.list({ style: "fire" });
-    ok(feu.filter((i) => i.category !== "capesart").length === CATEGORIES.length,
-       "filtre style : une piece Feu par categorie de la grille");
-    ok(feu.every((i) => i.style === "fire"), "le filtre ne rend que ce style");
+    ok(feu.length >= 1 && feu.every((i) => i.style === "fire" && i.slot === "cape"),
+       "filtre style : " + feu.length + " cape(s) Feu, toutes des capes");
 
     const legendaires = shop.list({ rarity: "legendary" });
     ok(legendaires.length > 0 && legendaires.every((i) => i.rarity === "legendary"),
        "filtre rarete : " + legendaires.length + " legendaires, toutes legendaires");
     ok(shop.list({ owned: true }).length === 2, "filtre possedees");
     const sansAccent = shop.list({ search: "emeraude" });
-    ok(sansAccent.length >= CATEGORIES.length
+    ok(sansAccent.length >= 1
        && sansAccent.every((i) => /emeraude/i.test(i.name.normalize("NFD").replace(/[\u0300-\u036f]/g, ""))),
        "recherche sans accent trouve Émeraude : " + sansAccent.length);
     const casse = shop.list({ search: "GALAXIE" });
-    ok(casse.length >= CATEGORIES.length && casse.every((i) => /galaxie/i.test(i.name)),
+    ok(casse.length >= 1 && casse.every((i) => /galaxie/i.test(i.name)),
        "recherche insensible a la casse : " + casse.length);
-    ok(shop.list({ category: "wings", style: "fire" }).length === 1, "filtres combines");
+    ok(shop.list({ category: "capes", style: "fire" }).length === 1, "filtres combines");
 
     const sorted = shop.list({ sort: "price-desc" });
     ok(sorted[0].price >= sorted[sorted.length - 1].price, "tri par prix decroissant");
 
     const st = cosmetics.stats();
-    ok(st.owned === 2 && st.total === cosmetics.items.length,
+    const visibles = cosmetics.items.filter(pieceVisible).length;
+    ok(st.owned === 2 && st.total === visibles,
        "statistiques : " + st.owned + "/" + st.total);
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -4569,6 +4569,8 @@ function bankPeindre() {
   const pct = (a, b) => (b > 0 ? Math.max(0, Math.min(100, (a / b) * 100)) : 0);
   const niveauConnu = ["basic", "gold", "black"].includes(e.tier) ? e.tier : "basic";
   $("bankCarte").dataset.niveau = niveauConnu;
+  // Liseré de page a la couleur du palier (basic vert, gold or, black sombre).
+  document.body.dataset.tier = niveauConnu;
   $("bankCarteNiveau").textContent = niv.nom || e.tier;
   $("bankCarteSolde").textContent = fmtCoins(e.current) + " OC";
   $("bankCarteJauge").style.width = pct(e.current, e.current_max) + "%";
@@ -4659,7 +4661,16 @@ function bankPeindre() {
   const hist = $("bankHist");
   hist.replaceChildren();
   const lignes = Array.isArray(e.history) ? e.history : [];
-  if (!lignes.length) hist.append(el("p", "jr-vide", "Aucune operation pour l'instant."));
+  if (!lignes.length) { hist.append(el("p", "jr-vide", "Aucune operation pour l'instant.")); }
+  else {
+    const tete = el("div", "bank-op bank-op-tete");
+    tete.append(
+      el("span", "bank-op-date", "Date"),
+      el("span", "bank-op-quoi", "Operation"),
+      el("span", "bank-op-montant", "Montant"),
+      el("span", "bank-op-solde", "Solde"));
+    hist.append(tete);
+  }
   for (const h of lignes) {
     const row = el("div", "bank-op");
     let quoi = LIBELLES_OPERATION[h.type] || h.type;
@@ -4856,7 +4867,7 @@ function bankPlusCarte() {
   const prix = Array.isArray(p.engagements) && p.engagements.length ? p.engagements[0].prix : p.prix;
   const t = bankTuile("Oryven+", p.active ? "Active" : "des " + fmtCoins(prix) + " / mois", p.active ? "good" : "",
     "+" + (p.amis_max - 10) + " amis (" + p.amis_max + " au total), temps de jeu x" + p.multiplicateur_jeu
-    + ", support prioritaire 48 h, comptes hors-ligne. Bonus " + fmtCoins(p.bonus) + " OC verse a l'achat.");
+    + ", support prioritaire 48 h. Bonus " + fmtCoins(p.bonus) + " OC verse a l'achat.");
   t.classList.add("bank-niv");
   if (p.active) {
     t.classList.add("actuel");

@@ -125,25 +125,25 @@ const CLE = "a".repeat(32);
     assert.match(r.message, /insuffisant/);
   });
 
-  console.log("\n=== 11. Comptes hors-ligne et Licence Oryven+ ===");
+  console.log("\n=== 11. Comptes hors-ligne reserves aux administrateurs ===");
   const T = 1_800_000_000_000;
-  await test("Oryven+ active : lancement hors-ligne permis", () => {
-    assert.strictEqual(droitHorsLigne({ plusJusqua: T + 1000, maintenant: T }), true);
+  await test("administrateur : lancement hors-ligne permis", () => {
+    assert.strictEqual(droitHorsLigne({ admin: true }), true);
   });
-  await test("Oryven+ expiree : lancement refuse", () => {
-    assert.strictEqual(droitHorsLigne({ plusJusqua: T, maintenant: T }), false);
-    assert.strictEqual(droitHorsLigne({ plusJusqua: 0, maintenant: T }), false);
+  await test("porte de developpement : permis", () => {
+    assert.strictEqual(droitHorsLigne({ dev: true }), true);
   });
-  await test("renouvelee : de nouveau lancable", () => {
-    assert.strictEqual(droitHorsLigne({ plusJusqua: T + 7 * 86400000, maintenant: T + 1 }), true);
+  await test("ni admin ni dev : refuse", () => {
+    assert.strictEqual(droitHorsLigne({}), false);
+    assert.strictEqual(droitHorsLigne({ admin: false, dev: false }), false);
   });
-  await test("administrateur ou porte de developpement : inchanges", () => {
-    assert.strictEqual(droitHorsLigne({ admin: true, maintenant: T }), true);
-    assert.strictEqual(droitHorsLigne({ dev: true, maintenant: T }), true);
+  await test("Oryven+ n'ouvre plus le hors-ligne (le parametre est ignore)", () => {
+    // Regression : avant le 10/12/2026, une echeance Oryven+ suffisait.
+    assert.strictEqual(droitHorsLigne({ plusJusqua: T + 7 * 86400000, maintenant: T }), false);
   });
   const main = fs.readFileSync(path.join(RACINE, "main.js"), "utf8");
-  await test("le lancement hors-ligne passe par droitHorsLigne", () => {
-    assert.ok(/if \(!droitHorsLigne\(\{ admin: adminVerifie, dev: devHorsLigne, plusJusqua \}\)\)/.test(main));
+  await test("le lancement hors-ligne passe par droitHorsLigne (admin/dev seulement)", () => {
+    assert.ok(/if \(!droitHorsLigne\(\{ admin: adminVerifie, dev: devHorsLigne \}\)\)/.test(main));
   });
   await test("un refus ne supprime pas le compte hors-ligne (cfg.account n'est pas touche)", () => {
     const i = main.indexOf("if (!droitHorsLigne(");
@@ -151,12 +151,14 @@ const CLE = "a".repeat(32);
     assert.ok(bloc.length > 0 && !/delete cfg\.account|cfg\.account\s*=|writeCfg/.test(bloc));
     assert.match(bloc, /reste enregistre/);
   });
-  await test("l'echeance Oryven+ vit en memoire, jamais dans config.json", () => {
-    assert.ok(/^let plusJusqua = 0;/m.test(main));
-    assert.ok(!/cfg\.plusJusqua|cfg\.oryvenPlus/.test(main));
+  await test("le refus parle d'administrateurs, pas de Licence Oryven+", () => {
+    const i = main.indexOf("if (!droitHorsLigne(");
+    const bloc = main.slice(i, i + 400);
+    assert.ok(/reserves aux administrateurs/.test(bloc));
+    assert.ok(!/Licence Oryven\+/.test(bloc));
   });
-  await test("la deconnexion et le changement de compte l'oublient", () => {
-    assert.ok((main.match(/plusJusqua = 0;/g) || []).length >= 3);
+  await test("plus aucun suivi plusJusqua dans main.js (droit admin seulement)", () => {
+    assert.ok(!/plusJusqua/.test(main));
   });
 
   console.log("\n=== Canaux IPC ===");

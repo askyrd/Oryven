@@ -1,6 +1,6 @@
 "use strict";
 
-const { buildCatalog, CATEGORIES, CATEGORIE_CAPES_ART, STYLES, RARITIES } = require("./CosmeticCatalog");
+const { buildCatalog, CATEGORIES, CATEGORIE_CAPES_ART, STYLES, RARITIES, pieceVisible } = require("./CosmeticCatalog");
 /* L'unique source de verite sur ce qui se dessine en jeu. La boutique s'y
    refere plutot que d'en tenir une troisieme copie : l'interface en avait
    deja une, et deux listes qui doivent rester d'accord finissent toujours
@@ -274,7 +274,13 @@ class CosmeticManager {
    */
   stats() {
     const st = this.save.get();
-    const possedees = this.items.filter((i) => this.owns(i.id));
+    /* L'avancement porte sur le catalogue VISIBLE (voir
+       CosmeticCatalog.SLOTS_VISIBLES) : afficher « 5 / 308 » quand la vitrine
+       ne montre que cent capes rejouerait l'incoherence « 296 / 292 » d'avant.
+       La possession, elle, reste entiere — c'est le DENOMINATEUR qu'on aligne
+       sur ce que le joueur peut voir et acheter. */
+    const visibles = this.items.filter(pieceVisible);
+    const possedees = visibles.filter((i) => this.owns(i.id));
     /* Compte sur les identifiants eux-memes, pas par difference de longueur :
        une sauvegarde reparee a la main peut porter deux fois le meme id, et
        une soustraction le compterait comme une piece disparue. */
@@ -283,9 +289,9 @@ class CosmeticManager {
 
     return {
       owned: possedees.length,
-      total: this.items.length,
-      percent: this.items.length
-        ? Math.round((possedees.length / this.items.length) * 100) : 0,
+      total: visibles.length,
+      percent: visibles.length
+        ? Math.round((possedees.length / visibles.length) * 100) : 0,
       value: possedees.reduce((s, i) => s + i.price, 0),
       equipped: Object.keys(st.equipped || {}).length,
       /* Possedees mais absentes du catalogue courant. Zero en temps normal ;
@@ -347,7 +353,11 @@ class ShopManager {
          mais le joueur doit pouvoir filtrer dessus comme sur le reste —
          sinon quatre-vingt-quatre pieces ne sont atteignables qu'en faisant
          defiler tout le catalogue. */
+      /* Seules les catégories dont l'emplacement est visible (voir
+         CosmeticCatalog.SLOTS_VISIBLES) : inutile d'offrir un filtre sur une
+         catégorie que la grille ne montre plus. */
       categories: CATEGORIES.concat([CATEGORIE_CAPES_ART])
+        .filter((c) => pieceVisible(c))
         .map((c) => ({ id: c.id, name: c.name })),
       styles: STYLES.map((s) => ({ id: s.id, name: s.name })),
       rarities: RARITIES.map((r) => ({ id: r.id, name: r.name, tint: r.tint })),
@@ -366,7 +376,10 @@ class ShopManager {
    *   sort      "price" | "price-desc" | "name" | "rarity"
    */
   list(q = {}) {
-    let out = this.cosmetics.items;
+    /* Masque de visibilité D'ABORD : les vitrines ne montrent que les
+       emplacements ouverts (capes). Avant tout autre filtre, pour que les
+       comptes affichés (« 0 / 100 ») portent sur ce que le joueur voit. */
+    let out = this.cosmetics.items.filter(pieceVisible);
 
     if (q.category) out = out.filter((i) => i.category === q.category);
     if (q.style) out = out.filter((i) => i.style === q.style);
@@ -441,7 +454,9 @@ class ShopManager {
    */
   icons() {
     const out = {};
-    for (const i of this.cosmetics.items) out[i.id] = i.icon;
+    for (const i of this.cosmetics.items) {
+      if (pieceVisible(i)) out[i.id] = i.icon;
+    }
     return out;
   }
 

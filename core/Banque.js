@@ -189,17 +189,16 @@ function createBankClient(postJson, baseUrl) {
 }
 
 /**
- * Le droit de LANCER un compte hors-ligne.
+ * Le droit de LANCER un compte hors-ligne (« crack »).
  *
- * Administrateur verifie, echappatoire de developpement, ou Licence Oryven+
- * active — son echeance vient du serveur, lue pendant CETTE session du
- * launcher avec le compte Microsoft (jamais d'un fichier modifiable a la
- * main). Expiree : les comptes restent enregistres, seul le lancement est
- * refuse ; renouvelee : ils redeviennent lancables.
+ * Reserve aux ADMINISTRATEURS verifies (ou a l'echappatoire de developpement).
+ * Depuis le 10/12/2026, la Licence Oryven+ ne l'ouvre plus : ajouter des
+ * comptes hors-ligne est un pouvoir d'administration, pas un avantage
+ * d'abonnement. Les comptes hors-ligne deja enregistres restent enregistres ;
+ * seul leur LANCEMENT est reserve aux admins.
  */
-function droitHorsLigne({ admin = false, dev = false, plusJusqua = 0, maintenant = Date.now() } = {}) {
-  if (admin || dev) return true;
-  return Number.isFinite(plusJusqua) && plusJusqua > maintenant;
+function droitHorsLigne({ admin = false, dev = false } = {}) {
+  return admin || dev;
 }
 
 module.exports = { createBankClient, verifier, nettoyer, message, droitHorsLigne, ROUTES, MONTANT_MAX };

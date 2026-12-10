@@ -49,7 +49,7 @@ const { SaveManager } = require(ROOT + "/core/SaveManager");
 const { CurrencyManager } = require(ROOT + "/core/CurrencyManager");
 const { CosmeticManager, ShopManager, requeteSure, TRIS } =
   require(ROOT + "/core/ShopManager");
-const { RARITIES, buildCatalog } = require(ROOT + "/core/CosmeticCatalog");
+const { RARITIES, buildCatalog, pieceVisible } = require(ROOT + "/core/CosmeticCatalog");
 const { EFFETS, RENDERABLE_SLOTS, LAUNCHER_SLOTS } =
   require(ROOT + "/core/CosmeticInstaller");
 
@@ -242,8 +242,11 @@ console.log("\n=== Les enumerations ne sont ecrites qu'une fois ===");
     delete require.cache[cheminShop];
     const { ShopManager: SMrecharge } = require(cheminShop);
 
+    /* slot « cape » : seuls les emplacements visibles (voir
+       CosmeticCatalog.SLOTS_VISIBLES) traversent list(). Une piece « aura »
+       serait masquee avant meme le tri, et l'ordre mesure ne dirait rien. */
     const piece = (id, rarity, price) => ({
-      id, rarity, price, slot: "aura", name: id, description: "",
+      id, rarity, price, slot: "cape", name: id, description: "",
       categoryName: "", styleName: "", icon: "",
     });
     /* Les prix sont choisis CONTRE le resultat attendu : la mythique est la
@@ -347,14 +350,18 @@ console.log("\n=== Chaque filtre retranche vraiment, de bout en bout ===");
      liste. C'est le trajet que le joueur emprunte. */
   const { dir, shop } = boutique(300);
   const tout = shop.list(requeteSure({})).length;
-  const catalogue = buildCatalog().length;
-  ok(tout === catalogue, "sans filtre, tout le catalogue : " + tout);
+  /* La vitrine ne montre que les emplacements visibles (capes). « Tout » est
+     donc le catalogue VISIBLE, pas les 308 pieces embarquees. */
+  const vitrine = buildCatalog().filter(pieceVisible).length;
+  ok(tout === vitrine, "sans filtre, toute la vitrine visible : " + tout);
 
+  /* Des filtres qui retranchent VRAIMENT parmi les capes. « effet: jeu » n'y
+     figure plus : toutes les capes se portent en jeu, il ne retrancherait
+     rien — c'est une propriete du masque, pas une regression. */
   const cas = [
-    ["effet",      { effet: "launcher" }],
-    ["effet",      { effet: "jeu" }],
+    ["category",   { category: "capes" }],
+    ["category",   { category: "capesart" }],
     ["affordable", { affordable: true }],
-    ["category",   { category: "pets" }],
     ["style",      { style: "fire" }],
     ["rarity",     { rarity: "legendary" }],
     ["search",     { search: "emeraude" }],
@@ -386,7 +393,10 @@ console.log("\n=== L'avancement de la collection compte sur une seule base ===")
      coffre pour `owned` et le catalogue pour `total` — l'en-tete de la
      boutique affichait « 296 / 292 » et un avancement de 101 %. */
   const { dir, save, cosmetics } = boutique(0);
-  const total = cosmetics.items.length;
+  /* L'avancement porte sur le catalogue VISIBLE (capes) : c'est ce que la
+     vitrine montre, et afficher un total que le joueur ne voit pas rejouerait
+     l'incoherence « 296 / 292 ». */
+  const total = cosmetics.items.filter(pieceVisible).length;
 
   const st = save.get();
   st.owned = cosmetics.items.map((i) => i.id);
@@ -404,15 +414,16 @@ console.log("\n=== L'avancement de la collection compte sur une seule base ===")
   const relu = new CosmeticManager(save, quiet);
   const s = relu.stats();
 
-  ok(s.owned === total, "owned compte les pieces du CATALOGUE : " + s.owned + " / " + total);
+  ok(s.owned === total, "owned compte les pieces VISIBLES du catalogue : " + s.owned + " / " + total);
   ok(s.owned <= s.total, "il ne depasse jamais le total : " + s.owned + " <= " + s.total);
   ok(s.percent === 100, "l'avancement vaut 100 %, pas 101 : " + s.percent + " %");
   ok(s.horsCatalogue === fantomes.length,
      "et les pieces payees que le catalogue ne propose plus sont dites a part : "
      + s.horsCatalogue);
 
-  /* La valeur et le compte parlent de la meme collection. */
-  const valeurAttendue = relu.items.filter((i) => relu.owns(i.id))
+  /* La valeur et le compte parlent de la meme collection : les pieces
+     VISIBLES possedees, comme le total ci-dessus. */
+  const valeurAttendue = relu.items.filter((i) => pieceVisible(i) && relu.owns(i.id))
     .reduce((a, i) => a + i.price, 0);
   ok(s.value === valeurAttendue,
      "value porte sur ces memes pieces : " + s.value.toLocaleString("fr-FR"));

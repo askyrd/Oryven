@@ -4,7 +4,7 @@ const { pathToFileURL } = require("url");
 const ROOT = path.resolve(__dirname, "..");
 const { createFakeBase44 } = require("./helpers/fake-base44");
 const { createFakeKv, createFakeMojang, createRelayFetch, relayReq } = require("./helpers/fake-relay");
-const { buildCatalog } = require("../core/CosmeticCatalog");
+const { buildCatalog, pieceVisible } = require("../core/CosmeticCatalog");
 const fs = require("fs");
 const { SaveManager } = require(ROOT + "/core/SaveManager");
 const { CosmeticManager, ShopManager } = require(ROOT + "/core/ShopManager");
@@ -201,13 +201,17 @@ const req = (p, body, token = T_ALICE) => relayReq(p, body, token);
     ok(poids < 200 * 1024,
        "une liste complete reste sous 200 Ko : " + Math.round(poids / 1024) + " Ko");
 
-    /* Chaque piece DOIT avoir son icone dans le lot separe. Une seule
-       manquante, et sa carte est un rectangle vide dans la grille. */
+    /* Chaque piece VISIBLE dans la vitrine DOIT avoir son icone dans le lot
+       separe. Une seule manquante, et sa carte est un rectangle vide dans la
+       grille. Le lot ne couvre que ce que la boutique montre (capes,
+       CosmeticCatalog.SLOTS_VISIBLES) : inutile d'embarquer l'icone d'une
+       piece qu'aucune grille n'affiche. */
     const icones = shop.icons();
-    const sans = cosmetics.items.filter((i) => !icones[i.id]);
+    const visibles = cosmetics.items.filter(pieceVisible);
+    const sans = visibles.filter((i) => !icones[i.id]);
     ok(sans.length === 0,
        sans.length ? "sans icone : " + sans.slice(0, 3).map((i) => i.id).join(", ")
-                   : "les " + cosmetics.items.length + " pieces ont leur icone");
+                   : "les " + visibles.length + " pieces visibles ont leur icone");
     ok(Object.values(icones).every((v) => typeof v === "string" && v.startsWith("<svg")),
        "toutes sont du SVG — le Locker les rastérise telles quelles");
 

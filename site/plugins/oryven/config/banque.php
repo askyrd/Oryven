@@ -7,7 +7,8 @@
  * Tous les montants sont des entiers (Ory Coins). Les taux d'interet sont en
  * points de base : 150 = 1,5 %.
  *
- * Le bonus Oryven+ (500) superieur a son prix (250) est VOULU par Askyrd.
+ * Le bonus Oryven+ (750) superieur a son prix (250) est VOULU par Askyrd : il
+ * compense le retrait des comptes hors-ligne d'Oryven+ (reserves aux admins).
  */
 
 return [
@@ -81,7 +82,7 @@ return [
         'nom' => 'Licence Oryven+',
         'prix' => 250,
         'duree_jours' => 7,
-        'bonus' => 500,
+        'bonus' => 750,
         'amis_max' => 35,
         'multiplicateur_jeu' => 2,
     ],

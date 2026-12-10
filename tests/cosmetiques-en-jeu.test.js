@@ -429,11 +429,12 @@ console.log("\n=== L'interface ne tient plus sa propre liste ===");
      « Pas encore actif » sur tout le catalogue — l'effet etant absent, la
      valeur de repli s'appliquerait partout.
 
-     Ce test exigeait les TROIS etats. Il n'en reste que deux occupes, et
-     c'est la le resultat cherche : « inactif » existe toujours dans le code
-     — il attend un emplacement futur qu'aucun rendu ne suivrait — mais plus
-     une seule piece achetable n'y tombe. On assure donc l'inverse de ce
-     qu'on assurait : qu'aucune piece ne soit inerte. */
+     Ce test exigeait les TROIS etats, puis deux. Depuis le masque capes
+     (CosmeticCatalog.SLOTS_VISIBLES, 10/12/2026), la vitrine ne montre que des
+     capes, toutes rendues en jeu : il n'en reste qu'UN occupe, « jeu ». Ce qui
+     doit rester vrai ne change pas : aucune piece visible n'est inerte, et
+     l'etat « jeu » est bien peuple. « inactif » et « launcher » existent
+     toujours dans le code, mais aucune piece de la vitrine n'y tombe. */
   const { CosmeticManager, ShopManager } = require(ROOT + "/core/ShopManager.js");
   const save = { get: () => ({}), set: () => {} };
   const muet = { info() {}, warn() {}, error() {} };
@@ -443,8 +444,8 @@ console.log("\n=== L'interface ne tient plus sa propre liste ===");
   const effets = {};
   for (const i of shop.list({})) effets[i.effet] = (effets[i.effet] || 0) + 1;
 
-  ok(!effets.inactif && effets.jeu > 0 && effets.launcher > 0,
-     "aucune piece inerte, et les deux etats utiles sont peuples : "
+  ok(!effets.inactif && effets.jeu > 0,
+     "aucune piece inerte dans la vitrine, et l'etat « jeu » est peuple : "
      + JSON.stringify(effets));
   const rendus = new Set(CosmeticInstaller.renderableSlots());
   const liste = shop.list({});
