@@ -86,6 +86,14 @@ public class EverGreenBoutiqueScreen extends Screen {
     private String arme = null;
     private long armeJusqua = 0;
 
+    /* Apercu qui tourne : l'angle (0 = face, 180 = dos), l'etat du glisser, et
+       le rectangle du dessin pour savoir ou le glisser commence. Coordonnees en
+       repere agrandi d'Echelle, comme la souris dans mouseClicked. */
+    private float apercuYaw = 0f;
+    private boolean apercuGlisse = false;
+    private int apercuDernierX = 0;
+    private int apX, apY, apW, apH;
+
     private static final java.util.Map<String, String> LIBELLES = new java.util.LinkedHashMap<String, String>();
     static {
         LIBELLES.put("cape", "Capes");
@@ -596,7 +604,7 @@ public class EverGreenBoutiqueScreen extends Screen {
         BoutiqueEverGreen.Piece p = pieceChoisie();
         int bas = p == null ? 34 : 92;
         int hApercu = Math.max(40, h - bas);
-        drawApercu(ctx, x, y, DETAIL_W, hApercu, mouseX, mouseY);
+        drawApercu(ctx, x, y, DETAIL_W, hApercu);
 
         int ty = y + hApercu;
         Draw.rect(ctx, x + 8, ty, DETAIL_W - 16, 1, Draw.alpha(Draw.LINE, 220));
@@ -657,7 +665,7 @@ public class EverGreenBoutiqueScreen extends Screen {
      * souris (la cape est dans le dos) ; depuis l'ecran-titre, il n'y a pas
      * d'entite : on compose le joueur a plat depuis son skin.
      */
-    private void drawApercu(DrawContext ctx, int x, int y, int w, int h, int mouseX, int mouseY) {
+    private void drawApercu(DrawContext ctx, int x, int y, int w, int h) {
         if (client == null || h < 50) return;
         if (client.player == null) {
             dessinerApercuAPlat(ctx, x, y, w, h);
@@ -666,13 +674,27 @@ public class EverGreenBoutiqueScreen extends Screen {
         int taille = Math.max(28, Math.min(58, h / 3));
         int cx = x + w / 2;
         int piedsY = y + (h + taille * 3) / 2 - taille / 2;
+
+        /* Le rectangle du dessin, pour que le glisser ne tourne le joueur que
+           si on l'a saisi lui, pas une tuile ou un bouton. */
+        apX = x; apY = y; apW = w; apH = h;
+
         try {
-            SurvivalInventoryScreen.renderEntity(cx, piedsY, taille,
-                (float) (cx - mouseX), (float) (piedsY - taille * 2 - mouseY), client.player);
+            /* On passe une souris CENTREE (deltas nuls) : aucun regard vers le
+               curseur, aucune inclinaison. C'est le mixin qui impose le lacet
+               du corps depuis apercuYaw, sans le plafond de la methode. */
+            ApercuTournant.yaw = apercuYaw;
+            ApercuTournant.actif = true;
+            try {
+                SurvivalInventoryScreen.renderEntity(cx, piedsY, taille, 0f, 0f, client.player);
+            } finally {
+                ApercuTournant.actif = false;
+            }
         } catch (Throwable t) {
+            ApercuTournant.actif = false;
             Draw.centered(ctx, "apercu indisponible", cx, y + h / 2 - 4, Draw.MUTED);
         }
-        Draw.centered(ctx, "Glisse la souris", cx, y + h - 12, Draw.MUTED);
+        Draw.centered(ctx, "Glisse pour tourner", cx, y + h - 12, Draw.MUTED);
     }
 
     /* Pas de DrawContext ici : cette methode lie une texture et la dessine
@@ -865,6 +887,14 @@ public class EverGreenBoutiqueScreen extends Screen {
             return;
         }
 
+        /* Saisir l'apercu arme le glisser : le joueur tournera tant qu'on
+           garde le bouton. L'apercu ne porte aucune zone cliquable, donc on
+           continue quand meme la recherche de zone (il n'y en aura pas la). */
+        if (Draw.hover(mouseX, mouseY, apX, apY, apW, apH)) {
+            apercuGlisse = true;
+            apercuDernierX = mouseX;
+        }
+
         /* La derniere zone posee est dessinee par-dessus : elle gagne. */
         for (int i = hotspots.size() - 1; i >= 0; i--) {
             Hotspot h = hotspots.get(i);
@@ -877,6 +907,29 @@ public class EverGreenBoutiqueScreen extends Screen {
             return;
         }
         super.mouseClicked(mouseXReel, mouseYReel, button);
+    }
+
+    @Override
+    protected void mouseDragged(int mouseXReel, int mouseYReel, int button, long t) {
+        if (apercuGlisse && button == 0) {
+            final float f = Echelle.facteur(this.width);
+            final int mouseX = Echelle.virtuel(mouseXReel, f);
+            apercuYaw = norme(apercuYaw + (mouseX - apercuDernierX) * 1.2f);
+            apercuDernierX = mouseX;
+        }
+        super.mouseDragged(mouseXReel, mouseYReel, button, t);
+    }
+
+    @Override
+    protected void mouseReleased(int mouseXReel, int mouseYReel, int button) {
+        if (button == 0) apercuGlisse = false;
+        super.mouseReleased(mouseXReel, mouseYReel, button);
+    }
+
+    /** Ramene un angle dans [0, 360). */
+    private static float norme(float a) {
+        a %= 360f;
+        return a < 0 ? a + 360f : a;
     }
 
     @Override

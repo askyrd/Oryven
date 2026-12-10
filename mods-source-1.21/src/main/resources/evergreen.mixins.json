@@ -21,7 +21,8 @@
     "JetonJournalMixin",
     "ClientBrandMixin",
     "RegardLibreMixin",
-    "RegardLibreCameraMixin"
+    "RegardLibreCameraMixin",
+    "ApercuEntiteMixin"
   ],
   "injectors": {
     "defaultRequire": 1

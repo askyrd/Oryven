@@ -91,9 +91,14 @@ console.log("\n=== Aucun mixin : le jeu doit toujours demarrer ===");
   const sansCommentaires = (s) =>
     s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
 
+  /* Une injection n'est pas que @Inject : @Redirect, @ModifyVariable et leurs
+     cousins modifient aussi le bytecode et peuvent rater leur cible. Ne compter
+     que @Inject laissait un @Redirect sur un ecran passer pour « 0 injection »
+     et rougir a tort (ApercuEntiteMixin, qui detourne le lacet du corps pour
+     l'apercu tournant). On compte donc tous les injecteurs du projet. */
   for (const [nom, cible, brut] of surEcran) {
     const src = sansCommentaires(brut);
-    const injections = (src.match(/@Inject\(/g) || []).length;
+    const injections = (src.match(/@(?:Inject|Redirect|ModifyVariable|ModifyArg|ModifyConstant)\(/g) || []).length;
     const souples = (src.match(/require\s*=\s*0/g) || []).length;
     ok(injections > 0 && souples === injections,
        nom + " vise " + cible + " et chacune de ses " + injections

@@ -27,7 +27,8 @@
     "MoletteZoomMixin",
     "ViseurVanillaMixin",
     "RegardLibreMixin",
-    "RegardLibreCameraMixin"
+    "RegardLibreCameraMixin",
+    "ApercuEntiteMixin"
   ],
   "injectors": {
     "defaultRequire": 1

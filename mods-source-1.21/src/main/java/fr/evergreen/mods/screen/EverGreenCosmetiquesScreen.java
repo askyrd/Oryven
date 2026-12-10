@@ -195,6 +195,13 @@ public class EverGreenCosmetiquesScreen extends Screen {
     /* Le facteur d'Echelle de l'image en cours, pour l'apercu d'entite. */
     private float facteurCourant = 1f;
 
+    /* Apercu qui tourne : l'angle (0 = face, 180 = dos), l'etat du glisser, et
+       le rectangle du dessin (repere agrandi d'Echelle) pour savoir ou le
+       glisser commence. */
+    private float apercuYaw = 0f;
+    private boolean apercuGlisse = false;
+    private int apX, apY, apW, apH;
+
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         final float f = Echelle.facteur(this.width);
@@ -245,7 +252,7 @@ public class EverGreenCosmetiquesScreen extends Screen {
                   PAD, PAD + 14, Draw.MUTED);
         Draw.rect(ctx, PAD, PAD + 26, width - PAD * 2, 1, Draw.LINE);
 
-        drawApercu(ctx, mouseX, mouseY);
+        drawApercu(ctx);
         if (boutique) drawBoutique(ctx, mouseX, mouseY);
         else drawListe(ctx, equipes);
         drawPied(ctx, mouseX, mouseY);
@@ -270,7 +277,7 @@ public class EverGreenCosmetiquesScreen extends Screen {
     }
 
     /** La colonne de droite : le personnage, tel qu'il est en jeu. */
-    private void drawApercu(DrawContext ctx, int mouseX, int mouseY) {
+    private void drawApercu(DrawContext ctx) {
         final int largeur = 150;
         final int x = width - PAD - largeur;
         final int y = PAD + 40;
@@ -278,6 +285,10 @@ public class EverGreenCosmetiquesScreen extends Screen {
 
         Draw.panel(ctx, x, y, largeur, hauteur, Draw.BG2, Draw.LINE);
         Draw.text(ctx, "APERCU", x + 10, y + 8, Draw.ACCENT_T);
+
+        /* Le rectangle du dessin : le glisser ne tourne le joueur que si on l'a
+           saisi lui. */
+        apX = x; apY = y; apW = largeur; apH = hauteur;
 
         if (client == null || client.player == null) {
             /* Depuis le menu principal il n'y a pas de joueur a dessiner —
@@ -308,19 +319,33 @@ public class EverGreenCosmetiquesScreen extends Screen {
            Dans le repere agrandi d'Echelle, le personnage sortait donc de
            son cadre. On reconvertit tout — cadre, taille, souris. */
         final float f = facteurCourant;
+        /* Souris CENTREE sur le cadre (deltas nuls) : aucun regard vers le
+           curseur, aucune inclinaison. C'est le mixin (ApercuEntiteMixin) qui
+           impose le lacet du corps depuis apercuYaw, sans le plafond de la
+           methode — c'est ainsi qu'on voit le dos, donc la cape. */
+        final float mcx = (x + largeur / 2f) * f;
+        final float mcy = ((y + 20 + cy) / 2f) * f;
         try {
-            InventoryScreen.drawEntity(ctx,
-                Math.round((x + 6) * f), Math.round((y + 20) * f),
-                Math.round((x + largeur - 6) * f), Math.round(cy * f),
-                Math.max(1, Math.round(taille * f)), 0.0625f,
-                mouseX * f, mouseY * f, client.player);
+            ApercuTournant.yaw = apercuYaw;
+            ApercuTournant.actif = true;
+            try {
+                InventoryScreen.drawEntity(ctx,
+                    Math.round((x + 6) * f), Math.round((y + 20) * f),
+                    Math.round((x + largeur - 6) * f), Math.round(cy * f),
+                    Math.max(1, Math.round(taille * f)), 0.0625f,
+                    mcx, mcy, client.player);
+            } finally {
+                ApercuTournant.actif = false;
+            }
         } catch (Throwable t) {
             /* Le rendu d'entite dans une interface touche a beaucoup de
                choses. S'il echoue, l'ecran doit rester lisible : la liste a
                gauche est l'essentiel, l'apercu le confort. */
+            ApercuTournant.actif = false;
             Draw.centered(ctx, "Apercu indisponible",
                           x + largeur / 2, y + hauteur / 2 - 4, Draw.MUTED);
         }
+        Draw.centered(ctx, "Glisse pour tourner", x + largeur / 2, y + hauteur - 9, Draw.MUTED);
     }
 
     /**
@@ -828,6 +853,11 @@ public class EverGreenCosmetiquesScreen extends Screen {
 
         if (click.button() != 0) return super.mouseClicked(click, doubleClic);
 
+        /* Saisir l'apercu arme le glisser : le joueur tournera tant qu'on garde
+           le bouton. L'apercu ne porte aucune zone cliquable. */
+        boolean surApercu = Draw.hover(mx, my, apX, apY, apW, apH);
+        if (surApercu) apercuGlisse = true;
+
         for (int i = hotspots.size() - 1; i >= 0; i--) {
             Hotspot h = hotspots.get(i);
             if (!Draw.hover(mx, my, h.x(), h.y(), h.w(), h.h())) continue;
@@ -838,7 +868,30 @@ public class EverGreenCosmetiquesScreen extends Screen {
             }
             return true;
         }
+        if (surApercu) return true;
         return super.mouseClicked(click, doubleClic);
+    }
+
+    @Override
+    public boolean mouseDragged(net.minecraft.client.gui.Click click, double dx, double dy) {
+        if (apercuGlisse && click.button() == 0) {
+            final float f = Echelle.facteur(this.width);
+            apercuYaw = norme(apercuYaw + (float) (dx / f) * 1.3f);
+            return true;
+        }
+        return super.mouseDragged(click, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(net.minecraft.client.gui.Click click) {
+        if (click.button() == 0) apercuGlisse = false;
+        return super.mouseReleased(click);
+    }
+
+    /** Ramene un angle dans [0, 360). */
+    private static float norme(float a) {
+        a %= 360f;
+        return a < 0 ? a + 360f : a;
     }
 
     @Override

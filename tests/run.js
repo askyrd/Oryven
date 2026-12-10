@@ -411,63 +411,57 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   logs.push("code valide            : " + $("claimState").textContent);
   logs.push("solde apres code       : " + $("coinsN").textContent);
 
-  // --- Theme apporte par un fond equipe ---
-  $("shopCat").value = "backgrounds"; $("shopCat").dispatchEvent(new w.Event("change"));
-  $("shopSort").value = "price"; $("shopSort").dispatchEvent(new w.Event("change"));
-  await wait(320);
-  const bg = $("shopGrid").children[0];
-  logs.push("1er fond               : " + bg.querySelector(".piece-name").textContent);
-  bg.querySelector(".piece-act").click();   // acheter
-  await wait(320);
-  $("shopGrid").children[0].querySelector(".piece-act").click();   // equiper
-  await wait(400);
-  /* Ces quatre-la sont des ATTENTES, pas des mesures : si la categorie
-     choisie n'est pas celle qu'on croit, ou si le theme ne s'applique pas,
-     le banc doit tomber. C'est leur mutisme qui a laisse passer un double de
-     test sans `shopIcons`. */
-  exige(/^Fond /.test(bg.querySelector(".piece-name").textContent),
-        "la grille filtree montre bien un fond");
-  exige($("bgTint").classList.contains("on"), "teinte appliquee");
-  exige($("bgTint").style.background.length > 20, "degrade pose");
-  exige(w.document.querySelector(".rail").classList.contains("themed"),
-        "rail theme");
-
-  $("shopGrid").children[0].querySelector(".piece-act").click();   // retirer
-  await wait(400);
-  exige(!$("bgTint").classList.contains("on"), "teinte retiree");
+  // --- Seules les capes sont visibles (voir CosmeticCatalog.pieceVisible) ---
+  //
+  // Un fond equipe donnait jadis son theme a la boutique (teinte + rail). Les
+  // fonds — comme tout cosmetique hors cape — sont desormais masques partout :
+  // la categorie « Fonds » n'est plus proposee, et la boutique ne liste que des
+  // capes. On verifie ce masquage, qu'on ne peut plus declencher autrement, au
+  // lieu d'un theme devenu inatteignable depuis l'interface.
+  $("shopCat").value = ""; $("shopCat").dispatchEvent(new w.Event("change"));
+  await wait(200);
+  const cats = [...$("shopCat").options].map((o) => o.value).filter(Boolean);
+  exige(cats.length > 0, "la boutique propose au moins une categorie");
+  exige(cats.every((c) => c === "capes" || c === "capesart"),
+        "la boutique ne liste que des categories de capes : " + cats.join(", "));
+  exige(!cats.includes("backgrounds"), "la categorie « Fonds » n'est plus proposee");
+  exige($("shopGrid").children.length > 0, "la boutique montre des pieces");
 
   /* --- Ce que l'interface transmet a l'apercu 3D ---
    *
-   * Les compagnons sont le premier cosmetique a avoir un vrai modele, et
-   * l'apercu ne le trouve que si `selectLockerPiece` lui passe
-   * l'IDENTIFIANT de l'article en plus de son emplacement. L'icone, elle,
-   * ne suffit plus.
+   * L'apercu ne retrouve l'article que si `selectLockerPiece` lui passe
+   * l'IDENTIFIANT en plus de son emplacement. L'icone, elle, ne suffit plus.
    *
-   * Ce banc n'a pas de WebGL : on ne peut pas construire la creature ici.
-   * Mais on peut verifier la couture, et c'est la qu'une rupture serait
-   * muette — `lockerShowCosmetic` est appelee dans un `try/catch` qui avale
-   * tout, exactement comme le faisait `initShop` avant qu'on ne regarde.
+   * Autrefois on l'eprouvait sur un compagnon, premier cosmetique a modele.
+   * Depuis que seules les capes sont visibles (voir CosmeticCatalog.pieceVisible),
+   * la grille n'en montre plus : on verifie donc la meme couture sur une cape
+   * illustree, qui a elle aussi un visuel a transmettre.
    *
-   * On pose donc un double a la place du module 3D, et on lit ce qu'il
-   * recoit. Sans le troisieme argument, le launcher afficherait une icone
-   * plate sur un article qui a un modele, sans que rien ne le signale. */
+   * Ce banc n'a pas de WebGL : on ne peut pas construire le rendu ici. Mais on
+   * peut verifier la couture, et c'est la qu'une rupture serait muette —
+   * `lockerShowCosmetic` est appelee dans un `try/catch` qui avale tout,
+   * exactement comme le faisait `initShop` avant qu'on ne regarde.
+   *
+   * On pose donc un double a la place du module 3D, et on lit ce qu'il recoit.
+   * Sans le troisieme argument, le launcher afficherait une icone plate sur un
+   * article qui a un visuel, sans que rien ne le signale. */
   const vus = [];
   w.lockerShowCosmetic = async (icone, slot, id) => { vus.push({ icone, slot, id }); };
 
-  $("shopCat").value = "pets"; $("shopCat").dispatchEvent(new w.Event("change"));
+  $("shopCat").value = "capesart"; $("shopCat").dispatchEvent(new w.Event("change"));
   await wait(320);
-  const compagnon = $("shopGrid").children[0];
-  exige(!!compagnon, "la grille filtree sur les compagnons n'est pas vide");
-  if (compagnon) {
-    exige(/^Compagnon /.test(compagnon.querySelector(".piece-name").textContent),
-          "la grille montre bien un compagnon");
-    compagnon.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  const capeArt = $("shopGrid").children[0];
+  exige(!!capeArt, "la grille filtree sur les capes illustrees n'est pas vide");
+  if (capeArt) {
+    exige((capeArt.querySelector(".piece-name").textContent || "").trim().length > 0,
+          "la grille montre bien une cape");
+    capeArt.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
     await wait(200);
     const dernier = vus[vus.length - 1];
     exige(!!dernier, "l'apercu a bien ete sollicite");
     if (dernier) {
-      exige(dernier.slot === "pet", "l'emplacement transmis est « pet » : " + dernier.slot);
-      exige(/^pets\.[a-z]+$/.test(String(dernier.id)),
+      exige(dernier.slot === "cape", "l'emplacement transmis est « cape » : " + dernier.slot);
+      exige(/^capesart\.[a-z0-9]+$/.test(String(dernier.id)),
             "l'identifiant de l'article est transmis : " + dernier.id);
     }
   }
