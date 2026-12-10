@@ -165,6 +165,27 @@ public final class SkinEverGreen {
     }
 
     /* ------------------------------------------------------------------ */
+    /* Acces pour l'apercu 3D hors-partie (EverGreenBoutique/Cosmetiques)  */
+    /* ------------------------------------------------------------------ */
+
+    /** La texture du skin (chargee au besoin), ou null. */
+    public static Identifier texture() {
+        return get();
+    }
+
+    /** Variante fine (bras de 3 px). */
+    public static boolean mince() {
+        return estFin();
+    }
+
+    /** Vrai si le skin est une planche 64x64 (donc avec les calques du dessus :
+        manches, surpantalons, veste). Un vieux skin 64x32 n'en a pas. */
+    public static boolean calques64() {
+        get();
+        return hauteurImage == 64;
+    }
+
+    /* ------------------------------------------------------------------ */
     /* Texture                                                             */
     /* ------------------------------------------------------------------ */
 

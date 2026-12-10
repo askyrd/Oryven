@@ -94,6 +94,13 @@ public class EverGreenBoutiqueScreen extends Screen {
     private int apercuDernierX = 0;
     private int apX, apY, apW, apH;
 
+    /* Modele 3D pour l'apercu hors-partie (ecran-titre). Construit une fois,
+       refait seulement si la variante du skin (fin/large) change. La cape est
+       une piece a part, calquee sur la cape vanilla (10x16x1, texture 64x32). */
+    private net.minecraft.client.render.entity.model.PlayerEntityModel apModele;
+    private boolean apModeleMince;
+    private net.minecraft.client.render.model.ModelPart apCape;
+
     private static final java.util.Map<String, String> LIBELLES = new java.util.LinkedHashMap<String, String>();
     static {
         LIBELLES.put("cape", "Capes");
@@ -668,7 +675,13 @@ public class EverGreenBoutiqueScreen extends Screen {
     private void drawApercu(DrawContext ctx, int x, int y, int w, int h) {
         if (client == null || h < 50) return;
         if (client.player == null) {
-            dessinerApercuAPlat(ctx, x, y, w, h);
+            /* Ecran-titre : pas d'entite joueur. On rend quand meme un modele
+               3D tournant (skin + cape) ; si quoi que ce soit echoue, on
+               retombe sur l'apercu plat (aucune regression). */
+            boolean ok = false;
+            try { ok = dessinerApercu3DTitre(ctx, x, y, w, h); }
+            catch (Throwable t) { ok = false; }
+            if (!ok) dessinerApercuAPlat(ctx, x, y, w, h);
             return;
         }
         int taille = Math.max(28, Math.min(58, h / 3));
@@ -695,6 +708,98 @@ public class EverGreenBoutiqueScreen extends Screen {
             Draw.centered(ctx, "apercu indisponible", cx, y + h / 2 - 4, Draw.MUTED);
         }
         Draw.centered(ctx, "Glisse pour tourner", cx, y + h - 12, Draw.MUTED);
+    }
+
+    /**
+     * Apercu 3D depuis l'ecran-titre (pas d'entite joueur) : on rend le modele
+     * de joueur (skin) et une cape calquee sur la cape vanilla, tournes par
+     * apercuYaw. On reproduit la mise en place de SurvivalInventoryScreen
+     * .renderEntity (lumiere, echelle, bascule) puis celle du rendu d'entite
+     * vivante (scale -1,-1,1 + descente sur les pieds). Vrai si dessine.
+     */
+    private boolean dessinerApercu3DTitre(DrawContext ctx, int x, int y, int w, int h) {
+        net.minecraft.util.Identifier skin = fr.evergreen.mods.SkinEverGreen.texture();
+        if (skin == null) return false;
+        boolean mince = fr.evergreen.mods.SkinEverGreen.mince();
+        boolean calques = fr.evergreen.mods.SkinEverGreen.calques64();
+
+        net.minecraft.util.Identifier cape = null;
+        try {
+            if (fr.evergreen.mods.CosmeticState.has("cape")) cape = fr.evergreen.mods.CapeTexture.get();
+        } catch (Throwable ignore) { cape = null; }
+
+        if (apModele == null || apModeleMince != mince) {
+            apModele = new net.minecraft.client.render.entity.model.PlayerEntityModel(0f, mince);
+            apModeleMince = mince;
+        }
+        if (apCape == null) {
+            apCape = new net.minecraft.client.render.model.ModelPart(apModele, 0, 0);
+            apCape.setTextureSize(64, 32);
+            apCape.addCuboid(-5f, 0f, -1f, 10, 16, 1, 0f);
+        }
+
+        final int taille = Math.max(30, Math.min(60, h / 3));
+        final int cx = x + w / 2;
+        final int piedsY = y + (h + taille * 3) / 2 - taille / 2;
+        apX = x; apY = y; apW = w; apH = h;
+
+        com.mojang.blaze3d.platform.GlStateManager.enableColorMaterial();
+        com.mojang.blaze3d.platform.GlStateManager.pushMatrix();
+        com.mojang.blaze3d.platform.GlStateManager.translate((float) cx, (float) piedsY, 50f);
+        com.mojang.blaze3d.platform.GlStateManager.scale((float) (-taille), (float) taille, (float) taille);
+        com.mojang.blaze3d.platform.GlStateManager.rotate(180f, 0f, 0f, 1f);
+        /* Tourne-disque : le lacet du corps, pilote au glisser. */
+        com.mojang.blaze3d.platform.GlStateManager.rotate(apercuYaw, 0f, 1f, 0f);
+        net.minecraft.client.render.DiffuseLighting.enableNormally();
+        /* Mise en place du rendu d'entite vivante : retourne le modele (qui
+           pointe vers le bas) et le pose sur ses pieds. */
+        com.mojang.blaze3d.platform.GlStateManager.scale(-1f, -1f, 1f);
+        com.mojang.blaze3d.platform.GlStateManager.translate(0f, -1.5078125f, 0f);
+        com.mojang.blaze3d.platform.GlStateManager.enableDepthTest();
+        com.mojang.blaze3d.platform.GlStateManager.color(1f, 1f, 1f, 1f);
+
+        final float s = 0.0625f;
+        apModele.child = false;
+        apModele.riding = false;
+        client.getTextureManager().bindTexture(skin);
+        apModele.head.render(s);
+        apModele.hat.render(s);
+        apModele.body.render(s);
+        apModele.rightArm.render(s);
+        apModele.leftArm.render(s);
+        apModele.rightLeg.render(s);
+        apModele.leftLeg.render(s);
+        if (calques) {
+            apModele.jacket.render(s);
+            apModele.rightSleeve.render(s);
+            apModele.leftSleeve.render(s);
+            apModele.rightPants.render(s);
+            apModele.leftPants.render(s);
+        }
+
+        if (cape != null) {
+            client.getTextureManager().bindTexture(cape);
+            com.mojang.blaze3d.platform.GlStateManager.pushMatrix();
+            /* Derriere les epaules, face peinte vers l'exterieur (meme principe
+               que la cape vanilla : on avance d'un peu puis demi-tour). */
+            com.mojang.blaze3d.platform.GlStateManager.translate(0f, 0f, 0.125f);
+            com.mojang.blaze3d.platform.GlStateManager.rotate(180f, 0f, 1f, 0f);
+            apCape.render(s);
+            com.mojang.blaze3d.platform.GlStateManager.popMatrix();
+        }
+
+        net.minecraft.client.render.DiffuseLighting.disable();
+        com.mojang.blaze3d.platform.GlStateManager.popMatrix();
+        com.mojang.blaze3d.platform.GlStateManager.enableTexture();
+        com.mojang.blaze3d.platform.GlStateManager.color(1f, 1f, 1f, 1f);
+
+        String nom = "";
+        try { nom = fr.evergreen.mods.SkinEverGreen.pseudo(); } catch (Throwable ignore) { nom = ""; }
+        if (nom != null && nom.length() > 0) {
+            Draw.centered(ctx, Draw.truncate(nom, w - 12), cx, y + h - 24, Draw.TEXT);
+        }
+        Draw.centered(ctx, "Glisse pour tourner", cx, y + h - 12, Draw.MUTED);
+        return true;
     }
 
     /* Pas de DrawContext ici : cette methode lie une texture et la dessine
