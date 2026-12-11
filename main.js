@@ -1830,10 +1830,30 @@ const TAILLES_FENETRE = new Set(["small", "medium", "large", "maximized"]);
  */
 const CLIENT_ID_EVERGREEN = "4f39d714-ebc4-4a9d-a021-5440c76d5c5e";
 
+/* Identifiants qui ne doivent JAMAIS l'emporter sur le notre. Jusqu'a la
+   1.26.1, l'identifiant integre portait une coquille (ebcd au lieu de ebc4),
+   et publicCfg() le renvoyait a l'interface, qui le reecrivait dans
+   config.json a chaque « Enregistrer ». Ce config.json survit a la
+   reinstallation : sans ce filtre, la correction ne parvenait jamais aux
+   joueurs qui avaient deja ouvert les options une fois. */
+const CLIENT_IDS_PERIMES = new Set([
+  "4f39d714-ebcd-4a9d-a021-5440c76d5c5e",
+]);
+
 /** L'identifiant reellement utilise : celui du joueur, sinon le notre. */
 function clientIdActif() {
   const perso = String((cfg && cfg.clientId) || "").trim();
+  if (CLIENT_IDS_PERIMES.has(perso.toLowerCase())) return CLIENT_ID_EVERGREEN;
   return perso.length >= 10 ? perso : CLIENT_ID_EVERGREEN;
+}
+
+/** Ce qui merite d'etre ecrit dans config.json : rien si c'est le notre
+    ou un perime, pour que le defaut integre continue de suivre les mises a
+    jour au lieu d'etre fige dans les reglages du joueur. */
+function clientIdAEnregistrer(v) {
+  const id = String(v || "").trim();
+  if (!id || id === CLIENT_ID_EVERGREEN || CLIENT_IDS_PERIMES.has(id.toLowerCase())) return "";
+  return id;
 }
 
 function publicCfg() {
@@ -2019,6 +2039,14 @@ ipcMain.handle("cfg-set", (_e, patch) => {
   for (const [k, v] of Object.entries(patch)) {
     if (!ALLOWED_KEYS.has(k)) continue;
     const refuser = (error) => refus.push({ cle: k, error });
+    /* L'interface renvoie l'identifiant qu'elle a recu de publicCfg() :
+       c'est le notre dans l'immense majorite des cas, et l'ecrire le
+       figerait dans config.json. Voir clientIdAEnregistrer(). */
+    if (k === "clientId") {
+      if (typeof v !== "string" || v.length > 100) continue;
+      cfg.clientId = clientIdAEnregistrer(v);
+      continue;
+    }
     if (k === "servers") {
       if (!Array.isArray(v)) continue;
       cfg.servers = v.filter((x) => typeof x === "string" && x.length < 260).slice(0, 100);
@@ -5609,6 +5637,8 @@ ipcMain.handle("server-ping", (_e, address) => pingServeur(address));
 const EXTERNAL_ALLOW = [
   "microsoft.com", "login.microsoftonline.com", "minecraft.net",
   "xbox.com", "aka.ms", "portal.azure.com", "adoptium.net",
+  /* La page de telechargement : le bandeau de mise a jour l'ouvre. */
+  "oryven-client.com",
 ];
 
 ipcMain.handle("open-external", (_e, url) => {

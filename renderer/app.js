@@ -4241,6 +4241,7 @@ const DEMARRAGE_PLAFOND_MS = 5000;
         + " (tu es en v" + v.courante + ").", "sys");
     }
     if ((v.obsolete || !v.aJour) && v.notes) pushLog(v.notes, "sys");
+    if (v.obsolete || !v.aJour) afficherBandeauMaj(v);
   }).catch(() => { /* jamais bloquant : une panne de relais ne regarde pas le joueur */ }));
 
   /* N'attend pas la session : la liste de Mojang n'en depend pas. Elle
@@ -7837,3 +7838,22 @@ $("claimModal").addEventListener("click", (e) => {
 /* Amorcage */
 refreshWallet();
 applyTheme();
+
+/* Bandeau de mise a jour : ouvre la page de telechargement du site. Le
+   launcher ne telecharge ni n'execute rien lui-meme (voir verifierVersion
+   cote principal) ; il montre seulement, bien en vue, ou aller. */
+function afficherBandeauMaj(v) {
+  const b = $("majBandeau");
+  if (!b || !v || !v.derniere) return;
+  $("majTxt").textContent = v.obsolete
+    ? "Cette version (v" + v.courante + ") a ete retiree. Installe la v" + v.derniere + " pour continuer."
+    : "Mise a jour disponible : v" + v.derniere + " (tu es en v" + v.courante + ").";
+  b.classList.toggle("obsolete", !!v.obsolete);
+  const url = v.url || "https://oryven-client.com/telecharger";
+  $("majOuvrir").onclick = async () => {
+    const r = await eg.openExternal(url).catch(() => null);
+    if (!r || !r.ok) pushLog("Impossible d'ouvrir la page : va sur oryven-client.com/telecharger", "err");
+  };
+  $("majFermer").onclick = () => { b.hidden = true; };
+  b.hidden = false;
+}

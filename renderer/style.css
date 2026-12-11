@@ -2872,3 +2872,20 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   .inv-rang { grid-template-columns: minmax(170px, 2fr) 1fr .8fr 100px; }
   .inv-rang > :nth-child(4), .inv-rang > :nth-child(5) { display: none; }
 }
+
+/* Bandeau de mise a jour du launcher (sous la barre superieure). */
+.maj-bandeau {
+  display: flex; align-items: center; gap: 12px;
+  margin: 0 24px 8px; padding: 10px 12px 10px 16px;
+  background: var(--surface); border: 1px solid var(--accent-d); border-radius: 10px;
+}
+.maj-bandeau[hidden] { display: none; }
+.maj-bandeau.obsolete { border-color: #e06c6c; }
+.maj-point { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+.maj-bandeau.obsolete .maj-point { background: #e06c6c; }
+.maj-txt { flex: 1; min-width: 0; font-size: 13px; }
+.maj-fermer {
+  background: none; border: 0; color: var(--dim); font-size: 18px; line-height: 1;
+  padding: 4px 6px; cursor: pointer; border-radius: 6px;
+}
+.maj-fermer:hover { color: inherit; background: var(--surface2); }

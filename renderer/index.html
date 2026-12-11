@@ -309,6 +309,16 @@
       </div>
     </header>
 
+    <!-- Mise a jour du launcher. Masque tant que le relais n'a pas annonce
+         une version plus recente que celle-ci : une ligne dans le journal
+         ne se voyait pas, et personne ne retelechargeait. -->
+    <div class="maj-bandeau" id="majBandeau" role="status" hidden>
+      <span class="maj-point" aria-hidden="true"></span>
+      <span class="maj-txt" id="majTxt">Mise a jour disponible</span>
+      <button class="btn primary tight" id="majOuvrir">Telecharger</button>
+      <button class="maj-fermer" id="majFermer" title="Masquer jusqu'au prochain lancement" aria-label="Masquer">&times;</button>
+    </div>
+
     <div class="stage">
 
       <!-- LE FOND ANIME DE L'ACCUEIL.

@@ -20,7 +20,21 @@ function verifie(ok, nom) { console.log((ok ? "  ok    " : "  ECHEC ") + nom); i
 
 verifie(!!m, "main.js declare CLIENT_ID_EVERGREEN");
 verifie(m && m[1] === BON, "l'identifiant integre est celui de l'application Azure reelle (ebc4)");
-verifie(!/4f39d714-ebcd-/.test(src), "la coquille ebcd n'apparait plus dans main.js");
+verifie(!/CLIENT_ID_EVERGREEN = "4f39d714-ebcd-/.test(src), "la coquille ebcd n'est plus l'identifiant integre");
+
+/* La coquille enregistree dans config.json par les anciennes versions ne doit
+   plus l'emporter : on execute la vraie fonction, extraite du source. */
+const bloc = src.slice(src.indexOf("const CLIENT_ID_EVERGREEN"), src.indexOf("function publicCfg"));
+const fabrique = new Function("cfg", bloc + "\nreturn { clientIdActif, clientIdAEnregistrer };");
+const avecPerime = fabrique({ clientId: "4f39d714-ebcd-4a9d-a021-5440c76d5c5e" });
+verifie(avecPerime.clientIdActif() === BON, "un config.json portant l'ancien identifiant (ebcd) utilise le bon");
+verifie(fabrique({ clientId: "" }).clientIdActif() === BON, "sans identifiant perso : le bon");
+const perso = "11111111-2222-3333-4444-555555555555";
+verifie(fabrique({ clientId: perso }).clientIdActif() === perso, "un identifiant perso explicite reste prioritaire");
+verifie(avecPerime.clientIdAEnregistrer(BON) === "", "le notre n'est jamais fige dans config.json");
+verifie(avecPerime.clientIdAEnregistrer("4f39d714-ebcd-4a9d-a021-5440c76d5c5e") === "", "l'ancien non plus");
+verifie(avecPerime.clientIdAEnregistrer(perso) === perso, "un perso s'enregistre");
+verifie(/if \(k === "clientId"\)[\s\S]{0,200}clientIdAEnregistrer/.test(src), "cfg-set passe par clientIdAEnregistrer");
 
 if (echecs) { console.log("\n" + echecs + " echec(s)"); process.exit(1); }
 console.log("\nTout est vert");

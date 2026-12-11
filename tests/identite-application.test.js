@@ -43,7 +43,11 @@ function extraireClientIdActif() {
   const defaut = /const CLIENT_ID_EVERGREEN = "([^"]+)"/.exec(src);
   if (!defaut) return null;
 
+  /* Les identifiants perimes que clientIdActif() ecarte (coquille ebcd des
+     versions <= 1.26.1). */
+  const perimes = /const CLIENT_IDS_PERIMES = new Set\(\[[\s\S]*?\]\);/.exec(src);
   const corps = 'const CLIENT_ID_EVERGREEN = "' + defaut[1] + '";\n'
+    + (perimes ? perimes[0] + "\n" : "")
     + src.slice(debut, fin) + "\nreturn clientIdActif;";
   return { fabrique: new Function("cfg", corps), defaut: defaut[1] };
 }
@@ -91,7 +95,9 @@ function extraireClientIdActif() {
     /* Sept endroits lisaient `cfg.clientId` directement. En laisser un seul
        suffirait a recreer la panne sur ce chemin-la : c'est ainsi qu'elle
        etait arrivee. */
-    const lecturesNues = (mainCode.match(/cfg\.clientId/g) || []).length;
+    /* Les LECTURES seulement : cfg-set ecrit cfg.clientId (filtre par
+       clientIdAEnregistrer), et une ecriture ne recree pas la panne. */
+    const lecturesNues = (mainCode.match(/cfg\.clientId(?!\s*=[^=])/g) || []).length;
     const dansLaFonction = (
       (/function clientIdActif\(\)[\s\S]*?\n\}/.exec(mainCode) || [""])[0]
         .match(/cfg\.clientId/g) || []).length;
