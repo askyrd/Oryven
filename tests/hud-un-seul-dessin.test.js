@@ -440,14 +440,19 @@ const ARBRES = [
 
     /* Et quand il n'y a pas de joueur — ecran-titre — l'apercu montrait
        un cadre vide sans un mot. C'est pourtant la qu'on prepare son
-       equipement. */
-    ok(/if \(client\.player == null\) \{\s*dessinerApercuAPlat\(ctx[,)]/.test(boutique),
-       "hors partie, l'apercu se compose a plat au lieu de ne rien montrer");
+       equipement. Desormais il dessine le joueur en TROIS DIMENSIONS, qui
+       tourne au glisser, et retombe sur la silhouette a plat si ce chemin
+       echoue — jamais sur un cadre vide. */
+    ok(/dessinerApercu3DTitre\(ctx/.test(boutique),
+       "hors partie, l'apercu tente d'abord le modele 3D");
+    ok(/if \(!ok\) dessinerApercuAPlat\(ctx[,)]/.test(boutique),
+       "et retombe sur la silhouette a plat si le 3D echoue, jamais sur rien");
     ok(!/if \(client == null \|\| client\.player == null\) return;/.test(boutique),
        "l'apercu ne disparait plus en silence faute de joueur");
 
     /* Et il montre le JOUEUR, pas seulement sa cape : c'est son skin qu'on
-       vient regarder, la cape n'en est qu'une piece. */
+       vient regarder, la cape n'en est qu'une piece. Le repli a plat compose
+       la silhouette depuis le skin. */
     ok(/SkinEverGreen\.silhouette\(/.test(boutique),
        "la silhouette du joueur est dessinee depuis son skin");
 
@@ -485,6 +490,17 @@ const ARBRES = [
        "le dos d'une cape y est decoupe aussi, pas la planche entiere");
     ok(/Math\.min\(cote \/ sw, cote \/ sh\)/.test(cosmo),
        "et elle garde ses proportions");
+
+    /* Hors partie, la 1.21 fait comme la 1.8.9 : le joueur en 3D qui tourne,
+       par DrawContext.addPlayerSkin (la voie du widget de skin vanilla, sans
+       entite), et le repli a plat si ce chemin echoue — jamais de cadre vide.
+       Les deux arbres doivent offrir le meme apercu. */
+    ok(/dessinerApercu3DTitre\(ctx/.test(cosmo),
+       "1.21 : hors partie, l'apercu tente d'abord le modele 3D");
+    ok(/ctx\.addPlayerSkin\(/.test(cosmo),
+       "et il passe par addPlayerSkin — un modele de joueur sans entite");
+    ok(/if \(!ok\) apercuAPlat\(ctx[,)]/.test(cosmo),
+       "et retombe sur la silhouette a plat si le 3D echoue, jamais sur rien");
   }
 
   console.log("\n=== Le catalogue ne promet pas l'inverse de ce qu'il livre ===");

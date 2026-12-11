@@ -202,6 +202,12 @@ public class EverGreenCosmetiquesScreen extends Screen {
     private boolean apercuGlisse = false;
     private int apX, apY, apW, apH;
 
+    /* Le modele du joueur pour l'apercu 3D hors partie, construit une fois et
+       garde (le reconstruire a chaque image relirait l'arbre de pieces pour
+       rien). On le rebatit seulement si la variante fin/large change. */
+    private net.minecraft.client.render.entity.model.PlayerEntityModel apModele;
+    private boolean apModeleMince;
+
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         final float f = Echelle.facteur(this.width);
@@ -299,8 +305,20 @@ public class EverGreenCosmetiquesScreen extends Screen {
              * PREPARE son equipement, au calme. On compose donc le joueur a
              * plat, depuis le skin que le launcher depose a cote des capes,
              * avec la cape equipee derriere lui. Moins beau qu'un modele
-             * tournant, et infiniment mieux qu'un cadre vide. */
-            apercuAPlat(ctx, x, y, largeur, hauteur);
+             * tournant, et infiniment mieux qu'un cadre vide.
+             *
+             * Depuis, on dessine le joueur en TROIS DIMENSIONS, qui tourne au
+             * glisser, par DrawContext.addPlayerSkin — la meme voie que le
+             * widget de skin vanilla, qui n'a besoin ni de monde ni d'entite.
+             * La silhouette a plat reste le repli si ce chemin echoue (pas de
+             * skin, modeles non charges) : jamais de cadre vide. */
+            boolean ok = false;
+            try {
+                ok = dessinerApercu3DTitre(ctx, x, y, largeur, hauteur);
+            } catch (Throwable t) {
+                ok = false;
+            }
+            if (!ok) apercuAPlat(ctx, x, y, largeur, hauteur);
             return;
         }
 
@@ -346,6 +364,92 @@ public class EverGreenCosmetiquesScreen extends Screen {
                           x + largeur / 2, y + hauteur / 2 - 4, Draw.MUTED);
         }
         Draw.centered(ctx, "Glisse pour tourner", x + largeur / 2, y + hauteur - 9, Draw.MUTED);
+    }
+
+    /**
+     * L'apercu 3D sur l'ecran-titre : le modele du joueur, debout, qui tourne
+     * au glisser. Vrai s'il a ete dessine.
+     *
+     * ------------------------------------------------------------------------
+     * Un modele, pas une entite
+     * ------------------------------------------------------------------------
+     *
+     * Hors partie il n'y a ni monde ni entite joueur — `drawEntity` est donc
+     * hors de portee. Mais le jeu sait deja dessiner un modele de joueur sans
+     * entite : c'est ce que fait le widget de skin de l'ecran d'options, par
+     * `DrawContext.addPlayerSkin`. On emprunte exactement la meme voie, avec
+     * les memes reglages que ce widget (echelle 0.97*h/2.125, pivot vertical
+     * -1.0625). Le lacet est pilote par le glisser (0 = face, 180 = dos).
+     *
+     * ------------------------------------------------------------------------
+     * Ce que ce chemin NE montre pas : la cape
+     * ------------------------------------------------------------------------
+     *
+     * Le rendu GUI de la 1.21 ne dessine que la planche de peau — le corps et
+     * ses calques (chapeau, veste, manches). La cape est une couche d'entite a
+     * part, qu'on ne peut pas glisser dans ce meme passage special. Elle reste
+     * donc visible EN JEU (l'apercu passe alors par l'entite reelle) et dans le
+     * repli a plat ci-dessous ; sur le tourne-disque hors partie, seul le skin
+     * tourne. C'est la contrainte du pipeline, pas un oubli — mieux vaut un
+     * perso en volume sans cape qu'une image figee.
+     */
+    private boolean dessinerApercu3DTitre(DrawContext ctx, int x, int y, int largeur, int hauteur) {
+        net.minecraft.util.Identifier skin = fr.evergreen.mods.SkinEverGreen.texture();
+        if (skin == null || client == null || client.getLoadedEntityModels() == null) {
+            return false;
+        }
+
+        /* Fin ou large : deux arbres de modele differents (bras de trois ou
+           quatre pixels). On garde celui qu'on a batit tant que la variante ne
+           change pas. */
+        boolean mince = fr.evergreen.mods.SkinEverGreen.mince();
+        if (apModele == null || apModeleMince != mince) {
+            var models = client.getLoadedEntityModels();
+            /* On construit la couche de modele a la main plutot que par le
+               champ EntityModelLayers.PLAYER_SLIM : dans le jar merge contre
+               lequel on compile, ce nom existe en DEUX types (EntityModelLayer
+               et EquipmentModelData) et le compilateur prend le mauvais. La
+               couche du jeu est pourtant triviale — « player »/« player_slim »
+               dans l'espace vanilla, sous-modele « main » — releve sur le
+               <clinit> de la classe. */
+            net.minecraft.client.render.entity.model.EntityModelLayer couche =
+                new net.minecraft.client.render.entity.model.EntityModelLayer(
+                    net.minecraft.util.Identifier.ofVanilla(mince ? "player_slim" : "player"), "main");
+            apModele = new net.minecraft.client.render.entity.model.PlayerEntityModel(
+                models.getModelPart(couche), mince);
+            apModeleMince = mince;
+        }
+
+        /* addPlayerSkin pose un element GUI special qui IGNORE la matrice
+           d'Echelle : ses coordonnees sont celles de l'ecran reel. On
+           reconvertit donc le cadre virtuel en pixels reels, comme le fait
+           deja l'apercu d'entite en jeu. */
+        final float f = facteurCourant;
+        int gx1 = Math.round((x + 8) * f);
+        int gy1 = Math.round((y + 22) * f);
+        int gx2 = Math.round((x + largeur - 8) * f);
+        int gy2 = Math.round((y + hauteur - 26) * f);
+        int hPix = Math.max(1, gy2 - gy1);
+
+        /* Les reglages du widget de skin vanilla. Tangage a zero : une vue
+           droite, pas la legere plongee du widget d'options. Le lacet vient du
+           glisser. */
+        float echelle = 0.97f * hPix / 2.125f;
+        ctx.addPlayerSkin(apModele, skin, echelle, 0f, apercuYaw, -1.0625f, gx1, gy1, gx2, gy2);
+
+        String nom = "";
+        try {
+            nom = fr.evergreen.mods.SkinEverGreen.pseudo();
+        } catch (Throwable ignore) {
+            /* Le pseudo du launcher fera l'affaire. */
+        }
+        if (nom == null || nom.isEmpty()) nom = ModManager.pseudo();
+        if (nom != null && !nom.isEmpty()) {
+            Draw.centered(ctx, Draw.truncate(nom, largeur - 16),
+                          x + largeur / 2, y + hauteur - 22, Draw.TEXT);
+        }
+        Draw.centered(ctx, "Glisse pour tourner", x + largeur / 2, y + hauteur - 9, Draw.MUTED);
+        return true;
     }
 
     /**

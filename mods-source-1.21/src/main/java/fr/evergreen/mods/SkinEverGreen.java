@@ -158,6 +158,28 @@ public final class SkinEverGreen {
     }
 
     /* ------------------------------------------------------------------ */
+    /* Acces pour l'apercu 3D hors partie                                  */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * La texture du skin pour l'apercu 3D de l'ecran-titre, ou null.
+     *
+     * Le modele de joueur (PlayerEntityModel) se dessine sans entite par
+     * DrawContext.addPlayerSkin ; il lui faut l'identifiant de la planche,
+     * exactement celle que la silhouette a plat utilise deja. Public parce
+     * que l'ecran de cosmetiques en a besoin, et `get()` reste prive pour
+     * que la memorisation ne soit pilotee que d'ici.
+     */
+    public static Identifier texture() {
+        return get();
+    }
+
+    /** Vrai si le skin est a bras fins (modele PLAYER_SLIM). */
+    public static boolean mince() {
+        return estFin();
+    }
+
+    /* ------------------------------------------------------------------ */
     /* Texture                                                             */
     /* ------------------------------------------------------------------ */
 
