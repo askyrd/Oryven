@@ -743,55 +743,66 @@ public class EverGreenBoutiqueScreen extends Screen {
         final int piedsY = y + (h + taille * 3) / 2 - taille / 2;
         apX = x; apY = y; apW = w; apH = h;
 
+        final float s = 0.0625f;
         com.mojang.blaze3d.platform.GlStateManager.enableColorMaterial();
         com.mojang.blaze3d.platform.GlStateManager.pushMatrix();
-        com.mojang.blaze3d.platform.GlStateManager.translate((float) cx, (float) piedsY, 50f);
-        com.mojang.blaze3d.platform.GlStateManager.scale((float) (-taille), (float) taille, (float) taille);
-        com.mojang.blaze3d.platform.GlStateManager.rotate(180f, 0f, 0f, 1f);
-        /* Tourne-disque : le lacet du corps, pilote au glisser. */
-        com.mojang.blaze3d.platform.GlStateManager.rotate(apercuYaw, 0f, 1f, 0f);
-        net.minecraft.client.render.DiffuseLighting.enableNormally();
-        /* Mise en place du rendu d'entite vivante : retourne le modele (qui
-           pointe vers le bas) et le pose sur ses pieds. */
-        com.mojang.blaze3d.platform.GlStateManager.scale(-1f, -1f, 1f);
-        com.mojang.blaze3d.platform.GlStateManager.translate(0f, -1.5078125f, 0f);
-        com.mojang.blaze3d.platform.GlStateManager.enableDepthTest();
-        com.mojang.blaze3d.platform.GlStateManager.color(1f, 1f, 1f, 1f);
+        /* A partir d'ici l'etat GL est modifie (matrice empilee, lumiere,
+           profondeur). Si un render echoue, un finally DOIT depiler et tout
+           remettre : sinon la pile de matrices fuit a chaque image et le menu
+           se corrompt. Le repli a plat de l'appelant compte dessus. */
+        try {
+            com.mojang.blaze3d.platform.GlStateManager.translate((float) cx, (float) piedsY, 50f);
+            com.mojang.blaze3d.platform.GlStateManager.scale((float) (-taille), (float) taille, (float) taille);
+            com.mojang.blaze3d.platform.GlStateManager.rotate(180f, 0f, 0f, 1f);
+            /* Tourne-disque : le lacet du corps, pilote au glisser. */
+            com.mojang.blaze3d.platform.GlStateManager.rotate(apercuYaw, 0f, 1f, 0f);
+            net.minecraft.client.render.DiffuseLighting.enableNormally();
+            /* Mise en place du rendu d'entite vivante : retourne le modele (qui
+               pointe vers le bas) et le pose sur ses pieds. */
+            com.mojang.blaze3d.platform.GlStateManager.scale(-1f, -1f, 1f);
+            com.mojang.blaze3d.platform.GlStateManager.translate(0f, -1.5078125f, 0f);
+            com.mojang.blaze3d.platform.GlStateManager.enableDepthTest();
+            com.mojang.blaze3d.platform.GlStateManager.color(1f, 1f, 1f, 1f);
 
-        final float s = 0.0625f;
-        apModele.child = false;
-        apModele.riding = false;
-        client.getTextureManager().bindTexture(skin);
-        apModele.head.render(s);
-        apModele.hat.render(s);
-        apModele.body.render(s);
-        apModele.rightArm.render(s);
-        apModele.leftArm.render(s);
-        apModele.rightLeg.render(s);
-        apModele.leftLeg.render(s);
-        if (calques) {
-            apModele.jacket.render(s);
-            apModele.rightSleeve.render(s);
-            apModele.leftSleeve.render(s);
-            apModele.rightPants.render(s);
-            apModele.leftPants.render(s);
-        }
+            apModele.child = false;
+            apModele.riding = false;
+            client.getTextureManager().bindTexture(skin);
+            apModele.head.render(s);
+            apModele.hat.render(s);
+            apModele.body.render(s);
+            apModele.rightArm.render(s);
+            apModele.leftArm.render(s);
+            apModele.rightLeg.render(s);
+            apModele.leftLeg.render(s);
+            if (calques) {
+                apModele.jacket.render(s);
+                apModele.rightSleeve.render(s);
+                apModele.leftSleeve.render(s);
+                apModele.rightPants.render(s);
+                apModele.leftPants.render(s);
+            }
 
-        if (cape != null) {
-            client.getTextureManager().bindTexture(cape);
-            com.mojang.blaze3d.platform.GlStateManager.pushMatrix();
-            /* Derriere les epaules, face peinte vers l'exterieur (meme principe
-               que la cape vanilla : on avance d'un peu puis demi-tour). */
-            com.mojang.blaze3d.platform.GlStateManager.translate(0f, 0f, 0.125f);
-            com.mojang.blaze3d.platform.GlStateManager.rotate(180f, 0f, 1f, 0f);
-            apCape.render(s);
+            if (cape != null) {
+                client.getTextureManager().bindTexture(cape);
+                com.mojang.blaze3d.platform.GlStateManager.pushMatrix();
+                /* Derriere les epaules, face peinte vers l'exterieur (meme
+                   principe que la cape vanilla : on avance d'un peu puis
+                   demi-tour). Son propre finally pour que ce pushMatrix soit
+                   TOUJOURS equilibre, meme si apCape.render echoue. */
+                try {
+                    com.mojang.blaze3d.platform.GlStateManager.translate(0f, 0f, 0.125f);
+                    com.mojang.blaze3d.platform.GlStateManager.rotate(180f, 0f, 1f, 0f);
+                    apCape.render(s);
+                } finally {
+                    com.mojang.blaze3d.platform.GlStateManager.popMatrix();
+                }
+            }
+        } finally {
+            net.minecraft.client.render.DiffuseLighting.disable();
             com.mojang.blaze3d.platform.GlStateManager.popMatrix();
+            com.mojang.blaze3d.platform.GlStateManager.enableTexture();
+            com.mojang.blaze3d.platform.GlStateManager.color(1f, 1f, 1f, 1f);
         }
-
-        net.minecraft.client.render.DiffuseLighting.disable();
-        com.mojang.blaze3d.platform.GlStateManager.popMatrix();
-        com.mojang.blaze3d.platform.GlStateManager.enableTexture();
-        com.mojang.blaze3d.platform.GlStateManager.color(1f, 1f, 1f, 1f);
 
         String nom = "";
         try { nom = fr.evergreen.mods.SkinEverGreen.pseudo(); } catch (Throwable ignore) { nom = ""; }
