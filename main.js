@@ -1728,14 +1728,33 @@ const ALLOWED_KEYS = new Set([
   "winSize", "lastVersion", "servers", "mods", "extraJvm", "javaPath",
   "autoJava", "apiEndpoint",
   "statutPresence", "largeurJeu", "hauteurJeu", "pleinEcran",
-  "profils", "profilActif", "clientVersion", "bankTheme",
+  "profils", "profilActif", "clientVersion", "bankTheme", "bankObjectifs",
 ]);
 
 /* Themes de la page Banque. « oryven » est le defaut (tous les comptes) ;
    « emeraude » et « ornoir » sont des habillages reserves au forfait Black —
    le renderer ne les applique que si le compte est Black a l'instant du rendu
    (un compte qui perd le Black repasse au theme par defaut). */
-const THEMES_BANQUE = new Set(["oryven", "disp1", "disp2"]);
+const THEMES_BANQUE = new Set(["oryven", "classique", "patrimoine", "disp1", "disp2"]);
+
+/* Objectifs d'epargne : de simples cibles que le joueur se fixe (aucun argent
+   ne bouge). Six au plus, nom court, cible entiere ; tout le reste est jete. */
+function nettoyerObjectifs(v) {
+  if (!Array.isArray(v)) return [];
+  const vus = new Set();
+  const out = [];
+  for (const o of v) {
+    if (!o || typeof o !== "object") continue;
+    const id = typeof o.id === "string" && /^[a-z0-9]{6,24}$/.test(o.id) ? o.id : null;
+    const nom = typeof o.nom === "string" ? o.nom.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 32) : "";
+    const cible = Number(o.cible);
+    if (!id || vus.has(id) || !nom || !Number.isInteger(cible) || cible < 1 || cible > 1e12) continue;
+    vus.add(id);
+    out.push({ id, nom, cible });
+    if (out.length >= 6) break;
+  }
+  return out;
+}
 
 /* Statuts possibles.
  *
@@ -1833,6 +1852,7 @@ function publicCfg() {
     profilActif: cfg.profilActif || null,
     winSize: TAILLES_FENETRE.has(cfg.winSize) ? cfg.winSize : "medium",
     bankTheme: THEMES_BANQUE.has(cfg.bankTheme) ? cfg.bankTheme : "oryven",
+    bankObjectifs: nettoyerObjectifs(cfg.bankObjectifs),
     lastVersion: cfg.lastVersion || null,
     servers: Array.isArray(cfg.servers) ? cfg.servers : [],
     mods: cfg.mods || {},
@@ -2200,6 +2220,10 @@ ipcMain.handle("cfg-set", (_e, patch) => {
        choisir un autre qu'« oryven » (reserve Black) se verifie cote renderer. */
     if (k === "bankTheme") {
       if (typeof v === "string" && THEMES_BANQUE.has(v)) cfg.bankTheme = v;
+      continue;
+    }
+    if (k === "bankObjectifs") {
+      cfg.bankObjectifs = nettoyerObjectifs(v);
       continue;
     }
 

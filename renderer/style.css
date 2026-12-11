@@ -2128,10 +2128,6 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 .bank-gel strong { color: var(--warn); }
 .bank-modules { margin-bottom: 26px; }
 
-/* ---- Banque : tableau de bord (actions rapides + flux mensuel) ----------- */
-.bank-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 24px; }
-.bank-action { justify-content: center; }
-.bank-action-ic { margin-right: 7px; color: var(--accent-t); }
 .bank-flux { margin-bottom: 26px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-s); padding: 16px 18px; }
 .bank-flux-graphe { display: flex; align-items: flex-end; gap: 14px; height: 140px; padding-top: 6px; }
 .bank-flux-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; height: 100%; }
@@ -2145,12 +2141,6 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 .bank-flux-cle::before { content: ""; width: 10px; height: 10px; border-radius: 2px; }
 .bank-flux-cle-in::before { background: var(--accent); }
 .bank-flux-cle-out::before { background: var(--line2); }
-@media (max-width: 1180px) { .bank-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-
-/* ---- Banque : selecteur de theme, reserve au forfait Black --------------- */
-.bank-theme-choix { display: flex; align-items: center; gap: 6px; }
-.bank-theme-label { font-size: 12px; color: var(--text2); margin-right: 2px; }
-.bank-theme-btn.actif { border-color: var(--accent) !important; color: var(--accent-t) !important; }
 
 /* Graphe Entrees/sorties : axe vertical + totaux de la periode. */
 .bank-flux-cadre { display: flex; gap: 12px; align-items: flex-start; }
@@ -2159,90 +2149,6 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 .bank-flux-grad { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1; }
 .bank-flux-total { margin-left: 6px; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 
-/* ===== Dispositions reservees au forfait Black =============================
-   Elles ne changent AUCUNE couleur (palette Oryven sombre d'origine, carte a
-   ses couleurs de forfait). Elles changent l'AGENCEMENT : chaque bloc est une
-   vraie carte (panneau), et la grille les reorganise de deux facons. Par
-   defaut (theme oryven) la page reste empilee en une colonne. */
-.bank-sec { min-width: 0; }
-
-/* Chaque bloc devient un panneau propre dans les deux dispositions. */
-#bank[data-theme="disp1"] .bank-sec,
-#bank[data-theme="disp2"] .bank-sec {
-  background: var(--surface); border: 1px solid var(--line);
-  border-radius: var(--radius); padding: 16px 18px;
-}
-/* Le hero garde ses propres cartes : pas de panneau autour. */
-#bank[data-theme="disp1"] .bank-sec-hero,
-#bank[data-theme="disp2"] .bank-sec-hero { background: transparent; border: 0; padding: 0; }
-/* Dans un panneau, les sous-grilles n'ont plus de marge/fond propres. */
-#bank[data-theme="disp1"] .bank-sec .board,
-#bank[data-theme="disp2"] .bank-sec .board { margin-bottom: 0; }
-#bank[data-theme="disp1"] .bank-sec-flux .bank-flux,
-#bank[data-theme="disp2"] .bank-sec-flux .bank-flux { background: transparent; border: 0; padding: 0; margin: 0; }
-/* Les tuiles internes remontent d'un cran pour se detacher du panneau. */
-#bank[data-theme="disp1"] .bank-sec .board-row,
-#bank[data-theme="disp2"] .bank-sec .board-row,
-#bank[data-theme="disp1"] .bank-sec .bank-niv,
-#bank[data-theme="disp2"] .bank-sec .bank-niv { background: var(--surface2); }
-#bank[data-theme="disp1"] .bank-sec > .sec:first-child,
-#bank[data-theme="disp2"] .bank-sec > .sec:first-child {
-  margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line);
-}
-/* Les cartes d'une meme rangee (forfait, options) prennent la meme hauteur. */
-#bank[data-theme="disp1"] .bank-sec .board-row,
-#bank[data-theme="disp2"] .bank-sec .board-row { height: 100%; }
-/* Un peu plus d'air entre les blocs et leurs sous-grilles. */
-#bank[data-theme="disp1"] .bank-sec .bank-niveaux,
-#bank[data-theme="disp1"] .bank-sec .bank-modules,
-#bank[data-theme="disp2"] .bank-sec .bank-niveaux,
-#bank[data-theme="disp2"] .bank-sec .bank-modules { gap: 12px; }
-
-/* -- Disposition 1 : hero pleine largeur, puis des paires equilibrees, les
-   operations en pleine largeur, enfin historique + limites. -- */
-#bank[data-theme="disp1"] #bankCorps {
-  display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; row-gap: 16px; align-items: start;
-}
-#bank[data-theme="disp1"] .bank-gel         { grid-column: 1 / -1; order: -1; }
-#bank[data-theme="disp1"] .bank-sec-hero    { grid-column: 1 / -1; order: 1; }
-#bank[data-theme="disp1"] .bank-sec-flux    { grid-column: 1; order: 2; }
-#bank[data-theme="disp1"] .bank-actions     { grid-column: 2; order: 3; grid-template-columns: 1fr 1fr; align-content: start; }
-#bank[data-theme="disp1"] .bank-sec-forfait { grid-column: 1; order: 4; }
-#bank[data-theme="disp1"] .bank-sec-options { grid-column: 2; order: 5; }
-#bank[data-theme="disp1"] .bank-sec-ops     { grid-column: 1 / -1; order: 6; }
-#bank[data-theme="disp1"] .bank-sec-hist    { grid-column: 1; order: 7; }
-#bank[data-theme="disp1"] .bank-sec-limites { grid-column: 2; order: 8; }
-
-/* -- Disposition 2 : hero pleine largeur, puis une colonne principale large et
-   un rail etroit a droite (actions en liste verticale, options, limites). -- */
-#bank[data-theme="disp2"] #bankCorps {
-  display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); column-gap: 18px; row-gap: 16px; align-items: start;
-}
-#bank[data-theme="disp2"] .bank-gel         { grid-column: 1 / -1; order: -1; }
-#bank[data-theme="disp2"] .bank-sec-hero    { grid-column: 1 / -1; order: 1; }
-#bank[data-theme="disp2"] .bank-sec-flux    { grid-column: 1; order: 2; }
-#bank[data-theme="disp2"] .bank-actions {
-  grid-column: 2; order: 3; grid-template-columns: 1fr; align-content: start; gap: 8px;
-  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px;
-}
-#bank[data-theme="disp2"] .bank-action { justify-content: flex-start; }
-#bank[data-theme="disp2"] .bank-sec-forfait { grid-column: 1; order: 4; }
-#bank[data-theme="disp2"] .bank-sec-limites { grid-column: 2; order: 5; }
-#bank[data-theme="disp2"] .bank-sec-options { grid-column: 1; order: 6; }
-#bank[data-theme="disp2"] .bank-sec-ops     { grid-column: 1; order: 7; }
-#bank[data-theme="disp2"] .bank-sec-hist    { grid-column: 1; order: 8; }
-/* Dans le rail etroit, les limites s'empilent en une colonne. */
-#bank[data-theme="disp2"] .bank-sec-limites .board { grid-template-columns: 1fr; }
-
-/* En fenetre etroite, les deux dispositions repassent en une colonne. */
-@media (max-width: 1180px) {
-  #bank[data-theme="disp1"] #bankCorps,
-  #bank[data-theme="disp2"] #bankCorps { grid-template-columns: 1fr; }
-  #bank[data-theme="disp1"] .bank-sec,
-  #bank[data-theme="disp1"] .bank-actions,
-  #bank[data-theme="disp2"] .bank-sec,
-  #bank[data-theme="disp2"] .bank-actions { grid-column: 1 / -1; }
-}
 .bank-ligne { display: flex; gap: 10px; margin-bottom: 12px; }
 .bank-ligne > * { flex: 1; min-width: 0; }
 /* Dans une carte etroite (options a 4 colonnes), les deux boutons passent
@@ -2281,15 +2187,6 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 .bank-op-solde { text-align: right; }
 
 /* ---- Banque : la carte et l'objectif d'epargne ------------------------- */
-.bank-hero {
-  display: grid;
-  grid-template-columns: minmax(300px, 1.15fr) minmax(240px, 1fr) minmax(200px, .8fr);
-  gap: 18px;
-  align-items: stretch;
-  margin-bottom: 26px;
-}
-@media (max-width: 1180px) { .bank-hero { grid-template-columns: 1fr 1fr; } .bank-cote { grid-column: 1 / -1; } }
-
 .bank-carte {
   --c1: #1F8A57;
   --c2: #0C3B26;
@@ -2388,6 +2285,248 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 @media (max-width: 1180px) {
   .bank-ops, #bank .bank-niveaux, .bank-limites { grid-template-columns: 1fr; }
   #bank .bank-modules { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* =========================================================================
+   Banque : le tableau de bord
+   =========================================================================
+   Meme socle qu'Invest (cartes .inv-carte, pastilles .inv-var, courbes,
+   periodes) ; la Banque garde son identite : l'argent, les comptes. L'or
+   reste un accent (Black, objectifs), jamais un fond. */
+
+.bk-dash, .bk-panneau { animation: bk-entree .28s ease both; }
+.bk-dash { display: flex; flex-direction: column; gap: 16px; }
+@keyframes bk-entree { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .bk-dash, .bk-panneau { animation: none; } }
+
+/* -- Compte principal + carte -- */
+.bk-hero { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; align-items: stretch; }
+.bk-principal {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 24px; align-items: center;
+  padding: 22px 24px; cursor: pointer; transition: border-color .2s ease;
+}
+.bk-principal:hover { border-color: var(--line2); }
+.bk-principal:focus-visible, .bk-cv:focus-visible, .bk-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bk-pr-gauche { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.bk-pr-tete { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.bk-badge {
+  font-family: var(--data); font-size: 11.5px; letter-spacing: .05em; white-space: nowrap;
+  padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line2); color: var(--text2);
+}
+.bk-badge[data-niveau="basic"] { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, var(--line)); }
+.bk-badge[data-niveau="gold"], .bk-badge[data-niveau="black"] { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 45%, var(--line)); }
+.bk-pr-solde { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; }
+.bk-pr-montant {
+  font-family: var(--display); font-size: clamp(32px, 3.4vw, 46px); font-weight: 800;
+  letter-spacing: -.03em; line-height: 1.05; color: var(--text); font-variant-numeric: tabular-nums;
+}
+.bk-pr-unite { font-size: 15px; font-weight: 600; color: var(--text2); }
+.bk-pr-ligne { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.bk-pr-quand { font-size: 12.5px; color: var(--muted); }
+.bk-pr-sous { margin: 0; font-size: 13px; color: var(--text2); }
+.bk-pr-droite { display: flex; align-items: flex-end; align-self: stretch; min-width: 0; }
+.bk-pr-courbe { display: block; width: 100%; height: 110px; }
+/* Black, interface classique : une banque privee — plus d'air, un filet d'or. */
+.bk-premium {
+  padding: 28px 30px;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--gold) 7%, var(--surface)), var(--surface) 55%);
+  border-color: color-mix(in srgb, var(--gold) 24%, var(--line));
+}
+.bk-premium .bk-pr-montant { font-size: clamp(38px, 4vw, 56px); }
+.bk-premium .bk-pr-courbe { height: 140px; }
+/* La Carte Oryven reprend la carte du compte, a la hauteur du bloc voisin. */
+.bk-cv { aspect-ratio: auto; min-height: 196px; cursor: pointer; }
+.bk-cv-num { margin: 14px 0 2px; font-family: var(--data); font-size: clamp(13px, 1.2vw, 17px); letter-spacing: .12em; white-space: nowrap; }
+
+/* -- Les operations -- */
+.bk-actions { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.bk-action {
+  display: flex; align-items: center; gap: 12px; min-width: 0;
+  padding: 14px 16px; text-align: left; font: inherit; color: var(--text); cursor: pointer;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  transition: border-color .18s ease, background .18s ease, transform .18s ease;
+}
+.bk-action:hover { border-color: var(--line2); background: var(--surface2); transform: translateY(-1px); }
+.bk-action-ic {
+  flex: 0 0 34px; height: 34px; display: grid; place-items: center;
+  border-radius: 10px; background: var(--surface2); border: 1px solid var(--line);
+  color: var(--accent-t); font-size: 15px;
+}
+.bk-dash[data-niveau="black"] .bk-action-ic { color: var(--gold); }
+.bk-action-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bk-action-txt strong { font-size: 14px; font-weight: 650; }
+.bk-action-txt span { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bk-actions-compact .bk-action { padding: 10px 12px; }
+.bk-actions-compact .bk-action-ic { flex-basis: 28px; height: 28px; font-size: 13px; }
+.bk-actions-compact .bk-action-txt span { display: none; }
+
+/* -- Les blocs -- */
+.bk-grille { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; }
+.bk-bloc { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.bk-bloc-large { grid-column: 1 / -1; }
+.bk-bloc-tete { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.bk-bloc-titre { margin: 0; font-family: var(--display); font-size: 15px; font-weight: 700; letter-spacing: -.01em; color: var(--text); }
+.bk-lien {
+  padding: 0; border: 0; background: none; cursor: pointer;
+  font: inherit; font-size: 12.5px; font-weight: 600; color: var(--text2);
+}
+.bk-lien:hover { color: var(--text); }
+.bk-bloc-corps { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.bk-bloc-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.bk-vide { margin: 0; font-size: 13px; color: var(--muted); }
+.bk-jauge { height: 6px; overflow: hidden; border-radius: 999px; background: var(--surface2); }
+.bk-jauge > span { display: block; height: 100%; border-radius: inherit; background: var(--ok); transition: width .5s ease; }
+.bk-jauge-or > span { background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 55%, var(--ok)), var(--gold)); }
+.bk-jauge-plein > span { background: var(--danger); }
+
+/* Mes comptes : des lignes, pas des cartes. */
+.bk-cpt {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%;
+  padding: 12px 14px; text-align: left; font: inherit; color: var(--text); cursor: pointer;
+  background: var(--surface2); border: 1px solid transparent; border-radius: var(--radius-s);
+  transition: border-color .18s ease;
+}
+.bk-cpt:hover { border-color: var(--line2); }
+.bk-cpt-txt, .bk-ab-txt, .bk-op-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bk-cpt-txt strong, .bk-ab-txt strong { font-size: 14px; font-weight: 650; }
+.bk-cpt-txt span, .bk-ab-txt span { font-size: 12px; color: var(--muted); }
+.bk-cpt-montant { font-family: var(--data); font-size: 14.5px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* Dernieres operations. */
+.bk-op { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.bk-op + .bk-op { padding-top: 10px; border-top: 1px solid var(--line); }
+.bk-op-ic {
+  width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%;
+  font-size: 13px; color: var(--text2); background: var(--surface2);
+}
+.bk-op-ic[data-sens="in"] { color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, transparent); }
+.bk-op-ic[data-sens="out"] { color: var(--danger); background: color-mix(in srgb, var(--danger) 13%, transparent); }
+.bk-op-txt strong { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bk-op-txt span { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bk-op-droite { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.bk-op-montant { font-family: var(--data); font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.bk-op-date { font-family: var(--data); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+
+/* Epargne. */
+.bk-ep-haut { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.bk-ep-solde { display: flex; align-items: baseline; gap: 8px; }
+.bk-ep-solde strong { font-family: var(--display); font-size: 28px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.bk-ep-solde span { font-size: 13px; color: var(--text2); }
+.bk-ep-but { font-size: 13px; color: var(--text2); }
+.bk-ep-pct { font-family: var(--data); font-size: 12px; color: var(--muted); }
+.bk-ep-note { margin: 0; font-size: 12.5px; color: var(--muted); }
+
+/* Abonnement. */
+.bk-ab-ligne { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; }
+.bk-ab-ligne + .bk-ab-ligne { border-top: 1px solid var(--line); }
+.bk-ab-statut {
+  font-family: var(--data); font-size: 12px; white-space: nowrap;
+  padding: 3px 9px; border-radius: 999px; color: var(--muted); background: var(--surface2);
+}
+.bk-ab-statut.actif { color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, transparent); }
+
+/* Analyse. */
+.bk-periodes { display: flex; flex-wrap: wrap; gap: 6px; }
+.bk-an-grille { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 22px; }
+.bk-an-graphe { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.bk-an-legende { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.bk-an-courbe { display: block; width: 100%; height: 170px; }
+.bk-an-note { margin: 0; font-size: 12px; color: var(--muted); }
+.bk-an-stats { display: flex; flex-direction: column; gap: 10px; }
+.bk-an-stat { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: var(--radius-s); background: var(--surface2); }
+.bk-an-stat strong { font-family: var(--data); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Objectifs et limites. */
+.bk-obj, .bk-lim { display: flex; flex-direction: column; gap: 6px; }
+.bk-obj-ligne, .bk-lim-ligne { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.bk-obj-ligne strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; }
+.bk-obj-pct { font-family: var(--data); font-size: 12.5px; color: var(--gold); }
+.bk-obj-chiffres, .bk-lim-sous { font-family: var(--data); font-size: 11.5px; color: var(--muted); }
+.bk-obj-nouveau { align-self: flex-start; margin-top: 4px; }
+.bk-lim-ligne { font-size: 13.5px; color: var(--text2); }
+.bk-lim-ligne strong { font-family: var(--data); font-size: 13px; font-weight: 600; color: var(--text); }
+.bk-lim-ligne strong.inv-down { color: var(--danger); }
+
+/* -- Black Premium : le patrimoine -- */
+.bk-pat-haut { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; }
+.bk-pat-total {
+  display: flex; flex-direction: column; gap: 12px; padding: 26px 28px;
+  background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--gold) 10%, var(--surface)), var(--surface) 60%);
+  border-color: color-mix(in srgb, var(--gold) 28%, var(--line));
+}
+.bk-pat-total .bk-pr-montant { font-size: clamp(40px, 4.4vw, 60px); }
+.bk-pat-total .bk-lien { align-self: flex-start; margin-top: auto; }
+.bk-rep { display: flex; flex-direction: column; gap: 4px; }
+.bk-rep-barre { display: flex; gap: 2px; height: 12px; margin: 10px 0 8px; overflow: hidden; border-radius: 999px; background: var(--surface2); }
+.bk-rep-barre > span { display: block; height: 100%; min-width: 3px; }
+.bk-rep-courant { background: var(--text2); }
+.bk-rep-epargne { background: var(--ok); }
+.bk-rep-invest { background: var(--gold); }
+.bk-rep-ligne {
+  display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; align-items: center; gap: 12px;
+  padding: 10px 2px; text-align: left; font: inherit; color: var(--text); cursor: pointer;
+  background: none; border: 0; border-top: 1px solid var(--line);
+}
+.bk-rep-point { width: 10px; height: 10px; border-radius: 3px; }
+.bk-rep-nom { font-size: 13.5px; color: var(--text2); }
+.bk-rep-ligne:hover .bk-rep-nom { color: var(--text); }
+.bk-rep-pct { font-family: var(--data); font-size: 12px; color: var(--muted); }
+.bk-rep-val { font-family: var(--data); font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.bk-pat-bas { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.bk-colonne { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.bk-dash[data-vue="patrimoine"] .bk-an-courbe { height: 230px; }
+
+/* -- Les panneaux de detail -- */
+.bk-pan-tete { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }
+.bk-pan-titre { margin: 0; font-family: var(--display); font-size: 20px; font-weight: 750; letter-spacing: -.02em; }
+.bk-pan > .sec { margin-top: 26px; }
+.bk-pan-grille { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: stretch; }
+.bk-obj-liste { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.bk-obj-gere { padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-s); }
+.bk-obj-acts { display: flex; justify-content: flex-end; gap: 8px; }
+.bk-obj-form { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 10px; }
+.bk-recevoir { display: flex; flex-direction: column; gap: 10px; }
+.bk-rec-pseudo { font-family: var(--display); font-size: 30px; font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.bk-rec-limites { align-content: start; }
+.bk-apparence { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: 860px; }
+.bk-app-choix {
+  display: flex !important; align-items: flex-start; gap: 12px; cursor: pointer;
+  padding: 16px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+}
+.bk-app-choix:has(input:checked) {
+  border-color: color-mix(in srgb, var(--gold) 55%, var(--line));
+  background: color-mix(in srgb, var(--gold) 6%, var(--surface));
+}
+.bk-app-choix input { width: auto; margin: 3px 0 0; accent-color: var(--gold); }
+.bk-app-txt { display: flex; flex-direction: column; gap: 4px; }
+.bk-app-txt strong { font-size: 14.5px; color: var(--text); }
+
+/* -- Fenetre plus etroite : la Carte Oryven reste toujours la ; c'est le
+   compte principal qui se replie (courbe sous le solde), les operations se
+   resserrent, et les blocs ne s'empilent qu'en dessous de 960 px. -- */
+@media (max-width: 1180px) {
+  .bk-hero { grid-template-columns: minmax(0, 1fr) 280px; }
+  .bk-principal { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .bk-pr-courbe, .bk-premium .bk-pr-courbe { height: 80px; }
+  .bk-an-grille { grid-template-columns: minmax(0, 1fr); }
+  .bk-action { padding: 12px; gap: 10px; }
+  .bk-action-txt span { display: none; }
+  .bk-pat-bas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bk-pat-bas > .bk-colonne:last-child { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bk-an-stats { flex-direction: row; }
+  .bk-an-stat { flex: 1; }
+}
+@media (max-width: 960px) {
+  .bk-hero { grid-template-columns: minmax(0, 1fr) 250px; }
+  .bk-grille, .bk-pat-haut, .bk-pan-grille, .bk-principal { grid-template-columns: minmax(0, 1fr); }
+  .bk-cv .bank-carte-haut { flex-direction: column; gap: 4px; }
+  .bk-cv .bank-carte-marque, .bk-cv .bank-carte-niveau { white-space: nowrap; }
+  .bk-pat-bas, .bk-pat-bas > .bk-colonne:last-child, .bk-apparence, .bk-obj-form { grid-template-columns: minmax(0, 1fr); }
+}
+/* Tres etroit : la carte passe sous le compte, a sa taille de carte. */
+@media (max-width: 760px) {
+  .bk-hero { grid-template-columns: minmax(0, 1fr); }
+  .bk-cv { width: 100%; max-width: 360px; aspect-ratio: 1.586; justify-self: start; }
 }
 
 /* =========================================================================

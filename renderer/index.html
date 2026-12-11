@@ -647,16 +647,12 @@
       <section id="bank" class="view">
         <div class="head">
           <div>
-            <span class="eyebrow">Ory Coins</span>
+            <span class="eyebrow">Banque Oryven</span>
             <h1>Banque</h1>
-            <p class="lead">Ton compte courant, ton epargne, tes abonnements et tes echanges avec les autres joueurs.</p>
+            <p class="lead">Gere tes Ory Coins, tes comptes, ton epargne et tes operations.</p>
           </div>
           <div class="head-tools">
-            <div class="bank-theme-choix" id="bankThemeChoix" hidden>
-              <span class="bank-theme-label">Theme Black</span>
-              <button class="btn ghost tight bank-theme-btn" id="bankThemeDisp1" data-theme="disp1">Theme 1</button>
-              <button class="btn ghost tight bank-theme-btn" id="bankThemeDisp2" data-theme="disp2">Theme 2</button>
-            </div>
+            <button class="btn ghost tight" id="bkParametres" hidden>Parametres</button>
             <button class="btn ghost tight" id="bankRelire">Actualiser</button>
           </div>
         </div>
@@ -671,113 +667,150 @@
           <div class="bank-gel" id="bankGel" hidden>
             <p>Ton compte en banque est <strong>gele</strong> par un administrateur : aucune operation (envoi, reception, epargne, abonnement) n'est acceptee pour le moment.</p>
           </div>
-          <div class="bank-sec bank-sec-hero">
-          <div class="bank-hero">
-            <!-- La carte du compte courant, a la couleur du niveau :
-                 Basic vert, Gold dore, Black noir. -->
-            <div class="bank-carte" id="bankCarte" data-niveau="basic">
-              <div class="bank-carte-haut">
-                <span class="bank-carte-marque">Oryven</span>
-                <span class="bank-carte-niveau" id="bankCarteNiveau"></span>
+
+          <!-- Le tableau de bord : construit par le script (bkPeindre), en
+               textContent uniquement. Trois agencements : standard (Basic,
+               Gold), et pour le Black « classique » ou « patrimoine ». -->
+          <div class="bk-dash" id="bkDash" data-vue="standard"></div>
+
+          <!-- Le detail d'une section, sur la meme page. -->
+          <div class="bk-panneau" id="bkPanneau" hidden>
+            <div class="bk-pan-tete">
+              <button class="btn ghost tight" id="bkRetour">← Retour a la banque</button>
+              <h2 class="bk-pan-titre" id="bkPanTitre"></h2>
+            </div>
+
+            <div class="bk-pan" data-pan="compte" hidden>
+              <div class="bk-pan-grille">
+                <div class="bank-carte" id="bankCarte" data-niveau="basic">
+                  <div class="bank-carte-haut">
+                    <span class="bank-carte-marque">Oryven</span>
+                    <span class="bank-carte-niveau" id="bankCarteNiveau"></span>
+                  </div>
+                  <span class="bank-puce" aria-hidden="true"></span>
+                  <span class="bank-carte-label">Compte courant</span>
+                  <strong class="bank-carte-solde" id="bankCarteSolde"></strong>
+                  <div class="bank-jauge" aria-hidden="true"><span id="bankCarteJauge"></span></div>
+                  <div class="bank-carte-bas">
+                    <span id="bankCarteTitulaire"></span>
+                    <span id="bankCartePlafond"></span>
+                  </div>
+                </div>
+                <div class="board bank-cote" id="bankSoldes"></div>
               </div>
-              <span class="bank-puce" aria-hidden="true"></span>
-              <span class="bank-carte-label">Compte courant</span>
-              <strong class="bank-carte-solde" id="bankCarteSolde"></strong>
-              <div class="bank-jauge" aria-hidden="true"><span id="bankCarteJauge"></span></div>
-              <div class="bank-carte-bas">
-                <span id="bankCarteTitulaire"></span>
-                <span id="bankCartePlafond"></span>
+              <h3 class="sec">Mes limites</h3>
+              <div class="board bank-limites" id="bankLimites"></div>
+            </div>
+
+            <div class="bk-pan" data-pan="epargne" hidden>
+              <div class="bk-pan-grille">
+                <div class="bank-objectif" id="bankObjectif">
+                  <div class="bank-objectif-haut">
+                    <span class="bank-carte-label">Epargne</span>
+                    <span class="bank-objectif-taux" id="bankEpTaux"></span>
+                  </div>
+                  <strong class="bank-objectif-solde" id="bankEpSolde"></strong>
+                  <div class="bank-jauge" aria-hidden="true"><span id="bankEpJauge"></span></div>
+                  <span class="bank-objectif-but" id="bankEpObjectif"></span>
+                  <span class="hint" id="bankEpProchain"></span>
+                </div>
+                <div class="field">
+                  <label>Alimenter ou retirer <span class="ram-val" id="bankTaux"></span></label>
+                  <p class="hint" id="bankInterets"></p>
+                  <div class="bank-ligne">
+                    <input type="number" id="bankEpMontant" placeholder="Montant en OC" min="1" step="1">
+                  </div>
+                  <div class="bank-acts">
+                    <button class="btn solid" id="bankDeposer">Alimenter l'epargne</button>
+                    <button class="btn ghost" id="bankRetirer">Retirer vers le courant</button>
+                  </div>
+                </div>
+              </div>
+              <h3 class="sec" id="bkObjTitre">Objectifs d'epargne</h3>
+              <p class="hint">Ton epargne remplit tes objectifs dans l'ordre de la liste. Ce sont des reperes : aucun Ory Coin n'est bloque.</p>
+              <div class="bk-obj-liste" id="bkObjListe"></div>
+              <form class="bk-obj-form" id="bkObjForm" autocomplete="off">
+                <input type="text" id="bkObjNom" placeholder="Nom de l'objectif (ex. Pack Premium)" maxlength="32" spellcheck="false">
+                <input type="number" id="bkObjCible" placeholder="Cible en OC" min="1" step="1">
+                <button type="submit" class="btn solid" id="bkObjAjouter">+ Ajouter l'objectif</button>
+              </form>
+            </div>
+
+            <div class="bk-pan" data-pan="virement" hidden>
+              <div class="fields bank-ops">
+                <div class="field">
+                  <label>Envoyer des Ory Coins</label>
+                  <p class="hint">Depuis ton compte courant, vers le compte courant d'un joueur Oryven.</p>
+                  <div class="bank-ligne">
+                    <input type="text" id="bankDest" placeholder="Pseudo exact" maxlength="16" spellcheck="false" autocomplete="off">
+                    <input type="number" id="bankMontant" placeholder="Montant en OC" min="1" step="1">
+                  </div>
+                  <button class="btn solid" id="bankEnvoyer">Envoyer…</button>
+                </div>
+                <div class="field">
+                  <label>Envoyer un cosmetique</label>
+                  <p class="hint" id="bankCadeauAide">Le cosmetique quitte ton inventaire pour celui du destinataire. Un cosmetique equipe doit d'abord etre retire.</p>
+                  <div class="bank-ligne">
+                    <input type="text" id="bankCadeauDest" placeholder="Pseudo exact" maxlength="16" spellcheck="false" autocomplete="off">
+                    <select id="bankCadeauPiece"></select>
+                  </div>
+                  <button class="btn solid" id="bankCadeau">Envoyer…</button>
+                </div>
               </div>
             </div>
 
-            <!-- L'epargne, presentee comme un objectif : le plafond du niveau. -->
-            <div class="bank-objectif" id="bankObjectif">
-              <div class="bank-objectif-haut">
-                <span class="bank-carte-label">Epargne</span>
-                <span class="bank-objectif-taux" id="bankEpTaux"></span>
-              </div>
-              <strong class="bank-objectif-solde" id="bankEpSolde"></strong>
-              <div class="bank-jauge" aria-hidden="true"><span id="bankEpJauge"></span></div>
-              <span class="bank-objectif-but" id="bankEpObjectif"></span>
-              <span class="hint" id="bankEpProchain"></span>
-            </div>
-
-            <div class="board bank-cote" id="bankSoldes"></div>
-          </div>
-          </div>
-
-          <!-- Actions rapides : amenent au bon champ / a la bonne section. -->
-          <div class="bank-actions" id="bankActions">
-            <button class="btn ghost bank-action" id="bankActDepot"><span class="bank-action-ic" aria-hidden="true">⬇</span> Deposer</button>
-            <button class="btn ghost bank-action" id="bankActRetrait"><span class="bank-action-ic" aria-hidden="true">⬆</span> Retirer</button>
-            <button class="btn ghost bank-action" id="bankActVirement"><span class="bank-action-ic" aria-hidden="true">⇄</span> Virement</button>
-            <button class="btn ghost bank-action" id="bankActHisto"><span class="bank-action-ic" aria-hidden="true">🕘</span> Historique</button>
-          </div>
-
-          <div class="bank-sec bank-sec-flux">
-          <h2 class="sec">Entrees &amp; sorties</h2>
-          <p class="hint" id="bankFluxAide">Tes mouvements des derniers mois : en clair ce qui entre, en sombre ce qui sort.</p>
-          <div class="bank-flux" id="bankFlux"></div>
-          </div>
-
-          <div class="bank-sec bank-sec-ops">
-          <h2 class="sec">Operations</h2>
-          <div class="fields bank-ops">
-            <div class="field">
-              <label>Envoyer des coins</label>
-              <p class="hint">Depuis ton compte courant, vers le compte courant d'un joueur Oryven.</p>
-              <div class="bank-ligne">
-                <input type="text" id="bankDest" placeholder="Pseudo exact" maxlength="16" spellcheck="false" autocomplete="off">
-                <input type="number" id="bankMontant" placeholder="Montant" min="1" step="1">
-              </div>
-              <button class="btn solid" id="bankEnvoyer">Envoyer…</button>
-            </div>
-
-            <div class="field">
-              <label>Envoyer un cosmetique</label>
-              <p class="hint" id="bankCadeauAide">Le cosmetique quitte ton inventaire pour celui du destinataire. Un cosmetique equipe doit d'abord etre retire.</p>
-              <div class="bank-ligne">
-                <input type="text" id="bankCadeauDest" placeholder="Pseudo exact" maxlength="16" spellcheck="false" autocomplete="off">
-                <select id="bankCadeauPiece"></select>
-              </div>
-              <button class="btn solid" id="bankCadeau">Envoyer…</button>
-            </div>
-
-            <div class="field">
-              <label>Epargne <span class="ram-val" id="bankTaux"></span></label>
-              <p class="hint" id="bankInterets"></p>
-              <div class="bank-ligne">
-                <input type="number" id="bankEpMontant" placeholder="Montant" min="1" step="1">
-              </div>
-              <div class="bank-acts">
-                <button class="btn solid" id="bankDeposer">Deposer</button>
-                <button class="btn ghost" id="bankRetirer">Retirer</button>
+            <div class="bk-pan" data-pan="recevoir" hidden>
+              <div class="bk-pan-grille">
+                <div class="inv-carte bk-recevoir">
+                  <span class="inv-label">Ton pseudo de reception</span>
+                  <strong class="bk-rec-pseudo" id="bkRecPseudo"></strong>
+                  <p class="hint">Pour recevoir des Ory Coins, donne ce pseudo exact a l'autre joueur : il le saisit dans son virement. L'argent arrive directement sur ton compte courant.</p>
+                  <div class="bank-acts">
+                    <button class="btn solid" id="bkRecCopier">Copier le pseudo</button>
+                  </div>
+                </div>
+                <div class="board bk-rec-limites" id="bkRecLimites"></div>
               </div>
             </div>
-          </div>
-          </div>
 
-          <div class="bank-sec bank-sec-forfait">
-          <h2 class="sec">Mon forfait</h2>
-          <p class="hint" id="bankNiveauAide"></p>
-          <div class="board bank-niveaux" id="bankNiveaux"></div>
-          <label class="bank-case"><input type="checkbox" id="bankAuto"> Renouvellement automatique du forfait</label>
-          </div>
+            <div class="bk-pan" data-pan="historique" hidden>
+              <h3 class="sec">Entrees &amp; sorties par mois</h3>
+              <p class="hint" id="bankFluxAide">Les six derniers mois : en clair ce qui entre, en sombre ce qui sort.</p>
+              <div class="bank-flux" id="bankFlux"></div>
+              <h3 class="sec">Toutes les operations</h3>
+              <div class="bank-hist" id="bankHist"></div>
+            </div>
 
-          <div class="bank-sec bank-sec-options">
-          <h2 class="sec">Options &amp; avantages</h2>
-          <p class="hint" id="bankModulesAide">Des avantages cumulables entre eux et avec ton forfait. Choisis une duree a la souscription ; les engagements longs donnent une reduction.</p>
-          <div class="board bank-modules" id="bankModules"></div>
-          </div>
+            <div class="bk-pan" data-pan="abonnement" hidden>
+              <h3 class="sec">Mon forfait</h3>
+              <p class="hint" id="bankNiveauAide"></p>
+              <div class="board bank-niveaux" id="bankNiveaux"></div>
+              <label class="bank-case"><input type="checkbox" id="bankAuto"> Renouvellement automatique du forfait</label>
+              <h3 class="sec">Options &amp; avantages</h3>
+              <p class="hint" id="bankModulesAide">Des avantages cumulables entre eux et avec ton forfait. Choisis une duree a la souscription ; les engagements longs donnent une reduction.</p>
+              <div class="board bank-modules" id="bankModules"></div>
+            </div>
 
-          <div class="bank-sec bank-sec-limites">
-          <h2 class="sec">Limites restantes</h2>
-          <div class="board bank-limites" id="bankLimites"></div>
-          </div>
-
-          <div class="bank-sec bank-sec-hist">
-          <h2 class="sec">Historique</h2>
-          <div class="bank-hist" id="bankHist"></div>
+            <div class="bk-pan" data-pan="parametres" hidden>
+              <h3 class="sec">Apparence bancaire</h3>
+              <p class="hint">Reserve au compte Oryven Black. Les deux interfaces montrent exactement les memes comptes, soldes et operations : seule la presentation change.</p>
+              <div class="bk-apparence" id="bkApparence">
+                <label class="bk-app-choix">
+                  <input type="radio" name="bkApparence" value="classique">
+                  <span class="bk-app-txt">
+                    <strong>Interface classique</strong>
+                    <span class="hint">Une banque privee : grand solde, carte Oryven Black, operations et epargne au premier plan.</span>
+                  </span>
+                </label>
+                <label class="bk-app-choix">
+                  <input type="radio" name="bkApparence" value="patrimoine">
+                  <span class="bk-app-txt">
+                    <strong>Interface Black Premium</strong>
+                    <span class="hint">Un tableau de gestion de patrimoine : total, repartition, evolution et activite.</span>
+                  </span>
+                </label>
+              </div>
+            </div>
           </div>
         </div>
       </section>

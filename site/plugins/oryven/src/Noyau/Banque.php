@@ -736,7 +736,85 @@ final class Banque
             'tiers' => $niveaux,
             'subscription_days' => (int) $this->c['abonnement_jours'],
             'history' => $this->historique($uuid, 40),
+            'analysis' => $this->analyseSure($uuid, $coins, $epargne, $t),
         ];
+    }
+
+    /** Types qui deplacent de l'argent ENTRE les comptes du joueur : ils changent
+        les soldes mais ne sont ni une entree ni une sortie d'argent. */
+    private const MOUVEMENTS_INTERNES = ['epargne_depot', 'epargne_retrait', 'ouverture'];
+    public const ANALYSE_JOURS = 90;
+
+    /** L'analyse ne doit jamais empecher la page Banque de s'afficher. */
+    private function analyseSure(string $uuid, int $courant, int $epargne, int $t): ?array
+    {
+        try {
+            return $this->analyse($uuid, $courant, $epargne, $t);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Les 90 derniers jours, tranche de 24 h par tranche de 24 h (la derniere
+     * finit maintenant) : solde du compte courant et de l'epargne en fin de
+     * tranche, argent entre et sorti pendant la tranche. Tout vient du
+     * registre (`balance_after` de la derniere ligne de chaque compte) : rien
+     * n'est estime. Les virements courant <-> epargne ne comptent ni en
+     * entree ni en sortie.
+     *
+     * @return array{debut:int, tranche_ms:int, jours:list<array{0:int,1:int,2:int,3:int}>}
+     */
+    public function analyse(string $uuid, int $courant, int $epargne, int $t): array
+    {
+        $n = self::ANALYSE_JOURS;
+        $debut = $t - $n * self::JOUR_MS;
+
+        /* Solde de chaque compte juste avant la fenetre : la derniere ligne
+           anterieure, sinon 0 (compte pas encore ouvert). */
+        $avant = [];
+        foreach (['courant', 'epargne'] as $cpt) {
+            $l = $this->d->un('SELECT balance_after FROM ledger WHERE account_uuid = ? AND compte = ? AND created_at < ?
+                ORDER BY created_at DESC, id DESC LIMIT 1', [$uuid, $cpt, $debut]);
+            $avant[$cpt] = $l === null ? 0 : (int) $l['balance_after'];
+        }
+
+        $jours = [];
+        for ($i = 0; $i < $n; $i++) {
+            $jours[] = [null, null, 0, 0];
+        }
+        $lignes = $this->d->tous("SELECT type, compte, amount, balance_after, created_at FROM ledger
+            WHERE account_uuid = ? AND created_at >= ? AND compte IN ('courant', 'epargne')
+            ORDER BY created_at ASC, id ASC LIMIT 20000", [$uuid, $debut]);
+        foreach ($lignes as $l) {
+            $i = min($n - 1, max(0, intdiv((int) $l['created_at'] - $debut, self::JOUR_MS)));
+            $col = $l['compte'] === 'courant' ? 0 : 1;
+            $jours[$i][$col] = (int) $l['balance_after'];
+            if (! in_array($l['type'], self::MOUVEMENTS_INTERNES, true)) {
+                $m = (int) $l['amount'];
+                if ($m > 0) {
+                    $jours[$i][2] += $m;
+                } elseif ($m < 0) {
+                    $jours[$i][3] += -$m;
+                }
+            }
+        }
+
+        /* Une tranche sans mouvement garde le solde de la precedente. */
+        $c = $avant['courant'];
+        $e = $avant['epargne'];
+        foreach ($jours as $i => $j) {
+            $c = $j[0] ?? $c;
+            $e = $j[1] ?? $e;
+            $jours[$i][0] = $c;
+            $jours[$i][1] = $e;
+        }
+        /* La derniere tranche finit MAINTENANT : on y pose les soldes reels
+           (un gain hors registre, s'il en existait, ne fausse pas le jour). */
+        $jours[$n - 1][0] = $courant;
+        $jours[$n - 1][1] = $epargne;
+
+        return ['debut' => $debut, 'tranche_ms' => self::JOUR_MS, 'jours' => $jours];
     }
 
     public function historique(string $uuid, int $n): array

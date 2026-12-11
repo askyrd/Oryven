@@ -194,7 +194,7 @@ function go(id) {
   if (id === "shaders") renderShaders();
   if (id === "mods") renderFabric();
   if (id === "friends") renderFriends();
-  if (id === "bank") renderBank();
+  if (id === "bank") { bkFermerPanneau(); renderBank(); }
   if (id === "invest") renderInvest();
   if (id === "skins") renderSkins();
   if (id === "home") renderHomeFriends();
@@ -1644,6 +1644,7 @@ document.addEventListener("keydown", (e) => {
   else if (!$("claimModal").hidden) closeClaim();
   else if (ov.classList.contains("on")) closeSheet();
   else if (!$("verSet").hidden) fermerReglagesVersion();
+  else if (!menuOuvert && currentView() === "bank" && bkPanneauOuvert()) bkFermerPanneau();
   else fermerMenuCompte();
 });
 
@@ -4545,8 +4546,8 @@ function bankTuile(cle, valeur, classe, note) {
 
 const LIBELLES_OPERATION = {
   ouverture: "Ouverture du compte",
-  transfert_envoye: "Envoi",
-  transfert_recu: "Reception",
+  transfert_envoye: "Virement envoye",
+  transfert_recu: "Virement recu",
   cosmetique_envoye: "Cosmetique envoye",
   cosmetique_recu: "Cosmetique recu",
   epargne_depot: "Depot en epargne",
@@ -4584,13 +4585,13 @@ function bankPeindre() {
     : "Plafond " + fmtCoins(e.current_max);
   $("bankCarte").classList.toggle("plein", !!e.account_full);
 
-  /* L'epargne comme un objectif : le plafond du niveau. */
+  /* L'epargne et son plafond (celui du forfait, modules compris). */
   $("bankEpSolde").textContent = fmtCoins(e.savings) + " OC";
   $("bankEpJauge").style.width = pct(e.savings, e.savings_max) + "%";
   $("bankEpTaux").textContent = "+" + (e.interest_rate_bp / 100).toLocaleString("fr-FR") + " %";
   $("bankEpObjectif").textContent = e.savings >= e.savings_max
-    ? "Objectif atteint : " + fmtCoins(e.savings_max)
-    : "Objectif " + fmtCoins(e.savings_max) + " · encore " + fmtCoins(e.savings_max - e.savings);
+    ? "Plafond d'epargne atteint : " + fmtCoins(e.savings_max) + " OC"
+    : "Plafond d'epargne " + fmtCoins(e.savings_max) + " OC · encore " + fmtCoins(e.savings_max - e.savings) + " OC";
   $("bankEpProchain").textContent = e.interest_paused
     ? "Interets en pause : comptes pleins."
     : e.savings > 0
@@ -4665,7 +4666,7 @@ function bankPeindre() {
   bankGelAppliquer(!!e.frozen);
 
   bankFluxPeindre();
-  bankThemeAppliquer();
+  bkPeindre();
 
   const hist = $("bankHist");
   hist.replaceChildren();
@@ -4741,6 +4742,7 @@ async function renderBank() {
   $("bankCorps").hidden = false;
   bankPeindre();
   bankCadeauxPossibles();
+  bkLireInvest();
 }
 
 /** Envoie une operation ; rend la reponse. Un seul envoi a la fois. */
@@ -5023,37 +5025,657 @@ function bankFluxPeindre() {
   box.append(cadre, legende);
 }
 
-/* Dispositions de la page Banque. « disp1 » et « disp2 » ne changent AUCUNE
-   couleur : ce sont deux agencements differents (grille), reserves au forfait
-   Black. On ne les applique QUE si le compte est Black a l'instant du rendu (un
-   compte qui perd le Black revient a la disposition Oryven), et le selecteur ne
-   s'affiche que pour lui. Le choix est memorise dans la config. */
-const THEMES_BANQUE = ["oryven", "disp1", "disp2"];
-function bankThemeAppliquer() {
-  const bank = $("bank");
-  if (!bank) return;
-  const black = !!(bankEtat && bankEtat.tier === "black");
-  let theme = (cfg && cfg.bankTheme) || "oryven";
-  if (!THEMES_BANQUE.includes(theme)) theme = "oryven";
-  if (! black) {
-    theme = "oryven";                     // hors Black : page empilee classique
-  } else if (theme !== "disp1" && theme !== "disp2") {
-    theme = "disp1";                       // Black : Disposition 1 par defaut
+/* =========================================================================
+   Banque : le tableau de bord
+   =========================================================================
+
+   Une page courte : le compte principal, les operations, puis des blocs
+   resumes. Chaque bloc ouvre son detail sur la meme page (#bkPanneau), qui
+   reprend les champs et les boutons de toujours (memes identifiants, memes
+   confirmations). Tous les chiffres viennent du relais : soldes, plafonds,
+   historique, et l'analyse jour par jour (bankEtat.analysis : 90 tranches de
+   24 h, la derniere finissant maintenant). Les seules donnees locales sont les
+   objectifs d'epargne (de simples cibles, dans la config) et le choix
+   d'apparence du compte Black. Construit en textContent uniquement. */
+
+let bkPeriode = 30;          // jours montres par l'analyse
+let bkInvest = null;         // { valeur, actifs } du portefeuille Invest, lu a part
+
+const BK_PANNEAUX = {
+  compte: "Compte principal",
+  epargne: "Epargne",
+  virement: "Virement",
+  recevoir: "Recevoir des Ory Coins",
+  historique: "Historique",
+  abonnement: "Mon abonnement",
+  parametres: "Parametres de la banque",
+};
+const BK_PERIODES = [7, 30, 90];
+const BK_ICONES = {
+  ouverture: "●", transfert_envoye: "⇄", transfert_recu: "⇄", cosmetique_envoye: "◆", cosmetique_recu: "◆",
+  epargne_depot: "◎", epargne_retrait: "◎", interets: "%", abonnement: "★", oryven_plus: "★", bonus_plus: "✦",
+  temps_de_jeu: "▶", code_promo: "✦", achat_boutique: "◆", ajustement_admin: "⚙", invest_achat: "↗", invest_vente: "↘",
+};
+
+/* -- Les donnees --------------------------------------------------------- */
+
+/** « standard » (Basic, Gold) ; le Black choisit « classique » ou « patrimoine ». */
+function bkVue() {
+  if (!bankEtat || bankEtat.tier !== "black") return "standard";
+  const t = cfg && cfg.bankTheme;
+  return t === "patrimoine" || t === "disp2" ? "patrimoine" : "classique";
+}
+function bkNiveau() {
+  return bankEtat && ["basic", "gold", "black"].includes(bankEtat.tier) ? bankEtat.tier : "basic";
+}
+/** « Oryven Black », etc. : le nom du forfait tel que le relais le donne. */
+function bkNomCompte() {
+  const niv = ((bankEtat && bankEtat.tiers) || []).find((n) => n.id === bankEtat.tier);
+  const nom = (niv && niv.nom) || (bankEtat && bankEtat.tier) || "Basic";
+  return /^oryven/i.test(nom) ? nom : "Oryven " + nom.charAt(0).toUpperCase() + nom.slice(1);
+}
+function bkAnalyse() {
+  const a = bankEtat && bankEtat.analysis;
+  return a && Array.isArray(a.jours) && a.jours.length > 1 && a.tranche_ms > 0 ? a : null;
+}
+/* Les k derniers jours : le solde au debut de la periode (fin de la tranche
+   d'avant), puis un point par tranche. `quoi` : courant, epargne ou total. */
+function bkSerie(k, quoi) {
+  const a = bkAnalyse();
+  if (!a) return null;
+  const j = a.jours;
+  const n = j.length;
+  const kk = Math.min(k, n - 1);
+  const val = (x) => (quoi === "courant" ? x[0] : quoi === "epargne" ? x[1] : x[0] + x[1]);
+  const pts = [];
+  for (let i = n - 1 - kk; i < n; i++) pts.push({ t: a.debut + (i + 1) * a.tranche_ms, p: val(j[i]) });
+  return pts;
+}
+/** Argent entre et sorti sur les k dernieres tranches (hors courant <-> epargne). */
+function bkFlux(k) {
+  const a = bkAnalyse();
+  if (!a) return null;
+  let entrees = 0, sorties = 0;
+  for (const x of a.jours.slice(-k)) { entrees += x[2]; sorties += x[3]; }
+  return { entrees, sorties, bilan: entrees - sorties };
+}
+/** Variation entre le premier et le dernier point d'une serie. */
+function bkVariation(serie) {
+  if (!serie || serie.length < 2) return null;
+  const a = serie[0].p, b = serie[serie.length - 1].p;
+  return { delta: b - a, pct: a > 0 ? ((b - a) * 100) / a : null };
+}
+function bkObjectifs() {
+  return Array.isArray(cfg && cfg.bankObjectifs) ? cfg.bankObjectifs : [];
+}
+/* L'epargne remplit les objectifs dans l'ordre : le premier d'abord, le reste
+   au suivant. Rien n'est bloque, c'est une lecture de l'epargne. */
+function bkObjectifsCalcules() {
+  let reste = bankEtat ? Math.max(0, bankEtat.savings || 0) : 0;
+  return bkObjectifs().map((o) => {
+    const alloue = Math.min(reste, o.cible);
+    reste -= alloue;
+    return { o, alloue, pct: Math.min(100, Math.floor((alloue * 100) / o.cible)) };
+  });
+}
+/** Quatre chiffres stables tires de l'identifiant du compte : la carte est virtuelle. */
+function bkNumeroCarte() {
+  const u = String((cfg && cfg.account && cfg.account.uuid) || "").replace(/[^0-9a-f]/gi, "");
+  let h = 7;
+  for (const c of u) h = (h * 31 + parseInt(c, 16)) % 10000;
+  return String(h).padStart(4, "0");
+}
+
+/* -- Petites briques ----------------------------------------------------- */
+
+const fmtDateCourte = (ms) => (ms ? new Date(ms).toLocaleString("fr-FR", {
+  day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+}) : "—");
+
+function bkPct(p) {
+  return Math.abs(p).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " %";
+}
+/** Pastille d'evolution : ↗ +2,38 % (ou en OC quand le depart etait a zero). */
+function bkPastille(v, suffixe) {
+  if (!v) return el("span", "inv-var inv-plat", "—");
+  const sens = v.delta > 0 ? "inv-up" : v.delta < 0 ? "inv-down" : "inv-plat";
+  const fleche = v.delta > 0 ? "↗ +" : v.delta < 0 ? "↘ -" : "→ ";
+  const corps = v.pct === null ? fmtCoins(Math.abs(v.delta)) + " OC" : bkPct(v.pct);
+  return el("span", "inv-var " + sens, fleche + corps + (suffixe || ""));
+}
+function bkCourbe(points, l, h, classe) {
+  const svg = document.createElementNS(INV_SVG, "svg");
+  svg.setAttribute("viewBox", "0 0 " + l + " " + h);
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", classe);
+  if (!invTracer(svg, points, l, h)) return el("p", "bk-vide", "Pas encore assez d'historique pour tracer une courbe.");
+  return svg;
+}
+function bkJauge(pct, classe) {
+  const j = el("div", "bk-jauge" + (classe ? " " + classe : ""));
+  const s = el("span", "");
+  s.style.width = Math.max(0, Math.min(100, pct)) + "%";
+  j.append(s);
+  return j;
+}
+/** Un bloc du tableau de bord : titre, lien vers son detail, corps. */
+function bkBloc(titre, lien, panneau, classe) {
+  const bloc = el("section", "inv-carte bk-bloc" + (classe ? " " + classe : ""));
+  const tete = el("div", "bk-bloc-tete");
+  tete.append(el("h3", "bk-bloc-titre", titre));
+  if (lien) {
+    const b = el("button", "bk-lien", lien + " →");
+    b.addEventListener("click", () => bkOuvrir(panneau));
+    tete.append(b);
   }
-  bank.dataset.theme = theme;
-  const choix = $("bankThemeChoix");
-  if (choix) choix.hidden = ! black;
-  for (const b of document.querySelectorAll(".bank-theme-btn")) {
-    b.classList.toggle("actif", b.dataset.theme === theme);
+  const corps = el("div", "bk-bloc-corps");
+  bloc.append(tete, corps);
+  return { bloc, corps };
+}
+
+/* -- Les blocs ----------------------------------------------------------- */
+
+function bkPrincipal(premium) {
+  const e = bankEtat;
+  const carte = el("div", "inv-carte bk-principal" + (premium ? " bk-premium" : ""));
+  carte.tabIndex = 0;
+  carte.setAttribute("role", "button");
+  carte.setAttribute("aria-label", "Compte principal : details");
+  const g = el("div", "bk-pr-gauche");
+  const tete = el("div", "bk-pr-tete");
+  const badge = el("span", "bk-badge", bkNomCompte());
+  badge.dataset.niveau = bkNiveau();
+  tete.append(el("span", "inv-label", "Compte principal"), badge);
+  const solde = el("div", "bk-pr-solde");
+  solde.append(el("strong", "bk-pr-montant", fmtCoins(e.current)), el("span", "bk-pr-unite", "Ory Coins"));
+  const ligne = el("div", "bk-pr-ligne");
+  const serie = bkSerie(30, "courant");
+  ligne.append(bkPastille(bkVariation(serie)), el("span", "bk-pr-quand", "sur 30 jours"));
+  g.append(tete, solde, ligne, el("p", "bk-pr-sous", "Solde disponible sur ton compte courant"
+    + (e.account_full ? " — plafond atteint (" + fmtCoins(e.current_max) + " OC)" : "")));
+  const d = el("div", "bk-pr-droite");
+  d.append(serie ? bkCourbe(serie, 300, 90, "bk-pr-courbe") : el("p", "bk-vide", "La courbe s'affichera avec ton historique."));
+  carte.append(g, d);
+  const ouvrir = () => bkOuvrir("compte");
+  carte.addEventListener("click", ouvrir);
+  carte.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ouvrir(); } });
+  return carte;
+}
+
+/* La Carte Oryven : purement virtuelle, aucun vrai numero. */
+function bkCarteVirtuelle() {
+  const c = el("div", "bank-carte bk-cv");
+  c.dataset.niveau = bkNiveau();
+  c.tabIndex = 0;
+  c.setAttribute("role", "button");
+  c.setAttribute("aria-label", "Carte Oryven : details du compte");
+  const haut = el("div", "bank-carte-haut");
+  haut.append(el("span", "bank-carte-marque", "Oryven Client"), el("span", "bank-carte-niveau", bkNiveau() === "basic" ? "Carte Oryven" : bkNomCompte()));
+  const bas = el("div", "bank-carte-bas");
+  bas.append(el("span", "", (cfg && cfg.account && cfg.account.name) || ""), el("span", "", "Virtuelle"));
+  c.append(haut, el("span", "bank-puce", ""), el("span", "bk-cv-num", "•••• •••• •••• " + bkNumeroCarte()), bas);
+  c.addEventListener("click", () => bkOuvrir("compte"));
+  c.addEventListener("keydown", (ev) => { if (ev.key === "Enter") bkOuvrir("compte"); });
+  return c;
+}
+
+const BK_ACTIONS = [
+  ["depot", "⬇", "Deposer", "Vers ton epargne"],
+  ["retrait", "⬆", "Retirer", "Vers ton compte courant"],
+  ["virement", "⇄", "Virement", "Envoyer a un joueur"],
+  ["recevoir", "⬋", "Recevoir", "D'un autre joueur"],
+  ["historique", "☰", "Historique", "Toutes les operations"],
+];
+function bkActions(compact) {
+  const barre = el("div", "bk-actions" + (compact ? " bk-actions-compact" : ""));
+  for (const [id, ic, nom, sous] of BK_ACTIONS) {
+    const b = el("button", "bk-action");
+    b.dataset.bkAction = id;
+    const txt = el("span", "bk-action-txt");
+    txt.append(el("strong", "", nom), el("span", "", sous));
+    b.append(el("span", "bk-action-ic", ic), txt);
+    b.addEventListener("click", () => bkAction(id));
+    barre.append(b);
+  }
+  return barre;
+}
+function bkAction(id) {
+  if (id === "depot" || id === "retrait") {
+    bkOuvrir("epargne", "bankEpMontant");
+    /* Le bouton du sens choisi passe en premier plan. */
+    $("bankDeposer").className = "btn " + (id === "depot" ? "solid" : "ghost");
+    $("bankRetirer").className = "btn " + (id === "retrait" ? "solid" : "ghost");
+  } else if (id === "virement") bkOuvrir("virement", "bankDest");
+  else if (id === "recevoir") bkOuvrir("recevoir");
+  else if (id === "historique") bkOuvrir("historique");
+}
+
+function bkBlocComptes() {
+  const e = bankEtat;
+  const { bloc, corps } = bkBloc("Mes comptes", "Details", "compte");
+  const ligne = (nom, sous, montant, cible) => {
+    const b = el("button", "bk-cpt");
+    const g = el("span", "bk-cpt-txt");
+    g.append(el("strong", "", nom), el("span", "", sous));
+    b.append(g, el("span", "bk-cpt-montant", fmtCoins(montant) + " OC"));
+    b.addEventListener("click", cible);
+    corps.append(b);
+  };
+  ligne("Compte courant", e.account_full ? "Plafond atteint" : "Plafond " + fmtCoins(e.current_max) + " OC", e.current, () => bkOuvrir("compte"));
+  ligne("Compte epargne", "+" + (e.interest_rate_bp / 100).toLocaleString("fr-FR") + " % toutes les 72 h", e.savings, () => bkOuvrir("epargne"));
+  if (bkInvest && bkInvest.valeur > 0) {
+    ligne("Portefeuille Invest", bkInvest.actifs + (bkInvest.actifs > 1 ? " actifs detenus" : " actif detenu"), bkInvest.valeur, () => go("invest"));
+  }
+  return bloc;
+}
+
+function bkLigneOp(h) {
+  const row = el("div", "bk-op");
+  const sens = h.amount > 0 ? "in" : h.amount < 0 ? "out" : "neutre";
+  const ic = el("span", "bk-op-ic", BK_ICONES[h.type] || "•");
+  ic.dataset.sens = sens;
+  let desc = h.account === "epargne" ? "Compte epargne" : "Compte courant";
+  if (h.other) desc = (h.type.endsWith("recu") ? "De " : "A ") + h.other;
+  else if (h.detail && h.type !== "transfer") desc = h.detail;
+  const txt = el("span", "bk-op-txt");
+  txt.append(el("strong", "", LIBELLES_OPERATION[h.type] || h.type), el("span", "", desc));
+  const droite = el("span", "bk-op-droite");
+  droite.append(
+    el("span", "bk-op-montant" + (h.amount > 0 ? " inv-up" : h.amount < 0 ? " inv-down" : ""),
+      h.account === "objet" ? "" : (h.amount > 0 ? "+" : h.amount < 0 ? "-" : "") + fmtCoins(Math.abs(h.amount)) + " OC"),
+    el("span", "bk-op-date", fmtDateCourte(h.at)));
+  row.append(ic, txt, droite);
+  return row;
+}
+function bkBlocOperations(n, titre) {
+  const { bloc, corps } = bkBloc(titre || "Dernieres operations", "Voir tout", "historique");
+  const lignes = (Array.isArray(bankEtat.history) ? bankEtat.history : []).filter((h) => h.account !== "objet").slice(0, n);
+  if (!lignes.length) corps.append(el("p", "bk-vide", "Aucune operation pour l'instant."));
+  for (const h of lignes) corps.append(bkLigneOp(h));
+  return bloc;
+}
+
+function bkBlocEpargne() {
+  const e = bankEtat;
+  const { bloc, corps } = bkBloc("Epargne", "Gerer", "epargne");
+  const haut = el("div", "bk-ep-haut");
+  const m = el("div", "bk-ep-solde");
+  m.append(el("strong", "", fmtCoins(e.savings)), el("span", "", "Ory Coins"));
+  haut.append(m, el("span", "inv-var inv-up", "+" + (e.interest_rate_bp / 100).toLocaleString("fr-FR") + " % / 72 h"));
+  corps.append(haut);
+  const prochain = bkObjectifsCalcules().find((x) => x.alloue < x.o.cible);
+  const objectifs = bkObjectifsCalcules();
+  if (prochain || objectifs.length) {
+    const x = prochain || objectifs[objectifs.length - 1];
+    corps.append(el("div", "bk-ep-but", "Objectif : " + x.o.nom + " · " + fmtCoins(x.o.cible) + " OC"),
+      bkJauge(x.pct, "bk-jauge-or"),
+      el("div", "bk-ep-pct", x.pct + " % atteint" + (x.alloue < x.o.cible ? " · encore " + fmtCoins(x.o.cible - x.alloue) + " OC" : "")));
+  } else {
+    const pct = e.savings_max > 0 ? Math.floor((e.savings * 100) / e.savings_max) : 0;
+    corps.append(el("div", "bk-ep-but", "Plafond d'epargne : " + fmtCoins(e.savings_max) + " OC"),
+      bkJauge(pct, "bk-jauge-or"), el("div", "bk-ep-pct", pct + " % du plafond"));
+  }
+  corps.append(el("p", "bk-ep-note", e.interest_paused ? "Interets en pause : comptes pleins."
+    : e.savings > 0 ? "Prochains interets le " + fmtDate(e.next_interest_at) + " : environ +" + fmtCoins(e.next_interest_estimate) + " OC"
+      : "Depose des Ory Coins pour toucher des interets toutes les 72 h."));
+  const acts = el("div", "bk-bloc-acts");
+  const a = el("button", "btn solid tight", "Alimenter");
+  a.addEventListener("click", () => bkAction("depot"));
+  const r = el("button", "btn ghost tight", "Retirer");
+  r.addEventListener("click", () => bkAction("retrait"));
+  const g = el("button", "btn ghost tight", "Gerer mon objectif");
+  g.addEventListener("click", () => bkOuvrir("epargne", "bkObjNom"));
+  acts.append(a, r, g);
+  corps.append(acts);
+  return bloc;
+}
+
+function bkBlocAbonnement() {
+  const e = bankEtat;
+  const { bloc, corps } = bkBloc("Mon abonnement", "Gerer mon abonnement", "abonnement");
+  const ligne = (nom, valeur, sous, actif) => {
+    const l = el("div", "bk-ab-ligne");
+    const g = el("span", "bk-ab-txt");
+    g.append(el("strong", "", nom), el("span", "", sous));
+    l.append(g, el("span", "bk-ab-statut" + (actif ? " actif" : ""), valeur));
+    corps.append(l);
+  };
+  const quand = (auto, ms) => (auto ? "Renouvellement le " : "Prend fin le ") + fmtDate(ms);
+  ligne(bkNomCompte(), e.tier === "basic" ? "Gratuit" : "Actif",
+    e.tier === "basic" ? "Forfait de base, sans echeance" : quand(e.auto_renew, e.tier_expires_at), e.tier !== "basic");
+  const p = e.plus || {};
+  ligne("Oryven+", p.active ? "Actif" : "Inactif",
+    p.active ? quand(p.auto_renew, p.expires_at) : "Licence : amis, temps de jeu, support", !!p.active);
+  const mods = (Array.isArray(e.modules) ? e.modules : []).filter((m) => m.active);
+  ligne("Options", mods.length ? mods.length + " active" + (mods.length > 1 ? "s" : "") : "Aucune",
+    mods.length ? mods.map((m) => m.nom).join(", ") : "Extra+, Businessman, Trader…", mods.length > 0);
+  return bloc;
+}
+
+function bkBlocAnalyse(patrimoine) {
+  const { bloc, corps } = bkBloc(patrimoine ? "Evolution du patrimoine" : "Analyse du compte", "", "", "bk-bloc-large bk-analyse");
+  const tete = bloc.querySelector(".bk-bloc-tete");
+  const per = el("div", "bk-periodes");
+  for (const j of BK_PERIODES) {
+    const b = el("button", "inv-periode" + (j === bkPeriode ? " on" : ""), j + " jours");
+    b.addEventListener("click", () => { bkPeriode = j; bkPeindre(); });
+    per.append(b);
+  }
+  tete.append(per);
+  const serie = bkSerie(bkPeriode, "total");
+  const flux = bkFlux(bkPeriode);
+  if (!serie || !flux) {
+    corps.append(el("p", "bk-vide", "L'analyse arrive avec la prochaine mise a jour du relais."));
+    return bloc;
+  }
+  const grille = el("div", "bk-an-grille");
+  const graphe = el("div", "bk-an-graphe");
+  const v = bkVariation(serie);
+  const legende = el("div", "bk-an-legende");
+  legende.append(el("span", "inv-label", patrimoine ? "Courant + epargne" : "Solde total (courant + epargne)"), bkPastille(v, " sur " + bkPeriode + " j"));
+  graphe.append(legende, bkCourbe(serie, 600, 150, "bk-an-courbe"));
+  if (patrimoine && bkInvest && bkInvest.valeur > 0) {
+    graphe.append(el("p", "bk-an-note", "Hors investissements : ton portefeuille Invest vaut " + fmtCoins(bkInvest.valeur) + " OC aujourd'hui."));
+  }
+  const stats = el("div", "bk-an-stats");
+  const stat = (nom, valeur, classe) => {
+    const s = el("div", "bk-an-stat");
+    s.append(el("span", "inv-label", nom), el("strong", classe, valeur));
+    stats.append(s);
+  };
+  stat("Entrees", "+" + fmtCoins(flux.entrees) + " OC", "inv-up");
+  stat("Sorties", "-" + fmtCoins(flux.sorties) + " OC", "inv-down");
+  stat("Bilan", (flux.bilan >= 0 ? "+" : "-") + fmtCoins(Math.abs(flux.bilan)) + " OC", flux.bilan >= 0 ? "inv-up" : "inv-down");
+  grille.append(graphe, stats);
+  corps.append(grille);
+  return bloc;
+}
+
+function bkBlocObjectifs(n) {
+  const { bloc, corps } = bkBloc("Objectifs d'epargne", "Gerer", "epargne");
+  const liste = bkObjectifsCalcules();
+  if (!liste.length) {
+    corps.append(el("p", "bk-vide", "Aucun objectif. Fixe-toi un but : ton epargne le remplira au fil des depots."));
+  }
+  for (const x of liste.slice(0, n)) {
+    const o = el("div", "bk-obj");
+    const l = el("div", "bk-obj-ligne");
+    l.append(el("strong", "", x.o.nom), el("span", "bk-obj-pct", x.pct + " %"));
+    o.append(l, bkJauge(x.pct, "bk-jauge-or"), el("span", "bk-obj-chiffres", fmtCoins(x.alloue) + " / " + fmtCoins(x.o.cible) + " OC"));
+    corps.append(o);
+  }
+  if (liste.length > n) corps.append(el("p", "bk-vide", "+ " + (liste.length - n) + " autre(s) objectif(s)"));
+  const b = el("button", "btn ghost tight bk-obj-nouveau", "+ Nouvel objectif");
+  b.disabled = liste.length >= 6;
+  b.addEventListener("click", () => bkOuvrir("epargne", "bkObjNom"));
+  corps.append(b);
+  return bloc;
+}
+
+/** Les limites qui s'appliquent vraiment au compte (plafond > 0). */
+function bkLimitesLignes() {
+  const l = (bankEtat && bankEtat.limits) || {};
+  const out = [];
+  const r = l.reception;
+  if (r && r.max > 0) out.push({ nom: "Reception", used: r.used, max: r.max, oc: true, sous: "sur " + r.window_h + " h glissantes" });
+  const cs = l.cosmetics_sent;
+  if (cs && cs.max > 0) out.push({ nom: "Cosmetiques envoyes", used: cs.used, max: cs.max, oc: false, sous: "sur " + cs.window_days + " jours" });
+  const cr = l.cosmetics_received;
+  if (cr && cr.max > 0) out.push({ nom: "Cosmetiques recus", used: cr.used, max: cr.max, oc: false, sous: "sur " + cr.window_days + " jours" });
+  return out;
+}
+function bkBlocLimites() {
+  const { bloc, corps } = bkBloc("Mes limites", "Details", "compte");
+  const lignes = bkLimitesLignes();
+  if (!lignes.length) corps.append(el("p", "bk-vide", "Aucune limite ne s'applique a ton compte."));
+  for (const x of lignes) {
+    const d = el("div", "bk-lim");
+    const t = el("div", "bk-lim-ligne");
+    t.append(el("span", "", x.nom), el("strong", x.used >= x.max ? "inv-down" : "",
+      fmtCoins(x.used) + " / " + fmtCoins(x.max) + (x.oc ? " OC" : "")));
+    d.append(t, bkJauge(x.max > 0 ? (x.used * 100) / x.max : 0, x.used >= x.max ? "bk-jauge-plein" : ""), el("span", "bk-lim-sous", x.sous));
+    corps.append(d);
+  }
+  return bloc;
+}
+
+/* -- Interface Black Premium : le patrimoine ----------------------------- */
+
+function bkPatrimoineTotal() {
+  const e = bankEtat;
+  const inv = bkInvest && bkInvest.valeur > 0 ? bkInvest.valeur : 0;
+  const carte = el("div", "inv-carte bk-pat-total");
+  const tete = el("div", "bk-pr-tete");
+  const badge = el("span", "bk-badge", bkNomCompte());
+  badge.dataset.niveau = bkNiveau();
+  tete.append(el("span", "inv-label", "Patrimoine total"), badge);
+  const m = el("div", "bk-pr-solde");
+  m.append(el("strong", "bk-pr-montant", fmtCoins(e.current + e.savings + inv)), el("span", "bk-pr-unite", "Ory Coins"));
+  const ligne = el("div", "bk-pr-ligne");
+  ligne.append(bkPastille(bkVariation(bkSerie(30, "total"))), el("span", "bk-pr-quand", "courant + epargne, sur 30 jours"));
+  const lien = el("button", "bk-lien", "Details du compte →");
+  lien.addEventListener("click", () => bkOuvrir("compte"));
+  carte.append(tete, m, ligne, el("p", "bk-pr-sous", "Compte courant + epargne + investissements"), lien);
+  return carte;
+}
+function bkRepartition() {
+  const e = bankEtat;
+  const inv = bkInvest && bkInvest.valeur > 0 ? bkInvest.valeur : 0;
+  const parts = [
+    ["bk-rep-courant", "Compte courant", e.current, () => bkOuvrir("compte")],
+    ["bk-rep-epargne", "Epargne", e.savings, () => bkOuvrir("epargne")],
+    ["bk-rep-invest", "Investissements", inv, () => go("invest")],
+  ];
+  const total = parts.reduce((s, p) => s + p[2], 0);
+  const carte = el("div", "inv-carte bk-rep");
+  carte.append(el("span", "inv-label", "Repartition du patrimoine"));
+  const barre = el("div", "bk-rep-barre");
+  for (const [cle, , v] of parts) {
+    if (v <= 0) continue;
+    const s = el("span", cle);
+    s.style.width = ((v * 100) / Math.max(1, total)) + "%";
+    barre.append(s);
+  }
+  carte.append(barre);
+  for (const [cle, nom, v, cible] of parts) {
+    const b = el("button", "bk-rep-ligne");
+    const point = el("span", "bk-rep-point " + cle);
+    const pct = total > 0 ? (v * 100) / total : 0;
+    b.append(point, el("span", "bk-rep-nom", nom), el("span", "bk-rep-pct", bkPct(pct)), el("strong", "bk-rep-val", fmtCoins(v) + " OC"));
+    b.addEventListener("click", cible);
+    carte.append(b);
+  }
+  return carte;
+}
+function bkPeindrePatrimoine(box) {
+  const haut = el("div", "bk-pat-haut");
+  haut.append(bkPatrimoineTotal(), bkRepartition());
+  box.append(haut, bkActions(true), bkBlocAnalyse(true));
+  const bas = el("div", "bk-pat-bas");
+  const milieu = el("div", "bk-colonne");
+  milieu.append(bkBlocEpargne(), bkBlocObjectifs(4));
+  const col = el("div", "bk-colonne");
+  col.append(bkBlocAbonnement(), bkBlocLimites());
+  bas.append(bkBlocOperations(6, "Activite recente"), milieu, col);
+  box.append(bas);
+}
+
+/* -- Interface standard (et classique pour le Black) --------------------- */
+
+function bkPeindreStandard(box, premium) {
+  const hero = el("div", "bk-hero");
+  hero.append(bkPrincipal(premium), bkCarteVirtuelle());
+  box.append(hero, bkActions(false));
+  const g = el("div", "bk-grille");
+  g.append(bkBlocComptes(), bkBlocOperations(5), bkBlocEpargne(), bkBlocAbonnement(),
+    bkBlocAnalyse(false), bkBlocObjectifs(3), bkBlocLimites());
+  box.append(g);
+}
+
+function bkPeindre() {
+  const box = $("bkDash");
+  if (!box || !bankEtat) return;
+  const vue = bkVue();
+  box.dataset.vue = vue;
+  box.dataset.niveau = bkNiveau();
+  $("bkParametres").hidden = bankEtat.tier !== "black";
+  box.replaceChildren();
+  if (vue === "patrimoine") bkPeindrePatrimoine(box);
+  else bkPeindreStandard(box, vue === "classique");
+  bkPeindreObjectifsPanneau();
+  bkPeindreRecevoir();
+  for (const r of document.querySelectorAll('input[name="bkApparence"]')) r.checked = r.value === vue;
+  /* Un compte qui perd le Black ne garde pas les parametres ouverts. */
+  if ($("bkPanneau").dataset.pan === "parametres" && bankEtat.tier !== "black") bkFermerPanneau();
+}
+
+/* -- Les panneaux de detail ---------------------------------------------- */
+
+function bkOuvrir(nom, focusId) {
+  if (!BK_PANNEAUX[nom]) return;
+  if (nom === "parametres" && !(bankEtat && bankEtat.tier === "black")) return;
+  const p = $("bkPanneau");
+  p.dataset.pan = nom;
+  $("bkDash").hidden = true;
+  p.hidden = false;
+  $("bkPanTitre").textContent = BK_PANNEAUX[nom];
+  for (const x of p.querySelectorAll(".bk-pan")) x.hidden = x.dataset.pan !== nom;
+  $("bank").scrollTop = 0;
+  const n = focusId ? $(focusId) : null;
+  if (n && !n.disabled) {
+    try { n.focus({ preventScroll: true }); } catch { n.focus(); }
   }
 }
-async function bankThemeChoisir(theme) {
-  if (! THEMES_BANQUE.includes(theme)) return;
-  try { cfg = await eg.cfgSet({ bankTheme: theme }); } catch { /* garde l'ancien */ }
-  bankThemeAppliquer();
+function bkFermerPanneau() {
+  const p = $("bkPanneau");
+  if (!p) return;
+  p.hidden = true;
+  delete p.dataset.pan;
+  $("bkDash").hidden = false;
+  $("bankDeposer").className = "btn solid";
+  $("bankRetirer").className = "btn ghost";
 }
-for (const b of document.querySelectorAll(".bank-theme-btn")) {
-  b.addEventListener("click", () => bankThemeChoisir(b.dataset.theme));
+function bkPanneauOuvert() {
+  const p = $("bkPanneau");
+  return !!p && !p.hidden;
+}
+
+function bkPeindreRecevoir() {
+  $("bkRecPseudo").textContent = (cfg && cfg.account && cfg.account.name) || "—";
+  const box = $("bkRecLimites");
+  box.replaceChildren();
+  const l = (bankEtat && bankEtat.limits) || {};
+  const r = l.reception;
+  if (r && r.max > 0) {
+    box.append(bankTuile("Tu peux encore recevoir", fmtCoins(Math.max(0, r.max - r.used)) + " OC", r.used >= r.max ? "warn" : "good",
+      "Plafond de " + fmtCoins(r.max) + " OC sur " + r.window_h + " h glissantes, selon ton forfait."));
+  }
+  box.append(bankTuile("Compte courant", fmtCoins(bankEtat.current) + " / " + fmtCoins(bankEtat.current_max) + " OC",
+    bankEtat.account_full ? "warn" : "", bankEtat.account_full
+      ? "Ton compte courant est plein : un virement ne pourra pas arriver."
+      : "Place restante : " + fmtCoins(Math.max(0, bankEtat.current_max - bankEtat.current)) + " OC."));
+  const cr = l.cosmetics_received;
+  if (cr && cr.max > 0) {
+    box.append(bankTuile("Cosmetiques a recevoir", fmtCoins(Math.max(0, cr.max - cr.used)) + " / " + cr.max, "",
+      "Sur " + cr.window_days + " jours glissants."));
+  }
+}
+
+function bkPeindreObjectifsPanneau() {
+  const box = $("bkObjListe");
+  box.replaceChildren();
+  const liste = bkObjectifsCalcules();
+  if (!liste.length) box.append(el("p", "bk-vide", "Aucun objectif pour l'instant."));
+  liste.forEach((x, i) => {
+    const row = el("div", "bk-obj bk-obj-gere");
+    const l = el("div", "bk-obj-ligne");
+    l.append(el("strong", "", (i + 1) + ". " + x.o.nom), el("span", "bk-obj-chiffres", fmtCoins(x.alloue) + " / " + fmtCoins(x.o.cible) + " OC · " + x.pct + " %"));
+    const acts = el("div", "bk-obj-acts");
+    const haut = el("button", "btn ghost tight", "↑");
+    haut.title = "Remonter (rempli plus tot)";
+    haut.disabled = i === 0;
+    haut.addEventListener("click", () => {
+      const o = bkObjectifs().slice();
+      [o[i - 1], o[i]] = [o[i], o[i - 1]];
+      bkObjectifsEnregistrer(o, "Ordre des objectifs mis a jour.");
+    });
+    const sup = el("button", "btn ghost tight", "Supprimer");
+    sup.addEventListener("click", () => {
+      bkObjectifsEnregistrer(bkObjectifs().filter((o) => o.id !== x.o.id), "Objectif « " + x.o.nom + " » supprime.");
+    });
+    acts.append(haut, sup);
+    row.append(l, bkJauge(x.pct, "bk-jauge-or"), acts);
+    box.append(row);
+  });
+  $("bkObjAjouter").disabled = liste.length >= 6;
+}
+
+async function bkObjectifsEnregistrer(liste, reussite) {
+  try {
+    cfg = await eg.cfgSet({ bankObjectifs: liste });
+    bankMessage(reussite, "good");
+  } catch (e) {
+    bankMessage("Objectifs non enregistres : " + e.message, "bad");
+  }
+  bkPeindre();
+}
+
+$("bkObjForm").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const nom = $("bkObjNom").value.trim();
+  const cible = Number($("bkObjCible").value);
+  if (!nom) { bankMessage("Donne un nom a ton objectif.", "bad"); return; }
+  if (!Number.isInteger(cible) || cible <= 0) { bankMessage("Cible invalide : un nombre entier d'OC superieur a 0.", "bad"); return; }
+  const liste = bkObjectifs();
+  if (liste.length >= 6) { bankMessage("Six objectifs au plus.", "bad"); return; }
+  const id = bankCle().toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 16);
+  bkObjectifsEnregistrer(liste.concat([{ id, nom, cible }]), "Objectif « " + nom + " » ajoute.");
+  $("bkObjNom").value = "";
+  $("bkObjCible").value = "";
+});
+
+$("bkRecCopier").addEventListener("click", async () => {
+  const pseudo = (cfg && cfg.account && cfg.account.name) || "";
+  if (!pseudo) return;
+  try {
+    await navigator.clipboard.writeText(pseudo);
+    bankMessage("Pseudo copie : " + pseudo + ".", "good");
+  } catch (e) {
+    bankMessage("Copie impossible : " + e.message, "bad");
+  }
+});
+
+/* Le changement d'apparence est immediat ; il n'est memorise qu'ensuite. */
+for (const r of document.querySelectorAll('input[name="bkApparence"]')) {
+  r.addEventListener("change", async () => {
+    if (!r.checked || !bankEtat || bankEtat.tier !== "black") return;
+    if (cfg) cfg.bankTheme = r.value;
+    bkPeindre();
+    try {
+      cfg = await eg.cfgSet({ bankTheme: r.value });
+      bankMessage(r.value === "patrimoine" ? "Interface Black Premium activee." : "Interface classique activee.", "good");
+    } catch (e) {
+      bankMessage("Choix non memorise : " + e.message, "bad");
+    }
+  });
+}
+
+$("bkRetour").addEventListener("click", bkFermerPanneau);
+$("bkParametres").addEventListener("click", () => bkOuvrir("parametres"));
+
+/** La valeur du portefeuille Invest, pour « Mes comptes » et le patrimoine. */
+async function bkLireInvest() {
+  if (typeof eg.investState !== "function") return;
+  try {
+    const r = await eg.investState();
+    bkInvest = r && r.ok === true && r.portefeuille
+      ? { valeur: Number(r.portefeuille.valeur) || 0, actifs: Number(r.portefeuille.utilises) || 0 }
+      : null;
+  } catch (e) {
+    bkInvest = null;
+  }
+  if (currentView() === "bank" && bankEtat) bkPeindre();
 }
 
 /** Verrouille (ou libere) les operations de la page quand le compte est gele. */
@@ -5124,18 +5746,6 @@ $("bankAuto").addEventListener("change", () => {
   bankOperation("settings", { auto_renew: $("bankAuto").checked },
     $("bankAuto").checked ? "Renouvellement du forfait active." : "Renouvellement du forfait desactive.");
 });
-
-/* Actions rapides : on amene au bon champ, on y met le focus. */
-function bankAllerA(id, focus) {
-  const n = $(id);
-  if (!n) return;
-  n.scrollIntoView({ behavior: "smooth", block: "center" });
-  if (focus) { try { n.focus({ preventScroll: true }); } catch { /* vieux moteur */ } }
-}
-$("bankActDepot").addEventListener("click", () => bankAllerA("bankEpMontant", true));
-$("bankActRetrait").addEventListener("click", () => bankAllerA("bankEpMontant", true));
-$("bankActVirement").addEventListener("click", () => bankAllerA("bankDest", true));
-$("bankActHisto").addEventListener("click", () => bankAllerA("bankHist", false));
 
 if (eg.onBankChanged) {
   eg.onBankChanged(() => { if (currentView() === "bank" && !bankOccupe) renderBank(); });
