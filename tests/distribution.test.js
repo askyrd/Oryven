@@ -51,6 +51,10 @@ ok(/@csrf/.test(vue) && /method="POST"/.test(vue), "le bouton est un formulaire 
 ok(/X-Robots-Tag', 'noindex, nofollow'/.test(ctrl) && /Referrer-Policy', 'no-referrer'/.test(ctrl),
    "pages non indexees, le jeton ne fuit pas par le Referer");
 
+ok(!/redirect\(\)->away/.test(ctrl) && /header\('Refresh', '1; url='\.\$lien\)/.test(ctrl),
+   "pas de redirection apres le formulaire : la CSP form-action 'self' la bloquerait dans le navigateur");
+ok(/@elseif\(\$etat === 'lancement'\)/.test(vue) && /href="\{\{ \$lien \}\}"/.test(vue), "page de lancement avec lien de secours");
+
 console.log("\n=== 3. GitHub ===");
 ok(/CURLOPT_FOLLOWLOCATION => false/.test(dist) && /CURLOPT_PROTOCOLS => CURLPROTO_HTTPS/.test(dist),
    "le site lit la redirection signee sans telecharger le fichier");

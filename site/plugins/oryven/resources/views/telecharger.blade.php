@@ -20,6 +20,15 @@
                         Apres l'installation, connecte-toi avec ton compte Microsoft :
                         l'acces au jeu est accorde par l'equipe Oryven.
                     </p>
+                @elseif($etat === 'lancement')
+                    <p class="mb-3">Ton telechargement va commencer.</p>
+                    <a href="{{ $lien }}" class="btn btn-primary btn-lg" rel="noreferrer">
+                        <i class="bi bi-download"></i> Il ne demarre pas ? Clique ici
+                    </a>
+                    <p class="small text-muted mt-4 mb-0">
+                        Ce lien est valable quelques minutes. Apres l'installation, connecte-toi avec ton compte
+                        Microsoft : l'acces au jeu est accorde par l'equipe Oryven.
+                    </p>
                 @elseif($etat === 'invalide')
                     <p class="mb-1">Ce lien de telechargement n'est plus valable.</p>
                     <p class="small text-muted mb-0">Il a deja servi, il a expire ou il a ete retire. Demande un nouveau lien.</p>

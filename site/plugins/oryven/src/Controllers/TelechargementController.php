@@ -62,7 +62,7 @@ class TelechargementController extends Controller
         }
         $d->journaliser('public', null, (string) $v['version'], (string) $request->ip());
 
-        return redirect()->away($lien);
+        return $this->lancer($lien);
     }
 
     public function invitation(Request $request, string $jeton)
@@ -107,7 +107,19 @@ class TelechargementController extends Controller
             $d->journaliser('invitation', (int) $invitation['id'], (string) $v['version'], (string) $request->ip());
         }
 
-        return redirect()->away($lien);
+        return $this->lancer($lien);
+    }
+
+    /**
+     * Pas de redirection : la CSP du site (form-action 'self') interdit a un
+     * formulaire de rediriger vers un autre domaine, et Chrome bloquait le
+     * saut vers GitHub en silence. Une page qui lance le telechargement par
+     * l'en-tete Refresh (navigation, hors form-action), avec un lien de
+     * secours, n'est pas concernee.
+     */
+    private function lancer(string $lien)
+    {
+        return $this->page('lancement', ['lien' => $lien])->header('Refresh', '1; url='.$lien);
     }
 
     private function cleReprise(string $jeton): string
