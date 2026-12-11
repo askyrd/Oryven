@@ -751,9 +751,16 @@ final class Banque
                 }
             }
         }
+        /* Une SEULE requete pour tous les pseudos de contrepartie, pas une par
+           uuid : l'historique croise jusqu'a ~80 uuids distincts, et un SELECT
+           par uuid faisait autant d'allers-retours a la base pour une page. */
         $pseudos = [];
-        foreach (array_keys($autres) as $u) {
-            $pseudos[$u] = (string) ($this->d->un('SELECT pseudo FROM joueurs WHERE uuid = ?', [$u])['pseudo'] ?? '');
+        $cles = array_keys($autres);
+        if ($cles !== []) {
+            $marques = implode(',', array_fill(0, count($cles), '?'));
+            foreach ($this->d->tous('SELECT uuid, pseudo FROM joueurs WHERE uuid IN ('.$marques.')', $cles) as $r) {
+                $pseudos[(string) $r['uuid']] = (string) ($r['pseudo'] ?? '');
+            }
         }
 
         return array_map(function ($l) use ($uuid, $pseudos) {
