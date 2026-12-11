@@ -3872,11 +3872,14 @@ function peindreComptes() {
   const ajout = $("compteAjout");
   if (!d || !d.msa || !d.principal) {
     box.appendChild(el("p", "empty",
-      "Connecte-toi avec ton compte Microsoft (Mode de connexion ci-dessous) pour gerer tes comptes Minecraft."));
-    if (ajout) ajout.disabled = true;
+      "Connecte-toi avec ton compte Microsoft pour gerer tes comptes Minecraft."));
+    /* Le bouton restait GRISE tant qu'aucun compte Microsoft n'etait
+       connecte : un clic ne faisait rien, sans un mot. Il lance maintenant
+       la premiere connexion (voir le gestionnaire plus bas). */
+    if (ajout) { ajout.disabled = false; ajout.textContent = "Se connecter avec Microsoft"; }
     return;
   }
-  if (ajout) ajout.disabled = false;
+  if (ajout) { ajout.disabled = false; ajout.textContent = "Ajouter un compte Microsoft"; }
 
   const choisi = d.selectionne || d.principal.uuid;
 
@@ -3931,6 +3934,15 @@ async function rafraichirComptes() {
 }
 
 $("compteAjout").addEventListener("click", async () => {
+  /* Pas encore de compte Microsoft principal : c'est une premiere
+     connexion, pas un ajout. On bascule le mode puis on la lance. */
+  const d = comptesDonnees;
+  if (!d || !d.msa || !d.principal) {
+    if ((cfg.authMode || "offline") !== "msa") cfg = await eg.cfgSet({ authMode: "msa" });
+    await connexionMicrosoft();
+    await rafraichirComptes();
+    return;
+  }
   openSheet();
   $("mEyebrow").textContent = "Comptes Minecraft";
   $("mTitle").textContent = "Ajouter un compte";
