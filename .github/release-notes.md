@@ -2,7 +2,7 @@
 
 1. Télécharge le `.zip` ci-dessous
 2. Décompresse-le où tu veux
-3. Lance **EverGreen Client.exe**
+3. Lance **Oryven Client.exe**
 
 Aucune installation, aucun prérequis : Electron et Java sont gérés par le
 launcher lui-même.
