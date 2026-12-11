@@ -74,6 +74,12 @@ final class Relais
         '/bank/module' => ['normal', true, ['POST' => 'banqueModule']],
         '/bank/module-cancel' => ['normal', true, ['POST' => 'banqueModuleAnnuler']],
         '/bank/settings' => ['normal', true, ['POST' => 'banqueReglages']],
+        '/invest/state' => ['normal', true, ['POST' => 'investEtat']],
+        '/invest/asset' => ['normal', true, ['POST' => 'investDetail']],
+        '/invest/buy' => ['normal', true, ['POST' => 'investAcheter']],
+        '/invest/sell' => ['normal', true, ['POST' => 'investVendre']],
+        '/invest/create' => ['normal', true, ['POST' => 'investCreer']],
+        '/invest/manage' => ['normal', true, ['POST' => 'investGerer']],
     ];
 
     /** @var callable(string): array{statut:int, corps:string} */
@@ -103,9 +109,12 @@ final class Relais
         $this->poivre = (string) ($options['poivre'] ?? '');
         $this->banque = new Banque($this->d, fn () => $this->maintenant(), fn (string $p) => ($this->mojangNom)($p),
             $options['banque'] ?? null);
+        $this->invest = new Invest($this->d, fn () => $this->maintenant(), $this->banque, $options['invest'] ?? null);
     }
 
     private Banque $banque;
+
+    private Invest $invest;
 
     /**
      * Seconde moitie du secret des jetons, hors de la base (la cle APP_KEY
@@ -967,6 +976,71 @@ final class Relais
         $b = $this->banqueCorps($corps);
 
         return $b === null ? self::mauvaisJson() : $this->banque->reglages($id, $b);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Invest (bourse virtuelle)                                           */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * Seme les actifs systeme une seule fois (actifs manquants uniquement). Un
+     * reglage evite de repasser dessus a chaque requete. La methode semer()
+     * reste de toute facon idempotente.
+     */
+    private function assurerInvest(): void
+    {
+        if ($this->d->reglage('invest_seme') === '1') {
+            return;
+        }
+        $this->invest->semer();
+        $this->d->poserReglage('invest_seme', '1');
+    }
+
+    private function investEtat(string $corps, array $e, array $id): array
+    {
+        $this->assurerInvest();
+
+        return $this->invest->consulter($id);
+    }
+
+    private function investDetail(string $corps, array $e, array $id): array
+    {
+        $this->assurerInvest();
+        $b = $this->banqueCorps($corps);
+
+        return $b === null ? self::mauvaisJson() : $this->invest->detail($id, $b);
+    }
+
+    private function investAcheter(string $corps, array $e, array $id): array
+    {
+        $this->assurerInvest();
+        $b = $this->banqueCorps($corps);
+
+        return $b === null ? self::mauvaisJson() : $this->invest->acheter($id, $b);
+    }
+
+    private function investVendre(string $corps, array $e, array $id): array
+    {
+        $this->assurerInvest();
+        $b = $this->banqueCorps($corps);
+
+        return $b === null ? self::mauvaisJson() : $this->invest->vendre($id, $b);
+    }
+
+    private function investCreer(string $corps, array $e, array $id): array
+    {
+        $this->assurerInvest();
+        $b = $this->banqueCorps($corps);
+
+        return $b === null ? self::mauvaisJson() : $this->invest->creer($id, $b);
+    }
+
+    private function investGerer(string $corps, array $e, array $id): array
+    {
+        $this->assurerInvest();
+        $b = $this->banqueCorps($corps);
+
+        return $b === null ? self::mauvaisJson() : $this->invest->gerer($id, $b);
     }
 
     /* ------------------------------------------------------------------ */

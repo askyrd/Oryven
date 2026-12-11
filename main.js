@@ -172,6 +172,7 @@ const { LocalApi } = require("./core/LocalApi");
 const { createFriendsClient } = require("./core/FriendsManager");
 const { createWalletClient } = require("./core/WalletManager");
 const { createBankClient, droitHorsLigne } = require("./core/Banque");
+const { createInvestClient } = require("./core/Invest");
 const { createCosmeticClient } = require("./core/CosmeticRelay");
 const { parseServerAddress, flatMotd } = require("./core/ServerAddress");
 /* L'origine du relais vit dans UN seul fichier : elle etait ecrite neuf fois,
@@ -4597,6 +4598,41 @@ ipcMain.handle("bank-op", async (_e, op, donnees) => {
       reconcileServerCosmetics(liveSession.uuid, true).catch((e) => console.error("Cosmetiques : " + e.message));
     }
     /* La pastille de solde suit le compte courant. */
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) w.webContents.send("bank-changed");
+    }
+  }
+  return r;
+});
+
+/* Invest, la bourse virtuelle : memes conditions que la Banque (compte
+   Microsoft avec licence), meme regle (le serveur decide de tout, prix
+   compris ; le launcher n'envoie que des demandes de forme verifiee). */
+const invest = createInvestClient(relayPost);
+function investFerme() {
+  const f = banqueFermee();
+  return f && { ...f, message: "Invest est reserve aux comptes Microsoft avec une licence Minecraft valide." };
+}
+ipcMain.handle("invest-state", async () => {
+  const ferme = investFerme();
+  if (ferme) return ferme;
+  return await invest.etat();
+});
+
+const OPERATIONS_INVEST = new Set(["asset", "buy", "sell", "create", "manage"]);
+ipcMain.handle("invest-op", async (_e, op, donnees) => {
+  if (typeof op !== "string" || !OPERATIONS_INVEST.has(op)) {
+    return { ok: false, error: "forme", message: "Operation inconnue." };
+  }
+  if (!donnees || typeof donnees !== "object" || Array.isArray(donnees)) {
+    return { ok: false, error: "forme", message: "Demande invalide." };
+  }
+  const ferme = investFerme();
+  if (ferme) return ferme;
+  const r = await invest.operation(op, donnees);
+  /* Un achat ou une vente a bouge le compte courant : la pastille de solde
+     et la Banque doivent le relire. */
+  if (r && r.ok === true && (op === "buy" || op === "sell")) {
     for (const w of BrowserWindow.getAllWindows()) {
       if (!w.isDestroyed()) w.webContents.send("bank-changed");
     }

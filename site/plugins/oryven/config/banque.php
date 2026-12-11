@@ -138,4 +138,71 @@ return [
 
     /* Plus gros montant accepte dans une seule operation. */
     'montant_max' => 1000000,
+
+    /*
+     * Invest : la bourse virtuelle d'Oryven, en Ory Coins.
+     *
+     * Chaque actif est un POOL de liquidite a produit constant (AMM) :
+     * `reserve_oc` et `reserve_actions` avec k = reserve_oc * reserve_actions.
+     * Le prix vaut reserve_oc / reserve_actions. Acheter q actions les retire
+     * du pool et y verse des OC (le prix monte) ; vendre fait l'inverse (il
+     * baisse). Les arrondis sont TOUJOURS en faveur du pool (achat au plafond,
+     * vente au plancher), et des frais sont preleves : un aller-retour immediat
+     * perd donc toujours un peu. Un joueur seul ne peut pas extraire la
+     * liquidite de depart ni fabriquer des OC ; les frais sortent de la
+     * circulation (masse monetaire deflationniste). Tout est recalcule et
+     * verifie cote serveur, jamais seulement dans l'interface.
+     */
+    'invest' => [
+        /* Frais pris sur chaque ordre, en points de base (100 = 1 %). */
+        'frais_pb' => 100,
+
+        /* Portefeuille : nombre maximum d'actifs DIFFERENTS detenus a la fois.
+           Absolu, identique pour Basic, Gold et Black. Acheter davantage d'un
+           actif deja detenu ne prend pas de nouvelle place. */
+        'portefeuille_max_actifs' => 3,
+
+        /* Plus grosse quantite d'actions dans un seul ordre (anti-manipulation :
+           borne le slippage qu'un ordre peut provoquer). */
+        'max_par_operation' => 100000,
+
+        /* Ordres d'investissement par joueur et par minute. */
+        'operations_par_minute' => 12,
+
+        /* On ne vide jamais le pool jusqu'a zero action (le prix tendrait vers
+           l'infini) : au moins ce nombre d'actions reste toujours dans le pool. */
+        'actions_pool_min' => 1,
+
+        /* Creation d'un actif : INTERDITE en Basic ; un SEUL par joueur en Gold
+           et Black. Rang : basic < gold < black. Les bornes empechent les
+           valeurs absurdes ; apres creation, le symbole, le nombre total
+           d'actions et le prix initial ne sont plus modifiables. */
+        'creation' => [
+            'min_tier' => 'gold',
+            'max_par_joueur' => 1,
+            'actions_total_min' => 1000,
+            'actions_total_max' => 10000000,
+            'prix_initial_min' => 1,
+            'prix_initial_max' => 100000,
+        ],
+
+        /* Actifs « systeme » semes a l'installation (sans proprietaire). Le pool
+           part avec reserve_actions = actions (rien en circulation) et
+           reserve_oc = prix * actions. La variation sur 24 h part de 0 : elle se
+           construit sur les ECHANGES REELS, aucune donnee n'est inventee. */
+        'actifs_systeme' => [
+            ['symbole' => 'ASKYR', 'nom' => 'Askyrd Corporation', 'logo' => 'A', 'prix' => 1245, 'actions' => 100000,
+                'description' => 'La holding fondatrice d\'Oryven. Solide, suivie de pres par le marche.'],
+            ['symbole' => 'VANTA', 'nom' => 'Vanta Industries', 'logo' => 'V', 'prix' => 824, 'actions' => 100000,
+                'description' => 'Industrie lourde et infrastructures. Cyclique, volatile.'],
+            ['symbole' => 'EVER', 'nom' => 'EverGreen Group', 'logo' => 'E', 'prix' => 3420, 'actions' => 100000,
+                'description' => 'L\'ancien nom, devenu valeur refuge du marche Oryven.'],
+            ['symbole' => 'ORY', 'nom' => 'Oryven Technologies', 'logo' => 'O', 'prix' => 980, 'actions' => 100000,
+                'description' => 'Le launcher, le relais, les mods. Croissance reguliere.'],
+            ['symbole' => 'NEXA', 'nom' => 'Nexa Studio', 'logo' => 'N', 'prix' => 612, 'actions' => 100000,
+                'description' => 'Studio creatif. Jeune, nerveux, imprevisible.'],
+            ['symbole' => 'CUBE', 'nom' => 'Cube Interactive', 'logo' => 'C', 'prix' => 450, 'actions' => 100000,
+                'description' => 'Mini-jeux et serveurs. Petite capitalisation, gros potentiel.'],
+        ],
+    ],
 ];

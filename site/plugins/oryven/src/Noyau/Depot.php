@@ -176,7 +176,15 @@ final class Depot
             return;
         }
         $niveau = (int) ($this->reglage('schema') ?? '1');
+        if ($niveau >= 6) {
+            $this->schemaAJour = true;
+
+            return;
+        }
         if ($niveau >= 5) {
+            /* Niveau 6 : les tables d'Invest (la bourse virtuelle). */
+            $this->ajouterInvest();
+            $this->poserReglage('schema', '6');
             $this->schemaAJour = true;
 
             return;
@@ -184,7 +192,8 @@ final class Depot
         if ($niveau >= 4) {
             /* Niveau 5 : gel, prorata d'Oryven+, table des modules. */
             $this->ajouterColonnesModules();
-            $this->poserReglage('schema', '5');
+            $this->ajouterInvest();
+            $this->poserReglage('schema', '6');
             $this->schemaAJour = true;
 
             return;
@@ -193,7 +202,8 @@ final class Depot
             /* Niveau 4 : colonnes de prorata sur une Banque deja en service. */
             $this->ajouterColonnesProrata();
             $this->ajouterColonnesModules();
-            $this->poserReglage('schema', '5');
+            $this->ajouterInvest();
+            $this->poserReglage('schema', '6');
             $this->schemaAJour = true;
 
             return;
@@ -203,7 +213,8 @@ final class Depot
             $this->creerTables(Banque::tables($this->mysql()));
             $this->ajouterColonnesProrata();
             $this->ajouterColonnesModules();
-            $this->poserReglage('schema', '5');
+            $this->ajouterInvest();
+            $this->poserReglage('schema', '6');
             $this->schemaAJour = true;
 
             return;
@@ -228,7 +239,8 @@ final class Depot
         $this->creerTables(Banque::tables($this->mysql()));
         $this->ajouterColonnesProrata();
         $this->ajouterColonnesModules();
-        $this->poserReglage('schema', '5');
+        $this->ajouterInvest();
+        $this->poserReglage('schema', '6');
         $this->schemaAJour = true;
     }
 
@@ -436,7 +448,13 @@ final class Depot
             ], []],
         ];
 
-        $this->creerTables($tables + Banque::tables($this->mysql()));
+        $this->creerTables($tables + Banque::tables($this->mysql()) + Invest::tables($this->mysql()));
+    }
+
+    /** Les tables d'Invest, creees sur une base deja en service. Idempotent. */
+    private function ajouterInvest(): void
+    {
+        $this->creerTables(Invest::tables($this->mysql()));
     }
 
     /** CREATE TABLE IF NOT EXISTS pour chaque table, avec ses index. */

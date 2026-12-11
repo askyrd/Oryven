@@ -195,6 +195,7 @@ function go(id) {
   if (id === "mods") renderFabric();
   if (id === "friends") renderFriends();
   if (id === "bank") renderBank();
+  if (id === "invest") renderInvest();
   if (id === "skins") renderSkins();
   if (id === "home") renderHomeFriends();
   majVideoAccueil();
@@ -1638,6 +1639,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && engEnCours) engFermer(null);
   else if (e.key === "Escape" && askEnCours) askFermer(null);
   else if (e.key !== "Escape") return;
+  else if (invOrdreOuvert()) invFermerOrdre();
   else if (!$("palModal").hidden) palFermer();
   else if (!$("claimModal").hidden) closeClaim();
   else if (ov.classList.contains("on")) closeSheet();
@@ -4557,6 +4559,8 @@ const LIBELLES_OPERATION = {
   code_promo: "Code promotionnel",
   achat_boutique: "Achat en boutique",
   ajustement_admin: "Ajustement de l'administration",
+  invest_achat: "Achat d'actions (Invest)",
+  invest_vente: "Vente d'actions (Invest)",
 };
 
 function bankPeindre() {
@@ -5135,6 +5139,930 @@ $("bankActHisto").addEventListener("click", () => bankAllerA("bankHist", false))
 
 if (eg.onBankChanged) {
   eg.onBankChanged(() => { if (currentView() === "bank" && !bankOccupe) renderBank(); });
+}
+
+/* =========================================================================
+   Invest : la bourse virtuelle
+   =========================================================================
+
+   Tout chiffre affiche vient du relais (eg.investState, eg.investOp) : prix,
+   variations, soldes, limite de trois actifs, droit de creer un actif. Seule
+   l'ESTIMATION du cout d'un ordre est calculee ici, avec EXACTEMENT la
+   formule du relais (site/plugins/oryven/src/Noyau/Invest.php) ; le serveur
+   recalcule tout a l'execution et peut refuser. */
+
+let invEtat = null;
+let invOccupe = false;
+let invOnglet = "marche";
+let invFiltre = "tous";
+let invDetailId = null;
+let invDetailActif = null;
+let invDetailJeton = 0;
+let invPeriode = "24h";
+let invOrdre = null;      // { sens: "achat" | "vente", actif } pendant un ordre
+
+const INV_SVG = "http://www.w3.org/2000/svg";
+const fmtOC = (n) => fmtCoins(n) + " OC";
+
+function invMessage(texte, sorte) {
+  const m = $("invMsg");
+  m.textContent = texte || "";
+  m.hidden = !texte;
+  m.classList.toggle("bad", sorte === "bad");
+  m.classList.toggle("good", sorte === "good");
+}
+
+/* ---- Estimation : la formule du relais, en entiers exacts ----
+
+   BigInt parce que reserve_oc * quantite depasse 2^53 pour un gros actif :
+   en nombres flottants, l'estimation s'ecarterait du prix que le serveur
+   facture. Les arrondis sont ceux du relais : achat au plafond, vente au
+   plancher, frais au plafond. */
+function invCoutAchat(ro, q, ra) {
+  const den = BigInt(ra) - BigInt(q);
+  if (den <= 0n) return Infinity;
+  return Number((BigInt(ro) * BigInt(q) + den - 1n) / den);
+}
+function invProduitVente(ro, q, ra) {
+  return Number((BigInt(ro) * BigInt(q)) / (BigInt(ra) + BigInt(q)));
+}
+function invFrais(base, pb) {
+  if (!Number.isFinite(base)) return Infinity;
+  if (!(pb > 0)) return 0;
+  return Number((BigInt(base) * BigInt(pb) + 9999n) / 10000n);
+}
+/* Plus grand nombre d'actions achetables avec `solde`, frais compris. */
+function invMaxAchat(ro, ra, solde, pb, poolMin, maxOp) {
+  let haut = Math.min(ra - poolMin, maxOp);
+  if (haut < 1 || solde < 1) return 0;
+  let bas = 0;
+  while (bas < haut) {
+    const m = Math.floor((bas + haut + 1) / 2);
+    const base = invCoutAchat(ro, m, ra);
+    if (base + invFrais(base, pb) <= solde) bas = m;
+    else haut = m - 1;
+  }
+  return bas;
+}
+
+/* ---- Mise en forme ---- */
+
+/* Variation en pour-mille : 124 = +12,4 %. */
+function invVarTexte(pm) {
+  const v = Number(pm || 0) / 10;
+  const s = Math.abs(v).toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return (v > 0 ? "+" : v < 0 ? "-" : "") + s + " %";
+}
+function invVarClasse(pm) {
+  return pm > 0 ? "inv-up" : pm < 0 ? "inv-down" : "inv-plat";
+}
+function invVar(pm, suffixe) {
+  return el("span", "inv-var " + invVarClasse(pm), invVarTexte(pm) + (suffixe || ""));
+}
+function invSigne(n) {
+  return (n > 0 ? "+" : n < 0 ? "-" : "") + fmtCoins(Math.abs(n)) + " OC";
+}
+function invCompact(n) {
+  const v = Number(n || 0);
+  const a = Math.abs(v);
+  const f = (x, d) => x.toLocaleString("fr-FR", { maximumFractionDigits: d });
+  if (a >= 1e9) return f(v / 1e9, 2) + " Md";
+  if (a >= 1e6) return f(v / 1e6, 2) + " M";
+  if (a >= 1e4) return f(v / 1e3, 1) + " k";
+  return f(v, 0);
+}
+function invFraisTexte() {
+  const pb = (invEtat && invEtat.config && invEtat.config.frais_pb) || 0;
+  return (pb / 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " %";
+}
+function invTeinte(sym) {
+  let h = 0;
+  for (const c of String(sym || "")) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return h;
+}
+function invLogoTexte(a) {
+  return Array.from(String(a.logo || a.symbole || "?")).slice(0, 2).join("");
+}
+function invPoserLogo(n, a) {
+  n.textContent = invLogoTexte(a);
+  n.style.setProperty("--inv-teinte", String(invTeinte(a.symbole)));
+}
+function invLogo(a, grand) {
+  const s = el("span", grand ? "inv-logo inv-logo-l" : "inv-logo");
+  invPoserLogo(s, a);
+  return s;
+}
+function invStat(cle, valeur, classe) {
+  const d = el("div", "inv-stat");
+  d.appendChild(el("span", "inv-label", cle));
+  d.appendChild(el("strong", classe || "", valeur));
+  return d;
+}
+
+/* ---- Graphiques (SVG, sans bibliotheque) ---- */
+
+/* La courbe s'arrete au dernier ordre ; on la prolonge jusqu'a maintenant
+   au prix actuel, sinon un actif calme aurait une courbe qui finit au
+   milieu du cadre. */
+function invAvecMaintenant(points, prix) {
+  const p = Array.isArray(points) ? points.slice() : [];
+  const dernier = p.length ? p[p.length - 1].t : 0;
+  p.push({ t: Math.max(Date.now(), dernier + 1), p: prix });
+  return p;
+}
+function invTracer(svg, points, l, h) {
+  svg.replaceChildren();
+  if (!Array.isArray(points) || points.length < 2) return false;
+  const ts = points.map((x) => x.t);
+  const ps = points.map((x) => x.p);
+  const t0 = Math.min(...ts);
+  let t1 = Math.max(...ts);
+  let p0 = Math.min(...ps);
+  let p1 = Math.max(...ps);
+  if (t1 === t0) t1 = t0 + 1;
+  if (p1 === p0) { p0 -= 1; p1 += 1; }
+  const marge = (p1 - p0) * 0.12;
+  p0 -= marge;
+  p1 += marge;
+  const coords = points.map((x) => (((x.t - t0) / (t1 - t0)) * l).toFixed(1) + ","
+    + (h - ((x.p - p0) / (p1 - p0)) * h).toFixed(1));
+  const hausse = ps[ps.length - 1] >= ps[0];
+  const aire = document.createElementNS(INV_SVG, "polygon");
+  aire.setAttribute("points", "0," + h + " " + coords.join(" ") + " " + l + "," + h);
+  aire.setAttribute("class", hausse ? "inv-aire inv-aire-up" : "inv-aire inv-aire-down");
+  const trait = document.createElementNS(INV_SVG, "polyline");
+  trait.setAttribute("points", coords.join(" "));
+  trait.setAttribute("class", hausse ? "inv-trait inv-trait-up" : "inv-trait inv-trait-down");
+  svg.appendChild(aire);
+  svg.appendChild(trait);
+  return true;
+}
+/* Valeur dans le temps des positions ACTUELLES : somme, pour chaque actif
+   detenu, des actions detenues fois le prix connu a cet instant. */
+function invCourbePortefeuille(actifs) {
+  let fin = Date.now();
+  const temps = new Set();
+  for (const a of actifs) {
+    for (const x of a.spark || []) { temps.add(x.t); fin = Math.max(fin, x.t + 1); }
+  }
+  temps.add(fin);
+  return [...temps].sort((x, y) => x - y).map((t) => {
+    let v = 0;
+    for (const a of actifs) {
+      const s = a.spark || [];
+      let prix = s.length ? s[0].p : a.prix;
+      for (const x of s) { if (x.t <= t) prix = x.p; else break; }
+      if (t >= fin) prix = a.prix;
+      v += prix * a.position.actions;
+    }
+    return { t, p: v };
+  });
+}
+
+/* ---- Lecture et peinture ---- */
+
+async function renderInvest() {
+  let r;
+  try {
+    r = await eg.investState();
+  } catch (e) {
+    r = { ok: false, message: "Invest injoignable : " + e.message };
+  }
+  const ferme = r && r.error === "compte_hors_ligne";
+  $("invFerme").hidden = !ferme;
+  if (ferme) {
+    $("invCorps").hidden = true;
+    invMessage("");
+    return;
+  }
+  if (!r || r.ok !== true) {
+    invMessage(r && r.message ? r.message : "Invest indisponible.", "bad");
+    $("invCorps").hidden = !invEtat;
+    return;
+  }
+  invEtat = r;
+  $("invCorps").hidden = false;
+  invPeindre();
+  if (invDetailId !== null) await invOuvrirDetail(invDetailId, true);
+}
+
+function invPeindre() {
+  const e = invEtat;
+  const pf = e.portefeuille || {};
+  const actifs = pf.actifs || [];
+
+  $("invPfValeur").textContent = fmtOC(pf.valeur);
+  const courbe = invCourbePortefeuille(actifs);
+  const debut = courbe.length ? courbe[0].p : 0;
+  const var24 = debut > 0 ? Math.trunc(((pf.valeur - debut) * 1000) / debut) : 0;
+  const v = $("invPfVar");
+  v.className = "inv-var " + invVarClasse(var24);
+  v.textContent = invVarTexte(var24) + " (24 h)";
+  v.hidden = !actifs.length;
+  const plein = pf.utilises >= pf.max;
+  $("invPfSlots").textContent = pf.utilises + "/" + pf.max + " actifs detenus"
+    + (plein ? " · Limite atteinte" : "")
+    + (actifs.length ? " · Plus-value " + invSigne(pf.plus_value) : "");
+  $("invPfSlots").classList.toggle("inv-plein", plein);
+  invTracer($("invPfCourbe"), actifs.length ? courbe : [], 300, 70);
+  $("invSolde").textContent = fmtOC(e.solde);
+
+  invPeindreTable();
+  invPeindreTops();
+  invPeindreNiveaux($("invNiveaux"));
+  invPeindrePositions();
+  invPeindreOrdres();
+  invPeindreActif();
+  invPeindreActus();
+}
+
+function invFiltrer(marche) {
+  const q = ($("invRecherche").value || "").trim().toLowerCase();
+  let l = marche.filter((a) => !q || a.symbole.toLowerCase().includes(q) || a.nom.toLowerCase().includes(q));
+  if (invFiltre === "populaires") {
+    l = l.slice().sort((a, b) => b.volume_24h - a.volume_24h || b.capitalisation - a.capitalisation);
+  } else if (invFiltre === "hausses") {
+    l = l.filter((a) => a.variation_24h > 0).sort((a, b) => b.variation_24h - a.variation_24h);
+  } else if (invFiltre === "baisses") {
+    l = l.filter((a) => a.variation_24h < 0).sort((a, b) => a.variation_24h - b.variation_24h);
+  }
+  return l;
+}
+
+function invPeindreTable() {
+  const t = $("invTable");
+  t.replaceChildren();
+  const tete = el("div", "inv-rang inv-entete");
+  for (const c of ["Actif", "Prix", "24 h", "Capitalisation", "Volume 24 h", "Tendance"]) tete.appendChild(el("span", "", c));
+  t.appendChild(tete);
+  const liste = invFiltrer((invEtat && invEtat.marche) || []);
+  if (!liste.length) {
+    t.appendChild(el("p", "hint inv-vide", invFiltre === "hausses" ? "Aucun actif en hausse sur 24 h."
+      : invFiltre === "baisses" ? "Aucun actif en baisse sur 24 h." : "Aucun actif ne correspond."));
+    return;
+  }
+  for (const a of liste) {
+    const row = el("button", "inv-rang inv-rangee");
+    row.type = "button";
+    const nom = el("span", "inv-cell-nom");
+    nom.appendChild(invLogo(a));
+    const txt = el("span", "inv-nom-txt");
+    txt.appendChild(el("strong", "", a.nom));
+    txt.appendChild(el("span", "inv-sym", a.symbole + (a.position ? " · detenu" : "") + (a.suspendu ? " · suspendu" : "")));
+    nom.appendChild(txt);
+    row.appendChild(nom);
+    row.appendChild(el("span", "inv-num", fmtOC(a.prix)));
+    row.appendChild(invVar(a.variation_24h));
+    row.appendChild(el("span", "inv-num", invCompact(a.capitalisation) + " OC"));
+    row.appendChild(el("span", "inv-num", invCompact(a.volume_24h) + " OC"));
+    const spark = document.createElementNS(INV_SVG, "svg");
+    spark.setAttribute("viewBox", "0 0 100 28");
+    spark.setAttribute("preserveAspectRatio", "none");
+    spark.setAttribute("class", "inv-spark");
+    invTracer(spark, invAvecMaintenant(a.spark, a.prix), 100, 28);
+    row.appendChild(spark);
+    row.addEventListener("click", () => invOuvrirDetail(a.id));
+    t.appendChild(row);
+  }
+}
+
+function invPeindreTops() {
+  const m = (invEtat && invEtat.marche) || [];
+  const remplir = (id, liste, vide) => {
+    const box = $(id);
+    box.replaceChildren();
+    if (!liste.length) { box.appendChild(el("p", "hint", vide)); return; }
+    for (const a of liste) {
+      const r = el("button", "inv-top-ligne");
+      r.type = "button";
+      r.appendChild(invLogo(a));
+      const n = el("span", "inv-nom-txt");
+      n.appendChild(el("strong", "", a.symbole));
+      n.appendChild(el("span", "inv-sym", fmtOC(a.prix)));
+      r.appendChild(n);
+      r.appendChild(invVar(a.variation_24h));
+      r.addEventListener("click", () => { invChoisirOnglet("marche"); invOuvrirDetail(a.id); });
+      box.appendChild(r);
+    }
+  };
+  remplir("invTopHausses", m.filter((a) => a.variation_24h > 0)
+    .sort((a, b) => b.variation_24h - a.variation_24h).slice(0, 3), "Aucune hausse sur 24 h.");
+  remplir("invTopBaisses", m.filter((a) => a.variation_24h < 0)
+    .sort((a, b) => a.variation_24h - b.variation_24h).slice(0, 3), "Aucune baisse sur 24 h.");
+}
+
+/* Ce que chaque compte permet. Les regles (limite d'actifs, forfait minimum
+   pour creer, nombre d'actifs crees) viennent du relais. */
+function invPeindreNiveaux(box) {
+  const c = (invEtat && invEtat.config) || {};
+  const cr = c.creation || {};
+  const rang = { basic: 0, gold: 1, black: 2 };
+  const moi = ((invEtat && invEtat.peut_creer) || {}).tier || "basic";
+  box.replaceChildren();
+  for (const [id, nom] of [["basic", "Basic"], ["gold", "Gold"], ["black", "Black"]]) {
+    const creer = rang[id] >= (rang[cr.min_tier] ?? 9);
+    const l = el("div", "inv-niveau" + (id === moi ? " on" : ""));
+    l.dataset.niveau = id;
+    const tete = el("div", "inv-niveau-tete");
+    tete.appendChild(el("strong", "", "Oryven " + nom));
+    if (id === moi) tete.appendChild(el("span", "inv-badge", "Ton compte"));
+    l.appendChild(tete);
+    l.appendChild(el("span", "inv-ok", "Acheter et vendre"));
+    l.appendChild(el("span", "inv-ok", (c.portefeuille_max_actifs || 3) + " actifs differents au maximum"));
+    l.appendChild(el("span", creer ? "inv-ok" : "inv-non",
+      creer ? "Creer " + (cr.max_par_joueur || 1) + " actif" : "Pas de creation d'actif"));
+    box.appendChild(l);
+  }
+}
+
+function invPeindrePositions() {
+  const box = $("invPositions");
+  box.replaceChildren();
+  const pf = invEtat.portefeuille || {};
+  const actifs = pf.actifs || [];
+  for (const a of actifs) {
+    const p = a.position;
+    const c = el("div", "inv-carte inv-position-carte");
+    const tete = el("div", "inv-pos-tete");
+    tete.appendChild(invLogo(a));
+    const n = el("span", "inv-nom-txt");
+    n.appendChild(el("strong", "", a.nom));
+    n.appendChild(el("span", "inv-sym", a.symbole + " · " + fmtOC(a.prix)));
+    tete.appendChild(n);
+    tete.appendChild(invVar(a.variation_24h, " (24 h)"));
+    c.appendChild(tete);
+    const st = el("div", "inv-stats");
+    st.append(
+      invStat("Actions detenues", fmtCoins(p.actions)),
+      invStat("Prix de revient moyen", fmtOC(p.prix_revient)),
+      invStat("Valeur actuelle", fmtOC(p.valeur)),
+      invStat("Plus ou moins-value", invSigne(p.plus_value), invVarClasse(p.plus_value)),
+      invStat("Performance", invVarTexte(p.performance), invVarClasse(p.performance)),
+    );
+    c.appendChild(st);
+    const act = el("div", "inv-detail-actions");
+    const b1 = el("button", "btn tight inv-acheter", "Acheter");
+    b1.addEventListener("click", () => invOuvrirOrdre("achat", a));
+    const b2 = el("button", "btn ghost tight", "Vendre");
+    b2.addEventListener("click", () => invOuvrirOrdre("vente", a));
+    const b3 = el("button", "btn ghost tight", "Voir l'actif");
+    b3.addEventListener("click", () => { invChoisirOnglet("marche"); invOuvrirDetail(a.id); });
+    act.append(b1, b2, b3);
+    c.appendChild(act);
+    box.appendChild(c);
+  }
+  for (let i = actifs.length; i < (pf.max || 3); i++) {
+    const v = el("div", "inv-carte inv-slot-vide");
+    v.appendChild(el("strong", "", "Emplacement libre"));
+    v.appendChild(el("span", "hint", "Choisis un actif dans le marche pour l'occuper."));
+    box.appendChild(v);
+  }
+}
+
+function invLigneOrdre(o, avecSymbole) {
+  const r = el("div", "inv-ordre");
+  r.appendChild(el("span", o.sens === "achat" ? "inv-sens inv-up" : "inv-sens inv-down",
+    o.sens === "achat" ? "Achat" : "Vente"));
+  const corps = el("span", "inv-nom-txt");
+  corps.appendChild(el("strong", "", (avecSymbole ? o.symbole + " · " : "") + fmtCoins(o.actions)
+    + " actions a " + fmtOC(o.prix_unitaire)));
+  corps.appendChild(el("span", "inv-sym", "Montant " + fmtOC(o.montant) + " · frais " + fmtOC(o.frais)
+    + " · prix apres l'ordre " + fmtOC(o.prix_apres)));
+  r.appendChild(corps);
+  const fin = el("span", "inv-ordre-fin");
+  fin.appendChild(el("span", o.statut === "partiel" ? "inv-statut inv-partiel-tag" : "inv-statut",
+    o.statut === "partiel" ? "Partiel" : "Execute"));
+  fin.appendChild(el("span", "inv-sym", fmtDate(o.date)));
+  r.appendChild(fin);
+  return r;
+}
+
+function invPeindreOrdres() {
+  const box = $("invOrdres");
+  box.replaceChildren();
+  const l = invEtat.ordres || [];
+  if (!l.length) {
+    box.appendChild(el("p", "hint inv-vide", "Aucun ordre pour l'instant : choisis un actif dans le marche."));
+    return;
+  }
+  for (const o of l) box.appendChild(invLigneOrdre(o, true));
+}
+
+function invTexteActu(a) {
+  switch (a.type) {
+    case "ipo": return "Introduction en bourse : " + a.nom + " (" + a.symbole + ") ouvre a " + fmtOC(a.prix) + " l'action.";
+    case "hausse": return a.nom + " (" + a.symbole + ") s'envole : " + invVarTexte(a.variation) + " sur 24 h.";
+    case "baisse": return a.nom + " (" + a.symbole + ") recule : " + invVarTexte(a.variation) + " sur 24 h.";
+    case "ordre": return "Ordre important : " + (a.sens === "achat" ? "achat" : "vente") + " de "
+      + fmtCoins(a.actions) + " actions " + a.symbole + " pour " + fmtOC(a.montant) + ".";
+    case "suspension": return a.nom + " (" + a.symbole + ") est suspendu par son createur : aucun achat possible.";
+    default: return "";
+  }
+}
+
+function invPeindreActus() {
+  const box = $("invActus");
+  box.replaceChildren();
+  const l = (invEtat.actualites || []).filter((a) => invTexteActu(a));
+  if (!l.length) {
+    box.appendChild(el("p", "hint inv-vide",
+      "Le marche est calme : aucune introduction, aucun mouvement de plus de 5 % et aucun gros ordre sur les dernieres 24 h."));
+    return;
+  }
+  const etiquette = { ipo: "Introduction", hausse: "Hausse", baisse: "Baisse", ordre: "Ordre", suspension: "Suspension" };
+  for (const a of l) {
+    const r = el("div", "inv-actu");
+    r.dataset.type = a.type;
+    r.appendChild(el("span", "inv-actu-tag", etiquette[a.type] || ""));
+    r.appendChild(el("span", "inv-actu-texte", invTexteActu(a)));
+    r.appendChild(el("span", "inv-sym", fmtDate(a.date)));
+    box.appendChild(r);
+  }
+}
+
+function invPeindreActif() {
+  const pc = invEtat.peut_creer || {};
+  const mes = invEtat.mes_actifs || [];
+  const droit = $("invActifDroit");
+  droit.replaceChildren();
+  if (mes.length) {
+    droit.hidden = true;
+    $("invCreer").hidden = true;
+    $("invMonActif").hidden = false;
+    const a = mes[0];
+    invPoserLogo($("invMLogoActif"), a);
+    $("invMNomActif").textContent = a.nom;
+    $("invMSymActif").textContent = a.symbole + (a.suspendu ? " · echanges suspendus" : " · echanges ouverts");
+    $("invMPrixActif").textContent = fmtOC(a.prix);
+    const v = $("invMVarActif");
+    v.className = "inv-var " + invVarClasse(a.variation_24h);
+    v.textContent = invVarTexte(a.variation_24h) + " (24 h)";
+    $("invMStatsActif").replaceChildren(
+      invStat("Capitalisation", fmtOC(a.capitalisation)),
+      invStat("Volume 24 h", fmtOC(a.volume_24h)),
+      invStat("Actions en circulation", fmtCoins(a.actions_circulation) + " / " + fmtCoins(a.actions_total)),
+      invStat("Detenteurs", fmtCoins(a.detenteurs || 0)),
+      invStat("Ordres passes", fmtCoins(a.ordres_total || 0)),
+    );
+    /* On ne recopie les champs que s'ils ne sont pas en cours d'edition. */
+    if (document.activeElement !== $("invGNom")) $("invGNom").value = a.nom;
+    if (document.activeElement !== $("invGLogo")) $("invGLogo").value = a.logo || "";
+    if (document.activeElement !== $("invGDesc")) $("invGDesc").value = a.description || "";
+    $("invGSuspendre").textContent = a.suspendu ? "Reprendre les echanges" : "Suspendre les echanges";
+    return;
+  }
+  $("invMonActif").hidden = true;
+  droit.hidden = false;
+  $("invCreer").hidden = !pc.autorise;
+  const rang = { basic: 0, gold: 1, black: 2 };
+  const assez = (rang[pc.tier] ?? 0) >= (rang[pc.tier_requis] ?? 9);
+  droit.appendChild(el("h3", "inv-titre", "Creer ton propre actif"));
+  droit.appendChild(el("p", "lead", pc.autorise
+    ? "Ton compte permet de creer " + (pc.max || 1) + " actif. Il sera cote sur le marche et son prix bougera avec les achats et les ventes de tous les joueurs."
+    : assez
+      ? "Tu as deja cree ton actif : un seul par joueur."
+      : "La creation d'actif est reservee aux comptes Gold et Black. Tu peux toujours acheter et vendre les actifs du marche."));
+  if (!assez) {
+    const b = el("button", "btn ghost tight", "Voir les offres Gold et Black");
+    b.dataset.go = "bank";
+    droit.appendChild(b);
+  }
+  const niv = el("div", "inv-niveaux");
+  invPeindreNiveaux(niv);
+  droit.appendChild(niv);
+  invApercuCreation();
+}
+
+/* ---- Onglets, detail ---- */
+
+function invChoisirOnglet(nom) {
+  invOnglet = nom;
+  document.querySelectorAll("#invest .inv-onglet").forEach((b) => {
+    const on = b.dataset.invTab === nom;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  const panneaux = { marche: "invPanMarche", portefeuille: "invPanPortefeuille", ordres: "invPanOrdres",
+    actif: "invPanActif", actus: "invPanActus" };
+  for (const [k, id] of Object.entries(panneaux)) $(id).hidden = k !== nom;
+}
+
+function invFermerDetail() {
+  invDetailId = null;
+  invDetailActif = null;
+  invDetailJeton++;
+  $("invDetail").hidden = true;
+  $("invMarche").hidden = false;
+}
+
+async function invOuvrirDetail(id, silencieux) {
+  invDetailId = id;
+  const jeton = ++invDetailJeton;
+  $("invMarche").hidden = true;
+  $("invDetail").hidden = false;
+  const connu = ((invEtat && invEtat.marche) || []).find((a) => a.id === id);
+  if (connu && !silencieux) invPeindreDetail(connu, null);
+  let r;
+  try {
+    r = await eg.investOp("asset", { actif_id: id, periode: invPeriode });
+  } catch (e) {
+    r = { ok: false, message: "Detail injoignable : " + e.message };
+  }
+  /* Un autre actif (ou une autre periode) a ete demande entre-temps. */
+  if (jeton !== invDetailJeton) return;
+  if (!r || r.ok !== true) {
+    if (r && r.error === "actif_inconnu") {
+      invFermerDetail();
+      invMessage(r.message, "bad");
+    } else if (!silencieux) {
+      invMessage((r && r.message) || "Detail indisponible.", "bad");
+    }
+    return;
+  }
+  invPeindreDetail(r.actif, r.actif);
+}
+
+function invPeindreDetail(a, complet) {
+  invDetailActif = complet || a;
+  invPoserLogo($("invDLogo"), a);
+  $("invDNom").textContent = a.nom;
+  $("invDSym").textContent = a.symbole + (a.systeme ? " · actif du marche" : " · cree par un joueur")
+    + (a.suspendu ? " · echanges suspendus" : "");
+  $("invDPrix").textContent = fmtOC(a.prix);
+  const v = $("invDVar");
+  v.className = "inv-var " + invVarClasse(a.variation_24h);
+  v.textContent = invVarTexte(a.variation_24h) + " (24 h)";
+  $("invDDesc").textContent = a.description || "";
+  $("invDDesc").hidden = !a.description;
+  $("invDStats").replaceChildren(
+    invStat("Capitalisation", fmtOC(a.capitalisation)),
+    invStat("Volume 24 h", fmtOC(a.volume_24h)),
+    invStat("Actions en circulation", fmtCoins(a.actions_circulation) + " / " + fmtCoins(a.actions_total)),
+    invStat("Frais par ordre", invFraisTexte()),
+  );
+  document.querySelectorAll("#invDPeriodes .inv-periode").forEach((b) => {
+    b.classList.toggle("on", b.dataset.invPeriode === invPeriode);
+  });
+  if (complet) {
+    const trace = invTracer($("invDGraphe"), invAvecMaintenant(complet.courbe, a.prix), 800, 240);
+    $("invDGrapheVide").hidden = trace && (complet.courbe || []).length > 0;
+    const h = $("invDHisto");
+    h.replaceChildren();
+    const l = complet.historique || [];
+    if (!l.length) h.appendChild(el("p", "hint", "Aucun ordre de ta part sur cet actif."));
+    for (const o of l) h.appendChild(invLigneOrdre(o, false));
+  }
+  const pos = $("invDPosition");
+  pos.replaceChildren();
+  const p = invDetailActif.position;
+  if (p) {
+    pos.append(
+      invStat("Actions detenues", fmtCoins(p.actions)),
+      invStat("Prix de revient moyen", fmtOC(p.prix_revient)),
+      invStat("Valeur actuelle", fmtOC(p.valeur)),
+      invStat("Plus ou moins-value", invSigne(p.plus_value), invVarClasse(p.plus_value)),
+      invStat("Performance", invVarTexte(p.performance), invVarClasse(p.performance)),
+    );
+  } else {
+    pos.appendChild(el("p", "hint", "Tu ne detiens aucune action de cet actif."));
+  }
+  $("invDAcheter").disabled = !!a.suspendu;
+  $("invDVendre").disabled = !p;
+}
+
+/* ---- Ordre : achat ou vente ---- */
+
+function invOrdreOuvert() {
+  return !$("invModal").hidden;
+}
+
+function invOuvrirOrdre(sens, a) {
+  if (!invEtat || invOccupe) return;
+  invOrdre = { sens, actif: a };
+  $("invOTitre").textContent = (sens === "achat" ? "Acheter des actions " : "Vendre des actions ") + a.symbole;
+  $("invOLead").textContent = a.nom + " — " + fmtOC(a.prix) + " par action au dernier prix connu.";
+  $("invOQte").value = "1";
+  $("invOPartiel").checked = false;
+  $("invOPartielTexte").textContent = sens === "achat"
+    ? "Si l'ordre ne passe pas en entier, acheter le maximum possible"
+    : "Si je n'en detiens pas autant, vendre tout ce que je detiens";
+  $("invOErreur").hidden = true;
+  invRecalculer();
+  $("invModal").hidden = false;
+  $("invOQte").focus();
+  $("invOQte").select();
+}
+
+function invFermerOrdre() {
+  $("invModal").hidden = true;
+  invOrdre = null;
+}
+
+function invActifAJour(id) {
+  const m = ((invEtat && invEtat.marche) || []).find((a) => a.id === id);
+  return m || null;
+}
+
+function invQuantiteRapide(v) {
+  const o = invOrdre;
+  if (!o) return;
+  const c = invEtat.config || {};
+  const maxOp = c.max_par_operation || 100000;
+  let q;
+  if (v === "max") {
+    q = o.sens === "achat"
+      ? invMaxAchat(o.actif.reserve_oc, o.actif.reserve_actions, invEtat.solde || 0,
+        c.frais_pb || 0, c.actions_pool_min || 1, maxOp)
+      : Math.min(o.actif.position ? o.actif.position.actions : 0, maxOp);
+    q = Math.max(1, q);
+  } else {
+    q = Number(v);
+  }
+  $("invOQte").value = String(q);
+  $("invOErreur").hidden = true;
+  invRecalculer();
+}
+
+function invRecalculer() {
+  const o = invOrdre;
+  if (!o) return;
+  const a = o.actif;
+  const c = invEtat.config || {};
+  const pb = c.frais_pb || 0;
+  const maxOp = c.max_par_operation || 100000;
+  const solde = invEtat.solde || 0;
+  const pf = invEtat.portefeuille || {};
+  const q = Number($("invOQte").value);
+  const partiel = $("invOPartiel").checked;
+  const recap = $("invORecap");
+  recap.replaceChildren();
+  const ligne = (k, val, cls) => {
+    recap.appendChild(el("dt", "", k));
+    recap.appendChild(el("dd", cls || "", val));
+  };
+  let probleme = "";
+  let partielPossible = false;
+  const valide = Number.isInteger(q) && q >= 1 && q <= maxOp;
+  ligne("Prix actuel", fmtOC(a.prix) + " / action");
+  ligne("Quantite", valide ? fmtCoins(q) + " actions" : "—");
+  if (!valide) {
+    probleme = "Quantite invalide : un nombre entier d'actions entre 1 et " + fmtCoins(maxOp) + ".";
+  } else if (o.sens === "achat") {
+    const detenu = !!(a.position && a.position.actions > 0);
+    const dispo = a.reserve_actions - (c.actions_pool_min || 1);
+    if (!detenu && pf.utilises >= pf.max) {
+      probleme = "Limite atteinte : ton portefeuille detient deja " + pf.max
+        + " actifs differents. Vends-en un pour acheter celui-ci.";
+    } else if (q > dispo) {
+      probleme = "Pas assez d'actions disponibles sur le marche : " + fmtCoins(Math.max(0, dispo)) + " au plus.";
+      partielPossible = dispo >= 1;
+    } else {
+      const base = invCoutAchat(a.reserve_oc, q, a.reserve_actions);
+      const frais = invFrais(base, pb);
+      const total = base + frais;
+      ligne("Montant estime", fmtOC(base));
+      ligne("Frais (" + invFraisTexte() + ")", fmtOC(frais));
+      ligne("Total a payer", fmtOC(total), "inv-total");
+      ligne("Prix moyen paye", fmtOC(Math.round(total / q)) + " / action");
+      ligne("Solde avant", fmtOC(solde));
+      ligne("Solde apres", fmtOC(solde - total), total > solde ? "inv-down" : "");
+      if (total > solde) {
+        probleme = "Solde insuffisant — il te manque " + fmtOC(total - solde) + ".";
+        partielPossible = invMaxAchat(a.reserve_oc, a.reserve_actions, solde, pb, c.actions_pool_min || 1, maxOp) >= 1;
+      }
+    }
+    if (probleme && partielPossible && partiel) {
+      const n = Math.min(q, invMaxAchat(a.reserve_oc, a.reserve_actions, solde, pb, c.actions_pool_min || 1, maxOp));
+      ligne("Execution partielle estimee", fmtCoins(n) + " actions sur " + fmtCoins(q), "inv-or");
+    }
+  } else {
+    const detenu = a.position ? a.position.actions : 0;
+    const qv = Math.min(q, detenu);
+    if (detenu < 1) {
+      probleme = "Tu ne detiens aucune action de cet actif.";
+    } else {
+      if (q > detenu) {
+        probleme = "Tu ne detiens que " + fmtCoins(detenu) + " actions de cet actif.";
+        partielPossible = true;
+      }
+      const n = q > detenu ? qv : q;
+      const base = invProduitVente(a.reserve_oc, n, a.reserve_actions);
+      const frais = invFrais(base, pb);
+      const net = Math.max(0, base - frais);
+      const coutVendu = Math.trunc((a.position.cout_total * n) / detenu);
+      if (q > detenu) ligne("Vente partielle estimee", fmtCoins(n) + " actions sur " + fmtCoins(q), "inv-or");
+      ligne("Montant estime", fmtOC(base));
+      ligne("Frais (" + invFraisTexte() + ")", fmtOC(frais));
+      ligne("Tu recois", fmtOC(net), "inv-total");
+      ligne("Resultat sur ces actions", invSigne(net - coutVendu), invVarClasse(net - coutVendu));
+      ligne("Solde avant", fmtOC(solde));
+      ligne("Solde apres", fmtOC(solde + net));
+    }
+  }
+  $("invOAvert").textContent = "⚠️ Estimation : le prix peut evoluer d'ici l'execution. Le serveur recalcule tout au moment de l'ordre"
+    + (o.sens === "achat" ? " et ne debite rien si l'ordre echoue." : ".");
+  const label = $("invOPartiel").closest("label");
+  label.hidden = !partielPossible;
+  const bloque = !!probleme && !(partielPossible && partiel);
+  const err = $("invOErreur");
+  if (probleme && !(partielPossible && partiel)) {
+    err.textContent = "❌ " + probleme;
+    err.hidden = false;
+  } else {
+    err.hidden = true;
+  }
+  $("invOOui").disabled = bloque;
+  $("invOOui").textContent = o.sens === "achat"
+    ? (valide ? "Confirmer l'achat de " + fmtCoins(q) + " actions" : "Confirmer l'achat")
+    : (valide ? "Confirmer la vente de " + fmtCoins(Math.min(q, (a.position && a.position.actions) || q)) + " actions" : "Confirmer la vente");
+}
+
+function invTexteReussite(o, q, r) {
+  if (o.sens === "achat") {
+    const base = "Achat effectue : " + fmtCoins(r.actions) + " actions " + o.actif.symbole + " pour "
+      + fmtOC(r.total) + " (dont " + fmtOC(r.frais) + " de frais). Nouveau prix : " + fmtOC(r.prix_apres) + ".";
+    return r.statut === "partiel"
+      ? "⚠️ " + fmtCoins(r.actions) + " actions achetees sur " + fmtCoins(q) + ". " + base
+      : "✅ " + base;
+  }
+  const base = "Vente effectuee : " + fmtCoins(r.actions) + " actions " + o.actif.symbole + " pour "
+    + fmtOC(r.net) + " (apres " + fmtOC(r.frais) + " de frais). Nouveau prix : " + fmtOC(r.prix_apres) + ".";
+  return r.statut === "partiel"
+    ? "⚠️ " + fmtCoins(r.actions) + " actions vendues sur " + fmtCoins(q) + ". " + base
+    : "✅ " + base;
+}
+
+async function invConfirmerOrdre() {
+  const o = invOrdre;
+  if (!o || invOccupe || $("invOOui").disabled) return;
+  const q = Number($("invOQte").value);
+  const r = await invOperation(o.sens === "achat" ? "buy" : "sell", {
+    actif_id: o.actif.id,
+    actions: q,
+    partiel: $("invOPartiel").checked,
+    idempotency_key: bankCle(),
+  }, (rep) => invTexteReussite(o, q, rep));
+  if (r && r.ok === true) {
+    invFermerOrdre();
+    return;
+  }
+  if (invOrdre) {
+    /* Refuse : on garde la fenetre, avec l'etat relu au serveur. */
+    invOrdre.actif = invActifAJour(o.actif.id) || o.actif;
+    invRecalculer();
+    if (r) {
+      const err = $("invOErreur");
+      err.textContent = "❌ " + (r.message || "Ordre refuse.");
+      err.hidden = false;
+    }
+  }
+}
+
+async function invOperation(op, donnees, reussite) {
+  if (invOccupe) return null;
+  invOccupe = true;
+  const boutons = document.querySelectorAll("#invest button, #invModal button");
+  boutons.forEach((b) => { b.disabled = true; });
+  try {
+    const r = await eg.investOp(op, donnees);
+    if (r && r.ok === true) {
+      invMessage(typeof reussite === "function" ? reussite(r) : reussite, "good");
+      if (typeof refreshWallet === "function") refreshWallet();
+    } else {
+      invMessage((r && r.message) || "Ordre refuse.", "bad");
+    }
+    return r;
+  } catch (e) {
+    invMessage("Ordre interrompu : " + e.message, "bad");
+    return null;
+  } finally {
+    invOccupe = false;
+    boutons.forEach((b) => { b.disabled = false; });
+    await renderInvest();
+  }
+}
+
+/* ---- Mon actif : creation et gestion ---- */
+
+function invLireCreation() {
+  return {
+    symbole: $("invCSymbole").value.trim().toUpperCase(),
+    nom: $("invCNom").value.trim(),
+    logo: $("invCLogo").value.trim(),
+    description: $("invCDesc").value.trim(),
+    actions_total: Number($("invCActions").value),
+    prix_initial: Number($("invCPrix").value),
+  };
+}
+
+function invApercuCreation() {
+  const d = invLireCreation();
+  const cr = (invEtat && invEtat.config && invEtat.config.creation) || {};
+  const ok = Number.isInteger(d.actions_total) && Number.isInteger(d.prix_initial)
+    && d.actions_total > 0 && d.prix_initial > 0;
+  $("invCApercu").textContent = (ok
+    ? "Capitalisation de depart : " + fmtOC(d.actions_total * d.prix_initial) + ". "
+    : "Indique un nombre d'actions et un prix entiers. ")
+    + "Bornes : " + fmtCoins(cr.actions_total_min) + " a " + fmtCoins(cr.actions_total_max) + " actions, "
+    + fmtOC(cr.prix_initial_min) + " a " + fmtOC(cr.prix_initial_max) + " par action.";
+}
+
+async function invCreerActif() {
+  const d = invLireCreation();
+  const oui = await demanderConfirmation("Creer l'actif " + (d.symbole || "?") + " ?",
+    (d.nom || "Sans nom") + " : " + fmtCoins(d.actions_total) + " actions a " + fmtOC(d.prix_initial)
+    + ". Le symbole, le nombre d'actions et le prix initial seront definitifs.", "Creer l'actif");
+  if (!oui) return;
+  const r = await invOperation("create", d, "✅ Actif " + d.symbole + " cree : il est maintenant cote sur le marche.");
+  if (r && r.ok === true) {
+    for (const id of ["invCSymbole", "invCNom", "invCLogo", "invCDesc"]) $(id).value = "";
+  }
+}
+
+function invMonActifCourant() {
+  return ((invEtat && invEtat.mes_actifs) || [])[0] || null;
+}
+
+async function invModifierActif() {
+  const a = invMonActifCourant();
+  if (!a) return;
+  await invOperation("manage", {
+    actif_id: a.id,
+    action: "modifier",
+    nom: $("invGNom").value.trim(),
+    description: $("invGDesc").value.trim(),
+    logo: $("invGLogo").value.trim(),
+  }, "Actif mis a jour.");
+}
+
+async function invSuspendreActif() {
+  const a = invMonActifCourant();
+  if (!a) return;
+  const action = a.suspendu ? "reprendre" : "suspendre";
+  if (action === "suspendre" && !(await demanderConfirmation("Suspendre " + a.symbole + " ?",
+    "Plus personne ne pourra acheter d'actions tant que l'actif est suspendu. Les detenteurs peuvent toujours vendre.",
+    "Suspendre"))) return;
+  await invOperation("manage", { actif_id: a.id, action },
+    action === "suspendre" ? "Echanges suspendus sur " + a.symbole + "." : "Echanges repris sur " + a.symbole + ".");
+}
+
+async function invSupprimerActif() {
+  const a = invMonActifCourant();
+  if (!a) return;
+  if (!(await demanderConfirmation("Supprimer " + a.symbole + " ?",
+    "L'actif disparait du marche, avec son historique de prix. Impossible tant que des joueurs detiennent des actions.",
+    "Supprimer"))) return;
+  await invOperation("manage", { actif_id: a.id, action: "supprimer" }, "Actif " + a.symbole + " supprime.");
+}
+
+/* ---- Cablage ---- */
+
+$("invRelire").addEventListener("click", () => { if (!invOccupe) renderInvest(); });
+document.querySelectorAll("#invest .inv-onglet").forEach((b) => {
+  b.addEventListener("click", () => invChoisirOnglet(b.dataset.invTab));
+});
+document.querySelectorAll("#invest .inv-filtre").forEach((b) => {
+  b.addEventListener("click", () => {
+    invFiltre = b.dataset.invFiltre;
+    document.querySelectorAll("#invest .inv-filtre").forEach((x) => x.classList.toggle("on", x === b));
+    if (invEtat) invPeindreTable();
+  });
+});
+$("invRecherche").addEventListener("input", () => { if (invEtat) invPeindreTable(); });
+$("invDRetour").addEventListener("click", invFermerDetail);
+document.querySelectorAll("#invDPeriodes .inv-periode").forEach((b) => {
+  b.addEventListener("click", () => {
+    invPeriode = b.dataset.invPeriode;
+    if (invDetailId !== null) invOuvrirDetail(invDetailId);
+  });
+});
+$("invDAcheter").addEventListener("click", () => { if (invDetailActif) invOuvrirOrdre("achat", invDetailActif); });
+$("invDVendre").addEventListener("click", () => { if (invDetailActif) invOuvrirOrdre("vente", invDetailActif); });
+document.querySelectorAll("#invOQteBoutons .inv-qte").forEach((b) => {
+  b.addEventListener("click", () => invQuantiteRapide(b.dataset.invQte));
+});
+$("invOQte").addEventListener("input", () => { $("invOErreur").hidden = true; invRecalculer(); });
+$("invOQte").addEventListener("keydown", (e) => { if (e.key === "Enter") invConfirmerOrdre(); });
+$("invOPartiel").addEventListener("change", invRecalculer);
+$("invONon").addEventListener("click", invFermerOrdre);
+$("invOOui").addEventListener("click", invConfirmerOrdre);
+$("invModal").addEventListener("click", (e) => {
+  /* Le clic sur le voile ferme ; celui sur la carte ne doit pas. */
+  if (e.target === $("invModal")) invFermerOrdre();
+});
+$("invCSymbole").addEventListener("input", () => {
+  const champ = $("invCSymbole");
+  const propre = champ.value.toUpperCase().replace(/[^A-Z]/g, "");
+  if (propre !== champ.value) champ.value = propre;
+});
+for (const id of ["invCSymbole", "invCActions", "invCPrix"]) $(id).addEventListener("input", invApercuCreation);
+$("invCreer").addEventListener("submit", (e) => { e.preventDefault(); invCreerActif(); });
+$("invModifier").addEventListener("submit", (e) => { e.preventDefault(); invModifierActif(); });
+$("invGSuspendre").addEventListener("click", invSuspendreActif);
+$("invGSupprimer").addEventListener("click", invSupprimerActif);
+if (eg.onBankChanged) {
+  /* Un virement ou un achat en boutique change le solde disponible. */
+  eg.onBankChanged(() => { if (currentView() === "invest" && !invOccupe) renderInvest(); });
 }
 
 if (eg.onCoinsChanged) {

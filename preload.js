@@ -38,6 +38,7 @@ const PERIME = {
   "shop-buy": ["shop-list"], "cosmetic-equip": ["shop-list"], "cosmetic-unequip": ["shop-list"],
   "cosmetic-unequip-all": ["shop-list"], "promo-redeem": ["shop-list"],
   "bank-op": ["shop-list"],
+  "invest-op": ["shop-list"],
   "shader-select": ["shader-status"], "shader-remove": ["shader-status"],
   "fabric-install": ["fabric-status"],
   "cfg-set": ["java-status", "fabric-status", "security-audit"],
@@ -216,6 +217,10 @@ contextBridge.exposeInMainWorld("eg", {
   bankState:     ()      => ipcRenderer.invoke("bank-state"),
   bankOp:        (op, d) => ipcRenderer.invoke("bank-op", op, d),
   onBankChanged: (cb)    => on("bank-changed", cb),
+
+  /* Invest : jamais en cache non plus, prix et soldes se relisent au serveur. */
+  investState:   ()      => ipcRenderer.invoke("invest-state"),
+  investOp:      (op, d) => ipcRenderer.invoke("invest-op", op, d),
 
   /* Combien de joueurs utilisent le launcher, la maintenant. */
   enLigne:       ()      => ipcRenderer.invoke("en-ligne"),

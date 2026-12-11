@@ -77,6 +77,16 @@ verifier("le relais PHP sert toutes les routes du Worker, avec les memes methode
     assert.deepStrictEqual(routesP[k], ["POST"], k + " en POST seulement");
     delete routesP[k];
   }
+
+  /* Invest (la bourse virtuelle) est nee le 11/12/2026, apres le Worker
+     elle aussi : ses routes sont listees exactement, en POST seulement. */
+  const INVEST = ["/invest/asset", "/invest/buy", "/invest/create", "/invest/manage", "/invest/sell", "/invest/state"];
+  const invest = Object.keys(routesP).filter((k) => k.startsWith("/invest/")).sort();
+  assert.deepStrictEqual(invest, INVEST, "routes d'Invest");
+  for (const k of invest) {
+    assert.deepStrictEqual(routesP[k], ["POST"], k + " en POST seulement");
+    delete routesP[k];
+  }
   assert.deepStrictEqual(routesP, routesW);
 });
 

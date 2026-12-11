@@ -166,6 +166,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 4.5V9H3V7.5z M5 10.5h2.5v7H5z M10.75 10.5h2.5v7h-2.5z M16.5 10.5H19v7h-2.5z M3 19h18v2H3z"/></svg>
         <span class="nav-label">Banque</span>
       </button>
+      <button class="nav" data-go="invest" data-label="Invest" aria-label="Invest" title="Invest">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19h18v2H3z M5 13h3v5H5z M10.5 9h3v9h-3z M16 5h3v13h-3z"/></svg>
+        <span class="nav-label">Invest</span>
+      </button>
     </div>
 
     <div class="rail-gap"></div>
@@ -779,6 +783,194 @@
       </section>
 
       <!-- SKINS -->
+      <!--
+        Invest : la bourse virtuelle, en Ory Coins.
+
+        Tout chiffre affiche ici vient du relais (prix, variations, soldes,
+        limites). Le launcher ne calcule qu'une ESTIMATION du cout d'un
+        ordre, avec la meme formule que le serveur, qui recalcule tout a
+        l'execution.
+      -->
+      <section id="invest" class="view">
+        <div class="head">
+          <div>
+            <span class="eyebrow">Ory Coins</span>
+            <h1>Invest</h1>
+            <p class="lead">Marche des actifs Oryven — investis, echange et developpe ton portefeuille.</p>
+          </div>
+          <div class="head-tools">
+            <button class="btn ghost tight" id="invRelire">Actualiser</button>
+          </div>
+        </div>
+
+        <p class="bank-msg" id="invMsg" role="status" hidden></p>
+
+        <div class="bank-ferme" id="invFerme" hidden>
+          <p class="lead" id="invFermeTexte">Invest est reserve aux comptes Microsoft avec une licence Minecraft valide.</p>
+        </div>
+
+        <div id="invCorps" hidden>
+          <div class="inv-hero">
+            <div class="inv-carte inv-pf">
+              <span class="inv-label">Valeur de mon portefeuille</span>
+              <div class="inv-pf-ligne">
+                <strong class="inv-gros" id="invPfValeur"></strong>
+                <span class="inv-var" id="invPfVar"></span>
+              </div>
+              <span class="inv-pf-slots" id="invPfSlots"></span>
+              <svg class="inv-pf-courbe" id="invPfCourbe" viewBox="0 0 300 70" preserveAspectRatio="none" aria-hidden="true"></svg>
+            </div>
+            <div class="inv-carte inv-solde">
+              <span class="inv-label">Solde disponible</span>
+              <strong class="inv-gros inv-or" id="invSolde"></strong>
+              <span class="hint">Ton compte courant : chaque achat le debite, chaque vente le credite.</span>
+              <div class="inv-solde-actions">
+                <button class="btn ghost tight" data-go="bank">Deposer</button>
+                <button class="btn ghost tight" data-go="bank">Retirer</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="inv-onglets" role="tablist" aria-label="Sections d'Invest">
+            <button class="inv-onglet on" role="tab" data-inv-tab="marche">Marche</button>
+            <button class="inv-onglet" role="tab" data-inv-tab="portefeuille">Mon portefeuille</button>
+            <button class="inv-onglet" role="tab" data-inv-tab="ordres">Mes ordres</button>
+            <button class="inv-onglet" role="tab" data-inv-tab="actif">Mon actif</button>
+            <button class="inv-onglet" role="tab" data-inv-tab="actus">Actualites</button>
+          </div>
+
+          <!-- Marche : la liste des actifs, ou le detail de l'un d'eux. -->
+          <div class="inv-panneau" id="invPanMarche" role="tabpanel">
+            <div class="inv-marche" id="invMarche">
+              <div>
+                <div class="inv-filtres">
+                  <button class="inv-filtre on" data-inv-filtre="tous">Tous</button>
+                  <button class="inv-filtre" data-inv-filtre="populaires">Populaires</button>
+                  <button class="inv-filtre" data-inv-filtre="hausses">Hausses</button>
+                  <button class="inv-filtre" data-inv-filtre="baisses">Baisses</button>
+                  <input type="search" class="inv-recherche" id="invRecherche" placeholder="Rechercher un actif" spellcheck="false" autocomplete="off">
+                </div>
+                <div class="inv-table" id="invTable"></div>
+              </div>
+              <aside class="inv-cote">
+                <div class="inv-carte">
+                  <h3 class="inv-titre">Top hausses (24 h)</h3>
+                  <div class="inv-top" id="invTopHausses"></div>
+                </div>
+                <div class="inv-carte">
+                  <h3 class="inv-titre">Top baisses (24 h)</h3>
+                  <div class="inv-top" id="invTopBaisses"></div>
+                </div>
+                <div class="inv-carte">
+                  <h3 class="inv-titre">Ce que ton compte permet</h3>
+                  <div class="inv-niveaux" id="invNiveaux"></div>
+                </div>
+              </aside>
+            </div>
+
+            <div class="inv-detail" id="invDetail" hidden>
+              <button class="btn ghost tight" id="invDRetour">&larr; Retour au marche</button>
+              <div class="inv-detail-tete">
+                <span class="inv-logo inv-logo-l" id="invDLogo"></span>
+                <div class="inv-detail-nom">
+                  <h2 id="invDNom"></h2>
+                  <span class="inv-sym" id="invDSym"></span>
+                </div>
+                <div class="inv-detail-prix">
+                  <strong class="inv-gros" id="invDPrix"></strong>
+                  <span class="inv-var" id="invDVar"></span>
+                </div>
+              </div>
+              <p class="inv-desc" id="invDDesc"></p>
+              <div class="inv-stats" id="invDStats"></div>
+              <div class="inv-carte inv-graphe-carte">
+                <div class="inv-periodes" id="invDPeriodes">
+                  <button class="inv-periode" data-inv-periode="1h">1h</button>
+                  <button class="inv-periode on" data-inv-periode="24h">24h</button>
+                  <button class="inv-periode" data-inv-periode="7j">7j</button>
+                  <button class="inv-periode" data-inv-periode="30j">30j</button>
+                  <button class="inv-periode" data-inv-periode="1an">1an</button>
+                  <button class="inv-periode" data-inv-periode="tout">Tout</button>
+                </div>
+                <svg class="inv-graphe" id="invDGraphe" viewBox="0 0 800 240" preserveAspectRatio="none" aria-label="Evolution du prix"></svg>
+                <p class="hint" id="invDGrapheVide" hidden>Pas encore d'echange sur cette periode : la courbe se dessine avec les ordres.</p>
+              </div>
+              <div class="inv-position" id="invDPosition"></div>
+              <div class="inv-detail-actions">
+                <button class="btn inv-acheter" id="invDAcheter">Acheter des actions</button>
+                <button class="btn ghost" id="invDVendre">Vendre</button>
+              </div>
+              <h3 class="inv-titre">Mes ordres sur cet actif</h3>
+              <div class="inv-liste" id="invDHisto"></div>
+            </div>
+          </div>
+
+          <div class="inv-panneau" id="invPanPortefeuille" role="tabpanel" hidden>
+            <p class="hint inv-regle">Trois actifs differents au plus, pour tous les comptes. Acheter davantage d'un actif deja detenu ne prend pas de nouvelle place.</p>
+            <div class="inv-positions" id="invPositions"></div>
+          </div>
+
+          <div class="inv-panneau" id="invPanOrdres" role="tabpanel" hidden>
+            <div class="inv-liste" id="invOrdres"></div>
+          </div>
+
+          <div class="inv-panneau" id="invPanActif" role="tabpanel" hidden>
+            <div class="inv-carte" id="invActifDroit"></div>
+
+            <form class="inv-carte inv-form" id="invCreer" hidden>
+              <h3 class="inv-titre">Creer mon actif</h3>
+              <p class="hint">Le symbole, le nombre total d'actions et le prix initial ne pourront plus changer apres la creation.</p>
+              <div class="inv-champs">
+                <label class="inv-champ"><span>Symbole</span><input type="text" id="invCSymbole" maxlength="6" placeholder="ORY" spellcheck="false" autocomplete="off"></label>
+                <label class="inv-champ"><span>Nom</span><input type="text" id="invCNom" maxlength="48" placeholder="Mon entreprise" autocomplete="off"></label>
+                <label class="inv-champ"><span>Logo (1 a 2 caracteres)</span><input type="text" id="invCLogo" maxlength="2" placeholder="M" spellcheck="false" autocomplete="off"></label>
+                <label class="inv-champ"><span>Nombre total d'actions</span><input type="number" id="invCActions" min="1" step="1" value="100000"></label>
+                <label class="inv-champ"><span>Prix initial (OC)</span><input type="number" id="invCPrix" min="1" step="1" value="100"></label>
+                <label class="inv-champ inv-champ-large"><span>Description</span><textarea id="invCDesc" maxlength="255" rows="2"></textarea></label>
+              </div>
+              <p class="inv-apercu" id="invCApercu"></p>
+              <div class="modal-actions">
+                <button class="btn" type="submit" id="invCOk">Creer l'actif</button>
+              </div>
+            </form>
+
+            <div class="inv-mon-actif" id="invMonActif" hidden>
+              <div class="inv-carte">
+                <div class="inv-detail-tete">
+                  <span class="inv-logo inv-logo-l" id="invMLogoActif"></span>
+                  <div class="inv-detail-nom">
+                    <h2 id="invMNomActif"></h2>
+                    <span class="inv-sym" id="invMSymActif"></span>
+                  </div>
+                  <div class="inv-detail-prix">
+                    <strong class="inv-gros" id="invMPrixActif"></strong>
+                    <span class="inv-var" id="invMVarActif"></span>
+                  </div>
+                </div>
+                <div class="inv-stats" id="invMStatsActif"></div>
+              </div>
+              <form class="inv-carte inv-form" id="invModifier">
+                <h3 class="inv-titre">Gerer mon actif</h3>
+                <div class="inv-champs">
+                  <label class="inv-champ"><span>Nom</span><input type="text" id="invGNom" maxlength="48" autocomplete="off"></label>
+                  <label class="inv-champ"><span>Logo</span><input type="text" id="invGLogo" maxlength="2" spellcheck="false" autocomplete="off"></label>
+                  <label class="inv-champ inv-champ-large"><span>Description</span><textarea id="invGDesc" maxlength="255" rows="2"></textarea></label>
+                </div>
+                <div class="modal-actions">
+                  <button class="btn ghost tight" type="button" id="invGSuspendre"></button>
+                  <button class="btn ghost tight inv-danger" type="button" id="invGSupprimer">Supprimer</button>
+                  <button class="btn tight" type="submit" id="invGOk">Enregistrer</button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <div class="inv-panneau" id="invPanActus" role="tabpanel" hidden>
+            <div class="inv-liste" id="invActus"></div>
+          </div>
+        </div>
+      </section>
+
       <section id="skins" class="view">
         <!--
           « Cet ecran arrivera apres la validation du compte Azure. » Elle a
@@ -1088,6 +1280,35 @@
     <div class="modal-actions">
       <button class="btn ghost tight" id="engNon">Annuler</button>
       <button class="btn tight" id="engOui">Valider</button>
+    </div>
+  </div>
+</div>
+
+<!--
+  Ordre Invest (achat ou vente). Le recapitulatif est une ESTIMATION faite
+  avec la formule du relais ; le serveur recalcule tout a l'execution et
+  peut refuser (solde, limite de trois actifs, liquidite).
+-->
+<div class="modal" id="invModal" hidden>
+  <div class="modal-card inv-modal" role="dialog" aria-modal="true" aria-labelledby="invOTitre">
+    <h2 id="invOTitre"></h2>
+    <p class="modal-lead" id="invOLead"></p>
+    <div class="inv-qte-boutons" id="invOQteBoutons">
+      <button class="inv-qte" data-inv-qte="1">1</button>
+      <button class="inv-qte" data-inv-qte="10">10</button>
+      <button class="inv-qte" data-inv-qte="25">25</button>
+      <button class="inv-qte" data-inv-qte="50">50</button>
+      <button class="inv-qte" data-inv-qte="100">100</button>
+      <button class="inv-qte" data-inv-qte="max">MAX</button>
+    </div>
+    <label class="inv-champ"><span>Quantite</span><input type="number" id="invOQte" min="1" step="1" value="1"></label>
+    <dl class="inv-recap" id="invORecap"></dl>
+    <label class="inv-partiel"><input type="checkbox" id="invOPartiel"> <span id="invOPartielTexte"></span></label>
+    <p class="inv-avert" id="invOAvert"></p>
+    <p class="inv-erreur" id="invOErreur" hidden></p>
+    <div class="modal-actions">
+      <button class="btn ghost tight" id="invONon">Annuler</button>
+      <button class="btn tight" id="invOOui">Confirmer</button>
     </div>
   </div>
 </div>
