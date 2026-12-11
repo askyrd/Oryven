@@ -1,11 +1,12 @@
 ## Installer
 
-1. Télécharge le `.zip` ci-dessous
-2. Décompresse-le où tu veux
-3. Lance **Oryven Client.exe**
+1. Télécharge **Oryven-Client-Setup-….exe** ci-dessous
+2. Double-clique dessus : il installe le launcher, pose un raccourci sur le
+   Bureau et dans le menu Démarrer, puis le lance
 
-Aucune installation, aucun prérequis : Electron et Java sont gérés par le
-launcher lui-même.
+Aucun droit administrateur, aucun prérequis : Electron et Java sont gérés par
+le launcher lui-même. Tes comptes et réglages sont conservés d'une version à
+l'autre. Le `.zip` reste disponible pour qui préfère une version portable.
 
 > **Windows affichera « éditeur inconnu »** au premier lancement — le binaire
 > n'est pas signé, faute de certificat. Clique *Informations complémentaires*

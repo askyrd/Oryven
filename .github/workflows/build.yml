@@ -436,6 +436,8 @@ jobs:
           sparse-checkout: |
             .github/release-notes.md
             package.json
+            installer/oryven.nsi
+            build/icon.ico
           sparse-checkout-cone-mode: false
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -470,6 +472,26 @@ jobs:
              "livraison/Oryven-Client-${version}-win32-x64.zip"
           ls -lh livraison/
 
+      # L'installeur : ce que le site sert aux joueurs. Le zip demandait de
+      # decompresser puis de trouver le bon .exe parmi une cinquantaine de
+      # fichiers ; l'installeur copie, pose les raccourcis et lance, d'un
+      # double-clic. Construit ici a partir du MEME zip que celui publie a
+      # cote : les deux livraisons ont exactement le meme contenu.
+      - name: Construire l'installeur
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nsis >/dev/null
+          version="${GITHUB_REF_NAME#v}"
+          mkdir -p "$RUNNER_TEMP/lanceur"
+          unzip -q "livraison/Oryven-Client-${version}-win32-x64.zip" -d "$RUNNER_TEMP/lanceur"
+          test -f "$RUNNER_TEMP/lanceur/Oryven Client-win32-x64/Oryven Client.exe"
+          makensis -V2 \
+            "-DVERSION=${version}" \
+            "-DSOURCE=$RUNNER_TEMP/lanceur/Oryven Client-win32-x64" \
+            "-DSORTIE=$GITHUB_WORKSPACE/livraison/Oryven-Client-Setup-${version}.exe" \
+            installer/oryven.nsi
+          ls -lh livraison/
+
       # L'empreinte, calculee ICI et nulle part ailleurs.
       #
       # Le binaire n'est pas signe, faute de certificat : Windows affichera
@@ -494,6 +516,11 @@ jobs:
           cd livraison
           sha256sum "$archive" > "$archive.sha256"
           cat "$archive.sha256"
+          installeur="Oryven-Client-Setup-${version}.exe"
+          sha256sum "$installeur" > "$installeur.sha256"
+          cat "$installeur.sha256"
+          echo "installeur=$installeur" >> "$GITHUB_OUTPUT"
+          echo "somme_installeur=$(cut -d' ' -f1 "$installeur.sha256")" >> "$GITHUB_OUTPUT"
           echo "somme=$(cut -d' ' -f1 "$archive.sha256")" >> "$GITHUB_OUTPUT"
           echo "archive=$archive" >> "$GITHUB_OUTPUT"
 
@@ -505,6 +532,8 @@ jobs:
           # derivee de l'etiquette ne doit pas pouvoir devenir du code.
           ARCHIVE: ${{ steps.empreinte.outputs.archive }}
           SOMME: ${{ steps.empreinte.outputs.somme }}
+          INSTALLEUR: ${{ steps.empreinte.outputs.installeur }}
+          SOMME_INSTALLEUR: ${{ steps.empreinte.outputs.somme_installeur }}
         run: |
           # Le secret absent doit s'ARRETER ici, bruyamment. Sans ce controle,
           # `gh` echouerait plus loin sur une erreur d'authentification que
@@ -537,13 +566,14 @@ jobs:
             echo "bien celle qui est sortie de la chaine de construction."
             echo ""
             echo '```'
-            echo "$SOMME"
+            echo "$INSTALLEUR  $SOMME_INSTALLEUR"
+            echo "$ARCHIVE  $SOMME"
             echo '```'
             echo ""
             echo "Dans PowerShell, depuis le dossier du telechargement :"
             echo ""
             echo '```powershell'
-            echo "Get-FileHash '$ARCHIVE' -Algorithm SHA256"
+            echo "Get-FileHash '$INSTALLEUR' -Algorithm SHA256"
             echo '```'
             echo ""
             echo "Les deux valeurs doivent etre identiques. Si elles different, le"
@@ -563,6 +593,8 @@ jobs:
             --repo "$DEPOT_PUBLIC" \
             --title "Oryven Client ${GITHUB_REF_NAME#v}" \
             --notes-file "$notes" \
+            "livraison/$INSTALLEUR" \
+            "livraison/$INSTALLEUR.sha256" \
             "livraison/$ARCHIVE" \
             "livraison/$ARCHIVE.sha256"
 
