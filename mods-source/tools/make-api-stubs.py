@@ -121,10 +121,13 @@ public class JsonElement {
     /* BoutiqueEverGreen et ShadersEverGreen s'en servent avant getAsString() :
        une cle presente mais nulle leverait sinon a l'analyse. */
     public boolean isJsonNull() { return false; }
+    /* ProfilsHud et StatutServeurs testent la nature d'une valeur avant de la lire. */
+    public boolean isJsonPrimitive() { return false; }
 }"""),
 
 ("com.google.gson", "JsonArray", """
-public class JsonArray extends JsonElement {
+public class JsonArray extends JsonElement implements Iterable<JsonElement> {
+    public java.util.Iterator<JsonElement> iterator() { return null; }
     public int size() { return 0; }
     public JsonElement get(int i) { return null; }
 }"""),
@@ -140,6 +143,11 @@ public class JsonObject extends JsonElement {
        cette forme generique confortable ; entrySet() est la forme d'origine,
        disponible depuis toujours — voir ModManager.loadConfig(). */
     public java.util.Set<java.util.Map.Entry<String, JsonElement>> entrySet() { return null; }
+    /* ProfilsHud compose le corps de ses requetes au relais. */
+    public void addProperty(String cle, String valeur) {}
+    public void addProperty(String cle, Number valeur) {}
+    public void addProperty(String cle, Boolean valeur) {}
+    public void add(String cle, JsonElement valeur) {}
 }"""),
 
 ("com.google.gson", "JsonParser", """
@@ -244,7 +252,7 @@ public @interface Shadow {}"""),
 # `ordinal` sert quand le meme appel figure plusieurs fois dans la methode.
 ("org.spongepowered.asm.mixin.injection", "At", """
 @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
-public @interface At { String value(); String target() default ""; int ordinal() default -1; }"""),
+public @interface At { String value(); String target() default ""; int ordinal() default -1; int opcode() default -1; }"""),
 
 ("org.spongepowered.asm.mixin.injection", "Inject", """
 @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
@@ -382,6 +390,9 @@ public class Box { public Box expand(double d) { return this; } }"""),
 
 ("net.minecraft.util.math", "BlockPos", """
 public class BlockPos {
+    /* CoordinatesMod lit le biome sous les pieds du joueur. */
+    public BlockPos(net.minecraft.entity.Entity e) {}
+    public BlockPos(int x, int y, int z) {}
     public int getX() { return 0; }
     public int getY() { return 0; }
     public int getZ() { return 0; }
@@ -409,6 +420,9 @@ public interface RegistryEntry<T> { T value(); }"""),
 # --- Minecraft : objets ---
 ("net.minecraft.item", "Item", """
 public class Item {
+    /* ItemTooltipMod affiche l'identifiant (« minecraft:diamond_sword »). */
+    public static final Registre REGISTRY = null;
+    public static class Registre { public Object getIdentifier(Item i) { return null; } }
     public net.minecraft.text.Text getName() { return null; }
     /* Depuis 1.20.5 le contexte d'infobulle est imbrique dans Item. */
     public interface TooltipContext {}
@@ -477,6 +491,8 @@ public class Entity {
        pas via getVelocity()/isOnGround() — introduits plus tard. */
     public double velocityX, velocityY, velocityZ;
     public double prevX, prevY, prevZ;
+    /* RegardLibreCameraMixin redirige leurs ecritures (camera libre). */
+    public float prevYaw, prevPitch;
     public boolean onGround;
     public int getBlockX() { return 0; }
     public int getBlockY() { return 0; }
@@ -514,6 +530,8 @@ public enum EquipmentSlot { HEAD, CHEST, LEGS, FEET, MAINHAND, OFFHAND }"""),
 ("net.minecraft.entity", "LivingEntity", """
 public class LivingEntity extends Entity {
     public int hurtTime;
+    /* ApercuEntiteMixin redirige leurs ecritures (apercu 3D tournant). */
+    public float bodyYaw, headYaw;
     public float getHealth() { return 0; }
     public float getMaxHealth() { return 0; }
     public net.minecraft.item.ItemStack getEquippedStack(EquipmentSlot s) { return null; }
@@ -590,7 +608,12 @@ public class World {
     public int getLightLevel(net.minecraft.util.math.BlockPos p) { return 0; }
     public <T extends net.minecraft.entity.Entity> java.util.List<T> getEntitiesByClass(
         Class<T> cls, net.minecraft.util.math.Box box, java.util.function.Predicate<? super T> f) { return null; }
+    public net.minecraft.world.biome.Biome getBiome(net.minecraft.util.math.BlockPos p) { return null; }
 }"""),
+
+("net.minecraft.world.biome", "Biome", """
+/* Champ public en 1.8.9 : CoordinatesMod en affiche le nom. */
+public class Biome { public String name; }"""),
 
 # --- Tableau des scores ---
 #
@@ -702,6 +725,19 @@ public class Window {
     public Window(net.minecraft.client.MinecraftClient client) {}
     public double getScaledWidth() { return 0; }
     public double getScaledHeight() { return 0; }
+    /* Police dessine a l'echelle reelle de l'ecran. */
+    public int getScaleFactor() { return 1; }
+}"""),
+
+("net.minecraft.client.resource.language", "I18n", """
+/* PotionEffectsMod traduit les noms d'effets dans la langue du jeu. */
+public class I18n { public static String translate(String cle, Object... args) { return cle; } }"""),
+
+("net.minecraft.client.render", "DiffuseLighting", """
+/* L'apercu 3D de la boutique eclaire le modele comme le fait l'inventaire. */
+public class DiffuseLighting {
+    public static void enableNormally() {}
+    public static void disable() {}
 }"""),
 
 ("net.minecraft.client.gui", "DrawableHelper", """
@@ -908,6 +944,14 @@ public class GlStateManager {
     public static void disableCull() {}
     public static void enableLighting() {}
     public static void disableLighting() {}
+    /* FondMenu, LogoMenu et Police : quads textures avec alpha separe. */
+    public static void blendFuncSeparate(int srcRgb, int dstRgb, int srcA, int dstA) {}
+    public static void enableTexture() {}
+    /* Apercu 3D de la boutique. */
+    public static void enableColorMaterial() {}
+    public static void disableColorMaterial() {}
+    public static void enableDepthTest() {}
+    public static void disableDepthTest() {}
 }"""),
 
 ("net.minecraft.client.gui.screen", "Screen", """
@@ -1160,9 +1204,19 @@ public abstract class LivingEntityRenderer<T extends net.minecraft.entity.Living
     protected void renderFeatures(T e, float a, float b, float c, float d, float f, float g, float h) {}
 }"""),
 
+# setFilter(flou, mipmap) est sur AbstractTexture, dont herite la texture
+# dynamique ; FondMenu la cree vide a la taille de la video et ecrit
+# directement dans getPixels() avant upload().
+("net.minecraft.client.texture", "AbstractTexture", """
+public abstract class AbstractTexture {
+    public void setFilter(boolean flou, boolean mipmap) {}
+}"""),
+
 ("net.minecraft.client.texture", "NativeImageBackedTexture", """
-public class NativeImageBackedTexture {
+public class NativeImageBackedTexture extends AbstractTexture {
     public NativeImageBackedTexture(java.awt.image.BufferedImage image) {}
+    public NativeImageBackedTexture(int largeur, int hauteur) {}
+    public int[] getPixels() { return null; }
     public void upload() {}
 }"""),
 
@@ -1173,6 +1227,7 @@ public class NativeImageBackedTexture {
 public class TextureManager {
     public void loadTexture(net.minecraft.util.Identifier id, Object texture) {}
     public void bindTexture(net.minecraft.util.Identifier id) {}
+    public Object getTexture(net.minecraft.util.Identifier id) { return null; }
     public void close(net.minecraft.util.Identifier id) {}
 }"""),
 
@@ -1187,7 +1242,7 @@ public class TextureManager {
 public enum ParticleType {
     CRIT, CRIT_MAGIC, FIRE, SMOKE_LARGE, SNOW_SHOVEL, SPELL,
     ENCHANTMENT_TABLE, NETHER_PORTAL, BUBBLE, HAPPY_VILLAGER,
-    FIREWORK_SPARK, TOWN_AURA, LAVA_DRIP;
+    FIREWORK_SPARK, TOWN_AURA, LAVA_DRIP, WATER;
 }"""),
 
 # --- Reseau : reception des messages de plugin ---
@@ -1273,6 +1328,42 @@ public class MinecraftClient {
     public String getGameVersion() { return ""; }
     public java.io.File runDirectory;
 }"""),
+
+# --- Rendu immediat 1.8.9 : FondMenu, LogoMenu et Police dessinent leurs
+# quads textures a la main (begin / vertex.texture.next / draw). ---
+("net.minecraft.client.render", "VertexFormat", """
+public class VertexFormat {}"""),
+
+("net.minecraft.client.render", "VertexFormats", """
+public class VertexFormats {
+    public static final VertexFormat POSITION_TEXTURE = null;
+    public static final VertexFormat POSITION_COLOR = null;
+}"""),
+
+("net.minecraft.client.render", "BufferBuilder", """
+public class BufferBuilder {
+    public void begin(int mode, VertexFormat format) {}
+    public BufferBuilder vertex(double x, double y, double z) { return this; }
+    public BufferBuilder texture(double u, double v) { return this; }
+    public BufferBuilder color(int r, int g, int b, int a) { return this; }
+    public void next() {}
+}"""),
+
+("net.minecraft.client.render", "Tessellator", """
+public class Tessellator {
+    public static Tessellator getInstance() { return null; }
+    public BufferBuilder getBuffer() { return null; }
+    public void draw() {}
+}"""),
+
+# --- Apercu 3D de la boutique : le modele du joueur, piece par piece. ---
+("net.minecraft.client.render.entity.model", "PlayerEntityModel", """
+public class PlayerEntityModel extends EntityModel {
+    public net.minecraft.client.render.model.ModelPart head, hat, body, rightArm, leftArm, rightLeg, leftLeg;
+    public net.minecraft.client.render.model.ModelPart jacket, rightSleeve, leftSleeve, rightPants, leftPants;
+    public PlayerEntityModel(float dilatation, boolean mince) {}
+}"""),
+
 ]
 
 
