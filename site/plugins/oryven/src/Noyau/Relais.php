@@ -107,6 +107,7 @@ final class Relais
         $this->clesCertificat = $options['clesCertificat'] ?? Certificat::CLES_CERTIFICAT;
         $this->clesProfil = $options['clesProfil'] ?? Certificat::CLES_PROFIL;
         $this->poivre = (string) ($options['poivre'] ?? '');
+        $this->pageTelechargement = (string) ($options['telechargement'] ?? '');
         $this->banque = new Banque($this->d, fn () => $this->maintenant(), fn (string $p) => ($this->mojangNom)($p),
             $options['banque'] ?? null);
         $this->invest = new Invest($this->d, fn () => $this->maintenant(), $this->banque, $options['invest'] ?? null);
@@ -122,6 +123,9 @@ final class Relais
      * a fabriquer une session au nom d'un joueur.
      */
     private string $poivre;
+
+    /** La page du site qui garde le telechargement (depot des releases prive). */
+    private string $pageTelechargement;
 
     private function maintenant(): int
     {
@@ -1283,7 +1287,10 @@ final class Relais
             'ok' => true,
             'version' => mb_substr($v['version'], 0, 32),
             'minimum' => mb_substr((string) $v['minimum'], 0, 32),
-            'url' => mb_substr((string) $v['url'], 0, 500),
+            /* Le lien direct de la release ne sert plus a rien (depot prive) :
+               le launcher ouvre la page du site, qui decide. */
+            'url' => (string) $v['url'] !== '' && $this->pageTelechargement !== ''
+                ? $this->pageTelechargement : mb_substr((string) $v['url'], 0, 500),
             'notes' => mb_substr((string) $v['notes'], 0, 2000),
         ]];
     }

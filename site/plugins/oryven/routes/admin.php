@@ -28,6 +28,11 @@ Route::controller(PanneauController::class)->group(function () {
     Route::get('/versions', 'versions')->name('versions.index');
     Route::post('/versions', 'publierVersion')->name('versions.publier');
     Route::post('/versions/{id}/supprimer', 'supprimerVersion')->name('versions.supprimer');
+    Route::post('/versions/publication', 'publication')->name('versions.publication');
+    Route::post('/versions/github', 'github')->name('versions.github');
+    Route::post('/versions/invitations', 'creerInvitation')->name('versions.invitations.creer');
+    Route::post('/versions/invitations/revoquer-tout', 'revoquerInvitations')->name('versions.invitations.revoquer-tout');
+    Route::post('/versions/invitations/{id}/revoquer', 'revoquerInvitation')->name('versions.invitations.revoquer');
     Route::get('/journal', 'journal')->name('journal');
     Route::get('/reglages', 'reglages')->name('reglages');
     Route::post('/reglages/cle-serveur', 'genererCleServeur')->name('reglages.cle');

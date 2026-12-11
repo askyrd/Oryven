@@ -7,6 +7,7 @@ use Azuriom\Models\Permission;
 use Azuriom\Plugin\Oryven\Noyau\Catalogue;
 use Azuriom\Plugin\Oryven\Noyau\Connexion;
 use Azuriom\Plugin\Oryven\Noyau\Depot;
+use Azuriom\Plugin\Oryven\Noyau\Distribution;
 use Azuriom\Plugin\Oryven\Noyau\Gestion;
 use Azuriom\Plugin\Oryven\Noyau\Relais;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +24,12 @@ class OryvenServiceProvider extends BasePluginServiceProvider
         $this->app->singleton(Depot::class, fn () => new Depot(DB::connection(Connexion::NOM)->getPdo()));
         $this->app->singleton(Catalogue::class, fn () => new Catalogue(dirname(__DIR__, 2).'/data'));
         $this->app->singleton(Relais::class, fn ($app) => new Relais($app->make(Depot::class), $app->make(Catalogue::class),
-            ['poivre' => (string) config('app.key')]));
+            ['poivre' => (string) config('app.key'), 'telechargement' => url('/telecharger')]));
+        /* Le jeton GitHub est chiffre au repos avec la cle du site. */
+        $this->app->singleton(Distribution::class, fn ($app) => new Distribution($app->make(Depot::class), [
+            'chiffrer' => fn (string $s) => encrypt($s),
+            'dechiffrer' => fn (string $s) => (string) decrypt($s),
+        ]));
         $this->app->bind(Gestion::class, fn ($app) => new Gestion(
             $app->make(Depot::class), $app->make(Catalogue::class), (string) (auth()->user()?->name ?? 'admin')));
     }

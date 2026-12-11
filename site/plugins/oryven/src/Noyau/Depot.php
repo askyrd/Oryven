@@ -176,7 +176,15 @@ final class Depot
             return;
         }
         $niveau = (int) ($this->reglage('schema') ?? '1');
+        if ($niveau >= 7) {
+            $this->schemaAJour = true;
+
+            return;
+        }
         if ($niveau >= 6) {
+            /* Niveau 7 : invitations et journal des telechargements du launcher. */
+            $this->ajouterDistribution();
+            $this->poserReglage('schema', '7');
             $this->schemaAJour = true;
 
             return;
@@ -184,7 +192,8 @@ final class Depot
         if ($niveau >= 5) {
             /* Niveau 6 : les tables d'Invest (la bourse virtuelle). */
             $this->ajouterInvest();
-            $this->poserReglage('schema', '6');
+            $this->ajouterDistribution();
+            $this->poserReglage('schema', '7');
             $this->schemaAJour = true;
 
             return;
@@ -193,7 +202,8 @@ final class Depot
             /* Niveau 5 : gel, prorata d'Oryven+, table des modules. */
             $this->ajouterColonnesModules();
             $this->ajouterInvest();
-            $this->poserReglage('schema', '6');
+            $this->ajouterDistribution();
+            $this->poserReglage('schema', '7');
             $this->schemaAJour = true;
 
             return;
@@ -203,7 +213,8 @@ final class Depot
             $this->ajouterColonnesProrata();
             $this->ajouterColonnesModules();
             $this->ajouterInvest();
-            $this->poserReglage('schema', '6');
+            $this->ajouterDistribution();
+            $this->poserReglage('schema', '7');
             $this->schemaAJour = true;
 
             return;
@@ -214,7 +225,8 @@ final class Depot
             $this->ajouterColonnesProrata();
             $this->ajouterColonnesModules();
             $this->ajouterInvest();
-            $this->poserReglage('schema', '6');
+            $this->ajouterDistribution();
+            $this->poserReglage('schema', '7');
             $this->schemaAJour = true;
 
             return;
@@ -240,7 +252,8 @@ final class Depot
         $this->ajouterColonnesProrata();
         $this->ajouterColonnesModules();
         $this->ajouterInvest();
-        $this->poserReglage('schema', '6');
+        $this->ajouterDistribution();
+        $this->poserReglage('schema', '7');
         $this->schemaAJour = true;
     }
 
@@ -448,7 +461,13 @@ final class Depot
             ], []],
         ];
 
-        $this->creerTables($tables + Banque::tables($this->mysql()) + Invest::tables($this->mysql()));
+        $this->creerTables($tables + Banque::tables($this->mysql()) + Invest::tables($this->mysql()) + Distribution::tables($this->mysql()));
+    }
+
+    /** Les tables de la distribution du launcher. Idempotent. */
+    private function ajouterDistribution(): void
+    {
+        $this->creerTables(Distribution::tables($this->mysql()));
     }
 
     /** Les tables d'Invest, creees sur une base deja en service. Idempotent. */
