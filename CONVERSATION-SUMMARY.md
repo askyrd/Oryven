@@ -149,7 +149,7 @@ Le launcher lit cette config et active/désactive les mods au lancement.
 ## Client ID Azure (pour tester la connexion Microsoft)
 
 ```
-4f39d714-ebcd-4a9d-a021-5440c76d5c5e
+4f39d714-ebc4-4a9d-a021-5440c76d5c5e
 ```
 
 À coller dans Options > Client ID Azure une fois que Microsoft approuve.

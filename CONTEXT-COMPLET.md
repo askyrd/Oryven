@@ -32,7 +32,7 @@
 ```javascript
 // Dans le launcher (config persistée)
 {
-  clientId: "4f39d714-ebcd-4a9d-a021-5440c76d5c5e",  // Azure OAuth — à éviter dans les builds publiques
+  clientId: "4f39d714-ebc4-4a9d-a021-5440c76d5c5e",  // Azure OAuth — à éviter dans les builds publiques
   tenantId: "0f782240-d89c-4684-ac2e-23cababb496f",
   account: {
     name: "OscarSonata",
@@ -250,7 +250,7 @@ await eg.cfgSet({ mods: cfg.mods });  // save
 
 ## 📞 Contacts Données
 
-- **Client ID Azure** : `4f39d714-ebcd-4a9d-a021-5440c76d5c5e`
+- **Client ID Azure** : `4f39d714-ebc4-4a9d-a021-5440c76d5c5e`
 - **Tenant ID** : `0f782240-d89c-4684-ac2e-23cababb496f`
 - **Pseudo Minecraft** : OscarSonata
 - **Version launcher** : 1.3.0

@@ -164,7 +164,7 @@ gradle build
 
 ## 📞 Contacts & Données
 
-- **Client ID Azure** : `4f39d714-ebcd-4a9d-a021-5440c76d5c5e`
+- **Client ID Azure** : `4f39d714-ebc4-4a9d-a021-5440c76d5c5e`
 - **Tenant ID** : `0f782240-d89c-4684-ac2e-23cababb496f`
 - **Pseudo Minecraft** : OscarSonata
 - **Version Launcher** : 1.3.0

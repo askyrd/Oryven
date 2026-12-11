@@ -1828,7 +1828,7 @@ const TAILLES_FENETRE = new Set(["small", "medium", "large", "maximized"]);
  * `cfg.clientId` reste prioritaire : qui veut pointer sa propre application
  * Azure le peut toujours, en editant config.json.
  */
-const CLIENT_ID_EVERGREEN = "4f39d714-ebcd-4a9d-a021-5440c76d5c5e";
+const CLIENT_ID_EVERGREEN = "4f39d714-ebc4-4a9d-a021-5440c76d5c5e";
 
 /** L'identifiant reellement utilise : celui du joueur, sinon le notre. */
 function clientIdActif() {
