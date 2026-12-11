@@ -2245,7 +2245,11 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 }
 .bank-ligne { display: flex; gap: 10px; margin-bottom: 12px; }
 .bank-ligne > * { flex: 1; min-width: 0; }
-.bank-acts { display: flex; gap: 10px; }
+/* Dans une carte etroite (options a 4 colonnes), les deux boutons passent
+   l'un sous l'autre au lieu de deborder du cadre ; sinon ils se partagent
+   la largeur. */
+.bank-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.bank-acts > .btn { flex: 1 1 96px; min-width: 0; justify-content: center; }
 .bank-case { margin-top: 14px; font-size: 13.5px !important; font-weight: 500 !important; justify-content: flex-start !important; gap: 8px !important; color: var(--text2); }
 .field .board-row .btn { margin-top: 4px; }
 #bank .field .board { grid-template-columns: 1fr; margin: 6px 0 0; }
