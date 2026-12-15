@@ -35,7 +35,10 @@ final class Relais
     public const AMIS_MAX = 300;                // amis acceptes
 
     public const MAX_BALANCE = 1000000000000;
-    public const MS_PAR_COIN = 360000;          // 10 Ory Coins par heure de jeu
+    /* Le taux de gain vit dans config/banque.php (coins_heure : 30, et 40 avec
+       Oryven+). Un taux par offre, et non plus un multiplicateur : 30 x 4/3
+       n'est pas entier, et c'est le gain horaire qu'on annonce aux joueurs. */
+    public const MS_PAR_HEURE = 3600000;
     public const MAX_CLAIM_MS = 86400000;       // un versement ne couvre jamais plus d'un jour
     public const PROMO_MIN_LEN = 16;
 
@@ -751,6 +754,15 @@ final class Relais
      * `last_claim_at`, que seul le relais ecrit. Mille appels rapportent
      * exactement autant qu'un seul.
      */
+    /** Millisecondes de jeu par Ory Coin selon l'offre (config/banque.php). */
+    public static function msParCoin(bool $plus): int
+    {
+        $c = Banque::config();
+        $parHeure = $plus ? (int) ($c['plus']['coins_heure'] ?? 40) : (int) ($c['coins_heure'] ?? 30);
+
+        return intdiv(self::MS_PAR_HEURE, max(1, $parHeure));
+    }
+
     private function versementTempsDeJeu(string $corps, array $e, array $id): array
     {
         $b = self::json($corps);
@@ -783,18 +795,18 @@ final class Relais
             $dernier = max((int) $w['last_claim_at'], $t - self::MAX_CLAIM_MS);
             $ecoule = min(max(0, $t - $dernier), self::MAX_CLAIM_MS);
             $accorde = min($ecoule, (int) floor((float) $declare));
-            $coins = intdiv($accorde, self::MS_PAR_COIN);
+            /* 30 par heure, 40 avec Oryven+ : un coin toutes les 2 min, ou toutes
+               les 90 s. Le temps consomme est celui des coins entiers verses ;
+               le reste attend le versement suivant. Au plafond du compte
+               courant, le temps passe n'est pas mis de cote : il est perdu
+               (« Compte plein »), sinon il retomberait d'un coup plus tard. */
+            $msParCoin = self::msParCoin($this->banque->plusActifPour($id['uuid']));
+            $coins = intdiv($accorde, $msParCoin);
             if ($coins <= 0) {
                 return [200, ['ok' => true, 'credited' => 0, 'coins' => $avant]];
             }
 
-            $consomme = $coins * self::MS_PAR_COIN;
-            /* Oryven+ double le gain ; le plafond du compte courant l'arrete.
-               Au plafond, le temps passe n'est pas mis de cote : il est perdu
-               (« Compte plein »), sinon il retomberait d'un coup plus tard. */
-            if ($this->banque->plusActifPour($id['uuid'])) {
-                $coins *= (int) Banque::config()['plus']['multiplicateur_jeu'];
-            }
+            $consomme = $coins * $msParCoin;
             $plafond = $this->banque->plafondCourant($id['uuid']);
             $apres = max($avant, min($avant + $coins, $plafond));
             $this->d->executer(

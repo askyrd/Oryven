@@ -83,7 +83,7 @@ function etatBanque(tier) {
     ok: true, tier, tier_expires_at: tier === "basic" ? null : t + 5 * J, refund_estimate: 0, auto_renew: true,
     current: 20000, current_max: 50000, account_full: false, savings: 3000, savings_max: 20000,
     interest_rate_bp: 50, next_interest_at: t + J, next_interest_estimate: 15, interest_paused: false, frozen: false,
-    plus: { active: false, expires_at: null, auto_renew: false, refund_estimate: 0, engagements: [], prix: 1000, bonus: 750, amis_max: 35, multiplicateur_jeu: 2 },
+    plus: { active: false, expires_at: null, auto_renew: false, refund_estimate: 0, engagements: [], prix: 1000, bonus: 750, amis_max: 35, coins_heure: 40 },
     modules: [],
     limits: { reception: { used: 0, max: 20000, window_h: 24 }, cosmetics_sent: { used: 0, max: 2, window_days: 30 }, cosmetics_received: { used: 0, max: 0, window_days: 30 } },
     tiers, subscription_days: 30,

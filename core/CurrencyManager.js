@@ -105,7 +105,7 @@ class CurrencyManager {
 /**
  * PlaytimeManager — comptabilise le temps de jeu et verse les coins.
  *
- * Taux : 10 Ory Coins par heure de jeu.
+ * Taux : 30 Ory Coins par heure de jeu (40 avec Oryven+, cote relais).
  *
  * Le versement se calcule a partir du temps total cumule, pas par
  * increments : on garde en memoire combien de coins ont deja ete verses, et
@@ -117,7 +117,7 @@ class CurrencyManager {
  * launcher ouvert toute la nuit ne rapporte rien : ce serait la premiere
  * chose que tout le monde ferait.
  */
-const COINS_PER_HOUR = 10;
+const COINS_PER_HOUR = 30;
 const MS_PER_HOUR = 3600000;
 
 /** Au-dela, on considere que la machine a ete mise en veille. */

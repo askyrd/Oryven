@@ -735,6 +735,7 @@ final class Banque
             ],
             'tiers' => $niveaux,
             'subscription_days' => (int) $this->c['abonnement_jours'],
+            'coins_heure' => (int) ($this->c['coins_heure'] ?? 30),
             'history' => $this->historique($uuid, 40),
             'analysis' => $this->analyseSure($uuid, $coins, $epargne, $t),
         ];

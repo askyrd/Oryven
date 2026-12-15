@@ -487,7 +487,7 @@ egal('plus_deja_actif', $b['error'] ?? null, 'Oryven+ actif : pas de rachat (sin
 appel($r, '/wallet/claim-playtime', ['played_ms' => 0], 'jeton-alice');
 $horloge += H;
 [, $b] = appel($r, '/wallet/claim-playtime', ['played_ms' => H], 'jeton-alice');
-egal(20, $b['credited'] ?? null, 'Oryven+ : temps de jeu x2 (10 -> 20 par heure)');
+egal(40, $b['credited'] ?? null, 'Oryven+ : 40 par heure de jeu (30 sans)');
 [, $e] = appel($r, '/bank/state', [], 'jeton-alice');
 egal(true, $e['plus']['active'] ?? null, 'Oryven+ annonce actif');
 $horloge += 31 * J;

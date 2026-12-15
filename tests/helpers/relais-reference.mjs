@@ -1173,7 +1173,7 @@ const MAX_BALANCE = 1e12;
 /* Meme bareme que le portefeuille local (core/CurrencyManager.js). Les deux
    doivent rester d'accord : le mode hors-ligne compte localement, le mode
    Microsoft compte ici. */
-const COINS_PER_HOUR = 10;
+const COINS_PER_HOUR = 30;
 const MS_PER_HOUR = 3600000;
 const MS_PER_COIN = MS_PER_HOUR / COINS_PER_HOUR;
 

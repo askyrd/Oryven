@@ -77,6 +77,9 @@ return [
         'modules' => [1 => 0, 3 => 24, 6 => 33, 12 => 45],
     ],
 
+    /* Ory Coins gagnes par heure de jeu, sans Oryven+ (avec : plus.coins_heure). */
+    'coins_heure' => 30,
+
     /* Une periode d'interets. */
     'interets_periode_h' => 72,
 
@@ -89,7 +92,8 @@ return [
         'duree_jours' => 7,
         'bonus' => 750,
         'amis_max' => 35,
-        'multiplicateur_jeu' => 2,
+        /* Gain horaire avec Oryven+ (au lieu de coins_heure, plus haut). */
+        'coins_heure' => 40,
     ],
 
     /*

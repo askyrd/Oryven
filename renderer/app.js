@@ -4890,7 +4890,8 @@ function bankPlusCarte() {
   const gele = !!(bankEtat && bankEtat.frozen);
   const prix = Array.isArray(p.engagements) && p.engagements.length ? p.engagements[0].prix : p.prix;
   const t = bankTuile("Oryven+", p.active ? "Active" : "des " + fmtCoins(prix) + " / mois", p.active ? "good" : "",
-    "+" + (p.amis_max - 10) + " amis (" + p.amis_max + " au total), temps de jeu x" + p.multiplicateur_jeu
+    "+" + (p.amis_max - 10) + " amis (" + p.amis_max + " au total), " + (p.coins_heure || 40) + " OC par heure de jeu au lieu de "
+    + ((bankEtat && bankEtat.coins_heure) || 30)
     + ", support prioritaire 48 h. Bonus " + fmtCoins(p.bonus) + " OC verse a l'achat.");
   t.classList.add("bank-niv");
   if (p.active) {

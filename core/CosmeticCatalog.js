@@ -18,7 +18,7 @@
  * Note sur l'equilibre economique
  * ------------------------------------------------------------------------
  *
- * Le gain est de 10 Ory Coins par heure de jeu.
+ * Le gain est de 30 Ory Coins par heure de jeu (40 avec Oryven+).
  *
  * Un premier calibrage placait le catalogue entier a 24 500 OC : un seul code
  * promotionnel l'achetait en totalite, et la boutique perdait tout interet

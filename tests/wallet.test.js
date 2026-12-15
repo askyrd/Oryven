@@ -22,7 +22,7 @@ const T_BOB   = "jeton-bob";
 const ALICE = "11111111-1111-4111-8111-111111111111";
 const BOB   = "22222222-2222-4222-8222-222222222222";
 
-const MS_PER_COIN = 3600000 / 10;   // 10 coins par heure, soit un coin / 6 min
+const MS_PER_COIN = 3600000 / 30;   // 30 coins par heure, soit un coin / 2 min
 
 let fails = 0;
 const ok = (c, l) => { console.log((c ? "  ok   " : "  ECHEC") + "  " + l); if (!c) fails++; };
@@ -94,11 +94,11 @@ const req = (p, body, token = T_ALICE) => relayReq(p, body, token);
     wallet.coins = 0;
 
     /* Le client en annonce dix. Il ne doit obtenir que les deux que
-       l'horloge autorise : 2 h a 10 coins/h = 20 coins. */
+       l'horloge autorise : 2 h a 30 coins/h = 60 coins. */
     const r = await worker.fetch(req("/wallet/claim-playtime", { played_ms: 10 * 3600000 }), env, ctx);
     const d = await r.json();
     ok(d.ok === true, "versement accepte");
-    ok(d.credited === 20, "dix heures annoncees, deux heures versees (20 coins) : " + d.credited);
+    ok(d.credited === 60, "dix heures annoncees, deux heures versees (60 coins) : " + d.credited);
 
     /* Immediatement apres, le repere a avance d'exactement ce qui a ete
        paye : reclamer a nouveau ne rapporte plus rien. C'est l'invariant qui
@@ -108,7 +108,7 @@ const req = (p, body, token = T_ALICE) => relayReq(p, body, token);
     ok(d2.credited === 0, "reclamer aussitot ne rapporte rien de plus : " + d2.credited);
 
     const g = await (await worker.fetch(req("/wallet/get", {}), env, ctx)).json();
-    ok(g.coins === 20, "solde final coherent : " + g.coins);
+    ok(g.coins === 60, "solde final coherent : " + g.coins);
   }
 
   console.log("\n=== Temps de jeu : une duree annoncee plus courte reduit le versement ===");
