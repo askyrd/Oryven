@@ -254,9 +254,17 @@ console.log("\n=== 6. Les regles dans la config, et nulle part ailleurs ===");
      "creation : Gold minimum, un actif par joueur");
   const frais = Number((/'frais_pb' => (\d+),/.exec(cfgPhp) || [])[1]);
   ok(frais > 0, "des frais existent (" + frais + " pb) : c'est ce qui rend tout aller-retour perdant");
+  /* Plus aucun actif systeme depuis le 15/12/2026 : le marche ne contient que
+     ce que les joueurs creent, et la fermeture rembourse les detenteurs. */
+  ok(/'actifs_systeme' => \[\],/.test(cfgPhp), "aucun actif systeme dans la config");
   for (const s of ["ASKYR", "VANTA", "EVER", "ORY", "NEXA", "CUBE"]) {
-    ok(cfgPhp.includes("'symbole' => '" + s + "'"), "actif systeme seme : " + s);
+    ok(!cfgPhp.includes("'symbole' => '" + s + "'"), "actif systeme retire : " + s);
   }
+  ok(php.includes("public function retirerActifsSysteme(): int"), "la fermeture des actifs systeme existe");
+  ok(/produitVente\(\$ro, \$q, \$ra\)[\s\S]{0,400}crediter\(\$p\['uuid'\], \$net/.test(php),
+     "chaque detenteur est rembourse a la valeur du pool, sans frais");
+  ok(/invest_systeme_retire[\s\S]{0,200}retirerActifsSysteme\(\)[\s\S]{0,120}poserReglage\('invest_systeme_retire', '1'\)/.test(relais),
+     "le reglage n'est pose qu'apres la fermeture (un echec est rejoue)");
   ok(php.includes("$this->c = $config ?? Banque::config()['invest'];"), "le moteur lit la config de la Banque");
 }
 
@@ -283,7 +291,7 @@ console.log("\n=== 8. Les routes du relais ===");
   }
   ok(relais.includes("$this->invest = new Invest($this->d, fn () => $this->maintenant(), $this->banque,"),
      "le moteur partage la Banque du relais (meme verrou, meme compte courant)");
-  ok(/private function assurerInvest[\s\S]{0,300}invest_seme[\s\S]{0,200}semer\(\)/.test(relais),
+  ok(/private function assurerInvest[\s\S]{0,700}invest_seme[\s\S]{0,200}semer\(\)/.test(relais),
      "les actifs systeme ne sont semes qu'une fois");
 }
 

@@ -194,19 +194,9 @@ return [
            part avec reserve_actions = actions (rien en circulation) et
            reserve_oc = prix * actions. La variation sur 24 h part de 0 : elle se
            construit sur les ECHANGES REELS, aucune donnee n'est inventee. */
-        'actifs_systeme' => [
-            ['symbole' => 'ASKYR', 'nom' => 'Askyrd Corporation', 'logo' => 'A', 'prix' => 1245, 'actions' => 100000,
-                'description' => 'La holding fondatrice d\'Oryven. Solide, suivie de pres par le marche.'],
-            ['symbole' => 'VANTA', 'nom' => 'Vanta Industries', 'logo' => 'V', 'prix' => 824, 'actions' => 100000,
-                'description' => 'Industrie lourde et infrastructures. Cyclique, volatile.'],
-            ['symbole' => 'EVER', 'nom' => 'EverGreen Group', 'logo' => 'E', 'prix' => 3420, 'actions' => 100000,
-                'description' => 'L\'ancien nom, devenu valeur refuge du marche Oryven.'],
-            ['symbole' => 'ORY', 'nom' => 'Oryven Technologies', 'logo' => 'O', 'prix' => 980, 'actions' => 100000,
-                'description' => 'Le launcher, le relais, les mods. Croissance reguliere.'],
-            ['symbole' => 'NEXA', 'nom' => 'Nexa Studio', 'logo' => 'N', 'prix' => 612, 'actions' => 100000,
-                'description' => 'Studio creatif. Jeune, nerveux, imprevisible.'],
-            ['symbole' => 'CUBE', 'nom' => 'Cube Interactive', 'logo' => 'C', 'prix' => 450, 'actions' => 100000,
-                'description' => 'Mini-jeux et serveurs. Petite capitalisation, gros potentiel.'],
-        ],
+        /* Plus aucun actif systeme (15/12/2026) : le marche ne contient que ce que
+           les joueurs creent. Les six actifs de test ont ete retires par
+           Invest::retirerActifsSysteme(), qui rembourse les detenteurs. */
+        'actifs_systeme' => [],
     ],
 ];

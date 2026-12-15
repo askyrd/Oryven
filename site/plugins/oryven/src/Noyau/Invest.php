@@ -147,6 +147,56 @@ final class Invest
         }
     }
 
+    /**
+     * Retire du marche les actifs systeme (ceux sans proprietaire), une fois.
+     *
+     * Chaque detenteur est rembourse a la valeur que lui rendrait le pool,
+     * SANS frais : on ferme un marche qu'on a ouvert, le joueur ne doit pas
+     * payer pour ca. Chaque remboursement passe par le grand livre (type
+     * invest_vente, cle d'idempotence propre) et par le journal des mouvements,
+     * comme une vente. Les ordres passes restent dans l'historique des joueurs.
+     * Rejouable : sans actif systeme, il ne fait rien.
+     */
+    public function retirerActifsSysteme(): int
+    {
+        $retires = 0;
+        $ids = $this->d->tous("SELECT id FROM invest_actifs WHERE owner_uuid = ''");
+        foreach ($ids as $ligne) {
+            $actifId = (int) $ligne['id'];
+            $this->d->transaction(function () use ($actifId, &$retires) {
+                $t = $this->maintenant();
+                $a = $this->actifVerrou($actifId);
+                if ($a === null) {
+                    return;
+                }
+                $ro = (int) $a['reserve_oc'];
+                $ra = (int) $a['reserve_actions'];
+                $positions = $this->d->tous('SELECT uuid, actions FROM invest_positions WHERE actif_id = ?', [$actifId]);
+                foreach ($positions as $p) {
+                    $q = (int) $p['actions'];
+                    if ($q < 1) {
+                        continue;
+                    }
+                    $net = self::produitVente($ro, $q, $ra);
+                    $ro -= $net;
+                    $ra += $q;
+                    $pseudo = (string) ($this->d->un('SELECT pseudo FROM portefeuilles WHERE uuid = ?', [$p['uuid']])['pseudo'] ?? '');
+                    $this->banque->verrouiller([$p['uuid'] => $pseudo]);
+                    $cle = 'retrait-'.$actifId.'-'.$p['uuid'];
+                    $this->crediter($p['uuid'], $net, $t, $cle, 'invest_vente', (string) $a['symbole']);
+                    Relais::ecrireMouvement($this->d, $p['uuid'], $pseudo, $net, 'invest',
+                        'fermeture '.$a['symbole'], 'invest', $t);
+                }
+                $this->d->executer('DELETE FROM invest_positions WHERE actif_id = ?', [$actifId]);
+                $this->d->executer('DELETE FROM invest_prix WHERE actif_id = ?', [$actifId]);
+                $this->d->executer('DELETE FROM invest_actifs WHERE id = ?', [$actifId]);
+                $retires++;
+            });
+        }
+
+        return $retires;
+    }
+
     /* ------------------------------------------------------------------ */
     /* Prix (AMM, arithmetique entiere sans debordement)                  */
     /* ------------------------------------------------------------------ */

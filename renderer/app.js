@@ -6022,7 +6022,9 @@ function invPeindreTable() {
   const liste = invFiltrer((invEtat && invEtat.marche) || []);
   if (!liste.length) {
     t.appendChild(el("p", "hint inv-vide", invFiltre === "hausses" ? "Aucun actif en hausse sur 24 h."
-      : invFiltre === "baisses" ? "Aucun actif en baisse sur 24 h." : "Aucun actif ne correspond."));
+      : invFiltre === "baisses" ? "Aucun actif en baisse sur 24 h."
+      : ((invEtat && invEtat.marche) || []).length ? "Aucun actif ne correspond."
+      : "Le marche est vide : aucun actif n'est coté pour l'instant. Les actifs créés par les joueurs apparaîtront ici."));
     return;
   }
   for (const a of liste) {

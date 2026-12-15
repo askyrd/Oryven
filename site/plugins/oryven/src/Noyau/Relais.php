@@ -1005,6 +1005,16 @@ final class Relais
      */
     private function assurerInvest(): void
     {
+        /* Le marche ne contient plus d'actif systeme (15/12/2026) : une seule
+           fois, on ferme ceux qui existaient et on rembourse leurs detenteurs.
+           Le reglage n'est pose qu'APRES, pour qu'un echec soit rejoue. */
+        if ($this->d->reglage('invest_systeme_retire') !== '1') {
+            $this->invest->retirerActifsSysteme();
+            $this->d->poserReglage('invest_systeme_retire', '1');
+            $this->d->poserReglage('invest_seme', '1');
+
+            return;
+        }
         if ($this->d->reglage('invest_seme') === '1') {
             return;
         }
