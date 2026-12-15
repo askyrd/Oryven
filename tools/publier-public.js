@@ -42,7 +42,14 @@ const RACINE = path.resolve(__dirname, "..");
 
 /* Racines exclues, et fichiers isoles. */
 const EXCLUS_DOSSIERS = ["site/", ".claude/", "renderer-v1-backup/"];
-const EXCLUS_FICHIERS = new Set(["deploy.sh"]);
+/* Le miroir JavaScript du relais porte les MEMES regles que site/ : le garder a
+   cote n'aurait rien cache. Meme sort pour les outils qui lisent site/. */
+const EXCLUS_FICHIERS = new Set([
+  "deploy.sh",
+  "tests/helpers/relais-reference.mjs",
+  "tools/exporter-catalogue-relais.js",
+  "tools/smoke-relay.js",
+]);
 
 /* Medias dont la source n'est pas libre de redistribution : pris sur des
    sites de telechargement gratuit, ce qui n'est pas une licence qui permette
@@ -67,13 +74,28 @@ function exclu(chemin) {
   return false;
 }
 
-/** Un test qui lit le relais (site/) n'a aucun sens sans lui. */
-function testsDependantsDuSite(dossierTests) {
+/**
+ * Un test qui lit un fichier absent de la copie n'a aucun sens : le relais
+ * (site/), le miroir du relais, les notes de travail, les medias exclus.
+ * `absents` est la liste des chemins exclus ; on cherche leur nom dans le test.
+ */
+function echapper(t) {
+  return t.replace(/[.*+?^${}()|[\]\\]/g, (c) => "\\" + c);
+}
+
+function testsDependantsDeLExclu(dossierTests, absents) {
   const noms = new Set();
+  const motifs = [/site[\\/]plugins|["'`]site["'`]|site[\\/]oryven|relais-reference/];
+  for (const chemin of absents) {
+    const base = path.basename(chemin);
+    if (/\.(md|pack|mp4|jpg|sh)$/i.test(base) || chemin.startsWith("tools/")) {
+      motifs.push(new RegExp(echapper(base)));
+    }
+  }
   for (const f of fs.readdirSync(dossierTests)) {
     if (!/\.(js|mjs)$/.test(f)) continue;
     const src = fs.readFileSync(path.join(dossierTests, f), "utf8");
-    if (/site[\\/]plugins|["'`]site["'`]|site[\\/]oryven|relais-reference/.test(src)) noms.add(f);
+    if (motifs.some((m) => m.test(src))) noms.add(f);
   }
   return noms;
 }
@@ -113,7 +135,8 @@ function main() {
   }
 
   /* package.json : retirer de test:base les tests qui lisent site/. */
-  const retires = testsDependantsDuSite(path.join(dest, "tests"));
+  const absents = liste.filter((c) => exclu(c) && !c.startsWith("site/") && !c.startsWith("renderer-v1-backup/"));
+  const retires = testsDependantsDeLExclu(path.join(dest, "tests"), absents);
   const pj = path.join(dest, "package.json");
   let texte = fs.readFileSync(pj, "utf8");
   const json = JSON.parse(texte);
@@ -133,4 +156,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { exclu, testsDependantsDuSite, EXCLUS_MEDIAS };
+module.exports = { exclu, testsDependantsDeLExclu, EXCLUS_MEDIAS };
