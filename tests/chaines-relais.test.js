@@ -192,6 +192,7 @@ console.log("\n=== Chaque route declare sa protection, et on l'a ecrite ici ==="
 
     /* Identite Minecraft exigee : elles lisent ou ecrivent le compte. */
     "/v1/presence-token": "auth",
+    "/v1/ma-presence": "auth",
     "/check-license": "auth",
     "/friends/request": "auth",
     "/friends/respond": "auth",

@@ -48,6 +48,7 @@ final class Relais
     private const ROUTES = [
         '/v1/access' => ['lecture', false, ['POST' => 'acces']],
         '/v1/presence-token' => ['normal', true, ['POST' => 'jetonPresence']],
+        '/v1/ma-presence' => ['normal', true, ['POST' => 'maPresence']],
         '/check-license' => ['normal', true, ['POST' => 'verifierLicence']],
         '/friends/request' => ['normal', true, ['POST' => 'amiDemander']],
         '/friends/respond' => ['normal', true, ['POST' => 'amiRepondre']],
@@ -1222,6 +1223,25 @@ final class Relais
     private function sante(): array
     {
         return [200, ['ok' => true, 'persistence' => 'MySQL Oryven, ttl '.self::PRESENCE_TTL_SEC.'s']];
+    }
+
+    /**
+     * Ma propre presence : l'etat et le serveur que le jeu a annonces pour CE
+     * compte. Le launcher la relit pour le Rich Presence Discord (« Joue a un
+     * serveur : <nom> ») : le serveur est connu du mod, pas du launcher. Rien
+     * d'autre que ce que le compte a lui-meme annonce.
+     */
+    private function maPresence(string $corps, array $e, array $id): array
+    {
+        $p = $this->d->un('SELECT etat, version, server FROM presences WHERE uuid = ? AND expire > ?',
+            [$id['uuid'], $this->maintenant()]);
+
+        return [200, [
+            'ok' => true,
+            'etat' => (string) ($p['etat'] ?? ''),
+            'version' => (string) ($p['version'] ?? ''),
+            'server' => (string) ($p['server'] ?? ''),
+        ]];
     }
 
     private function enLigne(): array

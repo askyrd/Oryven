@@ -310,6 +310,7 @@ contextBridge.exposeInMainWorld("eg", {
 
   /* Divers */
   openExternal:  (u)     => ipcRenderer.invoke("open-external", u),
+  liensSupport:  ()      => ipcRenderer.invoke("liens-support"),
   appInfo:       ()      => ipcRenderer.invoke("app-info"),
   versionCheck:  ()      => ipcRenderer.invoke("version-check"),
 

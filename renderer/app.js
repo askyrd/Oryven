@@ -4014,6 +4014,7 @@ function fillOptions() {
     ? cfg.winSize : "medium";
   $("optMode").value     = cfg.authMode || "offline";
   $("optAutoJava").value = cfg.autoJava === false ? "0" : "1";
+  $("optDiscord").value = cfg.discordPresence === false ? "0" : "1";
 }
 
 const MB = 1024 * 1024;
@@ -4087,6 +4088,7 @@ $("optSave").addEventListener("click", async () => {
     winSize:  $("optWin").value,
     authMode: $("optMode").value,
     autoJava: $("optAutoJava").value === "1",
+    discordPresence: $("optDiscord").value === "1",
   };
   const rep = await eg.cfgSet(patch);
   /* La memoire se range aussi dans le profil de la version choisie : c'est lui
@@ -4206,6 +4208,7 @@ const DEMARRAGE_PLAFOND_MS = 5000;
   if (lu.status === "rejected") throw lu.reason;
   cfg = lu.value;
   info = inf.status === "fulfilled" && inf.value ? inf.value : {};
+  majWidgetLangue();
 
   /* Avant tout rendu : renderMods() et totalMods() le lisent, et un
      catalogue vide afficherait un ecran Mods vide sans la moindre erreur —
@@ -7910,3 +7913,62 @@ function afficherBandeauMaj(v) {
   $("majFermer").onclick = () => { b.hidden = true; };
   b.hidden = false;
 }
+
+/* -------------------------------------------------------------------------
+   Widgets du haut : langue et support
+   ------------------------------------------------------------------------- */
+
+/* Un menu de widget : s'ouvre au clic, se ferme au clic ailleurs ou sur Echap,
+   et un seul est ouvert a la fois. */
+function brancherWidget(boutonId, menuId) {
+  const bouton = $(boutonId), menu = $(menuId);
+  if (!bouton || !menu) return;
+  const fermer = () => { menu.hidden = true; bouton.setAttribute("aria-expanded", "false"); };
+  bouton.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const ouvrir = menu.hidden;
+    document.querySelectorAll(".widget-menu").forEach((m) => { m.hidden = true; });
+    document.querySelectorAll(".widget-btn").forEach((b) => b.setAttribute("aria-expanded", "false"));
+    menu.hidden = !ouvrir;
+    bouton.setAttribute("aria-expanded", ouvrir ? "true" : "false");
+  });
+  document.addEventListener("click", (e) => { if (!menu.contains(e.target)) fermer(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") fermer(); });
+}
+brancherWidget("langueBtn", "langueMenu");
+brancherWidget("supportBtn", "supportMenu");
+
+/* Support : les liens viennent du launcher (assets/discord.json), un seul
+   endroit a changer. Le bouton d'un lien absent est masque plutot que mort. */
+(async () => {
+  let liens = {};
+  try { liens = await eg.liensSupport(); } catch { /* boutons masques ci-dessous */ }
+  const poser = (id, url) => {
+    const b = $(id);
+    if (!b) return;
+    if (!url) { b.hidden = true; return; }
+    b.addEventListener("click", async () => {
+      $("supportMenu").hidden = true;
+      const r = await eg.openExternal(url).catch(() => null);
+      if (!r || !r.ok) notify("Lien non ouvert", "Va sur " + url + " dans ton navigateur.", "bad");
+    });
+  };
+  poser("supportDiscord", liens.discord);
+  poser("supportSite", liens.site);
+})();
+
+/* Langue : le choix est enregistre et affiche ici. La traduction du reste de
+   l'interface est branchee par i18n.js (chantier suivant). */
+function majWidgetLangue() {
+  const l = cfg && cfg.langue === "en" ? "en" : "fr";
+  $("langueCode").textContent = l.toUpperCase();
+  document.querySelectorAll("#langueMenu [data-langue]").forEach((b) => b.classList.toggle("on", b.dataset.langue === l));
+  document.documentElement.lang = l;
+}
+document.querySelectorAll("#langueMenu [data-langue]").forEach((b) => b.addEventListener("click", async () => {
+  $("langueMenu").hidden = true;
+  cfg = await eg.cfgSet({ langue: b.dataset.langue });
+  majWidgetLangue();
+  if (typeof appliquerLangue === "function") appliquerLangue();
+}));
+majWidgetLangue();

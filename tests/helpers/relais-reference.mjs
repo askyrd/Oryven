@@ -2075,6 +2075,19 @@ async function handlePresenceToken(request, env, ctx, id) {
   return json({ ok: true, token: jeton, ttl: PRESENCE_TOKEN_TTL_SEC });
 }
 
+/** Ma propre presence : ce que le jeu a annonce pour CE compte (Rich Presence). */
+async function handleMaPresence(request, env, ctx, id) {
+  const brut = await env.PRESENCE.get(presenceKey(id.uuid));
+  let p = null;
+  try { p = brut ? JSON.parse(brut) : null; } catch { p = null; }
+  return json({
+    ok: true,
+    etat: p ? "jeu" : "",
+    version: p ? String(p.version || "") : "",
+    server: p ? String(p.server || "") : "",
+  });
+}
+
 /** Identite portee par l'en-tete de presence, sans aucun acces a KV. */
 async function identitePresence(request, env) {
   return await lireJetonPresence(
@@ -3144,6 +3157,7 @@ const ROUTES = {
      n'y borne qu'un serveur legitime mal regle. */
   "/v1/access":            { lecture: true, POST: handleServerAccess },
   "/v1/presence-token":    { auth: true, POST: handlePresenceToken },
+  "/v1/ma-presence":       { auth: true, POST: handleMaPresence },
   "/check-license":        { auth: true, POST: handleCheckLicense },
   "/friends/request":      { auth: true, POST: handleFriendsRequest },
   "/friends/respond":      { auth: true, POST: handleFriendsRespond },

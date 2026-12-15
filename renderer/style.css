@@ -2889,3 +2889,27 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   padding: 4px 6px; cursor: pointer; border-radius: 6px;
 }
 .maj-fermer:hover { color: inherit; background: var(--surface2); }
+
+/* Widgets du haut : langue et support, a cote des notifications. */
+.widget-wrap { position: relative; }
+.widget-btn {
+  display: flex; align-items: center; justify-content: center;
+  min-width: 36px; height: 36px; padding: 0 8px;
+  background: transparent; border: 1px solid transparent; border-radius: 10px;
+  color: inherit; cursor: pointer;
+}
+.widget-btn:hover, .widget-btn[aria-expanded="true"] { background: var(--surface2); border-color: var(--line, var(--surface2)); }
+.widget-code { font-size: 12px; font-weight: 700; letter-spacing: .04em; }
+.widget-menu {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; min-width: 170px;
+  background: var(--surface); border: 1px solid var(--surface2); border-radius: 12px;
+  padding: 6px; box-shadow: 0 12px 32px rgba(0,0,0,.45);
+}
+.widget-menu[hidden] { display: none; }
+.widget-titre { padding: 6px 10px 4px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+.widget-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  padding: 9px 10px; background: none; border: 0; border-radius: 8px; color: inherit; font: inherit; cursor: pointer;
+}
+.widget-item:hover, .widget-item.on { background: var(--surface2); }
+.widget-item.on::after { content: "\2713"; margin-left: auto; color: var(--accent-t); }

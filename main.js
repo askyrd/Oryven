@@ -170,6 +170,7 @@ const modelesCompagnons = require("./core/ModelesCompagnons");
 const { SkinInstaller } = require("./core/SkinInstaller");
 const { LocalApi } = require("./core/LocalApi");
 const { createFriendsClient } = require("./core/FriendsManager");
+const { DiscordRpc, activite: activiteDiscord } = require("./core/DiscordRpc");
 const { createWalletClient } = require("./core/WalletManager");
 const { createBankClient, droitHorsLigne } = require("./core/Banque");
 const { createInvestClient } = require("./core/Invest");
@@ -1665,6 +1666,7 @@ app.on("before-quit", () => {
   playtime.stop();
   api.stop();
   localApi.stop();
+  try { discord.fermer(); } catch { /* idem */ }
   saveMgr.flush();
 });
 
@@ -1726,7 +1728,7 @@ ipcMain.on("win-size", (_e, preset) => {
 const ALLOWED_KEYS = new Set([
   "clientId", "authMode", "ramMin", "ramMax", "gameDir",
   "winSize", "lastVersion", "servers", "mods", "extraJvm", "javaPath",
-  "autoJava", "apiEndpoint",
+  "autoJava", "apiEndpoint", "discordPresence", "langue",
   "statutPresence", "largeurJeu", "hauteurJeu", "pleinEcran",
   "profils", "profilActif", "clientVersion", "bankTheme", "bankObjectifs",
 ]);
@@ -1879,6 +1881,8 @@ function publicCfg() {
     extraJvm: cfg.extraJvm || "",
     javaPath: cfg.javaPath || "",
     autoJava: cfg.autoJava !== false,
+    discordPresence: cfg.discordPresence !== false,
+    langue: cfg.langue === "en" ? "en" : "fr",
     account: cfg.account || null,
     compteJeu: cfg.account && cfg.account.mode === "msa" ? compteJeuValide() : null,
 
@@ -2241,6 +2245,12 @@ ipcMain.handle("cfg-set", (_e, patch) => {
       /* Effet immediat : passer Invisible retire l'annonce tout de suite,
          revenir En ligne la republie, sans attendre le prochain lancement. */
       if (change) setImmediate(majPresence);
+      continue;
+    }
+
+    /* Langue du launcher : deux valeurs, rien d'autre. */
+    if (k === "langue") {
+      if (v === "fr" || v === "en") cfg.langue = v;
       continue;
     }
 
@@ -4602,6 +4612,57 @@ function cheminReseau(p) {
    pseudo cible d'une demande d'ami. Mojang refuse ces appels au Worker
    (403 et une page HTML) mais repond normalement a cette machine. */
 const friends = createFriendsClient(relayPost, undefined, auth.getJson);
+
+/* ================================================================== */
+/* Discord Rich Presence                                               */
+/* ================================================================== */
+
+/* « Actif dans le launcher » ou « Joue a un serveur : <nom> ». Le nom du
+   serveur n'est connu que du mod : il l'annonce au relais, et on relit CETTE
+   annonce (route /v1/ma-presence). Un relais plus ancien n'a pas la route :
+   on affiche alors « Joue a un serveur » sans le nom. Coupable dans les
+   Options (discordPresence). Ne leve jamais : Discord absent est normal. */
+const liensDiscord = (() => {
+  try { return JSON.parse(fs.readFileSync(path.join(__dirname, "assets", "discord.json"), "utf8")); }
+  catch { return {}; }
+})();
+const discord = new DiscordRpc({ appId: liensDiscord.appId, log: console });
+const debutSession = Date.now();
+let debutJeu = 0;
+
+async function majDiscord() {
+  try {
+    if (cfg.discordPresence === false || !discord.actif) {
+      if (discord.pret) await discord.effacer();
+      return;
+    }
+    const enJeu = parties.size > 0;
+    let serveur = "";
+    if (enJeu) {
+      if (!debutJeu) debutJeu = Date.now();
+      if (liveSession) {
+        const r = await relayPost(relais.url("/v1/ma-presence"), {}).catch(() => null);
+        if (r && r.status === 200 && r.body && r.body.ok === true) serveur = String(r.body.server || "");
+      }
+    } else {
+      debutJeu = 0;
+    }
+    await discord.definir(activiteDiscord(enJeu ? "jeu" : "launcher", {
+      serveur, depuis: enJeu ? debutJeu : debutSession, image: liensDiscord.image || "logo",
+    }));
+  } catch { /* jamais bloquant */ }
+}
+
+app.whenReady().then(() => {
+  setTimeout(majDiscord, 5000);
+  setInterval(majDiscord, 20000).unref();
+});
+
+/* Liens du widget Support : un seul endroit pour les changer. */
+ipcMain.handle("liens-support", () => ({
+  discord: typeof liensDiscord.invitation === "string" ? liensDiscord.invitation : "",
+  site: typeof liensDiscord.site === "string" ? liensDiscord.site : "",
+}));
 const walletRelay = createWalletClient(relayPost);
 const bank = createBankClient(relayPost);
 
@@ -5637,6 +5698,8 @@ ipcMain.handle("server-ping", (_e, address) => pingServeur(address));
 const EXTERNAL_ALLOW = [
   "microsoft.com", "login.microsoftonline.com", "minecraft.net",
   "xbox.com", "aka.ms", "portal.azure.com", "adoptium.net",
+  /* Le widget Support : serveur Discord officiel. */
+  "discord.gg",
   /* La page de telechargement : le bandeau de mise a jour l'ouvre. */
   "oryven-client.com",
 ];

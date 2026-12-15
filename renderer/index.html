@@ -283,6 +283,30 @@
           s'allume que pour du non-lu — une pastille toujours allumee cesse
           d'etre lue.
         -->
+        <!-- Widgets : langue et support, a cote des notifications. -->
+        <div class="widget-wrap" id="langueWrap">
+          <button class="widget-btn" id="langueBtn" aria-haspopup="menu" aria-expanded="false" title="Langue / Language">
+            <span class="widget-code" id="langueCode">FR</span>
+          </button>
+          <div class="widget-menu" id="langueMenu" role="menu" hidden>
+            <button class="widget-item" role="menuitem" data-langue="fr"><span aria-hidden="true">&#127467;&#127479;</span> Francais</button>
+            <button class="widget-item" role="menuitem" data-langue="en"><span aria-hidden="true">&#127468;&#127463;</span> English</button>
+          </div>
+        </div>
+
+        <div class="widget-wrap" id="supportWrap">
+          <button class="widget-btn" id="supportBtn" aria-haspopup="menu" aria-expanded="false" title="Support">
+            <svg class="notif-ic" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2a10 10 0 100 20 10 10 0 000-20zm1 15.5h-2V16h2zm1.4-5.1l-.9.9c-.5.5-.5.8-.5 1.7h-2v-.4c0-.8.2-1.4.8-2l1.2-1.2a1.5 1.5 0 10-2.6-1H8.5a3.5 3.5 0 117 0c0 .9-.4 1.6-1.1 2z"/>
+            </svg>
+          </button>
+          <div class="widget-menu" id="supportMenu" role="menu" hidden>
+            <div class="widget-titre">Support</div>
+            <button class="widget-item" role="menuitem" id="supportDiscord">Discord</button>
+            <button class="widget-item" role="menuitem" id="supportSite">Site internet</button>
+          </div>
+        </div>
+
         <div class="notif-wrap">
           <button class="notif-btn" id="notifBtn" aria-haspopup="menu"
                   aria-expanded="false" title="Notifications">
@@ -1151,6 +1175,15 @@
             <select id="optAutoJava">
               <option value="1">Automatique (recommande)</option>
               <option value="0">Utiliser seulement le Java du systeme</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="optDiscord">Discord Rich Presence</label>
+            <p class="hint">Affiche sur ton profil Discord « Actif dans le launcher » ou « Joue a un serveur » avec son nom. Rien d'autre n'est partage : ni ton pseudo Minecraft, ni tes Coins.</p>
+            <select id="optDiscord">
+              <option value="1">Active</option>
+              <option value="0">Desactivee</option>
             </select>
           </div>
 
