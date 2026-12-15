@@ -437,6 +437,14 @@ final class Banque
         return $a !== null && $this->plusActif($a, $this->maintenant());
     }
 
+    /** Forfait de compte en cours (basic, gold, black), lu sans rien ecrire. Sert au plafond des groupes (Social). */
+    public function tierPour(string $uuid): string
+    {
+        $a = $this->d->un('SELECT tier, tier_expires_at FROM accounts WHERE uuid = ?', [$uuid]);
+
+        return $a === null ? 'basic' : $this->tierActif($a, $this->maintenant());
+    }
+
     /** Plafond du compte courant du joueur, sans rien ecrire. */
     public function plafondCourant(string $uuid): int
     {

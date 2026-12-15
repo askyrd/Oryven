@@ -92,6 +92,8 @@ const TAILLE_MAX = 512 * 1024;
 
 const TYPES = new Set([
   "ami",        // demande d'ami recue
+  "message",    // message prive recu d'un ami
+  "groupe",     // invitation dans un groupe d'amis
   "licence",    // licence accordee, refusee, expiree
   "bannissement",
   "coins",      // credit recu sans achat de notre part
@@ -129,6 +131,14 @@ class Notifications {
        vue ; sans cet ensemble, la piece reapparaitrait au releve suivant
        comme un cadeau. */
     this._achetes = new Set();
+
+    /* Le dernier message non lu vu, par ami (uuid -> id), et le nombre
+       d'invitations de groupe. null tant qu'aucun releve n'a eu lieu : le
+       premier POSE le repere en silence. Tenu en memoire seulement : au
+       redemarrage, les non-lus s'affichent en pastille sur la page Amis, ils
+       n'ont pas a etre reannonces un par un. */
+    this.messagesVus = null;
+    this.invitationsVues = null;
 
     this._charger();
   }
@@ -295,8 +305,53 @@ class Notifications {
   oublier() {
     this.repere = null;
     this.cosmetiquesVus = null;
+    this.messagesVus = null;
+    this.invitationsVues = null;
     this._achetes.clear();
     this._ecrire();
+  }
+
+  /**
+   * Messages prives non lus et invitations de groupe, tels que /chat/unread
+   * les rend. Annonce un message quand le dernier non lu d'un ami a avance
+   * depuis le releve precedent, et une invitation quand leur nombre monte.
+   * Rend le nombre de notifications creees.
+   *
+   * @param {object} r
+   * @param {{uuid:string, pseudo:string, n:number, last_id:string, preview:string}[]} r.conversations
+   * @param {number} r.invitations
+   */
+  observerMessages(r) {
+    if (!r || !Array.isArray(r.conversations)) return 0;
+    const creeesAvant = this._creees;
+    const vus = new Map();
+    for (const c of r.conversations) {
+      if (!c || typeof c.uuid !== "string") continue;
+      const id = Number(c.last_id);
+      if (Number.isSafeInteger(id) && id > 0) vus.set(c.uuid, { id, c });
+    }
+    const invitations = Number.isSafeInteger(r.invitations) && r.invitations >= 0 ? r.invitations : null;
+
+    if (this.messagesVus !== null) {
+      const neufs = [...vus.values()].filter(({ id, c }) => id > (this.messagesVus.get(c.uuid) || 0));
+      if (neufs.length === 1) {
+        const c = neufs[0].c;
+        this.ajouter("message", "Message de " + String(c.pseudo || "?").slice(0, 32),
+          String(c.preview || "").slice(0, 120));
+      } else if (neufs.length > 1) {
+        this.ajouter("message", neufs.length + " conversations non lues",
+          neufs.map(({ c }) => String(c.pseudo || "?").slice(0, 32)).join(", "));
+      }
+    }
+    if (this.invitationsVues !== null && invitations !== null && invitations > this.invitationsVues) {
+      this.ajouter("groupe", "Invitation de groupe", "Un ami t'invite dans un groupe : ouvre Amis > Groupes.");
+    }
+
+    /* Un ami dont tout est lu disparait de la reponse : on oublie son
+       repere, et son prochain message sera bien annonce. */
+    this.messagesVus = new Map([...vus].map(([u, { id }]) => [u, id]));
+    if (invitations !== null) this.invitationsVues = invitations;
+    return this._creees - creeesAvant;
   }
 
   /** Les notifications, la plus recente d'abord, et le compte de non-lues. */

@@ -268,12 +268,13 @@ console.log("\n=== 6. Les regles dans la config, et nulle part ailleurs ===");
   ok(php.includes("$this->c = $config ?? Banque::config()['invest'];"), "le moteur lit la config de la Banque");
 }
 
-console.log("\n=== 7. Le schema monte au niveau 7 par tous les chemins ===");
+console.log("\n=== 7. Le schema monte au niveau 8 par tous les chemins ===");
 {
+  /* Niveau 8 (15/12/2026) : chat prive et groupes, voir tests/social.test.js. */
   ok(depot.includes("if ($niveau >= 7) {") && depot.includes("if ($niveau >= 6) {"), "niveaux 6 et 7 reconnus");
-  ok((depot.match(/poserReglage\('schema', '7'\)/g) || []).length === 6,
-     "les 6 chemins de mise a niveau finissent au niveau 7");
-  ok(!/poserReglage\('schema', '[56]'\)/.test(depot), "plus aucun chemin ne s'arrete au niveau 5 ou 6");
+  ok((depot.match(/poserReglage\('schema', '8'\)/g) || []).length === 7,
+     "les 7 chemins de mise a niveau finissent au niveau 8");
+  ok(!/poserReglage\('schema', '[5-7]'\)/.test(depot), "plus aucun chemin ne s'arrete au niveau 5, 6 ou 7");
   ok((depot.match(/\$this->ajouterDistribution\(\);/g) || []).length === 6, "chacun cree les tables de distribution");
   ok((depot.match(/\$this->ajouterInvest\(\);/g) || []).length === 5, "chacun cree les tables d'Invest");
   ok(depot.includes("+ Invest::tables($this->mysql())"), "une installation neuve les cree aussi");

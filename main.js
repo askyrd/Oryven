@@ -174,6 +174,7 @@ const { DiscordRpc, activite: activiteDiscord } = require("./core/DiscordRpc");
 const { createWalletClient } = require("./core/WalletManager");
 const { createBankClient, droitHorsLigne } = require("./core/Banque");
 const { createInvestClient } = require("./core/Invest");
+const { createSocialClient, ROUTES: ROUTES_SOCIAL } = require("./core/Social");
 const { createCosmeticClient } = require("./core/CosmeticRelay");
 const { parseServerAddress, flatMotd } = require("./core/ServerAddress");
 /* L'origine du relais vit dans UN seul fichier : elle etait ecrite neuf fois,
@@ -4752,6 +4753,36 @@ ipcMain.handle("invest-op", async (_e, op, donnees) => {
   }
   return r;
 });
+
+/* ================================================================== */
+/* IPC : chat prive et groupes d'amis                                  */
+/* ================================================================== */
+
+/* Memes conditions que la liste d'amis : une session Microsoft, seule
+   identite que le relais sache verifier. Toute la regle (amis acceptes,
+   500 caracteres, plafond des groupes selon le palier du createur) est
+   appliquee par le relais (Noyau/Social.php) ; core/Social ne verifie que la
+   forme. Le releve des non-lus nourrit les notifications : c'est le seul
+   moyen de savoir qu'un message est arrive, le relais n'annonce rien. */
+const social = createSocialClient(relayPost);
+const OPERATIONS_SOCIAL = new Set(Object.keys(ROUTES_SOCIAL));
+ipcMain.handle("social-op", async (_e, op, donnees) => {
+  if (typeof op !== "string" || !OPERATIONS_SOCIAL.has(op)) {
+    return { ok: false, error: "forme", message: "Operation inconnue." };
+  }
+  if (donnees !== undefined && (!donnees || typeof donnees !== "object" || Array.isArray(donnees))) {
+    return { ok: false, error: "forme", message: "Demande invalide." };
+  }
+  if (!liveSession) {
+    return { ok: false, error: "compte_hors_ligne", message: "Connecte-toi avec un compte Microsoft." };
+  }
+  const r = await social.operation(op, donnees || {});
+  if (op === "unread" && r && r.ok === true) {
+    try { notifs.observerMessages(r); } catch (e) { console.warn("Notifications : " + (e && e.message)); }
+  }
+  return r;
+});
+
 const cosmeticRelay = createCosmeticClient(relayPost);
 
 /* ------------------------------------------------------------------ */

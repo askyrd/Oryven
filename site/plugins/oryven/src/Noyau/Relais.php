@@ -84,6 +84,15 @@ final class Relais
         '/invest/sell' => ['normal', true, ['POST' => 'investVendre']],
         '/invest/create' => ['normal', true, ['POST' => 'investCreer']],
         '/invest/manage' => ['normal', true, ['POST' => 'investGerer']],
+        '/chat/send' => ['normal', true, ['POST' => 'chatEnvoyer']],
+        '/chat/thread' => ['normal', true, ['POST' => 'chatFil']],
+        '/chat/unread' => ['normal', true, ['POST' => 'chatNonLus']],
+        '/groups/list' => ['normal', true, ['POST' => 'groupesLister']],
+        '/groups/create' => ['normal', true, ['POST' => 'groupeCreer']],
+        '/groups/invite' => ['normal', true, ['POST' => 'groupeInviter']],
+        '/groups/respond' => ['normal', true, ['POST' => 'groupeRepondre']],
+        '/groups/leave' => ['normal', true, ['POST' => 'groupeQuitter']],
+        '/groups/manage' => ['normal', true, ['POST' => 'groupeGerer']],
     ];
 
     /** @var callable(string): array{statut:int, corps:string} */
@@ -115,7 +124,10 @@ final class Relais
         $this->banque = new Banque($this->d, fn () => $this->maintenant(), fn (string $p) => ($this->mojangNom)($p),
             $options['banque'] ?? null);
         $this->invest = new Invest($this->d, fn () => $this->maintenant(), $this->banque, $options['invest'] ?? null);
+        $this->social = new Social($this->d, fn () => $this->maintenant(), $this->banque);
     }
+
+    private Social $social;
 
     private Banque $banque;
 
@@ -250,6 +262,10 @@ final class Relais
         $this->d->executer('DELETE FROM identites WHERE expire < ?', [$t]);
         $this->d->executer('DELETE FROM defis_utilises WHERE expire < ?', [$t]);
         $this->d->executer('DELETE FROM debits WHERE fenetre < ?', [intdiv($t, 60000) - 1]);
+        /* Peut tourner sur une route publique, avant toute mise a niveau :
+           la table des messages doit exister. */
+        $this->d->mettreANiveau();
+        Social::purger($this->d, $t);
         $this->purgerConservation($t);
     }
 
@@ -702,6 +718,69 @@ final class Relais
             'incoming' => array_values(array_filter($tous, fn ($f) => $f['status'] === 'pending' && $f['addressee_id'] === $uuid)),
             'outgoing' => array_values(array_filter($tous, fn ($f) => $f['status'] === 'pending' && $f['requester_id'] === $uuid)),
         ]];
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Chat prive et groupes (Noyau/Social.php)                            */
+    /* ------------------------------------------------------------------ */
+
+    private function chatEnvoyer(string $corps, array $e, array $id): array
+    {
+        $b = self::json($corps);
+
+        return $b === null ? self::mauvaisJson() : $this->social->envoyer($id, $b);
+    }
+
+    private function chatFil(string $corps, array $e, array $id): array
+    {
+        $b = self::json($corps);
+
+        return $b === null ? self::mauvaisJson() : $this->social->fil($id, $b);
+    }
+
+    private function chatNonLus(string $corps, array $e, array $id): array
+    {
+        return $this->social->nonLus($id);
+    }
+
+    private function groupesLister(string $corps, array $e, array $id): array
+    {
+        return $this->social->lister($id);
+    }
+
+    private function groupeCreer(string $corps, array $e, array $id): array
+    {
+        $b = self::json($corps);
+
+        return $b === null ? self::mauvaisJson() : $this->social->creer($id, $b);
+    }
+
+    private function groupeInviter(string $corps, array $e, array $id): array
+    {
+        $b = self::json($corps);
+
+        return $b === null ? self::mauvaisJson() : $this->social->inviter($id, $b);
+    }
+
+    private function groupeRepondre(string $corps, array $e, array $id): array
+    {
+        $b = self::json($corps);
+
+        return $b === null ? self::mauvaisJson() : $this->social->repondre($id, $b);
+    }
+
+    private function groupeQuitter(string $corps, array $e, array $id): array
+    {
+        $b = self::json($corps);
+
+        return $b === null ? self::mauvaisJson() : $this->social->quitter($id, $b);
+    }
+
+    private function groupeGerer(string $corps, array $e, array $id): array
+    {
+        $b = self::json($corps);
+
+        return $b === null ? self::mauvaisJson() : $this->social->gerer($id, $b);
     }
 
     /* ------------------------------------------------------------------ */
