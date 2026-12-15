@@ -1154,6 +1154,7 @@ async function connexionMicrosoft() {
       // La licence se verifie ici, juste apres la connexion : c'est le
       // moment ou le joueur regarde l'ecran et ou la reponse a du sens.
       checkLicenceGate();
+      prechargerFinance();
       syncLockerSkin();
       /* Le portefeuille change de source avec le compte : hors ligne c'est
          le solde local, connecte c'est celui du serveur. Le launcher
@@ -1180,7 +1181,20 @@ async function connexionMicrosoft() {
  *                       suivie d'une fenetre de connexion, ce qui se lit
  *                       comme un echec.
  */
+/* Lit la banque et le marche en arriere-plan des que le compte est connu :
+   quand le joueur ouvre ces pages, leur contenu est deja la. Rien n'est peint
+   ici ; en cas d'echec on ne garde rien et la page se chargera a l'ouverture. */
+function prechargerFinance() {
+  if (!(cfg && cfg.account && cfg.account.mode === "msa")) return;
+  eg.bankState().then((r) => { if (r && r.ok === true && !bankEtat) bankEtat = r; }).catch(() => {});
+  eg.investState().then((r) => { if (r && r.ok === true && !invEtat) invEtat = r; }).catch(() => {});
+}
+
 async function deconnecter({ silencieux }) {
+  /* Le solde et les positions d'un compte ne doivent jamais s'afficher sous
+     un autre : on oublie les deux, la page suivante repartira de zero. */
+  bankEtat = null;
+  invEtat = null;
   const sortie = await eg.authLogout();
 
   /* La deconnexion aboutit meme si le fichier de session resiste. Le taire
@@ -4275,6 +4289,7 @@ const DEMARRAGE_PLAFOND_MS = 5000;
         /* Licence et solde en meme temps, et attendus : la fenetre s'ouvre
            avec les vrais Coins, pas le portefeuille hors-ligne corrige une
            seconde plus tard. */
+        prechargerFinance();
         await Promise.allSettled([checkLicenceGate(), refreshWallet()]);
         prechargerSession();
       } else {
@@ -4733,6 +4748,17 @@ async function bankCadeauxPossibles() {
 }
 
 async function renderBank() {
+  /* La page s'affiche TOUT DE SUITE : avec le dernier etat connu s'il y en a
+     un (prechargement au demarrage, ou ouverture precedente), sinon avec un
+     message de chargement. Le relais repond ensuite, et la page se met a jour
+     sur place. Avant, le corps restait masque jusqu'a la reponse : un blanc
+     de plusieurs secondes a chaque ouverture. */
+  if (bankEtat) {
+    $("bankCorps").hidden = false;
+    bankPeindre();
+  } else {
+    bankMessage("Chargement de ta banque...", "");
+  }
   let r;
   try {
     r = await eg.bankState();
@@ -4752,6 +4778,9 @@ async function renderBank() {
     return;
   }
   bankEtat = r;
+  /* On ne retire que NOTRE message de chargement : celui d'une operation
+     qui vient d'aboutir (« Envoye. ») doit rester lisible. */
+  if ($("bankMsg").textContent === "Chargement de ta banque...") bankMessage("");
   $("bankCorps").hidden = false;
   bankPeindre();
   bankCadeauxPossibles();
@@ -5946,6 +5975,14 @@ function invCourbePortefeuille(actifs) {
 /* ---- Lecture et peinture ---- */
 
 async function renderInvest() {
+  /* Meme principe que la banque : le dernier etat connu tout de suite, puis
+     la mise a jour sur place. Le detail d'un actif ouvert se relit apres. */
+  if (invEtat) {
+    $("invCorps").hidden = false;
+    invPeindre();
+  } else {
+    invMessage("Chargement du marche...", "");
+  }
   let r;
   try {
     r = await eg.investState();
@@ -5965,6 +6002,7 @@ async function renderInvest() {
     return;
   }
   invEtat = r;
+  if ($("invMsg").textContent === "Chargement du marche...") invMessage("");
   $("invCorps").hidden = false;
   invPeindre();
   if (invDetailId !== null) await invOuvrirDetail(invDetailId, true);
