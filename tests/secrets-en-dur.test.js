@@ -90,6 +90,7 @@ const TOLERE = [
 const IGNORE = new Set([
   "node_modules",   // dependances, pas notre code
   "dist",           // sortie de build, reconstruite
+  ".claude",        // worktrees des sessions : des COPIES du depot, deja parcouru ici
   ".git",           // l'historique se verifie autrement, plus bas
   "build", ".gradle", "__pycache__",
   "assets",         // binaires : jars, textures
