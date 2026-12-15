@@ -24,16 +24,17 @@ import java.util.function.Supplier;
  */
 public final class ModManager {
 
-    /* titlescreen, tabbadge : identite du launcher, pas un reglage de
-       confort — un joueur ne doit pas pouvoir se retrouver sur le menu
-       Minecraft nu, ni desactiver le repere EverGreen dans le TAB.
+    /* titlescreen : identite du launcher, pas un reglage de confort — un
+       joueur ne doit pas pouvoir se retrouver sur le menu Minecraft nu.
+       tabbadge (le losange du TAB) en est sorti en 1.27 : le badge Oryven
+       ne s'affiche plus nulle part en jeu, et le mod a ete retire.
        Collections.unmodifiableSet(new HashSet<>(Arrays.asList(...))), pas
        Set.of(...) : ce dernier est apparu en Java 9, indisponible sous
        --release 8 (voir build.gradle) meme avec un JDK plus recent pour
        compiler. */
     private static final java.util.Set<String> ALWAYS_ON =
         java.util.Collections.unmodifiableSet(new java.util.HashSet<String>(
-            java.util.Arrays.asList("titlescreen", "tabbadge")));
+            java.util.Arrays.asList("titlescreen")));
 
     /* Mods sans effet reel. Ils restent visibles — un joueur qui cherche
        « pourquoi Replay ne fait rien » doit trouver la reponse, pas une
@@ -1323,6 +1324,7 @@ public final class ModManager {
         reg("playtime",     PlaytimeMod::new);
         reg("memory",       MemoryMod::new);
         reg("lightlevel",   LightLevelMod::new);
+        reg("minimap",      MiniMapMod::new);
         reg("directionhud", DirectionHudMod::new);
         reg("waypoints",    WaypointsMod::new);
 
@@ -1345,6 +1347,7 @@ public final class ModManager {
         reg("freelook",     FreelookMod::new);
         reg("zoom",         ZoomMod::new);
         reg("motionblur",   MotionBlurMod::new);
+        reg("hurtcam",      HurtCamMod::new);
 
         /* --- Interface --- */
         reg("invhud",       InventoryHudMod::new);
@@ -1354,7 +1357,6 @@ public final class ModManager {
         reg("tabeditor",    TabEditorMod::new);
         reg("tooltip",      ItemTooltipMod::new);
         reg("chat",         ChatMod::new);
-        reg("tabbadge",     TabBadgeMod::new);
         reg("nametag",      NametagMod::new);
         reg("selfnametag",  EtiquetteSoiMod::new);
 

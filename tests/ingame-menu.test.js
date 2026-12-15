@@ -467,13 +467,17 @@ console.log("\n=== Mods toujours actifs : les deux listes s'accordent ===");
     ok(JSON.stringify(uiIds) === JSON.stringify(javaIds),
        "memes identifiants : " + uiIds.join(", "));
 
-    // Le menu-titre et le repere EverGreen dans le TAB sont desormais
-    // obligatoires, dans les deux : ce ne sont plus des reglages de
-    // confort, c'est l'identite du launcher.
-    for (const id of ["titlescreen", "tabbadge"]) {
+    // Le menu-titre est obligatoire, dans les deux : ce n'est pas un
+    // reglage de confort, c'est l'identite du launcher.
+    for (const id of ["titlescreen"]) {
       ok(uiIds.includes(id) && javaIds.includes(id),
          id + " figure bien dans ALWAYS_ON des deux cotes");
     }
+    // Le repere du TAB (tabbadge) a ete retire en 1.27 : le badge Oryven ne
+    // s'affiche plus nulle part en jeu. Il ne doit revenir ni d'un cote ni
+    // de l'autre.
+    ok(!uiIds.includes("tabbadge") && !javaIds.includes("tabbadge"),
+       "tabbadge n'est plus dans ALWAYS_ON (badge retire en 1.27)");
 
     // Chaque mod permanent doit exister au catalogue, sinon il ne
     // s'afficherait nulle part (meme masque, l'entree catalogue doit

@@ -62,6 +62,11 @@ public final class Reglage {
     public static final int CURSEUR = 1;
     public static final int CHOIX   = 2;
     public static final int TEXTE   = 3;
+    /* Une touche du clavier, sous son nom commun aux deux versions
+       (voir Touches). Vide = aucune touche. Ajoutee pour les macros : une
+       touche FIXE par emplacement (le pave numerique) ne laissait aucun
+       choix, et le pave manque sur la plupart des portables. */
+    public static final int TOUCHE  = 4;
 
     /* Longueur maximale qu'un TEXTE peut porter.
      *
@@ -165,6 +170,15 @@ public final class Reglage {
                            max);
     }
 
+    /**
+     * Une touche du clavier. `defaut` est un nom de Touches (« KP_1 »),
+     * ou la chaine vide pour « aucune touche ».
+     */
+    public static Reglage touche(String cle, String libelle, String aide, String defaut) {
+        final String d = defaut != null && Touches.connue(defaut) ? defaut : "";
+        return new Reglage(cle, libelle, aide, TOUCHE, 0, 0, 1, null, null, d);
+    }
+
     /* ------------------------------------------------------------------ */
     /* Validation                                                          */
     /* ------------------------------------------------------------------ */
@@ -207,6 +221,16 @@ public final class Reglage {
 
         if (type == TEXTE) {
             return nettoyer(v, maxLongueur);
+        }
+
+        if (type == TOUCHE) {
+            /* Vide : la touche a ete effacee, et c'est une valeur legitime —
+               distincte de l'absence, qui rend le defaut. */
+            if (v.length() == 0) return "";
+            final String nom = Touches.nomDe(v);
+            if (!Touches.connue(nom)) return null;
+            final int barre = v.indexOf('|');
+            return Touches.valeur(nom, barre < 0 ? "" : v.substring(barre + 1));
         }
 
         for (int i = 0; i < valeurs.length; i++) {
@@ -254,6 +278,9 @@ public final class Reglage {
 
     /** L'etiquette d'une valeur de CHOIX, ou la valeur elle-meme. */
     public String etiquetteDe(String valeur) {
+        if (type == TOUCHE) {
+            return valeur == null || valeur.length() == 0 ? "aucune touche" : Touches.libelle(valeur);
+        }
         if (type != CHOIX || valeurs == null) return valeur;
         for (int i = 0; i < valeurs.length; i++) {
             if (valeurs[i].equals(valeur)) {

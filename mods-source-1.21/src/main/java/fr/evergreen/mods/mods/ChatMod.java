@@ -73,12 +73,31 @@ public class ChatMod extends HudMod {
     @Override
     public java.util.List<Reglage> reglages() {
         return Reglage.liste(
+            Reglage.curseur("taille", "Taille du chat",
+                "En pourcents de la taille du jeu", 50, 100, 10, 90),
             Reglage.bascule("horodatage", "Horodater les messages",
                 "« [14:32] » devant chaque ligne du chat", true),
             Reglage.choix("format", "Format de l'heure",
                 "Sur 24 heures ou sur 12",
                 new String[] { "24", "12" },
                 new String[] { "24 h", "12 h" }, "24"));
+    }
+
+    /**
+     * Le multiplicateur de taille du chat : 1 mod eteint, sinon le reglage
+     * « taille » (50 a 100 %). ChatHudMixin l'applique a l'echelle que le
+     * chat demande au jeu — dessin ET clics, qui passent par la meme
+     * methode : un chat reduit reste cliquable la ou il est dessine.
+     */
+    public static float facteurTaille() {
+        if (!fr.evergreen.mods.ModManager.isModEnabled("chat")) return 1.0f;
+        int pct;
+        try {
+            pct = Integer.parseInt(fr.evergreen.mods.ModManager.option("chat", "taille", "90"));
+        } catch (NumberFormatException e) {
+            pct = 90;
+        }
+        return Math.max(50, Math.min(100, pct)) / 100.0f;
     }
 
     @Override

@@ -99,11 +99,22 @@ public class TableauScoresMixin {
 
         try {
             int[] ecart = ScoreboardMod.ecart();
-            if (ecart == null) return;
-
+            final float k = ScoreboardMod.facteurTaille();
+            if (ecart == null && k == 1.0f) return;
             context.getMatrices().pushMatrix();
-            context.getMatrices().translate(ecart[0], ecart[1]);
             this.evergreen$matriceEmpilee = true;
+            if (ecart != null) {
+                context.getMatrices().translate(ecart[0], ecart[1]);
+            }
+            /* Taille (1.27) : mise a l'echelle autour du point ou le jeu
+               ancre le tableau — le bord droit, a mi-hauteur. */
+            if (k != 1.0f) {
+                final float px = context.getScaledWindowWidth();
+                final float py = context.getScaledWindowHeight() / 2.0f;
+                context.getMatrices().translate(px, py);
+                context.getMatrices().scale(k, k);
+                context.getMatrices().translate(-px, -py);
+            }
         } catch (Throwable ignore) {
             /* Le tableau reste ou le jeu le met. */
             this.evergreen$matriceEmpilee = false;

@@ -146,11 +146,6 @@ public final class EverGreenPresence {
         noteSuccess();
     }
 
-    /** Le badge doit-il s'afficher pour ce joueur ? */
-    public static boolean isBadged(UUID uuid) {
-        return uuid != null && badged.contains(uuid);
-    }
-
     /* Le prefixe d'un identifiant de cosmetique donne son emplacement.
      *
      * Ensemble FERME, jamais un decoupage libre. Les identifiants arrivent du
@@ -206,10 +201,6 @@ public final class EverGreenPresence {
             if (slot.equals(SLOT_PAR_PREFIXE.get(id.substring(0, p)))) return id;
         }
         return null;
-    }
-
-    public static boolean isDegraded() {
-        return degraded;
     }
 
     /* ------------------------------------------------------------------ */

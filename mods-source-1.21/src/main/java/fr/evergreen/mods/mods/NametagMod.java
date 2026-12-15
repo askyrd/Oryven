@@ -28,7 +28,7 @@ import java.util.List;
 public class NametagMod extends HudMod {
 
     /** Portee d'affichage, en blocs. */
-    private static final double RANGE = 64.0;
+    private static final double RANGE = 100.0;
 
     /** Au-dela, la liste couvrirait l'ecran. */
     private static final int MAX_ROWS = 8;
@@ -63,10 +63,10 @@ public class NametagMod extends HudMod {
             int dist = Math.round(client.player.distanceTo(p));
             int hp = Math.round(p.getHealth());
 
-            // Le rouge signale ce qui est a portee de frappe, le blanc le
-            // reste : la distance seule demanderait un calcul mental en
-            // pleine action.
-            int tint = dist <= 5 ? 0xE27C72 : this.color;
+            /* Aucune couleur propre au joueur : ni equipe, ni grade, ni
+               alerte de proximite. Le pseudo brut du profil, dans la teinte
+               du mod — la meme pour tous (demande 1.27). */
+            final int tint = this.color;
 
             /* Le pseudo passe en libelle sourd, la distance et la vie en
                valeur vive : sur une liste de joueurs proches, ce sont les
@@ -119,7 +119,7 @@ public class NametagMod extends HudMod {
         for (AbstractClientPlayerEntity p : client.world.getPlayers()) {
             if (p == client.player) continue;
             if (p.isSpectator()) continue;
-            if (client.player.distanceTo(p) > opt("portee", (int) RANGE)) continue;
+            if (client.player.distanceTo(p) > distanceMax()) continue;
             near.add(p);
         }
 
@@ -130,12 +130,29 @@ public class NametagMod extends HudMod {
     @Override
     public java.util.List<Reglage> reglages() {
         return Reglage.liste(
-            Reglage.curseur("portee", "Portee",
-                "En blocs. Au-dela, un joueur n'est plus liste", 16, 128, 8, 64),
+            Reglage.choix("distance", "Distance max",
+                "Au-dela, un joueur n'est plus liste (le serveur limite aussi)",
+                DISTANCES, DISTANCES_ETIQ, "100"),
             Reglage.curseur("lignes", "Joueurs listes",
                 "Les suivants sont comptes sur une ligne « + N autres »", 2, 16, 1, 8),
             Reglage.bascule("vie", "Montrer la sante",
                 "Beaucoup de serveurs ne la publient pas", true));
+    }
+
+    /* Les paliers de distance (1.27). Au-dela de ce que le serveur envoie
+       — souvent sa distance d'affichage —, un joueur n'existe pas cote
+       client et ne peut pas etre liste, quel que soit le palier. */
+    private static final String[] DISTANCES =
+        { "50", "100", "150", "200", "500", "750", "1000" };
+    private static final String[] DISTANCES_ETIQ =
+        { "50 m", "100 m", "150 m", "200 m", "500 m", "750 m", "1000 m" };
+
+    private double distanceMax() {
+        try {
+            return Integer.parseInt(opt("distance", "100"));
+        } catch (NumberFormatException e) {
+            return RANGE;
+        }
     }
 
     @Override

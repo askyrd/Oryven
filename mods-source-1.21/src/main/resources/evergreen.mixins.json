@@ -10,7 +10,6 @@
     "MouseMixin",
     "ChatHudMixin",
     "BossBarHudAccessor",
-    "PlayerListHudMixin",
     "PlayerCapeMixin",
     "PlayerRenderStateMixin",
     "PlayerRendererUuidMixin",
@@ -22,7 +21,9 @@
     "ClientBrandMixin",
     "RegardLibreMixin",
     "RegardLibreCameraMixin",
-    "ApercuEntiteMixin"
+    "ApercuEntiteMixin",
+    "HurtCamMixin",
+    "LuminositeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

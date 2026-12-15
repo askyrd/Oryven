@@ -486,6 +486,8 @@ public class Entity {
        accesseurs. */
     public double x, y, z;
     public float yaw, pitch;
+    /* Mini Map (1.27) : la dimension est un entier en 1.8.9 (0, -1, 1). */
+    public int dimension;
     /* Champs publics, meme raison que x/y/z ci-dessus : CosmeticParticlesMod
        les lit directement sur un ClientPlayerEntity (donc herites d'ici),
        pas via getVelocity()/isOnGround() — introduits plus tard. */
@@ -609,7 +611,70 @@ public class World {
     public <T extends net.minecraft.entity.Entity> java.util.List<T> getEntitiesByClass(
         Class<T> cls, net.minecraft.util.math.Box box, java.util.function.Predicate<? super T> f) { return null; }
     public net.minecraft.world.biome.Biome getBiome(net.minecraft.util.math.BlockPos p) { return null; }
+    /* Mini Map (1.27). Un chunk non charge est rendu par un EmptyChunk
+       (isEmpty() vrai), jamais par null. */
+    public net.minecraft.world.chunk.Chunk getChunk(int cx, int cz) { return null; }
+    public net.minecraft.block.BlockState getBlockState(net.minecraft.util.math.BlockPos p) { return null; }
 }"""),
+
+# --- Mini Map (1.27) : releves au javap sur le jar mappe 1.8.9 (build 604).
+("net.minecraft.world.chunk", "Chunk", """
+public class Chunk {
+    /* Coordonnees LOCALES (0-15) : la premiere case libre au-dessus du
+       dernier bloc qui arrete la lumiere. */
+    public int getHighestBlockY(int x, int z) { return 0; }
+    public boolean isEmpty() { return false; }
+}"""),
+
+("net.minecraft.block.material", "MaterialColor", """
+public class MaterialColor {
+    public final int color = 0;
+    /* 0 : aucune couleur (l'air, le verre). */
+    public final int id = 0;
+}"""),
+
+("net.minecraft.block", "Block", """
+public class Block {
+    public net.minecraft.block.material.MaterialColor getMaterialColor(net.minecraft.block.BlockState etat) { return null; }
+}"""),
+
+("net.minecraft.block", "BlockState", """
+public interface BlockState {
+    net.minecraft.block.Block getBlock();
+}"""),
+
+("net.minecraft.server", "MinecraftServer", """
+public class MinecraftServer {
+    public String getLevelName() { return ""; }
+}"""),
+
+("net.minecraft.server.integrated", "IntegratedServer", """
+public class IntegratedServer extends net.minecraft.server.MinecraftServer {
+}"""),
+
+# --- Packs de textures serveur (1.27) : class_1657 du crash. ---
+("net.minecraft.client.resource", "ResourcePackLoader", """
+public class ResourcePackLoader {
+    private java.io.File serverResourcePackDir;
+    private void deleteOldServerPack() {}
+    public Object downloadResourcePack(String url, String hash) { return null; }
+}"""),
+
+# --- Mixins de la 1.27 (Hurt Cam, luminosite, garde-fou des packs) ---
+("org.spongepowered.asm.mixin", "Final", """
+@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
+@java.lang.annotation.Target({java.lang.annotation.ElementType.FIELD, java.lang.annotation.ElementType.METHOD})
+public @interface Final {}"""),
+
+("org.spongepowered.asm.mixin.injection", "Constant", """
+@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
+public @interface Constant { float floatValue() default 0; double doubleValue() default 0; int intValue() default 0; int ordinal() default -1; }"""),
+
+("org.spongepowered.asm.mixin.injection", "ModifyConstant", """
+@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
+@java.lang.annotation.Target(java.lang.annotation.ElementType.METHOD)
+public @interface ModifyConstant { String method(); Constant constant(); int require() default -1; }"""),
+
 
 ("net.minecraft.world.biome", "Biome", """
 /* Champ public en 1.8.9 : CoordinatesMod en affiche le nom. */
@@ -679,6 +744,9 @@ public class KeyBinding {
        corrections de la revue (bascules, combo, portee, particules). */
     public int getCode() { return 0; }
     public static void setKeyPressed(int code, boolean pressed) {}
+    /* Macros (1.27) : le nom de l'action, pour dire avec quelle touche du
+       jeu une macro entre en conflit. */
+    public String getTranslationKey() { return ""; }
 }"""),
 
 ("net.minecraft.client.option", "Perspective", """
@@ -700,6 +768,12 @@ public class GameOptions {
        derriere), avant l'enum Perspective : FreelookMod le lit et l'ecrit
        directement — voir son commentaire d'en-tete. */
     public int perspective;
+    /* 1.27, releves au javap sur le jar mappe 1.8.9 (build 604) :
+       gamma (lu par LuminositeMixin), allKeys (conflits des macros),
+       viewDistance (portee du releve de la Mini Map). */
+    public float gamma;
+    public net.minecraft.client.option.KeyBinding[] allKeys;
+    public int viewDistance;
 }"""),
 
 ("net.minecraft.client.font", "TextRenderer", """
@@ -727,6 +801,10 @@ public class Window {
     public double getScaledHeight() { return 0; }
     /* Police dessine a l'echelle reelle de l'ecran. */
     public int getScaleFactor() { return 1; }
+    /* Taille du tableau des scores (1.27) : largeur et hauteur mises a
+       l'echelle, en entiers. */
+    public int getWidth() { return 0; }
+    public int getHeight() { return 0; }
 }"""),
 
 ("net.minecraft.client.resource.language", "I18n", """
@@ -1327,6 +1405,8 @@ public class MinecraftClient {
     public void scheduleStop() {}
     public String getGameVersion() { return ""; }
     public java.io.File runDirectory;
+    /* Mini Map (1.27) : le nom du monde solo, pour ranger sa memoire. */
+    public net.minecraft.server.integrated.IntegratedServer getServer() { return null; }
 }"""),
 
 # --- Rendu immediat 1.8.9 : FondMenu, LogoMenu et Police dessinent leurs

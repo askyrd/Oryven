@@ -45,7 +45,6 @@ public final class ModManager {
      */
     private static final java.util.Set<String> ALWAYS_ON = java.util.Set.of(
         "titlescreen",        // menu EverGreen
-        "tabbadge",           // repere dans la liste des joueurs
         "cosmeticcape",       // cape
         "cosmeticfx",         // aura, trainee, empreintes
         "cosmeticcrosshair",  // viseur
@@ -1120,6 +1119,7 @@ public final class ModManager {
         reg("playtime",     PlaytimeMod::new);
         reg("memory",       MemoryMod::new);
         reg("lightlevel",   LightLevelMod::new);
+        reg("minimap",      MiniMapMod::new);
         reg("directionhud", DirectionHudMod::new);
         reg("waypoints",    WaypointsMod::new);
 
@@ -1142,6 +1142,7 @@ public final class ModManager {
         reg("freelook",     FreelookMod::new);
         reg("zoom",         ZoomMod::new);
         reg("motionblur",   MotionBlurMod::new);
+        reg("hurtcam",      HurtCamMod::new);
         reg("autotext",     AutoTextMod::new);
 
         /* --- Interface --- */
@@ -1156,7 +1157,6 @@ public final class ModManager {
         reg("tabeditor",    TabEditorMod::new);
         reg("itemphysics",  ItemPhysicsMod::new);
 
-        reg("tabbadge",     TabBadgeMod::new);
         reg("titlescreen",  TitleScreenMod::new);
         reg("cosmeticcape", CosmeticCapeMod::new);
         reg("cosmeticfx",   CosmeticParticlesMod::new);

@@ -1670,6 +1670,9 @@ async function launch(opts, onProgress, onLog, onExit) {
   } = opts;
 
   fs.mkdirSync(gameDir, { recursive: true });
+  /* Les dossiers que le jeu suppose presents sans les creer (crash du pack
+     de textures serveur en 1.8.9) : voir core/DossiersJeu.js. */
+  require("./core/DossiersJeu").preparerAvantLancement(gameDir);
 
   const prep = await prepare(gameDir, versionId, onProgress);
   const vj = prep.vj;

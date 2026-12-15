@@ -191,10 +191,20 @@ console.log("\n=== Le module ne modifie rien ===");
   D.inventaire(d);
   ok(fs.readdirSync(d).length === 0, "aucun dossier cree par la lecture");
 
-  const src = fs.readFileSync(path.join(ROOT, "core/DossiersJeu.js"), "utf8")
+  /* Une seule exception, nommee et bornee : preparerAvantLancement, qui
+     cree les dossiers que le jeu suppose presents (crash du pack serveur en
+     1.8.9). Elle est appelee par launcher.js, jamais par l'inventaire. On
+     la retire du texte avant de chercher une ecriture ailleurs. */
+  const brut = fs.readFileSync(path.join(ROOT, "core/DossiersJeu.js"), "utf8").replace(/\r\n/g, "\n")
     .replace(/\/\*[\s\S]*?\*\//g, " ");
+  const debut = brut.indexOf("function preparerAvantLancement(");
+  const fin = debut < 0 ? -1 : brut.indexOf("\n}\n", debut);
+  ok(debut >= 0 && fin > debut, "preparerAvantLancement est bien une fonction a part");
+  const src = debut >= 0 && fin > debut ? brut.slice(0, debut) + brut.slice(fin + 3) : brut;
   ok(!/\b(mkdirSync|writeFileSync|rmSync|unlinkSync|renameSync)\s*\(/.test(src),
-     "et le module n'appelle aucune fonction d'ecriture");
+     "et le module n'appelle aucune fonction d'ecriture hors preparerAvantLancement");
+  ok(!/\b(writeFileSync|rmSync|unlinkSync|renameSync)\s*\(/.test(brut.slice(debut, fin)),
+     "preparerAvantLancement ne fait que creer des dossiers (rien n'est ecrit ni efface)");
 }
 
 console.log("\n=== Une liste tronquee le DIT ===");
@@ -285,6 +295,30 @@ console.log("\n=== L'incertitude va jusqu'a l'ecran ===");
   ok(appels >= 2, "vsResteNonListe est appele pour les listes (" + appels + ")");
   ok(/inv\.tronque\[clef\]|inv\.tronque\.captures/.test(src),
      "et il lit bien le bloc rendu par le coeur");
+}
+
+console.log("\n=== Avant le lancement : server-resource-packs (crash 1.8.9) ===");
+{
+  /* La 1.8.9 liste ce dossier des qu'on accepte le pack de textures d'un
+     serveur, et se ferme s'il manque : le launcher doit le poser. */
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "eg-dj-av-"));
+  const r = D.preparerAvantLancement(d);
+  ok(r.ok && fs.statSync(path.join(d, "server-resource-packs")).isDirectory(),
+     "le dossier est cree dans un dossier de jeu neuf");
+  ok(D.preparerAvantLancement(d).ok, "un second passage ne leve pas et reste ok");
+
+  /* Un FICHIER du meme nom : signale, jamais efface. */
+  const e = fs.mkdtempSync(path.join(os.tmpdir(), "eg-dj-av-"));
+  fs.writeFileSync(path.join(e, "server-resource-packs"), "a moi");
+  const r2 = D.preparerAvantLancement(e);
+  ok(!r2.ok && r2.echecs.includes("server-resource-packs"), "un fichier du meme nom est signale");
+  ok(fs.readFileSync(path.join(e, "server-resource-packs"), "utf8") === "a moi",
+     "et il n'est pas efface");
+  ok(D.preparerAvantLancement("").ok === false, "un dossier vide ne leve pas");
+
+  const lanceur = fs.readFileSync(ROOT + "/launcher.js", "utf8");
+  ok(/preparerAvantLancement\(gameDir\)/.test(lanceur),
+     "launcher.js l'appelle avant chaque lancement");
 }
 
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
