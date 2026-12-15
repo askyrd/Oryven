@@ -2,7 +2,7 @@
  {
   "id": "capes.emerald",
   "name": "Cape Émeraude",
-  "price": 240,
+  "price": 270,
   "slot": "cape",
   "style": "emerald",
   "rarity": "rare"
@@ -10,7 +10,7 @@
  {
   "id": "capes.forest",
   "name": "Cape Forêt",
-  "price": 220,
+  "price": 250,
   "slot": "cape",
   "style": "forest",
   "rarity": "rare"
@@ -18,7 +18,7 @@
  {
   "id": "capes.fire",
   "name": "Cape Feu",
-  "price": 440,
+  "price": 500,
   "slot": "cape",
   "style": "fire",
   "rarity": "rare"
@@ -26,7 +26,7 @@
  {
   "id": "capes.ice",
   "name": "Cape Glace",
-  "price": 410,
+  "price": 460,
   "slot": "cape",
   "style": "ice",
   "rarity": "rare"
@@ -34,7 +34,7 @@
  {
   "id": "capes.dragon",
   "name": "Cape Dragon",
-  "price": 1150,
+  "price": 1300,
   "slot": "cape",
   "style": "dragon",
   "rarity": "epic"
@@ -42,7 +42,7 @@
  {
   "id": "capes.galaxy",
   "name": "Cape Galaxie",
-  "price": 1375,
+  "price": 1600,
   "slot": "cape",
   "style": "galaxy",
   "rarity": "legendary"
@@ -50,7 +50,7 @@
  {
   "id": "capes.crystal",
   "name": "Cape Cristal",
-  "price": 725,
+  "price": 825,
   "slot": "cape",
   "style": "crystal",
   "rarity": "epic"
@@ -58,7 +58,7 @@
  {
   "id": "capes.shadow",
   "name": "Cape Ombre",
-  "price": 875,
+  "price": 1000,
   "slot": "cape",
   "style": "shadow",
   "rarity": "epic"
@@ -66,7 +66,7 @@
  {
   "id": "capes.rainbow",
   "name": "Cape Arc-en-ciel",
-  "price": 1050,
+  "price": 1175,
   "slot": "cape",
   "style": "rainbow",
   "rarity": "epic"
@@ -74,7 +74,7 @@
  {
   "id": "capes.lightning",
   "name": "Cape Foudre",
-  "price": 775,
+  "price": 875,
   "slot": "cape",
   "style": "lightning",
   "rarity": "epic"
@@ -82,7 +82,7 @@
  {
   "id": "capes.neon",
   "name": "Cape Néon",
-  "price": 575,
+  "price": 650,
   "slot": "cape",
   "style": "neon",
   "rarity": "epic"
@@ -90,7 +90,7 @@
  {
   "id": "capes.nature",
   "name": "Cape Nature",
-  "price": 190,
+  "price": 210,
   "slot": "cape",
   "style": "nature",
   "rarity": "common"
@@ -98,7 +98,7 @@
  {
   "id": "capes.sakura",
   "name": "Cape Sakura",
-  "price": 500,
+  "price": 575,
   "slot": "cape",
   "style": "sakura",
   "rarity": "rare"
@@ -106,7 +106,7 @@
  {
   "id": "capes.mystic",
   "name": "Cape Mystique",
-  "price": 925,
+  "price": 1050,
   "slot": "cape",
   "style": "mystic",
   "rarity": "epic"
@@ -114,7 +114,7 @@
  {
   "id": "capes.cyber",
   "name": "Cape Cyber",
-  "price": 700,
+  "price": 800,
   "slot": "cape",
   "style": "cyber",
   "rarity": "epic"
@@ -122,7 +122,7 @@
  {
   "id": "capes.ocean",
   "name": "Cape Océan",
-  "price": 350,
+  "price": 400,
   "slot": "cape",
   "style": "ocean",
   "rarity": "rare"
@@ -130,7 +130,7 @@
  {
   "id": "wings.emerald",
   "name": "Ailes Émeraude",
-  "price": 300,
+  "price": 340,
   "slot": "back",
   "style": "emerald",
   "rarity": "rare"
@@ -138,7 +138,7 @@
  {
   "id": "wings.forest",
   "name": "Ailes Forêt",
-  "price": 270,
+  "price": 310,
   "slot": "back",
   "style": "forest",
   "rarity": "rare"
@@ -146,7 +146,7 @@
  {
   "id": "wings.fire",
   "name": "Ailes Feu",
-  "price": 550,
+  "price": 625,
   "slot": "back",
   "style": "fire",
   "rarity": "rare"
@@ -154,7 +154,7 @@
  {
   "id": "wings.ice",
   "name": "Ailes Glace",
-  "price": 500,
+  "price": 575,
   "slot": "back",
   "style": "ice",
   "rarity": "rare"
@@ -162,7 +162,7 @@
  {
   "id": "wings.dragon",
   "name": "Ailes Dragon",
-  "price": 1425,
+  "price": 1650,
   "slot": "back",
   "style": "dragon",
   "rarity": "legendary"
@@ -170,7 +170,7 @@
  {
   "id": "wings.galaxy",
   "name": "Ailes Galaxie",
-  "price": 1700,
+  "price": 2000,
   "slot": "back",
   "style": "galaxy",
   "rarity": "legendary"
@@ -178,7 +178,7 @@
  {
   "id": "wings.crystal",
   "name": "Ailes Cristal",
-  "price": 900,
+  "price": 1025,
   "slot": "back",
   "style": "crystal",
   "rarity": "epic"
@@ -186,7 +186,7 @@
  {
   "id": "wings.shadow",
   "name": "Ailes Ombre",
-  "price": 1075,
+  "price": 1225,
   "slot": "back",
   "style": "shadow",
   "rarity": "epic"
@@ -194,7 +194,7 @@
  {
   "id": "wings.rainbow",
   "name": "Ailes Arc-en-ciel",
-  "price": 1300,
+  "price": 1500,
   "slot": "back",
   "style": "rainbow",
   "rarity": "legendary"
@@ -202,7 +202,7 @@
  {
   "id": "wings.lightning",
   "name": "Ailes Foudre",
-  "price": 950,
+  "price": 1075,
   "slot": "back",
   "style": "lightning",
   "rarity": "epic"
@@ -210,7 +210,7 @@
  {
   "id": "wings.neon",
   "name": "Ailes Néon",
-  "price": 700,
+  "price": 800,
   "slot": "back",
   "style": "neon",
   "rarity": "epic"
@@ -218,7 +218,7 @@
  {
   "id": "wings.nature",
   "name": "Ailes Nature",
-  "price": 240,
+  "price": 270,
   "slot": "back",
   "style": "nature",
   "rarity": "rare"
@@ -226,7 +226,7 @@
  {
   "id": "wings.sakura",
   "name": "Ailes Sakura",
-  "price": 625,
+  "price": 700,
   "slot": "back",
   "style": "sakura",
   "rarity": "epic"
@@ -234,7 +234,7 @@
  {
   "id": "wings.mystic",
   "name": "Ailes Mystique",
-  "price": 1125,
+  "price": 1275,
   "slot": "back",
   "style": "mystic",
   "rarity": "epic"
@@ -242,7 +242,7 @@
  {
   "id": "wings.cyber",
   "name": "Ailes Cyber",
-  "price": 850,
+  "price": 950,
   "slot": "back",
   "style": "cyber",
   "rarity": "epic"
@@ -250,7 +250,7 @@
  {
   "id": "wings.ocean",
   "name": "Ailes Océan",
-  "price": 430,
+  "price": 490,
   "slot": "back",
   "style": "ocean",
   "rarity": "rare"
@@ -258,7 +258,7 @@
  {
   "id": "halos.emerald",
   "name": "Auréole Émeraude",
-  "price": 220,
+  "price": 250,
   "slot": "head",
   "style": "emerald",
   "rarity": "rare"
@@ -266,7 +266,7 @@
  {
   "id": "halos.forest",
   "name": "Auréole Forêt",
-  "price": 200,
+  "price": 220,
   "slot": "head",
   "style": "forest",
   "rarity": "common"
@@ -274,7 +274,7 @@
  {
   "id": "halos.fire",
   "name": "Auréole Feu",
-  "price": 410,
+  "price": 460,
   "slot": "head",
   "style": "fire",
   "rarity": "rare"
@@ -282,7 +282,7 @@
  {
   "id": "halos.ice",
   "name": "Auréole Glace",
-  "price": 380,
+  "price": 430,
   "slot": "head",
   "style": "ice",
   "rarity": "rare"
@@ -290,7 +290,7 @@
  {
   "id": "halos.dragon",
   "name": "Auréole Dragon",
-  "price": 1075,
+  "price": 1225,
   "slot": "head",
   "style": "dragon",
   "rarity": "epic"
@@ -298,7 +298,7 @@
  {
   "id": "halos.galaxy",
   "name": "Auréole Galaxie",
-  "price": 1300,
+  "price": 1500,
   "slot": "head",
   "style": "galaxy",
   "rarity": "legendary"
@@ -306,7 +306,7 @@
  {
   "id": "halos.crystal",
   "name": "Auréole Cristal",
-  "price": 675,
+  "price": 775,
   "slot": "head",
   "style": "crystal",
   "rarity": "epic"
@@ -314,7 +314,7 @@
  {
   "id": "halos.shadow",
   "name": "Auréole Ombre",
-  "price": 800,
+  "price": 900,
   "slot": "head",
   "style": "shadow",
   "rarity": "epic"
@@ -322,7 +322,7 @@
  {
   "id": "halos.rainbow",
   "name": "Auréole Arc-en-ciel",
-  "price": 1000,
+  "price": 1125,
   "slot": "head",
   "style": "rainbow",
   "rarity": "epic"
@@ -330,7 +330,7 @@
  {
   "id": "halos.lightning",
   "name": "Auréole Foudre",
-  "price": 725,
+  "price": 825,
   "slot": "head",
   "style": "lightning",
   "rarity": "epic"
@@ -338,7 +338,7 @@
  {
   "id": "halos.neon",
   "name": "Auréole Néon",
-  "price": 550,
+  "price": 625,
   "slot": "head",
   "style": "neon",
   "rarity": "rare"
@@ -346,7 +346,7 @@
  {
   "id": "halos.nature",
   "name": "Auréole Nature",
-  "price": 180,
+  "price": 200,
   "slot": "head",
   "style": "nature",
   "rarity": "common"
@@ -354,7 +354,7 @@
  {
   "id": "halos.sakura",
   "name": "Auréole Sakura",
-  "price": 470,
+  "price": 525,
   "slot": "head",
   "style": "sakura",
   "rarity": "rare"
@@ -362,7 +362,7 @@
  {
   "id": "halos.mystic",
   "name": "Auréole Mystique",
-  "price": 850,
+  "price": 950,
   "slot": "head",
   "style": "mystic",
   "rarity": "epic"
@@ -370,7 +370,7 @@
  {
   "id": "halos.cyber",
   "name": "Auréole Cyber",
-  "price": 650,
+  "price": 725,
   "slot": "head",
   "style": "cyber",
   "rarity": "epic"
@@ -378,7 +378,7 @@
  {
   "id": "halos.ocean",
   "name": "Auréole Océan",
-  "price": 320,
+  "price": 360,
   "slot": "head",
   "style": "ocean",
   "rarity": "rare"
@@ -386,7 +386,7 @@
  {
   "id": "hats.emerald",
   "name": "Chapeau Émeraude",
-  "price": 140,
+  "price": 150,
   "slot": "hat",
   "style": "emerald",
   "rarity": "common"
@@ -394,7 +394,7 @@
  {
   "id": "hats.forest",
   "name": "Chapeau Forêt",
-  "price": 130,
+  "price": 140,
   "slot": "hat",
   "style": "forest",
   "rarity": "common"
@@ -402,7 +402,7 @@
  {
   "id": "hats.fire",
   "name": "Chapeau Feu",
-  "price": 260,
+  "price": 290,
   "slot": "hat",
   "style": "fire",
   "rarity": "rare"
@@ -410,7 +410,7 @@
  {
   "id": "hats.ice",
   "name": "Chapeau Glace",
-  "price": 240,
+  "price": 270,
   "slot": "hat",
   "style": "ice",
   "rarity": "rare"
@@ -418,7 +418,7 @@
  {
   "id": "hats.dragon",
   "name": "Chapeau Dragon",
-  "price": 700,
+  "price": 800,
   "slot": "hat",
   "style": "dragon",
   "rarity": "epic"
@@ -426,7 +426,7 @@
  {
   "id": "hats.galaxy",
   "name": "Chapeau Galaxie",
-  "price": 825,
+  "price": 925,
   "slot": "hat",
   "style": "galaxy",
   "rarity": "epic"
@@ -434,7 +434,7 @@
  {
   "id": "hats.crystal",
   "name": "Chapeau Cristal",
-  "price": 440,
+  "price": 500,
   "slot": "hat",
   "style": "crystal",
   "rarity": "rare"
@@ -442,7 +442,7 @@
  {
   "id": "hats.shadow",
   "name": "Chapeau Ombre",
-  "price": 525,
+  "price": 600,
   "slot": "hat",
   "style": "shadow",
   "rarity": "rare"
@@ -450,7 +450,7 @@
  {
   "id": "hats.rainbow",
   "name": "Chapeau Arc-en-ciel",
-  "price": 625,
+  "price": 700,
   "slot": "hat",
   "style": "rainbow",
   "rarity": "epic"
@@ -458,7 +458,7 @@
  {
   "id": "hats.lightning",
   "name": "Chapeau Foudre",
-  "price": 470,
+  "price": 525,
   "slot": "hat",
   "style": "lightning",
   "rarity": "rare"
@@ -466,7 +466,7 @@
  {
   "id": "hats.neon",
   "name": "Chapeau Néon",
-  "price": 350,
+  "price": 400,
   "slot": "hat",
   "style": "neon",
   "rarity": "rare"
@@ -474,7 +474,7 @@
  {
   "id": "hats.nature",
   "name": "Chapeau Nature",
-  "price": 120,
+  "price": 130,
   "slot": "hat",
   "style": "nature",
   "rarity": "common"
@@ -482,7 +482,7 @@
  {
   "id": "hats.sakura",
   "name": "Chapeau Sakura",
-  "price": 300,
+  "price": 340,
   "slot": "hat",
   "style": "sakura",
   "rarity": "rare"
@@ -490,7 +490,7 @@
  {
   "id": "hats.mystic",
   "name": "Chapeau Mystique",
-  "price": 550,
+  "price": 625,
   "slot": "hat",
   "style": "mystic",
   "rarity": "rare"
@@ -498,7 +498,7 @@
  {
   "id": "hats.cyber",
   "name": "Chapeau Cyber",
-  "price": 420,
+  "price": 470,
   "slot": "hat",
   "style": "cyber",
   "rarity": "rare"
@@ -506,7 +506,7 @@
  {
   "id": "hats.ocean",
   "name": "Chapeau Océan",
-  "price": 210,
+  "price": 240,
   "slot": "hat",
   "style": "ocean",
   "rarity": "rare"
@@ -514,7 +514,7 @@
  {
   "id": "particles.emerald",
   "name": "Particules Émeraude",
-  "price": 200,
+  "price": 220,
   "slot": "aura",
   "style": "emerald",
   "rarity": "common"
@@ -522,7 +522,7 @@
  {
   "id": "particles.forest",
   "name": "Particules Forêt",
-  "price": 180,
+  "price": 200,
   "slot": "aura",
   "style": "forest",
   "rarity": "common"
@@ -530,7 +530,7 @@
  {
   "id": "particles.fire",
   "name": "Particules Feu",
-  "price": 360,
+  "price": 410,
   "slot": "aura",
   "style": "fire",
   "rarity": "rare"
@@ -538,7 +538,7 @@
  {
   "id": "particles.ice",
   "name": "Particules Glace",
-  "price": 340,
+  "price": 380,
   "slot": "aura",
   "style": "ice",
   "rarity": "rare"
@@ -546,7 +546,7 @@
  {
   "id": "particles.dragon",
   "name": "Particules Dragon",
-  "price": 975,
+  "price": 1100,
   "slot": "aura",
   "style": "dragon",
   "rarity": "epic"
@@ -554,7 +554,7 @@
  {
   "id": "particles.galaxy",
   "name": "Particules Galaxie",
-  "price": 1150,
+  "price": 1300,
   "slot": "aura",
   "style": "galaxy",
   "rarity": "epic"
@@ -562,7 +562,7 @@
  {
   "id": "particles.crystal",
   "name": "Particules Cristal",
-  "price": 625,
+  "price": 700,
   "slot": "aura",
   "style": "crystal",
   "rarity": "epic"
@@ -570,7 +570,7 @@
  {
   "id": "particles.shadow",
   "name": "Particules Ombre",
-  "price": 725,
+  "price": 825,
   "slot": "aura",
   "style": "shadow",
   "rarity": "epic"
@@ -578,7 +578,7 @@
  {
   "id": "particles.rainbow",
   "name": "Particules Arc-en-ciel",
-  "price": 875,
+  "price": 1000,
   "slot": "aura",
   "style": "rainbow",
   "rarity": "epic"
@@ -586,7 +586,7 @@
  {
   "id": "particles.lightning",
   "name": "Particules Foudre",
-  "price": 650,
+  "price": 725,
   "slot": "aura",
   "style": "lightning",
   "rarity": "epic"
@@ -594,7 +594,7 @@
  {
   "id": "particles.neon",
   "name": "Particules Néon",
-  "price": 480,
+  "price": 550,
   "slot": "aura",
   "style": "neon",
   "rarity": "rare"
@@ -602,7 +602,7 @@
  {
   "id": "particles.nature",
   "name": "Particules Nature",
-  "price": 160,
+  "price": 180,
   "slot": "aura",
   "style": "nature",
   "rarity": "common"
@@ -610,7 +610,7 @@
  {
   "id": "particles.sakura",
   "name": "Particules Sakura",
-  "price": 420,
+  "price": 470,
   "slot": "aura",
   "style": "sakura",
   "rarity": "rare"
@@ -618,7 +618,7 @@
  {
   "id": "particles.mystic",
   "name": "Particules Mystique",
-  "price": 750,
+  "price": 850,
   "slot": "aura",
   "style": "mystic",
   "rarity": "epic"
@@ -626,7 +626,7 @@
  {
   "id": "particles.cyber",
   "name": "Particules Cyber",
-  "price": 575,
+  "price": 650,
   "slot": "aura",
   "style": "cyber",
   "rarity": "epic"
@@ -634,7 +634,7 @@
  {
   "id": "particles.ocean",
   "name": "Particules Océan",
-  "price": 290,
+  "price": 330,
   "slot": "aura",
   "style": "ocean",
   "rarity": "rare"
@@ -642,7 +642,7 @@
  {
   "id": "pets.emerald",
   "name": "Compagnon Émeraude",
-  "price": 340,
+  "price": 380,
   "slot": "pet",
   "style": "emerald",
   "rarity": "rare"
@@ -650,7 +650,7 @@
  {
   "id": "pets.forest",
   "name": "Compagnon Forêt",
-  "price": 300,
+  "price": 340,
   "slot": "pet",
   "style": "forest",
   "rarity": "rare"
@@ -658,7 +658,7 @@
  {
   "id": "pets.fire",
   "name": "Compagnon Feu",
-  "price": 600,
+  "price": 675,
   "slot": "pet",
   "style": "fire",
   "rarity": "epic"
@@ -666,7 +666,7 @@
  {
   "id": "pets.ice",
   "name": "Compagnon Glace",
-  "price": 575,
+  "price": 650,
   "slot": "pet",
   "style": "ice",
   "rarity": "epic"
@@ -674,7 +674,7 @@
  {
   "id": "pets.dragon",
   "name": "Compagnon Dragon",
-  "price": 1650,
+  "price": 1950,
   "slot": "pet",
   "style": "dragon",
   "rarity": "legendary"
@@ -682,7 +682,7 @@
  {
   "id": "pets.galaxy",
   "name": "Compagnon Galaxie",
-  "price": 1950,
+  "price": 2300,
   "slot": "pet",
   "style": "galaxy",
   "rarity": "legendary"
@@ -690,7 +690,7 @@
  {
   "id": "pets.crystal",
   "name": "Compagnon Cristal",
-  "price": 1025,
+  "price": 1150,
   "slot": "pet",
   "style": "crystal",
   "rarity": "epic"
@@ -698,7 +698,7 @@
  {
   "id": "pets.shadow",
   "name": "Compagnon Ombre",
-  "price": 1225,
+  "price": 1425,
   "slot": "pet",
   "style": "shadow",
   "rarity": "legendary"
@@ -706,7 +706,7 @@
  {
   "id": "pets.rainbow",
   "name": "Compagnon Arc-en-ciel",
-  "price": 1475,
+  "price": 1750,
   "slot": "pet",
   "style": "rainbow",
   "rarity": "legendary"
@@ -714,7 +714,7 @@
  {
   "id": "pets.lightning",
   "name": "Compagnon Foudre",
-  "price": 1100,
+  "price": 1250,
   "slot": "pet",
   "style": "lightning",
   "rarity": "epic"
@@ -722,7 +722,7 @@
  {
   "id": "pets.neon",
   "name": "Compagnon Néon",
-  "price": 800,
+  "price": 900,
   "slot": "pet",
   "style": "neon",
   "rarity": "epic"
@@ -730,7 +730,7 @@
  {
   "id": "pets.nature",
   "name": "Compagnon Nature",
-  "price": 270,
+  "price": 310,
   "slot": "pet",
   "style": "nature",
   "rarity": "rare"
@@ -738,7 +738,7 @@
  {
   "id": "pets.sakura",
   "name": "Compagnon Sakura",
-  "price": 700,
+  "price": 800,
   "slot": "pet",
   "style": "sakura",
   "rarity": "epic"
@@ -746,7 +746,7 @@
  {
   "id": "pets.mystic",
   "name": "Compagnon Mystique",
-  "price": 1275,
+  "price": 1500,
   "slot": "pet",
   "style": "mystic",
   "rarity": "legendary"
@@ -754,7 +754,7 @@
  {
   "id": "pets.cyber",
   "name": "Compagnon Cyber",
-  "price": 975,
+  "price": 1100,
   "slot": "pet",
   "style": "cyber",
   "rarity": "epic"
@@ -762,7 +762,7 @@
  {
   "id": "pets.ocean",
   "name": "Compagnon Océan",
-  "price": 480,
+  "price": 550,
   "slot": "pet",
   "style": "ocean",
   "rarity": "rare"
@@ -770,7 +770,7 @@
  {
   "id": "emotes.emerald",
   "name": "Émote Émeraude",
-  "price": 120,
+  "price": 130,
   "slot": "emote",
   "style": "emerald",
   "rarity": "common"
@@ -778,7 +778,7 @@
  {
   "id": "emotes.forest",
   "name": "Émote Forêt",
-  "price": 110,
+  "price": 120,
   "slot": "emote",
   "style": "forest",
   "rarity": "common"
@@ -786,7 +786,7 @@
  {
   "id": "emotes.fire",
   "name": "Émote Feu",
-  "price": 220,
+  "price": 250,
   "slot": "emote",
   "style": "fire",
   "rarity": "rare"
@@ -794,7 +794,7 @@
  {
   "id": "emotes.ice",
   "name": "Émote Glace",
-  "price": 200,
+  "price": 220,
   "slot": "emote",
   "style": "ice",
   "rarity": "common"
@@ -802,7 +802,7 @@
  {
   "id": "emotes.dragon",
   "name": "Émote Dragon",
-  "price": 575,
+  "price": 650,
   "slot": "emote",
   "style": "dragon",
   "rarity": "epic"
@@ -810,7 +810,7 @@
  {
   "id": "emotes.galaxy",
   "name": "Émote Galaxie",
-  "price": 700,
+  "price": 800,
   "slot": "emote",
   "style": "galaxy",
   "rarity": "epic"
@@ -818,7 +818,7 @@
  {
   "id": "emotes.crystal",
   "name": "Émote Cristal",
-  "price": 370,
+  "price": 420,
   "slot": "emote",
   "style": "crystal",
   "rarity": "rare"
@@ -826,7 +826,7 @@
  {
   "id": "emotes.shadow",
   "name": "Émote Ombre",
-  "price": 430,
+  "price": 490,
   "slot": "emote",
   "style": "shadow",
   "rarity": "rare"
@@ -834,7 +834,7 @@
  {
   "id": "emotes.rainbow",
   "name": "Émote Arc-en-ciel",
-  "price": 525,
+  "price": 600,
   "slot": "emote",
   "style": "rainbow",
   "rarity": "rare"
@@ -842,7 +842,7 @@
  {
   "id": "emotes.lightning",
   "name": "Émote Foudre",
-  "price": 390,
+  "price": 440,
   "slot": "emote",
   "style": "lightning",
   "rarity": "rare"
@@ -850,7 +850,7 @@
  {
   "id": "emotes.neon",
   "name": "Émote Néon",
-  "price": 290,
+  "price": 330,
   "slot": "emote",
   "style": "neon",
   "rarity": "rare"
@@ -858,7 +858,7 @@
  {
   "id": "emotes.nature",
   "name": "Émote Nature",
-  "price": 95,
+  "price": 100,
   "slot": "emote",
   "style": "nature",
   "rarity": "common"
@@ -866,7 +866,7 @@
  {
   "id": "emotes.sakura",
   "name": "Émote Sakura",
-  "price": 250,
+  "price": 280,
   "slot": "emote",
   "style": "sakura",
   "rarity": "rare"
@@ -874,7 +874,7 @@
  {
   "id": "emotes.mystic",
   "name": "Émote Mystique",
-  "price": 460,
+  "price": 525,
   "slot": "emote",
   "style": "mystic",
   "rarity": "rare"
@@ -882,7 +882,7 @@
  {
   "id": "emotes.cyber",
   "name": "Émote Cyber",
-  "price": 350,
+  "price": 400,
   "slot": "emote",
   "style": "cyber",
   "rarity": "rare"
@@ -890,7 +890,7 @@
  {
   "id": "emotes.ocean",
   "name": "Émote Océan",
-  "price": 170,
+  "price": 190,
   "slot": "emote",
   "style": "ocean",
   "rarity": "common"
@@ -898,7 +898,7 @@
  {
   "id": "killeffects.emerald",
   "name": "Élimination Émeraude",
-  "price": 260,
+  "price": 290,
   "slot": "kill",
   "style": "emerald",
   "rarity": "rare"
@@ -906,7 +906,7 @@
  {
   "id": "killeffects.forest",
   "name": "Élimination Forêt",
-  "price": 230,
+  "price": 260,
   "slot": "kill",
   "style": "forest",
   "rarity": "rare"
@@ -914,7 +914,7 @@
  {
   "id": "killeffects.fire",
   "name": "Élimination Feu",
-  "price": 470,
+  "price": 525,
   "slot": "kill",
   "style": "fire",
   "rarity": "rare"
@@ -922,7 +922,7 @@
  {
   "id": "killeffects.ice",
   "name": "Élimination Glace",
-  "price": 430,
+  "price": 490,
   "slot": "kill",
   "style": "ice",
   "rarity": "rare"
@@ -930,7 +930,7 @@
  {
   "id": "killeffects.dragon",
   "name": "Élimination Dragon",
-  "price": 1250,
+  "price": 1475,
   "slot": "kill",
   "style": "dragon",
   "rarity": "legendary"
@@ -938,7 +938,7 @@
  {
   "id": "killeffects.galaxy",
   "name": "Élimination Galaxie",
-  "price": 1475,
+  "price": 1750,
   "slot": "kill",
   "style": "galaxy",
   "rarity": "legendary"
@@ -946,7 +946,7 @@
  {
   "id": "killeffects.crystal",
   "name": "Élimination Cristal",
-  "price": 775,
+  "price": 875,
   "slot": "kill",
   "style": "crystal",
   "rarity": "epic"
@@ -954,7 +954,7 @@
  {
   "id": "killeffects.shadow",
   "name": "Élimination Ombre",
-  "price": 925,
+  "price": 1050,
   "slot": "kill",
   "style": "shadow",
   "rarity": "epic"
@@ -962,7 +962,7 @@
  {
   "id": "killeffects.rainbow",
   "name": "Élimination Arc-en-ciel",
-  "price": 1125,
+  "price": 1275,
   "slot": "kill",
   "style": "rainbow",
   "rarity": "epic"
@@ -970,7 +970,7 @@
  {
   "id": "killeffects.lightning",
   "name": "Élimination Foudre",
-  "price": 825,
+  "price": 925,
   "slot": "kill",
   "style": "lightning",
   "rarity": "epic"
@@ -978,7 +978,7 @@
  {
   "id": "killeffects.neon",
   "name": "Élimination Néon",
-  "price": 625,
+  "price": 700,
   "slot": "kill",
   "style": "neon",
   "rarity": "epic"
@@ -986,7 +986,7 @@
  {
   "id": "killeffects.nature",
   "name": "Élimination Nature",
-  "price": 210,
+  "price": 240,
   "slot": "kill",
   "style": "nature",
   "rarity": "rare"
@@ -994,7 +994,7 @@
  {
   "id": "killeffects.sakura",
   "name": "Élimination Sakura",
-  "price": 550,
+  "price": 625,
   "slot": "kill",
   "style": "sakura",
   "rarity": "rare"
@@ -1002,7 +1002,7 @@
  {
   "id": "killeffects.mystic",
   "name": "Élimination Mystique",
-  "price": 975,
+  "price": 1100,
   "slot": "kill",
   "style": "mystic",
   "rarity": "epic"
@@ -1010,7 +1010,7 @@
  {
   "id": "killeffects.cyber",
   "name": "Élimination Cyber",
-  "price": 750,
+  "price": 850,
   "slot": "kill",
   "style": "cyber",
   "rarity": "epic"
@@ -1018,7 +1018,7 @@
  {
   "id": "killeffects.ocean",
   "name": "Élimination Océan",
-  "price": 370,
+  "price": 420,
   "slot": "kill",
   "style": "ocean",
   "rarity": "rare"
@@ -1026,7 +1026,7 @@
  {
   "id": "trails.emerald",
   "name": "Traînée Émeraude",
-  "price": 180,
+  "price": 200,
   "slot": "trail",
   "style": "emerald",
   "rarity": "common"
@@ -1034,7 +1034,7 @@
  {
   "id": "trails.forest",
   "name": "Traînée Forêt",
-  "price": 170,
+  "price": 190,
   "slot": "trail",
   "style": "forest",
   "rarity": "common"
@@ -1042,7 +1042,7 @@
  {
   "id": "trails.fire",
   "name": "Traînée Feu",
-  "price": 340,
+  "price": 380,
   "slot": "trail",
   "style": "fire",
   "rarity": "rare"
@@ -1050,7 +1050,7 @@
  {
   "id": "trails.ice",
   "name": "Traînée Glace",
-  "price": 310,
+  "price": 350,
   "slot": "trail",
   "style": "ice",
   "rarity": "rare"
@@ -1058,7 +1058,7 @@
  {
   "id": "trails.dragon",
   "name": "Traînée Dragon",
-  "price": 900,
+  "price": 1025,
   "slot": "trail",
   "style": "dragon",
   "rarity": "epic"
@@ -1066,7 +1066,7 @@
  {
   "id": "trails.galaxy",
   "name": "Traînée Galaxie",
-  "price": 1050,
+  "price": 1175,
   "slot": "trail",
   "style": "galaxy",
   "rarity": "epic"
@@ -1074,7 +1074,7 @@
  {
   "id": "trails.crystal",
   "name": "Traînée Cristal",
-  "price": 575,
+  "price": 650,
   "slot": "trail",
   "style": "crystal",
   "rarity": "epic"
@@ -1082,7 +1082,7 @@
  {
   "id": "trails.shadow",
   "name": "Traînée Ombre",
-  "price": 675,
+  "price": 775,
   "slot": "trail",
   "style": "shadow",
   "rarity": "epic"
@@ -1090,7 +1090,7 @@
  {
   "id": "trails.rainbow",
   "name": "Traînée Arc-en-ciel",
-  "price": 800,
+  "price": 900,
   "slot": "trail",
   "style": "rainbow",
   "rarity": "epic"
@@ -1098,7 +1098,7 @@
  {
   "id": "trails.lightning",
   "name": "Traînée Foudre",
-  "price": 600,
+  "price": 675,
   "slot": "trail",
   "style": "lightning",
   "rarity": "epic"
@@ -1106,7 +1106,7 @@
  {
   "id": "trails.neon",
   "name": "Traînée Néon",
-  "price": 440,
+  "price": 500,
   "slot": "trail",
   "style": "neon",
   "rarity": "rare"
@@ -1114,7 +1114,7 @@
  {
   "id": "trails.nature",
   "name": "Traînée Nature",
-  "price": 150,
+  "price": 170,
   "slot": "trail",
   "style": "nature",
   "rarity": "common"
@@ -1122,7 +1122,7 @@
  {
   "id": "trails.sakura",
   "name": "Traînée Sakura",
-  "price": 390,
+  "price": 440,
   "slot": "trail",
   "style": "sakura",
   "rarity": "rare"
@@ -1130,7 +1130,7 @@
  {
   "id": "trails.mystic",
   "name": "Traînée Mystique",
-  "price": 700,
+  "price": 800,
   "slot": "trail",
   "style": "mystic",
   "rarity": "epic"
@@ -1138,7 +1138,7 @@
  {
   "id": "trails.cyber",
   "name": "Traînée Cyber",
-  "price": 525,
+  "price": 600,
   "slot": "trail",
   "style": "cyber",
   "rarity": "rare"
@@ -1146,7 +1146,7 @@
  {
   "id": "trails.ocean",
   "name": "Traînée Océan",
-  "price": 260,
+  "price": 290,
   "slot": "trail",
   "style": "ocean",
   "rarity": "rare"
@@ -1154,7 +1154,7 @@
  {
   "id": "footsteps.emerald",
   "name": "Empreintes Émeraude",
-  "price": 140,
+  "price": 150,
   "slot": "footstep",
   "style": "emerald",
   "rarity": "common"
@@ -1162,7 +1162,7 @@
  {
   "id": "footsteps.forest",
   "name": "Empreintes Forêt",
-  "price": 120,
+  "price": 130,
   "slot": "footstep",
   "style": "forest",
   "rarity": "common"
@@ -1170,7 +1170,7 @@
  {
   "id": "footsteps.fire",
   "name": "Empreintes Feu",
-  "price": 250,
+  "price": 280,
   "slot": "footstep",
   "style": "fire",
   "rarity": "rare"
@@ -1178,7 +1178,7 @@
  {
   "id": "footsteps.ice",
   "name": "Empreintes Glace",
-  "price": 230,
+  "price": 260,
   "slot": "footstep",
   "style": "ice",
   "rarity": "rare"
@@ -1186,7 +1186,7 @@
  {
   "id": "footsteps.dragon",
   "name": "Empreintes Dragon",
-  "price": 650,
+  "price": 725,
   "slot": "footstep",
   "style": "dragon",
   "rarity": "epic"
@@ -1194,7 +1194,7 @@
  {
   "id": "footsteps.galaxy",
   "name": "Empreintes Galaxie",
-  "price": 775,
+  "price": 875,
   "slot": "footstep",
   "style": "galaxy",
   "rarity": "epic"
@@ -1202,7 +1202,7 @@
  {
   "id": "footsteps.crystal",
   "name": "Empreintes Cristal",
-  "price": 420,
+  "price": 470,
   "slot": "footstep",
   "style": "crystal",
   "rarity": "rare"
@@ -1210,7 +1210,7 @@
  {
   "id": "footsteps.shadow",
   "name": "Empreintes Ombre",
-  "price": 490,
+  "price": 550,
   "slot": "footstep",
   "style": "shadow",
   "rarity": "rare"
@@ -1218,7 +1218,7 @@
  {
   "id": "footsteps.rainbow",
   "name": "Empreintes Arc-en-ciel",
-  "price": 600,
+  "price": 675,
   "slot": "footstep",
   "style": "rainbow",
   "rarity": "epic"
@@ -1226,7 +1226,7 @@
  {
   "id": "footsteps.lightning",
   "name": "Empreintes Foudre",
-  "price": 440,
+  "price": 500,
   "slot": "footstep",
   "style": "lightning",
   "rarity": "rare"
@@ -1234,7 +1234,7 @@
  {
   "id": "footsteps.neon",
   "name": "Empreintes Néon",
-  "price": 330,
+  "price": 370,
   "slot": "footstep",
   "style": "neon",
   "rarity": "rare"
@@ -1242,7 +1242,7 @@
  {
   "id": "footsteps.nature",
   "name": "Empreintes Nature",
-  "price": 110,
+  "price": 120,
   "slot": "footstep",
   "style": "nature",
   "rarity": "common"
@@ -1250,7 +1250,7 @@
  {
   "id": "footsteps.sakura",
   "name": "Empreintes Sakura",
-  "price": 290,
+  "price": 330,
   "slot": "footstep",
   "style": "sakura",
   "rarity": "rare"
@@ -1258,7 +1258,7 @@
  {
   "id": "footsteps.mystic",
   "name": "Empreintes Mystique",
-  "price": 525,
+  "price": 600,
   "slot": "footstep",
   "style": "mystic",
   "rarity": "rare"
@@ -1266,7 +1266,7 @@
  {
   "id": "footsteps.cyber",
   "name": "Empreintes Cyber",
-  "price": 390,
+  "price": 440,
   "slot": "footstep",
   "style": "cyber",
   "rarity": "rare"
@@ -1274,7 +1274,7 @@
  {
   "id": "footsteps.ocean",
   "name": "Empreintes Océan",
-  "price": 200,
+  "price": 220,
   "slot": "footstep",
   "style": "ocean",
   "rarity": "common"
@@ -1282,7 +1282,7 @@
  {
   "id": "nametags.emerald",
   "name": "Étiquette Émeraude",
-  "price": 110,
+  "price": 120,
   "slot": "nametag",
   "style": "emerald",
   "rarity": "common"
@@ -1290,7 +1290,7 @@
  {
   "id": "nametags.forest",
   "name": "Étiquette Forêt",
-  "price": 100,
+  "price": 110,
   "slot": "nametag",
   "style": "forest",
   "rarity": "common"
@@ -1298,7 +1298,7 @@
  {
   "id": "nametags.fire",
   "name": "Étiquette Feu",
-  "price": 200,
+  "price": 220,
   "slot": "nametag",
   "style": "fire",
   "rarity": "common"
@@ -1306,7 +1306,7 @@
  {
   "id": "nametags.ice",
   "name": "Étiquette Glace",
-  "price": 190,
+  "price": 210,
   "slot": "nametag",
   "style": "ice",
   "rarity": "common"
@@ -1314,7 +1314,7 @@
  {
   "id": "nametags.dragon",
   "name": "Étiquette Dragon",
-  "price": 550,
+  "price": 625,
   "slot": "nametag",
   "style": "dragon",
   "rarity": "rare"
@@ -1322,7 +1322,7 @@
  {
   "id": "nametags.galaxy",
   "name": "Étiquette Galaxie",
-  "price": 650,
+  "price": 725,
   "slot": "nametag",
   "style": "galaxy",
   "rarity": "epic"
@@ -1330,7 +1330,7 @@
  {
   "id": "nametags.crystal",
   "name": "Étiquette Cristal",
-  "price": 340,
+  "price": 380,
   "slot": "nametag",
   "style": "crystal",
   "rarity": "rare"
@@ -1338,7 +1338,7 @@
  {
   "id": "nametags.shadow",
   "name": "Étiquette Ombre",
-  "price": 400,
+  "price": 450,
   "slot": "nametag",
   "style": "shadow",
   "rarity": "rare"
@@ -1346,7 +1346,7 @@
  {
   "id": "nametags.rainbow",
   "name": "Étiquette Arc-en-ciel",
-  "price": 490,
+  "price": 550,
   "slot": "nametag",
   "style": "rainbow",
   "rarity": "rare"
@@ -1354,7 +1354,7 @@
  {
   "id": "nametags.lightning",
   "name": "Étiquette Foudre",
-  "price": 360,
+  "price": 410,
   "slot": "nametag",
   "style": "lightning",
   "rarity": "rare"
@@ -1362,7 +1362,7 @@
  {
   "id": "nametags.neon",
   "name": "Étiquette Néon",
-  "price": 270,
+  "price": 310,
   "slot": "nametag",
   "style": "neon",
   "rarity": "rare"
@@ -1370,7 +1370,7 @@
  {
   "id": "nametags.nature",
   "name": "Étiquette Nature",
-  "price": 90,
+  "price": 100,
   "slot": "nametag",
   "style": "nature",
   "rarity": "common"
@@ -1378,7 +1378,7 @@
  {
   "id": "nametags.sakura",
   "name": "Étiquette Sakura",
-  "price": 240,
+  "price": 270,
   "slot": "nametag",
   "style": "sakura",
   "rarity": "rare"
@@ -1386,7 +1386,7 @@
  {
   "id": "nametags.mystic",
   "name": "Étiquette Mystique",
-  "price": 430,
+  "price": 490,
   "slot": "nametag",
   "style": "mystic",
   "rarity": "rare"
@@ -1394,7 +1394,7 @@
  {
   "id": "nametags.cyber",
   "name": "Étiquette Cyber",
-  "price": 320,
+  "price": 360,
   "slot": "nametag",
   "style": "cyber",
   "rarity": "rare"
@@ -1402,7 +1402,7 @@
  {
   "id": "nametags.ocean",
   "name": "Étiquette Océan",
-  "price": 160,
+  "price": 180,
   "slot": "nametag",
   "style": "ocean",
   "rarity": "common"
@@ -1410,7 +1410,7 @@
  {
   "id": "crosshairs.emerald",
   "name": "Viseur Émeraude",
-  "price": 90,
+  "price": 100,
   "slot": "crosshair",
   "style": "emerald",
   "rarity": "common"
@@ -1418,7 +1418,7 @@
  {
   "id": "crosshairs.forest",
   "name": "Viseur Forêt",
-  "price": 80,
+  "price": 90,
   "slot": "crosshair",
   "style": "forest",
   "rarity": "common"
@@ -1426,7 +1426,7 @@
  {
   "id": "crosshairs.fire",
   "name": "Viseur Feu",
-  "price": 160,
+  "price": 180,
   "slot": "crosshair",
   "style": "fire",
   "rarity": "common"
@@ -1434,7 +1434,7 @@
  {
   "id": "crosshairs.ice",
   "name": "Viseur Glace",
-  "price": 150,
+  "price": 170,
   "slot": "crosshair",
   "style": "ice",
   "rarity": "common"
@@ -1442,7 +1442,7 @@
  {
   "id": "crosshairs.dragon",
   "name": "Viseur Dragon",
-  "price": 430,
+  "price": 490,
   "slot": "crosshair",
   "style": "dragon",
   "rarity": "rare"
@@ -1450,7 +1450,7 @@
  {
   "id": "crosshairs.galaxy",
   "name": "Viseur Galaxie",
-  "price": 500,
+  "price": 575,
   "slot": "crosshair",
   "style": "galaxy",
   "rarity": "rare"
@@ -1458,7 +1458,7 @@
  {
   "id": "crosshairs.crystal",
   "name": "Viseur Cristal",
-  "price": 270,
+  "price": 310,
   "slot": "crosshair",
   "style": "crystal",
   "rarity": "rare"
@@ -1466,7 +1466,7 @@
  {
   "id": "crosshairs.shadow",
   "name": "Viseur Ombre",
-  "price": 320,
+  "price": 360,
   "slot": "crosshair",
   "style": "shadow",
   "rarity": "rare"
@@ -1474,7 +1474,7 @@
  {
   "id": "crosshairs.rainbow",
   "name": "Viseur Arc-en-ciel",
-  "price": 390,
+  "price": 440,
   "slot": "crosshair",
   "style": "rainbow",
   "rarity": "rare"
@@ -1482,7 +1482,7 @@
  {
   "id": "crosshairs.lightning",
   "name": "Viseur Foudre",
-  "price": 290,
+  "price": 330,
   "slot": "crosshair",
   "style": "lightning",
   "rarity": "rare"
@@ -1490,7 +1490,7 @@
  {
   "id": "crosshairs.neon",
   "name": "Viseur Néon",
-  "price": 210,
+  "price": 240,
   "slot": "crosshair",
   "style": "neon",
   "rarity": "rare"
@@ -1498,7 +1498,7 @@
  {
   "id": "crosshairs.nature",
   "name": "Viseur Nature",
-  "price": 70,
+  "price": 75,
   "slot": "crosshair",
   "style": "nature",
   "rarity": "common"
@@ -1506,7 +1506,7 @@
  {
   "id": "crosshairs.sakura",
   "name": "Viseur Sakura",
-  "price": 190,
+  "price": 210,
   "slot": "crosshair",
   "style": "sakura",
   "rarity": "common"
@@ -1514,7 +1514,7 @@
  {
   "id": "crosshairs.mystic",
   "name": "Viseur Mystique",
-  "price": 330,
+  "price": 370,
   "slot": "crosshair",
   "style": "mystic",
   "rarity": "rare"
@@ -1522,7 +1522,7 @@
  {
   "id": "crosshairs.cyber",
   "name": "Viseur Cyber",
-  "price": 250,
+  "price": 280,
   "slot": "crosshair",
   "style": "cyber",
   "rarity": "rare"
@@ -1530,7 +1530,7 @@
  {
   "id": "crosshairs.ocean",
   "name": "Viseur Océan",
-  "price": 130,
+  "price": 140,
   "slot": "crosshair",
   "style": "ocean",
   "rarity": "common"
@@ -1538,7 +1538,7 @@
  {
   "id": "backgrounds.emerald",
   "name": "Fond Émeraude",
-  "price": 170,
+  "price": 190,
   "slot": "background",
   "style": "emerald",
   "rarity": "common"
@@ -1546,7 +1546,7 @@
  {
   "id": "backgrounds.forest",
   "name": "Fond Forêt",
-  "price": 150,
+  "price": 170,
   "slot": "background",
   "style": "forest",
   "rarity": "common"
@@ -1554,7 +1554,7 @@
  {
   "id": "backgrounds.fire",
   "name": "Fond Feu",
-  "price": 310,
+  "price": 350,
   "slot": "background",
   "style": "fire",
   "rarity": "rare"
@@ -1562,7 +1562,7 @@
  {
   "id": "backgrounds.ice",
   "name": "Fond Glace",
-  "price": 280,
+  "price": 320,
   "slot": "background",
   "style": "ice",
   "rarity": "rare"
@@ -1570,7 +1570,7 @@
  {
   "id": "backgrounds.dragon",
   "name": "Fond Dragon",
-  "price": 825,
+  "price": 925,
   "slot": "background",
   "style": "dragon",
   "rarity": "epic"
@@ -1578,7 +1578,7 @@
  {
   "id": "backgrounds.galaxy",
   "name": "Fond Galaxie",
-  "price": 975,
+  "price": 1100,
   "slot": "background",
   "style": "galaxy",
   "rarity": "epic"
@@ -1586,7 +1586,7 @@
  {
   "id": "backgrounds.crystal",
   "name": "Fond Cristal",
-  "price": 525,
+  "price": 600,
   "slot": "background",
   "style": "crystal",
   "rarity": "rare"
@@ -1594,7 +1594,7 @@
  {
   "id": "backgrounds.shadow",
   "name": "Fond Ombre",
-  "price": 600,
+  "price": 675,
   "slot": "background",
   "style": "shadow",
   "rarity": "epic"
@@ -1602,7 +1602,7 @@
  {
   "id": "backgrounds.rainbow",
   "name": "Fond Arc-en-ciel",
-  "price": 750,
+  "price": 850,
   "slot": "background",
   "style": "rainbow",
   "rarity": "epic"
@@ -1610,7 +1610,7 @@
  {
   "id": "backgrounds.lightning",
   "name": "Fond Foudre",
-  "price": 550,
+  "price": 625,
   "slot": "background",
   "style": "lightning",
   "rarity": "rare"
@@ -1618,7 +1618,7 @@
  {
   "id": "backgrounds.neon",
   "name": "Fond Néon",
-  "price": 400,
+  "price": 450,
   "slot": "background",
   "style": "neon",
   "rarity": "rare"
@@ -1626,7 +1626,7 @@
  {
   "id": "backgrounds.nature",
   "name": "Fond Nature",
-  "price": 140,
+  "price": 150,
   "slot": "background",
   "style": "nature",
   "rarity": "common"
@@ -1634,7 +1634,7 @@
  {
   "id": "backgrounds.sakura",
   "name": "Fond Sakura",
-  "price": 350,
+  "price": 400,
   "slot": "background",
   "style": "sakura",
   "rarity": "rare"
@@ -1642,7 +1642,7 @@
  {
   "id": "backgrounds.mystic",
   "name": "Fond Mystique",
-  "price": 650,
+  "price": 725,
   "slot": "background",
   "style": "mystic",
   "rarity": "epic"
@@ -1650,7 +1650,7 @@
  {
   "id": "backgrounds.cyber",
   "name": "Fond Cyber",
-  "price": 490,
+  "price": 550,
   "slot": "background",
   "style": "cyber",
   "rarity": "rare"
@@ -1658,7 +1658,7 @@
  {
   "id": "backgrounds.ocean",
   "name": "Fond Océan",
-  "price": 240,
+  "price": 270,
   "slot": "background",
   "style": "ocean",
   "rarity": "rare"
@@ -1666,7 +1666,7 @@
  {
   "id": "animations.emerald",
   "name": "Animation Émeraude",
-  "price": 220,
+  "price": 250,
   "slot": "animation",
   "style": "emerald",
   "rarity": "rare"
@@ -1674,7 +1674,7 @@
  {
   "id": "animations.forest",
   "name": "Animation Forêt",
-  "price": 190,
+  "price": 210,
   "slot": "animation",
   "style": "forest",
   "rarity": "common"
@@ -1682,7 +1682,7 @@
  {
   "id": "animations.fire",
   "name": "Animation Feu",
-  "price": 390,
+  "price": 440,
   "slot": "animation",
   "style": "fire",
   "rarity": "rare"
@@ -1690,7 +1690,7 @@
  {
   "id": "animations.ice",
   "name": "Animation Glace",
-  "price": 370,
+  "price": 420,
   "slot": "animation",
   "style": "ice",
   "rarity": "rare"
@@ -1698,7 +1698,7 @@
  {
   "id": "animations.dragon",
   "name": "Animation Dragon",
-  "price": 1050,
+  "price": 1175,
   "slot": "animation",
   "style": "dragon",
   "rarity": "epic"
@@ -1706,7 +1706,7 @@
  {
   "id": "animations.galaxy",
   "name": "Animation Galaxie",
-  "price": 1250,
+  "price": 1475,
   "slot": "animation",
   "style": "galaxy",
   "rarity": "legendary"
@@ -1714,7 +1714,7 @@
  {
   "id": "animations.crystal",
   "name": "Animation Cristal",
-  "price": 650,
+  "price": 725,
   "slot": "animation",
   "style": "crystal",
   "rarity": "epic"
@@ -1722,7 +1722,7 @@
  {
   "id": "animations.shadow",
   "name": "Animation Ombre",
-  "price": 775,
+  "price": 875,
   "slot": "animation",
   "style": "shadow",
   "rarity": "epic"
@@ -1730,7 +1730,7 @@
  {
   "id": "animations.rainbow",
   "name": "Animation Arc-en-ciel",
-  "price": 950,
+  "price": 1075,
   "slot": "animation",
   "style": "rainbow",
   "rarity": "epic"
@@ -1738,7 +1738,7 @@
  {
   "id": "animations.lightning",
   "name": "Animation Foudre",
-  "price": 700,
+  "price": 800,
   "slot": "animation",
   "style": "lightning",
   "rarity": "epic"
@@ -1746,7 +1746,7 @@
  {
   "id": "animations.neon",
   "name": "Animation Néon",
-  "price": 525,
+  "price": 600,
   "slot": "animation",
   "style": "neon",
   "rarity": "rare"
@@ -1754,7 +1754,7 @@
  {
   "id": "animations.nature",
   "name": "Animation Nature",
-  "price": 170,
+  "price": 190,
   "slot": "animation",
   "style": "nature",
   "rarity": "common"
@@ -1762,7 +1762,7 @@
  {
   "id": "animations.sakura",
   "name": "Animation Sakura",
-  "price": 450,
+  "price": 500,
   "slot": "animation",
   "style": "sakura",
   "rarity": "rare"
@@ -1770,7 +1770,7 @@
  {
   "id": "animations.mystic",
   "name": "Animation Mystique",
-  "price": 825,
+  "price": 925,
   "slot": "animation",
   "style": "mystic",
   "rarity": "epic"
@@ -1778,7 +1778,7 @@
  {
   "id": "animations.cyber",
   "name": "Animation Cyber",
-  "price": 625,
+  "price": 700,
   "slot": "animation",
   "style": "cyber",
   "rarity": "epic"
@@ -1786,7 +1786,7 @@
  {
   "id": "animations.ocean",
   "name": "Animation Océan",
-  "price": 310,
+  "price": 350,
   "slot": "animation",
   "style": "ocean",
   "rarity": "rare"
@@ -1794,7 +1794,7 @@
  {
   "id": "capesart.evergreen",
   "name": "Cape EverGreen",
-  "price": 1225,
+  "price": 1425,
   "slot": "cape",
   "style": "evergreen",
   "rarity": "legendary"
@@ -1802,7 +1802,7 @@
  {
   "id": "capesart.void",
   "name": "Cape Néant",
-  "price": 1275,
+  "price": 1500,
   "slot": "cape",
   "style": "void",
   "rarity": "legendary"
@@ -1810,7 +1810,7 @@
  {
   "id": "capesart.nether",
   "name": "Cape Nether",
-  "price": 575,
+  "price": 650,
   "slot": "cape",
   "style": "nether",
   "rarity": "epic"
@@ -1818,7 +1818,7 @@
  {
   "id": "capesart.end",
   "name": "Cape End",
-  "price": 1350,
+  "price": 1600,
   "slot": "cape",
   "style": "end",
   "rarity": "legendary"
@@ -1826,7 +1826,7 @@
  {
   "id": "capesart.sky",
   "name": "Cape Ciel",
-  "price": 210,
+  "price": 240,
   "slot": "cape",
   "style": "sky",
   "rarity": "rare"
@@ -1834,7 +1834,7 @@
  {
   "id": "capesart.sunset",
   "name": "Cape Crépuscule",
-  "price": 220,
+  "price": 250,
   "slot": "cape",
   "style": "sunset",
   "rarity": "rare"
@@ -1842,7 +1842,7 @@
  {
   "id": "capesart.sunrise",
   "name": "Cape Aurore",
-  "price": 230,
+  "price": 260,
   "slot": "cape",
   "style": "sunrise",
   "rarity": "rare"
@@ -1850,7 +1850,7 @@
  {
   "id": "capesart.night",
   "name": "Cape Nuit",
-  "price": 240,
+  "price": 270,
   "slot": "cape",
   "style": "night",
   "rarity": "rare"
@@ -1858,7 +1858,7 @@
  {
   "id": "capesart.ocean",
   "name": "Cape Océan",
-  "price": 250,
+  "price": 280,
   "slot": "cape",
   "style": "ocean",
   "rarity": "rare"
@@ -1866,7 +1866,7 @@
  {
   "id": "capesart.volcano",
   "name": "Cape Volcan",
-  "price": 600,
+  "price": 675,
   "slot": "cape",
   "style": "volcano",
   "rarity": "epic"
@@ -1874,7 +1874,7 @@
  {
   "id": "capesart.snow",
   "name": "Cape Neige",
-  "price": 260,
+  "price": 290,
   "slot": "cape",
   "style": "snow",
   "rarity": "rare"
@@ -1882,7 +1882,7 @@
  {
   "id": "capesart.ice",
   "name": "Cape Glace",
-  "price": 270,
+  "price": 310,
   "slot": "cape",
   "style": "ice",
   "rarity": "rare"
@@ -1890,7 +1890,7 @@
  {
   "id": "capesart.forest",
   "name": "Cape Forêt",
-  "price": 70,
+  "price": 75,
   "slot": "cape",
   "style": "forest",
   "rarity": "common"
@@ -1898,7 +1898,7 @@
  {
   "id": "capesart.jungle",
   "name": "Cape Jungle",
-  "price": 280,
+  "price": 320,
   "slot": "cape",
   "style": "jungle",
   "rarity": "rare"
@@ -1906,7 +1906,7 @@
  {
   "id": "capesart.desert",
   "name": "Cape Désert",
-  "price": 290,
+  "price": 330,
   "slot": "cape",
   "style": "desert",
   "rarity": "rare"
@@ -1914,7 +1914,7 @@
  {
   "id": "capesart.savanna",
   "name": "Cape Savane",
-  "price": 300,
+  "price": 340,
   "slot": "cape",
   "style": "savanna",
   "rarity": "rare"
@@ -1922,7 +1922,7 @@
  {
   "id": "capesart.mountain",
   "name": "Cape Montagne",
-  "price": 310,
+  "price": 350,
   "slot": "cape",
   "style": "mountain",
   "rarity": "rare"
@@ -1930,7 +1930,7 @@
  {
   "id": "capesart.cave",
   "name": "Cape Caverne",
-  "price": 625,
+  "price": 700,
   "slot": "cape",
   "style": "cave",
   "rarity": "epic"
@@ -1938,7 +1938,7 @@
  {
   "id": "capesart.lava",
   "name": "Cape Lave",
-  "price": 650,
+  "price": 725,
   "slot": "cape",
   "style": "lava",
   "rarity": "epic"
@@ -1946,7 +1946,7 @@
  {
   "id": "capesart.rainbow",
   "name": "Cape Arc-en-ciel",
-  "price": 320,
+  "price": 360,
   "slot": "cape",
   "style": "rainbow",
   "rarity": "rare"
@@ -1954,7 +1954,7 @@
  {
   "id": "capesart.pride",
   "name": "Cape Fierté",
-  "price": 330,
+  "price": 370,
   "slot": "cape",
   "style": "pride",
   "rarity": "rare"
@@ -1962,7 +1962,7 @@
  {
   "id": "capesart.pastel",
   "name": "Cape Pastel",
-  "price": 340,
+  "price": 380,
   "slot": "cape",
   "style": "pastel",
   "rarity": "rare"
@@ -1970,7 +1970,7 @@
  {
   "id": "capesart.galaxy",
   "name": "Cape Galaxie",
-  "price": 1400,
+  "price": 1650,
   "slot": "cape",
   "style": "galaxy",
   "rarity": "legendary"
@@ -1978,7 +1978,7 @@
  {
   "id": "capesart.stars",
   "name": "Cape Étoiles",
-  "price": 675,
+  "price": 775,
   "slot": "cape",
   "style": "stars",
   "rarity": "epic"
@@ -1986,7 +1986,7 @@
  {
   "id": "capesart.clouds",
   "name": "Cape Nuages",
-  "price": 85,
+  "price": 95,
   "slot": "cape",
   "style": "clouds",
   "rarity": "common"
@@ -1994,7 +1994,7 @@
  {
   "id": "capesart.thunder",
   "name": "Cape Foudre",
-  "price": 700,
+  "price": 800,
   "slot": "cape",
   "style": "thunder",
   "rarity": "epic"
@@ -2002,7 +2002,7 @@
  {
   "id": "capesart.rain",
   "name": "Cape Pluie",
-  "price": 100,
+  "price": 110,
   "slot": "cape",
   "style": "rain",
   "rarity": "common"
@@ -2010,7 +2010,7 @@
  {
   "id": "capesart.bamboo",
   "name": "Cape Bambou",
-  "price": 110,
+  "price": 120,
   "slot": "cape",
   "style": "bamboo",
   "rarity": "common"
@@ -2018,7 +2018,7 @@
  {
   "id": "capesart.blossom",
   "name": "Cape Cerisier",
-  "price": 350,
+  "price": 400,
   "slot": "cape",
   "style": "blossom",
   "rarity": "rare"
@@ -2026,7 +2026,7 @@
  {
   "id": "capesart.rose",
   "name": "Cape Roses",
-  "price": 360,
+  "price": 410,
   "slot": "cape",
   "style": "rose",
   "rarity": "rare"
@@ -2034,7 +2034,7 @@
  {
   "id": "capesart.lotus",
   "name": "Cape Lotus",
-  "price": 370,
+  "price": 420,
   "slot": "cape",
   "style": "lotus",
   "rarity": "rare"
@@ -2042,7 +2042,7 @@
  {
   "id": "capesart.foliage",
   "name": "Cape Feuillage",
-  "price": 130,
+  "price": 140,
   "slot": "cape",
   "style": "foliage",
   "rarity": "common"
@@ -2050,7 +2050,7 @@
  {
   "id": "capesart.leaf",
   "name": "Cape Feuille",
-  "price": 140,
+  "price": 150,
   "slot": "cape",
   "style": "leaf",
   "rarity": "common"
@@ -2058,7 +2058,7 @@
  {
   "id": "capesart.flower",
   "name": "Cape Fleurs",
-  "price": 380,
+  "price": 430,
   "slot": "cape",
   "style": "flower",
   "rarity": "rare"
@@ -2066,7 +2066,7 @@
  {
   "id": "capesart.wind",
   "name": "Cape Vent",
-  "price": 390,
+  "price": 440,
   "slot": "cape",
   "style": "wind",
   "rarity": "rare"
@@ -2074,7 +2074,7 @@
  {
   "id": "capesart.spiral",
   "name": "Cape Spirale",
-  "price": 725,
+  "price": 825,
   "slot": "cape",
   "style": "spiral",
   "rarity": "epic"
@@ -2082,7 +2082,7 @@
  {
   "id": "capesart.chain",
   "name": "Cape Chaînes",
-  "price": 400,
+  "price": 450,
   "slot": "cape",
   "style": "chain",
   "rarity": "rare"
@@ -2090,7 +2090,7 @@
  {
   "id": "capesart.diamond",
   "name": "Cape Diamant",
-  "price": 725,
+  "price": 825,
   "slot": "cape",
   "style": "diamond",
   "rarity": "epic"
@@ -2098,7 +2098,7 @@
  {
   "id": "capesart.emerald",
   "name": "Cape Émeraude",
-  "price": 410,
+  "price": 460,
   "slot": "cape",
   "style": "emerald",
   "rarity": "rare"
@@ -2106,7 +2106,7 @@
  {
   "id": "capesart.gold",
   "name": "Cape Or",
-  "price": 420,
+  "price": 470,
   "slot": "cape",
   "style": "gold",
   "rarity": "rare"
@@ -2114,7 +2114,7 @@
  {
   "id": "capesart.iron",
   "name": "Cape Fer",
-  "price": 160,
+  "price": 180,
   "slot": "cape",
   "style": "iron",
   "rarity": "common"
@@ -2122,7 +2122,7 @@
  {
   "id": "capesart.coal",
   "name": "Cape Charbon",
-  "price": 170,
+  "price": 190,
   "slot": "cape",
   "style": "coal",
   "rarity": "common"
@@ -2130,7 +2130,7 @@
  {
   "id": "capesart.redstone",
   "name": "Cape Redstone",
-  "price": 430,
+  "price": 490,
   "slot": "cape",
   "style": "redstone",
   "rarity": "rare"
@@ -2138,7 +2138,7 @@
  {
   "id": "capesart.lapis",
   "name": "Cape Lapis",
-  "price": 440,
+  "price": 500,
   "slot": "cape",
   "style": "lapis",
   "rarity": "rare"
@@ -2146,7 +2146,7 @@
  {
   "id": "capesart.amethyst",
   "name": "Cape Améthyste",
-  "price": 750,
+  "price": 850,
   "slot": "cape",
   "style": "amethyst",
   "rarity": "epic"
@@ -2154,7 +2154,7 @@
  {
   "id": "capesart.quartz",
   "name": "Cape Quartz",
-  "price": 450,
+  "price": 500,
   "slot": "cape",
   "style": "quartz",
   "rarity": "rare"
@@ -2162,7 +2162,7 @@
  {
   "id": "capesart.obsidian",
   "name": "Cape Obsidienne",
-  "price": 775,
+  "price": 875,
   "slot": "cape",
   "style": "obsidian",
   "rarity": "epic"
@@ -2170,7 +2170,7 @@
  {
   "id": "capesart.ancient",
   "name": "Cape Antique",
-  "price": 1475,
+  "price": 1750,
   "slot": "cape",
   "style": "ancient",
   "rarity": "legendary"
@@ -2178,7 +2178,7 @@
  {
   "id": "capesart.blaze",
   "name": "Cape Blaze",
-  "price": 800,
+  "price": 900,
   "slot": "cape",
   "style": "blaze",
   "rarity": "epic"
@@ -2186,7 +2186,7 @@
  {
   "id": "capesart.wither",
   "name": "Cape Wither",
-  "price": 1550,
+  "price": 1800,
   "slot": "cape",
   "style": "wither",
   "rarity": "legendary"
@@ -2194,7 +2194,7 @@
  {
   "id": "capesart.ender",
   "name": "Cape Enderman",
-  "price": 1600,
+  "price": 1850,
   "slot": "cape",
   "style": "ender",
   "rarity": "legendary"
@@ -2202,7 +2202,7 @@
  {
   "id": "capesart.creeper",
   "name": "Cape Creeper",
-  "price": 825,
+  "price": 925,
   "slot": "cape",
   "style": "creeper",
   "rarity": "epic"
@@ -2210,7 +2210,7 @@
  {
   "id": "capesart.skeleton",
   "name": "Cape Squelette",
-  "price": 850,
+  "price": 950,
   "slot": "cape",
   "style": "skeleton",
   "rarity": "epic"
@@ -2218,7 +2218,7 @@
  {
   "id": "capesart.zombie",
   "name": "Cape Zombie",
-  "price": 460,
+  "price": 525,
   "slot": "cape",
   "style": "zombie",
   "rarity": "rare"
@@ -2226,7 +2226,7 @@
  {
   "id": "capesart.spider",
   "name": "Cape Araignée",
-  "price": 875,
+  "price": 1000,
   "slot": "cape",
   "style": "spider",
   "rarity": "epic"
@@ -2234,7 +2234,7 @@
  {
   "id": "capesart.wolf",
   "name": "Cape Loup",
-  "price": 470,
+  "price": 525,
   "slot": "cape",
   "style": "wolf",
   "rarity": "rare"
@@ -2242,7 +2242,7 @@
  {
   "id": "capesart.fox",
   "name": "Cape Renard",
-  "price": 480,
+  "price": 550,
   "slot": "cape",
   "style": "fox",
   "rarity": "rare"
@@ -2250,7 +2250,7 @@
  {
   "id": "capesart.panda",
   "name": "Cape Panda",
-  "price": 490,
+  "price": 550,
   "slot": "cape",
   "style": "panda",
   "rarity": "rare"
@@ -2258,7 +2258,7 @@
  {
   "id": "capesart.cat",
   "name": "Cape Chat",
-  "price": 500,
+  "price": 575,
   "slot": "cape",
   "style": "cat",
   "rarity": "rare"
@@ -2266,7 +2266,7 @@
  {
   "id": "capesart.rabbit",
   "name": "Cape Lapin",
-  "price": 500,
+  "price": 575,
   "slot": "cape",
   "style": "rabbit",
   "rarity": "rare"
@@ -2274,7 +2274,7 @@
  {
   "id": "capesart.tnt",
   "name": "Cape TNT",
-  "price": 525,
+  "price": 600,
   "slot": "cape",
   "style": "tnt",
   "rarity": "rare"
@@ -2282,7 +2282,7 @@
  {
   "id": "capesart.explosion",
   "name": "Cape Explosion",
-  "price": 900,
+  "price": 1025,
   "slot": "cape",
   "style": "explosion",
   "rarity": "epic"
@@ -2290,7 +2290,7 @@
  {
   "id": "capesart.fire",
   "name": "Cape Feu",
-  "price": 525,
+  "price": 600,
   "slot": "cape",
   "style": "fire",
   "rarity": "rare"
@@ -2298,7 +2298,7 @@
  {
   "id": "capesart.water",
   "name": "Cape Eau",
-  "price": 550,
+  "price": 625,
   "slot": "cape",
   "style": "water",
   "rarity": "rare"
@@ -2306,7 +2306,7 @@
  {
   "id": "capesart.earth",
   "name": "Cape Terre",
-  "price": 190,
+  "price": 210,
   "slot": "cape",
   "style": "earth",
   "rarity": "common"
@@ -2314,7 +2314,7 @@
  {
   "id": "capesart.nature",
   "name": "Cape Nature",
-  "price": 200,
+  "price": 220,
   "slot": "cape",
   "style": "nature",
   "rarity": "common"
@@ -2322,7 +2322,7 @@
  {
   "id": "capesart.tech",
   "name": "Cape Tech",
-  "price": 925,
+  "price": 1050,
   "slot": "cape",
   "style": "tech",
   "rarity": "epic"
@@ -2330,7 +2330,7 @@
  {
   "id": "capesart.neon",
   "name": "Cape Néon",
-  "price": 950,
+  "price": 1075,
   "slot": "cape",
   "style": "neon",
   "rarity": "epic"
@@ -2338,7 +2338,7 @@
  {
   "id": "capesart.cyber",
   "name": "Cape Cyber",
-  "price": 975,
+  "price": 1100,
   "slot": "cape",
   "style": "cyber",
   "rarity": "epic"
@@ -2346,7 +2346,7 @@
  {
   "id": "capesart.stealth",
   "name": "Cape Furtive",
-  "price": 1000,
+  "price": 1125,
   "slot": "cape",
   "style": "stealth",
   "rarity": "epic"
@@ -2354,7 +2354,7 @@
  {
   "id": "capesart.gamer",
   "name": "Cape Gamer",
-  "price": 550,
+  "price": 625,
   "slot": "cape",
   "style": "gamer",
   "rarity": "rare"
@@ -2362,7 +2362,7 @@
  {
   "id": "capesart.levelup",
   "name": "Cape Level Up",
-  "price": 1000,
+  "price": 1125,
   "slot": "cape",
   "style": "levelup",
   "rarity": "epic"
@@ -2370,7 +2370,7 @@
  {
   "id": "capesart.pirate",
   "name": "Cape Pirate",
-  "price": 1025,
+  "price": 1150,
   "slot": "cape",
   "style": "pirate",
   "rarity": "epic"
@@ -2378,7 +2378,7 @@
  {
   "id": "capesart.knight",
   "name": "Cape Chevalier",
-  "price": 1050,
+  "price": 1175,
   "slot": "cape",
   "style": "knight",
   "rarity": "epic"
@@ -2386,7 +2386,7 @@
  {
   "id": "capesart.dragon",
   "name": "Cape Dragon",
-  "price": 1650,
+  "price": 1950,
   "slot": "cape",
   "style": "dragon",
   "rarity": "legendary"
@@ -2394,7 +2394,7 @@
  {
   "id": "capesart.phoenix",
   "name": "Cape Phénix",
-  "price": 1700,
+  "price": 2000,
   "slot": "cape",
   "style": "phoenix",
   "rarity": "legendary"
@@ -2402,7 +2402,7 @@
  {
   "id": "capesart.angel",
   "name": "Cape Ange",
-  "price": 1750,
+  "price": 2050,
   "slot": "cape",
   "style": "angel",
   "rarity": "legendary"
@@ -2410,7 +2410,7 @@
  {
   "id": "capesart.demon",
   "name": "Cape Démon",
-  "price": 1850,
+  "price": 2150,
   "slot": "cape",
   "style": "demon",
   "rarity": "legendary"
@@ -2418,7 +2418,7 @@
  {
   "id": "capesart.rune",
   "name": "Cape Rune",
-  "price": 1075,
+  "price": 1225,
   "slot": "cape",
   "style": "rune",
   "rarity": "epic"
@@ -2426,7 +2426,7 @@
  {
   "id": "capesart.moon",
   "name": "Cape Lune",
-  "price": 1100,
+  "price": 1250,
   "slot": "cape",
   "style": "moon",
   "rarity": "epic"
@@ -2434,7 +2434,7 @@
  {
   "id": "capesart.sun",
   "name": "Cape Soleil",
-  "price": 1125,
+  "price": 1275,
   "slot": "cape",
   "style": "sun",
   "rarity": "epic"
@@ -2442,7 +2442,7 @@
  {
   "id": "capesart.comet",
   "name": "Cape Comète",
-  "price": 1900,
+  "price": 2200,
   "slot": "cape",
   "style": "comet",
   "rarity": "legendary"
@@ -2450,7 +2450,7 @@
  {
   "id": "capesart.crystal",
   "name": "Cape Cristal",
-  "price": 1150,
+  "price": 1300,
   "slot": "cape",
   "style": "crystal",
   "rarity": "epic"
@@ -2458,7 +2458,7 @@
  {
   "id": "capesart.treeoflife",
   "name": "Cape Arbre de Vie",
-  "price": 1950,
+  "price": 2300,
   "slot": "cape",
   "style": "treeoflife",
   "rarity": "legendary"

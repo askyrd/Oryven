@@ -149,6 +149,24 @@ function rarityFor(price) {
   return RARITIES.find((r) => price <= r.max);
 }
 
+/* Hausse des prix par rarete (decision du 15/12/2026) : les pieces communes
+   +10 %, rares et epiques +13 %, legendaires +17 %. La rarete d'une piece est
+   toujours calculee sur son prix D'AVANT la hausse : sinon une piece a 195
+   passerait a 215, deviendrait « Rare » et prendrait +13 % de plus. La hausse
+   change ce qu'on paie, jamais la categorie. Arrondie comme le reste du
+   catalogue (voir priceFor), pour que les prix restent des valeurs rondes. */
+const HAUSSE_PAR_RARETE = { common: 0.10, rare: 0.13, epic: 0.13, legendary: 0.17 };
+
+function pasPrix(raw) {
+  return raw < 100 ? 5 : raw < 500 ? 10 : raw < 1500 ? 25 : 50;
+}
+
+function majorer(prix, rarityId) {
+  const raw = prix * (1 + (HAUSSE_PAR_RARETE[rarityId] || 0));
+  const pas = pasPrix(raw);
+  return Math.max(prix, Math.round(raw / pas) * pas);
+}
+
 /* ---------------------------------------------------------------------- */
 /* Visibilité en boutique                                                  */
 /* ---------------------------------------------------------------------- */
@@ -328,7 +346,7 @@ function buildCapePack() {
       style: cape.style,
       styleName: cape.name.replace(/^Cape /, ""),
       description: `Cape illustrée : ${cape.name.replace(/^Cape /, "").toLowerCase()}.`,
-      price: cape.price,
+      price: majorer(cape.price, rarity.id),
       rarity: rarity.id,
       rarityName: rarity.name,
       rarityTint: rarity.tint,
@@ -343,8 +361,9 @@ function buildCatalog() {
 
   for (const cat of CATEGORIES) {
     for (const style of STYLES) {
-      const price = priceFor(cat, style);
-      const rarity = rarityFor(price);
+      const prixDeBase = priceFor(cat, style);
+      const rarity = rarityFor(prixDeBase);
+      const price = majorer(prixDeBase, rarity.id);
 
       items.push({
         id: `${cat.id}.${style.id}`,
@@ -386,4 +405,6 @@ module.exports = {
   buildIcon,
   priceFor,
   rarityFor,
+  majorer,
+  HAUSSE_PAR_RARETE,
 };
