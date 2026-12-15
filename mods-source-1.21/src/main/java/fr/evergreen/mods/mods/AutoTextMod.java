@@ -3,42 +3,41 @@ package fr.evergreen.mods.mods;
 import fr.evergreen.mods.EverGreenModsEntrypoint;
 import fr.evergreen.mods.HudMod;
 import fr.evergreen.mods.Reglage;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import fr.evergreen.mods.Touches;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.client.util.InputUtil;
-import org.lwjgl.glfw.GLFW;
+import net.minecraft.text.Text;
 
 import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Macros texte : une touche envoie un message tout pret dans le chat.
  *
  * Pense pour le jeu en equipe, ou l'on repete sans cesse les memes phrases
- * ("gg", "je prends a gauche", "/spawn"). Taper au clavier pendant un
- * affrontement fait perdre le controle du personnage ; une touche ne coute
- * rien.
+ * ("gg", "je prends a gauche", "/spawn"). Le message part par le meme canal
+ * que le chat normal : il ne contourne aucune verification du serveur, et un
+ * delai minimal, reglable, separe deux envois pour ne pas etre expulse pour
+ * spam.
  *
- * Deux precautions gouvernent tout le fichier :
+ * ------------------------------------------------------------------------
+ * Une touche LIBRE par macro (1.27)
+ * ------------------------------------------------------------------------
  *
- * 1. Les serveurs expulsent pour spam. Un delai minimal, reglable, separe
- *    deux envois — quels qu'ils soient.
+ * La 1.21 passait par huit KeyBinding a regler dans Options > Commandes,
+ * loin du texte de la macro, et sans rien qui signale un doublon. Chaque macro porte desormais son
+ * reglage TOUCHE (« touche_N »), capture dans l'ecran des mods : la
+ * prochaine touche enfoncee, Alt compris. La valeur est un NOM commun aux
+ * deux versions (voir Touches), parce que config.json est partage et que
+ * LWJGL 2 et GLFW ne numerotent pas les touches pareil.
  *
- *    Ces lignes annoncaient en plus qu'« une macro identique ne peut pas
- *    partir deux fois de suite trop vite », c'est-a-dire un second delai,
- *    propre a chaque macro. Il n'a jamais existe : le champ qui devait le
- *    porter etait ecrit a chaque envoi et relu nulle part. On a retire le
- *    champ plutot que d'inventer la regle, parce que le delai commun suffit
- *    deja a empecher le meme message de partir deux fois — et parce qu'un
- *    commentaire qui promet un garde absent est pire que pas de commentaire :
- *    on s'y fie pour conclure qu'on est protege.
- *
- * 2. Le message part par le meme canal que le chat normal. Il ne contourne
- *    donc aucune verification du serveur et ne constitue pas une triche :
- *    c'est de la frappe automatisee, rien de plus.
+ * Les conflits sont DITS, pas interdits : deux macros sur la meme touche,
+ * ou une macro sur une touche du jeu (avancer, inventaire...). L'ecran les
+ * montre en ambre a la place de l'aide ; refuser la touche empecherait un
+ * choix delibere, comme Alt sur un serveur ou Alt ne sert a rien.
  */
 public class AutoTextMod extends HudMod {
 
@@ -50,36 +49,8 @@ public class AutoTextMod extends HudMod {
     /** Longueur maximale acceptee par le protocole pour un message de chat. */
     private static final int MAX_CHAT_LENGTH = 256;
 
-    /** Nombre de macros exposees. Au-dela, le pave numerique ne suit plus. */
     private static final int SLOTS = 8;
 
-    private final List<Macro> macros = new ArrayList<>();
-    private long lastSend = 0;
-    private String feedback = null;
-    private long feedbackUntil = 0;
-
-    public AutoTextMod() {
-        instance = this;
-        this.x = 10;
-        this.y = 430;
-        this.color = 0xB4D4A8;
-    }
-
-    /* ------------------------------------------------------------------ */
-    /* Declaration des macros                                              */
-    /* ------------------------------------------------------------------ */
-
-    /**
-     * Une macro : une touche, un texte, et de quoi eviter les doublons.
-     */
-    /* Les textes de depart.
-     *
-     * Ce sont des DEFAUTS, et non la liste elle-meme : le texte de chaque
-     * macro est un reglage, lu a chaque declenchement. Il etait ecrit en dur,
-     * dans un champ qu'une methode `setMacro()` savait modifier — et que
-     * personne n'appelait. Changer « je prends a gauche » demandait donc de
-     * recompiler le mod, ce qui est exactement le defaut que le systeme de
-     * reglages existe pour corriger. */
     private static final String[] DEFAUTS = {
         "gg",
         "bien joue",
@@ -91,96 +62,86 @@ public class AutoTextMod extends HudMod {
         "",
     };
 
-    /* Une macro ne porte plus son texte : seulement sa touche, son etat
-       d'appui, et son RANG, qui dit quel reglage lire. Garder le texte ici en
-       plus ferait deux sources dont une perimee des la premiere
-       modification. */
-    public static class Macro {
-        public final KeyBinding key;
-        public final int rang;
-        public boolean wasPressed = false;
+    /* Les touches par defaut : le pave numerique, comme avant en 1.8.9. Un
+       joueur qui n'a jamais touche aux macros garde exactement ses touches. */
+    private static final String[] TOUCHES_DEFAUT = {
+        "KP_1", "KP_2", "KP_3", "KP_4", "KP_5", "KP_6", "KP_7", "KP_8",
+    };
 
-        Macro(KeyBinding key, int rang) {
-            this.key = key;
-            this.rang = rang;
-        }
+    private final boolean[] enfoncee = new boolean[SLOTS];
+    private long lastSend = 0;
+    private String feedback = null;
+    private long feedbackUntil = 0;
+
+    public AutoTextMod() {
+        instance = this;
+        this.x = 10;
+        this.y = 430;
+        this.color = 0xB4D4A8;
     }
 
-    /**
-     * Enregistre les raccourcis.
-     *
-     * A appeler pendant l'initialisation du client : Fabric refuse tout
-     * enregistrement de touche apres la construction de l'ecran d'options,
-     * et l'echec est silencieux si l'on s'y prend trop tard.
-     */
-    @Override
-    public void registerKeys() {
-        // Par defaut : aucune touche assignee (InputUtil.UNKNOWN_KEY).
-        // Assigner d'office Numpad 1-8 entrerait en conflit avec les
-        // raccourcis que le joueur a deja. C'est a lui de choisir, dans
-        // Options > Commandes > EverGreen.
-        for (int i = 0; i < SLOTS; i++) {
-            KeyBinding kb = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.evergreen.autotext." + (i + 1),
-                InputUtil.Type.KEYSYM,
-                GLFW.GLFW_KEY_UNKNOWN,
-                fr.evergreen.mods.EverGreenKeys.CATEGORIE
-            ));
-            macros.add(new Macro(kb, i));
-        }
+    private String texteDe(int i) {
+        return opt("macro_" + (i + 1), DEFAUTS[i]);
     }
 
-    /** Le texte de la macro d'un rang, tel qu'il est regle. */
-    private String texteDe(int rang) {
-        return opt("macro_" + (rang + 1), DEFAUTS[rang]);
+    /** Le nom commun de la touche de la macro i (0..7), ou "" si aucune. */
+    private String nomTouche(int i) {
+        return Touches.nomDe(opt("touche_" + (i + 1), TOUCHES_DEFAUT[i]));
     }
 
-    /* ------------------------------------------------------------------ */
-    /* Boucle                                                              */
-    /* ------------------------------------------------------------------ */
+    /** Le code natif de la touche de la macro i, ou -1 si aucune. */
+    private int codeTouche(int i) {
+        return Touches.code(nomTouche(i));
+    }
 
     @Override
     public void tick() {
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || client.getNetworkHandler() == null) return;
+        if (client.player == null || client.getNetworkHandler() == null) {
+            java.util.Arrays.fill(enfoncee, false);
+            return;
+        }
+        /* Pas pendant qu'un ecran est ouvert : taper « 1 » dans le chat ne
+           doit pas envoyer la macro 1. Et l'etat est oublie, pour qu'une
+           touche encore tenue a la fermeture ne parte pas a la reouverture. */
+        if (client.currentScreen != null) {
+            java.util.Arrays.fill(enfoncee, false);
+            return;
+        }
 
-        // Ne rien envoyer pendant que le joueur tape : sinon la touche
-        // assignee a une macro s'insere dans le message en cours de saisie.
-        if (client.currentScreen != null) return;
-
-        for (Macro m : macros) {
-            boolean down = m.key.isPressed();
-
-            // On declenche sur le front montant. Tester isPressed() seul
-            // enverrait un message par tick tant que la touche est enfoncee,
-            // soit vingt messages par seconde et une expulsion immediate.
-            if (down && !m.wasPressed) {
-                fire(m);
+        for (int i = 0; i < SLOTS; i++) {
+            final int code = codeTouche(i);
+            final boolean down = code >= 0 && enfoncee(client, code);
+            if (down && !enfoncee[i]) {
+                fire(i);
             }
-            m.wasPressed = down;
+            enfoncee[i] = down;
         }
     }
 
-    private void fire(Macro m) {
-        long now = System.currentTimeMillis();
+    private static boolean enfoncee(MinecraftClient client, int code) {
+        try {
+            return InputUtil.isKeyPressed(client.getWindow(), code);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
 
-        final String brut = texteDe(m.rang);
-        if (brut == null || brut.isBlank()) {
-            /* Un emplacement laisse vide n'est pas une erreur : c'est le
-               moyen d'eteindre une touche. On le DIT quand meme, parce qu'une
-               touche qui ne fait rien se lit comme une panne. */
+    private void fire(int emplacement) {
+        long now = System.currentTimeMillis();
+        final String brut = texteDe(emplacement);
+        if (brut == null || brut.trim().isEmpty()) {
+            /* Un emplacement vide est une valeur legitime. On le DIT quand
+               meme : une touche qui ne fait rien se lit comme une panne. */
             notify("Macro vide");
             return;
         }
-        /* Chaque serveur a sa propre limite anti-spam, et neuf cents
-           millisecondes la depassent sur certains : le message part,
-           le serveur le mange, et rien ne dit pourquoi. */
         if (now - lastSend < opt("delai", (int) COOLDOWN_MS)) {
             notify("Trop rapide");
             return;
         }
 
-        String text = brut.strip();
+        String text = brut.trim();
         if (text.length() > MAX_CHAT_LENGTH) {
             text = text.substring(0, MAX_CHAT_LENGTH);
         }
@@ -190,7 +151,6 @@ public class AutoTextMod extends HudMod {
 
         try {
             if (text.startsWith("/")) {
-                // La partie commande s'envoie sans la barre oblique.
                 client.player.networkHandler.sendChatCommand(text.substring(1));
             } else {
                 client.player.networkHandler.sendChatMessage(text);
@@ -198,7 +158,7 @@ public class AutoTextMod extends HudMod {
             lastSend = now;
             notify("Envoye");
         } catch (Exception e) {
-            EverGreenModsEntrypoint.LOGGER.warn("Macro non envoyee", e);
+            EverGreenModsEntrypoint.LOGGER.warn("Macro non envoyee : " + e);
             notify("Echec");
         }
     }
@@ -209,8 +169,57 @@ public class AutoTextMod extends HudMod {
     }
 
     /* ------------------------------------------------------------------ */
-    /* Affichage                                                           */
+    /* Conflits                                                            */
     /* ------------------------------------------------------------------ */
+
+    /**
+     * Le conflit de la touche « touche_N », ou null.
+     *
+     * D'abord les autres macros (la plus proche gagne : la premiere trouvee),
+     * puis les touches du jeu. Une macro sans texte compte quand meme : sa
+     * touche est prise, et l'oublier ferait croire la place libre.
+     */
+    @Override
+    public String avertissement(String cle) {
+        if (cle == null || !cle.startsWith("touche_")) return null;
+        final int i;
+        try {
+            i = Integer.parseInt(cle.substring("touche_".length())) - 1;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        if (i < 0 || i >= SLOTS) return null;
+        final String nom = nomTouche(i);
+        if (nom.length() == 0 || !Touches.connue(nom)) return null;
+
+        for (int j = 0; j < SLOTS; j++) {
+            if (j != i && nom.equals(nomTouche(j))) {
+                return "Conflit : meme touche que la macro " + (j + 1);
+            }
+        }
+
+        final String jeu = toucheDuJeu(Touches.code(nom));
+        return jeu == null ? null : "Conflit avec la touche du jeu « " + jeu + " »";
+    }
+
+    /** Le nom de l'action du jeu liee a ce code, ou null. */
+    private static String toucheDuJeu(int code) {
+        if (code < 0) return null;
+        try {
+            final MinecraftClient client = MinecraftClient.getInstance();
+            if (client == null || client.options == null || client.options.allKeys == null) {
+                return null;
+            }
+            final KeyInput entree = new KeyInput(code, 0, 0);
+            for (KeyBinding kb : client.options.allKeys) {
+                if (kb != null && !kb.isUnbound() && kb.matchesKey(entree)) {
+                    return Text.translatable(kb.getId()).getString();
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return null;
+    }
 
     @Override
     public void render(DrawContext context, RenderTickCounter tickCounter) {
@@ -219,37 +228,26 @@ public class AutoTextMod extends HudMod {
             feedback = null;
             return;
         }
-        /* Libelle sourd, valeur vive : dans « Macro envoyee », c'est ce
-           qui a ete fait qu'on lit, le mot ne sert qu'a savoir de quoi il
-           s'agit. La 1.8.9 avait recu cette forme, pas la 1.21. */
         drawPair(context, "Macro", feedback);
     }
 
     @Override
     public java.util.List<Reglage> reglages() {
-        final java.util.List<Reglage> out = new ArrayList<>();
-
+        final java.util.List<Reglage> out = new ArrayList<Reglage>();
         out.add(Reglage.curseur("delai", "Delai entre deux envois",
             "En millisecondes. Trop court, le serveur coupe pour spam",
             300, 5000, 100, 900));
-
-        /* Un reglage par macro.
-         *
-         * L'aide renvoie aux Commandes, et non a une touche nommee : sur
-         * cette version les huit raccourcis sont de vrais KeyBinding, sans
-         * touche assignee d'office — pour ne pas entrer en conflit avec ceux
-         * que le joueur a deja. Dire « touche 3 du pave numerique » serait
-         * donc faux ici, alors que c'est exact sur l'arbre 1.8.9, ou elles
-         * sont fixes faute de module de liaison.
-         *
-         * Soixante-quatre caracteres au plus : c'est la borne de l'API locale
-         * (Reglage.TEXTE_MAX). Accepter plus ici donnerait une saisie retenue
-         * a l'ecran puis refusee a l'enregistrement. */
+        /* Chaque TEXTE est suivi de sa TOUCHE : l'ecran les dessine sur la
+           meme ligne. Seize lignes separees ne tiendraient pas. */
         for (int i = 0; i < SLOTS; i++) {
             out.add(Reglage.texte("macro_" + (i + 1),
                 "Macro " + (i + 1),
-                "Touche a assigner dans Options > Commandes > Oryven",
+                "Clic sur la touche pour la changer",
                 DEFAUTS[i], Reglage.TEXTE_MAX));
+            out.add(Reglage.touche("touche_" + (i + 1),
+                "Touche de la macro " + (i + 1),
+                "La prochaine touche enfoncee, Alt compris",
+                TOUCHES_DEFAUT[i]));
         }
         return out;
     }

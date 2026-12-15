@@ -275,6 +275,17 @@ public abstract class HudMod {
      * qui depende de l'etat, ce qu'on ne peut pas garantir sur quarante-cinq
      * mods.
      */
+    /**
+     * Un avertissement a montrer a la place de l aide d un reglage, ou null.
+     *
+     * Sert aux conflits de touches des macros : la regle ne peut pas le
+     * dire elle-meme, puisqu elle ne connait ni les autres reglages ni les
+     * touches du jeu. L ecran l affiche en ambre, a la place de l aide.
+     */
+    public String avertissement(String cle) {
+        return null;
+    }
+
     public java.util.List<Reglage> reglages() {
         return java.util.Collections.emptyList();
     }

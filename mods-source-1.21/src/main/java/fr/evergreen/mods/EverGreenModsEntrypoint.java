@@ -137,15 +137,18 @@ public class EverGreenModsEntrypoint implements ClientModInitializer {
             ItemTooltipCallback.EVENT.register(ItemTooltipMod::appendLines);
         }
 
-        if (ModManager.isModEnabled("tabbadge")) {
-            // Le canal d'abord : un serveur equipe du plugin alimentera le
-            // client sans qu'il ait a interroger l'API.
-            EverGreenNetworking.register();
-            /* Le canal des emotes, declare au meme endroit et avec le
-               meme contrat : un echec le prive de partage, rien de plus. */
-            EmoteReseau.enregistrer();
-            EverGreenPresence.start(ModManager.apiEndpoint());
-        }
+        /* La presence ne depend plus d'aucun mod. Elle etait suspendue a
+           « tabbadge », toujours actif ; ce mod a ete retire en 1.27 (le
+           badge ne s'affiche plus), mais la presence porte aussi les
+           cosmetiques des autres joueurs et les emotes partagees. Comme en
+           1.8.9, elle demarre donc sans condition. */
+        // Le canal d'abord : un serveur equipe du plugin alimentera le
+        // client sans qu'il ait a interroger l'API.
+        EverGreenNetworking.register();
+        /* Le canal des emotes, declare au meme endroit et avec le meme
+           contrat : un echec le prive de partage, rien de plus. */
+        EmoteReseau.enregistrer();
+        EverGreenPresence.start(ModManager.apiEndpoint());
 
         if (ModManager.isModEnabled("titlescreen")) {
             // Remplacement complet du menu, sans mixin. L'ancien habillage

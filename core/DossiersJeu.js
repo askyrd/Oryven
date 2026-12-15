@@ -345,7 +345,49 @@ function inventaire(gameDir) {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Avant le lancement                                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Les dossiers que le jeu suppose presents sans jamais les creer.
+ *
+ * « server-resource-packs » : la 1.8.9 le LISTE (FileUtils.listFiles, dans
+ * ResourcePackLoader.deleteOldServerPack) des qu'un joueur accepte le pack
+ * de textures d'un serveur, et leve « Parameter 'directory' is not a
+ * directory » s'il manque — le jeu se ferme. Rien dans la 1.8.9 ne le cree.
+ * La 1.21 le cree elle-meme, mais le poser ne lui coute rien et garde une
+ * seule regle pour toutes les versions. Le mod 1.8.9 porte en plus un
+ * garde-fou (PacksServeurMixin) pour un dossier efface en cours de partie.
+ */
+const DOSSIERS_REQUIS = ["server-resource-packs"];
+
+/**
+ * Cree les dossiers requis dans un dossier de jeu, avant le lancement.
+ * Ne leve jamais : un dossier impossible a creer ne doit pas empecher de
+ * jouer, il est seulement signale dans le retour.
+ */
+function preparerAvantLancement(gameDir) {
+  const echecs = [];
+  if (typeof gameDir !== "string" || !gameDir) return { ok: false, echecs: ["gameDir"] };
+  for (const nom of DOSSIERS_REQUIS) {
+    const p = path.join(gameDir, nom);
+    try {
+      const st = statOuNull(p);
+      /* Un FICHIER du meme nom : on ne l'efface pas (ce n'est pas a nous de
+         supprimer ce qu'un joueur a pose la), on le signale. */
+      if (st && !st.isDirectory()) { echecs.push(nom); continue; }
+      if (!st) fs.mkdirSync(p, { recursive: true });
+    } catch {
+      echecs.push(nom);
+    }
+  }
+  return { ok: echecs.length === 0, echecs };
+}
+
 module.exports = {
+  preparerAvantLancement,
+  DOSSIERS_REQUIS,
   inventaire,
   restantes,
   resourcePacks,

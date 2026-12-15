@@ -69,11 +69,22 @@ public class TableauScoresMixin {
 
         try {
             int[] ecart = ScoreboardMod.ecart();
-            if (ecart == null) return;
-
+            final float k = ScoreboardMod.facteurTaille();
+            if (ecart == null && k == 1.0f) return;
             GlStateManager.pushMatrix();
-            GlStateManager.translate((float) ecart[0], (float) ecart[1], 0.0f);
             this.evergreen$matriceEmpilee = true;
+            if (ecart != null) {
+                GlStateManager.translate((float) ecart[0], (float) ecart[1], 0.0f);
+            }
+            /* Taille (1.27) : mise a l'echelle autour du point ou le jeu
+               ancre le tableau — le bord droit, a mi-hauteur. */
+            if (k != 1.0f) {
+                final float px = fenetre.getWidth();
+                final float py = fenetre.getHeight() / 2.0f;
+                GlStateManager.translate(px, py, 0.0f);
+                GlStateManager.scale(k, k, 1.0f);
+                GlStateManager.translate(-px, -py, 0.0f);
+            }
         } catch (Throwable ignore) {
             /* Le tableau reste ou le jeu le met. */
             this.evergreen$matriceEmpilee = false;

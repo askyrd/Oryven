@@ -5,6 +5,7 @@ import fr.evergreen.mods.HudMod;
 import fr.evergreen.mods.HudRenderer;
 import fr.evergreen.mods.ModManager;
 import fr.evergreen.mods.Reglage;
+import fr.evergreen.mods.Touches;
 import fr.evergreen.mods.compat.DrawContext;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
@@ -148,6 +149,15 @@ public class EverGreenModsScreen extends Screen {
     /* Le cadre du champ en cours, retenu au dessin : un clic au-dehors vaut
        validation, et il faut savoir ou est « dehors ». */
     private int texteX, texteY, texteW, texteH;
+
+    /* Capture d'une touche (reglage TOUCHE des macros).
+     *
+     * La PROCHAINE touche enfoncee devient la valeur, Alt compris : c'est
+     * pourquoi cet etat passe avant tout le reste dans keyPressed. Echap
+     * annule, Suppr efface. Un clic ailleurs abandonne la capture. */
+    private String toucheSaisie = null;
+    private String toucheMod = null;
+    private Reglage toucheReglage = null;
     private int curseurX = 0;
     private int curseurW = 0;
 
@@ -693,7 +703,15 @@ public class EverGreenModsScreen extends Screen {
             } else if (r.type == Reglage.CHOIX) {
                 y = ligneChoix(ctx, PAD, y, larg, mouseX, mouseY, id, r, courante);
             } else if (r.type == Reglage.TEXTE) {
-                y = ligneTexte(ctx, PAD, y, larg, mouseX, mouseY, id, r, courante);
+                /* Une TOUCHE declaree juste apres un TEXTE partage sa ligne :
+                   la macro et sa touche se lisent ensemble, et dix-sept
+                   lignes ne tiendraient pas dans la fenetre. */
+                final Reglage lie = i + 1 < rs.size()
+                    && rs.get(i + 1).type == Reglage.TOUCHE ? rs.get(i + 1) : null;
+                y = ligneTexte(ctx, PAD, y, larg, mouseX, mouseY, id, r, courante, mod, lie);
+                if (lie != null) i++;
+            } else if (r.type == Reglage.TOUCHE) {
+                y = ligneTouche(ctx, PAD, y, larg, mouseX, mouseY, id, mod, r);
             } else {
                 y = ligneCurseur(ctx, PAD, y, larg, mouseX, mouseY, id, r, courante);
             }
@@ -708,6 +726,11 @@ public class EverGreenModsScreen extends Screen {
     /** Le cadre commun : le libelle a gauche, son aide dessous. */
     private int cadreLigne(DrawContext ctx, int x, int y, int w, int mouseX, int mouseY,
                            String libelle, String aide, boolean cliquable) {
+        return cadreLigne(ctx, x, y, w, mouseX, mouseY, libelle, aide, cliquable, Draw.MUTED);
+    }
+
+    private int cadreLigne(DrawContext ctx, int x, int y, int w, int mouseX, int mouseY,
+                           String libelle, String aide, boolean cliquable, int couleurAide) {
         final int h = hauteurLigne(aide);
         boolean survol = cliquable && Draw.hover(mouseX, mouseY, x, y, w, h);
 
@@ -718,7 +741,7 @@ public class EverGreenModsScreen extends Screen {
             /* L aide s arrete avant la commande : sans cette reserve, une
                phrase longue passerait sous l interrupteur et les deux se
                liraient en meme temps. */
-            Draw.text(ctx, Draw.truncate(aide, w - 140), x + 10, y + 18, Draw.MUTED);
+            Draw.text(ctx, Draw.truncate(aide, w - 140), x + 10, y + 18, couleurAide);
         }
         return h;
     }
@@ -783,16 +806,38 @@ public class EverGreenModsScreen extends Screen {
      * instant, que de savoir comment sortir du champ.
      */
     private int ligneTexte(DrawContext ctx, int x, int y, int w, int mouseX, int mouseY,
-                           final String id, final Reglage r, final String courante) {
+                           final String id, final Reglage r, final String courante,
+                           final HudMod mod, final Reglage lie) {
         final String clef = id + "/" + r.cle;
         final boolean saisi = clef.equals(texteSaisi);
 
-        final int h = cadreLigne(ctx, x, y, w, mouseX, mouseY, r.libelle,
-            saisi ? "Entree pour valider  ·  Echap pour annuler" : r.aide, true);
+        /* L'aide cede la place, dans cet ordre, a ce qui presse le plus : la
+           capture en cours, la saisie en cours, puis un conflit de touche. */
+        String aide = r.aide;
+        int couleurAide = Draw.MUTED;
+        if (lie != null) {
+            final String avert = mod == null ? null : mod.avertissement(lie.cle);
+            if ((id + "/" + lie.cle).equals(toucheSaisie)) {
+                aide = AIDE_CAPTURE;
+                couleurAide = Draw.ACCENT_T;
+            } else if (avert != null) {
+                aide = avert;
+                couleurAide = Draw.AMBRE;
+            }
+        }
+        if (saisi) {
+            aide = "Entree pour valider  ·  Echap pour annuler";
+            couleurAide = Draw.MUTED;
+        }
+
+        /* Avec une touche, les commandes occupent pres du double : l aide
+           s arrete avant elles. */
+        if (lie != null && aide != null) aide = Draw.truncate(aide, w - 250);
+        final int h = cadreLigne(ctx, x, y, w, mouseX, mouseY, r.libelle, aide, true, couleurAide);
 
         final String valeur = saisi ? texteBrouillon : courante;
 
-        final int cw = 160;
+        final int cw = lie == null ? 160 : 132;
         final int cx = x + w - 10 - cw;
         final int cy = y + (h - 14) / 2;
         final boolean survol = Draw.hover(mouseX, mouseY, x, y, w, h);
@@ -822,7 +867,87 @@ public class EverGreenModsScreen extends Screen {
         hotspots.add(new Hotspot(x, y, w, h, new Runnable() {
             public void run() { ouvrirSaisie(id, r); }
         }, r.libelle));
+
+        /* Le bouton de touche APRES le champ : les clics se distribuent du
+           dernier dessine au premier, il passe donc avant la ligne. */
+        if (lie != null) {
+            boutonTouche(ctx, cx - 8 - LARG_TOUCHE - 14, y + (h - 14) / 2,
+                         mouseX, mouseY, id, mod, lie);
+        }
         return y + h + 4;
+    }
+
+    private static final String AIDE_CAPTURE =
+        "Appuie sur une touche  ·  Suppr efface  ·  Echap annule";
+    private static final int LARG_TOUCHE = 74;
+
+    /** Une TOUCHE seule sur sa ligne (sans macro devant elle). */
+    private int ligneTouche(DrawContext ctx, int x, int y, int w, int mouseX, int mouseY,
+                            final String id, final HudMod mod, final Reglage r) {
+        String aide = r.aide;
+        int couleurAide = Draw.MUTED;
+        final String avert = mod == null ? null : mod.avertissement(r.cle);
+        if ((id + "/" + r.cle).equals(toucheSaisie)) {
+            aide = AIDE_CAPTURE;
+            couleurAide = Draw.ACCENT_T;
+        } else if (avert != null) {
+            aide = avert;
+            couleurAide = Draw.AMBRE;
+        }
+        final int h = cadreLigne(ctx, x, y, w, mouseX, mouseY, r.libelle, aide, true, couleurAide);
+        boutonTouche(ctx, x + w - 10 - LARG_TOUCHE - 14, y + (h - 14) / 2,
+                     mouseX, mouseY, id, mod, r);
+        return y + h + 4;
+    }
+
+    /**
+     * Le bouton qui montre la touche assignee et la capture au clic, suivi
+     * d'une croix qui l'efface.
+     */
+    private void boutonTouche(DrawContext ctx, int bx, int by, int mouseX, int mouseY,
+                              final String id, final HudMod mod, final Reglage r) {
+        final boolean capte = (id + "/" + r.cle).equals(toucheSaisie);
+        final String v = ModManager.option(id, r.cle, r.defaut);
+        final boolean conflit = mod != null && mod.avertissement(r.cle) != null;
+        final boolean survol = Draw.hover(mouseX, mouseY, bx, by, LARG_TOUCHE, 14);
+
+        Draw.roundRect(ctx, bx, by, LARG_TOUCHE, 14, 2, Draw.alpha(Draw.BG, 220));
+        Draw.outline(ctx, bx, by, LARG_TOUCHE, 14,
+            capte ? Draw.ACCENT_T
+                  : (conflit ? Draw.AMBRE
+                             : (survol ? Draw.ACCENT : Draw.alpha(Draw.LINE, 140))));
+        final String vu = capte
+            ? ((System.currentTimeMillis() / 400) % 2 == 0 ? "> ? <" : ">   <")
+            : (v.length() == 0 ? "Aucune" : Touches.libelle(v));
+        Draw.centered(ctx, Draw.truncate(vu, LARG_TOUCHE - 6), bx + LARG_TOUCHE / 2, by + 3,
+            capte ? Draw.ACCENT_T
+                  : (v.length() == 0 ? Draw.MUTED : (conflit ? Draw.AMBRE : Draw.TEXT)));
+        hotspots.add(new Hotspot(bx, by, LARG_TOUCHE, 14, new Runnable() {
+            public void run() { ouvrirTouche(id, r); }
+        }, r.libelle + " (touche)"));
+
+        if (v.length() > 0 && !capte) {
+            final int xx = bx + LARG_TOUCHE + 2;
+            final boolean sx = Draw.hover(mouseX, mouseY, xx, by, 12, 14);
+            Draw.roundRect(ctx, xx, by, 12, 14, 2, Draw.alpha(sx ? Draw.SURFACE : Draw.BG, 220));
+            Draw.centered(ctx, "x", xx + 6, by + 3, sx ? Draw.ROUGE : Draw.TEXT2);
+            hotspots.add(new Hotspot(xx, by, 12, 14, new Runnable() {
+                public void run() { poserOption(id, r, ""); }
+            }, r.libelle + " (effacer)"));
+        }
+    }
+
+    private void ouvrirTouche(String id, Reglage r) {
+        if (texteSaisi != null) validerSaisie();
+        toucheSaisie = id + "/" + r.cle;
+        toucheMod = id;
+        toucheReglage = r;
+    }
+
+    private void annulerTouche() {
+        toucheSaisie = null;
+        toucheMod = null;
+        toucheReglage = null;
     }
 
     private void ouvrirSaisie(String id, Reglage r) {
@@ -1121,6 +1246,10 @@ public class EverGreenModsScreen extends Screen {
             && !Draw.hover(mouseX, mouseY, texteX, texteY, texteW, texteH)) {
             validerSaisie();
         }
+        /* Un clic abandonne la capture de touche : la souris n'est pas une
+           touche du clavier, et attendre encore ferait prendre la prochaine
+           frappe — destinee a autre chose — pour la touche voulue. */
+        if (toucheSaisie != null) annulerTouche();
 
         // Ordre inverse : ce qui est dessine par-dessus recoit le clic
         // d'abord.
@@ -1234,6 +1363,34 @@ public class EverGreenModsScreen extends Screen {
      */
     @Override
     protected void keyPressed(char caractere, int touche) {
+        /* La capture de touche avant TOUT, y compris la saisie de texte :
+           elle doit pouvoir recevoir Echap, Entree ou Alt sans qu'aucun
+           autre bloc ne les interprete. */
+        if (toucheSaisie != null) {
+            final String id = toucheMod;
+            final Reglage r = toucheReglage;
+            annulerTouche();
+            if (touche == 1 || id == null || r == null) return;   // Echap : on renonce
+            if (touche == 211) {                                   // Suppr : on efface
+                poserOption(id, r, "");
+                return;
+            }
+            final String nom = Touches.nom(touche);
+            if (nom == null) {
+                showNotice("Touche non prise en charge.");
+                return;
+            }
+            /* Le caractere tape, quand la touche en porte un : sur un clavier
+               AZERTY, la touche que LWJGL nomme Q est celle marquee A, et
+               c'est A qu'il faut afficher. */
+            String libelle = "";
+            if (Touches.libelleDefaut(nom).length() == 1 && caractere > ' ' && caractere != 127) {
+                libelle = String.valueOf(Character.toUpperCase(caractere));
+            }
+            poserOption(id, r, Touches.valeur(nom, libelle));
+            return;
+        }
+
         /* La saisie d'abord, et elle consomme TOUT.
          *
          * Sans ce bloc en premier, Echap fermerait le detail au lieu

@@ -164,6 +164,25 @@ public class ScoreboardMod extends HudMod {
     public void tick() {
     }
 
+    /**
+     * Le multiplicateur de taille du tableau des scores : 1 mod eteint,
+     * sinon le reglage « taille » (50 a 100 %). TableauScoresMixin met a
+     * l'echelle autour du bord droit, au milieu de la hauteur — la ou le jeu
+     * ancre le tableau : il retrecit vers sa place, au lieu de glisser.
+     */
+    public static float facteurTaille() {
+        ScoreboardMod mod = instance;
+        if (mod == null || !mod.isEnabled()) return 1.0f;
+        return Math.max(50, Math.min(100, mod.opt("taille", 90))) / 100.0f;
+    }
+
+    @Override
+    public java.util.List<fr.evergreen.mods.Reglage> reglages() {
+        return fr.evergreen.mods.Reglage.liste(
+            fr.evergreen.mods.Reglage.curseur("taille", "Taille",
+                "En pourcents de la taille du jeu", 50, 100, 10, 90));
+    }
+
     @Override
     public String getModId() {
         return "scoreboard";

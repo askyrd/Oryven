@@ -38,9 +38,9 @@ console.log("\n=== Aucune syntaxe Java 9+/14+/16+ dans les mods portes ===");
     "mods/NametagMod.java", "mods/CosmeticCrosshairMod.java",
     "mods/CosmeticParticlesMod.java", "mods/CosmeticKillEffectMod.java",
     "mods/AutoTextMod.java", "mods/ItemTooltipMod.java", "mods/ChatMod.java",
-    "mods/TabBadgeMod.java", "mods/CosmeticCapeMod.java",
+    "mods/CosmeticCapeMod.java",
     "mixin/ItemStackTooltipMixin.java", "mixin/ChatHudMixin.java",
-    "mixin/PlayerListHudMixin.java", "mixin/PlayerCapeMixin.java",
+    "mixin/PlayerCapeMixin.java",
     "EverGreenPresence.java", "CapeTexture.java", "CosmeticTexture.java",
   ];
 
@@ -86,14 +86,13 @@ console.log("\n=== java.net.http absent (Java 11+, incompatible avec --release 8
 
 console.log("\n=== require = 0 sur les mixins dont la cible n'est pas confirmee ===");
 {
-  /* Ces quatre-la visent une methode jamais confrontee a un vrai build
+  /* Ces trois-la visent une methode jamais confrontee a un vrai build
      1.8.9 depuis cet environnement. Sans require = 0, une cible manquee
      ferait echouer l'application de TOUS les mixins du mod au chargement —
      le risque que ce projet evite partout ailleurs. */
   const uncertain = [
     ["mixin/ItemStackTooltipMixin.java", "getTooltip"],
     ["mixin/ChatHudMixin.java", "addMessage"],
-    ["mixin/PlayerListHudMixin.java", "getPlayerName"],
     ["mixin/PlayerCapeMixin.java", "getCapeId"],
   ];
 
@@ -287,7 +286,7 @@ console.log("\n=== Enregistrement : chaque mod porte l'est bien dans ModManager 
   const app = fs.readFileSync(ROOT + "/renderer/app.js", "utf8");
 
   const ported = [
-    "tooltip", "chat", "tabbadge", "nametag",
+    "tooltip", "chat", "nametag",
     "cosmeticcape", "cosmeticfx", "cosmeticcrosshair", "cosmetickill",
     "autotext",
   ];

@@ -6,7 +6,9 @@ import net.minecraft.client.gui.hud.ChatHud;
 import net.minecraft.text.Text;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Prefixe chaque message du chat par son heure d'arrivee.
@@ -48,6 +50,19 @@ public class ChatHudMixin {
         } catch (Throwable t) {
             // Le chat ne doit jamais tomber a cause d'une decoration.
             return message;
+        }
+    }
+
+    /* Taille du chat (1.27). getChatScale()F est publique en 1.8.9 ; le
+       rendu ET la recherche du message sous la souris passent par elle,
+       d'ou un seul point a toucher. */
+    @Inject(method = "getChatScale()F", at = @At("RETURN"), cancellable = true, require = 0)
+    private void evergreen$taille(CallbackInfoReturnable<Float> cir) {
+        try {
+            final float k = ChatMod.facteurTaille();
+            if (k == 1.0f) return;
+            cir.setReturnValue(cir.getReturnValue() * k);
+        } catch (Throwable ignore) {
         }
     }
 }

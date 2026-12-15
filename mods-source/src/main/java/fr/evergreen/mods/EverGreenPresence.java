@@ -197,11 +197,6 @@ public final class EverGreenPresence {
         return AdresseLocale.estRelaisAcceptable(base);
     }
 
-    /** Le badge doit-il s'afficher pour ce joueur ? */
-    public static boolean isBadged(UUID uuid) {
-        return uuid != null && badged.contains(uuid);
-    }
-
     /**
      * Identifiant de la piece que ce joueur porte a cet emplacement, ou null.
      *
@@ -220,10 +215,6 @@ public final class EverGreenPresence {
             if (p != null && slot.equals(p.slot)) return id;
         }
         return null;
-    }
-
-    public static boolean isDegraded() {
-        return degraded;
     }
 
     /* ------------------------------------------------------------------ */

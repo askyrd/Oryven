@@ -317,6 +317,13 @@ console.log("\n=== Les TYPES concordent, pas seulement les noms ===");
         continue;
       }
 
+      /* Un @ModifyConstant recoit la CONSTANTE (un float, un double...) et
+         la rend modifiee : son gestionnaire ne porte pas les parametres de
+         la methode visee, et les comparer accuserait a tort (HurtCamMixin).
+         La presence de la constante dans la cible se verifie au javap, pas
+         ici. */
+      if (kind === "ModifyConstant") continue;
+
       const attendus = parametresCible(c.classe, m);
       /* Les cibles avec descripteur explicite dans le @Inject, ou celles
          d'un @Accessor, n'ont pas de gestionnaire de cette forme. */

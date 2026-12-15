@@ -27,7 +27,12 @@
       {
         "id": "lightlevel",
         "n": "Light Level",
-        "d": "Niveau de lumiere au sol"
+        "d": "Luminosite, fullbright et niveau de lumiere"
+      },
+      {
+        "id": "minimap",
+        "n": "Mini Map",
+        "d": "Vue de dessus, memoire des zones vues"
       }
     ]
   },
@@ -160,7 +165,7 @@
         "id": "autotext",
         "n": "Macros texte",
         "star": true,
-        "d": "8 messages sur touche, anti-spam integre"
+        "d": "8 messages, touche libre par macro, anti-spam"
       },
       {
         "id": "hitcolor",
@@ -181,6 +186,11 @@
         "id": "motionblur",
         "n": "Effet de vitesse",
         "d": "Vignette liee a la vitesse de rotation"
+      },
+      {
+        "id": "hurtcam",
+        "n": "Hurt Cam",
+        "d": "Balancement de camera quand on est touche"
       }
     ]
   },
@@ -207,12 +217,6 @@
         "id": "chat",
         "n": "Chat",
         "d": "Chat ameliore"
-      },
-      {
-        "id": "tabbadge",
-        "n": "Repere EverGreen",
-        "star": true,
-        "d": "Losange vert devant les joueurs EverGreen dans le TAB"
       },
       {
         "id": "titlescreen",
@@ -250,7 +254,7 @@
       {
         "id": "nametag",
         "n": "Joueurs proches",
-        "d": "Liste des joueurs autour, distance et sante"
+        "d": "Joueurs autour : distance et sante, jusqu'a 1000 m"
       },
       {
         "id": "selfnametag",

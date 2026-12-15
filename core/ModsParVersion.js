@@ -91,12 +91,12 @@ const SANS_EFFET = ["replay"];
 const PAR_VERSION = {
   "1.8.9": {
     absents: ["hitdelay"],
-    permanents: ["titlescreen", "tabbadge"],
+    permanents: ["titlescreen"],
   },
   "1.21.11": {
     absents: [],
     permanents: [
-      "titlescreen", "tabbadge",
+      "titlescreen",
       "cosmeticcape", "cosmeticfx", "cosmeticcrosshair", "cosmetickill",
       "nametag",
     ],
