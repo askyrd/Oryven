@@ -284,7 +284,10 @@
           d'etre lue.
         -->
         <!-- Widgets : langue et support, a cote des notifications. -->
-        <div class="widget-wrap" id="langueWrap">
+        <!-- Masque tant que l'interface n'est pas traduite en entier : un
+             selecteur qui ne change rien serait une fausse fonction. A retirer
+             d'ici (attribut hidden) quand i18n.js couvre toutes les pages. -->
+        <div class="widget-wrap" id="langueWrap" hidden>
           <button class="widget-btn" id="langueBtn" aria-haspopup="menu" aria-expanded="false" title="Langue / Language">
             <span class="widget-code" id="langueCode">FR</span>
           </button>

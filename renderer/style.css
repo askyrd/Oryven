@@ -3046,3 +3046,4 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 }
 .widget-item:hover, .widget-item.on { background: var(--surface2); }
 .widget-item.on::after { content: "\2713"; margin-left: auto; color: var(--accent-t); }
+.widget-wrap[hidden] { display: none; }
