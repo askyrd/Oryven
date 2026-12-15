@@ -87,6 +87,15 @@ verifier("le relais PHP sert toutes les routes du Worker, avec les memes methode
     assert.deepStrictEqual(routesP[k], ["POST"], k + " en POST seulement");
     delete routesP[k];
   }
+  /* Chat prive et groupes d'amis (15/12/2026), apres le Worker aussi. */
+  const SOCIAL = ["/chat/send", "/chat/thread", "/chat/unread", "/groups/create", "/groups/invite", "/groups/leave",
+    "/groups/list", "/groups/manage", "/groups/respond"];
+  const social = Object.keys(routesP).filter((k) => k.startsWith("/chat/") || k.startsWith("/groups/")).sort();
+  assert.deepStrictEqual(social, SOCIAL, "routes du chat et des groupes");
+  for (const k of social) {
+    assert.deepStrictEqual(routesP[k], ["POST"], k + " en POST seulement");
+    delete routesP[k];
+  }
   assert.deepStrictEqual(routesP, routesW);
 });
 

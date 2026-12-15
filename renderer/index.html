@@ -635,9 +635,17 @@
               <button class="fr-tab" id="frTabDem" role="tab" aria-selected="false">
                 Demandes <span class="fr-count" id="frCountDem">0</span>
               </button>
+              <button class="fr-tab" id="frTabGrp" role="tab" aria-selected="false">
+                Groupes <span class="fr-count zero" id="frCountGrp">0</span>
+              </button>
             </div>
 
-            <div class="fr-search">
+            <!-- Onglet Groupes : la recherche de pseudo laisse la place a la creation. -->
+            <div class="fr-search" id="grpBar" hidden>
+              <button class="btn solid grp-nouveau" id="grpNouveau">+ Nouveau groupe</button>
+            </div>
+
+            <div class="fr-search" id="frSearch">
               <input type="text" id="friendIn" placeholder="Pseudo exact…"
                      spellcheck="false" autocomplete="off" maxlength="32">
               <button class="fr-plus" id="friendAdd" title="Envoyer une demande"

@@ -1437,6 +1437,139 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 .fr-body { padding: 24px 28px; display: flex; flex-direction: column; gap: 20px; }
 .fr-acts { display: flex; gap: 10px; flex-wrap: wrap; }
 
+/* Tete du skin reel (Crafatar), posee sur la couleur de repli. Les pixels
+   restent nets : une tete de 8 px agrandie au lissage devient une tache. */
+.fr-tete {
+  display: block; width: 100%; height: 100%;
+  border-radius: inherit;
+  image-rendering: pixelated;
+}
+.fr-tabs .fr-tab { padding: 9px 4px; gap: 6px; }
+.fr-search[hidden] { display: none; }
+.grp-nouveau { flex: 1; }
+.fr-count.unread { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--accent); }
+.fr-unread, .nav-unread {
+  min-width: 20px; padding: 1px 6px;
+  font-family: var(--data); font-size: 11px; font-weight: 700;
+  color: var(--bg); background: var(--accent);
+  text-align: center;
+  border-radius: 999px;
+}
+.nav-unread { margin-left: auto; }
+.fr-sec {
+  margin: 10px 9px 4px;
+  font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted);
+}
+.fr-body .fr-sec { margin: 6px 0 -8px; }
+.fr-head-acts { margin-left: auto; }
+
+/* ------------------------------ Chat prive ------------------------------ */
+
+.chat { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+.chat-fil {
+  flex: 1 1 auto; min-height: 220px;
+  overflow-y: auto;
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 18px 28px;
+}
+.chat-info { margin: auto; max-width: 360px; text-align: center; font-size: 13.5px; color: var(--muted); line-height: 1.6; }
+.chat-info.erreur { color: var(--danger); }
+.chat-jour {
+  align-self: center; margin: 8px 0 2px;
+  font-size: 11.5px; color: var(--muted);
+}
+.chat-msg {
+  align-self: flex-start;
+  max-width: 72%;
+  padding: 8px 12px 6px;
+  background: var(--surface2);
+  border: 1px solid var(--line);
+  border-radius: 14px 14px 14px 4px;
+}
+.chat-msg.moi {
+  align-self: flex-end;
+  background: rgba(125, 184, 235, .14);
+  border-color: rgba(125, 184, 235, .28);
+  border-radius: 14px 14px 4px 14px;
+}
+.chat-texte { font-size: 14px; color: var(--text); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-heure { margin-top: 2px; font-family: var(--data); font-size: 10.5px; color: var(--muted); text-align: right; }
+.chat-plus {
+  align-self: center;
+  padding: 6px 12px;
+  font-size: 12.5px; color: var(--text2);
+  border: 1px solid var(--line2);
+  border-radius: 999px;
+}
+.chat-plus:hover { color: var(--text); background: var(--surface2); }
+.chat-saisie {
+  display: flex; align-items: flex-end; gap: 10px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--line);
+}
+.chat-champ {
+  flex: 1; min-width: 0; min-height: 42px; max-height: 120px;
+  padding: 10px 12px;
+  font: inherit; font-size: 14px; color: var(--text);
+  background: var(--bg2);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-s);
+  resize: vertical;
+}
+.chat-champ:focus { outline: none; border-color: var(--accent); }
+.chat-compte { align-self: center; font-family: var(--data); font-size: 11px; color: var(--muted); white-space: nowrap; }
+.chat-compte.plein { color: var(--danger); }
+
+/* -------------------------------- Groupes ------------------------------- */
+
+.grp-ic {
+  display: flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; flex: 0 0 36px;
+  font-size: 18px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+.grp-ic.gros { width: 60px; height: 60px; flex: 0 0 60px; font-size: 30px; border-radius: 17px; }
+.grp-detail { display: flex; flex-direction: column; }
+.grp-nom { width: 100%; }
+.grp-titre { font-family: var(--display); font-size: 19px; font-weight: 700; color: var(--text); }
+.grp-icones { display: flex; flex-wrap: wrap; gap: 8px; }
+.grp-icone {
+  width: 46px; height: 46px;
+  font-size: 22px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  transition: border-color .13s, background .13s;
+}
+.grp-icone:hover { border-color: var(--dim); }
+.grp-icone.on { border-color: var(--accent); background: rgba(125, 184, 235, .14); }
+.grp-jauge { height: 6px; background: var(--bg2); border-radius: 999px; overflow: hidden; }
+.grp-jauge span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.grp-membres { display: flex; flex-direction: column; gap: 4px; }
+.grp-membre {
+  display: flex; align-items: center; gap: 12px;
+  padding: 7px 10px;
+  border-radius: var(--radius-s);
+}
+.grp-membre:hover { background: rgba(255, 255, 255, .03); }
+.grp-membre .fr-face { width: 30px; height: 30px; flex: 0 0 30px; border-radius: 9px; }
+.grp-membre.attente { opacity: .7; }
+.grp-membre-nom { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grp-tag {
+  padding: 2px 8px;
+  font-size: 11px; font-weight: 600; color: var(--text2);
+  background: var(--surface2);
+  border-radius: 999px;
+}
+.grp-inviter { display: flex; gap: 10px; align-items: center; }
+.grp-inviter select { flex: 1; min-width: 0; }
+.grp-acts { padding-top: 6px; border-top: 1px solid var(--line); }
+.btn.danger { color: var(--danger); }
+.btn.danger:hover { border-color: var(--danger); }
+
 /* ------------------------------ Skins ----------------------------------- */
 
 .sk { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 30px; align-items: start; }

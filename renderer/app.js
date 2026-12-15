@@ -1253,6 +1253,7 @@ async function renderHomeFriends() {
     box.appendChild(el("p", "home-fr-vide", "Liste indisponible pour l'instant."));
     return;
   }
+  chatRelancer();
   const amis = (res.friends || []).slice()
     .sort((a, b) => frRang(a) - frRang(b)
       || String(a.other_pseudo || "").localeCompare(String(b.other_pseudo || "")));
@@ -3170,7 +3171,7 @@ $("srvIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("srvAdd
 
    Deux colonnes : la liste a gauche, ce qu'on a choisi a droite. */
 
-/** Onglet courant : "amis" ou "demandes". */
+/** Onglet courant : "amis", "demandes" ou "groupes". */
 let frOnglet = "amis";
 
 /** Relation selectionnee, par identifiant. Null = rien de choisi. */
@@ -3179,13 +3180,12 @@ let frChoisi = null;
 /** Derniere reponse du relais, gardee pour redessiner sans rappeler. */
 let frDonnees = { friends: [], incoming: [], outgoing: [] };
 
-/** Avatar : un carre de couleur derive du pseudo, faute de tete a afficher.
+/** Fond de l'avatar : une couleur derivee du pseudo.
  *
- * Les tetes viennent de Crafatar, que la CSP autorise — mais une par ligne
- * fait autant de requetes reseau a chaque ouverture de l'onglet, pour une
- * vignette de trente pixels. La couleur, elle, est stable et immediate :
- * le meme pseudo donne toujours la meme, ce qui suffit a distinguer une
- * ligne d'une autre du coin de l'oeil. */
+ * La tete du skin reel (Crafatar, autorise par la CSP) se pose PAR-DESSUS
+ * quand l'UUID est connu. La couleur reste en dessous : elle s'affiche
+ * tout de suite, pendant le chargement, et a la place de la tete si
+ * Crafatar ne repond pas. */
 function frTeinte(brut) {
   /* Le pseudo vient du relais, tel quel : un nombre ou un objet portant un
      `length` y faisait lever `charCodeAt`, et la liste d'amis (onglet ET
@@ -3247,9 +3247,33 @@ function frDetail(f) {
   return parts.join(" · ");
 }
 
+/** L'adresse de la tete du skin, ou "" si l'UUID n'en est pas un. */
+function frTeteUrl(uuid) {
+  const brut = String(uuid || "").replace(/-/g, "").toLowerCase();
+  return /^[0-9a-f]{32}$/.test(brut)
+    ? "https://crafatar.com/avatars/" + brut + "?size=64&overlay" : "";
+}
+
+/** Une tete de joueur seule, sans pastille : membres de groupe, bulles de chat. */
+function frTete(uuid, pseudo, cls) {
+  const face = el("div", cls || "fr-face");
+  face.style.background = frTeinte(pseudo || "?");
+  const url = frTeteUrl(uuid);
+  if (url) {
+    const img = el("img", "fr-tete");
+    img.alt = "";
+    img.loading = "lazy";
+    img.decoding = "async";
+    img.referrerPolicy = "no-referrer";
+    img.addEventListener("error", () => img.remove());
+    img.src = url;
+    face.appendChild(img);
+  }
+  return face;
+}
+
 function frFace(f, gros) {
-  const face = el("div", "fr-face");
-  face.style.background = frTeinte(f.other_pseudo || "?");
+  const face = frTete(f.other_uuid, f.other_pseudo);
   const etat = frEtat(f);
   const dot = el("span", "fr-dot" + (etat === "jeu" ? " on" : etat === "launcher" ? " ligne" : ""));
   dot.title = frLibelle(f);
@@ -3275,6 +3299,14 @@ function frLigne(f, kind) {
                  frSousTitre(f, kind));
   id.appendChild(sub);
   row.appendChild(id);
+
+  /* Messages non lus de cet ami, releves par chatReleve(). */
+  const n = kind === "friend" ? chatNonLusDe(f.other_uuid) : 0;
+  if (n > 0) {
+    const pastille = el("span", "fr-unread", n > 99 ? "99+" : String(n));
+    pastille.title = n + (n > 1 ? " messages non lus" : " message non lu");
+    row.appendChild(pastille);
+  }
 
   row.addEventListener("click", () => {
     frChoisi = f.id;
@@ -3302,7 +3334,7 @@ function frVisibles() {
 function frVide(titre, texte, icone) {
   const box = el("div", "fr-void");
   const ic = el("div", "fr-void-ic");
-  ic.textContent = icone || "\u25CF";
+  ic.textContent = icone || "●";
   box.appendChild(ic);
   box.appendChild(el("h3", null, titre));
   box.appendChild(el("p", null, texte));
@@ -3313,17 +3345,28 @@ function frVide(titre, texte, icone) {
 function frPeindre() {
   const nbAmis = (frDonnees.friends || []).length;
   const nbDem = (frDonnees.incoming || []).length + (frDonnees.outgoing || []).length;
+  const nbGrp = grpInvitations().length;
 
-  const cAmis = $("frCountAmis"), cDem = $("frCountDem");
+  const cAmis = $("frCountAmis"), cDem = $("frCountDem"), cGrp = $("frCountGrp");
   cAmis.textContent = String(nbAmis);
   cAmis.classList.toggle("zero", nbAmis === 0);
   cDem.textContent = String(nbDem);
   cDem.classList.toggle("zero", nbDem === 0);
+  /* Groupes : la pastille compte les INVITATIONS, ce qui attend une reponse. */
+  cGrp.textContent = String(nbGrp);
+  cGrp.classList.toggle("zero", nbGrp === 0);
 
-  $("frTabAmis").classList.toggle("on", frOnglet === "amis");
-  $("frTabAmis").setAttribute("aria-selected", String(frOnglet === "amis"));
-  $("frTabDem").classList.toggle("on", frOnglet === "demandes");
-  $("frTabDem").setAttribute("aria-selected", String(frOnglet === "demandes"));
+  for (const [bouton, onglet] of [["frTabAmis", "amis"], ["frTabDem", "demandes"], ["frTabGrp", "groupes"]]) {
+    $(bouton).classList.toggle("on", frOnglet === onglet);
+    $(bouton).setAttribute("aria-selected", String(frOnglet === onglet));
+  }
+  $("frSearch").hidden = frOnglet === "groupes";
+  $("grpBar").hidden = frOnglet !== "groupes";
+
+  if (frOnglet === "groupes") {
+    grpPeindre();
+    return;
+  }
 
   const liste = $("frList");
   liste.textContent = "";
@@ -3351,48 +3394,48 @@ function frPeindre() {
 
 function frPeindreDetail(paire) {
   const panneau = $("frDetail");
+
+  /* Meme ami qu'au dernier dessin, conversation ouverte : on ne repeint
+     que l'en-tete. Tout repeindre a chaque releve de la liste (15 s)
+     viderait le champ de saisie sous les doigts du joueur et ramenerait le
+     fil en bas pendant qu'il lit plus haut. */
+  if (paire && paire[1] === "friend" && chatAvec && chatAvec.uuid === String(paire[0].other_uuid || "")
+      && panneau.querySelector(".chat")) {
+    const ancien = panneau.querySelector(".fr-head");
+    if (ancien) ancien.replaceWith(frEnTete(paire[0], "friend"));
+    chatAvec.pseudo = String(paire[0].other_pseudo || "?");
+    return;
+  }
+
   panneau.textContent = "";
+  chatFermer();
 
   if (!paire) {
     panneau.appendChild(frVide(
       "Choisis quelqu'un",
-      "Selectionne un ami dans la liste pour voir son etat et agir sur la "
-      + "relation.", "\u25CB"));
+      "Selectionne un ami dans la liste pour discuter avec lui, voir son etat et "
+      + "agir sur la relation.", "○"));
     return;
   }
 
   const [f, kind] = paire;
+  panneau.appendChild(frEnTete(f, kind));
 
-  const head = el("div", "fr-head");
-  head.appendChild(frFace(f, true));
-  const id = el("div", "fr-head-id");
-  id.appendChild(el("div", "fr-head-name", f.other_pseudo || "?"));
-  id.appendChild(el("div", "fr-head-sub" + (kind === "friend" ? " " + frClasse(f) : ""),
-                    frSousTitre(f, kind)));
-  const detail = kind === "friend" ? frDetail(f) : "";
-  if (detail) id.appendChild(el("div", "fr-head-detail", detail));
-  head.appendChild(id);
-  panneau.appendChild(head);
+  if (kind === "friend") {
+    panneau.appendChild(chatOuvrir(f));
+    return;
+  }
 
   const body = el("div", "fr-body");
-
   const note = el("p", "fr-sub");
   note.textContent = kind === "incoming"
     ? "Cette personne demande a t'ajouter. Accepter la fera apparaitre dans "
       + "ta liste, et toi dans la sienne."
-    : kind === "outgoing"
-    ? "Ta demande attend une reponse. Tu peux l'annuler tant qu'elle n'a pas "
-      + "ete acceptee."
-    : frEtat(f) === "jeu"
-      ? "En partie en ce moment, avec Oryven."
-      : frEtat(f) === "launcher"
-      ? "Launcher Oryven ouvert, pas encore en partie."
-      : "Hors ligne, invisible, ou en partie sans Oryven : rien ne "
-        + "l'annonce.";
+    : "Ta demande attend une reponse. Tu peux l'annuler tant qu'elle n'a pas "
+      + "ete acceptee.";
   body.appendChild(note);
 
   const acts = el("div", "fr-acts");
-
   if (kind === "incoming") {
     const acc = el("button", "btn solid", "Accepter");
     acc.addEventListener("click", () => frAgir(() =>
@@ -3404,14 +3447,714 @@ function frPeindreDetail(paire) {
       eg.friendsRespond({ friendshipId: f.id, action: "decline" }), "Demande refusee", ref));
     acts.appendChild(ref);
   } else {
-    const del = el("button", "btn ghost", kind === "outgoing" ? "Annuler la demande" : "Retirer");
+    const del = el("button", "btn ghost", "Annuler la demande");
     del.addEventListener("click", () => frAgir(() =>
-      eg.friendsRemove(f.id), kind === "outgoing" ? "Demande annulee" : "Ami retire", del));
+      eg.friendsRemove(f.id), "Demande annulee", del));
     acts.appendChild(del);
   }
-
   body.appendChild(acts);
   panneau.appendChild(body);
+}
+
+/** L'en-tete du detail : tete, pseudo, etat, et pour un ami le bouton Retirer. */
+function frEnTete(f, kind) {
+  const head = el("div", "fr-head");
+  head.appendChild(frFace(f, true));
+  const id = el("div", "fr-head-id");
+  id.appendChild(el("div", "fr-head-name", f.other_pseudo || "?"));
+  id.appendChild(el("div", "fr-head-sub" + (kind === "friend" ? " " + frClasse(f) : ""),
+                    frSousTitre(f, kind)));
+  const detail = kind === "friend" ? frDetail(f) : "";
+  if (detail) id.appendChild(el("div", "fr-head-detail", detail));
+  head.appendChild(id);
+
+  if (kind === "friend") {
+    const acts = el("div", "fr-acts fr-head-acts");
+    const del = el("button", "btn ghost tight", "Retirer");
+    del.title = "Retirer de tes amis (la conversation se ferme)";
+    del.addEventListener("click", () => frAgir(() => eg.friendsRemove(f.id), "Ami retire", del));
+    acts.appendChild(del);
+    head.appendChild(acts);
+  }
+  return head;
+}
+
+/* =========================================================================
+   Chat prive
+   =========================================================================
+
+   Une conversation par ami, ouverte en choisissant l'ami. Tout passe par le
+   relais (Noyau/Social.php) : amis acceptes seulement, 500 caracteres. Le
+   fil se releve toutes les 10 s tant qu'il est ouvert et visible ; les
+   non-lus de tous les amis, toutes les 60 s sinon. Le releve des non-lus
+   nourrit aussi les notifications (main.js -> core/Notifications). */
+
+const CHAT_MAX = 500;
+const CHAT_RELEVE_OUVERT_MS = 10000;
+const CHAT_RELEVE_FERME_MS = 60000;
+
+/** Conversation affichee : { uuid, pseudo, messages, dernier, plusAncien }, ou null. */
+let chatAvec = null;
+/** uuid -> nombre de messages non lus, au dernier releve. */
+let chatNonLus = new Map();
+let chatMinuteur = null;
+let chatEnvoiEnCours = false;
+
+function chatNonLusDe(uuid) {
+  return chatNonLus.get(String(uuid || "").toLowerCase()) || 0;
+}
+
+/** `eg.socialOp` absent (pont d'un autre age, banc de test) : le chat se tait. */
+async function socialOp(op, donnees) {
+  if (typeof eg.socialOp !== "function") return { ok: false, error: "absent" };
+  try {
+    const r = await eg.socialOp(op, donnees);
+    return r && typeof r === "object" ? r : { ok: false };
+  } catch (e) {
+    return { ok: false, message: e && e.message };
+  }
+}
+
+function chatFermer() {
+  chatAvec = null;
+}
+
+/** L'heure d'un message : « 14:05 », ou « 12/12 14:05 » s'il n'est pas d'aujourd'hui. */
+function chatHeure(ms) {
+  if (!Number.isSafeInteger(ms) || ms <= 0) return "";
+  const d = new Date(ms);
+  const hm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  return d.toDateString() === new Date().toDateString()
+    ? hm : String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + " " + hm;
+}
+
+/** Un message du relais, verifie champ par champ (il vient du reseau). */
+function chatPropre(m) {
+  if (!m || typeof m !== "object") return null;
+  const id = String(m.id || "");
+  if (!/^[1-9][0-9]{0,17}$/.test(id)) return null;
+  return {
+    id, n: Number(id),
+    moi: String(m.to || "").toLowerCase() === (chatAvec ? chatAvec.uuid.toLowerCase() : ""),
+    texte: String(m.text == null ? "" : m.text).slice(0, CHAT_MAX),
+    at: Number.isSafeInteger(m.at) ? m.at : 0,
+  };
+}
+
+function chatOuvrir(f) {
+  chatAvec = {
+    uuid: String(f.other_uuid || ""), pseudo: String(f.other_pseudo || "?"),
+    messages: [], dernier: null, plusAncien: false,
+  };
+
+  const box = el("div", "chat");
+  const fil = el("div", "chat-fil");
+  fil.id = "chatFil";
+  fil.setAttribute("role", "log");
+  fil.setAttribute("aria-live", "polite");
+  fil.appendChild(el("p", "chat-info", "Chargement de la conversation…"));
+  box.appendChild(fil);
+
+  const saisie = el("form", "chat-saisie");
+  const champ = el("textarea", "chat-champ");
+  champ.id = "chatChamp";
+  champ.rows = 1;
+  champ.maxLength = CHAT_MAX;
+  champ.placeholder = "Ecrire a " + chatAvec.pseudo + "…";
+  champ.setAttribute("aria-label", "Message a " + chatAvec.pseudo);
+  const compte = el("span", "chat-compte", "0 / " + CHAT_MAX);
+  compte.id = "chatCompte";
+  const envoyer = el("button", "btn solid", "Envoyer");
+  envoyer.type = "submit";
+  envoyer.id = "chatEnvoyer";
+  saisie.appendChild(champ);
+  saisie.appendChild(compte);
+  saisie.appendChild(envoyer);
+  box.appendChild(saisie);
+
+  champ.addEventListener("input", () => {
+    const n = [...champ.value].length;
+    compte.textContent = n + " / " + CHAT_MAX;
+    compte.classList.toggle("plein", n >= CHAT_MAX);
+  });
+  /* Entree envoie, Maj+Entree passe a la ligne. */
+  champ.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); chatEnvoyer(); }
+  });
+  saisie.addEventListener("submit", (e) => { e.preventDefault(); chatEnvoyer(); });
+
+  chatCharger(chatAvec.uuid);
+  /* Conversation ouverte : le releve passe tout de suite au rythme de 10 s. */
+  if (chatMinuteur) chatPlanifier();
+  return box;
+}
+
+/** Premier chargement, ou la page plus ancienne (`avant` = id du plus ancien affiche). */
+async function chatCharger(uuid, avant) {
+  const demande = { with_uuid: uuid };
+  if (avant) demande.before_id = avant;
+  const r = await socialOp("thread", demande);
+  if (!chatAvec || chatAvec.uuid !== uuid) return;
+  if (r.ok !== true) {
+    const fil = $("chatFil");
+    if (fil && !chatAvec.messages.length) {
+      fil.textContent = "";
+      fil.appendChild(el("p", "chat-info erreur", r.message || "Conversation indisponible pour l'instant."));
+    }
+    return;
+  }
+  const lus = (Array.isArray(r.messages) ? r.messages : []).map(chatPropre).filter(Boolean);
+  const connus = new Set(chatAvec.messages.map((m) => m.id));
+  const neufs = lus.filter((m) => !connus.has(m.id));
+  chatAvec.messages = [...chatAvec.messages, ...neufs].sort((a, b) => a.n - b.n);
+  chatAvec.plusAncien = r.has_more === true;
+  const dernier = chatAvec.messages[chatAvec.messages.length - 1];
+  chatAvec.dernier = dernier ? dernier.id : null;
+  /* Ouvrir la conversation l'a marquee lue cote relais. */
+  chatNonLus.delete(uuid.toLowerCase());
+  chatPeindreFil(avant ? "garder" : "bas");
+  frRepeindrePastilles();
+}
+
+/** Releve du fil ouvert : seulement ce qui est arrive apres le dernier message connu. */
+async function chatReleveFil() {
+  if (!chatAvec || !$("chatFil")) return;
+  const uuid = chatAvec.uuid;
+  const demande = { with_uuid: uuid };
+  if (chatAvec.dernier) demande.after_id = chatAvec.dernier;
+  const r = await socialOp("thread", demande);
+  if (!chatAvec || chatAvec.uuid !== uuid || r.ok !== true) return;
+  const connus = new Set(chatAvec.messages.map((m) => m.id));
+  const neufs = (Array.isArray(r.messages) ? r.messages : []).map(chatPropre)
+    .filter((m) => m && !connus.has(m.id));
+  if (!neufs.length) return;
+  chatAvec.messages = [...chatAvec.messages, ...neufs].sort((a, b) => a.n - b.n);
+  chatAvec.dernier = chatAvec.messages[chatAvec.messages.length - 1].id;
+  chatNonLus.delete(uuid.toLowerCase());
+  chatPeindreFil("suivre");
+}
+
+/**
+ * @param {"bas"|"garder"|"suivre"} defile  bas : tout en bas ; garder : meme
+ *   message en vue (page ancienne ajoutee au-dessus) ; suivre : en bas
+ *   seulement si l'on y etait deja.
+ */
+function chatPeindreFil(defile) {
+  const fil = $("chatFil");
+  if (!fil || !chatAvec) return;
+  const etaitEnBas = fil.scrollHeight - fil.scrollTop - fil.clientHeight < 40;
+  const hauteurAvant = fil.scrollHeight;
+  fil.textContent = "";
+
+  if (chatAvec.plusAncien) {
+    const plus = el("button", "chat-plus", "Messages plus anciens");
+    plus.type = "button";
+    plus.addEventListener("click", () => {
+      const premier = chatAvec && chatAvec.messages[0];
+      if (premier) { plus.disabled = true; chatCharger(chatAvec.uuid, premier.id); }
+    });
+    fil.appendChild(plus);
+  }
+
+  if (!chatAvec.messages.length) {
+    fil.appendChild(el("p", "chat-info",
+      "Aucun message pour l'instant. Ecris le premier : " + chatAvec.pseudo + " le verra a sa prochaine ouverture du launcher."));
+  }
+
+  let jour = "";
+  for (const m of chatAvec.messages) {
+    const j = m.at ? new Date(m.at).toDateString() : "";
+    if (j && j !== jour) {
+      jour = j;
+      fil.appendChild(el("div", "chat-jour",
+        j === new Date().toDateString() ? "Aujourd'hui"
+          : new Date(m.at).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })));
+    }
+    const bulle = el("div", "chat-msg" + (m.moi ? " moi" : ""));
+    bulle.appendChild(el("div", "chat-texte", m.texte));
+    bulle.appendChild(el("div", "chat-heure", chatHeure(m.at)));
+    fil.appendChild(bulle);
+  }
+
+  if (defile === "garder") fil.scrollTop = fil.scrollHeight - hauteurAvant;
+  else if (defile === "bas" || etaitEnBas) fil.scrollTop = fil.scrollHeight;
+}
+
+async function chatEnvoyer() {
+  const champ = $("chatChamp");
+  if (!champ || !chatAvec || chatEnvoiEnCours) return;
+  const texte = champ.value.trim();
+  if (!texte) return;
+  if ([...texte].length > CHAT_MAX) {
+    notify("Message trop long", CHAT_MAX + " caracteres au plus.", "bad");
+    return;
+  }
+  const uuid = chatAvec.uuid;
+  chatEnvoiEnCours = true;
+  const bouton = $("chatEnvoyer");
+  if (bouton) bouton.disabled = true;
+  let r;
+  try { r = await socialOp("send", { to_uuid: uuid, text: texte }); }
+  finally {
+    chatEnvoiEnCours = false;
+    if (bouton) bouton.disabled = false;
+  }
+  if (r.ok !== true) {
+    notify("Message non envoye", r.message || "Le relais n'a pas repondu.", "bad");
+    return;
+  }
+  if (!chatAvec || chatAvec.uuid !== uuid) return;
+  champ.value = "";
+  champ.dispatchEvent(new Event("input"));
+  const m = chatPropre(r.message);
+  if (m && !chatAvec.messages.some((x) => x.id === m.id)) {
+    chatAvec.messages.push(m);
+    chatAvec.messages.sort((a, b) => a.n - b.n);
+    chatAvec.dernier = chatAvec.messages[chatAvec.messages.length - 1].id;
+  }
+  chatPeindreFil("bas");
+  champ.focus();
+}
+
+/** Met a jour les pastilles de non-lus sans redessiner la liste. */
+function frRepeindrePastilles() {
+  if (currentView() !== "friends" || frOnglet !== "amis") return;
+  const lignesAmis = [...document.querySelectorAll("#frList .fr-row")];
+  const visibles = frVisibles();
+  lignesAmis.forEach((row, i) => {
+    const f = visibles[i] && visibles[i][0];
+    if (!f) return;
+    const n = chatNonLusDe(f.other_uuid);
+    let p = row.querySelector(".fr-unread");
+    if (n > 0) {
+      if (!p) { p = el("span", "fr-unread"); row.appendChild(p); }
+      p.textContent = n > 99 ? "99+" : String(n);
+      p.title = n + (n > 1 ? " messages non lus" : " message non lu");
+    } else if (p) p.remove();
+  });
+  const total = [...chatNonLus.values()].reduce((a, b) => a + b, 0);
+  const cAmis = $("frCountAmis");
+  if (cAmis) cAmis.classList.toggle("unread", total > 0);
+}
+
+/** Le releve : fil ouvert (s'il est visible), puis non-lus de tous les amis. */
+async function chatReleve() {
+  const ouvert = currentView() === "friends" && chatAvec && $("chatFil") && !document.hidden;
+  if (ouvert) await chatReleveFil();
+  const r = await socialOp("unread");
+  if (r.ok === true && Array.isArray(r.conversations)) {
+    const avant = grpInvitationsVues;
+    chatNonLus = new Map();
+    for (const c of r.conversations) {
+      const u = String((c && c.uuid) || "").toLowerCase();
+      const n = Number(c && c.n);
+      if (u && Number.isSafeInteger(n) && n > 0 && !(chatAvec && chatAvec.uuid.toLowerCase() === u && ouvert)) {
+        chatNonLus.set(u, n);
+      }
+    }
+    if (Number.isSafeInteger(r.invitations)) grpInvitationsVues = r.invitations;
+    frRepeindrePastilles();
+    navPastilleAmis();
+    /* Une invitation de groupe arrivee : la liste des groupes la montrera. */
+    if (grpInvitationsVues > avant && currentView() === "friends") grpCharger();
+  }
+
+  /* Le releve suivant n'est planifie que si le relais sert vraiment le
+     chat. Hors compte Microsoft, sans pont, ou sur un relais pas encore mis
+     a jour, on s'arrete : la connexion ou l'ouverture de la page Amis
+     relancera. Une panne passagere (reseau, ecretage, session a refaire),
+     elle, n'arrete rien. */
+  const vivant = r.ok === true
+    ? Array.isArray(r.conversations)
+    : !["absent", "compte_hors_ligne", "not_found", "forme"].includes(r.error);
+  if (vivant) chatPlanifier();
+  else { clearTimeout(chatMinuteur); chatMinuteur = null; }
+}
+
+/** Relance le releve s'il est a l'arret (connexion, retour sur la page). */
+function chatRelancer() {
+  if (!chatMinuteur) chatReleve().catch(() => {});
+}
+
+/** Pastille sur l'entree « Amis » du menu : messages non lus + invitations. */
+function navPastilleAmis() {
+  const nav = document.querySelector('.nav[data-go="friends"]');
+  if (!nav) return;
+  const total = [...chatNonLus.values()].reduce((a, b) => a + b, 0) + grpInvitationsVues;
+  let p = nav.querySelector(".nav-unread");
+  if (total > 0) {
+    if (!p) { p = el("span", "nav-unread"); nav.appendChild(p); }
+    p.textContent = total > 99 ? "99+" : String(total);
+  } else if (p) p.remove();
+}
+
+/** Planifie LE prochain releve (un seul minuteur a la fois). */
+function chatPlanifier() {
+  clearTimeout(chatMinuteur);
+  const ouvert = currentView() === "friends" && chatAvec && !document.hidden;
+  chatMinuteur = setTimeout(() => {
+    chatMinuteur = null;
+    chatReleve().catch(() => chatPlanifier());
+  }, ouvert ? CHAT_RELEVE_OUVERT_MS : CHAT_RELEVE_FERME_MS);
+}
+
+/* =========================================================================
+   Groupes
+   =========================================================================
+
+   Crees par un joueur, qui les gere seul (renommer, expulser, dissoudre).
+   Les membres invitent leurs propres amis. Le plafond suit le compte en
+   banque du CREATEUR (Basic 10, Gold 25, Black 50), relu par le relais a
+   chaque ajout : le launcher l'affiche, il ne le decide pas. */
+
+/* Meme jeu que Social::ICONES, dans le meme ordre. */
+const GRP_ICONES = {
+  etoile: "⭐", epee: "⚔️", couronne: "\u{1F451}", diamant: "\u{1F48E}",
+  flamme: "\u{1F525}", feuille: "\u{1F343}", eclair: "⚡", drapeau: "\u{1F6A9}",
+};
+const GRP_NOM_MAX = 32;
+
+let grpDonnees = { groups: [], invitations: [] };
+let grpCharge = false;
+let grpErreur = "";
+/** "g:<id>", "i:<id>", "nouveau", ou null. */
+let grpChoisi = null;
+let grpInvitationsVues = 0;
+let grpAgitEnCours = false;
+
+function grpInvitations() {
+  return Array.isArray(grpDonnees.invitations) ? grpDonnees.invitations : [];
+}
+
+function grpIcone(cle) {
+  return GRP_ICONES[cle] || GRP_ICONES.etoile;
+}
+
+function grpTuile(cle, gros) {
+  const t = el("div", "grp-ic" + (gros ? " gros" : ""), grpIcone(cle));
+  t.setAttribute("aria-hidden", "true");
+  return t;
+}
+
+async function grpCharger() {
+  const encoreMoi = nouvelleDemande("grpCharger");
+  const r = await socialOp("groups");
+  if (!encoreMoi()) return;
+  grpCharge = true;
+  if (r.ok !== true) {
+    grpErreur = r.message || (r.error === "absent" ? "" : "Groupes indisponibles pour l'instant.");
+    grpDonnees = { groups: [], invitations: [] };
+  } else {
+    grpErreur = "";
+    grpDonnees = {
+      groups: Array.isArray(r.groups) ? r.groups.filter((g) => g && typeof g === "object") : [],
+      invitations: Array.isArray(r.invitations) ? r.invitations.filter((i) => i && typeof i === "object") : [],
+    };
+    grpInvitationsVues = grpDonnees.invitations.length;
+    navPastilleAmis();
+  }
+  if (currentView() === "friends") frPeindre();
+}
+
+function grpLigne(cle, icone, nom, sous) {
+  const row = el("button", "fr-row" + (grpChoisi === cle ? " on" : ""));
+  row.appendChild(grpTuile(icone));
+  const id = el("div", "fr-id");
+  id.appendChild(el("div", "fr-name", nom));
+  id.appendChild(el("div", "fr-sub", sous));
+  row.appendChild(id);
+  row.addEventListener("click", () => { grpChoisi = cle; grpPeindre(); });
+  return row;
+}
+
+function grpPeindre() {
+  const liste = $("frList");
+  liste.textContent = "";
+  const inv = grpInvitations();
+  const groupes = grpDonnees.groups || [];
+
+  if (grpErreur) {
+    const p = el("p", "fr-sub", grpErreur);
+    p.style.padding = "14px 9px";
+    liste.appendChild(p);
+  } else if (!grpCharge) {
+    const p = el("p", "fr-sub", "Chargement…");
+    p.style.padding = "14px 9px";
+    liste.appendChild(p);
+  } else if (!inv.length && !groupes.length) {
+    const p = el("p", "fr-sub", "Aucun groupe. Cree le tien avec le bouton ci-dessus.");
+    p.style.padding = "14px 9px";
+    liste.appendChild(p);
+  }
+
+  if (inv.length) liste.appendChild(el("div", "fr-sec", "Invitations"));
+  for (const i of inv) {
+    liste.appendChild(grpLigne("i:" + i.id, i.icon, String(i.name || "?"),
+      "Invitation de " + String(i.from_pseudo || "?")));
+  }
+  if (groupes.length && inv.length) liste.appendChild(el("div", "fr-sec", "Mes groupes"));
+  for (const g of groupes) {
+    const n = Array.isArray(g.members) ? g.members.length : 0;
+    liste.appendChild(grpLigne("g:" + g.id, g.icon, String(g.name || "?"),
+      n + " / " + (Number(g.max) || "?") + " membres" + (g.is_creator ? " · createur" : "")));
+  }
+
+  const panneau = $("frDetail");
+  panneau.textContent = "";
+  chatFermer();
+
+  if (grpChoisi === "nouveau") { panneau.appendChild(grpFormulaire(null)); return; }
+  const g = groupes.find((x) => "g:" + x.id === grpChoisi);
+  const i = inv.find((x) => "i:" + x.id === grpChoisi);
+  if (g) { panneau.appendChild(grpDetail(g)); return; }
+  if (i) { panneau.appendChild(grpDetailInvitation(i)); return; }
+  grpChoisi = null;
+  panneau.appendChild(frVide("Groupes d'amis",
+    "Reunis tes amis dans un groupe. Sa taille suit le compte en banque de son createur : "
+    + "10 membres en Basic, 25 en Gold, 50 en Black.", "\u{1F465}"));
+}
+
+/** Choix d'une icone parmi le jeu fourni. Rend [element, () => cle choisie]. */
+function grpChoixIcone(initiale) {
+  let choisie = GRP_ICONES[initiale] ? initiale : "etoile";
+  const grille = el("div", "grp-icones");
+  grille.setAttribute("role", "radiogroup");
+  grille.setAttribute("aria-label", "Icone du groupe");
+  for (const cle of Object.keys(GRP_ICONES)) {
+    const b = el("button", "grp-icone" + (cle === choisie ? " on" : ""), GRP_ICONES[cle]);
+    b.type = "button";
+    b.title = cle;
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", String(cle === choisie));
+    b.addEventListener("click", () => {
+      choisie = cle;
+      for (const x of grille.children) {
+        x.classList.toggle("on", x === b);
+        x.setAttribute("aria-checked", String(x === b));
+      }
+    });
+    grille.appendChild(b);
+  }
+  return [grille, () => choisie];
+}
+
+/** Creation (g = null) ou renommage d'un groupe. */
+function grpFormulaire(g) {
+  const body = el("div", "fr-body");
+  body.appendChild(el("h3", "grp-titre", g ? "Renommer le groupe" : "Nouveau groupe"));
+  const nom = el("input");
+  nom.type = "text";
+  nom.className = "grp-nom";
+  nom.maxLength = GRP_NOM_MAX;
+  nom.placeholder = "Nom du groupe (" + GRP_NOM_MAX + " caracteres max)";
+  nom.value = g ? String(g.name || "") : "";
+  body.appendChild(nom);
+  const [grille, icone] = grpChoixIcone(g ? g.icon : "etoile");
+  body.appendChild(grille);
+  if (!g) {
+    body.appendChild(el("p", "fr-sub",
+      "Tu en seras le createur : toi seul pourras le renommer, expulser un membre ou le dissoudre. "
+      + "Sa taille maximale suit ton compte en banque (Basic 10, Gold 25, Black 50)."));
+  }
+  const acts = el("div", "fr-acts");
+  const ok = el("button", "btn solid", g ? "Enregistrer" : "Creer le groupe");
+  ok.addEventListener("click", () => {
+    const v = nom.value.trim();
+    if (!v) { notify("Nom requis", "Donne un nom au groupe.", "bad"); return; }
+    if (g) {
+      grpAgir(() => socialOp("manage", { group_id: String(g.id), action: "rename", name: v, icon: icone() }),
+        "Groupe renomme", ok);
+    } else {
+      grpAgir(() => socialOp("create", { name: v, icon: icone() }), "Groupe cree", ok, (r) => {
+        if (r.group && r.group.id) grpChoisi = "g:" + r.group.id;
+      });
+    }
+  });
+  acts.appendChild(ok);
+  const annuler = el("button", "btn ghost", "Annuler");
+  annuler.addEventListener("click", () => { if (!g) grpChoisi = null; grpPeindre(); });
+  acts.appendChild(annuler);
+  body.appendChild(acts);
+  nom.addEventListener("keydown", (e) => { if (e.key === "Enter") ok.click(); });
+  return body;
+}
+
+function grpEnTete(icone, nom, sous) {
+  const head = el("div", "fr-head");
+  head.appendChild(grpTuile(icone, true));
+  const id = el("div", "fr-head-id");
+  id.appendChild(el("div", "fr-head-name", nom));
+  id.appendChild(el("div", "fr-head-sub", sous));
+  head.appendChild(id);
+  return head;
+}
+
+function grpDetail(g) {
+  const box = el("div", "grp-detail");
+  const membres = Array.isArray(g.members) ? g.members : [];
+  const attente = Array.isArray(g.pending) ? g.pending : [];
+  const max = Number(g.max) || 0;
+  box.appendChild(grpEnTete(g.icon, String(g.name || "?"),
+    membres.length + " / " + (max || "?") + " membres · cree par " + String(g.creator_pseudo || "?")));
+
+  const body = el("div", "fr-body");
+
+  /* Jauge du plafond : on voit tout de suite ce qu'il reste. */
+  if (max) {
+    const jauge = el("div", "grp-jauge");
+    const plein = el("span");
+    plein.style.width = Math.min(100, Math.round(((membres.length + attente.length) / max) * 100)) + "%";
+    jauge.appendChild(plein);
+    body.appendChild(jauge);
+    body.appendChild(el("p", "fr-sub", "Plafond fixe par le compte en banque du createur : "
+      + max + " membres (Basic 10, Gold 25, Black 50)."
+      + (attente.length ? " " + attente.length + " invitation(s) en attente comptent deja." : "")));
+  }
+
+  body.appendChild(el("div", "fr-sec", "Membres"));
+  const liste = el("div", "grp-membres");
+  for (const m of membres) {
+    const row = el("div", "grp-membre");
+    row.appendChild(frTete(m.uuid, m.pseudo));
+    row.appendChild(el("span", "grp-membre-nom", String(m.pseudo || "?")));
+    if (m.creator) row.appendChild(el("span", "grp-tag", "Createur"));
+    if (g.is_creator && !m.creator) {
+      const k = el("button", "btn ghost tight", "Expulser");
+      k.addEventListener("click", async () => {
+        if (!(await demanderConfirmation("Expulser " + String(m.pseudo || "?") + " ?",
+          "Il quitte le groupe. Tu pourras l'inviter de nouveau plus tard.", "Expulser"))) return;
+        grpAgir(() => socialOp("manage", { group_id: String(g.id), action: "kick", target_uuid: String(m.uuid) }),
+          String(m.pseudo || "?") + " a ete expulse", k);
+      });
+      row.appendChild(k);
+    }
+    liste.appendChild(row);
+  }
+  body.appendChild(liste);
+
+  if (attente.length) {
+    body.appendChild(el("div", "fr-sec", "Invitations en attente"));
+    const l2 = el("div", "grp-membres");
+    for (const p of attente) {
+      const row = el("div", "grp-membre attente");
+      row.appendChild(frTete(p.uuid, p.pseudo));
+      row.appendChild(el("span", "grp-membre-nom", String(p.pseudo || "?")));
+      row.appendChild(el("span", "grp-tag", "Invite"));
+      if (g.is_creator) {
+        const c = el("button", "btn ghost tight", "Annuler");
+        c.addEventListener("click", () => grpAgir(() =>
+          socialOp("manage", { group_id: String(g.id), action: "cancel_invite", invitation_id: String(p.id) }),
+          "Invitation annulee", c));
+        row.appendChild(c);
+      }
+      l2.appendChild(row);
+    }
+    body.appendChild(l2);
+  }
+
+  /* Inviter un ami : ses amis acceptes qui ne sont ni membres ni deja invites. */
+  const dedans = new Set([...membres, ...attente].map((m) => String(m.uuid || "").toLowerCase()));
+  const candidats = (frDonnees.friends || [])
+    .filter((f) => f && f.other_uuid && !dedans.has(String(f.other_uuid).toLowerCase()))
+    .sort((a, b) => String(a.other_pseudo || "").localeCompare(String(b.other_pseudo || ""), "fr"));
+  body.appendChild(el("div", "fr-sec", "Inviter un ami"));
+  const inviter = el("div", "grp-inviter");
+  if (!candidats.length) {
+    inviter.appendChild(el("p", "fr-sub", (frDonnees.friends || []).length
+      ? "Tous tes amis sont deja dans le groupe ou invites."
+      : "Ajoute d'abord des amis : on n'invite que ses amis."));
+  } else {
+    const choix = el("select");
+    choix.id = "grpInviteChoix";
+    for (const f of candidats) {
+      const o = el("option", null, String(f.other_pseudo || "?"));
+      o.value = String(f.other_uuid);
+      choix.appendChild(o);
+    }
+    const b = el("button", "btn solid tight", "Inviter");
+    b.disabled = max > 0 && membres.length + attente.length >= max;
+    if (b.disabled) b.title = "Groupe complet";
+    b.addEventListener("click", () => grpAgir(() =>
+      socialOp("invite", { group_id: String(g.id), target_uuid: choix.value }),
+      "Invitation envoyee", b));
+    inviter.appendChild(choix);
+    inviter.appendChild(b);
+  }
+  body.appendChild(inviter);
+
+  const acts = el("div", "fr-acts grp-acts");
+  if (g.is_creator) {
+    const ren = el("button", "btn ghost", "Renommer");
+    ren.addEventListener("click", () => {
+      const panneau = $("frDetail");
+      panneau.textContent = "";
+      panneau.appendChild(grpFormulaire(g));
+    });
+    acts.appendChild(ren);
+    const dis = el("button", "btn ghost danger", "Dissoudre le groupe");
+    dis.addEventListener("click", async () => {
+      if (!(await demanderConfirmation("Dissoudre « " + String(g.name || "?") + " » ?",
+        "Tous les membres en sont retires et les invitations annulees. C'est definitif.", "Dissoudre"))) return;
+      grpAgir(() => socialOp("manage", { group_id: String(g.id), action: "dissolve" }), "Groupe dissous", dis,
+        () => { grpChoisi = null; });
+    });
+    acts.appendChild(dis);
+  } else {
+    const q = el("button", "btn ghost danger", "Quitter le groupe");
+    q.addEventListener("click", async () => {
+      if (!(await demanderConfirmation("Quitter « " + String(g.name || "?") + " » ?",
+        "Il faudra une nouvelle invitation pour revenir.", "Quitter"))) return;
+      grpAgir(() => socialOp("leave", { group_id: String(g.id) }), "Groupe quitte", q, () => { grpChoisi = null; });
+    });
+    acts.appendChild(q);
+  }
+  body.appendChild(acts);
+  box.appendChild(body);
+  return box;
+}
+
+function grpDetailInvitation(i) {
+  const box = el("div", "grp-detail");
+  box.appendChild(grpEnTete(i.icon, String(i.name || "?"),
+    "Invitation de " + String(i.from_pseudo || "?") + " · cree par " + String(i.creator_pseudo || "?")));
+  const body = el("div", "fr-body");
+  body.appendChild(el("p", "fr-sub", (Number(i.members) || 0) + " / " + (Number(i.max) || "?")
+    + " membres. Accepter te fait rejoindre le groupe ; tu pourras le quitter quand tu veux."));
+  const acts = el("div", "fr-acts");
+  const acc = el("button", "btn solid", "Rejoindre");
+  acc.addEventListener("click", () => grpAgir(() =>
+    socialOp("respond", { invitation_id: String(i.id), action: "accept" }), "Groupe rejoint", acc, (r) => {
+    grpChoisi = r.group && r.group.id ? "g:" + r.group.id : null;
+  }));
+  acts.appendChild(acc);
+  const ref = el("button", "btn ghost", "Refuser");
+  ref.addEventListener("click", () => grpAgir(() =>
+    socialOp("respond", { invitation_id: String(i.id), action: "decline" }), "Invitation refusee", ref,
+    () => { grpChoisi = null; }));
+  acts.appendChild(ref);
+  body.appendChild(acts);
+  box.appendChild(body);
+  return box;
+}
+
+/** Action sur un groupe, puis rechargement. `apres(r)` ajuste la selection. */
+async function grpAgir(action, succes, bouton, apres) {
+  if (grpAgitEnCours) return;
+  grpAgitEnCours = true;
+  if (bouton) bouton.disabled = true;
+  let r;
+  try { r = await action(); }
+  finally {
+    grpAgitEnCours = false;
+    if (bouton) bouton.disabled = false;
+  }
+  if (!r || r.ok !== true) {
+    notify("Action impossible", (r && r.message) || "Le relais n'a pas repondu.", "bad");
+    return;
+  }
+  notify(succes, "");
+  if (apres) apres(r);
+  await grpCharger();
 }
 
 /** Enchaine une action et le rechargement, en disant ce qui s'est passe. */
@@ -3488,13 +4231,37 @@ async function renderFriends(arriere) {
 
   /* On ouvre sur les demandes quand il y en a : c'est ce qui attend une
      action, et le reste peut patienter. */
-  if (!arriere && (frDonnees.incoming || []).length && frChoisi === null) frOnglet = "demandes";
+  if (!arriere && (frDonnees.incoming || []).length && frChoisi === null && frOnglet !== "groupes") frOnglet = "demandes";
 
   frPeindre();
+  if (!arriere) {
+    grpCharger();
+    chatReleve().catch(() => {});
+  }
 }
 
 $("frTabAmis").addEventListener("click", () => { frOnglet = "amis"; frChoisi = null; frPeindre(); });
 $("frTabDem").addEventListener("click", () => { frOnglet = "demandes"; frChoisi = null; frPeindre(); });
+$("frTabGrp").addEventListener("click", () => {
+  frOnglet = "groupes"; frChoisi = null;
+  frPeindre();
+  grpCharger();
+});
+$("grpNouveau").addEventListener("click", () => {
+  grpChoisi = "nouveau";
+  grpPeindre();
+  const n = $("frDetail").querySelector("input");
+  if (n) n.focus();
+});
+
+/* Le releve du chat et des invitations part avec la liste d'amis (accueil
+   au demarrage, connexion, page Amis) : 60 s, ou 10 s quand une
+   conversation est ouverte et visible. Revenir sur la fenetre releve tout
+   de suite. */
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || !chatMinuteur) return;
+  chatReleve().catch(() => {});
+});
 
 $("friendAdd").addEventListener("click", async () => {
   const input = $("friendIn");
@@ -4365,6 +5132,8 @@ const NOTIF_MS = 4200;
 
 const NOTIF_ICONES = {
   ami: "\u{1F464}",
+  message: "\u{1F4AC}",
+  groupe: "\u{1F465}",
   licence: "\u{1F4DC}",
   bannissement: "⛔",
   coins: "\u{1FA99}",

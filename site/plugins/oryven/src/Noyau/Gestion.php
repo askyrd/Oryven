@@ -403,6 +403,8 @@ final class Gestion
             $d->executer('DELETE FROM '.$table.' WHERE uuid = ?', [$uuid]);
         }
         $d->executer('DELETE FROM amities WHERE requester_id = ? OR addressee_id = ?', [$uuid, $uuid]);
+        $d->mettreANiveau();
+        Social::effacer($d, $uuid);
         /* Le journal de la Banque est immuable, SAUF devant l'effacement
            demande par le joueur (RGPD) : la loi passe avant. */
         $d->mettreANiveau();

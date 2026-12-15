@@ -307,6 +307,9 @@ contextBridge.exposeInMainWorld("eg", {
   friendsRequest:(p)     => ipcRenderer.invoke("friends-request", p),
   friendsRespond:(o)     => ipcRenderer.invoke("friends-respond", o),
   friendsRemove: (id)    => ipcRenderer.invoke("friends-remove", id),
+  /* Chat prive et groupes : op = send, thread, unread, groups, create,
+     invite, respond, leave, manage (voir core/Social.js). */
+  socialOp:      (op, d) => ipcRenderer.invoke("social-op", op, d),
 
   /* Divers */
   openExternal:  (u)     => ipcRenderer.invoke("open-external", u),
