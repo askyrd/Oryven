@@ -87,15 +87,9 @@ panneau. Vérifier une sauvegarde uniquement par *Abandonner* puis
 
 ## Reprendre en local
 
-Tout le travail vit sur la branche **`claude/status-check-un7qio`**
-([PR #1](../../pull/1)). L'environnement de développement distant ne peut ni
-joindre les dépôts Maven de LegacyFabric, ni pousser autre chose que cette
-branche — deux choses qu'une machine ordinaire fait sans difficulté.
-
 ```bash
-git clone https://github.com/askyrd/EverGreen-Client.git
-cd EverGreen-Client
-git checkout claude/status-check-un7qio
+git clone https://github.com/askyrd/Oryven-Client.git
+cd Oryven-Client
 npm ci
 ```
 

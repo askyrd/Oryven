@@ -33,7 +33,7 @@ instantanément.
 
 Ce qu'il faut faire, dans l'ordre :
 
-1. **Rendre le dépôt public** : `github.com/askyrd/EverGreen-Client`. Avant :
+1. **Rendre le dépôt public** : `github.com/askyrd/Oryven-Client`. Avant :
    relire l'historique pour s'assurer qu'aucun secret n'y est passé
    (`tests/secrets-en-dur.test.js` le contrôle sur l'arbre actuel, pas sur
    l'historique ; une rotation des clés déjà exposées reste la seule garantie).
