@@ -154,6 +154,10 @@ function main() {
   });
   const ancien = JSON.stringify(json.scripts["test:base"]).slice(1, -1);
   texte = texte.replace(ancien, JSON.stringify(apres.join(" && ")).slice(1, -1));
+  /* Le test du plugin fabrique ses vecteurs de signature avec le miroir du
+     relais, qui ne part pas : la copie ne verifie que les mods. Le depot de
+     travail continue de verifier le plugin. */
+  texte = texte.replace(" && cd ../plugin && sh build.sh", "");
   fs.writeFileSync(pj, texte);
   for (const f of retires) fs.rmSync(path.join(dest, "tests", f), { force: true });
 
