@@ -49,7 +49,13 @@ const EXCLUS_FICHIERS = new Set([
   "tests/helpers/relais-reference.mjs",
   "tools/exporter-catalogue-relais.js",
   "tools/smoke-relay.js",
+  /* Reglage local d'un serveur d'outils, sans rapport avec le launcher. */
+  ".mcp.json",
 ]);
+
+/* Dans docs/, seul ce qui est ecrit pour le public part : le reste est des
+   audits internes (failles relevees) et le registre RGPD. */
+const DOCS_PUBLICS = new Set(["docs/SIGNATURE.md"]);
 
 /* Medias dont la source n'est pas libre de redistribution : pris sur des
    sites de telechargement gratuit, ce qui n'est pas une licence qui permette
@@ -69,6 +75,7 @@ const MD_PUBLICS = new Set(["README.md", "LICENSE", "CODE_SIGNING_POLICY.md", "D
 function exclu(chemin) {
   if (EXCLUS_DOSSIERS.some((d) => chemin.startsWith(d))) return true;
   if (EXCLUS_FICHIERS.has(chemin)) return true;
+  if (chemin.startsWith("docs/") && !DOCS_PUBLICS.has(chemin)) return true;
   if (EXCLUS_MEDIAS.has(chemin)) return true;
   if (!chemin.includes("/") && /\.md$/i.test(chemin) && !MD_PUBLICS.has(chemin)) return true;
   return false;
