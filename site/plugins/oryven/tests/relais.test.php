@@ -355,12 +355,12 @@ $A = bearer('jeton-alice');
 egal([true, 0], [$c['ok'] ?? null, $c['coins'] ?? null], 'portefeuille neuf');
 $horloge += 2 * 3600 * 1000;
 [, $c] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => 3 * 3600 * 1000], $A);
-egal([10, 10], [$c['credited'] ?? null, $c['coins'] ?? null], 'temps de jeu plafonne par l horloge serveur (2 h = 10)');
+egal([60, 60], [$c['credited'] ?? null, $c['coins'] ?? null], 'temps de jeu plafonne par l horloge serveur (2 h a 30 par heure = 60)');
 [, $c] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => 3 * 3600 * 1000], $A);
 egal(0, $c['credited'] ?? null, 'rien de plus en rappelant aussitot');
 $horloge += 3600 * 1000;
 [, $c] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => 1800 * 1000], $A);
-egal(2, $c['credited'] ?? null, 'le temps declare ne fait que reduire');
+egal(15, $c['credited'] ?? null, 'le temps declare ne fait que reduire (30 min = 15)');
 [$st] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => -5], $A);
 egal(400, $st, 'temps negatif refuse');
 /* Attaque du 07/12/2026 : un mois sans jouer se vidait en rafale, un jour
@@ -371,16 +371,16 @@ for ($i = 0; $i < 10; $i++) {
     [, $c] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => 1e15], $A);
     $rafale += $c['credited'] ?? 0;
 }
-egal(120, $rafale, 'un mois d absence ne rapporte qu un jour, meme en rafale');
+egal(720, $rafale, 'un mois d absence ne rapporte qu un jour, meme en rafale');
 $horloge += 3600 * 1000;
 [, $c] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => 3600 * 1000], $A);
-egal(5, $c['credited'] ?? null, 'le versement suivant repart normalement');
-$g->ajusterCoins(ALICE, -125, 'annule la rafale de test');
+egal(30, $c['credited'] ?? null, 'le versement suivant repart normalement (1 h = 30)');
+$g->ajusterCoins(ALICE, -750, 'annule la rafale de test');
 
 [$st, $c] = appel($r, 'POST', '/promo/redeem', ['code' => 'pas-un-code'], $A);
 egal([400, 'code_invalide'], [$st, $c['error'] ?? null], 'code mal forme');
 [$st, $c] = appel($r, 'POST', '/promo/redeem', ['code' => "ORYVEN\u{00A0}TESTCODE0001"], $A);
-egal([200, 500, 512], [$st, $c['credited'] ?? null, $c['coins'] ?? null], 'code valide (espace insecable ignore)');
+egal([200, 500, 575], [$st, $c['credited'] ?? null, $c['coins'] ?? null], 'code valide (espace insecable ignore)');
 [$st, $c] = appel($r, 'POST', '/promo/redeem', ['code' => CODE_PROMO], $A);
 egal([409, 'deja_utilise'], [$st, $c['error'] ?? null], 'code deja utilise');
 
@@ -388,10 +388,10 @@ egal([409, 'deja_utilise'], [$st, $c['error'] ?? null], 'code deja utilise');
 egal(404, $st, 'piece inconnue');
 $g->ajusterCoins(ALICE, -500, 'test');
 [$st, $c] = appel($r, 'POST', '/shop/buy', ['cosmetic_id' => $cape['id'], 'price' => 1], $A);
-egal([409, 'solde_insuffisant', $cape['price'] - 12], [$st, $c['error'] ?? null, $c['missing'] ?? null], 'solde insuffisant (le prix du client est ignore)');
+egal([409, 'solde_insuffisant', $cape['price'] - 75], [$st, $c['error'] ?? null, $c['missing'] ?? null], 'solde insuffisant (le prix du client est ignore)');
 $g->ajusterCoins(ALICE, 5000, 'cadeau');
 [$st, $c] = appel($r, 'POST', '/shop/buy', ['cosmetic_id' => $cape['id']], $A);
-egal([200, 5012 - $cape['price']], [$st, $c['coins'] ?? null], 'achat');
+egal([200, 5075 - $cape['price']], [$st, $c['coins'] ?? null], 'achat');
 [$st, $c] = appel($r, 'POST', '/shop/buy', ['cosmetic_id' => $cape['id']], $A);
 egal([409, 'deja_possede'], [$st, $c['error'] ?? null], 'deja possede');
 [, $c] = appel($r, 'POST', '/shop/owned', [], $A);
@@ -406,7 +406,7 @@ try {
     $erreur = $e->getMessage();
 }
 verifier(str_contains($erreur, 'Solde insuffisant'), 'retrait au-dela du solde refuse');
-egal(5012 - $cape['price'], (int) $d->un('SELECT coins FROM portefeuilles WHERE uuid = ?', [ALICE])['coins'], 'solde intact apres refus');
+egal(5075 - $cape['price'], (int) $d->un('SELECT coins FROM portefeuilles WHERE uuid = ?', [ALICE])['coins'], 'solde intact apres refus');
 
 /* ---------------------------------------------------------------- */
 /* Presence                                                          */

@@ -286,12 +286,23 @@ for path in all_java:
     cls = os.path.basename(path)[:-5]
     found = set(re.findall(
         r'public\s+(?:static\s+)?(?:final\s+)?[\w<>\[\], .?]+?\s+(\w+)\s*\(', src))
+    # Methodes protegees ou de paquetage (un mod du meme paquet peut les appeler) :
+    # sans cela, un appel legal etait signale comme « methode absente ».
+    found |= set(re.findall(
+        r'(?m)^\s*(?:protected\s+)?(?:static\s+)?(?:final\s+)?(?:[\w<>\[\], .?]+?)\s+(\w+)\s*\([^;{)]*\)\s*(?:throws[\w, .]+)?\{',
+        src)) - {"if", "for", "while", "switch", "catch", "synchronized", "return", "new", "else"}
     found |= set(re.findall(r'@Accessor\([^)]*\)\s*[\w<>\[\], .?]+\s+(\w+)\s*\(', src))
     methods[cls] = found
 
 # Cherche les appels de la forme Classe.instance.methode( ou Classe.methode(
+def sans_commentaires(t):
+    # Un nom cite dans un commentaire (« HudMod.drawString() passe par ici ») n'est pas un appel.
+    t = re.sub(r'/\*.*?\*/', ' ', t, flags=re.S)
+    return re.sub(r'//[^\n]*', ' ', t)
+
+
 for path in all_java:
-    src = read(path)
+    src = sans_commentaires(read(path))
     here = os.path.basename(path)
     for cls, meth in re.findall(r'\b([A-Z]\w+)\.instance\.(\w+)\s*\(', src):
         if cls in methods and meth not in methods[cls]:
