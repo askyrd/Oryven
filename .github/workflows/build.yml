@@ -438,6 +438,9 @@ jobs:
             package.json
             installer/oryven.nsi
             build/icon.ico
+            tools/make-update.js
+            core/Updater.js
+            core/CleMaj.js
           sparse-checkout-cone-mode: false
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -524,6 +527,28 @@ jobs:
           echo "somme=$(cut -d' ' -f1 "$archive.sha256")" >> "$GITHUB_OUTPUT"
           echo "archive=$archive" >> "$GITHUB_OUTPUT"
 
+      # La mise a jour differentielle : un manifeste signe, sa signature, et les
+      # blocs. Le launcher deja installe ne telecharge que ce qui a change, et
+      # n'accepte que ce qui porte la signature de la cle dont il connait la
+      # partie publique (core/CleMaj.js). La cle PRIVEE vit uniquement dans le
+      # secret ORYVEN_UPDATE_KEY, jamais dans le depot.
+      #
+      # Secret absent : on le dit sans bloquer la release. Les joueurs
+      # telechargent alors l'installeur comme avant ; seule la mise a jour
+      # automatique manque.
+      - name: Construire la mise a jour
+        env:
+          ORYVEN_UPDATE_KEY: ${{ secrets.ORYVEN_UPDATE_KEY }}
+        run: |
+          if [ -z "$ORYVEN_UPDATE_KEY" ]; then
+            echo "::warning::Le secret ORYVEN_UPDATE_KEY n'est pas pose : la release part SANS mise a jour automatique."
+            exit 0
+          fi
+          version="${GITHUB_REF_NAME#v}"
+          mkdir -p livraison/maj
+          node tools/make-update.js "$RUNNER_TEMP/lanceur/Oryven Client-win32-x64" livraison/maj --version "$version"
+          ls -lh livraison/maj/
+
       - name: Publier
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
@@ -589,6 +614,13 @@ jobs:
           # etoile ici emporterait tout ce qui traine dans le dossier, et
           # c'est exactement le defaut qui a fait echouer trois poussees a
           # l'etape d'installation du jar.
+          # Les trois fichiers de la mise a jour, nommes eux aussi, et seulement
+          # s'ils ont ete construits (secret pose).
+          maj=()
+          if [ -f livraison/maj/update-manifest.json ]; then
+            maj=("livraison/maj/update-manifest.json" "livraison/maj/update-manifest.sig" "livraison/maj/update-payload.bin")
+          fi
+
           gh release create "$GITHUB_REF_NAME" \
             --repo "$DEPOT_PUBLIC" \
             --title "Oryven Client ${GITHUB_REF_NAME#v}" \
@@ -596,6 +628,7 @@ jobs:
             "livraison/$INSTALLEUR" \
             "livraison/$INSTALLEUR.sha256" \
             "livraison/$ARCHIVE" \
-            "livraison/$ARCHIVE.sha256"
+            "livraison/$ARCHIVE.sha256" \
+            "${maj[@]}"
 
           echo "::notice::Publiee : https://github.com/$DEPOT_PUBLIC/releases/latest"

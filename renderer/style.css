@@ -3022,6 +3022,10 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   padding: 4px 6px; cursor: pointer; border-radius: 6px;
 }
 .maj-fermer:hover { color: inherit; background: var(--surface2); }
+.maj-bandeau.erreur { border-color: #e06c6c; }
+.maj-barre { flex: 0 0 160px; height: 6px; border-radius: 3px; background: var(--surface2); overflow: hidden; }
+.maj-barre[hidden], .maj-bandeau [hidden] { display: none; }
+.maj-barre-rempli { display: block; height: 100%; width: 0; background: var(--accent); transition: width .15s linear; }
 
 /* Widgets du haut : langue et support, a cote des notifications. */
 .widget-wrap { position: relative; }

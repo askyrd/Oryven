@@ -204,6 +204,7 @@ console.log("\n=== Chaque route declare sa protection, et on l'a ecrite ici ==="
     "/shop/buy": "auth",
     "/shop/owned": "auth",
     "/v1/diagnostic": "auth",
+    "/v1/maj/lien": "auth",
 
     /* Ouvertes, et c'est un choix. `/v1/presence` exige un jeton de presence
        signe verifie dans son handler ; les autres ne rendent qu'un compte,

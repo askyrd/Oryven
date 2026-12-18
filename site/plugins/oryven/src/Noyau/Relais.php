@@ -67,6 +67,7 @@ final class Relais
         '/v1/defi' => ['preuve', false, ['POST' => 'defi']],
         '/v1/session' => ['preuve', false, ['POST' => 'session']],
         '/v1/version' => ['lecture', false, ['GET' => 'version']],
+        '/v1/maj/lien' => ['normal', true, ['POST' => 'majLien']],
         '/v1/diagnostic' => ['normal', true, ['POST' => 'diagnostic']],
         '/bank/state' => ['normal', true, ['POST' => 'banqueEtat']],
         '/bank/transfer' => ['normal', true, ['POST' => 'banqueTransfert']],
@@ -121,6 +122,7 @@ final class Relais
         $this->clesProfil = $options['clesProfil'] ?? Certificat::CLES_PROFIL;
         $this->poivre = (string) ($options['poivre'] ?? '');
         $this->pageTelechargement = (string) ($options['telechargement'] ?? '');
+        $this->lienMaj = $options['lienMaj'] ?? null;
         $this->banque = new Banque($this->d, fn () => $this->maintenant(), fn (string $p) => ($this->mojangNom)($p),
             $options['banque'] ?? null);
         $this->invest = new Invest($this->d, fn () => $this->maintenant(), $this->banque, $options['invest'] ?? null);
@@ -142,6 +144,9 @@ final class Relais
 
     /** La page du site qui garde le telechargement (depot des releases prive). */
     private string $pageTelechargement;
+
+    /** @var (callable(string): array{0:string,1:string})|null Lien signe d'un fichier de mise a jour. */
+    private $lienMaj;
 
     private function maintenant(): int
     {
@@ -1414,6 +1419,34 @@ final class Relais
                 ? $this->pageTelechargement : mb_substr((string) $v['url'], 0, 500),
             'notes' => mb_substr((string) $v['notes'], 0, 2000),
         ]];
+    }
+
+    /**
+     * Le lien signe d'un fichier de mise a jour (manifeste, signature ou charge).
+     * Reserve aux comptes authentifies : un lien de telechargement du launcher
+     * ne se donne pas au premier venu. Le launcher verifie lui-meme la signature :
+     * ce lien ne decide de rien, il dit seulement ou aller chercher.
+     */
+    private function majLien(string $corps, array $e, array $id): array
+    {
+        $b = self::json($corps);
+        if ($b === null) {
+            return self::mauvaisJson();
+        }
+        $nom = (string) ($b['nom'] ?? '');
+        if (! in_array($nom, ['manifeste', 'signature', 'charge'], true)) {
+            return [400, ['ok' => false, 'error' => 'nom_invalide']];
+        }
+        if ($this->lienMaj === null) {
+            return [503, ['ok' => false, 'error' => 'maj_indisponible']];
+        }
+        try {
+            [$version, $url] = ($this->lienMaj)($nom);
+        } catch (Throwable $ex) {
+            return [503, ['ok' => false, 'error' => 'maj_indisponible']];
+        }
+
+        return [200, ['ok' => true, 'version' => $version, 'url' => $url]];
     }
 
     /** Verdict d'acces d'un UUID : licencie ? banni ? Leve si la base est injoignable. */

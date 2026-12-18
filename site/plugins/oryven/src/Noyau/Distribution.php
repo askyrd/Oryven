@@ -292,6 +292,40 @@ final class Distribution
         return $lieu;
     }
 
+    /* ------------------------------------------------------------------ */
+    /* Les fichiers de mise a jour du launcher                             */
+    /* ------------------------------------------------------------------ */
+
+    /** Ce que le launcher peut demander, et le nom de chaque fichier dans la release. */
+    private const FICHIERS_MAJ = [
+        'manifeste' => 'update-manifest.json',
+        'signature' => 'update-manifest.sig',
+        'charge' => 'update-payload.bin',
+    ];
+
+    /**
+     * Le lien signe (quelques minutes) d'un fichier de mise a jour de la DERNIERE
+     * version publiee. Rend [version, lien]. Leve RuntimeException si rien n'est
+     * publie ou si GitHub refuse : le launcher joue alors avec sa version actuelle.
+     *
+     * Seuls les trois noms ci-dessus sont servis : le launcher ne choisit jamais
+     * un chemin, donc ne peut pas faire resoudre un autre fichier du depot.
+     */
+    public function lienMaj(string $nom): array
+    {
+        $fichier = self::FICHIERS_MAJ[$nom] ?? null;
+        if ($fichier === null) {
+            throw new InvalidArgumentException('Fichier de mise a jour inconnu.');
+        }
+        $v = $this->versionActuelle();
+        if ($v === null || preg_match('/^\d{1,4}\.\d{1,4}\.\d{1,4}$/', (string) $v['version']) !== 1) {
+            throw new RuntimeException('aucune version publiee');
+        }
+        $url = 'https://github.com/'.$this->depot().'/releases/download/v'.$v['version'].'/'.$fichier;
+
+        return [(string) $v['version'], $this->lienTemporaire($url)];
+    }
+
     /**
      * GET sans suivre les redirections. Rend [statut, en-tetes (minuscules), corps].
      *

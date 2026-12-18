@@ -175,6 +175,9 @@ const { createWalletClient } = require("./core/WalletManager");
 const { createBankClient, droitHorsLigne } = require("./core/Banque");
 const { createInvestClient } = require("./core/Invest");
 const { createSocialClient, ROUTES: ROUTES_SOCIAL } = require("./core/Social");
+const MAJ = require("./core/Updater");
+const { preparerMiseAJour } = require("./core/MajLanceur");
+const CLE_MAJ = require("./core/CleMaj");
 const { createCosmeticClient } = require("./core/CosmeticRelay");
 const { parseServerAddress, flatMotd } = require("./core/ServerAddress");
 /* L'origine du relais vit dans UN seul fichier : elle etait ecrite neuf fois,
@@ -3046,6 +3049,158 @@ ipcMain.handle("app-info", () => ({
 
 
 /* ================================================================== */
+/* Mise a jour du launcher                                             */
+/* ================================================================== */
+
+/*
+ * Differentielle (seuls les blocs qui changent sont telecharges), verifiee
+ * (manifeste signe Ed25519 + empreintes), et reversible (l'echange journalise
+ * ses pas et remet l'ancienne version au moindre echec). Voir core/Updater.js.
+ *
+ * Deroule : le joueur clique « Mettre a jour » -> preparation dans un dossier
+ * a part pendant que le launcher reste utilisable -> « Redemarrer » -> le
+ * launcher se ferme, un script detache echange les fichiers et relance.
+ * Rien n'est jamais installe sans ce clic, et jamais pendant une partie.
+ */
+const MAJ_STAGING = path.join(app.getPath("userData"), "maj");
+const MAJ_RESULTAT = path.join(app.getPath("userData"), "maj-resultat.txt");
+const MAJ_URL_LIEN = relais.url("/v1/maj/lien");
+
+let majEtat = { phase: "inactif" };
+let majAnnule = false;
+let majEnCours = null;
+
+function majDiffuser() {
+  for (const w of BrowserWindow.getAllWindows()) {
+    if (!w.isDestroyed()) w.webContents.send("maj-etat", majEtat);
+  }
+}
+function majPoser(e) { majEtat = e; majDiffuser(); }
+
+/** Le message montre au joueur : jamais un chemin ni une trace. */
+function majMessage(e) {
+  const code = e && e.code;
+  const t = {
+    dossier_protege: "Le launcher est installe dans un dossier protege : reinstalle-le depuis le site.",
+    trop_ancienne: "Cette version est trop ancienne pour se mettre a jour seule : reinstalle-la depuis le site.",
+    pas_plus_recente: "Tu as deja la derniere version.",
+    publication_en_cours: "Une publication est en cours : reessaie dans quelques minutes.",
+    signature_invalide: "La mise a jour n'a pas pu etre authentifiee : elle est refusee.",
+    hash_incorrect: "Un fichier telecharge est corrompu : reessaie.",
+    annule: "Mise a jour annulee.",
+    reseau: "Le serveur de mises a jour ne repond pas : reessaie plus tard.",
+    relais: "Le serveur de mises a jour ne repond pas : reessaie plus tard.",
+  };
+  return t[code] || "La mise a jour a echoue : " + String((e && e.message) || e).slice(0, 160);
+}
+
+function majInstallable() {
+  if (!app.isPackaged) return { ok: false, error: "dev", message: "Mise a jour automatique indisponible hors version installee." };
+  if (process.platform !== "win32") return { ok: false, error: "plateforme", message: "Mise a jour automatique disponible sous Windows." };
+  if (!liveSession) return { ok: false, error: "compte_hors_ligne", message: "Connecte-toi avec un compte Microsoft pour mettre a jour." };
+  return null;
+}
+
+async function majLien(nom) {
+  const r = await relayPost(MAJ_URL_LIEN, { nom });
+  if (!r || r.status !== 200 || !r.body || r.body.ok !== true) {
+    throw new MAJ.ErreurMaj("relais", "Lien de mise a jour refuse (HTTP " + (r && r.status) + ").");
+  }
+  return { version: String(r.body.version || ""), url: String(r.body.url || "") };
+}
+
+ipcMain.handle("maj-etat", () => {
+  /* Au demarrage qui suit un echange : le script a laisse son compte rendu. On
+     le rend une fois, puis on libere le dossier de preparation (le script y
+     vivait jusqu'a la fin). */
+  const res = MAJ.lireResultat(MAJ_RESULTAT);
+  if (res) {
+    try { fs.rmSync(MAJ_STAGING, { recursive: true, force: true }); } catch { /* sera repris au prochain lancement */ }
+    majEtat = res.ok
+      ? { phase: "termine", version: res.version }
+      : { phase: "echec", message: "La mise a jour n'a pas pu etre installee (" + String(res.raison).slice(0, 120) + "). Ta version precedente a ete remise en place." };
+  }
+  return majEtat;
+});
+
+ipcMain.handle("maj-installer", async () => {
+  const non = majInstallable();
+  if (non) return non;
+  if (majEnCours) return { ok: true, deja: true };
+  majAnnule = false;
+  majPoser({ phase: "preparation", octets: 0, total: 0, vitesse: 0, reste: null, fichiers: 0, totalFichiers: 0, etape: "verification" });
+
+  const debut = Date.now();
+  let dernier = 0;
+  majEnCours = (async () => {
+    try {
+      const r = await preparerMiseAJour({
+        dossier: path.dirname(process.execPath),
+        versionCourante: app.getVersion(),
+        cle: CLE_MAJ,
+        staging: MAJ_STAGING,
+        lien: majLien,
+        annule: () => majAnnule,
+        progres: (p) => {
+          const maintenant = Date.now();
+          if (p.phase === "telechargement" && maintenant - dernier < 150) return; // 6 a 7 fois par seconde suffisent
+          dernier = maintenant;
+          const ecoule = Math.max(1, maintenant - debut) / 1000;
+          const vitesse = p.octets / ecoule;
+          majPoser({
+            phase: "preparation", etape: p.phase,
+            octets: p.octets, total: p.total, vitesse,
+            reste: vitesse > 0 && p.total > p.octets ? Math.round((p.total - p.octets) / vitesse) : null,
+            fichiers: p.fichiers, totalFichiers: p.totalFichiers,
+          });
+        },
+      });
+      majPoser({ phase: "pret", version: r.version, supprimes: r.supprimes });
+    } catch (e) {
+      if (e && e.code === "annule") majPoser({ phase: "inactif" });
+      else {
+        console.warn("Mise a jour : " + (e && e.stack || e));
+        majPoser({ phase: "erreur", message: majMessage(e) });
+      }
+    } finally {
+      majEnCours = null;
+    }
+  })();
+  return { ok: true };
+});
+
+ipcMain.handle("maj-annuler", () => {
+  majAnnule = true;
+  if (!majEnCours) majPoser({ phase: "inactif" });
+  return { ok: true };
+});
+
+ipcMain.handle("maj-redemarrer", () => {
+  if (majEtat.phase !== "pret") return { ok: false, error: "pas_prete", message: "Aucune mise a jour n'est prete." };
+  if (parties.size > 0) {
+    return { ok: false, error: "partie_en_cours", message: "Une partie est ouverte : ferme-la, puis redemarre." };
+  }
+  try {
+    MAJ.lancerApplication({
+      dossier: path.dirname(process.execPath),
+      staging: MAJ_STAGING,
+      exe: path.basename(process.execPath),
+      pid: process.pid,
+      version: majEtat.version,
+      resultat: MAJ_RESULTAT,
+      supprimes: majEtat.supprimes || [],
+    });
+  } catch (e) {
+    console.warn("Mise a jour : " + (e && e.stack || e));
+    majPoser({ phase: "erreur", message: majMessage(e) });
+    return { ok: false, error: "echec", message: majEtat.message };
+  }
+  /* Laisse la reponse partir, puis ferme : c'est la fermeture qui libere l'exe. */
+  setTimeout(() => app.quit(), 150);
+  return { ok: true };
+});
+
+/* ================================================================== */
 /* IPC : version publiee                                               */
 /* ================================================================== */
 
@@ -3054,15 +3209,10 @@ ipcMain.handle("app-info", () => ({
  * joueur de l'apprendre. Chaque exemplaire installe restait fige sur sa
  * version pour toujours.
  *
- * Ceci n'est pas une mise a jour automatique, et c'est deliberé : tant que
- * l'executable n'est pas signe, telecharger et lancer ce qu'une reponse
- * reseau designe reviendrait a donner la machine de tous les joueurs a
- * quiconque prendrait le controle de cette reponse. Une empreinte ne
- * prouverait que l'integrite du transfert, jamais l'origine du fichier.
- *
- * On informe donc, et on laisse le joueur decider. C'est le maximum
- * defendable sans certificat de signature — et deja tout ce qui manquait
- * pour qu'un correctif puisse atteindre quelqu'un.
+ * Cette verification INFORME seulement. L'installation (plus bas, « Mise a
+ * jour du launcher ») ne part que sur un geste du joueur, et ne fait confiance
+ * a rien de ce que le reseau designe : tout vient d'un manifeste signe par une
+ * cle dont la partie publique est gravee dans le launcher (core/CleMaj.js).
  */
 
 const VERSION_URL = relais.url("/v1/version");

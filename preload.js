@@ -317,6 +317,13 @@ contextBridge.exposeInMainWorld("eg", {
   appInfo:       ()      => ipcRenderer.invoke("app-info"),
   versionCheck:  ()      => ipcRenderer.invoke("version-check"),
 
+  /* Mise a jour du launcher (voir main.js, « Mise a jour du launcher »). */
+  majEtat:       ()      => ipcRenderer.invoke("maj-etat"),
+  majInstaller:  ()      => ipcRenderer.invoke("maj-installer"),
+  majAnnuler:    ()      => ipcRenderer.invoke("maj-annuler"),
+  majRedemarrer: ()      => ipcRenderer.invoke("maj-redemarrer"),
+  onMajEtat:     (cb)    => on("maj-etat", cb),
+
   /* Demarrage : les donnees sont la, la fenetre de chargement peut partir. */
   interfacePrete: ()     => ipcRenderer.send("interface-prete"),
 });

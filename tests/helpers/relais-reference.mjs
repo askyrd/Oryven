@@ -3058,6 +3058,10 @@ const ENTITES_SUIVIES = [
   "CoinTransaction", "PlayerCosmetic", "Friendship", "AdminAction",
 ];
 
+async function handleMajLien() {
+  return json({ ok: false, error: "maj_indisponible" }, 503);
+}
+
 async function handleDiagnostic(request, env, ctx, id) {
   /* Le droit d'administration se lit dans la base, jamais dans la requete :
      c'est la meme regle que partout ailleurs ici. */
@@ -3200,6 +3204,9 @@ const ROUTES = {
      droit se lit dans la base). Plafond STRICT — elle interroge huit tables
      et ecrit une ligne. */
   "/v1/diagnostic":        { auth: true, POST: handleDiagnostic },
+  /* Lien signe d'un fichier de mise a jour du launcher. Le vrai relais (PHP)
+     le resout par GitHub ; la reference n'a pas de depot de releases. */
+  "/v1/maj/lien":          { auth: true, POST: handleMajLien },
 };
 
 export default {

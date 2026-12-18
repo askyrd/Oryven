@@ -8683,20 +8683,102 @@ applyTheme();
 /* Bandeau de mise a jour : ouvre la page de telechargement du site. Le
    launcher ne telecharge ni n'execute rien lui-meme (voir verifierVersion
    cote principal) ; il montre seulement, bien en vue, ou aller. */
+/* La taille et le temps tels qu'on les lit sur un ecran de mise a jour. */
+function majTaille(o) {
+  if (o < 1024 * 1024) return Math.max(1, Math.round(o / 1024)) + " Ko";
+  return (o / (1024 * 1024)).toFixed(o < 100 * 1024 * 1024 ? 1 : 0) + " Mo";
+}
+function majDuree(s) {
+  if (s == null) return "";
+  if (s < 60) return s + " s";
+  return Math.floor(s / 60) + " min " + String(s % 60).padStart(2, "0") + " s";
+}
+
+let majVersionAnnoncee = null; // { derniere, courante, obsolete, url }
+
+/* Le bandeau suit l'etat que le processus principal tient (main.js) : annonce,
+   preparation avec sa progression, « pret », puis erreur ou fin. */
+function majAfficherEtat(e) {
+  const b = $("majBandeau");
+  if (!b || !e) return;
+  const txt = $("majTxt"), barre = $("majBarre"), rempli = $("majRempli");
+  const inst = $("majInstaller"), annuler = $("majAnnuler"), ouvrir = $("majOuvrir");
+  const v = majVersionAnnoncee;
+  const montrer = (...vus) => {
+    for (const [el, voir] of [[barre, vus.includes("barre")], [inst, vus.includes("inst")], [annuler, vus.includes("annuler")], [ouvrir, vus.includes("ouvrir")]]) el.hidden = !voir;
+  };
+  b.classList.remove("erreur");
+  const peutAuto = !!(v && v.derniere);
+
+  if (e.phase === "preparation") {
+    const total = e.total || 0;
+    const pct = total > 0 ? Math.min(100, Math.round((e.octets / total) * 100)) : 0;
+    rempli.style.width = (e.etape === "assemblage" ? 100 : pct) + "%";
+    let t;
+    if (e.etape === "verification") t = "Verification de la mise a jour…";
+    else if (e.etape === "assemblage") t = "Assemblage des fichiers (" + e.fichiers + "/" + e.totalFichiers + ")…";
+    else {
+      t = "Telechargement : " + majTaille(e.octets) + " sur " + majTaille(total) + " (" + pct + " %)";
+      if (e.vitesse > 0) t += " — " + majTaille(e.vitesse) + "/s";
+      if (e.reste != null) t += " — encore " + majDuree(e.reste);
+    }
+    txt.textContent = t;
+    montrer("barre", "annuler");
+  } else if (e.phase === "pret") {
+    txt.textContent = "Mise a jour v" + e.version + " prete. Le launcher va redemarrer pour l'installer.";
+    inst.textContent = "Redemarrer";
+    montrer("inst");
+  } else if (e.phase === "erreur" || e.phase === "echec") {
+    b.classList.add("erreur");
+    txt.textContent = e.message || "La mise a jour a echoue.";
+    inst.textContent = "Reessayer";
+    montrer(e.phase === "erreur" && peutAuto ? "inst" : "", "ouvrir");
+    if (e.phase === "echec") montrer("ouvrir");
+    ouvrir.textContent = "Telecharger";
+  } else if (e.phase === "termine") {
+    txt.textContent = "Mise a jour terminee : tu es en v" + e.version + ".";
+    montrer("");
+  } else if (peutAuto) {
+    txt.textContent = v.obsolete
+      ? "Cette version (v" + v.courante + ") a ete retiree. Installe la v" + v.derniere + " pour continuer."
+      : "Mise a jour disponible : v" + v.derniere + " (tu es en v" + v.courante + ").";
+    b.classList.toggle("obsolete", !!v.obsolete);
+    inst.textContent = "Mettre a jour";
+    montrer("inst", "ouvrir");
+    ouvrir.textContent = "Site";
+  } else { return; }
+  b.hidden = false;
+}
+
 function afficherBandeauMaj(v) {
   const b = $("majBandeau");
   if (!b || !v || !v.derniere) return;
-  $("majTxt").textContent = v.obsolete
-    ? "Cette version (v" + v.courante + ") a ete retiree. Installe la v" + v.derniere + " pour continuer."
-    : "Mise a jour disponible : v" + v.derniere + " (tu es en v" + v.courante + ").";
-  b.classList.toggle("obsolete", !!v.obsolete);
+  majVersionAnnoncee = v;
   const url = v.url || "https://oryven-client.com/telecharger";
   $("majOuvrir").onclick = async () => {
     const r = await eg.openExternal(url).catch(() => null);
     if (!r || !r.ok) pushLog("Impossible d'ouvrir la page : va sur oryven-client.com/telecharger", "err");
   };
   $("majFermer").onclick = () => { b.hidden = true; };
-  b.hidden = false;
+  $("majAnnuler").onclick = () => { eg.majAnnuler().catch(() => {}); };
+  $("majInstaller").onclick = async () => {
+    const pret = $("majInstaller").textContent === "Redemarrer";
+    const r = await (pret ? eg.majRedemarrer() : eg.majInstaller()).catch(() => null);
+    /* Pas de session, partie ouverte, version de dev… : le message du processus principal. */
+    if (r && r.ok === false) pushLog(r.message || "Mise a jour impossible.", "err");
+  };
+  eg.majEtat().then((e) => majAfficherEtat(e && e.phase !== "inactif" ? e : { phase: "inactif" })).catch(() => majAfficherEtat({ phase: "inactif" }));
+}
+
+/* Nom : le bandeau doit aussi suivre les changements, pas seulement l'annonce. */
+if (eg.onMajEtat) eg.onMajEtat((e) => majAfficherEtat(e));
+
+/* Un echange vient peut-etre d'avoir lieu : le dire, meme sans nouvelle annonce. */
+if (eg.majEtat) {
+  eg.majEtat().then((e) => {
+    if (e && e.phase === "termine") { pushLog("Mise a jour terminee : v" + e.version + ".", "sys"); majAfficherEtat(e); }
+    else if (e && e.phase === "echec") { pushLog(e.message, "err"); majAfficherEtat(e); }
+  }).catch(() => {});
 }
 
 /* -------------------------------------------------------------------------
