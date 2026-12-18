@@ -1942,6 +1942,7 @@ ipcMain.handle("mod-catalog", () => MOD_CATALOG);
  * version — y compris celles que l'autre version force, ou ne porte pas du
  * tout. Voir core/ModsParVersion.js pour le detail des ecarts. */
 const ModsParVersion = require("./core/ModsParVersion");
+const RangementMods = require("./core/RangementMods");
 
 ipcMain.handle("mods-versions", () => ModsParVersion.table());
 
@@ -4404,6 +4405,17 @@ async function lancerPartie(versionId) {
           console.warn("Chargeur non installe : " + (e && e.message));
         }
       }
+    }
+
+    /* Un seul dossier mods/ sert a toutes les versions : OptiFabric, pose
+       pour les shaders de la 1.8.9, faisait refuser le demarrage de la
+       1.21.11 par Fabric. Ce qui ne va pas avec la version jouee est mis de
+       cote (jamais supprime) et revient au lancement d'une version qui lui
+       va. Voir core/RangementMods.js. */
+    try {
+      RangementMods.ranger(gameDir, versionId, console);
+    } catch (e) {
+      console.warn("Rangement des mods impossible : " + (e && e.message));
     }
 
     const st = fabricInst(versionId).status(versionId);

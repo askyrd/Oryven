@@ -115,6 +115,13 @@ class ShaderManager {
       return result;
     }
 
+    /* Un mod de shaders d'une autre version est mis de cote au lancement
+       (core/RangementMods.js) et revient avec sa version : il reste installe.
+       Sans cela, une partie en 1.21.11 faisait croire OptiFabric desinstalle. */
+    try {
+      files = files.concat(fs.readdirSync(path.join(this.gameDir, "mods-autres-versions")));
+    } catch { /* rien de cote */ }
+
     for (const f of files) {
       const lower = f.toLowerCase();
       if (!lower.endsWith(".jar")) continue;
