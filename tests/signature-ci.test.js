@@ -44,6 +44,16 @@ ok(!/echo[^\n]*SIGNPATH_API_TOKEN|env:[^\n]*\n[^\n]*SIGNPATH_API_TOKEN/.test(yml
 ok(/github-action-submit-signing-request@[0-9a-f]{40} # v3\.3/.test(yml), "l'action est epinglee par empreinte de commit");
 ok(/SIGNE: \$\{\{ vars\.SIGNPATH_ORGANIZATION_ID != '' && 'oui' \|\| 'non' \}\}/.test(release) && /Le binaire n'est pas signe/.test(release), "les notes de version disent vrai : signe ou non");
 
+console.log("\n=== Le depot public ne sert pas de binaire non signe ===");
+{
+  const i = yml.indexOf("name: Oryven-Client-windows");
+  const bloc = yml.slice(yml.lastIndexOf("      - ", i - 40), i);
+  ok(/if: \$\{\{ startsWith\(github\.ref, 'refs\/tags\/v'\) \|\| github\.repository != 'askyrd\/Oryven-Client' \}\}/.test(bloc),
+     "l'archive du build n'est deposee, dans le depot public, que sur etiquette");
+  ok(/needs: exe/.test(release) && /name: Oryven-Client-windows/.test(release), "la tache release la recupere toujours (sur etiquette, elle existe)");
+  ok(/if: startsWith\(github\.ref, 'refs\/tags\/v'\)/.test(release), "…et ne tourne que sur etiquette");
+}
+
 console.log("\n=== Les documents ===");
 const doc = fs.readFileSync(path.join(ROOT, "docs/SIGNATURE.md"), "utf8");
 ok(/SIGNPATH_ORGANIZATION_ID/.test(doc) && /SIGNPATH_API_TOKEN/.test(doc), "docs/SIGNATURE.md nomme la variable et le secret a poser");

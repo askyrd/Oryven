@@ -112,11 +112,12 @@ Ce qu'il faut faire, dans l'ordre :
 - la licence (`LICENSE`, MIT) et `CODE_SIGNING_POLICY.md` à la racine ;
 - une page de présentation du projet et l'adresse de téléchargement
   (`oryven-client.com`) ;
-- à relire avant d'envoyer : les conditions de la Fondation (`signpath.org`)
-  sur les binaires **non signés** distribués par le projet. Le dépôt public
-  produit aujourd'hui à chaque poussée un artefact `Oryven-Client-windows`
-  (non signé, conservé 5 jours, visible des seuls comptes GitHub connectés). Si
-  leurs conditions l'interdisent, le retirer du dépôt public avant de postuler.
+- **binaires non signés** : le workflow ne dépose plus l'archive de build, dans le dépôt
+  public, que sur une étiquette de version (`github.repository` testé dans
+  `build.yml`). Les poussées ordinaires n'y laissent aucun lanceur à télécharger.
+  Les artefacts déjà déposés avant ce changement expirent d'eux-mêmes (5 jours) et
+  sont purgés par la tâche « ménage » à la poussée suivante. À relire malgré tout
+  dans les conditions de la Fondation (`signpath.org`) avant d'envoyer la demande.
 
 ## Alternative : un certificat `.pfx`
 
