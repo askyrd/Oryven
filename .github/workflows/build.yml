@@ -284,6 +284,12 @@ jobs:
     # Les deux jars d'abord : ce sont eux que le .exe doit embarquer, et
     # c'est leur fraicheur qui permet a tests/mods-jar*.test.js de passer.
     needs: [jar, jar121]
+    # `actions: read` : l'action SignPath relit les details du run pour
+    # verifier d'ou vient le fichier qu'on lui soumet. Sans signature
+    # configuree, ce droit ne sert a rien et ne coute rien.
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -368,6 +374,56 @@ jobs:
       - name: Empaqueter
         run: npm run dist
 
+      # ----------------------------------------------------------------------
+      # Signature de l'executable (SignPath Foundation) — voir docs/SIGNATURE.md
+      # ----------------------------------------------------------------------
+      #
+      # INACTIVE tant que la variable de depot SIGNPATH_ORGANIZATION_ID n'est
+      # pas posee : on la pose quand SignPath a accepte le projet, pas avant.
+      # Et seulement sur une etiquette « v… » : la politique de signature
+      # promet que rien n'est signe en dehors d'une release.
+      #
+      # L'ordre compte. L'executable est signe AVANT l'archive, car l'archive,
+      # l'installeur et le manifeste de mise a jour en copient chacun les
+      # octets : signer apres changerait l'empreinte de ce qu'ils ont deja
+      # publie, et la mise a jour differentielle verrait un fichier modifie.
+      - name: Deposer l'executable a signer
+        id: a-signer
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' && startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: executable-a-signer
+          path: dist/Oryven Client-win32-x64/Oryven Client.exe
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Signer l'executable
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' && startsWith(github.ref, 'refs/tags/v') }}
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: oryven-client
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: executable
+          github-artifact-id: ${{ steps.a-signer.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signe
+
+      - name: Remplacer par l'executable signe
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' && startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          # Ce que SignPath rend doit etre un executable, plus gros que l'original
+          # (la signature s'y ajoute). Un fichier vide ou identique voudrait dire
+          # que rien n'a ete signe : on s'arrete plutot que de le publier.
+          neuf="signe/Oryven Client.exe"
+          vieux="dist/Oryven Client-win32-x64/Oryven Client.exe"
+          test -s "$neuf" || { echo "::error::SignPath n'a rendu aucun executable."; exit 1; }
+          test "$(head -c2 "$neuf")" = "MZ" || { echo "::error::Le fichier rendu n'est pas un executable Windows."; exit 1; }
+          test "$(stat -c%s "$neuf")" -gt "$(stat -c%s "$vieux")" || { echo "::error::L'executable rendu n'est pas plus gros que l'original : il n'a pas ete signe."; exit 1; }
+          cp -f "$neuf" "$vieux"
+          ls -l "$vieux"
+
       - name: Compresser
         run: |
           cd dist
@@ -429,6 +485,7 @@ jobs:
     # un droit dont l'etape ne se sert plus.
     permissions:
       contents: read
+      actions: read   # voir la tache exe : lu par l'action SignPath
     steps:
       # Pour les notes de version. Rien d'autre du depot n'est utilise ici.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -495,6 +552,43 @@ jobs:
             installer/oryven.nsi
           ls -lh livraison/
 
+      # L'installeur est un second executable : il porte sa propre signature.
+      # Meme garde que pour l'executable (voir la tache exe) ; signe AVANT le
+      # calcul de l'empreinte, qui doit decrire le fichier publie.
+      - name: Deposer l'installeur a signer
+        id: installeur-a-signer
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: installeur-a-signer
+          path: livraison/Oryven-Client-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Signer l'installeur
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: oryven-client
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: installeur
+          github-artifact-id: ${{ steps.installeur-a-signer.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signe-installeur
+
+      - name: Remplacer par l'installeur signe
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          nom="Oryven-Client-Setup-${version}.exe"
+          test -s "signe-installeur/$nom" || { echo "::error::SignPath n'a rendu aucun installeur."; exit 1; }
+          test "$(head -c2 "signe-installeur/$nom")" = "MZ" || { echo "::error::Le fichier rendu n'est pas un executable Windows."; exit 1; }
+          test "$(stat -c%s "signe-installeur/$nom")" -gt "$(stat -c%s "livraison/$nom")" || { echo "::error::L'installeur rendu n'est pas plus gros que l'original : il n'a pas ete signe."; exit 1; }
+          cp -f "signe-installeur/$nom" "livraison/$nom"
+          ls -l "livraison/$nom"
+
       # L'empreinte, calculee ICI et nulle part ailleurs.
       #
       # Le binaire n'est pas signe, faute de certificat : Windows affichera
@@ -559,6 +653,9 @@ jobs:
           SOMME: ${{ steps.empreinte.outputs.somme }}
           INSTALLEUR: ${{ steps.empreinte.outputs.installeur }}
           SOMME_INSTALLEUR: ${{ steps.empreinte.outputs.somme_installeur }}
+          # Vrai quand les etapes de signature ont tourne : les notes ne
+          # doivent pas dire « non signe » d'un binaire qui l'est.
+          SIGNE: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' && 'oui' || 'non' }}
         run: |
           # Le secret absent doit s'ARRETER ici, bruyamment. Sans ce controle,
           # `gh` echouerait plus loin sur une erreur d'authentification que
@@ -586,7 +683,13 @@ jobs:
             echo ""
             echo "## Verifier le fichier"
             echo ""
-            echo "Le binaire n'est pas signe : Windows affichera « editeur inconnu »."
+            if [ "$SIGNE" = "oui" ]; then
+              echo "L'executable et l'installeur sont signes (certificat de la SignPath"
+              echo "Foundation, signature gratuite fournie par SignPath.io). Windows"
+              echo "peut malgre tout avertir tant que le fichier est peu telecharge."
+            else
+              echo "Le binaire n'est pas signe : Windows affichera « editeur inconnu »."
+            fi
             echo "Cette empreinte permet de verifier que l'archive telechargee est"
             echo "bien celle qui est sortie de la chaine de construction."
             echo ""
