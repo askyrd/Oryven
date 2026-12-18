@@ -432,7 +432,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await wait(200);
   const cats = [...$("shopCat").options].map((o) => o.value).filter(Boolean);
   exige(cats.length > 0, "la boutique propose au moins une categorie");
-  exige(cats.every((c) => c === "capes" || c === "capesart"),
+  exige(cats.every((c) => c === "capes" || c === "capesart" || c === "capesanim"),
         "la boutique ne liste que des categories de capes : " + cats.join(", "));
   exige(!cats.includes("backgrounds"), "la categorie « Fonds » n'est plus proposee");
   exige($("shopGrid").children.length > 0, "la boutique montre des pieces");

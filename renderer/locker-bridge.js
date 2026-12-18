@@ -251,6 +251,15 @@ async function initialiserLocker(canvasId, skinUrl, modele) {
  * vivent hors du ramasse-miettes de JavaScript : ne pas les liberer accumule
  * de la memoire graphique jusqu'a la fermeture du launcher.
  */
+/* Une cape animee change de texture au fil du temps : ses images et le minuteur
+   qui les enchaine appartiennent a l'apercu, pas au maillage. */
+function arreterAnimation() {
+  if (!viewerState || !viewerState.animation) return;
+  clearInterval(viewerState.animation.minuteur);
+  for (const t of viewerState.animation.textures) t.dispose();
+  viewerState.animation = null;
+}
+
 function libererObjet(objet) {
   objet.traverse((n) => {
     if (n.geometry) n.geometry.dispose();
@@ -289,6 +298,8 @@ window.lockerShowCosmetic = async function lockerShowCosmetic(iconSvg, slot, id)
      attente, un appel depasse libere ce qu'il a charge et s'en va. */
   const jeton = ++generationCosmetique;
   const depasse = () => jeton !== generationCosmetique || !viewerState;
+
+  arreterAnimation();
 
   if (viewerState.cosmeticMesh) {
     viewer.character.root.remove(viewerState.cosmeticMesh);
@@ -345,6 +356,36 @@ window.lockerShowCosmetic = async function lockerShowCosmetic(iconSvg, slot, id)
     viewerState.cosmeticMesh = attachFlatCosmetic(viewer.character, tex, slot);
   } finally {
     URL.revokeObjectURL(url);
+  }
+
+  /* Une cape animee : on charge ses images et on les enchaine. La vignette
+     posee ci-dessus sert de premiere image, donc rien ne manque pendant
+     le chargement — et si celui-ci echoue, la cape reste simplement fixe. */
+  if (slot === "cape" && id && window.eg && typeof window.eg.shopFrames === "function") {
+    try {
+      const r = await window.eg.shopFrames(id);
+      if (depasse() || !r || !r.ok || !Array.isArray(r.svg) || r.svg.length < 2) return;
+
+      const textures = [];
+      for (const svg of r.svg) {
+        const u = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+        try { textures.push(await loadTexture(THREE, u)); } finally { URL.revokeObjectURL(u); }
+        if (depasse()) { textures.forEach((t) => t.dispose()); return; }
+      }
+
+      const pivot = viewerState.cosmeticMesh;
+      const materiau = pivot && pivot.children[0] && Array.isArray(pivot.children[0].material)
+        ? pivot.children[0].material[5] : null;
+      if (!materiau) { textures.forEach((t) => t.dispose()); return; }
+
+      let i = 0;
+      const minuteur = setInterval(() => {
+        i = (i + 1) % textures.length;
+        materiau.map = textures[i];
+        materiau.needsUpdate = true;
+      }, Math.max(40, Math.min(500, Number(r.ms) || 100)));
+      viewerState.animation = { minuteur, textures };
+    } catch { /* l'apercu reste sur sa premiere image */ }
   }
 };
 
@@ -509,5 +550,6 @@ window.lockerDispose = function lockerDispose() {
   generationCosmetique++;
   viewerState.ro.disconnect();
   viewerState.viewer.dispose();
+  arreterAnimation();
   viewerState = null;
 };

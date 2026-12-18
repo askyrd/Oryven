@@ -46,6 +46,8 @@ public final class CosmeticTexture {
 
     private boolean tente = false;
     private Identifier id = null;
+    /* Une cape animee : sa fiche a cote de l'image (voir AnimationTexture). */
+    private AnimationTexture anim = null;
 
     /**
      * @param dossier       sous-dossier de `evergreen/` : "capes", "wings", "hats"
@@ -58,7 +60,7 @@ public final class CosmeticTexture {
 
     /** L'identifiant de la texture, ou null s'il n'y en a pas. */
     public Identifier get() {
-        if (tente) return id;
+        if (tente) return anim != null ? anim.courant() : id;
         tente = true;
 
         try {
@@ -67,6 +69,12 @@ public final class CosmeticTexture {
 
             Path fichier = base.resolve(dossier).resolve("active.png");
             if (!Files.isReadable(fichier)) return null;
+
+            /* Une planche animee ne se lit pas comme une image : voir AnimationTexture. */
+            if (AnimationTexture.aUneFiche(fichier)) {
+                anim = AnimationTexture.charger(fichier, cheminPublie.replaceAll("\\.png$", ""));
+                return anim != null ? anim.courant() : null;
+            }
 
             MinecraftClient client = MinecraftClient.getInstance();
             if (client == null || client.getTextureManager() == null) return null;
@@ -111,6 +119,7 @@ public final class CosmeticTexture {
      * de cape en laisserait une de plus derriere lui.
      */
     public void invalidate() {
+        if (anim != null) { anim.fermer(); anim = null; }
         MinecraftClient client = MinecraftClient.getInstance();
         if (id != null && client != null && client.getTextureManager() != null) {
             try {
@@ -188,8 +197,13 @@ public final class CosmeticTexture {
         return duCatalogue(p.tex());
     }
 
+    /* Les capes animees du catalogue (les notres comme celles des autres). */
+    private static final java.util.Map<String, AnimationTexture> ANIMEES =
+        new java.util.HashMap<>();
+
     public static synchronized Identifier duCatalogue(String tex) {
         if (tex == null || tex.isEmpty()) return null;
+        if (ANIMEES.containsKey(tex)) return ANIMEES.get(tex).courant();
         if (CATALOGUE.containsKey(tex)) return CATALOGUE.get(tex);
 
         Identifier resultat = null;
@@ -198,7 +212,14 @@ public final class CosmeticTexture {
                 Path base = CosmeticState.baseDir();
                 if (base != null) {
                     Path fichier = base.resolve("textures").resolve(tex);
-                    if (Files.isReadable(fichier)) {
+                    if (Files.isReadable(fichier) && AnimationTexture.aUneFiche(fichier)) {
+                        AnimationTexture a = AnimationTexture.charger(
+                            fichier, "biblio/" + tex.replace('/', '_').replace(".png", ""));
+                        if (a != null) {
+                            ANIMEES.put(tex, a);
+                            return a.courant();
+                        }
+                    } else if (Files.isReadable(fichier)) {
                         MinecraftClient client = MinecraftClient.getInstance();
                         if (client != null && client.getTextureManager() != null) {
                             try (InputStream in = Files.newInputStream(fichier)) {

@@ -59,6 +59,17 @@ const CATEGORIE_CAPES_ART = {
 };
 
 const { CAPES, ALPHABET } = require("./cape-pack");
+const Animees = require("./CapesAnimees");
+const Effets = require("./cape-effets");
+
+/* Les capes animees : meme emplacement que les autres capes (on n'en porte
+   qu'une), dossier de textures propre — des planches, pas des images. */
+const CATEGORIE_CAPES_ANIM = {
+  id: "capesanim",
+  name: "Capes animées",
+  slot: "cape",
+  textureDir: Animees.DOSSIER,
+};
 const { DESSINS } = require("./capes-classiques");
 
 /* Il y avait une categorie « Capes » de plus, croisee avec les seize styles.
@@ -281,7 +292,7 @@ const SINGULAR = {
  * DEUX dimensions, pas seulement par ligne.
  *
  * Ce n'est pas une coquetterie. La boutique n'a pas de pagination : elle
- * affiche les 308 pieces, et se redessine a chaque frappe dans la recherche.
+ * affiche les 320 pieces, et se redessine a chaque frappe dans la recherche.
  * Avec une fusion ligne par ligne, les 84 capes illustrees apportaient a
  * elles seules plus de dix mille rectangles a reconstruire a chaque fois.
  * La fusion en deux dimensions les divise par trois, sans rien changer au
@@ -356,6 +367,40 @@ function buildCapePack() {
   });
 }
 
+/** Les capes animees : la cape de base + un effet. Voir core/CapesAnimees.js. */
+function buildAnimatedPack() {
+  return Animees.ANIMEES.map((a) => {
+    const base = CAPES.find((c) => c.style === a.base);
+    if (!base) throw new Error("cape animee : cape de base inconnue « " + a.base + " »");
+    const effet = Effets.EFFETS[a.effet];
+    if (!effet) throw new Error("cape animee : effet inconnu « " + a.effet + " »");
+    const rarity = RARITIES.find((r) => r.id === a.rarity) || RARITIES[0];
+    const style = Animees.styleDe(a.base);
+    const nom = base.name.replace(/^Cape /, "");
+    return {
+      id: `${CATEGORIE_CAPES_ANIM.id}.${style}`,
+      name: `Cape ${nom} animée`,
+      category: CATEGORIE_CAPES_ANIM.id,
+      categoryName: CATEGORIE_CAPES_ANIM.name,
+      slot: CATEGORIE_CAPES_ANIM.slot,
+      textureDir: CATEGORIE_CAPES_ANIM.textureDir,
+      style,
+      styleName: nom,
+      description: `Cape animée : ${nom.toLowerCase()}.`,
+      price: majorer(a.prix, rarity.id),
+      rarity: rarity.id,
+      rarityName: rarity.name,
+      rarityTint: rarity.tint,
+      colors: base.colors,
+      /* La vignette est la cape de base : l'image 0 de chaque effet est celle
+         d'une cape au repos, a peu de chose pres. Les images suivantes ne
+         partent qu'a la demande (voir CapesAnimees.apercu). */
+      icon: buildPixelIcon(base),
+      animation: { images: effet.images, ms: effet.ms },
+    };
+  });
+}
+
 function buildCatalog() {
   const items = [];
 
@@ -391,12 +436,13 @@ function buildCatalog() {
     }
   }
 
-  return items.concat(buildCapePack());
+  return items.concat(buildCapePack(), buildAnimatedPack());
 }
 
 module.exports = {
   CATEGORIES,
   CATEGORIE_CAPES_ART,
+  CATEGORIE_CAPES_ANIM,
   STYLES,
   RARITIES,
   SLOTS_VISIBLES,

@@ -45,6 +45,8 @@ public final class CosmeticTexture {
     private final String cheminPublie;
 
     private Identifier id = null;
+    /* Une cape animee : sa fiche a cote de l'image (voir AnimationTexture). */
+    private AnimationTexture anim = null;
     private boolean tente = false;
 
     /**
@@ -58,7 +60,7 @@ public final class CosmeticTexture {
 
     /** Prepare la texture. Renvoie son identifiant, ou null s'il n'y en a pas. */
     public Identifier get() {
-        if (tente) return id;
+        if (tente) return anim != null ? anim.courant() : id;
         tente = true;
 
         Path base = CosmeticState.cosmeticDir();
@@ -66,6 +68,12 @@ public final class CosmeticTexture {
 
         Path path = base.resolve(dossier).resolve("active.png");
         if (!Files.isReadable(path)) return null;
+
+        /* Une planche animee ne se lit pas comme une image : voir AnimationTexture. */
+        if (AnimationTexture.aUneFiche(path)) {
+            anim = AnimationTexture.charger(path, cheminPublie.replaceAll("\\.png$", ""));
+            return anim != null ? anim.courant() : null;
+        }
 
         InputStream in = null;
         try {
@@ -105,6 +113,7 @@ public final class CosmeticTexture {
      * avant le redemarrage du jeu.
      */
     public void invalidate() {
+        if (anim != null) { anim.fermer(); anim = null; }
         MinecraftClient client = MinecraftClient.getInstance();
         if (id != null && client != null && client.getTextureManager() != null) {
             try {

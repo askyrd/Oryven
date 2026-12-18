@@ -163,6 +163,7 @@ public final class EverGreenPresence {
     private static final java.util.Map<String, String> SLOT_PAR_PREFIXE =
         java.util.Map.ofEntries(
             java.util.Map.entry("capesart", "cape"),
+            java.util.Map.entry("capesanim", "cape"),
             java.util.Map.entry("wings", "back"),
             java.util.Map.entry("hats", "hat"),
             java.util.Map.entry("nametags", "nametag"),

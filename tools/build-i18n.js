@@ -61,6 +61,15 @@ for (const [f, e] of Object.entries(extras)) paires.set(f, e);
     const premier = it.name.split(" ")[0];
     const reste = it.name.slice(premier.length + 1);
     const type = prendre("type", T.types, premier);
+    if (it.description.startsWith("Cape animée")) {
+      const nom = it.name.replace(/^Cape /, "").replace(/ animée$/, "");
+      const mot = prendre("mot", mots, nom);
+      if (type && mot) {
+        paires.set(it.name, "Animated " + mot + " Cape");
+        paires.set(it.description, "Animated cape: " + mot.toLowerCase() + ".");
+      }
+      continue;
+    }
     if (it.description.startsWith("Cape illustr")) {
       const mot = prendre("mot", mots, reste);
       if (type && mot) {

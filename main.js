@@ -2875,6 +2875,13 @@ ipcMain.handle("shop-icons", () => shop.icons());
  * chemin sans l'avoir decompose en « pets.<style> » et retrouve le style
  * dans sa table. Un « pets.../../.. » ne designe aucun style connu et
  * ressort en refus, pas en lecture hors du dossier. */
+/* Les images d'une cape animee, pour l'apercu 3D. A la demande, pour la
+   meme raison que le modele d'un compagnon : une cape animee en pese douze. */
+ipcMain.handle("shop-frames", (_e, id) => {
+  if (typeof id !== "string" || id.length > 64) return { ok: false, error: "identifiant invalide" };
+  return shop.frames(id);
+});
+
 ipcMain.handle("pet-model", (_e, id) => {
   if (typeof id !== "string" || id.length > 64) {
     return { ok: false, error: "identifiant invalide" };

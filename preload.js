@@ -235,6 +235,7 @@ contextBridge.exposeInMainWorld("eg", {
   shopList:      (q)     => ipcRenderer.invoke("shop-list", q),
   shopIcons:     ()      => ipcRenderer.invoke("shop-icons"),
   petModel:      (id)    => ipcRenderer.invoke("pet-model", id),
+  shopFrames:    (id)    => ipcRenderer.invoke("shop-frames", id),
   shopBuy:       (id)    => ipcRenderer.invoke("shop-buy", id),
   cosmeticEquip: (id)    => ipcRenderer.invoke("cosmetic-equip", id),
   cosmeticUnequip:(k)    => ipcRenderer.invoke("cosmetic-unequip", k),

@@ -1,6 +1,8 @@
 "use strict";
 
-const { buildCatalog, CATEGORIES, CATEGORIE_CAPES_ART, STYLES, RARITIES, pieceVisible } = require("./CosmeticCatalog");
+const Animees = require("./CapesAnimees");
+const Effets = require("./cape-effets");
+const { buildCatalog, CATEGORIES, CATEGORIE_CAPES_ART, CATEGORIE_CAPES_ANIM, STYLES, RARITIES, pieceVisible } = require("./CosmeticCatalog");
 /* L'unique source de verite sur ce qui se dessine en jeu. La boutique s'y
    refere plutot que d'en tenir une troisieme copie : l'interface en avait
    deja une, et deux listes qui doivent rester d'accord finissent toujours
@@ -356,7 +358,7 @@ class ShopManager {
       /* Seules les catégories dont l'emplacement est visible (voir
          CosmeticCatalog.SLOTS_VISIBLES) : inutile d'offrir un filtre sur une
          catégorie que la grille ne montre plus. */
-      categories: CATEGORIES.concat([CATEGORIE_CAPES_ART])
+      categories: CATEGORIES.concat([CATEGORIE_CAPES_ART, CATEGORIE_CAPES_ANIM])
         .filter((c) => pieceVisible(c))
         .map((c) => ({ id: c.id, name: c.name })),
       styles: STYLES.map((s) => ({ id: s.id, name: s.name })),
@@ -458,6 +460,18 @@ class ShopManager {
       if (pieceVisible(i)) out[i.id] = i.icon;
     }
     return out;
+  }
+
+  /**
+   * Les images d'une cape animee, pour l'apercu : { ok, images, ms, svg: [..] }.
+   * Une piece qui ne bouge pas, ou inconnue, repond { ok: false }.
+   */
+  frames(id) {
+    const item = this.cosmetics.get(id);
+    if (!item || !item.animation) return { ok: false, error: "piece non animee" };
+    const ap = Animees.apercu(item.style, Effets.svgDuDos);
+    if (!ap) return { ok: false, error: "images absentes" };
+    return { ok: true, images: ap.images, ms: ap.ms, svg: ap.svg };
   }
 
   buy(id) {
@@ -571,7 +585,7 @@ const TRIS = ["price", "price-desc", "name", "rarity"];
  * montrer que ce qu'on peut s'offrir » etaient donc presents dans le
  * balisage, lus par le renderer, implementes dans le coeur, couverts par un
  * test — et inertes chez le joueur. Il choisissait « Actif dans le launcher »
- * et obtenait les 292 pieces au lieu de 16 ; « Dans mon budget » et obtenait
+ * et obtenait les 304 pieces au lieu de 16 ; « Dans mon budget » et obtenait
  * les 292 au lieu de 88. Sans message, puisqu'il ne s'etait rien passe.
  *
  * Le test ne pouvait pas le voir : il montait le vrai renderer et la vraie

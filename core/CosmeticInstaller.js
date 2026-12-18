@@ -128,7 +128,7 @@ const LAUNCHER_SLOTS = new Set(["background"]);
  * Pourquoi trois etats et non deux
  * ------------------------------------------------------------------------
  *
- * (Deux seulement sont peuples aujourd'hui : 292 pieces « jeu » et 16
+ * (Deux seulement sont peuples aujourd'hui : 304 pieces « jeu » et 16
  * « launcher ». « inactif » n'est plus atteint par aucune piece — il reste
  * comme garde, pour qu'un emplacement ajoute sans rendu se signale au lieu
  * de se faire passer pour visible.)
@@ -421,6 +421,19 @@ class CosmeticInstaller {
 
       const dest = path.join(destRacine, dossier, item.style + ".png");
 
+      /* La fiche d'une planche animee (voir _copyOne) voyage avec son image :
+         la cape d'un AUTRE joueur s'anime de la meme facon que la notre. */
+      const fiche = src.replace(/\.png$/, ".json");
+      if (fs.existsSync(fiche)) {
+        const ficheDest = dest.replace(/\.png$/, ".json");
+        try {
+          if (!memeContenu(fiche, ficheDest)) {
+            fs.mkdirSync(path.dirname(ficheDest), { recursive: true });
+            fs.copyFileSync(fiche, ficheDest);
+          }
+        } catch { /* sans fiche, la planche s'afficherait entiere : on ne la laisse pas passer pour une cape */ continue; }
+      }
+
       /* Recopier cent seize fichiers a chaque lancement ne servirait a rien :
          ces textures ne changent qu'avec une version du launcher. On compare
          le CONTENU (voir memeContenu) : la taille seule laissait en place un
@@ -513,6 +526,16 @@ class CosmeticInstaller {
 
     fs.mkdirSync(destDir, { recursive: true });
     fs.copyFileSync(src, path.join(destDir, "active.png"));
+
+    /* Une cape animee est une PLANCHE d'images empilees, accompagnee de
+       <style>.json : { frames, ms }. Le mod decoupe la planche d'apres ce
+       fichier, et sans lui la lirait comme une seule image tres haute.
+       Une cape ordinaire n'en a pas — et celui de la cape precedente doit
+       disparaitre, sinon la nouvelle serait decoupee comme l'ancienne. */
+    const jsonSrc = path.join(this.assetsDir, source, piece.style + ".json");
+    const jsonDest = path.join(destDir, "active.json");
+    if (fs.existsSync(jsonSrc)) fs.copyFileSync(jsonSrc, jsonDest);
+    else fs.rmSync(jsonDest, { force: true });
     return 1;
   }
 

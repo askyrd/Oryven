@@ -71,6 +71,9 @@ public final class CosmeticLibrary {
        peut donc pas croitre sans fin, et n'a pas besoin d'etre purge. */
     private static final Map<String, Identifier> chargees = new HashMap<String, Identifier>();
 
+    /* Les capes animees des autres joueurs : leur planche est decoupee une fois. */
+    private static final Map<String, AnimationTexture> animees = new HashMap<String, AnimationTexture>();
+
     private static boolean lu = false;
 
     private CosmeticLibrary() {
@@ -214,6 +217,7 @@ public final class CosmeticLibrary {
         Piece p = piece(id);
         if (p == null || !p.aTexture()) return null;
 
+        if (animees.containsKey(p.tex)) return animees.get(p.tex).courant();
         if (chargees.containsKey(p.tex)) return chargees.get(p.tex);
 
         Identifier resultat = null;
@@ -222,7 +226,14 @@ public final class CosmeticLibrary {
             Path base = CosmeticState.cosmeticDir();
             if (base != null) {
                 Path fichier = base.resolve("textures").resolve(p.tex);
-                if (Files.isReadable(fichier)) {
+                if (Files.isReadable(fichier) && AnimationTexture.aUneFiche(fichier)) {
+                    AnimationTexture a = AnimationTexture.charger(
+                        fichier, "biblio/" + p.tex.replace('/', '_').replace(".png", ""));
+                    if (a != null) {
+                        animees.put(p.tex, a);
+                        return a.courant();
+                    }
+                } else if (Files.isReadable(fichier)) {
                     in = Files.newInputStream(fichier);
                     BufferedImage image = ImageIO.read(in);
                     MinecraftClient client = MinecraftClient.getInstance();

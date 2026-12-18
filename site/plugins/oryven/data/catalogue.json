@@ -2462,5 +2462,101 @@
   "slot": "cape",
   "style": "treeoflife",
   "rarity": "legendary"
+ },
+ {
+  "id": "capesanim.evergreen-anim",
+  "name": "Cape EverGreen animée",
+  "price": 2050,
+  "slot": "cape",
+  "style": "evergreen-anim",
+  "rarity": "legendary"
+ },
+ {
+  "id": "capesanim.void-anim",
+  "name": "Cape Néant animée",
+  "price": 2100,
+  "slot": "cape",
+  "style": "void-anim",
+  "rarity": "legendary"
+ },
+ {
+  "id": "capesanim.nether-anim",
+  "name": "Cape Nether animée",
+  "price": 1175,
+  "slot": "cape",
+  "style": "nether-anim",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesanim.galaxy-anim",
+  "name": "Cape Galaxie animée",
+  "price": 2300,
+  "slot": "cape",
+  "style": "galaxy-anim",
+  "rarity": "legendary"
+ },
+ {
+  "id": "capesanim.rainbow-anim",
+  "name": "Cape Arc-en-ciel animée",
+  "price": 1025,
+  "slot": "cape",
+  "style": "rainbow-anim",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesanim.thunder-anim",
+  "name": "Cape Foudre animée",
+  "price": 1250,
+  "slot": "cape",
+  "style": "thunder-anim",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesanim.lava-anim",
+  "name": "Cape Lave animée",
+  "price": 1225,
+  "slot": "cape",
+  "style": "lava-anim",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesanim.diamond-anim",
+  "name": "Cape Diamant animée",
+  "price": 1300,
+  "slot": "cape",
+  "style": "diamond-anim",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesanim.water-anim",
+  "name": "Cape Eau animée",
+  "price": 1050,
+  "slot": "cape",
+  "style": "water-anim",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesanim.ender-anim",
+  "name": "Cape Enderman animée",
+  "price": 2350,
+  "slot": "cape",
+  "style": "ender-anim",
+  "rarity": "legendary"
+ },
+ {
+  "id": "capesanim.phoenix-anim",
+  "name": "Cape Phénix animée",
+  "price": 2500,
+  "slot": "cape",
+  "style": "phoenix-anim",
+  "rarity": "legendary"
+ },
+ {
+  "id": "capesanim.comet-anim",
+  "name": "Cape Comète animée",
+  "price": 2450,
+  "slot": "cape",
+  "style": "comet-anim",
+  "rarity": "legendary"
  }
 ]

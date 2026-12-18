@@ -413,11 +413,14 @@ function fresh() {
        illustrees vient s'y ajouter, et le total est la somme des deux. */
     const grille = CATEGORIES.length * STYLES.length;
     const pack = cosmetics.items.filter((i) => i.category === "capesart").length;
+    /* Les capes animees (core/CapesAnimees.js) sont un second pack hors grille. */
+    const animees = cosmetics.items.filter((i) => i.category === "capesanim").length;
 
-    ok(cosmetics.items.filter((i) => i.category !== "capesart").length === grille,
+    ok(cosmetics.items.filter((i) => i.category !== "capesart" && i.category !== "capesanim").length === grille,
        `la grille est complete : ${grille} pieces (${CATEGORIES.length} x ${STYLES.length})`);
     ok(pack === 84, "capes illustrees : " + pack);
-    ok(cosmetics.items.length === grille + pack,
+    ok(animees === require("../core/CapesAnimees").ANIMEES.length, "capes animees : " + animees);
+    ok(cosmetics.items.length === grille + pack + animees,
        "catalogue : " + cosmetics.items.length + " pieces");
 
     /* Celui-la, en revanche, compte vraiment : deux pieces de meme

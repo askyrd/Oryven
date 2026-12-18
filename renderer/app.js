@@ -2578,7 +2578,7 @@ eg.onCosmetiquesResync((d) => {
   }
 
   /* Redessiner seulement l'ecran regarde : refaire la boutique alors que le
-     joueur est sur le Journal ne sert a rien et coute 292 cartes. */
+     joueur est sur le Journal ne sert a rien et coute 304 cartes. */
   const vue = currentView();
   if (vue === "shop") renderShop();
   if (typeof ensureLockerViewer === "function" && vue === "shop") ensureLockerViewer();
@@ -7659,7 +7659,7 @@ function currentView() {
  * tous les deux devant le garde. Mesure faite sur le vrai app.js dans jsdom,
  * avant correction : `shopMeta()` appele 2 fois, et le filtre Rarete affichait
  * 5 entrees la ou 3 etaient attendues. Chaque ecouteur etait double lui aussi,
- * donc un changement de filtre redessinait les 292 cartes deux fois.
+ * donc un changement de filtre redessinait les 304 cartes deux fois.
  *
  * On memorise la promesse EN COURS, pas seulement son resultat : c'est elle
  * qui manquait. L'echec la remet a null, donc une nouvelle ouverture reessaie.
@@ -7712,7 +7712,7 @@ async function initShopUneFois() {
   fill("shopRarity", shopMeta.rarities);
 
   // La recherche attend une pause de frappe : relancer la requete a chaque
-  // touche redessinerait 292 cartes pendant que l'utilisateur tape.
+  // touche redessinerait 304 cartes pendant que l'utilisateur tape.
   let timer = null;
   $("shopSearch").addEventListener("input", () => {
     clearTimeout(timer);
@@ -7938,7 +7938,7 @@ function resumeBoutique(items) {
 /* Rendu par lots                                                      */
 /* ------------------------------------------------------------------ */
 /*
- * La grille construisait ses 292 cartes d'un coup, a chaque changement de
+ * La grille construisait ses 304 cartes d'un coup, a chaque changement de
  * filtre — donc a chaque caractere tape dans la recherche. Depuis les capes
  * illustrees, dont l'icone porte le dessin complet, cela representait
  * environ neuf mille cinq cents rectangles SVG a analyser et poser dans le
