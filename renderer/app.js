@@ -5933,12 +5933,28 @@ function bkObjectifsCalcules() {
     return { o, alloue, pct: Math.min(100, Math.floor((alloue * 100) / o.cible)) };
   });
 }
-/** Quatre chiffres stables tires de l'identifiant du compte : la carte est virtuelle. */
+/**
+ * Le numero de la Carte Oryven : seize chiffres tires de l'UUID du compte.
+ *
+ * Quatre chiffres ne laissaient que 10 000 numeros possibles : au bout de
+ * quelques centaines de joueurs, deux cartes portaient le meme. L'UUID Minecraft
+ * fait 128 bits ; on en prend le reste modulo 10^16. Ce n'est pas une
+ * empreinte, juste une reduction deterministe : un UUID donne toujours le
+ * meme numero, sur n'importe quel appareil, sans rien stocker ni tirer au
+ * hasard. Deux UUID distincts ne collisionnent que si leurs 128 bits ont le
+ * meme reste, soit environ une chance sur 2*10^16 par paire.
+ *
+ * La carte est virtuelle (aucun lien avec une vraie banque) : le numero n'est
+ * qu'un identifiant lisible du compte, qui ne donne aucun droit.
+ */
+function numeroCarteOryven(uuid) {
+  const hex = String(uuid || "").replace(/-/g, "").toLowerCase();
+  if (!/^[0-9a-f]{32}$/.test(hex)) return "";
+  const n = (BigInt("0x" + hex) % 10000000000000000n).toString().padStart(16, "0");
+  return n.replace(/(\d{4})(?=\d)/g, "$1 ");
+}
 function bkNumeroCarte() {
-  const u = String((cfg && cfg.account && cfg.account.uuid) || "").replace(/[^0-9a-f]/gi, "");
-  let h = 7;
-  for (const c of u) h = (h * 31 + parseInt(c, 16)) % 10000;
-  return String(h).padStart(4, "0");
+  return numeroCarteOryven(cfg && cfg.account && cfg.account.uuid) || "•••• •••• •••• ••••";
 }
 
 /* -- Petites briques ----------------------------------------------------- */
@@ -6029,7 +6045,7 @@ function bkCarteVirtuelle() {
   haut.append(el("span", "bank-carte-marque", "Oryven Client"), el("span", "bank-carte-niveau", bkNiveau() === "basic" ? "Carte Oryven" : bkNomCompte()));
   const bas = el("div", "bank-carte-bas");
   bas.append(el("span", "", (cfg && cfg.account && cfg.account.name) || ""), el("span", "", "Virtuelle"));
-  c.append(haut, el("span", "bank-puce", ""), el("span", "bk-cv-num", "•••• •••• •••• " + bkNumeroCarte()), bas);
+  c.append(haut, el("span", "bank-puce", ""), el("span", "bk-cv-num", bkNumeroCarte()), bas);
   c.addEventListener("click", () => bkOuvrir("compte"));
   c.addEventListener("keydown", (ev) => { if (ev.key === "Enter") bkOuvrir("compte"); });
   return c;

@@ -155,8 +155,27 @@ async function ouvrirBanque(m) {
     ok(stats[0] === String(entrees) && stats[1] === String(sorties) && stats[2] === String(entrees - sorties),
        "entrees, sorties et bilan sur 30 jours = somme des tranches du relais");
     ok(d.querySelectorAll(".bk-op").length === 2, "dernieres operations : les mouvements d'argent seulement (pas les cosmetiques)");
-    ok(/•••• •••• •••• \d{4}$/.test(d.querySelector(".bk-cv-num").textContent)
-       && !d.querySelector(".bk-cv").textContent.includes("48600871"), "la carte est virtuelle : quatre chiffres, jamais l'identifiant");
+    /* app.js est en mode strict : ses fonctions ne sortent pas de l'evaluation.
+       On en extrait le texte de la fonction pure et on la rejoue ici. */
+    const numeroCarteOryven = new Function(
+      app.match(/function numeroCarteOryven\([\s\S]*?\r?\n\}\r?\n/)[0] + "; return numeroCarteOryven;")();
+    const numCarte = d.querySelector(".bk-cv-num").textContent;
+    ok(/^\d{4} \d{4} \d{4} \d{4}$/.test(numCarte)
+       && !d.querySelector(".bk-cv").textContent.includes("48600871"), "la carte porte seize chiffres, jamais l'UUID brut");
+    ok(numCarte === numeroCarteOryven("48600871-bd2c-4a6c-9c65-0cbc5ce684d3")
+       && numCarte === numeroCarteOryven("48600871BD2C4A6C9C650CBC5CE684D3"),
+       "le numero ne depend que de l'UUID (avec ou sans tirets, majuscules ou non)");
+    {
+      const vus = new Set();
+      /* Des UUID distincts et reproductibles : l'empreinte de i (un generateur
+         maison en avait produit en double, ce qui faussait le test). */
+      for (let i = 0; i < 20000; i++) {
+        const h = require("crypto").createHash("sha256").update("carte-" + i).digest("hex").slice(0, 32);
+        vus.add(numeroCarteOryven(h));
+      }
+      ok(vus.size === 20000, "20 000 UUID differents donnent 20 000 numeros differents");
+    }
+    ok(numeroCarteOryven("") === "" && numeroCarteOryven("pas-un-uuid") === "", "un UUID absent ou invalide ne donne aucun numero");
     ok([...d.querySelectorAll(".bk-cpt strong")].some((x) => x.textContent === "Portefeuille Invest"),
        "Mes comptes : le portefeuille Invest apparait quand il vaut quelque chose");
     ok(d.querySelectorAll(".bk-action").length === 5, "cinq operations : Deposer, Retirer, Virement, Recevoir, Historique");
