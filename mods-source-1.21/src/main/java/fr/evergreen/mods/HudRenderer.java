@@ -86,6 +86,12 @@ public final class HudRenderer {
                     i--;
                 }
             }
+            /* Les notifications du launcher, par-dessus les mods. */
+            try {
+                NotifsEverGreen.rendre(context, Math.round(context.getScaledWindowWidth() / facteur));
+            } catch (RuntimeException | LinkageError e) {
+                EverGreenModsEntrypoint.LOGGER.warn("Notifications en jeu en echec : " + e);
+            }
         } finally {
             /* finally : une exception qui echapperait au filet ci-dessus
                laisserait sinon la matrice empilee, et tout le HUD du jeu

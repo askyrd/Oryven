@@ -474,6 +474,19 @@ const localApi = new LocalApi(console, {
   },
 
   onOuvrirDossier: (quoi) => ouvrirDossierJeu(quoi),
+
+  /* Chat d'amis depuis le jeu : memes regles et meme client que le launcher
+     (core/Social.js valide la forme, le relais applique les regles). Seules
+     trois operations passent, voir api/server.js. */
+  onSocial: async (op, donnees) => {
+    if (!liveSession) return { ok: false, error: "compte_hors_ligne", message: "Connecte-toi avec un compte Microsoft." };
+    const r = await social.operation(op, donnees || {});
+    if (op === "unread" && r && r.ok === true) {
+      try { notifs.observerMessages(r); } catch { /* une notification ratee ne bloque pas le chat */ }
+    }
+    return r;
+  },
+  onNotifs: (apres) => notifs.depuis(apres),
 });
 
 /**
@@ -4932,6 +4945,32 @@ ipcMain.handle("social-op", async (_e, op, donnees) => {
   }
   return r;
 });
+
+/* Pendant qu'une partie tourne, le launcher n'est plus regarde : sa fenetre
+   peut etre reduite, et son propre releve dependait de ce qu'elle affiche. Or
+   les notifications du jeu naissent ici. On releve donc nous-memes, a un
+   rythme doux (le relais limite les appels) et seulement en jeu. */
+let releveJeuTic = 0;
+setInterval(async () => {
+  if (parties.size === 0 || !liveSession) return;
+  releveJeuTic++;
+  try {
+    const r = await social.operation("unread", {});
+    if (r && r.ok === true) notifs.observerMessages(r);
+    if (releveJeuTic % 4 === 0) {
+      const res = await friends.list();
+      if (res && res.ok === true && Array.isArray(res.friends)) {
+        observerNotifs({
+          demandes: (res.incoming || [])
+            .map((d) => String((d && (d.requester_pseudo || d.other_pseudo)) || ""))
+            .filter(Boolean),
+        });
+      }
+    }
+  } catch (e) {
+    console.warn("Releve en jeu : " + (e && e.message));
+  }
+}, 10000).unref();
 
 const cosmeticRelay = createCosmeticClient(relayPost);
 

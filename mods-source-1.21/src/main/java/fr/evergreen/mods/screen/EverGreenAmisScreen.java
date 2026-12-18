@@ -281,13 +281,17 @@ public class EverGreenAmisScreen extends Screen {
            vient chercher, et la lire suppose de ne pas parcourir la ligne. */
         Draw.rect(ctx, PAD + 8, y + ROW_H / 2 - 2, 4, 4,
                   a.enLigne() ? Draw.ACCENT_T : Draw.alpha(Draw.LINE, 200));
-        Draw.text(ctx, Draw.truncate(a.pseudo(), w - 130), PAD + 18, y + 7,
+        Draw.text(ctx, Draw.truncate(a.pseudo(), w - 200), PAD + 18, y + 7,
                   a.enLigne() ? Draw.TEXT : Draw.TEXT2);
 
         if (!a.enLigne()) {
             String m = "hors ligne";
-            Draw.text(ctx, m, PAD + w - 84 - Draw.width(m), y + 7, Draw.MUTED);
+            Draw.text(ctx, m, PAD + w - 140 - Draw.width(m), y + 7, Draw.MUTED);
         }
+
+        /* Le chat avec cet ami : ouvre la conversation, sans quitter la partie. */
+        bouton(ctx, PAD + w - 130, y + 3, 50, "CHAT", mouseX, mouseY, Draw.ACCENT_T,
+            () -> this.client.setScreen(new EverGreenChatScreen(this, a.uuid(), a.pseudo(), a.enLigne())));
 
         bouton(ctx, PAD + w - 76, y + 3, 68, "RETIRER", mouseX, mouseY, Draw.LINE,
             () -> AmisEverGreen.retirer(a.pseudo(), (err) -> {

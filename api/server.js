@@ -385,6 +385,10 @@ function createApi(options = {}) {
   const onAmiDemande = typeof options.onAmiDemande === "function" ? options.onAmiDemande : null;
   const onAmiReponse = typeof options.onAmiReponse === "function" ? options.onAmiReponse : null;
   const onAmiRetrait = typeof options.onAmiRetrait === "function" ? options.onAmiRetrait : null;
+  /* Chat prive d'amis (envoyer, lire une conversation, non-lus) et file de
+     notifications, relayes par le launcher pour la meme raison que la liste. */
+  const onSocial = typeof options.onSocial === "function" ? options.onSocial : null;
+  const onNotifs = typeof options.onNotifs === "function" ? options.onNotifs : null;
 
   /* Ouvrir un dossier du jeu dans l'explorateur.
    *
@@ -663,6 +667,65 @@ function createApi(options = {}) {
         incoming: (r.incoming || []).map(nu),
         outgoing: (r.outgoing || []).map(nu),
       });
+    }
+
+    /* --- Chat d'amis depuis le jeu ---
+     *
+     * Trois operations seulement : envoyer, lire une conversation, releve des
+     * non-lus. Les groupes restent au launcher. Les formes sont verifiees
+     * par le launcher (core/Social.js), les regles (amis acceptes, 500
+     * caracteres, cadence) par le relais : cette route ne fait que passer. */
+    if (req.method === "POST" && url.pathname === "/v1/social") {
+      if (!jetonValide(req.headers["x-evergreen-local"])) {
+        store.stats.rejected++;
+        return json(res, 401, { error: "jeton local invalide" });
+      }
+      if (!onSocial) return json(res, 501, { error: "aucun launcher a l'ecoute" });
+
+      let body;
+      try {
+        body = objetJson(await readBody(req, 4096));
+      } catch (e) {
+        if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
+        return json(res, 400, { error: "corps illisible" });
+      }
+      const op = typeof body.op === "string" ? body.op : "";
+      if (op !== "send" && op !== "thread" && op !== "unread") {
+        return json(res, 400, { error: "operation inconnue" });
+      }
+      const donnees = Object.assign({}, body);
+      delete donnees.op;
+
+      let r;
+      try {
+        r = await onSocial(op, donnees);
+      } catch (e) {
+        log.warn("Chat : operation refusee — " + (e && e.message));
+        return json(res, 502, { error: "relais injoignable" });
+      }
+      /* Le resultat part tel quel, ok:false compris : le jeu affiche le motif
+         (« Vous n'etes plus amis », « trop de messages »...). */
+      return json(res, 200, r && typeof r === "object" ? r : { ok: false, error: "indisponible" });
+    }
+
+    /* --- Notifications destinees au jeu ---
+     *
+     * Le jeu demande ce qui est ARRIVE DEPUIS le dernier repere qu'il connait
+     * (apres=<id>). Sans repere, il n'obtient rien d'ancien : seulement le
+     * repere courant — une notification vieille de trois jours ne doit pas
+     * surgir a l'ouverture de la partie. */
+    if (req.method === "GET" && url.pathname === "/v1/notifs") {
+      if (!jetonValide(req.headers["x-evergreen-local"])) {
+        store.stats.rejected++;
+        return json(res, 401, { error: "jeton local invalide" });
+      }
+      if (!onNotifs) return json(res, 501, { error: "aucun launcher a l'ecoute" });
+      const apres = String(url.searchParams.get("apres") || "");
+      if (apres.length > 40 || !/^[0-9a-z]*$/.test(apres)) return json(res, 400, { error: "repere invalide" });
+      let r;
+      try { r = await onNotifs(apres); }
+      catch (e) { return json(res, 502, { error: "indisponible" }); }
+      return json(res, 200, r && typeof r === "object" ? r : { ok: false });
     }
 
     /* --- Gerer ses amis depuis le jeu ---

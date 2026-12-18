@@ -76,6 +76,11 @@ class LocalApi {
     this.onServeurRetrait = typeof opts.onServeurRetrait === "function"
       ? opts.onServeurRetrait : null;
     this.onShaders = typeof opts.onShaders === "function" ? opts.onShaders : null;
+    /* Chat d'amis et notifications en jeu : sans ces deux lignes (et leur
+       passage a createApi plus bas), main.js fournirait les rappels pour
+       rien, comme onServeurRetrait l'a deja ete. */
+    this.onSocial = typeof opts.onSocial === "function" ? opts.onSocial : null;
+    this.onNotifs = typeof opts.onNotifs === "function" ? opts.onNotifs : null;
     this.onStatutServeurs = typeof opts.onStatutServeurs === "function" ? opts.onStatutServeurs : null;
     this.onProfilsHud = typeof opts.onProfilsHud === "function" ? opts.onProfilsHud : null;
     this.onProfilHud = typeof opts.onProfilHud === "function" ? opts.onProfilHud : null;
@@ -128,6 +133,8 @@ class LocalApi {
         onServeur: this.onServeur,
         onServeurRetrait: this.onServeurRetrait,
         onShaders: this.onShaders,
+        onSocial: this.onSocial,
+        onNotifs: this.onNotifs,
         onStatutServeurs: this.onStatutServeurs,
         onProfilsHud: this.onProfilsHud,
         onProfilHud: this.onProfilHud,

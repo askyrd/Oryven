@@ -523,7 +523,7 @@ public class EverGreenAmisScreen extends Screen {
 
         final boolean arme = retraitArme(a.pseudo);
 
-        Draw.text(ctx, Draw.truncate(a.pseudo, w - 130), x + 18, y + (ROW_H - 8) / 2,
+        Draw.text(ctx, Draw.truncate(a.pseudo, w - 190), x + 18, y + (ROW_H - 8) / 2,
                   a.enLigne ? Draw.TEXT : Draw.TEXT2);
 
         /* Le bouton de retrait, puis l'etat a sa gauche.
@@ -542,8 +542,20 @@ public class EverGreenAmisScreen extends Screen {
                    public void run() { basculerRetrait(pseudo); }
                });
 
+        /* Le chat avec cet ami : ouvre la conversation, sans quitter la partie. */
+        final int cw = 40;
+        final int cx = bx - 6 - cw;
+        final String uuidAmi = a.uuid;
+        final boolean enLigneAmi = a.enLigne;
+        bouton(ctx, mouseX, mouseY, cx, by, cw, bh, "Chat", Draw.ACCENT_T, new Runnable() {
+            public void run() {
+                EverGreenAmisScreen.this.client.setScreen(
+                    new EverGreenChatScreen(EverGreenAmisScreen.this, uuidAmi, pseudo, enLigneAmi));
+            }
+        });
+
         String etat = a.enLigne ? "en ligne" : "hors ligne";
-        Draw.text(ctx, etat, bx - 8 - Draw.width(etat), y + (ROW_H - 8) / 2,
+        Draw.text(ctx, etat, cx - 8 - Draw.width(etat), y + (ROW_H - 8) / 2,
                   a.enLigne ? Draw.ACCENT : Draw.MUTED);
     }
 

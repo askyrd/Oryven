@@ -354,6 +354,25 @@ class Notifications {
     return this._creees - creeesAvant;
   }
 
+  /**
+   * Ce qui est arrive APRES la notification `apres`, pour le jeu.
+   *
+   * - repere inconnu ou vide : aucune notification, seulement le repere courant.
+   *   Le jeu qui s'ouvre ne doit pas rejouer les annonces des jours passes.
+   * - le journal est borne (MAX) : un repere sorti du journal vaut « inconnu ».
+   *
+   * Les champs rendus sont ceux qu'on AFFICHE ; rien d'interne ne part.
+   */
+  depuis(apres) {
+    const dernier = this.liste.length ? this.liste[this.liste.length - 1].id : "";
+    const i = apres ? this.liste.findIndex((n) => n.id === apres) : -1;
+    if (i < 0) return { ok: true, notifs: [], dernier };
+    const neuves = this.liste.slice(i + 1, i + 1 + 20).map((n) => ({
+      id: n.id, type: n.type, titre: n.titre, note: n.note, ton: n.ton,
+    }));
+    return { ok: true, notifs: neuves, dernier: neuves.length ? neuves[neuves.length - 1].id : apres };
+  }
+
   /** Les notifications, la plus recente d'abord, et le compte de non-lues. */
   etat() {
     return {
