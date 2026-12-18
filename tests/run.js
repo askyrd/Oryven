@@ -211,6 +211,16 @@ if (typeof w.matchMedia !== "function") {
 
 process.on("unhandledRejection", (r) => errors.push("promesse rejetee: " + (r && r.stack || r)));
 
+/* La traduction se charge avant app.js, comme dans index.html. ORYVEN_LANG=en rejoue
+   tout le banc en anglais : les erreurs d'execution de la traduction y apparaissent. */
+try {
+  if (process.env.ORYVEN_LANG === "en") w.localStorage.setItem("oryven.langue", "en");
+  w.eval(fs.readFileSync(path.join(DIR, "i18n-en.js"), "utf8"));
+  w.eval(fs.readFileSync(path.join(DIR, "i18n.js"), "utf8"));
+} catch (e) {
+  errors.push("chargement i18n: " + e.stack);
+}
+
 // Charge app.js dans la fenetre
 try {
   w.eval(fs.readFileSync(path.join(DIR, "app.js"), "utf8"));
@@ -493,6 +503,17 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     // le script en silence, code de retour 0 : aucune sortie, aucun echec
     // signale. Le pire comportement possible pour un banc de test.
     errors.push("scenario interrompu: " + (e && e.stack || e));
+  }
+
+  /* ORYVEN_I18N_RESTE=1 : liste ce qui est reste en francais a l'ecran apres le scenario. */
+  if (process.env.ORYVEN_I18N_RESTE) {
+    const vus = new Set();
+    const marche = w.document.createTreeWalker(w.document.body, 4);
+    for (let n = marche.nextNode(); n; n = marche.nextNode()) {
+      const v = n.nodeValue.replace(/\s+/g, " ").trim();
+      if (v.length > 3 && /[A-Za-z]{3}/.test(v)) vus.add(v);
+    }
+    fs.writeFileSync(process.env.ORYVEN_I18N_RESTE, [...vus].join("\n"));
   }
 
   console.log("\n--- Etat de l'interface ---");

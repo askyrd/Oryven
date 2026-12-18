@@ -1765,6 +1765,7 @@ async function chargerProfils(version) {
   sel.textContent = "";
   for (const p of liste) {
     const o = el("option", null, p.nom);
+    o.setAttribute("data-no-i18n", "");
     o.value = p.id;
     sel.appendChild(o);
   }
@@ -3762,7 +3763,10 @@ function chatPeindreFil(defile) {
           : new Date(m.at).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })));
     }
     const bulle = el("div", "chat-msg" + (m.moi ? " moi" : ""));
-    bulle.appendChild(el("div", "chat-texte", m.texte));
+    /* Le texte d'un ami n'est jamais traduit (voir renderer/i18n.js). */
+    const contenu = el("div", "chat-texte", m.texte);
+    contenu.setAttribute("data-no-i18n", "");
+    bulle.appendChild(contenu);
     bulle.appendChild(el("div", "chat-heure", chatHeure(m.at)));
     fil.appendChild(bulle);
   }
@@ -4159,6 +4163,7 @@ function grpDetail(g) {
     choix.id = "grpInviteChoix";
     for (const f of candidats) {
       const o = el("option", null, String(f.other_pseudo || "?"));
+      o.setAttribute("data-no-i18n", "");
       o.value = String(f.other_uuid);
       choix.appendChild(o);
     }
@@ -8901,10 +8906,18 @@ brancherWidget("supportBtn", "supportMenu");
   poser("supportSite", liens.site);
 })();
 
-/* Langue : le choix est enregistre et affiche ici. La traduction du reste de
-   l'interface est branchee par i18n.js (chantier suivant). */
+/* Langue : le choix est enregistre dans la configuration ET memorise sur place
+   (renderer/i18n.js le lit des le chargement, avant que la configuration soit
+   arrivee : sans cela l'ecran s'afficherait en francais un instant). Changer
+   de langue recharge la fenetre : le francais d'origine revient tel quel. */
 function majWidgetLangue() {
   const l = cfg && cfg.langue === "en" ? "en" : "fr";
+  const i18n = window.OryvenI18n;
+  if (i18n && i18n.langueStockee(window) !== l) {
+    i18n.memoriser(window, l);
+    /* Seulement si la memorisation a tenu : sinon on rechargerait sans fin. */
+    if (i18n.langueStockee(window) === l) { location.reload(); return; }
+  }
   $("langueCode").textContent = l.toUpperCase();
   document.querySelectorAll("#langueMenu [data-langue]").forEach((b) => b.classList.toggle("on", b.dataset.langue === l));
   document.documentElement.lang = l;
@@ -8913,6 +8926,5 @@ document.querySelectorAll("#langueMenu [data-langue]").forEach((b) => b.addEvent
   $("langueMenu").hidden = true;
   cfg = await eg.cfgSet({ langue: b.dataset.langue });
   majWidgetLangue();
-  if (typeof appliquerLangue === "function") appliquerLangue();
 }));
 majWidgetLangue();

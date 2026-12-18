@@ -1,0 +1,26 @@
+{
+ "types": {"Cape":"Cape","Ailes":"Wings","Auréole":"Halo","Chapeau":"Hat","Particules":"Particles","Compagnon":"Companion","Émote":"Emote","Élimination":"Kill effect","Traînée":"Trail","Empreintes":"Footprints","Étiquette":"Nametag","Viseur":"Crosshair","Fond":"Background","Animation":"Animation"},
+ "categories": {"Capes classiques":"Classic capes","Ailes":"Wings","Auréoles":"Halos","Chapeaux":"Hats","Particules":"Particles","Compagnons":"Companions","Émotes":"Emotes","Effets d'élimination":"Kill effects","Traînées":"Trails","Empreintes":"Footprints","Étiquettes":"Nametags","Viseurs":"Crosshairs","Fonds de launcher":"Launcher backgrounds","Animations":"Animations","Capes illustrées":"Illustrated capes"},
+ "rarities": {"Commun":"Common","Rare":"Rare","Épique":"Epic","Légendaire":"Legendary"},
+ "styles": {
+  "Émeraude":["Emerald","a deep green of cut stone"],
+  "Forêt":["Forest","the shades of damp undergrowth"],
+  "Feu":["Fire","crossed by bright embers"],
+  "Glace":["Ice","a glacier blue"],
+  "Dragon":["Dragon","marked with ancient scales"],
+  "Galaxie":["Galaxy","studded with stardust"],
+  "Cristal":["Crystal","with translucent facets"],
+  "Ombre":["Shadow","that swallows the light"],
+  "Arc-en-ciel":["Rainbow","with shifting colours"],
+  "Foudre":["Lightning","run through by electric arcs"],
+  "Néon":["Neon","a saturated glow of urban night"],
+  "Nature":["Nature","where the sap runs"],
+  "Sakura":["Sakura","strewn with petals"],
+  "Mystique":["Mystic","loaded with ancient signs"],
+  "Cyber":["Cyber","gridded with circuits"],
+  "Océan":["Ocean","where the swell rolls"]
+ },
+ "mots": {
+  "EverGreen":"Oryven","Néant":"Void","Nether":"Nether","End":"End","Ciel":"Sky","Crépuscule":"Dusk","Aurore":"Dawn","Nuit":"Night","Volcan":"Volcano","Neige":"Snow","Jungle":"Jungle","Désert":"Desert","Savane":"Savanna","Montagne":"Mountain","Caverne":"Cavern","Lave":"Lava","Fierté":"Pride","Pastel":"Pastel","Étoiles":"Stars","Nuages":"Clouds","Pluie":"Rain","Bambou":"Bamboo","Cerisier":"Cherry tree","Roses":"Roses","Lotus":"Lotus","Feuillage":"Foliage","Feuille":"Leaf","Fleurs":"Flowers","Vent":"Wind","Spirale":"Spiral","Chaînes":"Chains","Diamant":"Diamond","Or":"Gold","Fer":"Iron","Charbon":"Coal","Redstone":"Redstone","Lapis":"Lapis","Améthyste":"Amethyst","Quartz":"Quartz","Obsidienne":"Obsidian","Antique":"Antique","Blaze":"Blaze","Wither":"Wither","Enderman":"Enderman","Creeper":"Creeper","Squelette":"Skeleton","Zombie":"Zombie","Araignée":"Spider","Loup":"Wolf","Renard":"Fox","Panda":"Panda","Chat":"Cat","Lapin":"Rabbit","TNT":"TNT","Explosion":"Explosion","Eau":"Water","Terre":"Earth","Tech":"Tech","Furtive":"Stealth","Gamer":"Gamer","Level Up":"Level Up","Pirate":"Pirate","Chevalier":"Knight","Phénix":"Phoenix","Ange":"Angel","Démon":"Demon","Rune":"Rune","Lune":"Moon","Soleil":"Sun","Comète":"Comet","Arbre de Vie":"Tree of Life","Nature":"Nature"
+ }
+}
