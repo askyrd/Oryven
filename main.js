@@ -1607,7 +1607,7 @@ app.whenReady().then(async () => {
           "script-src 'self';",
           "style-src 'self';",
           "font-src 'self';",
-          "img-src 'self' data: blob: https://crafatar.com https://textures.minecraft.net;",
+          "img-src 'self' data: blob: https://crafatar.com https://mc-heads.net https://textures.minecraft.net;",
           "media-src 'self';",
           "worker-src blob:;",
           "connect-src 'none';",

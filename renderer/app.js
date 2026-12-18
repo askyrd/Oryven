@@ -3333,6 +3333,12 @@ function frTeteUrl(uuid) {
     ? "https://crafatar.com/avatars/" + brut + "?size=64&overlay" : "";
 }
 
+/** La meme tete chez un second fournisseur, si le premier ne repond pas. */
+function frTeteSecours(uuid) {
+  const brut = String(uuid || "").replace(/-/g, "").toLowerCase();
+  return /^[0-9a-f]{32}$/.test(brut) ? "https://mc-heads.net/avatar/" + brut + "/64" : "";
+}
+
 /** Une tete de joueur seule, sans pastille : membres de groupe, bulles de chat. */
 function frTete(uuid, pseudo, cls) {
   const face = el("div", cls || "fr-face");
@@ -3344,7 +3350,13 @@ function frTete(uuid, pseudo, cls) {
     img.loading = "lazy";
     img.decoding = "async";
     img.referrerPolicy = "no-referrer";
-    img.addEventListener("error", () => img.remove());
+    /* Un service de skins qui tombe ne doit pas laisser des visages vides :
+       un second essai chez un autre fournisseur, puis la pastille coloree. */
+    img.addEventListener("error", () => {
+      const secours = frTeteSecours(uuid);
+      if (secours && img.dataset.secours !== "1") { img.dataset.secours = "1"; img.src = secours; }
+      else img.remove();
+    });
     img.src = url;
     face.appendChild(img);
   }
