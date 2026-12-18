@@ -53,7 +53,8 @@ console.log("\n=== Les planches du disque correspondent a la liste ===");
     if (!fs.existsSync(f + ".png") || !fs.existsSync(f + ".json")) { identiques = false; continue; }
     const img = lire(f + ".png");
     if (img.largeur !== s.png.largeur || img.hauteur !== s.png.hauteur || !img.pixels.equals(s.png.pixels)) identiques = false;
-    if (fs.readFileSync(f + ".json", "utf8") !== s.json) fichesOk = false;
+    /* Les fins de ligne ne comptent pas : git (core.autocrlf) reecrit ces fiches en CRLF sur un poste Windows, le contenu reste le meme. */
+    if (fs.readFileSync(f + ".json", "utf8").replace(/\r\n/g, "\n") !== s.json) fichesOk = false;
     const fiche = JSON.parse(fs.readFileSync(f + ".json", "utf8"));
     if (img.largeur !== 64 || img.hauteur !== 32 * fiche.frames) fichesOk = false;
   }
