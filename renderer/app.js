@@ -1862,6 +1862,71 @@ function vsOnglet(nom) {
      compte. */
   if (VS_CONTENU.has(nom)) peindreDossiers();
   if (nom === "serveurs") peindreVsServeurs();
+  if (nom === "options") peindreOptionsMc();
+}
+
+/* --------------------------------------------------------------------
+   Options Minecraft (options.txt de la version du panneau)
+   -------------------------------------------------------------------- */
+
+/* La valeur affichee tant que le fichier n'a pas la cle : celle du jeu, pas la
+   notre. Rien n'est ecrit tant que le joueur ne touche pas au reglage. */
+const OPTIONS_MC = [
+  { cle: "renderDistance", nom: "Distance d'affichage", type: "plage", min: 2, max: 32, pas: 1, def: 12, fmt: (v) => v + " chunks" },
+  { cle: "maxFps", nom: "Images par seconde max.", type: "plage", min: 10, max: 260, pas: 10, def: 120, fmt: (v) => (v >= 260 ? "Illimite" : v + " FPS") },
+  { cle: "enableVsync", nom: "Synchronisation verticale", type: "case", def: true },
+  { cle: "fov", nom: "Champ de vision", type: "plage", min: 30, max: 110, pas: 1, def: 70, fmt: (v) => v + "°" },
+  { cle: "guiScale", nom: "Taille de l'interface", type: "plage", min: 0, max: 4, pas: 1, def: 0, fmt: (v) => (v === 0 ? "Auto" : String(v)) },
+  { cle: "gamma", nom: "Luminosite", type: "plage", min: 0, max: 1, pas: 0.05, def: 0.5, fmt: (v) => Math.round(v * 100) + " %" },
+  { cle: "mouseSensitivity", nom: "Sensibilite de la souris", type: "plage", min: 0, max: 1, pas: 0.01, def: 0.5, fmt: (v) => Math.round(v * 100) + " %" },
+  { cle: "soundCategory_master", nom: "Volume principal", type: "plage", min: 0, max: 1, pas: 0.05, def: 1, fmt: (v) => Math.round(v * 100) + " %" },
+  { cle: "particles", nom: "Particules", type: "plage", min: 0, max: 2, pas: 1, def: 0, fmt: (v) => ["Toutes", "Reduites", "Minimales"][v] },
+  { cle: "viewBobbing", nom: "Balancement de la vue", type: "case", def: true },
+  { cle: "entityShadows", nom: "Ombres des entites", type: "case", def: true },
+  { cle: "showSubtitles", nom: "Sous-titres", type: "case", def: false },
+];
+
+let optionsMcSeq = 0;
+
+async function peindreOptionsMc() {
+  const zone = $("vsOptions"), etat = $("vsOptionsEtat");
+  if (!zone) return;
+  const seq = ++optionsMcSeq;
+  const r = await eg.optionsMcLire(vsVersion).catch(() => null);
+  if (seq !== optionsMcSeq) return;           // un autre appel plus recent a repris la main
+  zone.textContent = "";
+  if (!r || r.ok !== true) { etat.textContent = "Impossible de lire options.txt de cette version."; return; }
+  etat.textContent = r.existe
+    ? "" : "Pas encore de options.txt : le jeu le creera au premier lancement ; tes choix y seront deja.";
+
+  const poser = async (cle, valeur, libelle) => {
+    const x = await eg.optionsMcPoser(vsVersion, { [cle]: valeur }).catch(() => null);
+    if (x && x.ok) { etat.textContent = libelle + " : enregistre."; return true; }
+    etat.textContent = (x && x.message) || "Reglage refuse.";
+    peindreOptionsMc();                        // remet l'affichage sur ce que le fichier dit vraiment
+    return false;
+  };
+
+  for (const o of OPTIONS_MC) {
+    const actuel = r.valeurs[o.cle] !== undefined ? r.valeurs[o.cle] : o.def;
+    const ligne = el("label", "vs-opt");
+    ligne.appendChild(el("span", "vs-opt-nom", o.nom));
+    if (o.type === "case") {
+      const c = document.createElement("input");
+      c.type = "checkbox"; c.checked = actuel === true;
+      c.addEventListener("change", () => poser(o.cle, c.checked, o.nom));
+      ligne.appendChild(c);
+    } else {
+      const s = document.createElement("input");
+      s.type = "range"; s.min = o.min; s.max = o.max; s.step = o.pas; s.value = actuel;
+      const val = el("span", "vs-opt-val", o.fmt(Number(actuel)));
+      s.addEventListener("input", () => { val.textContent = o.fmt(Number(s.value)); });
+      s.addEventListener("change", () => poser(o.cle, Number(s.value), o.nom));
+      ligne.appendChild(s);
+      ligne.appendChild(val);
+    }
+    zone.appendChild(ligne);
+  }
 }
 
 /* --------------------------------------------------------------------

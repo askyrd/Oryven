@@ -5299,6 +5299,23 @@ ipcMain.handle("dossiers-jeu", (_e, versionId) => {
   return DossiersJeu.inventaire(gameDirPour(v));
 });
 
+/* Le panneau « Options Minecraft » : lit et ecrit options.txt du dossier de
+   jeu de CETTE version (celui du profil, pas le reglage global). Voir
+   core/OptionsJeu.js. Ecrire pendant une partie ne servirait a rien : le jeu
+   reecrit le fichier en se fermant. */
+ipcMain.handle("options-mc-lire", (_e, version) => {
+  const v = typeof version === "string" && version.length <= 64 ? version : null;
+  return OptionsJeu.lireOptions(gameDirPour(v));
+});
+ipcMain.handle("options-mc-poser", (_e, version, patch) => {
+  const v = typeof version === "string" && version.length <= 64 ? version : null;
+  if (parties.size > 0) {
+    return { ok: false, error: "partie_en_cours", message: "Ferme le jeu pour changer ses options : il les reecrit en se fermant." };
+  }
+  const r = OptionsJeu.poserOptions(gameDirPour(v), patch);
+  return r.ok ? r : { ok: false, error: "refuse", message: r.error };
+});
+
 ipcMain.handle("profils-list", (_e, version) => {
   const v = typeof version === "string" ? version : (cfg.lastVersion || "");
   const { profils, actif, cree } = Profils.assurerProfil(cfg, v);

@@ -3022,6 +3022,12 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   padding: 4px 6px; cursor: pointer; border-radius: 6px;
 }
 .maj-fermer:hover { color: inherit; background: var(--surface2); }
+.vs-opts { display: grid; gap: 4px; max-width: 560px; }
+.vs-opt { display: grid; grid-template-columns: 200px 1fr 90px; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--surface2); font-size: 13px; }
+.vs-opt input[type="checkbox"] { justify-self: start; grid-column: 2; }
+.vs-opt input[type="range"] { width: 100%; accent-color: var(--accent); }
+.vs-opt-nom { color: inherit; }
+.vs-opt-val { color: var(--dim); text-align: right; font-variant-numeric: tabular-nums; }
 .maj-bandeau.erreur { border-color: #e06c6c; }
 .maj-barre { flex: 0 0 160px; height: 6px; border-radius: 3px; background: var(--surface2); overflow: hidden; }
 .maj-barre[hidden], .maj-bandeau [hidden] { display: none; }

@@ -68,36 +68,40 @@ function ecrireAtomique(fichier, contenu) {
 }
 
 /**
- * Pose `fullscreen:true|false` dans options.txt.
+ * Remplace (ou ajoute) des lignes `cle:valeur` dans options.txt, et RIEN d'autre.
  *
- * @param {string} gameDir  dossier .minecraft
- * @param {boolean} actif
- * @returns {{ok: boolean, change?: boolean, error?: string}}
+ * C'est la mecanique de poserPleinEcran, generalisee : memes garanties (le reste
+ * du fichier octet pour octet, fin de ligne d'origine, doublons retires, ecriture
+ * atomique), pour n'importe quel ensemble de cles.
+ *
+ * @param {string} gameDir
+ * @param {Object<string,string>} lignes  cle -> valeur DEJA formatee pour le fichier
  */
-function poserPleinEcran(gameDir, actif) {
+function poserLignes(gameDir, lignes) {
   if (typeof gameDir !== "string" || !gameDir) {
     return { ok: false, error: "dossier de jeu inconnu" };
   }
+  const cles = Object.keys(lignes);
+  for (const c of cles) {
+    if (!/^[A-Za-z0-9_.]+$/.test(c) || /[\r\n]/.test(String(lignes[c]))) {
+      return { ok: false, error: "reglage invalide : " + c };
+    }
+  }
+  const voulues = new Map(cles.map((c) => [c, c + ":" + lignes[c]]));
 
   const fichier = path.join(gameDir, "options.txt");
-  const ligne = "fullscreen:" + (actif === true ? "true" : "false");
-
   let contenu = null;
   try {
     if (fs.existsSync(fichier)) {
-      const taille = fs.statSync(fichier).size;
-      if (taille > TAILLE_MAX) {
+      if (fs.statSync(fichier).size > TAILLE_MAX) {
         /* Un options.txt fait quelques kilo-octets. Au-dela, c'est autre
            chose qui porte ce nom, et on ne le modifie pas. */
         return { ok: false, error: "options.txt anormalement volumineux" };
       }
-      /* En latin1, qui fait correspondre un caractere a chaque octet : la
-         relecture puis la reecriture rendent les octets non touches TELS
-         QUELS, quel que soit l'encodage reel. La 1.8.9 ecrit ce fichier
-         dans l'encodage du systeme (Cp1252 sous Windows francais), la 1.21
-         en UTF-8 ; lu en utf8, un accent Cp1252 devenait U+FFFD et etait
-         reecrit corrompu. La seule ligne qu'on pose est en ASCII, identique
-         dans les deux encodages. */
+      /* latin1 : un caractere par octet. La 1.8.9 ecrit ce fichier dans
+         l'encodage du systeme (Cp1252), la 1.21 en UTF-8 ; lu en utf8, un
+         accent Cp1252 devenait U+FFFD et etait reecrit corrompu. Les lignes
+         qu'on pose sont en ASCII, identiques dans les deux encodages. */
       contenu = fs.readFileSync(fichier, "latin1");
     }
   } catch (e) {
@@ -105,75 +109,159 @@ function poserPleinEcran(gameDir, actif) {
   }
 
   if (contenu === null) {
-    /* Fichier absent — premier lancement. On y met cette seule ligne ; le
-       jeu ecrira le reste. */
+    /* Premier lancement : on pose ces lignes, le jeu ecrira le reste. */
     try {
       fs.mkdirSync(gameDir, { recursive: true });
-      ecrireAtomique(fichier, ligne + "\n");
+      ecrireAtomique(fichier, [...voulues.values()].join("\n") + "\n");
       return { ok: true, change: true, cree: true };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
     }
   }
 
-  /* Le saut de ligne d'origine est conserve : un fichier en CRLF reecrit en
-     LF se voit dans n'importe quel outil de comparaison, et donne
-     l'impression qu'on a touche a tout. */
+  /* Le saut de ligne d'origine est conserve : un fichier en CRLF reecrit en LF
+     se voit dans n'importe quel outil de comparaison. */
   const finDeLigne = contenu.includes("\r\n") ? "\r\n" : "\n";
-  let lignes = contenu.split(/\r?\n/);
+  const lues = contenu.split(/\r?\n/);
+  /* Le dernier element vide d'un fichier qui finit par un saut de ligne est
+     retire, puis le saut est remis : sinon une ligne blanche par passage. */
+  if (lues.length && lues[lues.length - 1] === "") lues.pop();
 
-  /* Un fichier qui se termine par un saut de ligne — le cas normal — donne
-     un dernier element vide au decoupage. Le garder ajouterait une ligne
-     blanche a CHAQUE passage : trois lancements, trois lignes vides. On le
-     retire ici, et le saut final est remis a l'ecriture. */
-  if (lignes.length && lignes[lignes.length - 1] === "") lignes.pop();
-
-  /* TOUTES les occurrences, pas seulement la premiere.
-   *
-   * La boucle s'arretait au premier `fullscreen:` trouve. Si le fichier en
-   * portait deux — un options.txt tronque puis recomplete, une edition a la
-   * main — la seconde restait telle quelle. Et Minecraft lit ce fichier
-   * ligne a ligne dans une table : c'est la DERNIERE occurrence qui gagne.
-   * On remplacait donc celle qui ne compte pas, et le reglage paraissait
-   * sans effet.
-   *
-   * On pose la valeur sur la premiere et on retire les suivantes : le
-   * resultat est juste quel que soit l'ordre de lecture du jeu, et le
-   * fichier cesse de porter une contradiction. */
-  let trouve = false;
-  let change = false;
+  /* TOUTES les occurrences, pas seulement la premiere : Minecraft lit le
+     fichier dans une table, la DERNIERE occurrence gagne. On pose la valeur
+     sur la premiere et on retire les suivantes. */
+  const posees = new Set();
   const gardees = [];
-
-  for (const l of lignes) {
-    if (!/^fullscreen\s*:/.test(l)) {
-      gardees.push(l);
-      continue;
-    }
-    if (trouve) {
-      /* Doublon : on ne le recopie pas. */
-      change = true;
-      continue;
-    }
-    trouve = true;
+  let change = false;
+  for (const l of lues) {
+    const m = /^([A-Za-z0-9_.]+)\s*:/.exec(l);
+    if (!m || !voulues.has(m[1])) { gardees.push(l); continue; }
+    if (posees.has(m[1])) { change = true; continue; }
+    posees.add(m[1]);
+    const ligne = voulues.get(m[1]);
     if (l !== ligne) change = true;
     gardees.push(ligne);
   }
-
-  lignes = gardees;
-
-  if (!trouve) {
-    lignes.push(ligne);
-    change = true;
+  for (const [c, ligne] of voulues) {
+    if (!posees.has(c)) { gardees.push(ligne); change = true; }
   }
 
   if (!change) return { ok: true, change: false };
-
   try {
-    ecrireAtomique(fichier, lignes.join(finDeLigne) + finDeLigne);
+    ecrireAtomique(fichier, gardees.join(finDeLigne) + finDeLigne);
     return { ok: true, change: true };
   } catch (e) {
     return { ok: false, error: String(e && e.message || e) };
   }
 }
 
-module.exports = { poserPleinEcran, TAILLE_MAX };
+/**
+ * Pose `fullscreen:true|false` dans options.txt.
+ *
+ * @param {string} gameDir  dossier .minecraft
+ * @param {boolean} actif
+ * @returns {{ok: boolean, change?: boolean, error?: string}}
+ */
+function poserPleinEcran(gameDir, actif) {
+  return poserLignes(gameDir, { fullscreen: actif === true ? "true" : "false" });
+}
+
+/* ------------------------------------------------------------------------
+ * Les reglages du panneau « Options Minecraft »
+ * ------------------------------------------------------------------------
+ *
+ * Seulement des cles dont le NOM et le FORMAT sont les memes en 1.8.9 et en
+ * 1.21 : le launcher ecrit dans le fichier du jeu, il ne peut pas se tromper
+ * de dialecte. Ce qui differe d'une version a l'autre (nuages, qualite
+ * graphique, saut automatique...) reste dans les menus du jeu.
+ *
+ * Pas de copie dans config.json : options.txt est la seule source. Le jeu le
+ * modifie lui-meme, une copie divergerait au premier changement en jeu.
+ *
+ * Le jeu REECRIT le fichier a sa fermeture : le panneau refuse donc d'ecrire
+ * pendant qu'une partie est ouverte (main.js), faute de quoi le reglage serait
+ * ecrase sans un mot.
+ */
+const REGLAGES = {
+  renderDistance:    { type: "entier",   min: 2,  max: 32 },
+  maxFps:            { type: "entier",   min: 10, max: 260 },          // 260 = illimite
+  enableVsync:       { type: "bool" },
+  fov:               { type: "degres",   min: 30, max: 110 },          // stocke (deg - 70) / 40
+  guiScale:          { type: "entier",   min: 0,  max: 4 },            // 0 = auto
+  gamma:             { type: "reel",     min: 0,  max: 1 },
+  mouseSensitivity:  { type: "reel",     min: 0,  max: 1 },
+  soundCategory_master: { type: "reel",  min: 0,  max: 1 },
+  viewBobbing:       { type: "bool" },
+  entityShadows:     { type: "bool" },
+  showSubtitles:     { type: "bool" },
+  particles:         { type: "entier",   min: 0,  max: 2 },            // 0 tout, 1 reduit, 2 minimal
+};
+
+/** Un flottant tel que Java l'ecrit : « 0.5 », « 1.0 », jamais « 1 » ni « 0.30000001 ». */
+function ecrireReel(x) {
+  const s = String(Number(x.toFixed(4)));
+  return s.includes(".") ? s : s + ".0";
+}
+
+/** Valide une valeur du panneau et rend la ligne a ecrire, ou null. */
+function formater(cle, v) {
+  const r = REGLAGES[cle];
+  if (!r) return null;
+  if (r.type === "bool") return typeof v === "boolean" ? String(v) : null;
+  if (typeof v !== "number" || !Number.isFinite(v) || v < r.min || v > r.max) return null;
+  if (r.type === "entier") return Number.isInteger(v) ? String(v) : null;
+  if (r.type === "degres") return ecrireReel((Math.round(v) - 70) / 40);
+  return ecrireReel(v);
+}
+
+/** Pose plusieurs reglages du panneau. Une valeur invalide fait tout refuser. */
+function poserOptions(gameDir, patch) {
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) {
+    return { ok: false, error: "demande invalide" };
+  }
+  const lignes = {};
+  for (const [cle, v] of Object.entries(patch)) {
+    const l = formater(cle, v);
+    if (l === null) return { ok: false, error: "valeur refusee pour " + cle };
+    lignes[cle] = l;
+  }
+  if (!Object.keys(lignes).length) return { ok: true, change: false };
+  return poserLignes(gameDir, lignes);
+}
+
+/**
+ * Les valeurs actuelles, au format du panneau (degres pour le champ de vision).
+ * Une cle absente du fichier est absente du resultat : le panneau y met la
+ * valeur par defaut du jeu, il n'invente rien.
+ */
+function lireOptions(gameDir) {
+  const fichier = path.join(gameDir || "", "options.txt");
+  let contenu;
+  try {
+    if (fs.statSync(fichier).size > TAILLE_MAX) return { ok: false, error: "options.txt anormalement volumineux" };
+    contenu = fs.readFileSync(fichier, "latin1");
+  } catch (e) {
+    if (e && e.code === "ENOENT") return { ok: true, valeurs: {}, existe: false };
+    return { ok: false, error: "options.txt illisible" };
+  }
+  const valeurs = {};
+  for (const l of contenu.split(/\r?\n/)) {
+    const m = /^([A-Za-z0-9_.]+):(.*)$/.exec(l);
+    if (!m || !REGLAGES[m[1]]) continue;
+    const r = REGLAGES[m[1]];
+    const brut = m[2].trim().replace(/^"|"$/g, "");
+    let v;
+    if (r.type === "bool") { if (brut === "true" || brut === "false") v = brut === "true"; }
+    else {
+      const n = Number(brut);
+      if (Number.isFinite(n)) v = r.type === "degres" ? Math.round(n * 40 + 70) : n;
+    }
+    /* Valeur du jeu hors des bornes du panneau (edition a la main) : ignoree. */
+    if (v === undefined) continue;
+    if (typeof v === "number" && (v < r.min || v > r.max)) continue;
+    valeurs[m[1]] = v;      // la derniere occurrence gagne, comme dans le jeu
+  }
+  return { ok: true, valeurs, existe: true };
+}
+
+module.exports = { poserPleinEcran, poserLignes, poserOptions, lireOptions, REGLAGES, TAILLE_MAX };

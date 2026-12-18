@@ -1515,6 +1515,7 @@
         <nav class="vs-nav" role="tablist">
           <button class="vs-tab on" data-vs="fichiers" role="tab">Fichiers</button>
           <button class="vs-tab" data-vs="java" role="tab">Environnement Java</button>
+          <button class="vs-tab" data-vs="options" role="tab">Options Minecraft</button>
           <button class="vs-tab" data-vs="versions" role="tab">Versions</button>
           <!--
             Le CONTENU du dossier de cette version. Les trois onglets
@@ -1576,6 +1577,16 @@
             <label class="vs-check">
               <input type="checkbox" id="vsFull"> Lancer en plein ecran
             </label>
+          </section>
+
+          <section class="vs-page" data-vspage="options">
+            <h3>Options Minecraft</h3>
+            <p class="hint">Ces reglages sont ecrits dans le <code>options.txt</code> de
+               cette version, celui que le jeu lit. Ils s'appliquent au prochain
+               lancement ; le panneau est verrouille pendant une partie, car le jeu
+               reecrit ce fichier en se fermant.</p>
+            <div class="vs-opts" id="vsOptions"></div>
+            <p class="hint" id="vsOptionsEtat"></p>
           </section>
 
           <section class="vs-page" data-vspage="packs">

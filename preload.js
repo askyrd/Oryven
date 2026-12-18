@@ -318,6 +318,8 @@ contextBridge.exposeInMainWorld("eg", {
   versionCheck:  ()      => ipcRenderer.invoke("version-check"),
 
   /* Mise a jour du launcher (voir main.js, « Mise a jour du launcher »). */
+  optionsMcLire:  (v)    => ipcRenderer.invoke("options-mc-lire", v),
+  optionsMcPoser: (v, p) => ipcRenderer.invoke("options-mc-poser", v, p),
   majEtat:       ()      => ipcRenderer.invoke("maj-etat"),
   majInstaller:  ()      => ipcRenderer.invoke("maj-installer"),
   majAnnuler:    ()      => ipcRenderer.invoke("maj-annuler"),
