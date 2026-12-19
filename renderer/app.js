@@ -1888,8 +1888,91 @@ const OPTIONS_MC = [
   { cle: "particles", nom: "Particules", type: "plage", min: 0, max: 2, pas: 1, def: 0, fmt: (v) => ["Toutes", "Reduites", "Minimales"][v] },
   { cle: "viewBobbing", nom: "Balancement de la vue", type: "case", def: true },
   { cle: "entityShadows", nom: "Ombres des entites", type: "case", def: true },
-  { cle: "showSubtitles", nom: "Sous-titres", type: "case", def: false },
+  { cle: "showSubtitles", nom: "Sous-titres", type: "case", def: false, depuis: 9 },
 ];
+
+/* Tout ce que le jeu propose dans ses menus et que options.txt porte, par
+   rubrique. `depuis` / `jusqua` : version 1.x ou le reglage existe (une cle
+   inconnue d'une version est ignoree par le jeu : on ne montre que ce qui agit).
+   `def` : la valeur du jeu tant que le fichier n'a pas la cle. */
+const pourcent = (v) => Math.round(v * 100) + " %";
+const OPTIONS_MC_RUBRIQUES = [
+  { titre: "Video", options: [
+    { cle: "graphicsMode", nom: "Graphismes", type: "choix", def: 1, depuis: 16, choix: [[0, "Rapides"], [1, "Detailles"], [2, "Fabuleux"]] },
+    { cle: "fancyGraphics", nom: "Graphismes detailles", type: "case", def: true, jusqua: 15 },
+    { cle: "ao", nom: "Eclairage doux", type: "ao", def: true },
+    { cle: "mipmapLevels", nom: "Niveaux de mipmap", type: "plage", min: 0, max: 4, pas: 1, def: 4, fmt: (v) => String(v) },
+    { cle: "biomeBlendRadius", nom: "Fondu des biomes", type: "plage", min: 0, max: 7, pas: 1, def: 2, depuis: 15, fmt: (v) => v + " blocs" },
+    { cle: "entityDistanceScaling", nom: "Distance des entites", type: "plage", min: 0.5, max: 5, pas: 0.25, def: 1, depuis: 16, fmt: pourcent },
+    { cle: "attackIndicator", nom: "Indicateur d'attaque", type: "choix", def: 1, depuis: 9, choix: [[0, "Desactive"], [1, "Viseur"], [2, "Barre d'objets"]] },
+  ] },
+  { titre: "Son", options: [
+    { cle: "soundCategory_music", nom: "Musique", type: "plage", min: 0, max: 1, pas: 0.05, def: 1, fmt: pourcent },
+    { cle: "soundCategory_record", nom: "Jukebox et blocs musicaux", type: "plage", min: 0, max: 1, pas: 0.05, def: 1, fmt: pourcent },
+    { cle: "soundCategory_weather", nom: "Meteo", type: "plage", min: 0, max: 1, pas: 0.05, def: 1, fmt: pourcent },
+    { cle: "soundCategory_block", nom: "Blocs", type: "plage", min: 0, max: 1, pas: 0.05, def: 1, fmt: pourcent },
+    { cle: "soundCategory_hostile", nom: "Creatures hostiles", type: "plage", min: 0, max: 1, pas: 0.05, def: 1, fmt: pourcent },
+    { cle: "soundCategory_neutral", nom: "Creatures amicales", type: "plage", min: 0, max: 1, pas: 0.05, def: 1, fmt: pourcent },
+    { cle: "soundCategory_player", nom: "Joueurs", type: "plage", min: 0, max: 1, pas: 0.05, def: 1, fmt: pourcent },
+    { cle: "soundCategory_ambient", nom: "Ambiance", type: "plage", min: 0, max: 1, pas: 0.05, def: 1, fmt: pourcent },
+    { cle: "soundCategory_voice", nom: "Voix", type: "plage", min: 0, max: 1, pas: 0.05, def: 1, depuis: 17, fmt: pourcent },
+  ] },
+  { titre: "Controles", options: [
+    { cle: "invertYMouse", nom: "Inverser la souris", type: "case", def: false },
+    { cle: "mouseWheelSensitivity", nom: "Sensibilite de la molette", type: "plage", min: 0.25, max: 10, pas: 0.25, def: 1, depuis: 13, fmt: (v) => v.toFixed(2) },
+    { cle: "rawMouseInput", nom: "Souris brute", type: "case", def: true, depuis: 13 },
+    { cle: "discrete_mouse_scroll", nom: "Defilement par crans", type: "case", def: false, depuis: 13 },
+    { cle: "touchscreen", nom: "Mode ecran tactile", type: "case", def: false },
+    { cle: "autoJump", nom: "Saut automatique", type: "case", def: true, depuis: 12 },
+    { cle: "toggleCrouch", nom: "Accroupi : maintenir ou basculer", type: "case", def: false, depuis: 15 },
+    { cle: "toggleSprint", nom: "Sprint : maintenir ou basculer", type: "case", def: false, depuis: 15 },
+  ] },
+  { titre: "Chat", options: [
+    { cle: "chatVisibility", nom: "Affichage du chat", type: "choix", def: 0, choix: [[0, "Affiche"], [1, "Commandes seulement"], [2, "Masque"]] },
+    { cle: "chatColors", nom: "Couleurs du chat", type: "case", def: true },
+    { cle: "chatLinks", nom: "Liens cliquables", type: "case", def: true },
+    { cle: "chatLinksPrompt", nom: "Confirmer l'ouverture d'un lien", type: "case", def: true },
+    { cle: "autoSuggestions", nom: "Suggestions de commandes", type: "case", def: true, depuis: 13 },
+    { cle: "chatOpacity", nom: "Opacite du chat", type: "plage", min: 0, max: 1, pas: 0.05, def: 1, fmt: pourcent },
+    { cle: "textBackgroundOpacity", nom: "Opacite du fond du texte", type: "plage", min: 0, max: 1, pas: 0.05, def: 0.5, depuis: 16, fmt: pourcent },
+    { cle: "chatScale", nom: "Taille du texte du chat", type: "plage", min: 0, max: 1, pas: 0.05, def: 1, fmt: pourcent },
+    { cle: "chatWidth", nom: "Largeur du chat", type: "plage", min: 0, max: 1, pas: 0.05, def: 1, fmt: pourcent },
+    { cle: "chatHeightFocused", nom: "Hauteur du chat (ouvert)", type: "plage", min: 0, max: 1, pas: 0.05, def: 1, fmt: pourcent },
+    { cle: "chatHeightUnfocused", nom: "Hauteur du chat (ferme)", type: "plage", min: 0, max: 1, pas: 0.05, def: 0.44, fmt: pourcent },
+  ] },
+  { titre: "Accessibilite", options: [
+    { cle: "narrator", nom: "Narrateur", type: "choix", def: 0, depuis: 12, choix: [[0, "Desactive"], [1, "Tout"], [2, "Chat"], [3, "Systeme"]] },
+    { cle: "highContrast", nom: "Contraste eleve", type: "case", def: false, depuis: 20 },
+    { cle: "hideLightningFlashes", nom: "Masquer les eclairs", type: "case", def: false, depuis: 16 },
+    { cle: "darkMojangStudiosBackground", nom: "Fond sombre du chargement", type: "case", def: false, depuis: 16 },
+    { cle: "screenEffectScale", nom: "Effets de distorsion", type: "plage", min: 0, max: 1, pas: 0.05, def: 1, depuis: 18, fmt: pourcent },
+    { cle: "fovEffectScale", nom: "Effets du champ de vision", type: "plage", min: 0, max: 1, pas: 0.05, def: 1, depuis: 18, fmt: pourcent },
+    { cle: "panoramaScrollSpeed", nom: "Vitesse du panorama", type: "plage", min: 0, max: 1, pas: 0.05, def: 1, depuis: 20, fmt: pourcent },
+    { cle: "glintStrength", nom: "Brillance des enchantements", type: "plage", min: 0, max: 1, pas: 0.05, def: 0.75, depuis: 21, fmt: pourcent },
+    { cle: "glintSpeed", nom: "Vitesse de la brillance", type: "plage", min: 0, max: 1, pas: 0.05, def: 0.5, depuis: 21, fmt: pourcent },
+  ] },
+  { titre: "Interface et divers", options: [
+    { cle: "lang", nom: "Langue du jeu", type: "langue", def: "fr" },
+    { cle: "heldItemTooltips", nom: "Nom de l'objet en main", type: "case", def: true },
+    { cle: "advancedItemTooltips", nom: "Infos avancees des objets (F3+H)", type: "case", def: false },
+    { cle: "reducedDebugInfo", nom: "Infos de debogage reduites", type: "case", def: false },
+    { cle: "pauseOnLostFocus", nom: "Pause quand la fenetre perd le focus", type: "case", def: true },
+    { cle: "forceUnicodeFont", nom: "Police Unicode", type: "case", def: false },
+    { cle: "realmsNotifications", nom: "Notifications Realms", type: "case", def: true, depuis: 14 },
+  ] },
+];
+
+/* Les langues proposees : [code, nom]. Le jeu ecrit « fr_FR » avant la 1.11,
+   « fr_fr » ensuite ; on ecrit la forme que la version attend. */
+const LANGUES_MC = [["fr", "FR", "Francais"], ["en", "US", "English"], ["de", "DE", "Deutsch"], ["es", "ES", "Espanol"],
+  ["it", "IT", "Italiano"], ["pt", "BR", "Portugues (Brasil)"], ["nl", "NL", "Nederlands"], ["pl", "PL", "Polski"],
+  ["ru", "RU", "Russkij"], ["tr", "TR", "Turkce"], ["ja", "JP", "Nihongo"], ["ko", "KR", "Hangugeo"], ["zh", "CN", "Zhongwen"]];
+
+/** Le numero 1.x d'une version (« 1.21.1 » -> 21, « 1.8.9 » -> 8, profil Fabric inclus). */
+function mineurMc(version) {
+  const m = /1\.(\d{1,2})(?:\.|\b|$)/.exec(String(version || ""));
+  return m ? Number(m[1]) : 21;
+}
 
 let optionsMcSeq = 0;
 
@@ -1912,11 +1995,70 @@ async function peindreOptionsMc() {
     return false;
   };
 
-  for (const o of OPTIONS_MC) {
+  const mineur = mineurMc(vsVersion);
+  const visible = (o) => (!o.depuis || mineur >= o.depuis) && (!o.jusqua || mineur <= o.jusqua);
+  const rubriques = [{ titre: "", options: OPTIONS_MC }].concat(OPTIONS_MC_RUBRIQUES);
+  for (const rub of rubriques) {
+    const liste = rub.options.filter(visible);
+    if (!liste.length) continue;
+    if (rub.titre) zone.appendChild(el("h4", "vs-opt-titre", rub.titre));
+    for (const o of liste) peindreOptionMc(zone, o, r, poser, mineur);
+  }
+}
+
+function peindreOptionMc(zone, o, r, poser, mineur) {
+  {
     const actuel = r.valeurs[o.cle] !== undefined ? r.valeurs[o.cle] : o.def;
     const ligne = el("label", "vs-opt");
     ligne.appendChild(el("span", "vs-opt-nom", o.nom));
-    if (o.type === "case") {
+    if (o.type === "choix") {
+      const s = document.createElement("select");
+      for (const [v, nom] of o.choix) {
+        const op = document.createElement("option");
+        op.value = String(v); op.textContent = nom;
+        if (Number(actuel) === v) op.selected = true;
+        s.appendChild(op);
+      }
+      s.addEventListener("change", () => poser(o.cle, Number(s.value), o.nom));
+      ligne.appendChild(s);
+    } else if (o.type === "ao") {
+      /* Un entier 0-2 avant la 1.14, un simple interrupteur ensuite. */
+      if (mineur >= 14) {
+        const c = document.createElement("input");
+        c.type = "checkbox"; c.checked = actuel === true || actuel === 1 || actuel === 2;
+        c.addEventListener("change", () => poser(o.cle, c.checked, o.nom));
+        ligne.appendChild(c);
+      } else {
+        const s = document.createElement("select");
+        [[0, "Desactive"], [1, "Minimum"], [2, "Maximum"]].forEach(([v, nom]) => {
+          const op = document.createElement("option");
+          op.value = String(v); op.textContent = nom;
+          if (Number(actuel === true ? 2 : actuel === false ? 0 : actuel) === v) op.selected = true;
+          s.appendChild(op);
+        });
+        s.addEventListener("change", () => poser(o.cle, Number(s.value), o.nom));
+        ligne.appendChild(s);
+      }
+    } else if (o.type === "langue") {
+      const s = document.createElement("select");
+      const casse = mineur >= 11;
+      const courant = String(actuel).toLowerCase();
+      let trouve = false;
+      for (const [l, pays, nom] of LANGUES_MC) {
+        const code = casse ? l + "_" + pays.toLowerCase() : l + "_" + pays;
+        const op = document.createElement("option");
+        op.value = code; op.textContent = nom;
+        if (code.toLowerCase() === courant || (courant === o.def && l === o.def)) { op.selected = true; trouve = true; }
+        s.appendChild(op);
+      }
+      if (!trouve && courant && courant !== o.def) {
+        const op = document.createElement("option");
+        op.value = String(actuel); op.textContent = String(actuel); op.selected = true;
+        s.appendChild(op);
+      }
+      s.addEventListener("change", () => poser(o.cle, s.value, o.nom));
+      ligne.appendChild(s);
+    } else if (o.type === "case") {
       const c = document.createElement("input");
       c.type = "checkbox"; c.checked = actuel === true;
       c.addEventListener("change", () => poser(o.cle, c.checked, o.nom));

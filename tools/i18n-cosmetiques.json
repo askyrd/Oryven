@@ -37,72 +37,73 @@
   "Commun": "Common",
   "Rare": "Rare",
   "Épique": "Epic",
-  "Légendaire": "Legendary"
+  "Légendaire": "Legendary",
+  "Rarissime": "Ultra rare"
  },
  "styles": {
   "Émeraude": [
-  "Emerald",
-  "a deep green of cut stone"
+   "Emerald",
+   "a deep green of cut stone"
   ],
   "Forêt": [
-  "Forest",
-  "the shades of damp undergrowth"
+   "Forest",
+   "the shades of damp undergrowth"
   ],
   "Feu": [
-  "Fire",
-  "crossed by bright embers"
+   "Fire",
+   "crossed by bright embers"
   ],
   "Glace": [
-  "Ice",
-  "a glacier blue"
+   "Ice",
+   "a glacier blue"
   ],
   "Dragon": [
-  "Dragon",
-  "marked with ancient scales"
+   "Dragon",
+   "marked with ancient scales"
   ],
   "Galaxie": [
-  "Galaxy",
-  "studded with stardust"
+   "Galaxy",
+   "studded with stardust"
   ],
   "Cristal": [
-  "Crystal",
-  "with translucent facets"
+   "Crystal",
+   "with translucent facets"
   ],
   "Ombre": [
-  "Shadow",
-  "that swallows the light"
+   "Shadow",
+   "that swallows the light"
   ],
   "Arc-en-ciel": [
-  "Rainbow",
-  "with shifting colours"
+   "Rainbow",
+   "with shifting colours"
   ],
   "Foudre": [
-  "Lightning",
-  "run through by electric arcs"
+   "Lightning",
+   "run through by electric arcs"
   ],
   "Néon": [
-  "Neon",
-  "a saturated glow of urban night"
+   "Neon",
+   "a saturated glow of urban night"
   ],
   "Nature": [
-  "Nature",
-  "where the sap runs"
+   "Nature",
+   "where the sap runs"
   ],
   "Sakura": [
-  "Sakura",
-  "strewn with petals"
+   "Sakura",
+   "strewn with petals"
   ],
   "Mystique": [
-  "Mystic",
-  "loaded with ancient signs"
+   "Mystic",
+   "loaded with ancient signs"
   ],
   "Cyber": [
-  "Cyber",
-  "gridded with circuits"
+   "Cyber",
+   "gridded with circuits"
   ],
   "Océan": [
-  "Ocean",
-  "where the swell rolls"
+   "Ocean",
+   "where the swell rolls"
   ]
  },
  "mots": {
@@ -177,6 +178,79 @@
   "Soleil": "Sun",
   "Comète": "Comet",
   "Arbre de Vie": "Tree of Life",
-  "Nature": "Nature"
+  "Nature": "Nature",
+  "Orange": "Orange",
+  "Violette": "Purple",
+  "Bleu roi": "Royal Blue",
+  "Rouge": "Red",
+  "Noire": "Black",
+  "Citron vert": "Lime",
+  "Cyan": "Cyan",
+  "Drapeau trans": "Trans Flag",
+  "Drapeau bi": "Bi Flag",
+  "Sourire": "Smile",
+  "Sourire jaune": "Yellow Smile",
+  "Sourire violet": "Purple Smile",
+  "Smiley bleu": "Blue Smiley",
+  "Regard": "Stare",
+  "Sourire sinistre": "Sinister Smile",
+  "Yeux rouges": "Red Eyes",
+  "Masque": "Mask",
+  "Point d'interrogation": "Question Mark",
+  "Écharpe": "Scarf",
+  "Épée": "Sword",
+  "Œil": "Eye",
+  "Nœud rouge": "Red Bow",
+  "Nœud papillon": "Bow Tie",
+  "Cœur": "Heart",
+  "Cœur de glace": "Ice Heart",
+  "Couronne": "Crown",
+  "Lanterne": "Lantern",
+  "Clochette": "Little Bell",
+  "Patte": "Paw",
+  "Gaufre": "Waffle",
+  "Damier rose": "Pink Checkerboard",
+  "Bulles": "Bubbles",
+  "Mandala": "Mandala",
+  "Nacre": "Mother-of-pearl",
+  "Grenouille": "Frog",
+  "Axolotl": "Axolotl",
+  "Corbeau": "Raven",
+  "Oie": "Goose",
+  "Poussin": "Chick",
+  "Chauve-souris": "Bat",
+  "Slime": "Slime",
+  "Golem de neige": "Snow Golem",
+  "Fantôme": "Ghost",
+  "Crâne": "Skull",
+  "Ailes d'argent": "Silver Wings",
+  "Ailes violettes": "Purple Wings",
+  "Citrouille": "Pumpkin",
+  "Bonhomme de neige": "Snowman",
+  "Flocon": "Snowflake",
+  "Pain d'épices": "Gingerbread",
+  "Sucre d'orge": "Candy Cane",
+  "Bonnet de Noël": "Santa Hat",
+  "Sapin de Noël": "Christmas Tree",
+  "Sapin enneigé": "Snowy Fir",
+  "Rose blanche": "White Rose",
+  "Citron": "Lemon",
+  "Pins": "Pines",
+  "Étoile polaire": "Pole Star",
+  "Planète bleue": "Blue Planet",
+  "Nuit étoilée": "Starry Night",
+  "Cheminée": "Fireplace",
+  "Bloc d'herbe": "Grass Block",
+  "Hamster exorciste": "Exorcist Hamster",
+  "Chihuahua cagoulé": "Hooded Chihuahua",
+  "Oiseau humain": "Human Bird",
+  "Chat bisou": "Kissing Cat",
+  "Sucette": "Lollipop",
+  "Husky chut": "Shushing Husky",
+  "Chihuahua serveur": "Waiter Chihuahua",
+  "Hamster caméra": "Camera Hamster",
+  "Canard timide": "Shy Duck",
+  "Hamster coucou": "Peekaboo Hamster",
+  "Biscuit": "Biscuit"
  }
 }

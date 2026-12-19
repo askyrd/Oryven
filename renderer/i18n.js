@@ -111,6 +111,9 @@
       if (m.fin && !k.endsWith(m.fin)) continue;
       const r = m.re.exec(k);
       if (!r) continue;
+      /* Une valeur ne contient pas deux phrases : un modele court (« Reserve {v1} »)
+         avalait sinon toute une phrase francaise et la rendait a moitie traduite. */
+      if (r.slice(1).some((v) => /[.!?] [A-Z\u00C0-\u00DD]/.test(v))) continue;
       const vals = {};
       m.noms.forEach((n, i) => {
         /* Une valeur capturee est recopiee TELLE QUELLE : c'est souvent un pseudo, un nom de

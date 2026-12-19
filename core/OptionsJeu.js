@@ -195,6 +195,64 @@ const REGLAGES = {
   entityShadows:     { type: "bool" },
   showSubtitles:     { type: "bool" },
   particles:         { type: "entier",   min: 0,  max: 2 },            // 0 tout, 1 reduit, 2 minimal
+
+  /* ---- Video ---- */
+  graphicsMode:      { type: "entier",   min: 0,  max: 2 },            // 1.16+ : rapide, detaille, fabuleux
+  fancyGraphics:     { type: "bool" },                                 // avant la 1.16
+  ao:                { type: "ao" },                                   // 0-2 avant la 1.14, booleen apres
+  mipmapLevels:      { type: "entier",   min: 0,  max: 4 },
+  biomeBlendRadius:  { type: "entier",   min: 0,  max: 7 },
+  entityDistanceScaling: { type: "reel", min: 0.5, max: 5 },
+  attackIndicator:   { type: "entier",   min: 0,  max: 2 },            // 0 non, 1 viseur, 2 barre
+  /* ---- Son ---- */
+  soundCategory_music:   { type: "reel", min: 0,  max: 1 },
+  soundCategory_record:  { type: "reel", min: 0,  max: 1 },
+  soundCategory_weather: { type: "reel", min: 0,  max: 1 },
+  soundCategory_block:   { type: "reel", min: 0,  max: 1 },
+  soundCategory_hostile: { type: "reel", min: 0,  max: 1 },
+  soundCategory_neutral: { type: "reel", min: 0,  max: 1 },
+  soundCategory_player:  { type: "reel", min: 0,  max: 1 },
+  soundCategory_ambient: { type: "reel", min: 0,  max: 1 },
+  soundCategory_voice:   { type: "reel", min: 0,  max: 1 },
+  /* ---- Controles ---- */
+  invertYMouse:      { type: "bool" },
+  mouseWheelSensitivity: { type: "reel", min: 0.01, max: 10 },
+  rawMouseInput:     { type: "bool" },
+  discrete_mouse_scroll: { type: "bool" },
+  touchscreen:       { type: "bool" },
+  autoJump:          { type: "bool" },
+  toggleCrouch:      { type: "bool" },
+  toggleSprint:      { type: "bool" },
+  /* ---- Chat ---- */
+  chatVisibility:    { type: "entier",   min: 0,  max: 2 },            // 0 tout, 1 commandes, 2 masque
+  chatColors:        { type: "bool" },
+  chatLinks:         { type: "bool" },
+  chatLinksPrompt:   { type: "bool" },
+  autoSuggestions:   { type: "bool" },
+  chatOpacity:       { type: "reel",     min: 0,  max: 1 },
+  chatScale:         { type: "reel",     min: 0,  max: 1 },
+  chatWidth:         { type: "reel",     min: 0,  max: 1 },
+  chatHeightFocused: { type: "reel",     min: 0,  max: 1 },
+  chatHeightUnfocused: { type: "reel",   min: 0,  max: 1 },
+  textBackgroundOpacity: { type: "reel", min: 0,  max: 1 },
+  /* ---- Accessibilite ---- */
+  narrator:          { type: "entier",   min: 0,  max: 3 },
+  highContrast:      { type: "bool" },
+  hideLightningFlashes: { type: "bool" },
+  darkMojangStudiosBackground: { type: "bool" },
+  panoramaScrollSpeed: { type: "reel",   min: 0,  max: 1 },
+  screenEffectScale: { type: "reel",     min: 0,  max: 1 },
+  fovEffectScale:    { type: "reel",     min: 0,  max: 1 },
+  glintStrength:     { type: "reel",     min: 0,  max: 1 },            // 0 = plus de brillance d'enchantement
+  glintSpeed:        { type: "reel",     min: 0,  max: 1 },
+  /* ---- Interface et divers ---- */
+  lang:              { type: "texte",    re: /^[A-Za-z]{2,3}_[A-Za-z]{2,3}$/ },
+  forceUnicodeFont:  { type: "bool" },
+  advancedItemTooltips: { type: "bool" },
+  pauseOnLostFocus:  { type: "bool" },
+  heldItemTooltips:  { type: "bool" },
+  reducedDebugInfo:  { type: "bool" },
+  realmsNotifications: { type: "bool" },
 };
 
 /** Un flottant tel que Java l'ecrit : « 0.5 », « 1.0 », jamais « 1 » ni « 0.30000001 ». */
@@ -208,6 +266,12 @@ function formater(cle, v) {
   const r = REGLAGES[cle];
   if (!r) return null;
   if (r.type === "bool") return typeof v === "boolean" ? String(v) : null;
+  /* « ao » : un entier 0-2 dans les anciennes versions, un booleen dans les recentes. */
+  if (r.type === "ao") {
+    if (typeof v === "boolean") return String(v);
+    return Number.isInteger(v) && v >= 0 && v <= 2 ? String(v) : null;
+  }
+  if (r.type === "texte") return typeof v === "string" && r.re.test(v) ? v : null;
   if (typeof v !== "number" || !Number.isFinite(v) || v < r.min || v > r.max) return null;
   if (r.type === "entier") return Number.isInteger(v) ? String(v) : null;
   if (r.type === "degres") return ecrireReel((Math.round(v) - 70) / 40);
@@ -252,6 +316,10 @@ function lireOptions(gameDir) {
     const brut = m[2].trim().replace(/^"|"$/g, "");
     let v;
     if (r.type === "bool") { if (brut === "true" || brut === "false") v = brut === "true"; }
+    else if (r.type === "ao") {
+      if (brut === "true" || brut === "false") v = brut === "true";
+      else if (/^[0-2]$/.test(brut)) v = Number(brut);
+    } else if (r.type === "texte") { if (r.re.test(brut)) v = brut; }
     else {
       const n = Number(brut);
       if (Number.isFinite(n)) v = r.type === "degres" ? Math.round(n * 40 + 70) : n;

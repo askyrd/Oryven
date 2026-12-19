@@ -33,7 +33,8 @@ try {
   console.log("\n=== Lecture ===");
   const l = O.lireOptions(d).valeurs;
   ok(l.fov === 90 && l.renderDistance === 16 && l.enableVsync === true, "relu en unites du panneau (fov en degres)");
-  ok(!("lang" in l) && !("version" in l), "les cles hors panneau ne sortent pas");
+  ok(!("version" in l) && !("key_key.jump" in l), "les cles hors panneau ne sortent pas");
+  ok(l.lang === "fr_fr", "la langue du jeu est lue (« lang »)");
   fs.writeFileSync(f, "renderDistance:999\r\nmaxFps:abc\r\nviewBobbing:peut-etre\r\ngamma:\"0.5\"\r\n");
   const h = O.lireOptions(d).valeurs;
   ok(Object.keys(h).join() === "gamma" && h.gamma === 0.5, "valeurs hors bornes ou illisibles ignorees, guillemets toleres");
@@ -60,6 +61,17 @@ try {
   ok(/gamma:1\.0\b/.test(t) && /mouseSensitivity:0\.3\b/.test(t) && /soundCategory_master:0\.3\b/.test(t) && /fov:0\.0\b/.test(t) && /maxFps:260\b/.test(t),
     "1.0, 0.3, 0.3 (pas 0.30000000000000004), fov 70 = 0.0, 260");
   ok(O.poserOptions(d, { fov: 30 }).ok && /fov:-1\.0\b/.test(fs.readFileSync(f, "latin1")), "fov 30 = -1.0");
+  console.log("\n=== Les reglages ajoutes (son, controles, chat, accessibilite, langue) ===");
+  fs.writeFileSync(f, "lang:fr_fr\r\n");
+  ok(O.poserOptions(d, { soundCategory_music: 0, chatOpacity: 0.5, narrator: 2, invertYMouse: true, lang: "en_us", glintStrength: 0, ao: 2 }).ok, "un lot de reglages varies est accepte");
+  const n = fs.readFileSync(f, "latin1");
+  ok(/soundCategory_music:0\.0\b/.test(n) && /chatOpacity:0\.5\b/.test(n) && /narrator:2\b/.test(n) && /invertYMouse:true/.test(n) && /lang:en_us/.test(n) && /glintStrength:0\.0\b/.test(n) && /ao:2\b/.test(n), "ecrits au format du jeu");
+  ok(O.poserOptions(d, { ao: true }).ok && /ao:true/.test(fs.readFileSync(f, "latin1")), "ao accepte aussi un booleen (1.14+)");
+  const rl = O.lireOptions(d).valeurs;
+  ok(rl.lang === "en_us" && rl.ao === true && rl.narrator === 2 && rl.glintStrength === 0, "relus tels quels");
+  for (const [p, nom] of [[{ lang: "fr" }, "langue mal formee"], [{ lang: "fr_fr\nx:1" }, "injection par la langue"], [{ narrator: 4 }, "narrateur hors bornes"], [{ ao: 3 }, "ao hors bornes"], [{ chatOpacity: 2 }, "opacite hors bornes"], [{ soundCategory_music: "1" }, "volume en chaine"]]) {
+    ok(O.poserOptions(d, p).ok === false, "refuse : " + nom);
+  }
 } finally {
   fs.rmSync(d, { recursive: true, force: true });
 }

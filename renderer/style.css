@@ -3013,6 +3013,8 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 .vs-opt input[type="checkbox"] { justify-self: start; grid-column: 2; }
 .vs-opt input[type="range"] { width: 100%; accent-color: var(--accent); }
 .vs-opt-nom { color: inherit; }
+.vs-opt-titre { margin: 18px 0 2px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+.vs-opt select { grid-column: 2; justify-self: start; max-width: 100%; }
 .vs-opt-val { color: var(--dim); text-align: right; font-variant-numeric: tabular-nums; }
 .maj-bandeau.erreur { border-color: #e06c6c; }
 .maj-barre { flex: 0 0 160px; height: 6px; border-radius: 3px; background: var(--surface2); overflow: hidden; }
