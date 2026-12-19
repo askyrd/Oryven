@@ -9,7 +9,12 @@ const { IrisInstaller } = require("./core/IrisInstaller");
 const auth = require("./auth.js");
 const gameLauncher = require("./launcher.js");
 /* Un fichier du jeu abime ou modifie : on le dit au joueur, puis on le retelecharge (launcher.js). */
+const derniereIntegrite = { detecte: 0, retelechargement: 0 };
 gameLauncher.surFichierCorrompu((etape, nom) => {
+  /* Une bibliotheque abimee en entraine souvent des dizaines : un message toutes les 30 s suffit. */
+  const t = Date.now();
+  if (t - (derniereIntegrite[etape] || 0) < 30000) return;
+  derniereIntegrite[etape] = t;
   try {
     if (etape === "detecte") notifs.ajouter("systeme", "Fichier corrompu detecte.", nom, "warn");
     else notifs.ajouter("systeme", "Telechargement a nouveau...", nom, "");

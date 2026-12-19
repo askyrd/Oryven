@@ -66,6 +66,13 @@ const EXCLUS_MEDIAS = new Set([
   "assets/home-loop.mp4",
   "assets/background.jpg",
   "assets/background_1080p.jpg",
+  /* Les trois capes Prime viennent d'images trouvees sur Pinterest : pas de licence de reutilisation. */
+  "tools/capes-photo-src/abraprime.png",
+  "tools/capes-photo-src/lokiprime.png",
+  "tools/capes-photo-src/meothicprime.png",
+  "assets/cosmetics/capes-anim/abraprime-anim.png",
+  "assets/cosmetics/capes-anim/lokiprime-anim.png",
+  "assets/cosmetics/capes-anim/meothicprime-anim.png",
 ]);
 
 /* Les seuls .md a la racine qui vont au public : le reste est du journal de
