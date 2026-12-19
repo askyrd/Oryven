@@ -18,7 +18,7 @@
  * Note sur l'equilibre economique
  * ------------------------------------------------------------------------
  *
- * Le gain est de 30 Ory Coins par heure de jeu (40 avec Oryven+).
+ * Le gain est de 30 Ory Coins par heure de jeu (40 avec le module Trader).
  *
  * Un premier calibrage placait le catalogue entier a 24 500 OC : un seul code
  * promotionnel l'achetait en totalite, et la boutique perdait tout interet
@@ -158,7 +158,13 @@ const RARITIES = [
   { id: "rare",      name: "Rare",       max: 550,  tint: "#4FA8D8" },
   { id: "epic",      name: "Épique",     max: 1200, tint: "#B48CD4" },
   { id: "legendary", name: "Légendaire", max: Infinity, tint: "#E8A54A" },
+  /* Jamais deduite d un prix (rien ne la atteint : legendary prend tout) : une
+     piece n y entre que par sa rarete ecrite. Une seule aujourd hui, la cape
+     photo « Hamster exorciste ». */
+  { id: "rarissime", name: "Rarissime", max: Infinity, tint: "#E5342F" },
 ];
+
+const RARISSIME = RARITIES.find((r) => r.id === "rarissime");
 
 function rarityFor(price) {
   return RARITIES.find((r) => price <= r.max);
@@ -391,10 +397,12 @@ function buildAnimatedPack() {
       style,
       styleName: nom,
       description: `Cape animée : ${nom.toLowerCase()}.`,
+      /* Le prix suit l ancienne rarete (la hausse ne change pas) ; l affichage
+         est « Rarissime » pour TOUTES les capes animees (demande du 19/12/2026). */
       price: majorer(a.prix, rarity.id),
-      rarity: rarity.id,
-      rarityName: rarity.name,
-      rarityTint: rarity.tint,
+      rarity: RARISSIME.id,
+      rarityName: RARISSIME.name,
+      rarityTint: RARISSIME.tint,
       colors: base.colors,
       /* La vignette est la cape de base : l'image 0 de chaque effet est celle
          d'une cape au repos, a peu de chose pres. Les images suivantes ne
@@ -408,7 +416,8 @@ function buildAnimatedPack() {
 /** Les capes photo animees : voir core/CapesPhoto.js. Prix fixes, sans majoration. */
 function buildPhotoPack() {
   return CapesPhoto.PHOTOS.map((p) => {
-    const rarity = RARITIES.find((r) => r.id === p.rarity) || RARITIES[0];
+    /* Toutes les capes animees sont « Rarissime » (demande du 19/12/2026). */
+    const rarity = RARISSIME;
     const style = CapesPhoto.styleDe(p.id);
     const ap = CapesPhoto.apercu(style);
     return {

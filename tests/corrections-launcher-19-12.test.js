@@ -13,8 +13,15 @@ const lire = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 console.log("\n=== Origine d'un gain d'Ory Coins ===");
 const o = Notifications.origineDuGain;
 ok(o({ type: "reward", description: "temps de jeu" }) === "Recompense temps de jeu (Ory Coins gagnes en jouant).", "temps de jeu");
-ok(o({ type: "admin", description: "geste" }) === "Credit d'un administrateur.", "administrateur");
-ok(o({ type: "transfer", description: "recu de Bob" }) === "Virement : recu de Bob.", "virement");
+ok(o({ type: "admin", description: "geste" }) === "Votre solde a ete modifie par un administrateur.", "administrateur");
+ok(o({ type: "transfer", description: "recu de Bob" }) === "Vous avez recu un virement en votre faveur.", "virement");
+ok(o({ type: "reward", description: "temps de jeu (Trader)" }).startsWith("Gain Trader"), "gain Trader");
+const b = Notifications.origineDeLaBaisse;
+ok(b({ type: "purchase", description: "compte gold 12m" }) === "Ton solde a ete modifie suite a un achat.", "baisse : achat d'abonnement");
+ok(b({ type: "purchase", description: "achat cape" }) === "Ton solde a ete modifie suite a un achat.", "baisse : achat cosmetique");
+ok(b({ type: "admin", description: "x" }) === "Votre solde a ete modifie par un administrateur.", "baisse : administrateur");
+ok(b(null) === "Ton solde a baisse.", "baisse inconnue : jamais « administrateur » par defaut");
+ok(/'derniere_baisse' =>/.test(lire("site/plugins/oryven/src/Noyau/Relais.php")), "le relais dit l'origine de la baisse");
 ok(o({ type: "invest", description: "x" }) === "Gain d'investissement.", "investissement");
 ok(o(null) === "Ton solde a augmente.", "origine inconnue : rien d'invente (plus « administrateur » par defaut)");
 

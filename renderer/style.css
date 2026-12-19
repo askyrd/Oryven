@@ -3076,7 +3076,6 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 .ab-basic { --ab-teinte: 47, 181, 116; }
 .ab-gold  { --ab-teinte: 242, 201, 76; }
 .ab-black { --ab-teinte: 196, 198, 214; }
-.ab-plus  { --ab-teinte: 125, 184, 235; }
 .ab-module { --ab-teinte: 156, 156, 166; }
 .ab-vedette {
   padding-top: 34px; padding-bottom: 32px; border-color: rgba(var(--ab-teinte), .6);

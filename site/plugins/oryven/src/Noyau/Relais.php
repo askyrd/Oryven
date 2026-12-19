@@ -36,7 +36,7 @@ final class Relais
 
     public const MAX_BALANCE = 1000000000000;
     /* Le taux de gain vit dans config/banque.php (coins_heure : 30, et 40 avec
-       Oryven+). Un taux par offre, et non plus un multiplicateur : 30 x 4/3
+       le module Trader). Un taux par offre, et non plus un multiplicateur : 30 x 4/3
        n'est pas entier, et c'est le gain horaire qu'on annonce aux joueurs. */
     public const MS_PAR_HEURE = 3600000;
     public const MAX_CLAIM_MS = 86400000;       // un versement ne couvre jamais plus d'un jour
@@ -583,11 +583,11 @@ final class Relais
             [$uuid, $uuid])['n'] ?? 0);
     }
 
-    /** 10 amis, 35 avec Oryven+, +40 avec Extra+ (cumulable), jamais plus que AMIS_MAX. */
+    /** 10 amis, +75 avec Extra+, jamais plus que AMIS_MAX. */
     private function maxAmis(string $uuid): int
     {
         $c = Banque::config();
-        $max = (int) ($this->banque->plusActifPour($uuid) ? $c['plus']['amis_max'] : $c['amis_max']);
+        $max = (int) $c['amis_max'];
         foreach (($c['modules'] ?? []) as $cle => $m) {
             if (isset($m['amis_bonus']) && $this->banque->moduleActifPour($uuid, $cle)) {
                 $max += (int) $m['amis_bonus'];
@@ -827,6 +827,9 @@ final class Relais
            (« Recompense temps de jeu », virement, administrateur...). Avant, toute
            hausse inexpliquee etait annoncee comme un credit d'administrateur. */
         $g = $this->d->un('SELECT type, description FROM transactions WHERE uuid = ? AND montant > 0 ORDER BY id DESC LIMIT 1', [$id['uuid']]);
+        /* Et d'ou vient la derniere BAISSE : un achat d'abonnement n'est pas
+           une retenue d'administrateur (signale le 19/12/2026). */
+        $p = $this->d->un('SELECT type, description FROM transactions WHERE uuid = ? AND montant < 0 ORDER BY id DESC LIMIT 1', [$id['uuid']]);
 
         return [200, [
             'ok' => true,
@@ -835,6 +838,7 @@ final class Relais
             'playtime_ms' => (int) $w['playtime_ms'],
             'redeemed_codes' => count(json_decode((string) $w['codes'], true) ?: []),
             'dernier_gain' => $g ? ['type' => (string) $g['type'], 'description' => mb_substr((string) $g['description'], 0, 80)] : null,
+            'derniere_baisse' => $p ? ['type' => (string) $p['type'], 'description' => mb_substr((string) $p['description'], 0, 80)] : null,
         ]];
     }
 
@@ -845,10 +849,10 @@ final class Relais
      * exactement autant qu'un seul.
      */
     /** Millisecondes de jeu par Ory Coin selon l'offre (config/banque.php). */
-    public static function msParCoin(bool $plus): int
+    public static function msParCoin(bool $trader): int
     {
         $c = Banque::config();
-        $parHeure = $plus ? (int) ($c['plus']['coins_heure'] ?? 40) : (int) ($c['coins_heure'] ?? 30);
+        $parHeure = $trader ? (int) ($c['modules']['trader']['coins_heure'] ?? 40) : (int) ($c['coins_heure'] ?? 30);
 
         return intdiv(self::MS_PAR_HEURE, max(1, $parHeure));
     }
@@ -885,12 +889,12 @@ final class Relais
             $dernier = max((int) $w['last_claim_at'], $t - self::MAX_CLAIM_MS);
             $ecoule = min(max(0, $t - $dernier), self::MAX_CLAIM_MS);
             $accorde = min($ecoule, (int) floor((float) $declare));
-            /* 30 par heure, 40 avec Oryven+ : un coin toutes les 2 min, ou toutes
+            /* 30 par heure, 40 avec Trader : un coin toutes les 2 min, ou toutes
                les 90 s. Le temps consomme est celui des coins entiers verses ;
                le reste attend le versement suivant. Au plafond du compte
                courant, le temps passe n'est pas mis de cote : il est perdu
                (« Compte plein »), sinon il retomberait d'un coup plus tard. */
-            $msParCoin = self::msParCoin($this->banque->plusActifPour($id['uuid']));
+            $msParCoin = self::msParCoin($this->banque->moduleActifPour($id['uuid'], 'trader'));
             $coins = intdiv($accorde, $msParCoin);
             if ($coins <= 0) {
                 return [200, ['ok' => true, 'credited' => 0, 'coins' => $avant]];
@@ -903,7 +907,10 @@ final class Relais
                 'UPDATE portefeuilles SET coins = ?, playtime_ms = playtime_ms + ?, last_claim_at = ?, pseudo = ? WHERE uuid = ?',
                 [$apres, $consomme, $dernier + $consomme, $id['name'], $id['uuid']]);
             Banque::journaliserCourant($this->d, $id['uuid'], $avant, $apres, 'temps_de_jeu', '', $t);
-            self::ecrireMouvement($this->d, $id['uuid'], $id['name'], $apres - $avant, 'reward', 'temps de jeu', 'relais', $t);
+            /* Le gain du module Trader a sa propre notification cote launcher. */
+            self::ecrireMouvement($this->d, $id['uuid'], $id['name'], $apres - $avant, 'reward',
+                $msParCoin < intdiv(self::MS_PAR_HEURE, max(1, (int) (Banque::config()['coins_heure'] ?? 30))) ? 'temps de jeu (Trader)' : 'temps de jeu',
+                'relais', $t);
 
             $r = ['ok' => true, 'credited' => $apres - $avant, 'coins' => $apres];
             if ($apres >= $plafond) {
@@ -982,7 +989,9 @@ final class Relais
                 return [409, ['ok' => false, 'error' => 'deja_possede']];
             }
             $avant = (int) $w['coins'];
-            $prix = (int) $piece['price'];
+            /* Reduction du forfait (Gold -1 %, Black -2 %), arrondie en faveur du joueur. */
+            $pct = (int) (Banque::config()['niveaux'][$this->banque->tierPour($id['uuid'])]['reduc_boutique_pct'] ?? 0);
+            $prix = intdiv((int) $piece['price'] * (100 - max(0, min(100, $pct))), 100);
             if ($avant < $prix) {
                 return [409, ['ok' => false, 'error' => 'solde_insuffisant', 'missing' => $prix - $avant, 'coins' => $avant]];
             }

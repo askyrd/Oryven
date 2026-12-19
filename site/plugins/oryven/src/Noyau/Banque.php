@@ -105,17 +105,18 @@ final class Banque
     /**
      * Prix (coins) et duree (ms) d'un engagement.
      *
-     * @param string $quoi  un tier de compte ('gold', 'black') ou 'plus'
+     * Un module coute moins cher selon le forfait de l'acheteur
+     * (reduc_modules_pct : Gold -2 %, Black -3 %).
+     *
+     * @param string $quoi  un tier de compte ('gold', 'black') ou un module
+     * @param string $tier  forfait de l'acheteur (reduction des modules)
      * @return array{prix:int, duree:int, mois:int}
      */
-    private function tarifEngagement(string $quoi, int $mois): array
+    private function tarifEngagement(string $quoi, int $mois, string $tier = 'basic'): array
     {
         $jour = (int) $this->c['abonnement_jours'];
-        if ($quoi === 'plus') {
-            $e = $this->c['engagements']['plus'];
-            $base = (int) $e['prix_mois'];
-            $reduc = (int) ($e[$mois] ?? 0);
-        } elseif (isset($this->c['modules'][$quoi])) {
+        $module = isset($this->c['modules'][$quoi]);
+        if ($module) {
             $base = (int) $this->c['modules'][$quoi]['prix_mois'];
             $reduc = (int) ($this->c['engagements']['modules'][$mois] ?? 0);
         } else {
@@ -124,19 +125,21 @@ final class Banque
         }
         // Arrondi vers le bas : en faveur du joueur.
         $prix = intdiv($base * $mois * (1000 - $reduc), 1000);
+        if ($module) {
+            $pct = (int) ($this->c['niveaux'][$tier]['reduc_modules_pct'] ?? 0);
+            $prix = intdiv($prix * (100 - max(0, min(100, $pct))), 100);
+        }
 
         return ['prix' => $prix, 'duree' => $mois * $jour * self::JOUR_MS, 'mois' => $mois];
     }
 
-    /** Grille complete des durees pour un tier (ou 'plus'), telle que l'UI l'affiche. */
-    private function grilleEngagement(string $quoi): array
+    /** Grille complete des durees pour un tier ou un module, telle que l'UI l'affiche. */
+    private function grilleEngagement(string $quoi, string $tier = 'basic'): array
     {
         $out = [];
         foreach ($this->moisPossibles() as $m) {
-            $tarif = $this->tarifEngagement($quoi, $m);
-            if ($quoi === 'plus') {
-                $reduc = (int) ($this->c['engagements']['plus'][$m] ?? 0);
-            } elseif (isset($this->c['modules'][$quoi])) {
+            $tarif = $this->tarifEngagement($quoi, $m, $tier);
+            if (isset($this->c['modules'][$quoi])) {
                 $reduc = (int) ($this->c['engagements']['modules'][$m] ?? 0);
             } else {
                 $reduc = (int) ($this->c['engagements']['comptes'][$m] ?? 0);
@@ -500,37 +503,11 @@ final class Banque
         }
         $niv = $this->niveau($tier);
 
-        /* 2. Licence Oryven+ : renouvelee a echeance si demande et payable. */
-        $plus = $a['oryven_plus_expires_at'] === null ? null : (int) $a['oryven_plus_expires_at'];
-        if ($plus !== null && $plus <= $t && (int) $a['plus_auto_renew'] === 1) {
-            $p = $this->c['plus'];
-            /* Le renouvellement auto porte sur UN mois, au tarif mensuel. */
-            $tarifPlus = $this->tarifEngagement('plus', 1);
-            $prixPlus = $tarifPlus['prix'];
-            $plusVal = 0;
-            $plusDebut = $plus;
-            $plusPeriode = $tarifPlus['duree'];
-            $n = 0;
-            while ($plus <= $t && $coins >= $prixPlus && $n < self::RENOUVELLEMENTS_MAX) {
-                $coins -= $prixPlus;
-                $this->ecrire('oryven_plus', $uuid, 'courant', -$prixPlus, $coins, $plus, '', '', 'renouvele');
-                $bonus = max(0, min((int) $p['bonus'], (int) $niv['courant_max'] - $coins));
-                if ($bonus > 0) {
-                    $coins += $bonus;
-                    $this->ecrire('bonus_plus', $uuid, 'courant', $bonus, $coins, $plus);
-                }
-                /* Prorata net de l'annulation : ce mois a coute $prixPlus et a
-                   verse $bonus, donc sa valeur remboursable est la difference. */
-                $plusVal = max(0, $prixPlus - $bonus);
-                $plusDebut = $plus;
-                $plusPeriode = $tarifPlus['duree'];
-                $plus += $tarifPlus['duree'];
-                $n++;
-            }
-            $this->d->executer(
-                'UPDATE accounts SET oryven_plus_expires_at = ?, plus_valeur_remb = ?, plus_debut_ms = ?, plus_periode_ms = ? WHERE uuid = ?',
-                [$plus, $plusVal, $plusDebut, $plusPeriode, $uuid]);
-            $this->poserCourant($uuid, $coins);
+        /* 2. Oryven+ est supprime (19/12/2026) : plus aucun renouvellement.
+           Une licence encore en cours s'eteint a son echeance et reste
+           annulable (remboursement au prorata) par annulerPlus. */
+        if ($a['oryven_plus_expires_at'] !== null && (int) $a['plus_auto_renew'] === 1) {
+            $this->d->executer('UPDATE accounts SET plus_auto_renew = 0 WHERE uuid = ?', [$uuid]);
         }
 
         /* 2bis. Modules cumulables (Extra+, BusinessMan, Trader) : meme regle.
@@ -547,7 +524,7 @@ final class Banque
                 continue;
             }
             $exp = (int) $mrow['expires_at'];
-            $tarif = $this->tarifEngagement($module, 1);
+            $tarif = $this->tarifEngagement($module, 1, $tier);
             $prix = $tarif['prix'];
             $val = (int) $mrow['valeur_remb'];
             $debut = (int) $mrow['debut_ms'];
@@ -686,8 +663,8 @@ final class Banque
                 'expires_at' => $actifM ? (int) $row['expires_at'] : null,
                 'auto_renew' => $row !== null && (int) $row['auto_renew'] === 1,
                 'refund_estimate' => $row !== null ? $this->remboursementModule($row, $t) : 0,
-                'engagements' => $this->grilleEngagement($cle),
-                'effets' => array_intersect_key($m, array_flip(['amis_bonus', 'cosmetiques_mult', 'epargne_pct', 'reception_pct'])),
+                'engagements' => $this->grilleEngagement($cle, $tier),
+                'effets' => array_intersect_key($m, array_flip(['amis_bonus', 'cosmetiques_mult', 'epargne_pct', 'reception_pct', 'coins_heure'])),
                 /* Verrou par forfait : Trader exige Gold/Black. `locked` reste
                    faux tant que le module est deja actif (on peut toujours le
                    prolonger ou l'annuler, meme si on a baisse de forfait). */
@@ -725,14 +702,10 @@ final class Banque
             'next_interest_estimate' => $dansE + $dansC,
             'interest_paused' => $pause || $pleins,
             'frozen' => (int) ($a['gele'] ?? 0) === 1,
-            'plus' => [
-                'active' => $this->plusActif($a, $t),
-                'expires_at' => $a['oryven_plus_expires_at'] === null ? null : (int) $a['oryven_plus_expires_at'],
-                'auto_renew' => (int) $a['plus_auto_renew'] === 1,
-                'refund_estimate' => $this->remboursementPlus($a, $t),
-                'engagements' => $this->grilleEngagement('plus'),
-            ] + $this->c['plus'],
             'modules' => $modules,
+            /* Reductions du forfait en cours (boutique et modules). */
+            'shop_discount_pct' => (int) ($niv['reduc_boutique_pct'] ?? 0),
+            'modules_discount_pct' => (int) ($niv['reduc_modules_pct'] ?? 0),
             'limits' => [
                 'reception' => ['used' => $this->recuSurFenetre($uuid, $niv, $t), 'max' => (int) $eff['reception_max'],
                     'window_h' => (int) $niv['reception_fenetre_h']],
@@ -744,6 +717,9 @@ final class Banque
             'tiers' => $niveaux,
             'subscription_days' => (int) $this->c['abonnement_jours'],
             'coins_heure' => (int) ($this->c['coins_heure'] ?? 30),
+            /* Gain horaire reel du joueur (Trader : 40). */
+            'coins_heure_effectif' => (int) (in_array('trader', $this->modulesActifs($uuid, $t), true)
+                ? ($this->c['modules']['trader']['coins_heure'] ?? 40) : ($this->c['coins_heure'] ?? 30)),
             'history' => $this->historique($uuid, 40),
             'analysis' => $this->analyseSure($uuid, $coins, $epargne, $t),
         ];
@@ -1228,6 +1204,9 @@ final class Banque
             return self::refus(429, 'trop_d_operations');
         }
 
+        /* Oryven+ est supprime (19/12/2026) : plus aucune vente. */
+        return self::refus(410, 'plus_retire');
+
         $mois = $this->moisAdmis($b['mois'] ?? null);
 
         return $this->d->transaction(function () use ($id, $mois, $cle) {
@@ -1366,7 +1345,7 @@ final class Banque
                     return self::refus(403, 'module_reserve', ['min_tier' => $minTier]);
                 }
             }
-            $tarif = $this->tarifEngagement($module, $mois);
+            $tarif = $this->tarifEngagement($module, $mois, $this->tierActif($this->compte($id['uuid']), $t));
             $prix = $tarif['prix'];
             $duree = $tarif['duree'];
             $coins = $this->courant($id['uuid']);

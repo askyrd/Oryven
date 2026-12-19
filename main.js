@@ -17,6 +17,10 @@ let win;
  * partie est ouverte : deux fenetres ne doivent pas rapporter double. */
 const parties = new Map();
 
+/* Une partie fermee PAR le launcher parce que la licence a ete revoquee : la
+   sortie du processus le sait ainsi et ne la traite pas comme un plantage. */
+const partiesRevoquees = new WeakSet();
+
 /** Arrete toutes les parties, sur l'objet ChildProcess reel (jamais un pid nu). */
 function tuerParties() {
   let tuees = 0;
@@ -94,6 +98,15 @@ function writeCfg(cfg) {
 }
 let cfg = readCfg();
 
+/* Mode hors-ligne : desactive pour tous les joueurs (19/12/2026). Un launcher
+   neuf ou ancien demarre TOUJOURS en compte Microsoft ; seul un administrateur
+   verifie DANS CETTE SESSION peut rebasculer en hors-ligne (cfg-set), et le
+   lancement hors-ligne reste controle dans game-launch. */
+delete cfg.discordPresence; /* ancien reglage : ignore, la presence Discord est automatique */
+if (cfg.authMode !== "msa" && !(!app.isPackaged && process.env.EVERGREEN_DEV_OFFLINE === "1")) {
+  cfg.authMode = "msa";
+}
+
 /* ------------------------------------------------------------------ */
 /* Socle metier : monnaie, temps de jeu, boutique, codes               */
 /* ------------------------------------------------------------------ */
@@ -157,7 +170,7 @@ function observerNotifs(partiel) {
     if (partiel.source !== undefined) etatVu.source = partiel.source;
     if (partiel.demandes !== undefined) etatVu.demandes = partiel.demandes;
     /* L'origine ne vaut que pour CE releve : elle n'est pas gardee. */
-    notifs.observer(Object.assign({}, etatVu, { origine: partiel.origine || null }));
+    notifs.observer(Object.assign({}, etatVu, { origine: partiel.origine || null, baisse: partiel.baisse || null }));
   } catch (e) {
     /* Une notification ratee ne doit jamais faire echouer l'action qui
        l'a declenchee : on ne perd pas un achat parce que la pastille
@@ -1746,7 +1759,7 @@ ipcMain.on("win-size", (_e, preset) => {
 const ALLOWED_KEYS = new Set([
   "clientId", "authMode", "ramMin", "ramMax", "gameDir",
   "winSize", "lastVersion", "servers", "mods", "extraJvm", "javaPath",
-  "autoJava", "apiEndpoint", "discordPresence", "langue",
+  "autoJava", "apiEndpoint", "langue",
   "statutPresence", "largeurJeu", "hauteurJeu", "pleinEcran",
   "profils", "profilActif", "clientVersion", "bankTheme", "bankObjectifs",
 ]);
@@ -1879,7 +1892,7 @@ function clientIdAEnregistrer(v) {
 function publicCfg() {
   return {
     clientId: clientIdActif(),
-    authMode: cfg.authMode || "offline",
+    authMode: cfg.authMode || "msa",
     ramMin: cfg.ramMin || "2G",
     ramMax: cfg.ramMax || "4G",
     gameDir: cfg.gameDir || DEFAULT_GAME_DIR,
@@ -1899,7 +1912,6 @@ function publicCfg() {
     extraJvm: cfg.extraJvm || "",
     javaPath: cfg.javaPath || "",
     autoJava: cfg.autoJava !== false,
-    discordPresence: cfg.discordPresence !== false,
     langue: cfg.langue === "en" ? "en" : "fr",
     account: cfg.account || null,
     compteJeu: cfg.account && cfg.account.mode === "msa" ? compteJeuValide() : null,
@@ -2044,6 +2056,47 @@ ipcMain.handle("skin-url", async (_e, pseudo) => {
   }
 });
 
+/* Le VRAI skin d'un joueur, pour la page Amis.
+ *
+ * Les amis affichaient Alex : la tete venait de Crafatar, qui rend le skin par
+ * defaut (Steve ou Alex, selon l'UUID) des qu'il ne connait pas le compte ou
+ * que son cache est vide. On lit donc la texture chez Mojang (serveur de
+ * sessions), dont l'adresse pointe sur textures.minecraft.net, et l'interface
+ * en dessine la tete. Cache de 10 minutes : un joueur qui change de skin le
+ * voit apparaitre au plus tard a ce delai, sans marteler Mojang (limite de
+ * debit). Un echec se retient 2 minutes, pour la meme raison. */
+const SESSION_PROFIL = "https://sessionserver.mojang.com/session/minecraft/profile/";
+const SKINS_AMIS_TTL_MS = 10 * 60 * 1000;
+const SKINS_AMIS_ECHEC_MS = 2 * 60 * 1000;
+const skinsAmis = new Map();
+
+ipcMain.handle("skin-ami", async (_e, uuid) => {
+  const brut = String(uuid || "").replace(/-/g, "").toLowerCase();
+  if (!/^[0-9a-f]{32}$/.test(brut)) return { ok: false, error: "uuid invalide" };
+  const memo = skinsAmis.get(brut);
+  if (memo && Date.now() < memo.expire) return memo.valeur;
+  let valeur;
+  try {
+    const r = await auth.getJson(SESSION_PROFIL + brut);
+    const prop = r && Array.isArray(r.properties) ? r.properties.find((p) => p && p.name === "textures") : null;
+    const tex = prop && typeof prop.value === "string"
+      ? JSON.parse(Buffer.from(prop.value, "base64").toString("utf8")) : null;
+    const url = tex && tex.textures && tex.textures.SKIN && tex.textures.SKIN.url;
+    if (typeof url === "string" && /^https?:\/\/textures\.minecraft\.net\//.test(url)) {
+      const variante = tex.textures.SKIN.metadata && tex.textures.SKIN.metadata.model === "slim" ? "slim" : "classic";
+      valeur = { ok: true, url: url.replace(/^http:/, "https:"), variante };
+    } else {
+      /* Compte sans skin personnalise : le skin par defaut est le bon. */
+      valeur = { ok: false, error: "aucun skin personnalise", defaut: true };
+    }
+  } catch (e) {
+    valeur = { ok: false, error: "service indisponible" };
+  }
+  skinsAmis.set(brut, { valeur, expire: Date.now() + (valeur.ok || valeur.defaut ? SKINS_AMIS_TTL_MS : SKINS_AMIS_ECHEC_MS) });
+  if (skinsAmis.size > 500) skinsAmis.delete(skinsAmis.keys().next().value);
+  return valeur;
+});
+
 function crafatarSkin(uuid) {
   /* `default=MHF_Steve` plutot qu'une erreur : un compte sans skin
      personnalise doit rendre la silhouette par defaut, pas casser
@@ -2065,6 +2118,13 @@ ipcMain.handle("cfg-set", (_e, patch) => {
     /* L'interface renvoie l'identifiant qu'elle a recu de publicCfg() :
        c'est le notre dans l'immense majorite des cas, et l'ecrire le
        figerait dans config.json. Voir clientIdAEnregistrer(). */
+    /* Le hors-ligne n est accorde qu a un administrateur verifie. */
+    if (k === "authMode") {
+      if (v === "msa") { cfg.authMode = "msa"; continue; }
+      if (v === "offline" && droitHorsLigne({ admin: adminVerifie })) { cfg.authMode = "offline"; continue; }
+      refuser("Le mode hors-ligne est reserve aux administrateurs.");
+      continue;
+    }
     if (k === "clientId") {
       if (typeof v !== "string" || v.length > 100) continue;
       cfg.clientId = clientIdAEnregistrer(v);
@@ -2695,7 +2755,8 @@ async function portefeuille() {
     // Les codes sont consommes par compte cote relais, plus par
     // installation : c'est ce compteur-la qui fait foi ici.
     return { balance: w.coins, redeemedCodes: w.redeemed_codes || 0,
-             source: "serveur", origine: w.dernier_gain || null };
+             source: "serveur", origine: w.dernier_gain || null,
+             baisse: w.derniere_baisse || null };
   }
 
   /* Relais muet, mais session bien vivante.
@@ -2805,7 +2866,7 @@ async function acheterPiece(id) {
    a un portefeuille serveur. */
 ipcMain.handle("wallet-get", async () => {
   const depart = Date.now();
-  const { balance, redeemedCodes, source, origine } = await portefeuille();
+  const { balance, redeemedCodes, source, origine, baisse } = await portefeuille();
   /* La SOURCE compte autant que le chiffre. Le launcher a deux
      portefeuilles, et au demarrage le premier releve tombe avant que la
      session relais existe : il rend le local, le suivant rend le serveur.
@@ -2816,6 +2877,7 @@ ipcMain.handle("wallet-get", async () => {
       coins: Number.isFinite(balance) ? balance : undefined,
       source,
       origine: origine || null,
+      baisse: baisse || null,
     });
   }
   return {
@@ -3239,6 +3301,7 @@ ipcMain.handle("maj-redemarrer", () => {
  */
 
 const VERSION_URL = relais.url("/v1/version");
+const RetardVersion = require("./core/RetardVersion");
 
 /** Compare deux versions « x.y.z ». Rend <0, 0 ou >0. */
 function comparerVersions(a, b) {
@@ -3266,6 +3329,8 @@ async function verifierVersion() {
        celle-ci a ete retiree : c'est le seul levier pour couper d'un coup
        une version dont on decouvre qu'elle est dangereuse. */
     const obsolete = !!r.minimum && comparerVersions(courante, r.minimum) < 0;
+    /* Deux versions de retard ou plus : le jeu ne se lance plus (hors admin). */
+    const obligatoire = RetardVersion.miseAJourObligatoire(courante, r.version);
 
     return {
       ok: true,
@@ -3273,6 +3338,7 @@ async function verifierVersion() {
       derniere: r.version,
       aJour: !retard,
       obsolete,
+      obligatoire,
       /* L'adresse n'est transmise que si elle est https et sur un domaine
          qu'on ouvrirait de toute facon : elle finit dans openExternal, qui
          la revalide, mais mieux vaut ne pas promener une adresse qu'on
@@ -3403,7 +3469,7 @@ async function sessionCompteMc(uuid) {
 const verifications = new Map();
 
 ipcMain.handle("comptes-liste", () => {
-  const msa = (cfg.authMode || "offline") === "msa";
+  const msa = (cfg.authMode || "msa") === "msa";
   const a = cfg.account && cfg.account.mode === "msa" ? cfg.account : null;
   return {
     ok: true,
@@ -3516,7 +3582,7 @@ ipcMain.handle("comptes-choisir", (_e, uuid) => {
 });
 
 ipcMain.handle("auth-login", async (_e, opts) => {
-  const mode = cfg.authMode || "offline";
+  const mode = cfg.authMode || "msa";
 
   if (mode === "offline") {
     // Pseudo fourni par l'interface, sinon celui deja enregistre.
@@ -3698,7 +3764,7 @@ function stopPlaytimeClaims() {
 let repriseDuDemarrage = null;
 
 function lancerRepriseDuDemarrage() {
-  if ((cfg.authMode || "offline") !== "msa" || !fs.existsSync(SECRET_FILE)) return;
+  if ((cfg.authMode || "msa") !== "msa" || !fs.existsSync(SECRET_FILE)) return;
   repriseDuDemarrage = reprendreSession().catch((e) => ({ ok: false, error: e && e.message }));
 }
 
@@ -4086,6 +4152,26 @@ async function lancerPartie(versionId) {
       };
     }
     sess = { name: cfg.account.name, uuid: cfg.account.uuid, accessToken: "0", type: "legacy" };
+  }
+
+  /* --- Mise a jour obligatoire ---
+     Au moins deux versions de retard : pas de partie, quel que soit le mode
+     (le hors-ligne ne la contourne pas). Seul un administrateur verifie dans
+     cette session peut tester une ancienne version. Une panne du relais ne
+     bloque personne : `indisponible` laisse passer. */
+  if (!adminVerifie) {
+    const v = await verifierVersion();
+    if (v && v.obligatoire) {
+      return {
+        ok: false,
+        majObligatoire: true,
+        courante: v.courante,
+        derniere: v.derniere,
+        url: v.url || "",
+        error: "Mise a jour obligatoire : ta version du launcher (v" + v.courante
+          + ") est trop ancienne. Installe la v" + v.derniere + " pour continuer.",
+      };
+    }
   }
 
   /* --- Controle des mods avant lancement --- */
@@ -4806,7 +4892,7 @@ const friends = createFriendsClient(relayPost, undefined, auth.getJson);
    serveur n'est connu que du mod : il l'annonce au relais, et on relit CETTE
    annonce (route /v1/ma-presence). Un relais plus ancien n'a pas la route :
    on affiche alors « Joue a un serveur » sans le nom. Coupable dans les
-   Options (discordPresence). Ne leve jamais : Discord absent est normal. */
+   Options (retire le 19/12/2026). Ne leve jamais : Discord absent est normal. */
 const liensDiscord = (() => {
   try { return JSON.parse(fs.readFileSync(path.join(__dirname, "assets", "discord.json"), "utf8")); }
   catch { return {}; }
@@ -4817,7 +4903,8 @@ let debutJeu = 0;
 
 async function majDiscord() {
   try {
-    if (cfg.discordPresence === false || !discord.actif) {
+    /* Toujours actif : plus aucun reglage ne le coupe (19/12/2026). */
+    if (!discord.actif) {
       if (discord.pret) await discord.effacer();
       return;
     }
@@ -4858,7 +4945,7 @@ const bank = createBankClient(relayPost);
 /* La Banque n'existe que pour un compte Microsoft avec Minecraft : un compte
    hors-ligne n'a aucune identite que le serveur puisse verifier. */
 function banqueFermee() {
-  if ((cfg.authMode || "offline") !== "msa" || !liveSession || liveSession.type !== "msa") {
+  if ((cfg.authMode || "msa") !== "msa" || !liveSession || liveSession.type !== "msa") {
     return { ok: false, error: "compte_hors_ligne",
       message: "La Banque est reservee aux comptes Microsoft avec une licence Minecraft valide." };
   }
@@ -4992,6 +5079,42 @@ setInterval(async () => {
     console.warn("Releve en jeu : " + (e && e.message));
   }
 }, 10000).unref();
+
+/* Licence revoquee PENDANT une partie.
+ *
+ * La licence n'etait verifiee qu'au lancement : un compte banni depuis le
+ * panneau d'administration continuait donc de jouer jusqu'a la fermeture du
+ * jeu. Tant qu'une partie tourne, on interroge le relais toutes les minutes ;
+ * s'il REPOND que la licence n'est plus valable (banni, expiree, refusee), on
+ * ferme les parties et on previent le joueur. Une panne du relais n'est pas
+ * une revocation : sans reponse, on ne coupe rien. */
+const LICENCE_EN_JEU_MS = 60 * 1000;
+let verifLicenceEnCours = false;
+async function surveillerLicenceEnJeu() {
+  if (verifLicenceEnCours || parties.size === 0 || !liveSession) return;
+  if ((cfg.authMode || "msa") !== "msa") return;
+  verifLicenceEnCours = true;
+  try {
+    const lic = await auth.checkLicense(await jetonRelais(), jetonRelaisApresRefus);
+    if (lic.ok === false || lic.licensed !== false) return;
+    adminVerifie = false;
+    for (const proc of parties.keys()) partiesRevoquees.add(proc);
+    const tuees = tuerParties();
+    const message = messageRefus(lic);
+    console.warn("Licence revoquee en jeu (" + (lic.status || "?") + ") : " + tuees + " partie(s) fermee(s).");
+    observerNotifs({ licence: lic.status || "banned" });
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) {
+        w.webContents.send("licence-revoquee", { status: lic.status || "banned", motif: lic.motif || null, message });
+      }
+    }
+  } catch (e) {
+    console.warn("Surveillance de licence : " + (e && e.message));
+  } finally {
+    verifLicenceEnCours = false;
+  }
+}
+setInterval(surveillerLicenceEnJeu, LICENCE_EN_JEU_MS).unref();
 
 const cosmeticRelay = createCosmeticClient(relayPost);
 
@@ -5283,7 +5406,7 @@ function messageRefus(lic) {
 }
 
 ipcMain.handle("license-status", async () => {
-  if ((cfg.authMode || "offline") !== "msa") {
+  if ((cfg.authMode || "msa") !== "msa") {
     // Le hors-ligne n'a pas d'identite verifiable : rien a verifier, et
     // c'est le mode qui sert a tester sans dependre du relais.
     return { ok: true, applicable: false, licensed: true, status: "offline" };

@@ -427,13 +427,29 @@ class Notifications {
   static origineDuGain(origine) {
     const type = origine && typeof origine.type === "string" ? origine.type : "";
     const desc = origine && typeof origine.description === "string" ? origine.description.trim() : "";
+    if (type === "reward" && /trader/i.test(desc)) return "Gain Trader : Ory Coins gagnes en jouant, au taux Trader.";
     if (type === "reward" && /temps de jeu/i.test(desc)) return "Recompense temps de jeu (Ory Coins gagnes en jouant).";
-    if (type === "admin") return "Credit d'un administrateur.";
-    if (type === "transfer") return desc ? "Virement : " + desc + "." : "Virement recu.";
+    if (type === "reward" && /rembours|annulation/i.test(desc)) return "Remboursement : " + desc + ".";
+    if (type === "admin") return "Votre solde a ete modifie par un administrateur.";
+    if (type === "transfer") return "Vous avez recu un virement en votre faveur.";
     if (type === "invest") return "Gain d'investissement.";
     if (type === "promo") return "Code promo.";
     if (desc) return desc.charAt(0).toUpperCase() + desc.slice(1) + ".";
     return "Ton solde a augmente.";
+  }
+
+  /**
+   * Ce que dit la notification d'une BAISSE du solde, selon le dernier
+   * mouvement negatif du relais. Avant, toute baisse etait « modifie par un
+   * administrateur », y compris l'achat d'un abonnement (19/12/2026).
+   */
+  static origineDeLaBaisse(origine) {
+    const type = origine && typeof origine.type === "string" ? origine.type : "";
+    if (type === "purchase") return "Ton solde a ete modifie suite a un achat.";
+    if (type === "admin") return "Votre solde a ete modifie par un administrateur.";
+    if (type === "transfer") return "Virement envoye.";
+    if (type === "invest") return "Achat d'investissement.";
+    return "Ton solde a baisse.";
   }
 
   observer(etat) {
@@ -530,8 +546,10 @@ class Notifications {
     if (memeSource && vu.source === "serveur" && vu.coins != null
         && avant.coins != null && vu.coins < avant.coins) {
       const perdu = avant.coins - vu.coins;
+      /* Achat, virement envoye, investissement : le joueur l a fait lui-meme. */
+      const parLui = etat.baisse && ["purchase", "transfer", "invest"].includes(etat.baisse.type);
       this.ajouter("coins", perdu.toLocaleString("fr-FR") + " Ory Coins retires",
-        "Ton solde a ete modifie par un administrateur.", "bad");
+        Notifications.origineDeLaBaisse(etat.baisse), parLui ? "" : "bad");
     }
 
     /* --- Demandes d'ami -------------------------------------------- */

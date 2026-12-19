@@ -7,8 +7,12 @@
  * Tous les montants sont des entiers (Ory Coins). Les taux d'interet sont en
  * points de base : 150 = 1,5 %.
  *
- * Le bonus Oryven+ (750) superieur a son prix (250) est VOULU par Askyrd : il
- * compense le retrait des comptes hors-ligne d'Oryven+ (reserves aux admins).
+ * Oryven+ a ete SUPPRIME le 19/12/2026 : ses avantages sont redistribues
+ * (gain horaire a Trader, amis a Extra+, plafonds aux forfaits).
+ *
+ * reduc_boutique_pct : reduction sur chaque article de la boutique.
+ * reduc_modules_pct  : reduction sur les modules (Options & Avantages).
+ * support_h          : delai du support prioritaire (null = pas de priorite).
  */
 
 return [
@@ -23,33 +27,44 @@ return [
             'cosmetiques_reception' => 1,
             'epargne_max' => 15000,
             'interets_pb' => 150,
-            /* Parties simultanees : Basic une seule, Gold deux, Black six
+            /* Parties simultanees : Basic une seule, Gold trois, Black sept
                (le launcher borne les lancements sur cette valeur). */
             'instances_max' => 1,
+            'reduc_boutique_pct' => 0,
+            'reduc_modules_pct' => 0,
+            'support_h' => null,
         ],
         'gold' => [
             'nom' => 'Oryven Gold',
             'prix' => 500,
-            'courant_max' => 35000,
+            'courant_max' => 45000,
             'reception_max' => 15000,
             'reception_fenetre_h' => 84,
             'cosmetiques_envoi' => 3,
             'cosmetiques_reception' => 3,
-            'epargne_max' => 50000,
+            'epargne_max' => 70000,
             'interets_pb' => 200,
-            'instances_max' => 2,
+            'instances_max' => 3,
+            'reduc_boutique_pct' => 1,
+            'reduc_modules_pct' => 2,
+            'support_h' => 72,
         ],
         'black' => [
             'nom' => 'Oryven Black',
             'prix' => 1250,
-            'courant_max' => 85000,
+            'courant_max' => 100000,
             'reception_max' => 35000,
             'reception_fenetre_h' => 84,
             'cosmetiques_envoi' => 5,
             'cosmetiques_reception' => 5,
-            'epargne_max' => 100000,
+            'epargne_max' => 135000,
             'interets_pb' => 250,
-            'instances_max' => 6,
+            'instances_max' => 7,
+            'reduc_boutique_pct' => 2,
+            'reduc_modules_pct' => 3,
+            'support_h' => 48,
+            /* Avantages ponctuels (betas privees...) : annonces, pas automatiques. */
+            'extras' => true,
         ],
     ],
 
@@ -64,20 +79,18 @@ return [
      * points de mille : 50 = 5 %, 24 = 2,4 %. Prix facture =
      *   floor( prix_mois * mois * (1000 - reduction) / 1000 ).
      *
-     * `comptes` s'applique a Gold et Black (prix_mois = niveaux[tier].prix).
-     * `plus` a sa propre grille et son propre prix mensuel (Oryven+ etait
-     * vendu par 7 jours ; 1 mois ~ 4 semaines a 250 = 1000).
+     * `comptes` s'applique a Gold et Black (prix_mois = niveaux[tier].prix) :
+     * 12 mois a -10 % donnent 450 OC/mois en Gold et 1 125 en Black.
      */
     'engagements' => [
         'mois_possibles' => [1, 3, 6, 12],
         'comptes' => [1 => 0, 3 => 50, 6 => 75, 12 => 100],
-        'plus'    => ['prix_mois' => 1000, 1 => 0, 3 => 24, 6 => 33, 12 => 45],
-        /* Grille commune aux modules (Extra+, BusinessMan, Trader), la meme
-           qu'Oryven+. Chaque module a son propre prix mensuel plus bas. */
+        /* Grille commune aux modules (Extra+, BusinessMan, Trader). Chaque
+           module a son propre prix mensuel. */
         'modules' => [1 => 0, 3 => 24, 6 => 33, 12 => 45],
     ],
 
-    /* Ory Coins gagnes par heure de jeu, sans Oryven+ (avec : plus.coins_heure). */
+    /* Ory Coins gagnes par heure de jeu (Trader : modules.trader.coins_heure). */
     'coins_heure' => 30,
 
     /* Une periode d'interets. */
@@ -86,24 +99,14 @@ return [
     /* Fenetre glissante des quotas de cosmetiques (envois et receptions, comptes a part). */
     'cosmetiques_fenetre_jours' => 30,
 
-    'plus' => [
-        'nom' => 'Licence Oryven+',
-        'prix' => 250,
-        'duree_jours' => 7,
-        'bonus' => 750,
-        'amis_max' => 35,
-        /* Gain horaire avec Oryven+ (au lieu de coins_heure, plus haut). */
-        'coins_heure' => 40,
-    ],
-
     /*
-     * Modules : abonnements CUMULABLES entre eux et avec Oryven+, vendus au
-     * mois comme Oryven+ (grille engagements.modules). Pas de bonus. Chacun
-     * modifie des plafonds, jamais un solde. Leur effet est additif :
+     * Modules : abonnements CUMULABLES entre eux, vendus au mois (grille
+     * engagements.modules). Pas de bonus. Leur effet est additif :
      *
-     *  - extra    : +40 amis (avec Oryven+ a 35 : 10 + 25 + 40 = 75).
+     *  - extra    : +75 amis (10 + 75 = 85).
      *  - business : cosmetiques envoyes ET recus x2 (selon l'offre de compte).
-     *  - trader   : epargne +35 %, reception d'argent +15 %.
+     *  - trader   : 40 OC par heure de jeu au lieu de 30, epargne +35 %,
+     *               reception d'argent +15 %.
      *
      * Les pourcentages sont en pour-cent (35 = +35 %) ; le multiplicateur est
      * un entier. Ajouter un module = une entree ici + rien d'autre (le code
@@ -118,7 +121,7 @@ return [
         'extra' => [
             'nom' => 'Extra+',
             'prix_mois' => 300,
-            'amis_bonus' => 40,
+            'amis_bonus' => 75,
         ],
         'business' => [
             'nom' => 'BusinessMan',
@@ -130,11 +133,12 @@ return [
             'prix_mois' => 600,
             'epargne_pct' => 35,
             'reception_pct' => 15,
+            'coins_heure' => 40,
             'min_tier' => 'gold',
         ],
     ],
 
-    /* Sans Oryven+. */
+    /* Amis sans Extra+. */
     'amis_max' => 10,
 
     /* Operations d'argent par joueur et par minute (transferts, epargne, achats). */

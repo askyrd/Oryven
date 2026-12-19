@@ -105,7 +105,7 @@ class CurrencyManager {
 /**
  * PlaytimeManager — comptabilise le temps de jeu et verse les coins.
  *
- * Taux : 30 Ory Coins par heure de jeu (40 avec Oryven+, cote relais).
+ * Taux : 30 Ory Coins par heure de jeu (40 avec le module Trader, cote relais).
  *
  * Le versement se calcule a partir du temps total cumule, pas par
  * increments : on garde en memoire combien de coins ont deja ete verses, et

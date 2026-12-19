@@ -174,6 +174,9 @@ const majorOf = (id) => { const m = String(id).match(/^(\d+\.\d+)/); return m ? 
 let estAdmin = false;
 function majAccesAdmin(v) {
   estAdmin = !!v;
+  /* Le choix du mode de connexion (hors-ligne) n existe que pour les admins. */
+  const champMode = $("optMode") && $("optMode").closest(".field");
+  if (champMode) champMode.hidden = !estAdmin;
   const btn = document.querySelector('.nav[data-go="security"]');
   if (btn) btn.hidden = !estAdmin;
   if (!estAdmin && currentView() === "security") go("home");
@@ -527,7 +530,7 @@ async function synchroniser() {
   synchroEnCours = true;
   try {
     synchroTour++;
-    const connecte = (cfg.authMode || "offline") === "msa" && cfg.account && cfg.account.name;
+    const connecte = (cfg.authMode || "msa") === "msa" && cfg.account && cfg.account.name;
     const taches = [rafraichirEnLigne(true)];
     if (connecte) {
       taches.push(refreshWallet());
@@ -657,7 +660,7 @@ function startPointerParallax() {
 
 function renderAccount() {
   const a = cfg.account;
-  const horsLigne = (cfg.authMode || "offline") !== "msa";
+  const horsLigne = (cfg.authMode || "msa") !== "msa";
   if (a && a.name) {
     $("acctName").textContent = a.name;
     // En hors-ligne, la carte sert a changer de pseudo : on le dit, sinon
@@ -1036,7 +1039,7 @@ function ouvrirMenuCompte() {
 
 /** Accorde le menu a l'etat reel du compte. */
 function majMenuCompte() {
-  const connecte = (cfg.authMode || "offline") === "msa"
+  const connecte = (cfg.authMode || "msa") === "msa"
                 && !!(cfg.account && cfg.account.name);
 
   const invisible = cfg.statutPresence === "invisible";
@@ -1056,7 +1059,7 @@ $("acct").addEventListener("click", (e) => {
   /* Hors-ligne : la pastille sert a choisir OU changer le pseudo. Il n'y a
      ni session a fermer, ni statut a publier — un menu n'aurait qu'une
      entree utile. */
-  if ((cfg.authMode || "offline") !== "msa") {
+  if ((cfg.authMode || "msa") !== "msa") {
     fermerMenuCompte();
     openPseudoSheet();
     return;
@@ -2432,6 +2435,34 @@ function refreshLaunch() {
 
 $("verChip").addEventListener("click", () => go("versions"));
 
+/* Licence revoquee pendant la partie : le processus principal a ferme le jeu.
+   On le dit, et on remonte le barrage de licence qui interdit de relancer. */
+if (eg.onLicenceRevoquee) {
+  eg.onLicenceRevoquee((d) => {
+    running = false;
+    partiesOuvertes = 0;
+    refreshLaunch();
+    $("killBtn").hidden = true;
+    notify("Licence invalide", (d && d.message) || "Ta licence n'est plus valide : la partie a ete fermee.", "bad");
+    pushLog((d && d.message) || "Licence revoquee : la partie a ete fermee.", "err");
+    checkLicenceGate();
+  });
+}
+
+/* Mise a jour obligatoire (deux versions de retard ou plus) : le bouton Jouer
+   est refuse par le processus principal ; on explique et on propose de mettre
+   a jour, sans autre issue. */
+function afficherMajObligatoire(r) {
+  notify("Mise a jour obligatoire",
+    "Votre version du launcher est trop ancienne. Veuillez installer la derniere version pour continuer.", "bad");
+  afficherBandeauMaj({
+    courante: r.courante, derniere: r.derniere, obsolete: true, aJour: false,
+    url: r.url || "", notes: "",
+  });
+  const b = $("majBandeau");
+  if (b) b.hidden = false;
+}
+
 $("launchBtn").addEventListener("click", async () => {
   if (!picked || running) return;
 
@@ -2461,6 +2492,7 @@ $("launchBtn").addEventListener("click", async () => {
       + "securite, le jeu ne peut pas demarrer. Reinstalle Oryven Client "
       + "depuis le site officiel.", "bad");
   }
+  if (r && r.majObligatoire) afficherMajObligatoire(r);
   if (!r || !r.ok) {
     refreshLaunch();
     $("killBtn").hidden = partiesOuvertes === 0;
@@ -3342,10 +3374,41 @@ function frTeteSecours(uuid) {
 }
 
 /** Une tete de joueur seule, sans pastille : membres de groupe, bulles de chat. */
+/** Dessine la tete (visage + couche exterieure) d'une texture de skin 64x64 ou 64x32. */
+function frDessinerTete(src, canvas) {
+  const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(src, 8, 8, 8, 8, 0, 0, canvas.width, canvas.height);
+  ctx.drawImage(src, 40, 8, 8, 8, 0, 0, canvas.width, canvas.height);
+}
+
 function frTete(uuid, pseudo, cls) {
   const face = el("div", cls || "fr-face");
   face.style.background = frTeinte(pseudo || "?");
   const url = frTeteUrl(uuid);
+  /* Le vrai skin d'abord (lu chez Mojang par le processus principal). Crafatar
+     ne sert plus que de secours : il rendait Alex a tout compte qu'il ne
+     connaissait pas. */
+  if (url && eg.skinAmi) {
+    eg.skinAmi(uuid).then((r) => {
+      if (r && r.ok && r.url) {
+        const skin = new Image();
+        skin.referrerPolicy = "no-referrer";
+        skin.onload = () => {
+          const c = el("canvas", "fr-tete");
+          c.width = 64; c.height = 64;
+          frDessinerTete(skin, c);
+          face.appendChild(c);
+        };
+        skin.onerror = () => frTeteSecours2(face, uuid, url);
+        skin.src = r.url;
+      } else {
+        frTeteSecours2(face, uuid, url);
+      }
+    }).catch(() => frTeteSecours2(face, uuid, url));
+    return face;
+  }
   if (url) {
     const img = el("img", "fr-tete");
     img.alt = "";
@@ -3363,6 +3426,22 @@ function frTete(uuid, pseudo, cls) {
     face.appendChild(img);
   }
   return face;
+}
+
+/** La tete par un service tiers, quand Mojang ne rend pas de skin personnalise. */
+function frTeteSecours2(face, uuid, url) {
+  const img = el("img", "fr-tete");
+  img.alt = "";
+  img.loading = "lazy";
+  img.decoding = "async";
+  img.referrerPolicy = "no-referrer";
+  img.addEventListener("error", () => {
+    const secours = frTeteSecours(uuid);
+    if (secours && img.dataset.secours !== "1") { img.dataset.secours = "1"; img.src = secours; }
+    else img.remove();
+  });
+  img.src = url;
+  face.appendChild(img);
 }
 
 function frFace(f, gros) {
@@ -4267,7 +4346,7 @@ const MOTIFS_AMIS = {
   soi_meme: "Impossible de s'ajouter soi-meme.",
   bloque: "Cette relation est bloquee.",
   trop_de_demandes_en_attente: "Trop de demandes sans reponse : attends qu'on te reponde.",
-  liste_amis_pleine: "Ta liste d'amis est pleine : 10 amis, ou 35 avec la Licence Oryven+.",
+  liste_amis_pleine: "Ta liste d'amis est pleine : 10 amis, ou 85 avec Extra+.",
   liste_amis_pleine_demandeur: "La liste d'amis de ce joueur est pleine.",
   introuvable: "Cette demande n'existe plus.",
   non_autorise: "Action non autorisee sur cette relation.",
@@ -4406,7 +4485,7 @@ let skProfil = null;
 let skViewerPret = false;
 
 async function renderSkins() {
-  const horsLigne = (cfg.authMode || "offline") !== "msa";
+  const horsLigne = (cfg.authMode || "msa") !== "msa";
 
   if (horsLigne) {
     /* Le mode hors-ligne n'a pas d'identite Mojang : il n'y a pas de skin a
@@ -4802,7 +4881,7 @@ $("compteAjout").addEventListener("click", async () => {
      connexion, pas un ajout. On bascule le mode puis on la lance. */
   const d = comptesDonnees;
   if (!d || !d.msa || !d.principal) {
-    if ((cfg.authMode || "offline") !== "msa") cfg = await eg.cfgSet({ authMode: "msa" });
+    if ((cfg.authMode || "msa") !== "msa") cfg = await eg.cfgSet({ authMode: "msa" });
     await connexionMicrosoft();
     await rafraichirComptes();
     return;
@@ -4862,9 +4941,8 @@ function fillOptions() {
   const taillesConnues = [...$("optWin").options].map((o) => o.value);
   $("optWin").value      = taillesConnues.includes(cfg.winSize)
     ? cfg.winSize : "medium";
-  $("optMode").value     = cfg.authMode || "offline";
+  $("optMode").value     = cfg.authMode || "msa";
   $("optAutoJava").value = cfg.autoJava === false ? "0" : "1";
-  $("optDiscord").value = cfg.discordPresence === false ? "0" : "1";
 }
 
 const MB = 1024 * 1024;
@@ -4938,7 +5016,6 @@ $("optSave").addEventListener("click", async () => {
     winSize:  $("optWin").value,
     authMode: $("optMode").value,
     autoJava: $("optAutoJava").value === "1",
-    discordPresence: $("optDiscord").value === "1",
   };
   const rep = await eg.cfgSet(patch);
   /* La memoire se range aussi dans le profil de la version choisie : c'est lui
@@ -5163,12 +5240,12 @@ const DEMARRAGE_PLAFOND_MS = 5000;
         + (e && e.message ? e.message : "cause inconnue") + ".", "err");
     }
     })());
-  } else if ((cfg.authMode || "offline") !== "msa" && !cfg.account) {
+  } else if ((cfg.authMode || "msa") !== "msa" && !cfg.account) {
     // Auparavant : connexion automatique et silencieuse sous « Joueur ».
     // Le compte etait cree avant que quiconque puisse choisir, et rien
     // ensuite ne permettait d'en changer. On demande le pseudo a la place.
     openPseudoSheet();
-  } else if ((cfg.authMode || "offline") !== "msa"
+  } else if ((cfg.authMode || "msa") !== "msa"
              && cfg.account && cfg.account.name === "Joueur") {
     // Compte herite d'une version precedente : on propose de le renommer
     // sans rien effacer — l'ancien pseudo reste valable s'il ferme.
@@ -5396,6 +5473,17 @@ async function refreshWallet() {
    coupure, ne debite jamais deux fois. */
 
 let bankEtat = null;
+
+/* Prix reellement debite : le relais applique la reduction du forfait
+   (Gold -1 %, Black -2 %), arrondie en faveur du joueur. */
+function prixRemise(prix) {
+  const pct = (bankEtat && bankEtat.shop_discount_pct) || 0;
+  return pct > 0 ? Math.floor(prix * (100 - pct) / 100) : prix;
+}
+function prixAffiche(prix) {
+  const r = prixRemise(prix);
+  return r.toLocaleString("fr-FR") + " OC" + (r < prix ? " (-" + bankEtat.shop_discount_pct + " %)" : "");
+}
 let bankOccupe = false;
 
 const fmtCoins = (n) => Number(n || 0).toLocaleString("fr-FR");
@@ -5484,9 +5572,7 @@ function bankPeindre() {
   const soldes = $("bankSoldes");
   soldes.replaceChildren(
     bankTuile("Compte", niv.nom || e.tier, "",
-      e.tier_expires_at ? "Jusqu'au " + fmtDate(e.tier_expires_at) : "Gratuit, sans echeance"),
-    bankTuile("Licence Oryven+", e.plus && e.plus.active ? "Active" : "Inactive", e.plus && e.plus.active ? "good" : "",
-      e.plus && e.plus.active ? "Jusqu'au " + fmtDate(e.plus.expires_at) : ""));
+      e.tier_expires_at ? "Jusqu'au " + fmtDate(e.tier_expires_at) : "Gratuit, sans echeance"));
 
   const l = e.limits || {};
   const r = l.reception || {};
@@ -5732,7 +5818,7 @@ async function bankNiveau(n) {
 /* Les modules cumulables (Extra+, BusinessMan, Trader). */
 function descriptionModule(m) {
   const ef = (m && m.effets) || {};
-  if (ef.amis_bonus) return "+" + ef.amis_bonus + " amis, cumulable avec Oryven+.";
+  if (ef.amis_bonus) return "+" + ef.amis_bonus + " amis.";
   if (ef.cosmetiques_mult) return "Cosmetiques envoyes et recus x" + ef.cosmetiques_mult + " (selon ton offre de compte).";
   if (ef.epargne_pct || ef.reception_pct) {
     const p = [];
@@ -5749,7 +5835,9 @@ function descriptionModule(m) {
  * le prix MENSUEL a cette duree, reduction comprise. La boite de
  * souscription s'ouvre ensuite sur la meme duree : le joueur ne la choisit
  * pas deux fois (il peut encore la changer dans la boite). */
-let abMois = 1;
+/* Ouverte sur 12 mois : le prix mensuel affiche est celui de l'offre annuelle
+   (Gold 450, Black 1 125), comme le veut la page de tarifs. */
+let abMois = 12;
 
 function abGrille(engagements, prixMois) {
   return Array.isArray(engagements) && engagements.length
@@ -5854,7 +5942,7 @@ function bankNiveauxPeindre() {
   const niveaux = Array.isArray(e.tiers) ? e.tiers : [];
   /* Parties simultanees : vient du relais (instances_max) ; repli client tant
      que le relais n'a pas la valeur, pour que l'avantage s'affiche quand meme. */
-  const INSTANCES_REPLI = { basic: 1, gold: 2, black: 6 };
+  const INSTANCES_REPLI = { basic: 1, gold: 3, black: 7 };
   grille.replaceChildren();
   for (const n of niveaux) {
     const inst = Number.isInteger(n.instances_max) ? n.instances_max : (INSTANCES_REPLI[n.id] || 1);
@@ -5874,7 +5962,7 @@ function bankNiveauxPeindre() {
     grille.append(abCarte({
       nom: n.nom,
       classe: (CLASSE_NIVEAU[n.id] || "") + (actuel ? " ab-actuel" : "") + (vedette ? " ab-vedette" : ""),
-      badge: actuel ? "Ton forfait" : (vedette ? "Recommande" : ""),
+      badge: vedette ? "Recommande" : (actuel ? "Ton forfait" : ""),
       montant: p ? fmtCoins(p.mensuel) : "0",
       note: p ? abNotePrix(p) : "Gratuit, pour toujours",
       accroche: ACCROCHES_NIVEAU[n.id] || "",
@@ -5884,47 +5972,13 @@ function bankNiveauxPeindre() {
         "Reception " + fmtCoins(n.reception_max) + " OC / " + n.reception_fenetre_h + " h",
         n.cosmetiques_envoi > 1 ? n.cosmetiques_envoi + " cosmetiques envoyes / 30 j" : "1 cosmetique envoye / 30 j",
         inst > 1 ? inst + " parties en meme temps" : "1 partie a la fois",
-      ],
+        n.support_h ? "Support prioritaire sous " + n.support_h + " h" : "Pas de support prioritaire",
+        (n.reduc_boutique_pct || 0) + " % de reduction sur la boutique",
+        (n.reduc_modules_pct || 0) + " % de reduction sur les Options & Avantages",
+      ].concat(n.extras ? ["Avantages ponctuels : betas privees et exclusivites"] : []),
       pied,
     }));
   }
-}
-
-/* La Licence Oryven+ comme une carte, alignee avec les modules : meme forme,
-   pour que toutes les options cumulables se lisent d'un bloc. */
-function bankPlusCarte() {
-  const p = (bankEtat && bankEtat.plus) || {};
-  const gele = !!(bankEtat && bankEtat.frozen);
-  const prix = abPrix(p.engagements, p.prix);
-  let pied;
-  if (p.active) {
-    pied = abPiedActif(gele, bankPlusAcheter, bankPlusAnnuler, p.auto_renew, (actif) =>
-      bankOperation("settings", { plus_auto_renew: actif },
-        actif ? "Renouvellement d'Oryven+ active." : "Renouvellement d'Oryven+ desactive."));
-  } else {
-    const b = el("button", "btn solid ab-cta", "Prendre Oryven+…");
-    b.disabled = gele;
-    b.addEventListener("click", bankPlusAcheter);
-    pied = [b];
-  }
-  return abCarte({
-    nom: "Oryven+",
-    classe: "ab-option ab-plus" + (p.active ? " ab-actuel" : ""),
-    badge: p.active ? "Active" : "",
-    montant: fmtCoins(prix.mensuel),
-    note: p.active
-      ? "Active jusqu'au " + fmtDate(p.expires_at) + (p.refund_estimate ? " · ≈ " + fmtCoins(p.refund_estimate) + " OC remboursables" : "")
-      : abNotePrix(prix),
-    accroche: "La licence des joueurs assidus",
-    titreListe: "Ce que ca ajoute",
-    avantages: [
-      "+" + (p.amis_max - 10) + " amis (" + p.amis_max + " au total)",
-      (p.coins_heure || 40) + " OC par heure de jeu au lieu de " + ((bankEtat && bankEtat.coins_heure) || 30),
-      "Support prioritaire 48 h",
-      "Bonus de " + fmtCoins(p.bonus) + " OC a l'achat",
-    ],
-    pied,
-  });
 }
 
 const ACCROCHES_MODULE = {
@@ -5937,7 +5991,8 @@ const ACCROCHES_MODULE = {
 function avantagesModule(m) {
   const ef = (m && m.effets) || {};
   const a = [];
-  if (ef.amis_bonus) a.push("+" + ef.amis_bonus + " amis", "Cumulable avec Oryven+");
+  if (ef.amis_bonus) a.push("+" + ef.amis_bonus + " amis (" + (10 + ef.amis_bonus) + " au total)");
+  if (ef.coins_heure) a.push(ef.coins_heure + " OC par heure de jeu au lieu de " + ((bankEtat && bankEtat.coins_heure) || 30));
   if (ef.cosmetiques_mult) a.push("Cosmetiques envoyes x" + ef.cosmetiques_mult, "Cosmetiques recus x" + ef.cosmetiques_mult);
   if (ef.epargne_pct) a.push("Epargne +" + ef.epargne_pct + " %");
   if (ef.reception_pct) a.push("Reception d'argent +" + ef.reception_pct + " %");
@@ -5949,7 +6004,6 @@ function bankModulesPeindre() {
   const box = $("bankModules");
   if (!box || !bankEtat) return;
   box.replaceChildren();
-  box.append(bankPlusCarte());
   const mods = Array.isArray(bankEtat.modules) ? bankEtat.modules : [];
   const gele = !!bankEtat.frozen;
   for (const m of mods) {
@@ -6386,9 +6440,6 @@ function bkBlocAbonnement() {
   const quand = (auto, ms) => (auto ? "Renouvellement le " : "Prend fin le ") + fmtDate(ms);
   ligne(bkNomCompte(), e.tier === "basic" ? "Gratuit" : "Actif",
     e.tier === "basic" ? "Forfait de base, sans echeance" : quand(e.auto_renew, e.tier_expires_at), e.tier !== "basic");
-  const p = e.plus || {};
-  ligne("Oryven+", p.active ? "Actif" : "Inactif",
-    p.active ? quand(p.auto_renew, p.expires_at) : "Licence : amis, temps de jeu, support", !!p.active);
   const mods = (Array.isArray(e.modules) ? e.modules : []).filter((m) => m.active);
   ligne("Options", mods.length ? mods.length + " active" + (mods.length > 1 ? "s" : "") : "Aucune",
     mods.length ? mods.map((m) => m.nom).join(", ") : "Extra+, Businessman, Trader…", mods.length > 0);
@@ -6756,32 +6807,6 @@ async function bankModuleAnnuler(m) {
 function bankModuleAuto(m, actif) {
   bankOperation("settings", { modules: { [m.id]: actif } },
     actif ? "Renouvellement de " + m.nom + " active." : "Renouvellement de " + m.nom + " desactive.");
-}
-
-async function bankPlusAcheter() {
-  const p = bankEtat && bankEtat.plus;
-  if (!p) return;
-  const options = Array.isArray(p.engagements) && p.engagements.length
-    ? p.engagements
-    : [{ mois: 1, prix: p.prix, reduction_pm: 0 }];
-  const mois = await choisirEngagement("Prendre la Licence Oryven+ ?",
-    "Choisis la duree de ton engagement. Le bonus de " + fmtCoins(p.bonus)
-    + " Ory Coins est verse une fois, a l'achat (dans la limite de ton plafond).",
-    options, "", "Valider et payer", abMois);
-  if (!mois) return;
-  await bankOperation("plus", { mois, idempotency_key: bankCle() }, "Licence Oryven+ active.");
-}
-
-async function bankPlusAnnuler() {
-  const p = bankEtat && bankEtat.plus;
-  if (!p || !p.active) return;
-  const r = p.refund_estimate || 0;
-  const ok = await demanderConfirmation("Annuler la Licence Oryven+ ?",
-    "Le temps non utilise est rembourse au prorata (environ " + fmtCoins(r)
-    + " Ory Coins, net du bonus deja verse). La licence s'arrete tout de suite et le renouvellement est coupe.",
-    "Annuler Oryven+");
-  if (!ok) return;
-  await bankOperation("plus_cancel", { idempotency_key: bankCle() }, "Licence Oryven+ annulee.");
 }
 
 $("bankAuto").addEventListener("change", () => {
@@ -8224,7 +8249,7 @@ function pieceCard(it) {
     price.textContent = it.equipped ? "Equipe" : "Acquis";
     price.classList.add("done");
   } else {
-    price.textContent = it.price.toLocaleString("fr-FR") + " OC";
+    price.textContent = prixAffiche(it.price);
     if (!it.affordable) price.classList.add("short");
   }
   foot.appendChild(price);
@@ -8258,7 +8283,7 @@ async function buyPiece(it, btn) {
     if (r && r.ok) {
       /* Sans solde dans la reponse, on ne pose rien : refreshWallet relit. */
       if (Number.isFinite(r.balance)) { wallet.balance = r.balance; paintCoins(false); }
-      notify(r.message, it.rarityName + " \u00b7 " + it.price.toLocaleString("fr-FR") + " OC");
+      notify(r.message, it.rarityName + " \u00b7 " + prixAffiche(it.price));
       await refreshWallet();
       await renderShop();
       await rafraichirSelectionLocker(it, { ...it, owned: true, affordable: true });
@@ -8768,7 +8793,7 @@ async function selectLockerPiece(it) {
     btn.disabled = false;
     btn.onclick = () => (it.equipped ? unequipPiece(it) : equipPiece(it));
   } else {
-    price.textContent = it.price.toLocaleString("fr-FR") + " OC";
+    price.textContent = prixAffiche(it.price);
     price.classList.toggle("short", !it.affordable);
     btn.textContent = "Acheter";
     btn.disabled = !it.affordable;

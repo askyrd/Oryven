@@ -1673,6 +1673,15 @@ async function launch(opts, onProgress, onLog, onExit) {
   /* Les dossiers que le jeu suppose presents sans les creer (crash du pack
      de textures serveur en 1.8.9) : voir core/DossiersJeu.js. */
   require("./core/DossiersJeu").preparerAvantLancement(gameDir);
+  /* Un pack serveur telecharge a moitie (jeu ferme, reseau coupe) ne doit
+     jamais etre reutilise comme s etait complet : on le retire, le jeu le
+     retelecharge en entier. */
+  {
+    const net = require("./core/PacksServeur").nettoyerPacksIncomplets(gameDir);
+    for (const nom of net.retires) {
+      onLog && onLog("[Oryven] Telechargement incomplet. Nouvelle tentative... (pack serveur " + nom + " retire)");
+    }
+  }
 
   const prep = await prepare(gameDir, versionId, onProgress);
   const vj = prep.vj;

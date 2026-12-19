@@ -147,6 +147,7 @@ const MESSAGES = {
   niveau_invalide: "Niveau de compte inconnu.",
   plus_deja_actif: "Ta licence Oryven+ est deja active : active le renouvellement pour la prolonger.",
   plus_inactif: "Tu n'as pas de licence Oryven+ active a annuler.",
+  plus_retire: "Oryven+ n'existe plus : ses avantages sont dans Gold, Black, Extra+ et Trader.",
   module_invalide: "Module inconnu.",
   module_inactif: "Ce module n'est pas actif.",
   module_reserve: "Ce module est reserve aux forfaits Gold et Black.",

@@ -72,7 +72,7 @@ console.log("\n=== Discord absent, ou coupe ===");
 
   console.log("\n=== Branchement dans le launcher ===");
   const main = fs.readFileSync(path.join(__dirname, "..", "main.js"), "utf8");
-  ok(/cfg\.discordPresence === false/.test(main), "le reglage discordPresence coupe l'envoi");
+  ok(!/cfg\.discordPresence/.test(main.replace(/delete cfg\.discordPresence[^\n]*/, "")), "plus aucun reglage ne coupe la presence Discord");
   ok(/liveSession[\s\S]{0,200}ma-presence/.test(main), "le serveur est relu au relais, seulement connecte");
   ok(/discord\.fermer\(\)/.test(main), "la connexion est fermee a la sortie");
   const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "assets", "discord.json"), "utf8"));

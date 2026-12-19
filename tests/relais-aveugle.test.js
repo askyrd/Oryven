@@ -249,8 +249,8 @@ const ALICE = "11111111-1111-4111-8111-111111111111";
     const refus = corps("async function jetonRelaisApresRefus(", 600);
     ok(/liveSession\.relayToken = null/.test(refus),
        "le jeton refuse est efface de la session");
-    ok((main.match(/checkLicense\(await jetonRelais\(\), jetonRelaisApresRefus\)/g) || []).length === 3,
-       "les trois verifications de licence du compte du launcher (lancement, statut, gestionnaire de comptes) savent renouveler la session");
+    ok((main.match(/checkLicense\(await jetonRelais\(\), jetonRelaisApresRefus\)/g) || []).length === 4,
+       "les quatre verifications de licence du compte du launcher (lancement, statut, gestionnaire de comptes, surveillance en jeu) savent renouveler la session");
     const jeton = corps("async function jetonRelais(", 1800);
     ok(/relayExpiresAt/.test(jeton) && /assurerJetonMcFrais\(\)/.test(jeton),
        "la session du relais et le jeton Minecraft sont renouveles a leur echeance");

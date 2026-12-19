@@ -267,7 +267,7 @@
           <span class="enligne-lab">en ligne</span>
         </span>
 
-        <button class="coins" id="coinsBtn" title="Ory Coins — 30 par heure de jeu, 40 avec Oryven+">
+        <button class="coins" id="coinsBtn" title="Ory Coins — 30 par heure de jeu, 40 avec Trader">
           <svg class="coins-ic" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 3a9 9 0 100 18 9 9 0 000-18zm0 3.2l1.6 3.3 3.6.5-2.6 2.5.6 3.6-3.2-1.7-3.2 1.7.6-3.6L6.8 10l3.6-.5z"/>
           </svg>
@@ -1199,15 +1199,6 @@
           </div>
 
           <div class="field">
-            <label for="optDiscord">Discord Rich Presence</label>
-            <p class="hint">Affiche sur ton profil Discord « Actif dans le launcher » ou « Joue a un serveur » avec son nom. Rien d'autre n'est partage : ni ton pseudo Minecraft, ni tes Coins.</p>
-            <select id="optDiscord">
-              <option value="1">Active</option>
-              <option value="0">Desactivee</option>
-            </select>
-          </div>
-
-          <div class="field">
             <label for="optJava">Chemin Java impose</label>
             <p class="hint">Laisse vide sauf si tu veux forcer une installation precise. Ce champ court-circuite l'automatique.</p>
             <input type="text" id="optJava" placeholder="C:\Program Files\Eclipse Adoptium\jdk-21\bin\javaw.exe" spellcheck="false">
@@ -1239,9 +1230,9 @@
             </select>
           </div>
 
-          <div class="field">
+          <div class="field" hidden>
             <label for="optMode">Mode de connexion</label>
-            <p class="hint">Le mode hors-ligne ne permet que le solo.</p>
+            <p class="hint">Reserve aux administrateurs. Le mode hors-ligne ne permet que le solo.</p>
             <select id="optMode">
               <option value="offline">Hors-ligne (solo)</option>
               <option value="msa">Compte Microsoft</option>

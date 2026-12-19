@@ -168,6 +168,7 @@ contextBridge.exposeInMainWorld("eg", {
   modsProfilApply:   (nom)  => ipcRenderer.invoke("mods-profil-appliquer", nom),
   modsProfilDelete:  (nom)  => ipcRenderer.invoke("mods-profil-supprimer", nom),
   skinUrl:       (p)     => ipcRenderer.invoke("skin-url", p),
+  skinAmi:       (u)     => ipcRenderer.invoke("skin-ami", u),
   cfgSet:        (patch) => ipcRenderer.invoke("cfg-set", patch),
 
   /* Authentification */
@@ -326,6 +327,7 @@ contextBridge.exposeInMainWorld("eg", {
   majAnnuler:    ()      => ipcRenderer.invoke("maj-annuler"),
   majRedemarrer: ()      => ipcRenderer.invoke("maj-redemarrer"),
   onMajEtat:     (cb)    => on("maj-etat", cb),
+  onLicenceRevoquee: (cb) => on("licence-revoquee", cb),
 
   /* Demarrage : les donnees sont la, la fenetre de chargement peut partir. */
   interfacePrete: ()     => ipcRenderer.send("interface-prete"),
