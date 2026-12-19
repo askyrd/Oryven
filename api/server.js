@@ -36,7 +36,6 @@
  */
 
 const http = require("http");
-const crypto = require("crypto");
 
 /* Au-dela, une session sans signal est consideree comme terminee. Les
    deconnexions brutales — coupure reseau, plantage — n'envoient aucun signal

@@ -1393,12 +1393,10 @@ function isOnScreen(st) {
 const CHARGEMENT_MAX_MS = 8000;
 
 let fenetreChargement = null;
-let chargementDepuis = 0;
 let etatInitial = null;
 let principaleAffichee = false;
 
 function creerFenetreChargement() {
-  chargementDepuis = Date.now();
   fenetreChargement = new BrowserWindow({
     width: 380, height: 210,
     frame: false, resizable: false, maximizable: false, minimizable: false,
@@ -4638,6 +4636,15 @@ async function lancerPartie(versionId) {
         state: "jeu",
       });
     }
+    /* OptiFabric sans OptiFine : le jeu demarre, mais son journal porte une erreur
+       « Failed to setup OptiFine » a chaque lancement. On l'explique au lieu de la laisser deroutante. */
+    try {
+      const st = shaderMgr().status();
+      if (IrisInstaller.optifinePossible(versionId) && st.optifabricFound && !st.optifineFound) {
+        notifs.ajouter("systeme", "OptiFine manquant",
+          "OptiFabric est installe sans OptiFine : l'erreur « Failed to setup OptiFine » du journal est normale. Ajoute OptiFine dans Graphismes, ou retire OptiFabric.", "warn");
+      }
+    } catch { /* le diagnostic ne doit jamais empecher de jouer */ }
     cfg.lastVersion = versionId;
     writeCfg(cfg);
     return { ok: true, pid: r.pid, java: r.java.major, rejectedJvm: r.rejectedJvm,

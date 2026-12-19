@@ -1981,7 +1981,6 @@ function mineurMc(version) {
   return m ? Number(m[1]) : 21;
 }
 
-let optionsMcSeq = 0;
 
 /** Les cles « graphiques » : celles de la section Graphismes des Options. */
 const CLES_GRAPHISMES = new Set(["graphicsMode", "fancyGraphics", "renderDistance", "simulationDistance", "entityDistanceScaling",
@@ -7079,7 +7078,6 @@ if (eg.onBankChanged) {
 
 let invEtat = null;
 let invOccupe = false;
-let invOnglet = "marche";
 let invFiltre = "tous";
 let invDetailId = null;
 let invDetailActif = null;
@@ -7573,7 +7571,6 @@ function invPeindreActif() {
 /* ---- Onglets, detail ---- */
 
 function invChoisirOnglet(nom) {
-  invOnglet = nom;
   document.querySelectorAll("#invest .inv-onglet").forEach((b) => {
     const on = b.dataset.invTab === nom;
     b.classList.toggle("on", on);

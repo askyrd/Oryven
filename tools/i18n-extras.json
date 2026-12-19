@@ -1,4 +1,6 @@
 {
+  "OptiFabric est installe sans OptiFine : l'erreur « Failed to setup OptiFine » du journal est normale. Ajoute OptiFine dans Graphismes, ou retire OptiFabric.": "OptiFabric is installed without OptiFine: the \"Failed to setup OptiFine\" error in the log is expected. Add OptiFine in Graphics, or remove OptiFabric.",
+  "OptiFine manquant": "OptiFine missing",
   "Telechargement a nouveau...": "Downloading again...",
   "Fichier corrompu detecte.": "Corrupted file detected.",
   "Les serveurs Oryven sont actuellement inaccessibles. Verifiez votre connexion puis reessayez.": "The Oryven servers are currently unreachable. Check your connection and try again.",
