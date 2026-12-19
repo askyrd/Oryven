@@ -67,6 +67,20 @@ function empreintes(racine) {
   })(racine, "");
   return out;
 }
+/* Tient un fichier comme un exe en cours d'execution (ouverture sans partage
+   d'ecriture) pendant `ms`, et ne rend la main qu'une fois le verrou pose. */
+async function tenir(fichier, ms) {
+  const p = fichier.split("'").join("''");
+  const vivant = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+    "$f=[IO.File]::Open('" + p + "','Open','Read','Read'); Start-Sleep -Milliseconds " + ms + "; $f.Close()"],
+    { stdio: "ignore", windowsHide: true });
+  for (let i = 0; i < 150; i++) {
+    try { fs.closeSync(fs.openSync(fichier, "a")); } catch { return vivant; }
+    await dormir(100);
+  }
+  throw new Error("verrou jamais pose sur " + fichier);
+}
+
 const memes = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
 
 /* Un vrai petit executable Windows pour que l'application puisse le relancer. */
@@ -296,6 +310,16 @@ async function main() {
   ok(U.fichiersSupprimes(null, manifeste).length === 0, "sans manifeste installe on ne supprime rien (fichiers inconnus : intouchables)");
   ok(U.dossierModifiable(A) && !U.dossierModifiable(path.join(racineTest, "n-existe-pas")), "on sait dire si le dossier est modifiable");
 
+  {
+    /* Le script tourne detache, donc sans console : tout programme externe
+       s'en creerait une, visible (Windows Terminal ignore windowsHide), et
+       « find » y restait bloque. Seules les commandes internes de cmd. */
+    const script = U.scriptApplication().toLowerCase();
+    const externes = ["tasklist", "find", "ping", "timeout", "powershell", "choice", "waitfor", "robocopy", "xcopy"]
+      .filter((x) => new RegExp("(^|[\\s|(&])" + x + "(\\.exe)?([\\s\"]|$)", "m").test(script));
+    ok(externes.length === 0, "le script n'appelle aucun programme externe (" + (externes.join(", ") || "aucun") + ")");
+  }
+
   if (process.platform !== "win32") {
     console.log("\n(L'echange par cmd.exe n'est teste que sous Windows.)");
     return;
@@ -313,7 +337,7 @@ async function main() {
     await srv.fermer();
 
     const resultat = path.join(racineTest, "resultat-ok.txt");
-    const vivant = spawn(process.execPath, ["-e", "setTimeout(()=>{},1500)"], { stdio: "ignore" });
+    const vivant = await tenir(path.join(inst, "Oryven Client.exe"), 1500);
     const t0 = Date.now();
     U.lancerApplication({ dossier: inst, staging, exe: "Oryven Client.exe", pid: vivant.pid, version: "2.0.0", resultat, supprimes: sup });
     await dormir(400);
@@ -346,7 +370,7 @@ async function main() {
        apres avoir deja remplace d'autres fichiers. */
     fs.rmSync(path.join(staging, "fichiers", "data", "nouveau.json"));
     const resultat = path.join(racineTest, "resultat-echec.txt");
-    const vivant = spawn(process.execPath, ["-e", "setTimeout(()=>{},300)"], { stdio: "ignore" });
+    const vivant = await tenir(path.join(inst, "Oryven Client.exe"), 300);
     U.lancerApplication({ dossier: inst, staging, exe: "Oryven Client.exe", pid: vivant.pid, version: "2.0.0", resultat, supprimes: sup });
     for (let i = 0; i < 100 && !fs.existsSync(resultat); i++) await dormir(200);
     const lu = U.lireResultat(resultat);

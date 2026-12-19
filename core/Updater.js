@@ -682,12 +682,22 @@ function scriptApplication() {
     "set \"RAISON=\"",
     "set /a essais=0",
     "",
+    /* Uniquement des commandes INTERNES a cmd. Le script tourne detache, donc
+       sans console : chaque programme externe (tasklist, find, ping) s'en
+       creait une, que Windows Terminal affichait malgre windowsHide, et un
+       « find » y restait bloque — la mise a jour ne s'appliquait jamais
+       (vu le 19/12/2026 en passant de la 1.28 a la 1.29).
+       On attend donc que l'EXE soit libre : Windows refuse de l'ouvrir en
+       ecriture tant qu'un processus l'execute, y compris les processus
+       auxiliaires d'Electron. L'ouverture en ajout sans rien ecrire ne
+       modifie ni le contenu ni la date du fichier. */
     ":attendre",
-    "tasklist /FI \"PID eq %ORY_PID%\" /FO CSV /NH 2>nul | find \",\"\"%ORY_PID%\"\",\" >nul",
-    "if errorlevel 1 goto echanger",
+    "set \"VERROU=0\"",
+    "2>nul (>>\"%ORY_INST%\\%ORY_EXE%\" (call )) || set \"VERROU=1\"",
+    "if \"%VERROU%\"==\"0\" goto echanger",
     "set /a essais+=1",
-    "if %essais% GTR 90 ( set \"RAISON=le launcher ne s'est pas ferme\" & goto relancer )",
-    "ping -n 2 127.0.0.1 >nul",
+    "if %essais% GTR 500 ( set \"RAISON=le launcher ne s'est pas ferme\" & goto relancer )",
+    "for /l %%i in (1,1,2000) do rem.",
     "goto attendre",
     "",
     ":echanger",
