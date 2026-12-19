@@ -19,9 +19,10 @@
  *   - un observateur traduit aussi ce que le code ajoute apres coup (journal,
  *     notifications, ecrans construits a l'ouverture).
  *
- * Changer de langue recharge la fenetre : le francais d'origine revient tel
- * quel, sans avoir a retenir ce qu'on a remplace, et le texte construit par
- * le code ne garde aucune trace de l'ancienne langue.
+ * Changer de langue ne recharge PAS la fenetre (demande du 19/12/2026) : le
+ * moteur retient le francais de chaque texte qu'il traduit (origines) et le
+ * remet en place en revenant au francais ; ce que le code construit ensuite
+ * est en francais, donc retraduit par l'observateur si l'anglais est actif.
  *
  * ------------------------------------------------------------------------
  * Ce qui n'est PAS traduit, volontairement
@@ -144,6 +145,9 @@
   let observateur = null;
   /* Ce qu'on vient d'ecrire : un texte deja traduit n'est pas retraduit. */
   const ecrits = new WeakMap();
+  /* Le francais d'origine de ce qu'on a traduit : revenir au francais SANS recharger. */
+  const origines = new WeakMap();      // noeud texte -> texte francais
+  const origAttr = new WeakMap();      // element -> Map(attribut -> { fr, en })
 
   /* Hors de portee : du contenu de joueur, un script, un champ ou ce que le joueur y tape.
      Pour les ATTRIBUTS d'un champ (placeholder, title), seul l'entourage compte : le
@@ -163,7 +167,7 @@
     if (!v || !/\S/.test(v) || ecrits.get(noeud) === v) return;
     if (exclu(noeud)) return;
     const t = traduire(v);
-    if (t !== v) { ecrits.set(noeud, t); noeud.nodeValue = t; }
+    if (t !== v) { ecrits.set(noeud, t); origines.set(noeud, v); noeud.nodeValue = t; }
   }
 
   function attributs(el) {
@@ -172,7 +176,12 @@
       const v = el.getAttribute(a);
       if (!v) continue;
       const t = traduire(v);
-      if (t !== v) el.setAttribute(a, t);
+      if (t !== v) {
+        let m = origAttr.get(el);
+        if (!m) origAttr.set(el, (m = new Map()));
+        m.set(a, { fr: v, en: t });
+        el.setAttribute(a, t);
+      }
     }
     /* Un bouton dont l'etiquette est dans value. */
     if (el.tagName === "INPUT" && /^(button|submit|reset)$/.test(el.type)) {
@@ -208,6 +217,27 @@
     }
   }
 
+  /** Remet le francais partout ou on avait traduit, et coupe l'observateur. */
+  function arreter(doc) {
+    actif = false;
+    if (observateur) { observateur.disconnect(); observateur = null; }
+    doc.documentElement.lang = "fr";
+    const marche = doc.createTreeWalker(doc.body, 1 | 4);
+    for (let n = marche.nextNode(); n; n = marche.nextNode()) {
+      if (n.nodeType === 3) {
+        if (origines.has(n) && n.nodeValue === ecrits.get(n)) n.nodeValue = origines.get(n);
+        origines.delete(n); ecrits.delete(n);
+      } else {
+        const m = origAttr.get(n);
+        if (m) {
+          for (const [a, { fr, en }] of m) if (n.getAttribute(a) === en) n.setAttribute(a, fr);
+          origAttr.delete(n);
+        }
+      }
+    }
+    if (doc.body && origAttr.get(doc.body)) origAttr.delete(doc.body);
+  }
+
   function demarrer(doc) {
     actif = true;
     doc.documentElement.lang = "en";
@@ -238,7 +268,10 @@
   /* Le code demande « fr-FR » partout : en anglais, on sert les formats anglais
      (1,500 et non « 1 500 », 18/12/2026 en jour d'abord, heure sur 24 h). */
   function formats(fenetre) {
-    const lieu = (l, de) => (typeof l === "string" && /^fr\b/i.test(l) ? de : l);
+    if (fenetre.__oryvenFormats) return;
+    fenetre.__oryvenFormats = true;
+    /* Installes une fois pour toutes ; ne jouent que tant que l'anglais est actif. */
+    const lieu = (l, de) => (actif && typeof l === "string" && /^fr\b/i.test(l) ? de : l);
     for (const [proto, nom, de] of [
       [fenetre.Date.prototype, "toLocaleString", "en-GB"],
       [fenetre.Date.prototype, "toLocaleDateString", "en-GB"],
@@ -263,6 +296,16 @@
     try { fenetre.localStorage.setItem(CLE_STOCKAGE, langue); } catch { /* sans stockage : la config fait foi au prochain demarrage */ }
   }
 
+  /** Change de langue tout de suite, sans recharger la fenetre. */
+  function changer(fenetre, langue) {
+    const en = langue === "en";
+    memoriser(fenetre, en ? "en" : "fr");
+    const doc = fenetre.document;
+    if (en && !actif) { formats(fenetre); demarrer(doc); }
+    else if (!en && actif) arreter(doc);
+    return en ? "en" : "fr";
+  }
+
   function init(fenetre, langue) {
     const doc = fenetre.document;
     charger(fenetre.ORYVEN_I18N_EN);
@@ -273,7 +316,7 @@
     else doc.addEventListener("DOMContentLoaded", lancer, { once: true });
   }
 
-  const api = { charger, traduire, chercher, arbre, init, langueStockee, memoriser, estActif: () => actif };
+  const api = { charger, traduire, chercher, arbre, init, changer, langueStockee, memoriser, estActif: () => actif };
 
   if (typeof window !== "undefined") {
     window.OryvenI18n = api;

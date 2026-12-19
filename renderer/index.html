@@ -1175,6 +1175,31 @@
           </div>
         </div>
 
+        <!-- Graphismes : les reglages video du jeu, ici et non dans un sous-panneau. -->
+        <div class="gfx" id="optGraphismes">
+          <div class="gfx-tete">
+            <h2>Graphismes</h2>
+            <label class="gfx-version" for="gfxVersion">Version
+              <select id="gfxVersion"></select>
+            </label>
+          </div>
+          <p class="hint">Ces reglages sont ecrits dans le <code>options.txt</code> de la version choisie et
+             s'appliquent au prochain lancement. Ils sont verrouilles pendant une partie.</p>
+          <div class="gfx-pvp">
+            <button class="btn solid tight" id="gfxPvp">Profil PvP (FPS maximum)</button>
+            <button class="btn ghost tight" id="gfxPvpAnnuler" hidden>Revenir a mes reglages</button>
+            <span class="hint" id="gfxPvpNote"></span>
+          </div>
+          <div class="vs-opts" id="gfxOptions"></div>
+          <p class="hint" id="gfxEtat"></p>
+          <h3 class="gfx-sous">Shaders</h3>
+          <div class="gfx-shaders">
+            <span id="gfxShaderEtat" class="hint"></span>
+            <button class="btn ghost tight" data-go="shaders">Gerer les shaders</button>
+            <button class="btn ghost tight" id="gfxShaderPrec" hidden>Revenir au shader precedent</button>
+          </div>
+        </div>
+
         <div class="fields">
           <div class="field">
             <label for="optRamMax">Memoire allouee <span class="ram-val" id="optRamVal">4 Go</span></label>

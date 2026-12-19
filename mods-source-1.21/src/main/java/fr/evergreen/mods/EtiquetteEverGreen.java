@@ -81,7 +81,23 @@ public final class EtiquetteEverGreen {
      * @param nom    ce que le jeu s'apprete a afficher
      * @return le nom colore, ou celui d'origine
      */
+    /** Le badge « ORYVEN » a la suite du pseudo, pour les joueurs qui utilisent Oryven Client. */
     public static Text decorer(Object entite, Text nom) {
+        Text t = decorerStyle(entite, nom);
+        try {
+            if (t != null && entite instanceof PlayerEntity joueur
+                && joueur.getGameProfile() != null
+                && EverGreenPresence.isBadged(joueur.getGameProfile().id())) {
+                return t.copy()
+                    .append(Text.literal(" [").formatted(Formatting.DARK_GRAY))
+                    .append(Text.literal("ORYVEN").formatted(Formatting.AQUA))
+                    .append(Text.literal("]").formatted(Formatting.DARK_GRAY));
+            }
+        } catch (Throwable ignore) { /* un badge manquant vaut mieux qu'un rendu interrompu */ }
+        return t;
+    }
+
+    private static Text decorerStyle(Object entite, Text nom) {
         try {
             if (nom == null) return nom;
             if (!ModManager.isModEnabled("cosmeticfx")) return nom;

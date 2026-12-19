@@ -192,7 +192,7 @@ function go(id) {
   if (v) v.scrollTop = 0;
   if (id === "security") loadAudit();
   if (id === "servers") renderServers();
-  if (id === "options") { synchroniserRamOptions(); renderJava(); rafraichirComptes(); }
+  if (id === "options") { synchroniserRamOptions(); renderJava(); rafraichirComptes(); peindreGraphismes(); }
   if (id === "shop") { initShop().then(renderShop); ensureLockerViewer(); }
   if (id === "shaders") renderShaders();
   if (id === "mods") renderFabric();
@@ -1886,7 +1886,7 @@ const OPTIONS_MC = [
   { cle: "mouseSensitivity", nom: "Sensibilite de la souris", type: "plage", min: 0, max: 1, pas: 0.01, def: 0.5, fmt: (v) => Math.round(v * 100) + " %" },
   { cle: "soundCategory_master", nom: "Volume principal", type: "plage", min: 0, max: 1, pas: 0.05, def: 1, fmt: (v) => Math.round(v * 100) + " %" },
   { cle: "particles", nom: "Particules", type: "plage", min: 0, max: 2, pas: 1, def: 0, fmt: (v) => ["Toutes", "Reduites", "Minimales"][v] },
-  { cle: "viewBobbing", nom: "Balancement de la vue", type: "case", def: true },
+  { cle: "bobView", nom: "Balancement de la vue", type: "case", def: true },
   { cle: "entityShadows", nom: "Ombres des entites", type: "case", def: true },
   { cle: "showSubtitles", nom: "Sous-titres", type: "case", def: false, depuis: 9 },
 ];
@@ -1898,6 +1898,9 @@ const OPTIONS_MC = [
 const pourcent = (v) => Math.round(v * 100) + " %";
 const OPTIONS_MC_RUBRIQUES = [
   { titre: "Video", options: [
+    { cle: "fullscreen", nom: "Plein ecran", type: "case", def: false },
+    { cle: "simulationDistance", nom: "Distance de simulation", type: "plage", min: 5, max: 32, pas: 1, def: 12, depuis: 18, fmt: (v) => v + " chunks" },
+    { cle: "renderClouds", nom: "Nuages", type: "nuages", def: "true" },
     { cle: "graphicsMode", nom: "Graphismes", type: "choix", def: 1, depuis: 16, choix: [[0, "Rapides"], [1, "Detailles"], [2, "Fabuleux"]] },
     { cle: "fancyGraphics", nom: "Graphismes detailles", type: "case", def: true, jusqua: 15 },
     { cle: "ao", nom: "Eclairage doux", type: "ao", def: true },
@@ -1976,28 +1979,52 @@ function mineurMc(version) {
 
 let optionsMcSeq = 0;
 
-async function peindreOptionsMc() {
-  const zone = $("vsOptions"), etat = $("vsOptionsEtat");
+/** Les cles « graphiques » : celles de la section Graphismes des Options. */
+const CLES_GRAPHISMES = new Set(["graphicsMode", "fancyGraphics", "renderDistance", "simulationDistance", "entityDistanceScaling",
+  "gamma", "fov", "particles", "renderClouds", "mipmapLevels", "ao", "biomeBlendRadius", "enableVsync", "maxFps",
+  "fullscreen", "entityShadows", "bobView", "guiScale"]);
+
+/** Ce que le profil PvP pose : FPS d'abord, sans toucher au champ de vision ni a la luminosite. */
+const PROFIL_PVP = {
+  renderDistance: 8, simulationDistance: 8, maxFps: 260, enableVsync: false, particles: 2,
+  graphicsMode: 0, fancyGraphics: false, ao: 0, entityShadows: false, biomeBlendRadius: 0,
+  entityDistanceScaling: 0.75, renderClouds: "false",
+};
+
+async function peindreOptionsMc(cible) {
+  const zone = (cible && cible.zone) || $("vsOptions"), etat = (cible && cible.etat) || $("vsOptionsEtat");
+  const version = (cible && cible.version) || vsVersion;
   if (!zone) return;
-  const seq = ++optionsMcSeq;
-  const r = await eg.optionsMcLire(vsVersion).catch(() => null);
-  if (seq !== optionsMcSeq) return;           // un autre appel plus recent a repris la main
+  const seq = zone._seq = (zone._seq || 0) + 1;
+  const r = await eg.optionsMcLire(version).catch(() => null);
+  if (seq !== zone._seq) return;              // un autre appel plus recent a repris la main
   zone.textContent = "";
   if (!r || r.ok !== true) { etat.textContent = "Impossible de lire options.txt de cette version."; return; }
   etat.textContent = r.existe
     ? "" : "Pas encore de options.txt : le jeu le creera au premier lancement ; tes choix y seront deja.";
 
   const poser = async (cle, valeur, libelle) => {
-    const x = await eg.optionsMcPoser(vsVersion, { [cle]: valeur }).catch(() => null);
+    const x = await eg.optionsMcPoser(version, { [cle]: valeur }).catch(() => null);
     if (x && x.ok) { etat.textContent = libelle + " : enregistre."; return true; }
     etat.textContent = (x && x.message) || "Reglage refuse.";
-    peindreOptionsMc();                        // remet l'affichage sur ce que le fichier dit vraiment
+    peindreOptionsMc(cible);                   // remet l'affichage sur ce que le fichier dit vraiment
     return false;
   };
 
-  const mineur = mineurMc(vsVersion);
+  const mineur = mineurMc(version);
   const visible = (o) => (!o.depuis || mineur >= o.depuis) && (!o.jusqua || mineur <= o.jusqua);
-  const rubriques = [{ titre: "", options: OPTIONS_MC }].concat(OPTIONS_MC_RUBRIQUES);
+  const tout = [{ titre: "", options: OPTIONS_MC }].concat(OPTIONS_MC_RUBRIQUES);
+  let rubriques = tout;
+  if (cible && cible.graphismes) {
+    /* Section Graphismes : toutes les options graphiques, en une seule liste. */
+    const vues = new Set();
+    const g = [];
+    for (const rub of tout) for (const o of rub.options) if (CLES_GRAPHISMES.has(o.cle) && !vues.has(o.cle + o.nom)) { vues.add(o.cle + o.nom); g.push(o); }
+    rubriques = [{ titre: "", options: g }];
+  } else if (!cible) {
+    /* Le panneau d'une version garde tout, sauf ce qui est deja dans Graphismes (les deux se lisent dans le meme fichier). */
+    rubriques = tout;
+  }
   for (const rub of rubriques) {
     const liste = rub.options.filter(visible);
     if (!liste.length) continue;
@@ -2039,6 +2066,26 @@ function peindreOptionMc(zone, o, r, poser, mineur) {
         s.addEventListener("change", () => poser(o.cle, Number(s.value), o.nom));
         ligne.appendChild(s);
       }
+    } else if (o.type === "nuages") {
+      /* « true », « fast », « false » ; entre guillemets depuis la 1.19. En 1.8 : une case. */
+      const courant = String(actuel).replace(/"/g, "");
+      if (mineur < 9) {
+        const c = document.createElement("input");
+        c.type = "checkbox"; c.checked = courant !== "false";
+        c.addEventListener("change", () => poser(o.cle, c.checked ? "true" : "false", o.nom));
+        ligne.appendChild(c);
+        zone.appendChild(ligne);
+        return;
+      }
+      const s = document.createElement("select");
+      [["true", "Detailles"], ["fast", "Rapides"], ["false", "Desactives"]].forEach(([v, nom]) => {
+        const op = document.createElement("option");
+        op.value = v; op.textContent = nom;
+        if (courant === v) op.selected = true;
+        s.appendChild(op);
+      });
+      s.addEventListener("change", () => poser(o.cle, mineur >= 19 ? '"' + s.value + '"' : s.value, o.nom));
+      ligne.appendChild(s);
     } else if (o.type === "langue") {
       const s = document.createElement("select");
       const casse = mineur >= 11;
@@ -5537,17 +5584,43 @@ document.addEventListener("click", (e) => {
 eg.onNotifNouvelle((n) => {
   /* Le toast en plus du journal : une notification qui arrive pendant qu'on
      regarde l'ecran doit se voir sans ouvrir de menu. */
-  if (n && n.titre) notify(n.titre, n.note || "", n.ton || "");
+  /* Un clic ouvre ce que la notification annonce. */
+  const ouvrir = n && { ami: "friends", message: "friends", groupe: "friends", coins: "bank", achat: "bank" }[n.type];
+  if (n && n.titre) notify(n.titre, n.note || "", n.ton || "", ouvrir ? { action: () => go(ouvrir) } : undefined);
   rafraichirNotifs();
 });
 
-function notify(title, note, kind) {
+/** L'icone d'une notification, d'apres son sens (achat, virement, recompense, ami, message, systeme, important). */
+function iconeNotif(title, note, kind) {
+  const t = (String(title || "") + " " + String(note || "")).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (/action requise|obligatoire|bloque|banni|revoque/.test(t)) return "🚨";
+  if (/achat|achete|abonnement|boutique|commande/.test(t)) return "🛒";
+  if (/virement|transfert|recu|credit|debit|solde|retrait|depot|epargne|invest/.test(t)) return "💰";
+  if (/recompense|temps de jeu|cadeau|code promo|gagne/.test(t)) return "🎁";
+  if (/demande d.?ami|nouvel ami|\bami\b|amis/.test(t)) return "👤";
+  if (/message|chat|discussion/.test(t)) return "💬";
+  if (kind === "bad") return "⚠️";
+  return "🔔";
+}
+
+/**
+ * Une notification : banniere arrondie, fond sombre translucide, icone, titre,
+ * message et heure, qui glisse du haut de la fenetre. Elles s'empilent, partent
+ * seules, se ferment d'un clic, et restent dans l'historique du menu.
+ * `opts.action` : fonction appelee au clic (la notification s'ouvre).
+ */
+function notify(title, note, kind, opts) {
   const box = $("toasts");
   if (!box) return;
+  const action = opts && typeof opts.action === "function" ? opts.action : null;
 
-  const el0 = el("div", "toast" + (kind ? " " + kind : ""));
+  const el0 = el("div", "toast" + (kind ? " " + kind : "") + (action ? " cliquable" : ""));
+  el0.setAttribute("role", kind === "bad" ? "alert" : "status");
+  el0.appendChild(el("div", "toast-ic", (opts && opts.icone) || iconeNotif(title, note, kind)));
   const txt = el("div", "toast-txt");
-  txt.appendChild(el("div", "toast-title", title));
+  const tete = el("div", "toast-tete");
+  tete.append(el("span", "toast-title", title), el("span", "toast-heure", "maintenant"));
+  txt.appendChild(tete);
   if (note) txt.appendChild(el("div", "toast-note", note));
   el0.appendChild(txt);
   box.appendChild(el0);
@@ -5555,10 +5628,15 @@ function notify(title, note, kind) {
   // Au-dela de quatre, la pile masque l'interface.
   while (box.children.length > 4) box.removeChild(box.firstChild);
 
-  setTimeout(() => {
+  let fini = false;
+  const fermer = () => {
+    if (fini) return;
+    fini = true;
     el0.classList.add("out");
-    setTimeout(() => el0.remove(), 200);
-  }, NOTIF_MS);
+    setTimeout(() => el0.remove(), 260);
+  };
+  el0.addEventListener("click", () => { if (action) { try { action(); } catch { /* l'action ne doit pas bloquer la fermeture */ } } fermer(); });
+  setTimeout(fermer, NOTIF_MS);
 }
 
 /* =========================================================================
@@ -6041,7 +6119,12 @@ function abCarte(o) {
   if (o.accroche) c.append(el("p", "ab-accroche", o.accroche));
   c.append(el("p", "ab-inclus", o.titreListe || "Ce qui est inclus"));
   const ul = el("ul", "ab-liste");
-  for (const a of o.avantages) ul.append(el("li", "", a));
+  /* Un avantage est un texte, ou { t, ok:false } quand l'offre ne l'a pas :
+     la ligne reste (comparaison alignee), avec une croix a la place du coche. */
+  for (const a of o.avantages) {
+    if (typeof a === "string") ul.append(el("li", "", a));
+    else ul.append(el("li", a.ok ? "" : "ab-non", a.t));
+  }
   const pied = el("div", "ab-pied");
   for (const n of (o.pied || [])) pied.append(n);
   c.append(ul, pied);
@@ -6086,6 +6169,9 @@ function bankNiveauxPeindre() {
      que le relais n'a pas la valeur, pour que l'avantage s'affiche quand meme. */
   const INSTANCES_REPLI = { basic: 1, gold: 3, black: 7 };
   grille.replaceChildren();
+  /* La liste complete est celle de Black : les trois cartes montrent les memes
+     lignes, dans le meme ordre, avec une croix quand l'offre ne les a pas. */
+  const ref = niveaux.find((x) => x.id === "black") || niveaux[niveaux.length - 1] || {};
   for (const n of niveaux) {
     const inst = Number.isInteger(n.instances_max) ? n.instances_max : (INSTANCES_REPLI[n.id] || 1);
     const actuel = n.id === e.tier;
@@ -6114,10 +6200,17 @@ function bankNiveauxPeindre() {
         "Reception " + fmtCoins(n.reception_max) + " OC / " + n.reception_fenetre_h + " h",
         n.cosmetiques_envoi > 1 ? n.cosmetiques_envoi + " cosmetiques envoyes / 30 j" : "1 cosmetique envoye / 30 j",
         inst > 1 ? inst + " parties en meme temps" : "1 partie a la fois",
-        n.support_h ? "Support prioritaire sous " + n.support_h + " h" : "Pas de support prioritaire",
-        (n.reduc_boutique_pct || 0) + " % de reduction sur la boutique",
-        (n.reduc_modules_pct || 0) + " % de reduction sur les Options & Avantages",
-      ].concat(n.extras ? ["Avantages ponctuels : betas privees et exclusivites"] : []),
+        n.support_h
+          ? { t: "Support prioritaire sous " + n.support_h + " h", ok: true }
+          : { t: "Support prioritaire sous " + (ref.support_h || 48) + " h", ok: false },
+        (n.reduc_boutique_pct || 0) > 0
+          ? { t: n.reduc_boutique_pct + " % de reduction sur la boutique", ok: true }
+          : { t: (ref.reduc_boutique_pct || 2) + " % de reduction sur la boutique", ok: false },
+        (n.reduc_modules_pct || 0) > 0
+          ? { t: n.reduc_modules_pct + " % de reduction sur les Options & Avantages", ok: true }
+          : { t: (ref.reduc_modules_pct || 3) + " % de reduction sur les Options & Avantages", ok: false },
+        { t: "Avantages ponctuels : betas privees et exclusivites", ok: !!n.extras },
+      ],
       pied,
     }));
   }
@@ -8815,7 +8908,7 @@ async function renderShaders() {
     const use = el("button", "btn ghost tight",
                    p.name === activeName ? "Desactiver" : "Activer");
     use.addEventListener("click", async () => {
-      const r = await eg.shaderSelect(p.name === activeName ? null : p.name);
+      const r = await shaderChoisir(p.name === activeName ? null : p.name);
       if (r && r.ok) {
         notify(p.name === activeName ? "Shaders desactives" : p.label + " active",
                "Prend effet au prochain lancement du jeu.");
@@ -8844,6 +8937,109 @@ async function renderShaders() {
     list.appendChild(card);
   }
 }
+
+/* --------------------------------------------------------------------
+   Options > Graphismes : reglages video, profil PvP, shaders
+   -------------------------------------------------------------------- */
+
+const CLE_PVP = (v) => "oryven.pvp." + v;
+const CLE_SHADER_PREC = "oryven.shaderPrecedent";
+let gfxVersion = null;
+
+/** Choisit un shader (ou null) en retenant l'ancien, pour pouvoir y revenir. */
+async function shaderChoisir(nom) {
+  let avant = null;
+  try { const st = await eg.shaderStatus(); avant = st && st.current && st.current.enabled ? st.current.pack : null; } catch { /* sans etat : pas de memoire */ }
+  const r = await eg.shaderSelect(nom);
+  if (r && r.ok && avant !== nom) {
+    try { if (avant) localStorage.setItem(CLE_SHADER_PREC, avant); else localStorage.removeItem(CLE_SHADER_PREC); } catch { /* sans stockage */ }
+  }
+  return r;
+}
+
+async function peindreGraphismes() {
+  const sel = $("gfxVersion");
+  if (!sel || !$("gfxOptions")) return;
+  if (!sel.options.length) {
+    allVersions.forEach((id) => { const op = document.createElement("option"); op.value = id; op.textContent = id; sel.appendChild(op); });
+  }
+  if (!gfxVersion || !allVersions.includes(gfxVersion)) gfxVersion = (cfg && allVersions.includes(cfg.lastVersion)) ? cfg.lastVersion : (allVersions[0] || null);
+  sel.value = gfxVersion || "";
+  if (!gfxVersion) return;
+  await peindreOptionsMc({ zone: $("gfxOptions"), etat: $("gfxEtat"), version: gfxVersion, graphismes: true });
+  majBoutonsPvp();
+  peindreGraphismesShaders();
+}
+
+function majBoutonsPvp() {
+  let sauve = null;
+  try { sauve = localStorage.getItem(CLE_PVP(gfxVersion)); } catch { /* rien */ }
+  $("gfxPvpAnnuler").hidden = !sauve;
+  $("gfxPvpNote").textContent = sauve ? "Le profil PvP est applique." : "";
+}
+
+async function peindreGraphismesShaders() {
+  const etat = $("gfxShaderEtat"), prec = $("gfxShaderPrec");
+  if (!etat) return;
+  let st = null;
+  try { st = await eg.shaderStatus(); } catch { /* indisponible */ }
+  if (!st) { etat.textContent = "Etat des shaders indisponible."; prec.hidden = true; return; }
+  const actif = st.current && st.current.enabled ? st.current.pack : null;
+  const manque = Array.isArray(st.missing) && st.missing.includes("Iris");
+  etat.textContent = actif ? "Shader actif : " + actif
+    : (manque ? "Iris n'est pas installe sur cette version : les shaders y sont indisponibles." : "Aucun shader actif.");
+  let p = null;
+  try { p = localStorage.getItem(CLE_SHADER_PREC); } catch { /* rien */ }
+  const existe = p && st.packs && st.packs.some((x) => x.name === p) && p !== actif;
+  prec.hidden = !existe;
+  prec.textContent = existe ? "Revenir a « " + p + " »" : "Revenir au shader precedent";
+  prec.onclick = async () => {
+    const r = await shaderChoisir(p);
+    if (r && r.ok) { notify("Shader remis", p + " : prend effet au prochain lancement."); peindreGraphismesShaders(); }
+    else notify("Changement impossible", (r && r.error) || "erreur", "bad");
+  };
+}
+
+$("gfxVersion").addEventListener("change", () => { gfxVersion = $("gfxVersion").value; peindreGraphismes(); });
+
+$("gfxPvp").addEventListener("click", async () => {
+  if (!gfxVersion) return;
+  const mineur = mineurMc(gfxVersion);
+  const lu = await eg.optionsMcLire(gfxVersion).catch(() => null);
+  if (!lu || lu.ok !== true) { $("gfxEtat").textContent = "Impossible de lire options.txt de cette version."; return; }
+  const defs = new Map();
+  for (const o of [].concat(OPTIONS_MC, ...OPTIONS_MC_RUBRIQUES.map((r) => r.options))) {
+    if ((!o.depuis || mineur >= o.depuis) && (!o.jusqua || mineur <= o.jusqua) && !defs.has(o.cle)) defs.set(o.cle, o);
+  }
+  const patch = {}, avant = {};
+  for (const [cle, v] of Object.entries(PROFIL_PVP)) {
+    const o = defs.get(cle);
+    if (!o) continue;                                    // reglage absent de cette version
+    let val = v;
+    if (cle === "ao") val = mineur >= 14 ? false : 0;
+    if (cle === "renderClouds") val = mineur >= 19 ? '"false"' : "false";
+    if (cle === "graphicsMode" || cle === "fancyGraphics") val = cle === "graphicsMode" ? 0 : false;
+    patch[cle] = val;
+    avant[cle] = lu.valeurs[cle] !== undefined ? lu.valeurs[cle] : o.def;
+    if (cle === "renderClouds") avant[cle] = mineur >= 19 ? '"' + String(avant[cle]).replace(/"/g, "") + '"' : String(avant[cle]).replace(/"/g, "");
+  }
+  const x = await eg.optionsMcPoser(gfxVersion, patch).catch(() => null);
+  if (!x || !x.ok) { $("gfxEtat").textContent = (x && x.message) || "Profil refuse."; return; }
+  try { if (!localStorage.getItem(CLE_PVP(gfxVersion))) localStorage.setItem(CLE_PVP(gfxVersion), JSON.stringify(avant)); } catch { /* sans stockage : pas de retour */ }
+  $("gfxEtat").textContent = "Profil PvP applique : il prend effet au prochain lancement.";
+  await peindreGraphismes();
+});
+
+$("gfxPvpAnnuler").addEventListener("click", async () => {
+  let avant = null;
+  try { avant = JSON.parse(localStorage.getItem(CLE_PVP(gfxVersion)) || "null"); } catch { /* illisible */ }
+  if (!avant) { majBoutonsPvp(); return; }
+  const x = await eg.optionsMcPoser(gfxVersion, avant).catch(() => null);
+  if (!x || !x.ok) { $("gfxEtat").textContent = (x && x.message) || "Retour refuse."; return; }
+  try { localStorage.removeItem(CLE_PVP(gfxVersion)); } catch { /* rien */ }
+  $("gfxEtat").textContent = "Tes reglages d'avant sont revenus.";
+  await peindreGraphismes();
+});
 
 $("shaderRefresh").addEventListener("click", renderShaders);
 $("shaderFolder").addEventListener("click", async () => {
@@ -9210,7 +9406,7 @@ brancherWidget("supportBtn", "supportMenu");
 /* Langue : le choix est enregistre dans la configuration ET memorise sur place
    (renderer/i18n.js le lit des le chargement, avant que la configuration soit
    arrivee : sans cela l'ecran s'afficherait en francais un instant). Changer
-   de langue recharge la fenetre : le francais d'origine revient tel quel. */
+   de langue s'applique tout de suite, sans recharger (i18n.changer). */
 function majWidgetLangue(configConnue = true) {
   const i18n = window.OryvenI18n;
   /* Sans la configuration, on AFFICHE la langue memorisee sans rien y changer.
@@ -9220,19 +9416,19 @@ function majWidgetLangue(configConnue = true) {
   const l = configConnue
     ? (cfg && cfg.langue === "en" ? "en" : "fr")
     : (i18n ? i18n.langueStockee(window) : "fr");
-  if (configConnue && i18n && i18n.langueStockee(window) !== l) {
-    i18n.memoriser(window, l);
-    /* Seulement si la memorisation a tenu : sinon on rechargerait sans fin. */
-    if (i18n.langueStockee(window) === l) { location.reload(); return; }
-  }
+  if (configConnue && i18n && (i18n.langueStockee(window) !== l || i18n.estActif() !== (l === "en"))) i18n.changer(window, l);
   $("langueCode").textContent = l.toUpperCase();
   document.querySelectorAll("#langueMenu [data-langue]").forEach((b) => b.classList.toggle("on", b.dataset.langue === l));
   document.documentElement.lang = l;
 }
 document.querySelectorAll("#langueMenu [data-langue]").forEach((b) => b.addEventListener("click", async () => {
   $("langueMenu").hidden = true;
-  cfg = await eg.cfgSet({ langue: b.dataset.langue });
-  majWidgetLangue();
+  const voulue = b.dataset.langue === "en" ? "en" : "fr";
+  /* D'abord a l'ecran, tout de suite ; l'enregistrement suit. */
+  if (window.OryvenI18n) window.OryvenI18n.changer(window, voulue);
+  cfg = Object.assign(cfg || {}, { langue: voulue });
+  majWidgetLangue(true);
+  try { const c = await eg.cfgSet({ langue: voulue }); if (c) cfg = Object.assign(cfg, c, { langue: voulue }); } catch { /* garde l'ecran, la config suivra */ }
 }));
 majWidgetLangue(false);
 /* La configuration fait foi : on l'attend avant de rien corriger. */

@@ -17,6 +17,7 @@
     "ClientBrandMixin",
     "EtiquetteMixin",
     "TableauScoresMixin",
+    "PlayerListHudMixin",
     "EtiquetteSoiMixin",
     "MenuPauseMixin",
     "ScreenshotMixin",

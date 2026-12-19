@@ -35,7 +35,7 @@ try {
   ok(l.fov === 90 && l.renderDistance === 16 && l.enableVsync === true, "relu en unites du panneau (fov en degres)");
   ok(!("version" in l) && !("key_key.jump" in l), "les cles hors panneau ne sortent pas");
   ok(l.lang === "fr_fr", "la langue du jeu est lue (« lang »)");
-  fs.writeFileSync(f, "renderDistance:999\r\nmaxFps:abc\r\nviewBobbing:peut-etre\r\ngamma:\"0.5\"\r\n");
+  fs.writeFileSync(f, "renderDistance:999\r\nmaxFps:abc\r\nbobView:peut-etre\r\ngamma:\"0.5\"\r\n");
   const h = O.lireOptions(d).valeurs;
   ok(Object.keys(h).join() === "gamma" && h.gamma === 0.5, "valeurs hors bornes ou illisibles ignorees, guillemets toleres");
 
@@ -44,7 +44,7 @@ try {
     [{ renderDistance: 1 }, "distance trop petite"], [{ renderDistance: 33 }, "distance trop grande"],
     [{ renderDistance: 8.5 }, "distance non entiere"], [{ renderDistance: "12" }, "chaine au lieu d'un nombre"],
     [{ fov: 29 }, "fov < 30"], [{ fov: 111 }, "fov > 110"], [{ gamma: 1.1 }, "gamma > 1"],
-    [{ enableVsync: "true" }, "booleen en chaine"], [{ fullscreen: true }, "cle hors schema"],
+    [{ enableVsync: "true" }, "booleen en chaine"], [{ useVbo: true }, "cle hors schema"],
     [{ "a:b": 1 }, "cle forgee"], [{ renderDistance: NaN }, "NaN"], [{ renderDistance: Infinity }, "Infinity"],
     [{ renderDistance: 12, maxFps: 5 }, "un seul refus invalide tout le lot"],
   ]) {
@@ -70,6 +70,17 @@ try {
   const rl = O.lireOptions(d).valeurs;
   ok(rl.lang === "en_us" && rl.ao === true && rl.narrator === 2 && rl.glintStrength === 0, "relus tels quels");
   for (const [p, nom] of [[{ lang: "fr" }, "langue mal formee"], [{ lang: "fr_fr\nx:1" }, "injection par la langue"], [{ narrator: 4 }, "narrateur hors bornes"], [{ ao: 3 }, "ao hors bornes"], [{ chatOpacity: 2 }, "opacite hors bornes"], [{ soundCategory_music: "1" }, "volume en chaine"]]) {
+    ok(O.poserOptions(d, p).ok === false, "refuse : " + nom);
+  }
+  console.log("\n=== Graphismes : nuages, plein ecran, simulation, balancement ===");
+  fs.writeFileSync(f, "bobView:true\r\n");
+  ok(O.poserOptions(d, { fullscreen: true, simulationDistance: 8, bobView: false, renderClouds: '"fast"' }).ok, "un lot de reglages graphiques");
+  const g = fs.readFileSync(f, "latin1");
+  ok(/fullscreen:true/.test(g) && /simulationDistance:8\b/.test(g) && /bobView:false/.test(g) && /renderClouds:"fast"/.test(g) && !/viewBobbing/.test(g), "ecrits sous les cles du jeu (bobView, pas viewBobbing)");
+  const rg = O.lireOptions(d).valeurs;
+  ok(rg.renderClouds === "fast" && rg.simulationDistance === 8 && rg.fullscreen === true, "relus sans les guillemets");
+  ok(O.poserOptions(d, { renderClouds: "false" }).ok && /renderClouds:false/.test(fs.readFileSync(f, "latin1")), "nuages sans guillemets (avant la 1.19)");
+  for (const [p, nom] of [[{ renderClouds: "beaucoup" }, "nuages inconnus"], [{ simulationDistance: 4 }, "simulation trop courte"], [{ renderClouds: 'true"\nx:1' }, "injection par les nuages"]]) {
     ok(O.poserOptions(d, p).ok === false, "refuse : " + nom);
   }
 } finally {

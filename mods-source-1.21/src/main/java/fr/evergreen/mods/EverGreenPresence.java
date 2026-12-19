@@ -79,6 +79,23 @@ public final class EverGreenPresence {
 
     private static final Set<UUID> badged = ConcurrentHashMap.newKeySet();
 
+    /**
+     * Ce joueur utilise-t-il Oryven Client ? Lui-meme, toujours ; les autres,
+     * s'ils se sont annonces au relais. Lue par le fil de rendu : une lecture
+     * d'ensemble, sans reseau.
+     */
+    public static boolean isBadged(UUID uuid) {
+        if (uuid == null) return false;
+        if (badged.contains(uuid)) return true;
+        try {
+            MinecraftClient client = MinecraftClient.getInstance();
+            return client != null && client.player != null
+                && uuid.equals(client.player.getGameProfile().id());
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /* Ce que portent les autres joueurs, par UUID.
      *
      * ConcurrentHashMap : ecrite par le fil de presence, lue par le fil de

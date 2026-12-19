@@ -112,8 +112,8 @@ const attendre = () => require("timers/promises").setTimeout(30);
   ok(/data-langue="fr"/.test(html) && /data-langue="en"/.test(html), "…avec les deux langues");
   const app = lire("renderer/app.js");
   ok(/chat-texte[\s\S]{0,200}data-no-i18n/.test(app), "le texte des messages d'amis est protege");
-  ok(/OryvenI18n/.test(app) && /location\.reload\(\)/.test(app), "changer de langue memorise le choix et recharge la fenetre");
-  ok(/reload\(\); return; \}/.test(app) && /langueStockee\(window\) === l/.test(app), "…sans boucle si le stockage refuse l'ecriture");
+  ok(/OryvenI18n/.test(app) && /changer\(window, voulue\)/.test(app), "changer de langue memorise le choix et l'applique tout de suite (tests/langue-instantanee.test.js)");
+  ok(!/location\.reload\(\)/.test(app.slice(app.indexOf("function majWidgetLangue"), app.indexOf("majWidgetLangue(false)"))), "…sans recharger la fenetre");
   const main = lire("main.js");
   ok(/"langue"/.test(main) && /cfg\.langue === "en" \? "en" : "fr"/.test(main), "la configuration ne retient que fr ou en");
 

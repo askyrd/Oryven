@@ -198,6 +198,23 @@ public final class EverGreenPresence {
     }
 
     /**
+     * Ce joueur utilise-t-il Oryven Client ? Lui-meme, toujours (il l'utilise) ;
+     * les autres, s'ils se sont annonces au relais (liste relue chaque minute).
+     * Lue par le fil de rendu : une simple lecture d'ensemble, sans reseau.
+     */
+    public static boolean isBadged(UUID uuid) {
+        if (uuid == null) return false;
+        if (badged.contains(uuid)) return true;
+        try {
+            MinecraftClient client = MinecraftClient.getInstance();
+            return client != null && client.player != null
+                && uuid.equals(client.player.getGameProfile().getId());
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
      * Identifiant de la piece que ce joueur porte a cet emplacement, ou null.
      *
      * Appelee depuis le fil de rendu, pour chaque joueur visible et a chaque

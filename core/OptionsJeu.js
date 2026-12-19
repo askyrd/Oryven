@@ -191,7 +191,11 @@ const REGLAGES = {
   gamma:             { type: "reel",     min: 0,  max: 1 },
   mouseSensitivity:  { type: "reel",     min: 0,  max: 1 },
   soundCategory_master: { type: "reel",  min: 0,  max: 1 },
-  viewBobbing:       { type: "bool" },
+  bobView:           { type: "bool" },                                 // « viewBobbing » etait une cle morte : le fichier dit bobView
+  fullscreen:        { type: "bool" },
+  simulationDistance: { type: "entier",  min: 5,  max: 32 },           // 1.18+
+  /* Nuages : « true », « fast » ou « false » (entre guillemets depuis la 1.19). */
+  renderClouds:      { type: "texte",    re: /^"?(true|false|fast)"?$/ },
   entityShadows:     { type: "bool" },
   showSubtitles:     { type: "bool" },
   particles:         { type: "entier",   min: 0,  max: 2 },            // 0 tout, 1 reduit, 2 minimal

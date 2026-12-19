@@ -1207,10 +1207,8 @@ public class ScreenEvents {
 
 ("net.minecraft.client.gui.hud", "PlayerListHud", """
 public class PlayerListHud {
-    /* Signature non confirmee par un vrai build depuis cet environnement —
-       voir PlayerListHudMixin, dont l'injecteur passe require = 0 pour
-       cette raison. */
-    public net.minecraft.text.Text getPlayerName(
+    /* 1.8.9 : une String (releve sur le jar mappe). */
+    public String getPlayerName(
         net.minecraft.client.network.PlayerListEntry entry) { return null; }
 }"""),
 

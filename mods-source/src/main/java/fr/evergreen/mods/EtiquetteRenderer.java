@@ -74,7 +74,22 @@ public final class EtiquetteRenderer {
      * @param texte  ce que le jeu s'apprete a afficher
      * @return le texte enveloppe, ou le texte d'origine
      */
+    /** Le badge « ORYVEN » a la suite du pseudo, pour les joueurs qui utilisent Oryven Client. */
+    private static final String BADGE = " \u00a78[\u00a7bORYVEN\u00a78]\u00a7r";
+
     public static String decorer(Entity entity, String texte) {
+        String t = decorerStyle(entity, texte);
+        try {
+            if (t != null && !t.isEmpty() && entity instanceof PlayerEntity
+                && ((PlayerEntity) entity).getGameProfile() != null
+                && EverGreenPresence.isBadged(((PlayerEntity) entity).getGameProfile().getId())) {
+                return t + BADGE;
+            }
+        } catch (Throwable ignore) { /* un badge manquant vaut mieux qu'un rendu interrompu */ }
+        return t;
+    }
+
+    private static String decorerStyle(Entity entity, String texte) {
         try {
             if (texte == null || texte.isEmpty()) return texte;
             if (!ModManager.isModEnabled("cosmeticfx")) return texte;

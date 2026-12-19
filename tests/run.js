@@ -120,6 +120,8 @@ const eg = {
   /* « Enregistrer » des options range aussi la memoire dans le profil de
      la version choisie : sans ce double, le clic levait dans le scenario. */
   async profilSet(){ return { ok: true }; },
+  async optionsMcLire(){ return { ok: true, valeurs: {}, existe: false }; },
+  async optionsMcPoser(){ return { ok: true }; },
   async dossiersJeu(){ return { ok: true, existe: false, resourcepacks: [], shaderpacks: [], mondes: [], datapacks: [], captures: [] }; },
   async notifsEtat(){ return { liste: [], nonLues: 0 }; },
   async notifsLues(){ return { liste: [], nonLues: 0 }; },
