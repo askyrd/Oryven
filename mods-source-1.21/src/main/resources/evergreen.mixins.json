@@ -23,6 +23,8 @@
     "RegardLibreCameraMixin",
     "ApercuEntiteMixin",
     "HurtCamMixin",
+    "NoBlindMixin",
+    "GlintMixin",
     "LuminositeMixin"
   ],
   "injectors": {

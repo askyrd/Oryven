@@ -29,6 +29,8 @@
     "RegardLibreCameraMixin",
     "ApercuEntiteMixin",
     "HurtCamMixin",
+    "NoBlindMixin",
+    "GlintMixin",
     "LuminositeMixin",
     "PacksServeurMixin"
   ],

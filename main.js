@@ -103,6 +103,12 @@ let cfg = readCfg();
    verifie DANS CETTE SESSION peut rebasculer en hors-ligne (cfg-set), et le
    lancement hors-ligne reste controle dans game-launch. */
 delete cfg.discordPresence; /* ancien reglage : ignore, la presence Discord est automatique */
+
+/* Sans cecite : actif par defaut (19/12/2026). Sous la potion de Cecite on ne
+   voyait plus rien ; le mod retire ce noir. Pose UNE fois : un joueur qui le
+   desactive ensuite garde son choix (la cle existe alors, a false). */
+if (!cfg.mods || typeof cfg.mods !== "object" || Array.isArray(cfg.mods)) cfg.mods = {};
+if (cfg.mods.noblind === undefined) { cfg.mods.noblind = true; try { writeCfg(cfg); } catch { /* ecrit au prochain enregistrement */ } }
 if (cfg.authMode !== "msa" && !(!app.isPackaged && process.env.EVERGREEN_DEV_OFFLINE === "1")) {
   cfg.authMode = "msa";
 }

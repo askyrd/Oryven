@@ -191,6 +191,16 @@
         "id": "hurtcam",
         "n": "Hurt Cam",
         "d": "Balancement de camera quand on est touche"
+      },
+      {
+        "id": "noblind",
+        "n": "Sans cecite",
+        "d": "Retire le noir total de la potion de Cecite"
+      },
+      {
+        "id": "glint",
+        "n": "Glint",
+        "d": "Retire la brillance des objets enchantes"
       }
     ]
   },

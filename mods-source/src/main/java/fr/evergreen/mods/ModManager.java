@@ -1348,6 +1348,8 @@ public final class ModManager {
         reg("zoom",         ZoomMod::new);
         reg("motionblur",   MotionBlurMod::new);
         reg("hurtcam",      HurtCamMod::new);
+        reg("noblind",      NoBlindMod::new);
+        reg("glint",        GlintMod::new);
 
         /* --- Interface --- */
         reg("invhud",       InventoryHudMod::new);
