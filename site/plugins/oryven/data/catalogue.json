@@ -2464,6 +2464,502 @@
   "rarity": "legendary"
  },
  {
+  "id": "capesart.uniorange",
+  "name": "Cape Orange",
+  "price": 170,
+  "slot": "cape",
+  "style": "uniorange",
+  "rarity": "common"
+ },
+ {
+  "id": "capesart.univiolet",
+  "name": "Cape Violette",
+  "price": 170,
+  "slot": "cape",
+  "style": "univiolet",
+  "rarity": "common"
+ },
+ {
+  "id": "capesart.unibleu",
+  "name": "Cape Bleu roi",
+  "price": 170,
+  "slot": "cape",
+  "style": "unibleu",
+  "rarity": "common"
+ },
+ {
+  "id": "capesart.unirouge",
+  "name": "Cape Rouge",
+  "price": 170,
+  "slot": "cape",
+  "style": "unirouge",
+  "rarity": "common"
+ },
+ {
+  "id": "capesart.uninoir",
+  "name": "Cape Noire",
+  "price": 170,
+  "slot": "cape",
+  "style": "uninoir",
+  "rarity": "common"
+ },
+ {
+  "id": "capesart.unicitron",
+  "name": "Cape Citron vert",
+  "price": 170,
+  "slot": "cape",
+  "style": "unicitron",
+  "rarity": "common"
+ },
+ {
+  "id": "capesart.unicyan",
+  "name": "Cape Cyan",
+  "price": 170,
+  "slot": "cape",
+  "style": "unicyan",
+  "rarity": "common"
+ },
+ {
+  "id": "capesart.drapeautrans",
+  "name": "Cape Drapeau trans",
+  "price": 200,
+  "slot": "cape",
+  "style": "drapeautrans",
+  "rarity": "common"
+ },
+ {
+  "id": "capesart.drapeaubi",
+  "name": "Cape Drapeau bi",
+  "price": 200,
+  "slot": "cape",
+  "style": "drapeaubi",
+  "rarity": "common"
+ },
+ {
+  "id": "capesart.sourire",
+  "name": "Cape Sourire",
+  "price": 210,
+  "slot": "cape",
+  "style": "sourire",
+  "rarity": "common"
+ },
+ {
+  "id": "capesart.sourirejaune",
+  "name": "Cape Sourire jaune",
+  "price": 210,
+  "slot": "cape",
+  "style": "sourirejaune",
+  "rarity": "common"
+ },
+ {
+  "id": "capesart.sourireviolet",
+  "name": "Cape Sourire violet",
+  "price": 210,
+  "slot": "cape",
+  "style": "sourireviolet",
+  "rarity": "common"
+ },
+ {
+  "id": "capesart.smileybleu",
+  "name": "Cape Smiley bleu",
+  "price": 220,
+  "slot": "cape",
+  "style": "smileybleu",
+  "rarity": "common"
+ },
+ {
+  "id": "capesart.regard",
+  "name": "Cape Regard",
+  "price": 220,
+  "slot": "cape",
+  "style": "regard",
+  "rarity": "common"
+ },
+ {
+  "id": "capesart.souriresinistre",
+  "name": "Cape Sourire sinistre",
+  "price": 360,
+  "slot": "cape",
+  "style": "souriresinistre",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.yeuxrouges",
+  "name": "Cape Yeux rouges",
+  "price": 340,
+  "slot": "cape",
+  "style": "yeuxrouges",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.masque",
+  "name": "Cape Masque",
+  "price": 380,
+  "slot": "cape",
+  "style": "masque",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.interrogation",
+  "name": "Cape Point d'interrogation",
+  "price": 220,
+  "slot": "cape",
+  "style": "interrogation",
+  "rarity": "common"
+ },
+ {
+  "id": "capesart.echarpe",
+  "name": "Cape Écharpe",
+  "price": 430,
+  "slot": "cape",
+  "style": "echarpe",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.epee",
+  "name": "Cape Épée",
+  "price": 500,
+  "slot": "cape",
+  "style": "epee",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.oeil",
+  "name": "Cape Œil",
+  "price": 470,
+  "slot": "cape",
+  "style": "oeil",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.noeudrouge",
+  "name": "Cape Nœud rouge",
+  "price": 240,
+  "slot": "cape",
+  "style": "noeudrouge",
+  "rarity": "common"
+ },
+ {
+  "id": "capesart.noeudpapillon",
+  "name": "Cape Nœud papillon",
+  "price": 410,
+  "slot": "cape",
+  "style": "noeudpapillon",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.coeur",
+  "name": "Cape Cœur",
+  "price": 450,
+  "slot": "cape",
+  "style": "coeur",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.coeurglace",
+  "name": "Cape Cœur de glace",
+  "price": 450,
+  "slot": "cape",
+  "style": "coeurglace",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.couronne",
+  "name": "Cape Couronne",
+  "price": 925,
+  "slot": "cape",
+  "style": "couronne",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesart.lanterne",
+  "name": "Cape Lanterne",
+  "price": 1025,
+  "slot": "cape",
+  "style": "lanterne",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesart.clochette",
+  "name": "Cape Clochette",
+  "price": 550,
+  "slot": "cape",
+  "style": "clochette",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.patte",
+  "name": "Cape Patte",
+  "price": 250,
+  "slot": "cape",
+  "style": "patte",
+  "rarity": "common"
+ },
+ {
+  "id": "capesart.gaufre",
+  "name": "Cape Gaufre",
+  "price": 260,
+  "slot": "cape",
+  "style": "gaufre",
+  "rarity": "common"
+ },
+ {
+  "id": "capesart.damierrose",
+  "name": "Cape Damier rose",
+  "price": 240,
+  "slot": "cape",
+  "style": "damierrose",
+  "rarity": "common"
+ },
+ {
+  "id": "capesart.bulles",
+  "name": "Cape Bulles",
+  "price": 280,
+  "slot": "cape",
+  "style": "bulles",
+  "rarity": "common"
+ },
+ {
+  "id": "capesart.mandala",
+  "name": "Cape Mandala",
+  "price": 1600,
+  "slot": "cape",
+  "style": "mandala",
+  "rarity": "legendary"
+ },
+ {
+  "id": "capesart.nacre",
+  "name": "Cape Nacre",
+  "price": 850,
+  "slot": "cape",
+  "style": "nacre",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesart.grenouille",
+  "name": "Cape Grenouille",
+  "price": 470,
+  "slot": "cape",
+  "style": "grenouille",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.axolotl",
+  "name": "Cape Axolotl",
+  "price": 875,
+  "slot": "cape",
+  "style": "axolotl",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesart.corbeau",
+  "name": "Cape Corbeau",
+  "price": 825,
+  "slot": "cape",
+  "style": "corbeau",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesart.oie",
+  "name": "Cape Oie",
+  "price": 500,
+  "slot": "cape",
+  "style": "oie",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.poussin",
+  "name": "Cape Poussin",
+  "price": 260,
+  "slot": "cape",
+  "style": "poussin",
+  "rarity": "common"
+ },
+ {
+  "id": "capesart.chauvesouris",
+  "name": "Cape Chauve-souris",
+  "price": 525,
+  "slot": "cape",
+  "style": "chauvesouris",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.slime",
+  "name": "Cape Slime",
+  "price": 430,
+  "slot": "cape",
+  "style": "slime",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.golemneige",
+  "name": "Cape Golem de neige",
+  "price": 470,
+  "slot": "cape",
+  "style": "golemneige",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.fantome",
+  "name": "Cape Fantôme",
+  "price": 825,
+  "slot": "cape",
+  "style": "fantome",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesart.crane",
+  "name": "Cape Crâne",
+  "price": 550,
+  "slot": "cape",
+  "style": "crane",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.ailesargent",
+  "name": "Cape Ailes d'argent",
+  "price": 975,
+  "slot": "cape",
+  "style": "ailesargent",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesart.ailesviolettes",
+  "name": "Cape Ailes violettes",
+  "price": 1000,
+  "slot": "cape",
+  "style": "ailesviolettes",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesart.citrouille",
+  "name": "Cape Citrouille",
+  "price": 525,
+  "slot": "cape",
+  "style": "citrouille",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.bonhommeneige",
+  "name": "Cape Bonhomme de neige",
+  "price": 575,
+  "slot": "cape",
+  "style": "bonhommeneige",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.flocon",
+  "name": "Cape Flocon",
+  "price": 500,
+  "slot": "cape",
+  "style": "flocon",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.paindepices",
+  "name": "Cape Pain d'épices",
+  "price": 550,
+  "slot": "cape",
+  "style": "paindepices",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.sucredorge",
+  "name": "Cape Sucre d'orge",
+  "price": 290,
+  "slot": "cape",
+  "style": "sucredorge",
+  "rarity": "common"
+ },
+ {
+  "id": "capesart.bonnetnoel",
+  "name": "Cape Bonnet de Noël",
+  "price": 470,
+  "slot": "cape",
+  "style": "bonnetnoel",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.sapinnoel",
+  "name": "Cape Sapin de Noël",
+  "price": 850,
+  "slot": "cape",
+  "style": "sapinnoel",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesart.sapinneige",
+  "name": "Cape Sapin enneigé",
+  "price": 525,
+  "slot": "cape",
+  "style": "sapinneige",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.roseblanche",
+  "name": "Cape Rose blanche",
+  "price": 825,
+  "slot": "cape",
+  "style": "roseblanche",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesart.citron",
+  "name": "Cape Citron",
+  "price": 260,
+  "slot": "cape",
+  "style": "citron",
+  "rarity": "common"
+ },
+ {
+  "id": "capesart.pins",
+  "name": "Cape Pins",
+  "price": 470,
+  "slot": "cape",
+  "style": "pins",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.etoilepolaire",
+  "name": "Cape Étoile polaire",
+  "price": 825,
+  "slot": "cape",
+  "style": "etoilepolaire",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesart.planete",
+  "name": "Cape Planète bleue",
+  "price": 875,
+  "slot": "cape",
+  "style": "planete",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesart.nuitetoilee",
+  "name": "Cape Nuit étoilée",
+  "price": 1500,
+  "slot": "cape",
+  "style": "nuitetoilee",
+  "rarity": "legendary"
+ },
+ {
+  "id": "capesart.cheminee",
+  "name": "Cape Cheminée",
+  "price": 550,
+  "slot": "cape",
+  "style": "cheminee",
+  "rarity": "rare"
+ },
+ {
+  "id": "capesart.blocherbe",
+  "name": "Cape Bloc d'herbe",
+  "price": 450,
+  "slot": "cape",
+  "style": "blocherbe",
+  "rarity": "rare"
+ },
+ {
   "id": "capesanim.evergreen-anim",
   "name": "Cape EverGreen animée",
   "price": 2050,

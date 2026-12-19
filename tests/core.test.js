@@ -418,7 +418,7 @@ function fresh() {
 
     ok(cosmetics.items.filter((i) => i.category !== "capesart" && i.category !== "capesanim").length === grille,
        `la grille est complete : ${grille} pieces (${CATEGORIES.length} x ${STYLES.length})`);
-    ok(pack === 84, "capes illustrees : " + pack);
+    ok(pack === 84 + require("../core/capes-themes").CAPES_THEMES.length, "capes illustrees (planche + themes) : " + pack);
     /* Avec les capes photo (core/CapesPhoto.js), dans la meme categorie. */
     ok(animees === require("../core/CapesAnimees").ANIMEES.length + require("../core/CapesPhoto").PHOTOS.length, "capes animees : " + animees);
     ok(cosmetics.items.length === grille + pack + animees,

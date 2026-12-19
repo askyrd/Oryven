@@ -59,6 +59,8 @@ const CATEGORIE_CAPES_ART = {
 };
 
 const { CAPES, ALPHABET } = require("./cape-pack");
+/* Les capes « themes » : dessins originaux, meme forme, meme dossier. */
+const { CAPES_THEMES } = require("./capes-themes");
 const Animees = require("./CapesAnimees");
 const Effets = require("./cape-effets");
 const CapesPhoto = require("./CapesPhoto");
@@ -294,7 +296,7 @@ const SINGULAR = {
  * DEUX dimensions, pas seulement par ligne.
  *
  * Ce n'est pas une coquetterie. La boutique n'a pas de pagination : elle
- * affiche les 331 pieces, et se redessine a chaque frappe dans la recherche.
+ * affiche les 393 pieces, et se redessine a chaque frappe dans la recherche.
  * Avec une fusion ligne par ligne, les 84 capes illustrees apportaient a
  * elles seules plus de dix mille rectangles a reconstruire a chaque fois.
  * La fusion en deux dimensions les divise par trois, sans rien changer au
@@ -345,9 +347,9 @@ function buildPixelIcon(cape) {
   ].join("");
 }
 
-/** Les 84 capes illustrees, sous la forme attendue par la boutique. */
+/** Les capes illustrees (planche + themes), sous la forme attendue par la boutique. */
 function buildCapePack() {
-  return CAPES.map((cape) => {
+  return CAPES.concat(CAPES_THEMES).map((cape) => {
     const rarity = RARITIES.find((r) => r.id === cape.rarity) || RARITIES[0];
     return {
       id: `${CATEGORIE_CAPES_ART.id}.${cape.style}`,

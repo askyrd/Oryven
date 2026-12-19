@@ -351,7 +351,7 @@ console.log("\n=== Chaque filtre retranche vraiment, de bout en bout ===");
   const { dir, shop } = boutique(300);
   const tout = shop.list(requeteSure({})).length;
   /* La vitrine ne montre que les emplacements visibles (capes). « Tout » est
-     donc le catalogue VISIBLE, pas les 331 pieces embarquees. */
+     donc le catalogue VISIBLE, pas les 393 pieces embarquees. */
   const vitrine = buildCatalog().filter(pieceVisible).length;
   ok(tout === vitrine, "sans filtre, toute la vitrine visible : " + tout);
 
@@ -508,7 +508,7 @@ console.log("\n=== Les nombres ecrits dans le code disent le vrai ===");
    *
    * On ne verifie pas une orthographe : on exige que tout nombre presente
    * comme un compte de pieces corresponde a un compte REELLEMENT mesurable
-   * sur le catalogue. « 224 pieces » (la grille) et « 315 pieces » (celles
+   * sur le catalogue. « 224 pieces » (la grille) et « 377 pieces » (celles
    * que le jeu dessine) passent donc ; « 224 » et « 308 » ne correspondent a
    * rien de mesurable et rougissent.
    *

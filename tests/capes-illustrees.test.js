@@ -60,8 +60,10 @@ console.log("\n=== Le pack est complet et coherent ===");
 console.log("\n=== Chaque cape a sa texture, au patron Minecraft ===");
 {
   const fichiers = fs.readdirSync(TEX).filter((f) => f.endsWith(".png"));
-  ok(fichiers.length === CAPES.length,
-     `${CAPES.length} textures attendues, ${fichiers.length} presentes`);
+  /* Le dossier est partage avec les capes themes (core/capes-themes.js). */
+  const attendues = CAPES.length + require("../core/capes-themes").CAPES_THEMES.length;
+  ok(fichiers.length === attendues,
+     `${attendues} textures attendues (planche + themes), ${fichiers.length} presentes`);
 
   const manquantes = CAPES.filter((c) => !fichiers.includes(c.style + ".png"));
   ok(manquantes.length === 0,
@@ -101,7 +103,8 @@ console.log("\n=== Le dessin est exploitable par la boutique ===");
   /* L'icone doit montrer le VRAI dessin. Une silhouette generique afficherait
      quatre-vingt-quatre fois la meme vignette dans la boutique. */
   const items = buildCatalog().filter((i) => i.category === CATEGORIE_CAPES_ART.id);
-  ok(items.length === 84, "les 84 sont dans le catalogue : " + items.length);
+  const themes = require("../core/capes-themes").CAPES_THEMES.length;
+  ok(items.length === 84 + themes, "les 84, plus les " + themes + " capes themes, sont dans le catalogue : " + items.length);
   ok(items.every((i) => i.icon.startsWith("<svg") && i.icon.includes("<rect")),
      "chaque icone est le dessin en rectangles, pas une silhouette");
   ok(items.every((i) => i.icon.includes("shape-rendering=\"crispEdges\"")),

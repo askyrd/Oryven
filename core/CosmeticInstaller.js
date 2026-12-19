@@ -128,7 +128,7 @@ const LAUNCHER_SLOTS = new Set(["background"]);
  * Pourquoi trois etats et non deux
  * ------------------------------------------------------------------------
  *
- * (Deux seulement sont peuples aujourd'hui : 315 pieces « jeu » et 16
+ * (Deux seulement sont peuples aujourd'hui : 377 pieces « jeu » et 16
  * « launcher ». « inactif » n'est plus atteint par aucune piece — il reste
  * comme garde, pour qu'un emplacement ajoute sans rendu se signale au lieu
  * de se faire passer pour visible.)
