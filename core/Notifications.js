@@ -204,8 +204,11 @@ class Notifications {
      * s'intercalent, donc on ne peut pas se limiter a la derniere — mais
      * au-dela de la fenetre, une annonce identique est un vrai retour
      * d'evenement, pas un doublon. Voir FENETRE_DOUBLON_MS. */
-    const titrePropre = String(titre || "").slice(0, 120);
-    const notePropre = String(note || "").slice(0, 300);
+    /* Sans « § » ni caracteres de controle : le jeu lit « § » comme un code de couleur, et un pseudo
+       ou un message d'ami pourrait sinon fabriquer une fausse alerte (rouge, « critique »...) en jeu. */
+    const nettoyer = (s, max) => String(s || "").replace(/[\u0000-\u001f\u007f\u00a7]/g, " ").replace(/ {2,}/g, " ").trim().slice(0, max);
+    const titrePropre = nettoyer(titre, 120);
+    const notePropre = nettoyer(note, 300);
 
     const limite = Date.now() - FENETRE_DOUBLON_MS;
     const dejaLa = this.liste.find((x) => {

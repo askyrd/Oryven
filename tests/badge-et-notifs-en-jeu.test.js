@@ -41,5 +41,12 @@ const main = t("main.js");
 ok(/duree_s: dureeNotifs\(\)/.test(main) && /k === "notifsDuree"/.test(main) && /"notifsDuree"/.test(main), "le launcher fournit la duree (3 a 15 s) et la valide");
 ok(/ton === "warn" \|\| ton === "crit"/.test(t("core/Notifications.js")), "les tons « avertissement » et « critique » existent");
 
+{
+  const { Notifications } = require("../core/Notifications");
+  const d = fs.mkdtempSync(path.join(require("os").tmpdir(), "notif-"));
+  const r = new Notifications(d, () => {}).ajouter("ami", "\u00a7cFAUX\n\u00a74ALERTE", "ok \u00a7a\u00a7lvert", "bad");
+  ok(!/[\u00a7\u0000-\u001f]/.test(r.titre + r.note), "les codes « § » et caracteres de controle sont retires (pas de fausse alerte coloree)");
+}
+
 console.log(fails ? "\n" + fails + " echec(s)" : "\nTout est vert");
 process.exit(fails ? 1 : 0);
