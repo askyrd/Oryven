@@ -428,6 +428,12 @@ egal([1, [ALICE], [$cape['id']]], [$c['count'] ?? null, $c['users'] ?? null, $c[
 egal('play.exemple.fr', $d->un('SELECT server FROM presences WHERE uuid = ?', [ALICE])['server'], 'serveur normalise');
 appel($r, 'POST', '/v1/presence', ['version' => '1.21'], ['X-EverGreen-Presence' => $pt]);
 egal('play.exemple.fr', $d->un('SELECT server FROM presences WHERE uuid = ?', [ALICE])['server'], 'une annonce sans serveur garde le serveur connu');
+[, $c] = appel($r, 'POST', '/v1/check', ['uuids' => [ALICE]]);
+egal([$cape['id']], $c['cosmetics'][ALICE] ?? null, 'le renouvellement du launcher (sans cos) n efface pas les cosmetiques du jeu');
+appel($r, 'POST', '/v1/presence', ['version' => '1.21', 'cos' => []], ['X-EverGreen-Presence' => $pt]);
+[, $c] = appel($r, 'POST', '/v1/check', ['uuids' => [ALICE]]);
+egal(null, $c['cosmetics'][ALICE] ?? null, 'une annonce qui declare cos vide les retire vraiment');
+appel($r, 'POST', '/v1/presence', ['version' => '1.21', 'cos' => [$cape['id']]], ['X-EverGreen-Presence' => $pt]);
 [, $c] = appel($r, 'GET', '/v1/en-ligne');
 egal(1, $c['enLigne'] ?? null, 'en ligne');
 appel($r, 'DELETE', '/v1/presence', '', ['X-EverGreen-Presence' => $pt]);

@@ -1247,7 +1247,7 @@ final class Relais
             : '';
 
         $t = $this->maintenant();
-        $avant = $this->d->un('SELECT server, version, etat, depuis FROM presences WHERE uuid = ? AND expire > ?', [$id['uuid'], $t]);
+        $avant = $this->d->un('SELECT server, version, etat, depuis, cos FROM presences WHERE uuid = ? AND expire > ?', [$id['uuid'], $t]);
         $memeEtat = $avant !== null && (string) $avant['etat'] === $etat;
 
         /* Une annonce sans serveur ne dit pas « aucun serveur », elle ne dit
@@ -1263,9 +1263,23 @@ final class Relais
         /* « Depuis » : debut de l'etat courant, pour « En jeu depuis 40 min ». */
         $depuis = $memeEtat && (int) $avant['depuis'] > 0 ? (int) $avant['depuis'] : $t;
 
+        /* Le launcher renouvelle SA annonce (etat « jeu », sans champ `cos`) pendant
+           que le mod annonce la sienne, avec les cosmetiques. Une annonce qui ne
+           parle pas de cosmetiques ne doit pas effacer ceux qu'une autre vient de
+           donner : avant, chaque renouvellement du launcher remettait la liste a
+           vide, et personne ne voyait jamais les cosmetiques des autres. */
+        if ($etat !== 'jeu') {
+            $cos = [];
+        } elseif (array_key_exists('cos', $b)) {
+            $cos = $this->cosmetiquesAnnonces($b, $id['uuid']);
+        } else {
+            $garde = $memeEtat ? json_decode((string) ($avant['cos'] ?? '[]'), true) : [];
+            $cos = is_array($garde) ? $garde : [];
+        }
+
         $this->d->remplacer('presences', [
             'uuid' => $id['uuid'], 'name' => $id['name'], 'version' => $version, 'server' => $serveur,
-            'cos' => json_encode($etat === 'jeu' ? $this->cosmetiquesAnnonces($b, $id['uuid']) : []),
+            'cos' => json_encode($cos),
             'seen' => $t, 'expire' => $t + self::PRESENCE_TTL_SEC * 1000,
             'etat' => $etat, 'depuis' => $depuis,
         ], ['uuid']);
