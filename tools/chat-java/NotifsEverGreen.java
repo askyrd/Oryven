@@ -276,8 +276,13 @@ public final class NotifsEverGreen {
                 }
             }
             if (o.has("duree_s") && o.get("duree_s").isJsonPrimitive()) {
-                int d = o.get("duree_s").getAsInt();
-                if (d >= 3 && d <= 15) dureeS = d;
+                try {
+                    int d = o.get("duree_s").getAsInt();
+                    if (d >= 3 && d <= 15) dureeS = d;
+                } catch (RuntimeException ignoree) {
+                    /* Une duree illisible ne doit pas empecher de mettre le repere a jour : sinon la meme
+                       liste serait relue, et reaffichee, a chaque releve. */
+                }
             }
             if (o.has("dernier") && o.get("dernier").isJsonPrimitive()) {
                 String d = o.get("dernier").getAsString();
@@ -290,7 +295,7 @@ public final class NotifsEverGreen {
 
     private static String texte(JsonObject o, String cle, int max) {
         if (!o.has(cle) || !o.get(cle).isJsonPrimitive()) return "";
-        String s = o.get(cle).getAsString().replaceAll("[\\p{Cntrl}]", " ").trim();
+        String s = o.get(cle).getAsString().replaceAll("[\\p{Cntrl}\u00a7]", " ").trim();
         return s.length() > max ? s.substring(0, max) : s;
     }
 

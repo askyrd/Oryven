@@ -222,6 +222,7 @@
     actif = false;
     if (observateur) { observateur.disconnect(); observateur = null; }
     doc.documentElement.lang = "fr";
+    if (titreFr !== null) { doc.title = titreFr; titreFr = null; }
     const marche = doc.createTreeWalker(doc.body, 1 | 4);
     for (let n = marche.nextNode(); n; n = marche.nextNode()) {
       if (n.nodeType === 3) {
@@ -238,8 +239,10 @@
     if (doc.body && origAttr.get(doc.body)) origAttr.delete(doc.body);
   }
 
+  let titreFr = null;   // le titre de la fenetre avant traduction, pour le remettre en revenant au francais
   function demarrer(doc) {
     actif = true;
+    titreFr = doc.title || null;
     doc.documentElement.lang = "en";
     arbre(doc.body);
     if (doc.title) {
