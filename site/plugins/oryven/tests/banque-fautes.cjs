@@ -15,7 +15,9 @@ const fautes=[
  ['identite prise dans le corps','Banque.php',"public function envoyerCoins(array $id, array $b): array\n    {","public function envoyerCoins(array $id, array $b): array\n    {\n        if (isset($b['uuid'])) { $id = ['uuid' => $b['uuid'], 'name' => '']; }"],
  ['compte sans Minecraft accepte','Relais.php',"if ($r['statut'] === 404) {\n            return ['ok' => false, 'cause' => 'refuse'];","if ($r['statut'] === 404) {\n            return ['ok' => true, 'identity' => ['uuid' => '11111111-2222-4333-8444-555555555555', 'name' => 'x']];"],
  ['journal oublie','Relais.php',"Banque::journaliserCourant($this->d, $id['uuid'], $avant, $apres, 'temps_de_jeu', '', $t);",""],
- ['Oryven+ rachetable','Banque.php',"if ($this->plusActif($a, $t)) {\n                return self::refus(409, 'plus_deja_actif');","if (false) {\n                return self::refus(409, 'plus_deja_actif');"],
+ ['Oryven+ vendable a nouveau','Banque.php',"return self::refus(410, 'plus_retire');","/* faute */"],
+ ['reduction des modules oubliee','Banque.php',"$prix = intdiv($prix * (100 - max(0, min(100, $pct))), 100);",""],
+ ['gain Trader ignore','Relais.php',"$this->banque->moduleActifPour($id['uuid'], 'trader')","false"],
 ];
 let rates=0;
 for(const [nom,fic,a,b] of fautes){

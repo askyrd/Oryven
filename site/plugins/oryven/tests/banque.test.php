@@ -275,16 +275,16 @@ journalCoherent($d, 'interets');
 crediter($d, ALICE, 1250);
 appel($r, '/bank/tier', ['tier' => 'black', 'idempotency_key' => cle()], 'jeton-alice');
 appel($r, '/bank/settings', ['auto_renew' => false], 'jeton-alice');
-$d->executer('UPDATE accounts SET balance_savings = 100000 WHERE uuid = ?', [ALICE]);
-$d->inserer('ledger', ['type' => 'test', 'account_uuid' => ALICE, 'compte' => 'epargne', 'amount' => 100000,
-    'balance_after' => 100000, 'created_at' => $horloge]);
+$d->executer('UPDATE accounts SET balance_savings = 135000 WHERE uuid = ?', [ALICE]);
+$d->inserer('ledger', ['type' => 'test', 'account_uuid' => ALICE, 'compte' => 'epargne', 'amount' => 135000,
+    'balance_after' => 135000, 'created_at' => $horloge]);
 $horloge += 72 * H;
 [, $e] = appel($r, '/bank/state', [], 'jeton-alice');
-egal(100000, $e['savings'] ?? null, 'Black pleine : epargne reste au plafond');
-egal(2500, $e['current'] ?? null, 'Black pleine : +2 500 sur le courant');
+egal(135000, $e['savings'] ?? null, 'Black pleine : epargne reste au plafond (135 000)');
+egal(3375, $e['current'] ?? null, 'Black pleine : +3 375 (2,5 % de 135 000) sur le courant');
 $horloge += 72 * H;
 [, $e] = appel($r, '/bank/state', [], 'jeton-alice');
-egal(5000, $e['current'] ?? null, 'Black pleine : +2 500 de nouveau 72 h plus tard');
+egal(6750, $e['current'] ?? null, 'Black pleine : +3 375 de nouveau 72 h plus tard');
 journalCoherent($d, 'interets Black');
 
 /* Partage d'une periode : une partie remplit l'epargne, le reste va au courant */
@@ -373,11 +373,23 @@ crediter($d, ALICE, 20000);
 [, $b] = appel($r, '/bank/tier', ['tier' => 'black', 'mois' => 6, 'idempotency_key' => cle()], 'jeton-alice');
 egal(6937, $b['prix'] ?? null, 'Black 6 mois = floor(1250*6*0,925) = 6937');
 
-/* Oryven+ : 1000/mois, grille propre. */
+/* Gold et Black a l'annee : -10 % (450 et 1 125 par mois, 5 400 et 13 500 pour 12 mois). */
+[$d, $r] = monde();
+crediter($d, ALICE, 40000);
+[, $b] = appel($r, '/bank/tier', ['tier' => 'gold', 'mois' => 12, 'idempotency_key' => cle()], 'jeton-alice');
+egal(5400, $b['prix'] ?? null, 'Gold 12 mois = 5 400 (450 / mois)');
+[$d, $r] = monde();
+crediter($d, ALICE, 40000);
+[, $b] = appel($r, '/bank/tier', ['tier' => 'black', 'mois' => 12, 'idempotency_key' => cle()], 'jeton-alice');
+egal(13500, $b['prix'] ?? null, 'Black 12 mois = 13 500 (1 125 / mois)');
+
+/* Oryven+ est supprime : plus aucune vente. */
 [$d, $r] = monde();
 crediter($d, ALICE, 20000);
-[, $b] = appel($r, '/bank/plus', ['mois' => 12, 'idempotency_key' => cle()], 'jeton-alice');
-egal(11460, $b['prix'] ?? null, 'Oryven+ 12 mois = floor(1000*12*0,955) = 11460');
+[$s, $b] = appel($r, '/bank/plus', ['mois' => 12, 'idempotency_key' => cle()], 'jeton-alice');
+egal(410, $s, 'Oryven+ : vente refusee (410)');
+egal('plus_retire', $b['error'] ?? null, 'Oryven+ : code plus_retire');
+egal(20000, solde($d, ALICE), 'Oryven+ refuse : aucun prelevement');
 
 /* ================================================================ */
 /* 8ter. Changement d'offre : remboursement au prorata               */
@@ -478,35 +490,45 @@ journalCoherent($d, 'cosmetiques');
 /* Oryven+ : prix, bonus, pas de rachat en boucle, avantages          */
 /* ================================================================ */
 [$d, $r] = monde();
-crediter($d, ALICE, 2000);
-[$s, $b] = appel($r, '/bank/plus', ['idempotency_key' => cle()], 'jeton-alice'); // 1 mois : -1000 +750 bonus
-egal(200, $s, 'Oryven+ achete');
-egal(1750, solde($d, ALICE), 'Oryven+ 1 mois : -1000 puis +750 bonus');
-[, $b] = appel($r, '/bank/plus', ['idempotency_key' => cle()], 'jeton-alice');
-egal('plus_deja_actif', $b['error'] ?? null, 'Oryven+ actif : pas de rachat (sinon coins infinis)');
+crediter($d, ALICE, 3000);
 appel($r, '/wallet/claim-playtime', ['played_ms' => 0], 'jeton-alice');
 $horloge += H;
 [, $b] = appel($r, '/wallet/claim-playtime', ['played_ms' => H], 'jeton-alice');
-egal(40, $b['credited'] ?? null, 'Oryven+ : 40 par heure de jeu (30 sans)');
+egal(30, $b['credited'] ?? null, 'sans Trader : 30 par heure de jeu');
+appel($r, '/bank/tier', ['tier' => 'gold', 'idempotency_key' => cle()], 'jeton-alice');
+[$s] = appel($r, '/bank/module', ['module' => 'trader', 'idempotency_key' => cle()], 'jeton-alice');
+egal(200, $s, 'Trader achete');
+appel($r, '/wallet/claim-playtime', ['played_ms' => 0], 'jeton-alice');
+$horloge += H;
+[, $b] = appel($r, '/wallet/claim-playtime', ['played_ms' => H], 'jeton-alice');
+egal(40, $b['credited'] ?? null, 'Trader : 40 par heure de jeu (30 sans)');
 [, $e] = appel($r, '/bank/state', [], 'jeton-alice');
-egal(true, $e['plus']['active'] ?? null, 'Oryven+ annonce actif');
-$horloge += 31 * J;
-[, $e] = appel($r, '/bank/state', [], 'jeton-alice');
-egal(false, $e['plus']['active'] ?? null, 'Oryven+ expire apres 1 mois sans renouvellement');
-journalCoherent($d, 'Oryven+');
+egal(40, $e['coins_heure_effectif'] ?? null, 'Trader : le gain horaire annonce est 40');
+egal(30, $e['coins_heure'] ?? null, 'le gain de base reste 30');
+journalCoherent($d, 'Trader horaire');
 
-/* Amis : 10 sans Oryven+, 35 avec */
+/* Amis : 10 sans Extra+, 85 avec (+75) */
 [$d, $r] = monde();
 for ($i = 0; $i < 10; $i++) {
     $d->inserer('amities', ['requester_id' => ALICE, 'addressee_id' => sprintf('aaaaaaaa-0000-4000-8000-%012d', $i),
         'status' => 'accepted', 'cree_le' => '2026-01-01']);
 }
 [, $b] = appel($r, '/friends/request', ['target_pseudo' => 'Bob_2'], 'jeton-alice');
-egal('liste_amis_pleine', $b['error'] ?? null, 'amis : 10 maximum sans Oryven+');
+egal('liste_amis_pleine', $b['error'] ?? null, 'amis : 10 maximum sans Extra+');
 crediter($d, ALICE, 1000);
-appel($r, '/bank/plus', ['idempotency_key' => cle()], 'jeton-alice');
+appel($r, '/bank/module', ['module' => 'extra', 'idempotency_key' => cle()], 'jeton-alice');
 [$s] = appel($r, '/friends/request', ['target_pseudo' => 'Bob_2'], 'jeton-alice');
-egal(200, $s, 'amis : 35 avec Oryven+');
+egal(200, $s, 'amis : 85 avec Extra+ (la 11e demande passe)');
+/* Le plafond est bien 85, pas seulement affiche : 85 amis acceptes, la suivante est refusee. */
+[$d, $r] = monde();
+crediter($d, ALICE, 1000);
+appel($r, '/bank/module', ['module' => 'extra', 'idempotency_key' => cle()], 'jeton-alice');
+for ($i = 0; $i < 85; $i++) {
+    $d->inserer('amities', ['requester_id' => ALICE, 'addressee_id' => sprintf('bbbbbbbb-0000-4000-8000-%012d', $i),
+        'status' => 'accepted', 'cree_le' => '2026-01-01']);
+}
+[, $b] = appel($r, '/friends/request', ['target_pseudo' => 'Bob_2'], 'jeton-alice');
+egal('liste_amis_pleine', $b['error'] ?? null, 'Extra+ : plafond a 85 (10 + 75), pas au-dela');
 
 /* ================================================================ */
 /* Coins anterieurs a la Banque : rien ne se perd                     */
@@ -549,7 +571,7 @@ crediter($d, ALICE, 3000);
 appel($r, '/bank/tier', ['tier' => 'gold', 'idempotency_key' => cle()], 'jeton-alice'); // Gold requis pour Trader
 appel($r, '/bank/module', ['module' => 'trader', 'idempotency_key' => cle()], 'jeton-alice');
 [, $e] = appel($r, '/bank/state', [], 'jeton-alice');
-egal(intdiv(50000 * 135, 100), $e['savings_max'] ?? null, 'Trader : epargne Gold 50000 -> +35% = 67500');
+egal(intdiv(70000 * 135, 100), $e['savings_max'] ?? null, 'Trader : epargne Gold 70000 -> +35% = 94500');
 egal(intdiv(15000 * 115, 100), $e['limits']['reception']['max'] ?? null, 'Trader : reception Gold 15000 -> +15% = 17250');
 
 /* Verrou de forfait : Trader refuse en Basic, accepte en Gold. */
@@ -569,35 +591,57 @@ appel($r, '/bank/tier', ['tier' => 'gold', 'idempotency_key' => cle()], 'jeton-a
 egal(200, $s2, 'Trader en Gold : accepte');
 journalCoherent($d, 'verrou trader');
 
-/* Cumul : Extra+ (+40) avec Oryven+ (35) -> plafond d'amis a 75. */
+/* Reduction boutique : Gold -1 %, Black -2 % (270 -> 267 / 264), arrondie en faveur du joueur. */
+foreach ([['basic', 270], ['gold', 267], ['black', 264]] as [$forfait, $attendu]) {
+    [$d, $r] = monde();
+    crediter($d, ALICE, 3000);
+    if ($forfait !== 'basic') {
+        appel($r, '/bank/tier', ['tier' => $forfait, 'idempotency_key' => cle()], 'jeton-alice');
+    }
+    $avant = solde($d, ALICE);
+    [$s] = appel($r, '/shop/buy', ['cosmetic_id' => 'capes.emerald'], 'jeton-alice');
+    egal(200, $s, 'achat boutique en '.$forfait);
+    egal($attendu, $avant - solde($d, ALICE), 'boutique en '.$forfait.' : prix debite '.$attendu);
+}
+
+/* Reductions du forfait sur les modules : Gold -2 %, Black -3 %. */
 [$d, $r] = monde();
-crediter($d, ALICE, 3000);
-appel($r, '/bank/plus', ['idempotency_key' => cle()], 'jeton-alice');
-appel($r, '/bank/module', ['module' => 'extra', 'idempotency_key' => cle()], 'jeton-alice');
-[$s] = appel($r, '/friends/request', ['target_pseudo' => 'Carol'], 'jeton-alice');
-egal(200, $s, 'cumul Oryven+ + Extra+ : la demande d ami passe (plafond 75)');
+crediter($d, ALICE, 5000);
+appel($r, '/bank/tier', ['tier' => 'gold', 'idempotency_key' => cle()], 'jeton-alice');
+$avant = solde($d, ALICE);
+appel($r, '/bank/module', ['module' => 'business', 'idempotency_key' => cle()], 'jeton-alice');
+egal(588, $avant - solde($d, ALICE), 'module en Gold : 600 -2 % = 588');
+[$d, $r] = monde();
+crediter($d, ALICE, 5000);
+appel($r, '/bank/tier', ['tier' => 'black', 'idempotency_key' => cle()], 'jeton-alice');
+$avant = solde($d, ALICE);
+appel($r, '/bank/module', ['module' => 'business', 'idempotency_key' => cle()], 'jeton-alice');
+egal(582, $avant - solde($d, ALICE), 'module en Black : 600 -3 % = 582');
+[$d, $r] = monde();
+crediter($d, ALICE, 5000);
+$avant = solde($d, ALICE);
+appel($r, '/bank/module', ['module' => 'business', 'idempotency_key' => cle()], 'jeton-alice');
+egal(600, $avant - solde($d, ALICE), 'module en Basic : plein tarif, 600');
+[, $e] = appel($r, '/bank/state', [], 'jeton-alice');
+egal(0, $e['modules_discount_pct'] ?? null, 'Basic : 0 % de reduction sur les modules');
+egal(0, $e['shop_discount_pct'] ?? null, 'Basic : 0 % de reduction sur la boutique');
 
 /* ================================================================ */
 /* Annulation d'Oryven+ : remboursement prorata NET (prix - bonus)    */
 /* ================================================================ */
+/* Une licence Oryven+ deja payee avant la suppression reste annulable, au prorata. */
 [$d, $r] = monde();
 crediter($d, ALICE, 2000);
-appel($r, '/bank/plus', ['idempotency_key' => cle()], 'jeton-alice'); // -1000 +750 bonus
-egal(1750, solde($d, ALICE), 'Oryven+ 1 mois : -1000 +750 bonus');
-$horloge += 15 * J; // moitie
-[, $b] = appel($r, '/bank/plus-cancel', ['idempotency_key' => cle()], 'jeton-alice');
-egal(125, $b['rembourse'] ?? null, 'annulation Oryven+ a mi-parcours : 125 (net 250 / 2)');
-egal(1875, solde($d, ALICE), 'remboursement net credite');
-[, $e] = appel($r, '/bank/state', [], 'jeton-alice');
-verifier(empty($e['plus']['active']), 'Oryven+ inactif apres annulation');
-journalCoherent($d, 'annulation plus');
-
-/* Acheter puis annuler tout de suite ne cree pas de coins (net = 0). */
-[$d, $r] = monde();
-crediter($d, ALICE, 2000);
-appel($r, '/bank/plus', ['idempotency_key' => cle()], 'jeton-alice');
-appel($r, '/bank/plus-cancel', ['idempotency_key' => cle()], 'jeton-alice');
-egal(2000, solde($d, ALICE), 'achat puis annulation immediate : solde inchange (aucun coin cree)');
+appel($r, '/bank/state', [], 'jeton-alice');
+$d->executer('UPDATE accounts SET oryven_plus_expires_at = ?, plus_valeur_remb = 250, plus_debut_ms = ?, plus_periode_ms = ? WHERE uuid = ?',
+    [$horloge + 15 * J, $horloge - 15 * J, 30 * J, ALICE]);
+[$s, $b] = appel($r, '/bank/plus-cancel', ['idempotency_key' => cle()], 'jeton-alice');
+egal(200, $s, 'ancienne licence Oryven+ : annulation encore possible');
+egal(125, $b['rembourse'] ?? null, 'ancienne licence : remboursement au prorata (125)');
+egal(2125, solde($d, ALICE), 'ancienne licence : remboursement credite');
+journalCoherent($d, 'annulation ancienne licence');
+[$s, $b] = appel($r, '/bank/plus-cancel', ['idempotency_key' => cle()], 'jeton-alice');
+egal('plus_inactif', $b['error'] ?? null, 'plus rien a annuler la seconde fois');
 
 /* ================================================================ */
 /* Annulation d'un module : remboursement prorata                     */
@@ -606,11 +650,11 @@ egal(2000, solde($d, ALICE), 'achat puis annulation immediate : solde inchange (
 crediter($d, ALICE, 2000);
 appel($r, '/bank/tier', ['tier' => 'gold', 'idempotency_key' => cle()], 'jeton-alice'); // 500, Gold requis pour Trader
 appel($r, '/bank/module', ['module' => 'trader', 'idempotency_key' => cle()], 'jeton-alice'); // 600
-egal(2000 - 500 - 600, solde($d, ALICE), 'Trader 1 mois paye 600 (apres Gold)');
+egal(2000 - 500 - 588, solde($d, ALICE), 'Trader 1 mois paye 588 en Gold (600 -2 %)');
 $horloge += 15 * J;
 [, $b] = appel($r, '/bank/module-cancel', ['module' => 'trader', 'idempotency_key' => cle()], 'jeton-alice');
-egal(300, $b['rembourse'] ?? null, 'annulation Trader a mi-parcours : 300 (600 / 2)');
-egal(900 + 300, solde($d, ALICE), 'remboursement module credite');
+egal(294, $b['rembourse'] ?? null, 'annulation Trader a mi-parcours : 294 (588 / 2)');
+egal(912 + 294, solde($d, ALICE), 'remboursement module credite');
 [, $e] = appel($r, '/bank/state', [], 'jeton-alice');
 $tr = null;
 foreach ($e['modules'] as $m) { if (($m['id'] ?? '') === 'trader') { $tr = $m; } }
