@@ -165,5 +165,9 @@ $v->mettreANiveau();
 egal('8', $v->reglage('schema'), 'niveau 7 -> 8');
 egal(0, (int) $v->un('SELECT COUNT(*) AS n FROM messages')['n'], 'table messages creee');
 
+/* « § » (code de couleur du jeu) et espaces de largeur nulle : retires, pas de fausse alerte ni de texte invisible. */
+[$st, $c] = $s->envoyer(id(2), ['to_uuid' => uuid(1), 'text' => "\u{00A7}cALERTE\u{200B} \u{00A7}4banni"]);
+egal([200, 'cALERTE 4banni'], [$st, $c['message']['text'] ?? null], 'le code « § » et les espaces de largeur nulle sont retires');
+
 echo $passes.' verifications, '.$echecs." echec(s)\n";
 exit($echecs === 0 ? 0 : 1);

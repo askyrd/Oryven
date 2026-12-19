@@ -135,8 +135,10 @@ final class Social
         }
         /* Retours a la ligne gardes (un message peut en avoir), tout autre
            caractere de controle retire, y compris les marques de direction
-           qui retournent l'affichage d'un pseudo. */
-        $t = preg_replace('/[\x{0000}-\x{0009}\x{000B}-\x{001F}\x{007F}-\x{009F}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', '', $brut);
+           qui retournent l'affichage d'un pseudo. « § » (U+00A7) aussi : le jeu le lit comme un code de couleur,
+           et un message pourrait sinon se faire passer pour une alerte du systeme. Espaces de largeur nulle
+           retires : ils permettent des textes invisibles et des pseudos qui se ressemblent. */
+        $t = preg_replace('/[\x{0000}-\x{0009}\x{000B}-\x{001F}\x{007F}-\x{00A0}\x{00A7}\x{200B}-\x{200F}\x{2060}\x{FEFF}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', '', $brut);
         $t = trim(str_replace("\r", '', (string) $t));
         if ($t === '' || mb_strlen($t) > $max) {
             return null;
