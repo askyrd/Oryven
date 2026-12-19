@@ -1,0 +1,5 @@
+{
+  "providers": [
+    { "type": "bitmap", "file": "evergreen:font/oryven.png", "height": 9, "ascent": 8, "chars": ["\ue000"] }
+  ]
+}

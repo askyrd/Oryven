@@ -1,4 +1,12 @@
 {
+  "Les serveurs Oryven sont actuellement inaccessibles. Verifiez votre connexion puis reessayez.": "The Oryven servers are currently unreachable. Check your connection and try again.",
+  "Connexion impossible": "Connection failed",
+  "12 secondes": "12 seconds",
+  "8 secondes": "8 seconds",
+  "5 secondes": "5 seconds",
+  "3 secondes": "3 seconds",
+  "Combien de temps une notification Oryven reste affichee a l'ecran pendant une partie. Les notifications importantes restent plus longtemps.": "How long an Oryven notification stays on screen during a game. Important notifications stay longer.",
+  "Duree des notifications en jeu": "In-game notification duration",
   "maintenant": "now",
   "Ton compte en banque est": "Your bank account is",
   "par un administrateur : aucune operation (envoi, reception, epargne, abonnement) n'est acceptee pour le moment.": "by an administrator: no operation (send, receive, savings, subscription) is accepted for now.",

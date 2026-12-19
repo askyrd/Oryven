@@ -43,26 +43,37 @@ public final class NotifsEverGreen {
     private static final int TIMEOUT_MS = 3000;
     private static final long PAUSE_MS = 3000;
     private static final int FILE_MAX = 8;
+    private static final int VISIBLES = 3;
 
-    private static final long ENTREE_MS = 260;
-    private static final long TENUE_MS = 4500;
-    private static final long SORTIE_MS = 260;
+    private static final long ENTREE_MS = 320;
+    private static final long SORTIE_MS = 300;
 
-    private static final int L = 232;     // largeur du bandeau, repere du HUD
-    private static final int H = 34;
+    private static final int L = 240;      // largeur de la carte, repere du HUD
+    private static final int ECART = 6;    // entre deux cartes empilees
+
+    /** Duree de base, en secondes : reglage du launcher (Options > Duree des notifications). */
+    private static volatile int dureeS = 5;
 
     private static final class Toast {
         final String type;
         final String titre;
         final String note;
         final String ton;
+        final String niveau;      // info, succes, avertissement, erreur, critique
+        final String heure;
+        java.util.List<String> lignes;
+        int hauteur;
         volatile long debut = 0;
+        volatile long tenueMs = 0;
+        float yAff = Float.NaN;   // position affichee, rattrapee en douceur
 
         Toast(String type, String titre, String note, String ton) {
             this.type = type;
             this.titre = titre;
             this.note = note;
             this.ton = ton;
+            this.niveau = niveauDe(type, ton);
+            this.heure = new java.text.SimpleDateFormat("HH:mm").format(new java.util.Date());
         }
     }
 
@@ -73,68 +84,143 @@ public final class NotifsEverGreen {
     private NotifsEverGreen() {
     }
 
+    /** Un seul endroit decide de l'importance d'une notification. */
+    private static String niveauDe(String type, String ton) {
+        if ("crit".equals(ton) || "bannissement".equals(type)) return "critique";
+        if ("licence".equals(type) && "bad".equals(ton)) return "critique";
+        if ("bad".equals(ton)) return "erreur";
+        if ("warn".equals(ton)) return "avertissement";
+        if ("good".equals(ton)) return "succes";
+        return "info";
+    }
+
+    /** Combien de temps la carte reste : la duree choisie, plus longue quand c'est grave. */
+    private static long tenue(Toast t) {
+        long base = dureeS * 1000L;
+        if ("critique".equals(t.niveau)) return Math.max(9000L, base * 2);
+        if ("erreur".equals(t.niveau)) return Math.round(base * 1.4);
+        if ("avertissement".equals(t.niveau)) return Math.round(base * 1.3);
+        if ("succes".equals(t.niveau)) return Math.round(base * 0.9);
+        return base;
+    }
+
+    private static int couleurNiveau(Toast t) {
+        if ("critique".equals(t.niveau) || "erreur".equals(t.niveau)) return Draw.ROUGE;
+        if ("avertissement".equals(t.niveau)) return Draw.GOLD;
+        if ("succes".equals(t.niveau)) return Draw.VERT;
+        return couleur(t);
+    }
+
+    private static String appDe(String type) {
+        if ("message".equals(type)) return "Messages";
+        if ("ami".equals(type) || "groupe".equals(type)) return "Oryven Amis";
+        if ("coins".equals(type)) return "Oryven Banque";
+        if ("achat".equals(type) || "cadeau".equals(type)) return "Oryven Boutique";
+        if ("bannissement".equals(type)) return "Moderation";
+        if ("licence".equals(type)) return "Licence";
+        return "Oryven Client";
+    }
+
+    /** Coupe `s` en au plus `max` lignes de `largeur` pixels ; la derniere finit par « ... » si ca depasse. */
+    private static java.util.List<String> lignes(String s, int largeur, int max) {
+        java.util.List<String> out = new java.util.ArrayList<String>();
+        String[] mots = s.split(" ");
+        StringBuilder cur = new StringBuilder();
+        for (int i = 0; i < mots.length; i++) {
+            String essai = cur.length() == 0 ? mots[i] : cur + " " + mots[i];
+            if (Draw.width(essai) <= largeur || cur.length() == 0) { cur = new StringBuilder(essai); continue; }
+            out.add(cur.toString());
+            cur = new StringBuilder(mots[i]);
+            if (out.size() == max - 1) {
+                StringBuilder reste = new StringBuilder(cur);
+                for (int j = i + 1; j < mots.length; j++) reste.append(" ").append(mots[j]);
+                cur = reste;
+                break;
+            }
+        }
+        if (cur.length() > 0) out.add(Draw.truncate(cur.toString(), largeur));
+        return out;
+    }
+
     /** Appele a chaque image : lance le releve la premiere fois, puis dessine. */
     public static void rendre(DrawContext ctx, int largeurVue) {
         if (!demarre) demarrer();
-        Toast t = FILE.peek();
-        if (t == null) return;
-
         long maintenant = System.currentTimeMillis();
-        if (t.debut == 0) t.debut = maintenant;
-        long ecoule = maintenant - t.debut;
-        if (ecoule >= ENTREE_MS + TENUE_MS + SORTIE_MS) {
-            FILE.poll();
-            return;
+        int rang = 0;
+        float yCible = 8;
+        for (Toast t : FILE) {
+            if (rang >= VISIBLES) break;
+            if (t.debut == 0) {
+                t.debut = maintenant;
+                t.tenueMs = tenue(t);
+                int tw = L - 46;
+                t.lignes = t.note.length() > 0 ? lignes(t.note, tw, 2) : new java.util.ArrayList<String>();
+                t.hauteur = 6 + 10 + 3 + 11 + (t.lignes.isEmpty() ? 0 : 2 + 10 * t.lignes.size()) + 7;
+            }
+            long ecoule = maintenant - t.debut;
+            if (ecoule >= ENTREE_MS + t.tenueMs + SORTIE_MS) { FILE.remove(t); continue; }
+
+            /* Entree : glisse depuis le haut en fondu ; sortie : fondu en remontant. */
+            float k;
+            if (ecoule < ENTREE_MS) k = ecoule / (float) ENTREE_MS;
+            else if (ecoule > ENTREE_MS + t.tenueMs) k = 1f - (ecoule - ENTREE_MS - t.tenueMs) / (float) SORTIE_MS;
+            else k = 1f;
+            k = k * k * (3f - 2f * k);
+
+            /* La position suit la cible en douceur : quand une carte part, les autres remontent sans saut. */
+            if (Float.isNaN(t.yAff)) t.yAff = -t.hauteur - 4;
+            t.yAff += (yCible - t.yAff) * 0.22f;
+            float decalage = (1f - k) * -14f;           // la glissade propre a l'entree et a la sortie
+            int x = (largeurVue - L) / 2;
+            int y = Math.round(t.yAff + decalage);
+            dessiner(ctx, t, x, y, k);
+
+            yCible += t.hauteur + ECART;
+            rang++;
         }
+    }
 
-        /* Glissement : descend pendant l'entree, remonte pendant la sortie. */
-        float k;
-        if (ecoule < ENTREE_MS) k = ecoule / (float) ENTREE_MS;
-        else if (ecoule > ENTREE_MS + TENUE_MS) k = 1f - (ecoule - ENTREE_MS - TENUE_MS) / (float) SORTIE_MS;
-        else k = 1f;
-        k = k * k * (3f - 2f * k);    // adouci : l'oeil lit un ressort, pas un coulissement lineaire
+    private static void dessiner(DrawContext ctx, Toast t, int x, int y, float k) {
+        int accent = couleurNiveau(t);
+        boolean crit = "critique".equals(t.niveau);
+        int h = t.hauteur;
+        int a = Math.round(255 * k);
 
-        int x = (largeurVue - L) / 2;
-        int y = Math.round(-H - 4 + (H + 4 + 8) * k);
+        /* Verre : fond sombre translucide, filet clair en haut, ombre douce. */
+        Draw.roundRect(ctx, x + 1, y + 3, L, h, 9, Draw.alpha(0xFF000000, Math.round(80 * k)));
+        Draw.roundRect(ctx, x, y, L, h, 9, Draw.alpha(0xFF18181C, Math.round((crit ? 232 : 205) * k)));
+        Draw.outline(ctx, x, y, L, h, Draw.alpha(crit ? accent : 0xFFFFFFFF, Math.round((crit ? 200 : 40) * k)));
+        Draw.rect(ctx, x + 6, y + 1, L - 12, 1, Draw.alpha(0xFFFFFFFF, Math.round(28 * k)));
+        if (crit) Draw.rect(ctx, x + 2, y + 6, 2, h - 12, Draw.alpha(accent, a));
 
-        int accent = couleur(t);
-        Draw.roundRect(ctx, x + 1, y + 2, L, H, 4, Draw.alpha(0xFF000000, 90));          // ombre
-        Draw.roundRect(ctx, x, y, L, H, 4, Draw.alpha(Draw.BG2, 238));
-        Draw.outline(ctx, x, y, L, H, Draw.alpha(Draw.LINE, 255));
+        if (k < 0.35f) return;          // le texte n'a pas de fondu : il n'apparait que sur un fond deja visible
 
-        /* Pastille d'icone : carre colore, initiale du type. */
-        Draw.roundRect(ctx, x + 6, y + 7, 20, 20, 3, Draw.alpha(accent, 60));
-        Draw.outline(ctx, x + 6, y + 7, 20, 20, Draw.alpha(accent, 150));
-        Draw.centered(ctx, initiale(t.type), x + 16, y + 13, accent);
+        /* Pastille d'application. */
+        int tx0 = x + 8, ty0 = y + 7;
+        Draw.roundRect(ctx, tx0, ty0, 24, 24, 7, Draw.alpha(accent, 70));
+        Draw.outline(ctx, tx0, ty0, 24, 24, Draw.alpha(accent, 130));
+        IconeNotif.dessiner(ctx, t.type, accent, tx0, ty0);
 
-        int tx = x + 32;
-        int tw = L - 38;
-        Draw.text(ctx, Draw.truncate(t.titre, tw), tx, y + 8, Draw.TEXT);
-        if (t.note.length() > 0) Draw.text(ctx, Draw.truncate(t.note, tw), tx, y + 20, Draw.MUTED);
+        int tx = x + 38;
+        int tw = L - 46;
+        /* Ligne du haut : l'application a gauche, l'heure a droite. */
+        Draw.textNoShadow(ctx, Draw.truncate(appDe(t.type).toUpperCase(), tw - 34), tx, y + 7, Draw.MUTED);
+        Draw.textNoShadow(ctx, t.heure, x + L - 8 - Draw.width(t.heure), y + 7, Draw.MUTED);
+        Draw.text(ctx, Draw.truncate(t.titre, tw), tx, y + 20, crit ? accent : Draw.TEXT);
+        for (int i = 0; i < t.lignes.size(); i++) {
+            Draw.text(ctx, t.lignes.get(i), tx, y + 33 + i * 10, Draw.TEXT2);
+        }
     }
 
     private static int couleur(Toast t) {
-        if ("bad".equals(t.ton)) return Draw.ROUGE;
-        if ("good".equals(t.ton)) return Draw.VERT;
         if ("message".equals(t.type)) return Draw.ACCENT_T;
         if ("ami".equals(t.type)) return Draw.VERT;
         if ("groupe".equals(t.type)) return Draw.VIOLET;
         if ("coins".equals(t.type) || "achat".equals(t.type) || "cadeau".equals(t.type)) return Draw.GOLD;
-        if ("bannissement".equals(t.type)) return Draw.ROUGE;
         if ("licence".equals(t.type)) return Draw.CIEL;
         return Draw.TEXT2;
     }
 
-    private static String initiale(String type) {
-        if ("message".equals(type)) return "M";
-        if ("ami".equals(type)) return "A";
-        if ("groupe".equals(type)) return "G";
-        if ("coins".equals(type) || "achat".equals(type)) return "$";
-        if ("cadeau".equals(type)) return "+";
-        if ("bannissement".equals(type)) return "!";
-        if ("licence".equals(type)) return "L";
-        return "i";
-    }
 
     /* ------------------------------------------------------------------ */
     /* Releve                                                              */
@@ -188,6 +274,10 @@ public final class NotifsEverGreen {
                         /* Une entree illisible ne doit pas cacher les suivantes. */
                     }
                 }
+            }
+            if (o.has("duree_s") && o.get("duree_s").isJsonPrimitive()) {
+                int d = o.get("duree_s").getAsInt();
+                if (d >= 3 && d <= 15) dureeS = d;
             }
             if (o.has("dernier") && o.get("dernier").isJsonPrimitive()) {
                 String d = o.get("dernier").getAsString();

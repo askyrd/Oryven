@@ -217,6 +217,7 @@ function videoAccueilDoitJouer() {
   const accueil = $("home");
   return !!(accueil && accueil.classList.contains("on"))
     && !document.hidden
+    && partiesOuvertes === 0     // mode leger : pas de video pendant qu'une partie tourne
     && !(mqMoinsDeMouvement && mqMoinsDeMouvement.matches);
 }
 function majVideoAccueil() {
@@ -527,6 +528,9 @@ function prechargerSession() {
 
 async function synchroniser() {
   if (synchroEnCours || document.hidden) return;
+  /* Mode leger : en partie, un releve sur trois (une minute) au lieu de toutes les vingt secondes ;
+     le jeu a son propre releve (main.js) et le launcher surveille la licence lui-meme. */
+  if (partiesOuvertes > 0 && synchroTour % 3 !== 0) { synchroTour++; return; }
   synchroEnCours = true;
   try {
     synchroTour++;
@@ -2560,7 +2564,14 @@ async function loadVersions() {
    Lancement
    ------------------------------------------------------------------------- */
 
+/** Mode leger : tant qu'une partie tourne, le launcher ne dessine plus d'animation de fond et releve moins souvent. */
+function majModeLeger() {
+  document.body.classList.toggle("en-jeu", partiesOuvertes > 0);
+  majVideoAccueil();
+}
+
 function refreshLaunch() {
+  majModeLeger();
   const era = picked ? eraOf(majorOf(picked)) : null;
 
   /* Le TITRE de la carte est la version entiere, pas son numero majeur.
@@ -5132,6 +5143,8 @@ function fillOptions() {
     ? cfg.winSize : "medium";
   $("optMode").value     = cfg.authMode || "msa";
   $("optAutoJava").value = cfg.autoJava === false ? "0" : "1";
+  const dn = String(cfg.notifsDuree || 5);
+  $("optNotifDuree").value = [...$("optNotifDuree").options].some((o) => o.value === dn) ? dn : "5";
 }
 
 const MB = 1024 * 1024;
@@ -5205,6 +5218,7 @@ $("optSave").addEventListener("click", async () => {
     winSize:  $("optWin").value,
     authMode: $("optMode").value,
     autoJava: $("optAutoJava").value === "1",
+    notifsDuree: Number($("optNotifDuree").value),
   };
   const rep = await eg.cfgSet(patch);
   /* La memoire se range aussi dans le profil de la version choisie : c'est lui

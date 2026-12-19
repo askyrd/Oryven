@@ -144,6 +144,11 @@ const DossiersJeu = require("./core/DossiersJeu");
    friends-list. Chacun n'en connait qu'un morceau, et une observation faite
    sur un etat partiel effacerait les deux autres du repere : on garde donc
    le dernier etat connu de chaque champ et on observe l'ensemble. */
+require("./core/Relais").surRelaisIndisponible(() => {
+  notifs.ajouter("systeme", "Connexion impossible",
+    "Les serveurs Oryven sont actuellement inaccessibles. Verifiez votre connexion puis reessayez.", "warn");
+});
+
 const notifs = new Notifications(DATA_DIR, (n) => {
   if (win && !win.isDestroyed()) win.webContents.send("notif-nouvelle", n);
 });
@@ -506,8 +511,14 @@ const localApi = new LocalApi(console, {
     }
     return r;
   },
-  onNotifs: (apres) => notifs.depuis(apres),
+  onNotifs: (apres) => Object.assign(notifs.depuis(apres), { duree_s: dureeNotifs() }),
 });
+
+/** Duree d'affichage des notifications en jeu, en secondes : 3 a 15, 5 par defaut. */
+function dureeNotifs() {
+  const n = Number(cfg && cfg.notifsDuree);
+  return Number.isInteger(n) && n >= 3 && n <= 15 ? n : 5;
+}
 
 /**
  * Ouvre un dossier du jeu dans l'explorateur, a la demande du jeu.
@@ -1765,7 +1776,7 @@ ipcMain.on("win-size", (_e, preset) => {
 const ALLOWED_KEYS = new Set([
   "clientId", "authMode", "ramMin", "ramMax", "gameDir",
   "winSize", "lastVersion", "servers", "mods", "extraJvm", "javaPath",
-  "autoJava", "apiEndpoint", "langue",
+  "autoJava", "apiEndpoint", "langue", "notifsDuree",
   "statutPresence", "largeurJeu", "hauteurJeu", "pleinEcran",
   "profils", "profilActif", "clientVersion", "bankTheme", "bankObjectifs",
 ]);
@@ -1919,6 +1930,7 @@ function publicCfg() {
     javaPath: cfg.javaPath || "",
     autoJava: cfg.autoJava !== false,
     langue: cfg.langue === "en" ? "en" : "fr",
+    notifsDuree: dureeNotifs(),
     account: cfg.account || null,
     compteJeu: cfg.account && cfg.account.mode === "msa" ? compteJeuValide() : null,
 
@@ -2330,6 +2342,12 @@ ipcMain.handle("cfg-set", (_e, patch) => {
       /* Effet immediat : passer Invisible retire l'annonce tout de suite,
          revenir En ligne la republie, sans attendre le prochain lancement. */
       if (change) setImmediate(majPresence);
+      continue;
+    }
+
+    /* Duree des notifications en jeu : un entier de 3 a 15 secondes. */
+    if (k === "notifsDuree") {
+      if (Number.isInteger(v) && v >= 3 && v <= 15) cfg.notifsDuree = v;
       continue;
     }
 

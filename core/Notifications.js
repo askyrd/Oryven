@@ -233,7 +233,7 @@ class Notifications {
       type,
       titre: titrePropre,
       note: notePropre,
-      ton: ton === "good" || ton === "bad" ? ton : "",
+      ton: ton === "good" || ton === "bad" || ton === "warn" || ton === "crit" ? ton : "",
       date: new Date().toISOString(),
       lue: false,
     };

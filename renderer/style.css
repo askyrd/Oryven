@@ -1926,6 +1926,9 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   to   { background-position: -80% 0; }
 }
 
+/* Mode leger : une partie tourne, plus aucune animation de fond (les notifications gardent la leur). */
+body.en-jeu *:not(.toast):not(.toast *), body.en-jeu *::before, body.en-jeu *::after { animation-play-state: paused !important; }
+
 /* Notifications transitoires. */
 .toasts {
   position: fixed; z-index: 60;
