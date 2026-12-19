@@ -177,7 +177,7 @@ const req = (p, body, token = T_ALICE) => relayReq(p, body, token);
 
   console.log("\n=== Les icones voyagent une fois, pas a chaque frappe ===");
   {
-    /* La boutique n'a pas de pagination : elle affiche les 304 pieces et se
+    /* La boutique n'a pas de pagination : elle affiche les 315 pieces et se
        redessine a chaque frappe dans la recherche. Tant que l'icone
        accompagnait chaque liste, ce sont 805 Ko qui traversaient le pont a
        chaque caractere — dont 97 % d'icones identiques d'un appel a l'autre.

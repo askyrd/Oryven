@@ -823,6 +823,10 @@ final class Relais
     {
         self::creerPortefeuille($this->d, $id['uuid'], $id['name'], $this->maintenant());
         $w = $this->d->un('SELECT * FROM portefeuilles WHERE uuid = ?', [$id['uuid']]);
+        /* D'ou vient le dernier gain : le launcher le dit dans sa notification
+           (« Recompense temps de jeu », virement, administrateur...). Avant, toute
+           hausse inexpliquee etait annoncee comme un credit d'administrateur. */
+        $g = $this->d->un('SELECT type, description FROM transactions WHERE uuid = ? AND montant > 0 ORDER BY id DESC LIMIT 1', [$id['uuid']]);
 
         return [200, [
             'ok' => true,
@@ -830,6 +834,7 @@ final class Relais
             'money' => 0,
             'playtime_ms' => (int) $w['playtime_ms'],
             'redeemed_codes' => count(json_decode((string) $w['codes'], true) ?: []),
+            'dernier_gain' => $g ? ['type' => (string) $g['type'], 'description' => mb_substr((string) $g['description'], 0, 80)] : null,
         ]];
     }
 

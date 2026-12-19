@@ -63,11 +63,14 @@ console.log("\n=== Les planches du disque correspondent a la liste ===");
   const enregistre = JSON.parse(fs.readFileSync(Animees.APERCU, "utf8"));
   ok(JSON.stringify(enregistre) === JSON.stringify(apercu), "les images d'apercu sont a jour");
   const disque = fs.readdirSync(path.join(ROOT, "assets/cosmetics", Animees.DOSSIER)).filter((n) => n.endsWith(".png")).length;
-  ok(disque === Animees.ANIMEES.length, "aucune planche orpheline sur le disque : " + disque);
+  /* Les capes photo (core/CapesPhoto.js, tests/capes-photo.test.js) partagent ce dossier. */
+  const photos = require("../core/CapesPhoto").PHOTOS.length;
+  ok(disque === Animees.ANIMEES.length + photos, "aucune planche orpheline sur le disque : " + disque);
 }
 
 console.log("\n=== Le catalogue ===");
-const items = Catalog.buildCatalog().filter((i) => i.category === "capesanim");
+/* Les capes photo sont dans la meme categorie, testees a part (tests/capes-photo.test.js). */
+const items = Catalog.buildCatalog().filter((i) => i.category === "capesanim" && !i.photo);
 ok(items.length === Animees.ANIMEES.length, items.length + " pieces dans la categorie « Capes animees »");
 ok(items.every((i) => i.slot === "cape" && i.textureDir === Animees.DOSSIER), "meme emplacement que les capes, dossier de textures a part");
 ok(items.every((i) => i.animation && i.animation.images >= 8 && i.animation.ms >= 40), "chaque piece declare son animation");

@@ -418,6 +418,24 @@ class Notifications {
    * s'en servir — « afficher une pastille si observer() > 0 » — aurait
    * herite du defaut sans jamais soupconner ce module.
    */
+  /**
+   * Ce que dit la notification d'un gain, selon le dernier mouvement positif
+   * que le relais a enregistre. Avant, toute hausse etait « Credit d'un
+   * administrateur », y compris le temps de jeu, les virements et les gains
+   * d'investissement.
+   */
+  static origineDuGain(origine) {
+    const type = origine && typeof origine.type === "string" ? origine.type : "";
+    const desc = origine && typeof origine.description === "string" ? origine.description.trim() : "";
+    if (type === "reward" && /temps de jeu/i.test(desc)) return "Recompense temps de jeu (Ory Coins gagnes en jouant).";
+    if (type === "admin") return "Credit d'un administrateur.";
+    if (type === "transfer") return desc ? "Virement : " + desc + "." : "Virement recu.";
+    if (type === "invest") return "Gain d'investissement.";
+    if (type === "promo") return "Code promo.";
+    if (desc) return desc.charAt(0).toUpperCase() + desc.slice(1) + ".";
+    return "Ton solde a augmente.";
+  }
+
   observer(etat) {
     const creeesAvant = this._creees;
     const vu = {
@@ -499,7 +517,7 @@ class Notifications {
       const seuil = vu.source === "serveur" ? 1 : SEUIL_CREDIT;
       if (gagne >= seuil) {
         this.ajouter("coins", gagne.toLocaleString("fr-FR") + " Ory Coins recus",
-          "Credit d'un administrateur.", "good");
+          Notifications.origineDuGain(vu.source === "serveur" ? etat.origine : null), "good");
       }
     }
 

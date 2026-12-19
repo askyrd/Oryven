@@ -72,7 +72,7 @@ function lire(fichier) {
     throw new Error(fichier + " : ce n'est pas un PNG");
   }
 
-  let largeur = 0, hauteur = 0;
+  let largeur = 0, hauteur = 0, octetsParPixel = 4;
   const morceauxIdat = [];
   let o = 8;
   while (o + 8 <= buf.length) {
@@ -85,7 +85,9 @@ function lire(fichier) {
       hauteur = data.readUInt32BE(4);
       const profondeur = data[8], couleur = data[9], entrelace = data[12];
       if (profondeur !== 8) throw new Error(fichier + " : " + profondeur + " bits par canal, 8 attendus");
-      if (couleur !== 6) throw new Error(fichier + " : type couleur " + couleur + ", 6 (RGBA) attendu");
+      /* RGBA (6), ou RGB (2) : les photos des capes en photo arrivent sans transparence. */
+      if (couleur !== 6 && couleur !== 2) throw new Error(fichier + " : type couleur " + couleur + ", 6 (RGBA) ou 2 (RGB) attendu");
+      octetsParPixel = couleur === 6 ? 4 : 3;
       if (entrelace !== 0) throw new Error(fichier + " : entrelace, non pris en charge");
     } else if (type === "IDAT") {
       morceauxIdat.push(data);
@@ -97,7 +99,8 @@ function lire(fichier) {
   if (!largeur || !hauteur) throw new Error(fichier + " : IHDR absent");
 
   const brut = zlib.inflateSync(Buffer.concat(morceauxIdat));
-  const parLigne = largeur * 4;
+  const bpp = octetsParPixel;
+  const parLigne = largeur * bpp;
   const pixels = Buffer.alloc(hauteur * parLigne);
 
   /* Defiltrage ligne par ligne. Chaque ligne est precedee d'un octet qui dit
@@ -110,9 +113,9 @@ function lire(fichier) {
     const dessus = y > 0 ? pixels.subarray((y - 1) * parLigne, y * parLigne) : null;
 
     for (let i = 0; i < parLigne; i++) {
-      const gauche = i >= 4 ? sortie[i - 4] : 0;
+      const gauche = i >= bpp ? sortie[i - bpp] : 0;
       const haut = dessus ? dessus[i] : 0;
-      const diagonale = dessus && i >= 4 ? dessus[i - 4] : 0;
+      const diagonale = dessus && i >= bpp ? dessus[i - bpp] : 0;
       let v = ligne[i];
       switch (filtre) {
         case 0: break;
@@ -126,7 +129,12 @@ function lire(fichier) {
     }
   }
 
-  return { largeur, hauteur, pixels };
+  if (bpp === 4) return { largeur, hauteur, pixels };
+  const rgba = Buffer.alloc(largeur * hauteur * 4);
+  for (let p = 0, q = 0; p < pixels.length; p += 3, q += 4) {
+    rgba[q] = pixels[p]; rgba[q + 1] = pixels[p + 1]; rgba[q + 2] = pixels[p + 2]; rgba[q + 3] = 255;
+  }
+  return { largeur, hauteur, pixels: rgba };
 }
 
 function morceau(type, data) {
@@ -145,7 +153,18 @@ function morceau(type, data) {
  * gain d'un filtrage adaptatif se compte en dizaines d'octets, pour du code
  * qu'il faudrait relire. `level: 9` suffit a rester sous le kilo-octet.
  */
-function ecrire(fichier, { largeur, hauteur, pixels }) {
+function ecrire(fichier, image, options) {
+  fs.writeFileSync(fichier, encoder(image, options));
+}
+
+/**
+ * Les octets d'un PNG RGBA. `options.filtrer` choisit pour chaque ligne le
+ * predicteur qui la compresse le mieux : indispensable pour une photo, inutile
+ * (et donc absent par defaut, les fichiers existants ne bougent pas) pour un
+ * dessin en aplats.
+ */
+function encoder({ largeur, hauteur, pixels }, options) {
+  const filtrer = !!(options && options.filtrer);
   if (pixels.length !== largeur * hauteur * 4) {
     throw new Error("pixels : " + pixels.length + " octets pour "
                     + largeur + "x" + hauteur + " (" + largeur * hauteur * 4 + " attendus)");
@@ -162,17 +181,38 @@ function ecrire(fichier, { largeur, hauteur, pixels }) {
 
   const parLigne = largeur * 4;
   const brut = Buffer.alloc(hauteur * (parLigne + 1));
+  const essai = Buffer.alloc(parLigne);
   for (let y = 0; y < hauteur; y++) {
-    brut[y * (parLigne + 1)] = 0;
-    pixels.copy(brut, y * (parLigne + 1) + 1, y * parLigne, (y + 1) * parLigne);
+    const o = y * (parLigne + 1);
+    if (!filtrer) {
+      brut[o] = 0;
+      pixels.copy(brut, o + 1, y * parLigne, (y + 1) * parLigne);
+      continue;
+    }
+    let meilleur = -1, score = Infinity;
+    for (let t = 0; t <= 4; t++) {
+      let somme = 0;
+      for (let i = 0; i < parLigne; i++) {
+        const k = y * parLigne + i;
+        const a = i >= 4 ? pixels[k - 4] : 0;
+        const b = y > 0 ? pixels[k - parLigne] : 0;
+        const c = y > 0 && i >= 4 ? pixels[k - parLigne - 4] : 0;
+        const pred = t === 0 ? 0 : t === 1 ? a : t === 2 ? b : t === 3 ? (a + b) >> 1 : paeth(a, b, c);
+        const v = (pixels[k] - pred) & 0xff;
+        essai[i] = v;
+        somme += v < 128 ? v : 256 - v;
+      }
+      if (somme < score) { score = somme; meilleur = t; essai.copy(brut, o + 1); }
+    }
+    brut[o] = meilleur;
   }
 
-  fs.writeFileSync(fichier, Buffer.concat([
+  return Buffer.concat([
     SIGNATURE,
     morceau("IHDR", ihdr),
     morceau("IDAT", zlib.deflateSync(brut, { level: 9 })),
     morceau("IEND", Buffer.alloc(0)),
-  ]));
+  ]);
 }
 
 /** Petit acces par coordonnees, pour ne pas calculer l'indice a la main. */
@@ -193,4 +233,4 @@ function vue(image) {
   };
 }
 
-module.exports = { lire, ecrire, vue, crc32 };
+module.exports = { lire, ecrire, encoder, vue, crc32 };

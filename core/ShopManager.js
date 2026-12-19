@@ -1,6 +1,8 @@
 "use strict";
 
 const Animees = require("./CapesAnimees");
+const CapesPhoto = require("./CapesPhoto");
+const { svgPhoto } = require("./cape-photo");
 const Effets = require("./cape-effets");
 const { buildCatalog, CATEGORIES, CATEGORIE_CAPES_ART, CATEGORIE_CAPES_ANIM, STYLES, RARITIES, pieceVisible } = require("./CosmeticCatalog");
 /* L'unique source de verite sur ce qui se dessine en jeu. La boutique s'y
@@ -469,6 +471,11 @@ class ShopManager {
   frames(id) {
     const item = this.cosmetics.get(id);
     if (!item || !item.animation) return { ok: false, error: "piece non animee" };
+    if (item.photo) {
+      const p = CapesPhoto.apercu(item.style);
+      if (!p) return { ok: false, error: "images absentes" };
+      return { ok: true, images: p.images, ms: p.ms, svg: p.frames.map((b) => svgPhoto(b, 40, 64)) };
+    }
     const ap = Animees.apercu(item.style, Effets.svgDuDos);
     if (!ap) return { ok: false, error: "images absentes" };
     return { ok: true, images: ap.images, ms: ap.ms, svg: ap.svg };
@@ -585,7 +592,7 @@ const TRIS = ["price", "price-desc", "name", "rarity"];
  * montrer que ce qu'on peut s'offrir » etaient donc presents dans le
  * balisage, lus par le renderer, implementes dans le coeur, couverts par un
  * test — et inertes chez le joueur. Il choisissait « Actif dans le launcher »
- * et obtenait les 304 pieces au lieu de 16 ; « Dans mon budget » et obtenait
+ * et obtenait les 315 pieces au lieu de 16 ; « Dans mon budget » et obtenait
  * les 292 au lieu de 88. Sans message, puisqu'il ne s'etait rien passe.
  *
  * Le test ne pouvait pas le voir : il montait le vrai renderer et la vraie

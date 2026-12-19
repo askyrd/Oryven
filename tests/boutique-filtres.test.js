@@ -154,7 +154,7 @@ function boutique(solde) {
        que ce test protege : que le resume suive le filtre. */
     /* Le nombre se DEDUIT du catalogue VISIBLE : la vitrine ne montre que les
        capes (CosmeticCatalog.SLOTS_VISIBLES), le resume doit compter celles-la,
-       pas les 320 pieces embarquees. */
+       pas les 331 pieces embarquees. */
     const total = buildCatalog().filter(pieceVisible).length;
     ok(new RegExp("^" + total + " pieces").test(resume()),
        "sans filtre, le resume compte toute la vitrine (" + total + ") : " + resume());

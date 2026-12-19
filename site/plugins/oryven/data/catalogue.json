@@ -2558,5 +2558,93 @@
   "slot": "cape",
   "style": "comet-anim",
   "rarity": "legendary"
+ },
+ {
+  "id": "capesanim.hamsterexorciste-anim",
+  "name": "Cape Hamster exorciste",
+  "price": 4785,
+  "slot": "cape",
+  "style": "hamsterexorciste-anim",
+  "rarity": "legendary"
+ },
+ {
+  "id": "capesanim.chihuahuacagoule-anim",
+  "name": "Cape Chihuahua cagoulé",
+  "price": 4650,
+  "slot": "cape",
+  "style": "chihuahuacagoule-anim",
+  "rarity": "legendary"
+ },
+ {
+  "id": "capesanim.oiseauhumain-anim",
+  "name": "Cape Oiseau humain",
+  "price": 4450,
+  "slot": "cape",
+  "style": "oiseauhumain-anim",
+  "rarity": "legendary"
+ },
+ {
+  "id": "capesanim.chatbisou-anim",
+  "name": "Cape Chat bisou",
+  "price": 4200,
+  "slot": "cape",
+  "style": "chatbisou-anim",
+  "rarity": "legendary"
+ },
+ {
+  "id": "capesanim.sucette-anim",
+  "name": "Cape Sucette",
+  "price": 3900,
+  "slot": "cape",
+  "style": "sucette-anim",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesanim.huskychut-anim",
+  "name": "Cape Husky chut",
+  "price": 3800,
+  "slot": "cape",
+  "style": "huskychut-anim",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesanim.chihuahuaserveur-anim",
+  "name": "Cape Chihuahua serveur",
+  "price": 3750,
+  "slot": "cape",
+  "style": "chihuahuaserveur-anim",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesanim.hamstercamera-anim",
+  "name": "Cape Hamster caméra",
+  "price": 3650,
+  "slot": "cape",
+  "style": "hamstercamera-anim",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesanim.canardtimide-anim",
+  "name": "Cape Canard timide",
+  "price": 3600,
+  "slot": "cape",
+  "style": "canardtimide-anim",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesanim.hamstercoucou-anim",
+  "name": "Cape Hamster coucou",
+  "price": 3550,
+  "slot": "cape",
+  "style": "hamstercoucou-anim",
+  "rarity": "epic"
+ },
+ {
+  "id": "capesanim.biscuit-anim",
+  "name": "Cape Biscuit",
+  "price": 3500,
+  "slot": "cape",
+  "style": "biscuit-anim",
+  "rarity": "epic"
  }
 ]

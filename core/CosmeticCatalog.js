@@ -61,6 +61,8 @@ const CATEGORIE_CAPES_ART = {
 const { CAPES, ALPHABET } = require("./cape-pack");
 const Animees = require("./CapesAnimees");
 const Effets = require("./cape-effets");
+const CapesPhoto = require("./CapesPhoto");
+const { svgPhoto } = require("./cape-photo");
 
 /* Les capes animees : meme emplacement que les autres capes (on n'en porte
    qu'une), dossier de textures propre — des planches, pas des images. */
@@ -292,7 +294,7 @@ const SINGULAR = {
  * DEUX dimensions, pas seulement par ligne.
  *
  * Ce n'est pas une coquetterie. La boutique n'a pas de pagination : elle
- * affiche les 320 pieces, et se redessine a chaque frappe dans la recherche.
+ * affiche les 331 pieces, et se redessine a chaque frappe dans la recherche.
  * Avec une fusion ligne par ligne, les 84 capes illustrees apportaient a
  * elles seules plus de dix mille rectangles a reconstruire a chaque fois.
  * La fusion en deux dimensions les divise par trois, sans rien changer au
@@ -401,6 +403,36 @@ function buildAnimatedPack() {
   });
 }
 
+/** Les capes photo animees : voir core/CapesPhoto.js. Prix fixes, sans majoration. */
+function buildPhotoPack() {
+  return CapesPhoto.PHOTOS.map((p) => {
+    const rarity = RARITIES.find((r) => r.id === p.rarity) || RARITIES[0];
+    const style = CapesPhoto.styleDe(p.id);
+    const ap = CapesPhoto.apercu(style);
+    return {
+      id: `${CATEGORIE_CAPES_ANIM.id}.${style}`,
+      name: `Cape ${p.nom}`,
+      category: CATEGORIE_CAPES_ANIM.id,
+      categoryName: CATEGORIE_CAPES_ANIM.name,
+      slot: CATEGORIE_CAPES_ANIM.slot,
+      textureDir: CATEGORIE_CAPES_ANIM.textureDir,
+      style,
+      styleName: p.nom,
+      description: `Cape animée : ${p.nom.toLowerCase()}.`,
+      price: p.prix,
+      rarity: rarity.id,
+      rarityName: rarity.name,
+      rarityTint: rarity.tint,
+      colors: ["#" + p.couleur.map((c) => c.toString(16).padStart(2, "0")).join("")],
+      photo: true,
+      /* La vignette est la photo du dos, en image dans un SVG 10 x 16 : la
+         boutique et l'apercu 3D la traitent comme les autres capes. */
+      icon: ap ? svgPhoto(ap.icone) : "",
+      animation: ap ? { images: ap.images, ms: ap.ms } : undefined,
+    };
+  });
+}
+
 function buildCatalog() {
   const items = [];
 
@@ -436,7 +468,7 @@ function buildCatalog() {
     }
   }
 
-  return items.concat(buildCapePack(), buildAnimatedPack());
+  return items.concat(buildCapePack(), buildAnimatedPack(), buildPhotoPack());
 }
 
 module.exports = {

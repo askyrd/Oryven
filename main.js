@@ -156,7 +156,8 @@ function observerNotifs(partiel) {
     if (partiel.coins !== undefined) etatVu.coins = partiel.coins;
     if (partiel.source !== undefined) etatVu.source = partiel.source;
     if (partiel.demandes !== undefined) etatVu.demandes = partiel.demandes;
-    notifs.observer(etatVu);
+    /* L'origine ne vaut que pour CE releve : elle n'est pas gardee. */
+    notifs.observer(Object.assign({}, etatVu, { origine: partiel.origine || null }));
   } catch (e) {
     /* Une notification ratee ne doit jamais faire echouer l'action qui
        l'a declenchee : on ne perd pas un achat parce que la pastille
@@ -2694,7 +2695,7 @@ async function portefeuille() {
     // Les codes sont consommes par compte cote relais, plus par
     // installation : c'est ce compteur-la qui fait foi ici.
     return { balance: w.coins, redeemedCodes: w.redeemed_codes || 0,
-             source: "serveur" };
+             source: "serveur", origine: w.dernier_gain || null };
   }
 
   /* Relais muet, mais session bien vivante.
@@ -2804,7 +2805,7 @@ async function acheterPiece(id) {
    a un portefeuille serveur. */
 ipcMain.handle("wallet-get", async () => {
   const depart = Date.now();
-  const { balance, redeemedCodes, source } = await portefeuille();
+  const { balance, redeemedCodes, source, origine } = await portefeuille();
   /* La SOURCE compte autant que le chiffre. Le launcher a deux
      portefeuilles, et au demarrage le premier releve tombe avant que la
      session relais existe : il rend le local, le suivant rend le serveur.
@@ -2814,6 +2815,7 @@ ipcMain.handle("wallet-get", async () => {
     observerNotifs({
       coins: Number.isFinite(balance) ? balance : undefined,
       source,
+      origine: origine || null,
     });
   }
   return {

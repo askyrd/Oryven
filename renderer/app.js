@@ -2578,7 +2578,7 @@ eg.onCosmetiquesResync((d) => {
   }
 
   /* Redessiner seulement l'ecran regarde : refaire la boutique alors que le
-     joueur est sur le Journal ne sert a rien et coute 304 cartes. */
+     joueur est sur le Journal ne sert a rien et coute 315 cartes. */
   const vue = currentView();
   if (vue === "shop") renderShop();
   if (typeof ensureLockerViewer === "function" && vue === "shop") ensureLockerViewer();
@@ -7659,7 +7659,7 @@ function currentView() {
  * tous les deux devant le garde. Mesure faite sur le vrai app.js dans jsdom,
  * avant correction : `shopMeta()` appele 2 fois, et le filtre Rarete affichait
  * 5 entrees la ou 3 etaient attendues. Chaque ecouteur etait double lui aussi,
- * donc un changement de filtre redessinait les 304 cartes deux fois.
+ * donc un changement de filtre redessinait les 315 cartes deux fois.
  *
  * On memorise la promesse EN COURS, pas seulement son resultat : c'est elle
  * qui manquait. L'echec la remet a null, donc une nouvelle ouverture reessaie.
@@ -7712,7 +7712,7 @@ async function initShopUneFois() {
   fill("shopRarity", shopMeta.rarities);
 
   // La recherche attend une pause de frappe : relancer la requete a chaque
-  // touche redessinerait 304 cartes pendant que l'utilisateur tape.
+  // touche redessinerait 315 cartes pendant que l'utilisateur tape.
   let timer = null;
   $("shopSearch").addEventListener("input", () => {
     clearTimeout(timer);
@@ -7938,7 +7938,7 @@ function resumeBoutique(items) {
 /* Rendu par lots                                                      */
 /* ------------------------------------------------------------------ */
 /*
- * La grille construisait ses 304 cartes d'un coup, a chaque changement de
+ * La grille construisait ses 315 cartes d'un coup, a chaque changement de
  * filtre — donc a chaque caractere tape dans la recherche. Depuis les capes
  * illustrees, dont l'icone porte le dessin complet, cela representait
  * environ neuf mille cinq cents rectangles SVG a analyser et poser dans le
@@ -8852,6 +8852,11 @@ function afficherBandeauMaj(v) {
   eg.majEtat().then((e) => majAfficherEtat(e && e.phase !== "inactif" ? e : { phase: "inactif" })).catch(() => majAfficherEtat({ phase: "inactif" }));
 }
 
+/* La croix ferme le bandeau dans TOUS les cas. Elle n'etait branchee que par
+   afficherBandeauMaj, donc seulement quand une version etait annoncee : le
+   bandeau « Mise a jour terminee » qui suit un redemarrage ne se fermait pas. */
+{ const fermer = $("majFermer"); if (fermer) fermer.onclick = () => { const b = $("majBandeau"); if (b) b.hidden = true; }; }
+
 /* Nom : le bandeau doit aussi suivre les changements, pas seulement l'annonce. */
 if (eg.onMajEtat) eg.onMajEtat((e) => majAfficherEtat(e));
 
@@ -8910,10 +8915,16 @@ brancherWidget("supportBtn", "supportMenu");
    (renderer/i18n.js le lit des le chargement, avant que la configuration soit
    arrivee : sans cela l'ecran s'afficherait en francais un instant). Changer
    de langue recharge la fenetre : le francais d'origine revient tel quel. */
-function majWidgetLangue() {
-  const l = cfg && cfg.langue === "en" ? "en" : "fr";
+function majWidgetLangue(configConnue = true) {
   const i18n = window.OryvenI18n;
-  if (i18n && i18n.langueStockee(window) !== l) {
+  /* Sans la configuration, on AFFICHE la langue memorisee sans rien y changer.
+     Avant, l'appel du chargement lisait `cfg` encore vide ({}), concluait au
+     francais, effacait le choix « anglais » et rechargeait : l'anglais ne
+     tenait jamais, et il fallait cliquer plusieurs fois. */
+  const l = configConnue
+    ? (cfg && cfg.langue === "en" ? "en" : "fr")
+    : (i18n ? i18n.langueStockee(window) : "fr");
+  if (configConnue && i18n && i18n.langueStockee(window) !== l) {
     i18n.memoriser(window, l);
     /* Seulement si la memorisation a tenu : sinon on rechargerait sans fin. */
     if (i18n.langueStockee(window) === l) { location.reload(); return; }
@@ -8927,4 +8938,8 @@ document.querySelectorAll("#langueMenu [data-langue]").forEach((b) => b.addEvent
   cfg = await eg.cfgSet({ langue: b.dataset.langue });
   majWidgetLangue();
 }));
-majWidgetLangue();
+majWidgetLangue(false);
+/* La configuration fait foi : on l'attend avant de rien corriger. */
+eg.cfgGet().then((c) => {
+  if (c && (c.langue === "en" || c.langue === "fr")) { cfg = Object.assign(cfg || {}, { langue: c.langue }); majWidgetLangue(); }
+}).catch(() => {});
