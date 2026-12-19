@@ -292,6 +292,13 @@ function sha1File(file) {
  * Un deuxieme appel pour une destination deja en cours attend le premier. */
 const telechargementsEnCours = new Map();
 
+/** Prevenu quand un fichier local ne correspond plus a son empreinte (etape « detecte »), puis quand on le retelecharge. */
+let surIntegrite = null;
+function surFichierCorrompu(f) { surIntegrite = typeof f === "function" ? f : null; }
+function signalerIntegrite(etape, fichier) {
+  try { if (surIntegrite) surIntegrite(etape, path.basename(String(fichier))); } catch { /* un message rate ne bloque pas la reparation */ }
+}
+
 /** Telecharge si absent ou si le SHA-1 ne correspond pas. */
 function ensureFile(urlStr, dest, expectedSha1, expectedSize) {
   const cle = path.resolve(dest).toLowerCase();
@@ -309,6 +316,7 @@ async function ensureFileSeul(urlStr, dest, expectedSha1, expectedSize) {
       const st = fs.statSync(dest);
       if (expectedSize && st.size !== expectedSize) {
         // taille incorrecte -> retelechargement
+        signalerIntegrite("detecte", dest);
       } else {
         /* Bibliotheque deja presente sans empreinte au profil (Fabric, ASM) :
            on la compare a celle que publie le depot. Sinon, remplacer
@@ -331,10 +339,12 @@ async function ensureFileSeul(urlStr, dest, expectedSha1, expectedSize) {
         const got = await sha1File(dest);
         if (got === attendue) return { downloaded: false, verified: true };
         expectedSha1 = expectedSha1 || attendue;
+        signalerIntegrite("detecte", dest);
       }
     } catch { /* on retelecharge */ }
   }
 
+  if (fs.existsSync(dest)) signalerIntegrite("retelechargement", dest);
   const u = assertHost(urlStr);
 
   /* Empreinte exigee hors de chez Mojang.
@@ -1836,7 +1846,7 @@ async function launch(opts, onProgress, onLog, onExit) {
    de la fenetre, apres un demarrage et un chargement de mods parfaitement
    normaux). Une regression y serait a nouveau invisible jusqu'au tout
    dernier instant. */
-module.exports = { launch, prepare, findJava, resolveJava, scanModsFolder, screenJvmArgs,
+module.exports = { surFichierCorrompu, launch, prepare, findJava, resolveJava, scanModsFolder, screenJvmArgs,
                     getJson, JSON_MAX, JSON_DELAI_MS,
                     empreintesEmbarquees, oublierEmpreintesEmbarquees,
                     envAssaini, ENV_INJECTION,

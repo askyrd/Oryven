@@ -1,4 +1,6 @@
 {
+  "Telechargement a nouveau...": "Downloading again...",
+  "Fichier corrompu detecte.": "Corrupted file detected.",
   "Les serveurs Oryven sont actuellement inaccessibles. Verifiez votre connexion puis reessayez.": "The Oryven servers are currently unreachable. Check your connection and try again.",
   "Connexion impossible": "Connection failed",
   "12 secondes": "12 seconds",

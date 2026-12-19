@@ -8,6 +8,13 @@ const { IrisInstaller } = require("./core/IrisInstaller");
 
 const auth = require("./auth.js");
 const gameLauncher = require("./launcher.js");
+/* Un fichier du jeu abime ou modifie : on le dit au joueur, puis on le retelecharge (launcher.js). */
+gameLauncher.surFichierCorrompu((etape, nom) => {
+  try {
+    if (etape === "detecte") notifs.ajouter("systeme", "Fichier corrompu detecte.", nom, "warn");
+    else notifs.ajouter("systeme", "Telechargement a nouveau...", nom, "");
+  } catch { /* notifs pas encore prete */ }
+});
 
 let win;
 /* Les parties en cours : processus du jeu -> dossier de jeu.
