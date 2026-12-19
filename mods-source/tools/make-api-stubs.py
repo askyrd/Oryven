@@ -282,7 +282,7 @@ public @interface ModifyVariable { String method(); At at(); boolean argsOnly() 
 ("org.spongepowered.asm.mixin.injection", "Redirect", """
 @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
 @java.lang.annotation.Target(java.lang.annotation.ElementType.METHOD)
-public @interface Redirect { String method(); At at(); int require() default -1; }"""),
+public @interface Redirect { String[] method(); At at(); int require() default -1; }"""),
 
 ("org.spongepowered.asm.mixin.injection.callback", "CallbackInfo", """
 public class CallbackInfo { public void cancel() {} }"""),
@@ -538,6 +538,8 @@ public class LivingEntity extends Entity {
     public float getMaxHealth() { return 0; }
     public net.minecraft.item.ItemStack getEquippedStack(EquipmentSlot s) { return null; }
     public java.util.Collection<net.minecraft.entity.effect.StatusEffectInstance> getStatusEffects() { return null; }
+    /* Appel que NoBlindMixin redirige (1.8.9). */
+    public boolean hasStatusEffect(net.minecraft.entity.effect.StatusEffect e) { return false; }
     /* Nom d'origine en 1.8.9, avant getStatusEffects() : PotionHudMod et
        PotionEffectsMod l'appellent tel quel. */
     public java.util.Collection<net.minecraft.entity.effect.StatusEffectInstance> getStatusEffectInstances() { return null; }
@@ -548,7 +550,11 @@ public class LivingEntity extends Entity {
 }"""),
 
 ("net.minecraft.entity.effect", "StatusEffect", """
-public class StatusEffect { public net.minecraft.text.Text getName() { return null; } }"""),
+public class StatusEffect {
+    public net.minecraft.text.Text getName() { return null; }
+    /* 1.8.9 : constante statique ; NoBlindMixin la compare a l'effet teste. */
+    public static final StatusEffect BLINDNESS = null;
+}"""),
 
 ("net.minecraft.entity.effect", "StatusEffectInstance", """
 public class StatusEffectInstance {
