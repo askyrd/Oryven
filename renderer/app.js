@@ -1604,9 +1604,10 @@ function engFermer(valeur) {
  * @param avert   message d'avertissement (prorata) ou "" / null
  * @param motBouton texte du bouton de validation
  */
-function choisirEngagement(titre, lead, options, avert, motBouton) {
+function choisirEngagement(titre, lead, options, avert, motBouton, moisDefaut) {
   askFermer(null);
   engMois = Array.isArray(options) && options.length ? options[0].mois : 1;
+  if (Array.isArray(options) && options.some((o) => o.mois === moisDefaut)) engMois = moisDefaut;
   $("engTitre").textContent = titre;
   $("engLead").textContent = lead || "";
   $("engLead").hidden = !lead;
@@ -5509,35 +5510,11 @@ function bankPeindre() {
 
   /* Etat « vide » explicite quand aucune offre de compte n'est active. */
   $("bankNiveauAide").textContent = e.tier === "basic"
-    ? "Aucun forfait pour l'instant — tu es en Basic (gratuit). Voici les offres disponibles : choisis une duree au moment de souscrire, les engagements longs donnent une reduction."
+    ? "Commence gratuitement, passe a l'offre superieure quand tu es pret. Plus l'engagement est long, plus le mois revient moins cher."
     : "Forfait " + (niv.nom || e.tier) + " actif jusqu'au " + fmtDate(e.tier_expires_at)
       + ". A l'echeance sans renouvellement, tu repasses en Basic sans rien perdre. Tu peux prolonger ou changer d'offre ci-dessous.";
-  const grille = $("bankNiveaux");
-  grille.replaceChildren();
-  for (const n of niveaux) {
-    /* Prix affiche = celui d'un mois ; la grille complete (3/6/12 mois avec
-       reduction) s'ouvre dans la boite de souscription. */
-    const prixMois = n.prix ? "des " + fmtCoins(n.prix) + " / mois" : "Gratuit";
-    /* Parties simultanees : vient du relais (instances_max) ; repli client tant
-       que le relais n'a pas la valeur, pour que l'avantage s'affiche quand meme. */
-    const INSTANCES_REPLI = { basic: 1, gold: 2, black: 6 };
-    const inst = Number.isInteger(n.instances_max) ? n.instances_max : (INSTANCES_REPLI[n.id] || 1);
-    const t = bankTuile(n.nom, prixMois, n.id === e.tier ? "good" : "",
-      "Courant " + fmtCoins(n.courant_max) + " · epargne " + fmtCoins(n.epargne_max) + " a +" + (n.interets_pb / 100).toLocaleString("fr-FR")
-      + " % · reception " + fmtCoins(n.reception_max) + " / " + n.reception_fenetre_h + " h · cosmetiques " + n.cosmetiques_envoi + " / 30 j"
-      + " · " + (inst > 1 ? inst + " parties en meme temps" : "1 partie a la fois"));
-    const COULEUR_NIVEAU = { basic: "bank-niv-basic", gold: "bank-niv-gold", black: "bank-niv-black" };
-    if (COULEUR_NIVEAU[n.id]) t.classList.add("bank-niv", COULEUR_NIVEAU[n.id]);
-    if (n.id === e.tier) t.classList.add("actuel");
-    if (n.id !== "basic") {
-      const b = el("button", "btn " + (n.id === e.tier ? "ghost" : "solid") + " tight",
-        n.id === e.tier ? "Prolonger…" : "Passer en " + n.nom + "…");
-      b.disabled = !!e.frozen;
-      b.addEventListener("click", () => bankNiveau(n));
-      t.append(b);
-    }
-    grille.append(t);
-  }
+  abDureesPeindre();
+  bankNiveauxPeindre();
   $("bankAuto").checked = !!e.auto_renew;
   $("bankAuto").disabled = e.tier === "basic";
 
@@ -5747,7 +5724,7 @@ async function bankNiveau(n) {
   const lead = meme
     ? "Choisis la duree a ajouter a ton abonnement actuel. Plus l'engagement est long, plus la reduction est forte."
     : "Choisis la duree de ton engagement. Plus il est long, plus la reduction est forte.";
-  const mois = await choisirEngagement(titre, lead, options, avert, "Valider et payer");
+  const mois = await choisirEngagement(titre, lead, options, avert, "Valider et payer", abMois);
   if (!mois) return;
   await bankOperation("tier", { tier: n.id, mois, idempotency_key: bankCle() }, "Compte " + n.nom + " actif.");
 }
@@ -5766,46 +5743,206 @@ function descriptionModule(m) {
   return "";
 }
 
+/* ---- Mon abonnement : une page de tarifs --------------------------------
+ *
+ * Une duree choisie en haut (1, 3, 6 ou 12 mois) et des cartes qui donnent
+ * le prix MENSUEL a cette duree, reduction comprise. La boite de
+ * souscription s'ouvre ensuite sur la meme duree : le joueur ne la choisit
+ * pas deux fois (il peut encore la changer dans la boite). */
+let abMois = 1;
+
+function abGrille(engagements, prixMois) {
+  return Array.isArray(engagements) && engagements.length
+    ? engagements
+    : [{ mois: 1, prix: prixMois, reduction_pm: 0 }];
+}
+
+/** Prix d'une offre a la duree choisie : mensuel, total, mois, reduction. */
+function abPrix(engagements, prixMois) {
+  const g = abGrille(engagements, prixMois);
+  const o = g.find((x) => x.mois === abMois) || g[0];
+  return { mensuel: Math.round(o.prix / o.mois), total: o.prix, mois: o.mois, reduction_pm: o.reduction_pm || 0 };
+}
+
+const abPct = (pm) => "-" + (pm / 10).toLocaleString("fr-FR") + " %";
+
+function abNotePrix(p) {
+  if (p.mois === 1) return "Sans engagement, resiliable";
+  return "soit " + fmtCoins(p.total) + " OC pour " + p.mois + " mois"
+    + (p.reduction_pm > 0 ? " · " + abPct(p.reduction_pm) : "");
+}
+
+/** Le selecteur de duree, en pastille. La grille des forfaits sert de reference. */
+function abDureesPeindre() {
+  const box = $("abDurees");
+  if (!box || !bankEtat) return;
+  const tiers = Array.isArray(bankEtat.tiers) ? bankEtat.tiers : [];
+  const ref = tiers.find((n) => Array.isArray(n.engagements) && n.engagements.length);
+  const grille = ref ? ref.engagements : [{ mois: 1, reduction_pm: 0 }];
+  if (!grille.some((o) => o.mois === abMois)) abMois = grille[0].mois;
+  box.replaceChildren();
+  for (const o of grille) {
+    const b = el("button", "ab-duree", o.mois === 1 ? "Mensuel" : o.mois + " mois");
+    b.type = "button";
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", o.mois === abMois ? "true" : "false");
+    if (o.reduction_pm > 0) b.append(el("span", "ab-duree-reduc", abPct(o.reduction_pm)));
+    b.addEventListener("click", () => {
+      if (abMois === o.mois) return;
+      abMois = o.mois;
+      abDureesPeindre();
+      bankNiveauxPeindre();
+      bankModulesPeindre();
+    });
+    box.append(b);
+  }
+}
+
+/** Une carte tarifaire : nom et pastille, prix en grand, liste cochee, actions en pied. */
+function abCarte(o) {
+  const c = el("div", "ab-carte" + (o.classe ? " " + o.classe : ""));
+  const tete = el("div", "ab-carte-tete");
+  tete.append(el("h4", "ab-nom", o.nom));
+  if (o.badge) tete.append(el("span", "ab-badge", o.badge));
+  const prix = el("div", "ab-prix");
+  prix.append(el("span", "ab-montant", o.montant), el("span", "ab-unite", o.unite || "OC / mois"));
+  c.append(tete, prix);
+  if (o.note) c.append(el("p", "ab-note", o.note));
+  if (o.accroche) c.append(el("p", "ab-accroche", o.accroche));
+  c.append(el("p", "ab-inclus", o.titreListe || "Ce qui est inclus"));
+  const ul = el("ul", "ab-liste");
+  for (const a of o.avantages) ul.append(el("li", "", a));
+  const pied = el("div", "ab-pied");
+  for (const n of (o.pied || [])) pied.append(n);
+  c.append(ul, pied);
+  return c;
+}
+
+/** Prolonger / Annuler et la case de renouvellement d'une option active. */
+function abPiedActif(gele, prolonger, annuler, auto, changerAuto) {
+  const row = el("div", "bank-acts");
+  const bPro = el("button", "btn ghost tight", "Prolonger…");
+  bPro.disabled = gele;
+  bPro.addEventListener("click", prolonger);
+  const bAnn = el("button", "btn ghost tight", "Annuler…");
+  bAnn.disabled = gele;
+  bAnn.addEventListener("click", annuler);
+  row.append(bPro, bAnn);
+  const lab = el("label", "bank-case");
+  const chk = el("input", "");
+  chk.type = "checkbox";
+  chk.checked = !!auto;
+  chk.disabled = gele;
+  chk.addEventListener("change", () => changerAuto(chk.checked));
+  lab.append(chk, document.createTextNode(" Renouvellement automatique"));
+  return [row, lab];
+}
+
+/* Ecrites en entier : le controle des classes mortes lit les chaines. */
+const CLASSE_NIVEAU = { basic: "ab-basic", gold: "ab-gold", black: "ab-black" };
+
+const ACCROCHES_NIVEAU = {
+  basic: "Pour bien commencer",
+  gold: "Pour les joueurs reguliers",
+  black: "L'offre complete, sans plafond qui gene",
+};
+
+function bankNiveauxPeindre() {
+  const e = bankEtat;
+  const grille = $("bankNiveaux");
+  if (!e || !grille) return;
+  const niveaux = Array.isArray(e.tiers) ? e.tiers : [];
+  /* Parties simultanees : vient du relais (instances_max) ; repli client tant
+     que le relais n'a pas la valeur, pour que l'avantage s'affiche quand meme. */
+  const INSTANCES_REPLI = { basic: 1, gold: 2, black: 6 };
+  grille.replaceChildren();
+  for (const n of niveaux) {
+    const inst = Number.isInteger(n.instances_max) ? n.instances_max : (INSTANCES_REPLI[n.id] || 1);
+    const actuel = n.id === e.tier;
+    const vedette = n.id === "gold";
+    const p = n.prix ? abPrix(n.engagements, n.prix) : null;
+    const pied = [];
+    if (n.id !== "basic") {
+      const b = el("button", "btn " + (actuel ? "ghost" : "solid") + " ab-cta",
+        actuel ? "Prolonger…" : "Passer en " + n.nom + "…");
+      b.disabled = !!e.frozen;
+      b.addEventListener("click", () => bankNiveau(n));
+      pied.push(b);
+    } else {
+      pied.push(el("p", "ab-pied-note", actuel ? "C'est ton forfait actuel." : "Tu y reviens a l'echeance, sans rien perdre."));
+    }
+    grille.append(abCarte({
+      nom: n.nom,
+      classe: (CLASSE_NIVEAU[n.id] || "") + (actuel ? " ab-actuel" : "") + (vedette ? " ab-vedette" : ""),
+      badge: actuel ? "Ton forfait" : (vedette ? "Recommande" : ""),
+      montant: p ? fmtCoins(p.mensuel) : "0",
+      note: p ? abNotePrix(p) : "Gratuit, pour toujours",
+      accroche: ACCROCHES_NIVEAU[n.id] || "",
+      avantages: [
+        "Compte courant jusqu'a " + fmtCoins(n.courant_max) + " OC",
+        "Epargne " + fmtCoins(n.epargne_max) + " OC a +" + (n.interets_pb / 100).toLocaleString("fr-FR") + " %",
+        "Reception " + fmtCoins(n.reception_max) + " OC / " + n.reception_fenetre_h + " h",
+        n.cosmetiques_envoi > 1 ? n.cosmetiques_envoi + " cosmetiques envoyes / 30 j" : "1 cosmetique envoye / 30 j",
+        inst > 1 ? inst + " parties en meme temps" : "1 partie a la fois",
+      ],
+      pied,
+    }));
+  }
+}
+
 /* La Licence Oryven+ comme une carte, alignee avec les modules : meme forme,
    pour que toutes les options cumulables se lisent d'un bloc. */
 function bankPlusCarte() {
   const p = (bankEtat && bankEtat.plus) || {};
   const gele = !!(bankEtat && bankEtat.frozen);
-  const prix = Array.isArray(p.engagements) && p.engagements.length ? p.engagements[0].prix : p.prix;
-  const t = bankTuile("Oryven+", p.active ? "Active" : "des " + fmtCoins(prix) + " / mois", p.active ? "good" : "",
-    "+" + (p.amis_max - 10) + " amis (" + p.amis_max + " au total), " + (p.coins_heure || 40) + " OC par heure de jeu au lieu de "
-    + ((bankEtat && bankEtat.coins_heure) || 30)
-    + ", support prioritaire 48 h. Bonus " + fmtCoins(p.bonus) + " OC verse a l'achat.");
-  t.classList.add("bank-niv");
+  const prix = abPrix(p.engagements, p.prix);
+  let pied;
   if (p.active) {
-    t.classList.add("actuel");
-    t.append(el("p", "hint", "Active jusqu'au " + fmtDate(p.expires_at)
-      + (p.refund_estimate ? " · ≈ " + fmtCoins(p.refund_estimate) + " OC remboursables" : "")));
-    const row = el("div", "bank-acts");
-    const bPro = el("button", "btn ghost tight", "Prolonger…");
-    bPro.disabled = gele;
-    bPro.addEventListener("click", bankPlusAcheter);
-    const bAnn = el("button", "btn ghost tight", "Annuler…");
-    bAnn.disabled = gele;
-    bAnn.addEventListener("click", bankPlusAnnuler);
-    row.append(bPro, bAnn);
-    t.append(row);
-    const lab = el("label", "bank-case");
-    const chk = el("input", "");
-    chk.type = "checkbox";
-    chk.checked = !!p.auto_renew;
-    chk.disabled = gele;
-    chk.addEventListener("change", () => bankOperation("settings", { plus_auto_renew: chk.checked },
-      chk.checked ? "Renouvellement d'Oryven+ active." : "Renouvellement d'Oryven+ desactive."));
-    lab.append(chk, document.createTextNode(" Renouvellement automatique"));
-    t.append(lab);
+    pied = abPiedActif(gele, bankPlusAcheter, bankPlusAnnuler, p.auto_renew, (actif) =>
+      bankOperation("settings", { plus_auto_renew: actif },
+        actif ? "Renouvellement d'Oryven+ active." : "Renouvellement d'Oryven+ desactive."));
   } else {
-    const b = el("button", "btn solid tight", "Prendre Oryven+…");
+    const b = el("button", "btn solid ab-cta", "Prendre Oryven+…");
     b.disabled = gele;
     b.addEventListener("click", bankPlusAcheter);
-    t.append(b);
+    pied = [b];
   }
-  return t;
+  return abCarte({
+    nom: "Oryven+",
+    classe: "ab-option ab-plus" + (p.active ? " ab-actuel" : ""),
+    badge: p.active ? "Active" : "",
+    montant: fmtCoins(prix.mensuel),
+    note: p.active
+      ? "Active jusqu'au " + fmtDate(p.expires_at) + (p.refund_estimate ? " · ≈ " + fmtCoins(p.refund_estimate) + " OC remboursables" : "")
+      : abNotePrix(prix),
+    accroche: "La licence des joueurs assidus",
+    titreListe: "Ce que ca ajoute",
+    avantages: [
+      "+" + (p.amis_max - 10) + " amis (" + p.amis_max + " au total)",
+      (p.coins_heure || 40) + " OC par heure de jeu au lieu de " + ((bankEtat && bankEtat.coins_heure) || 30),
+      "Support prioritaire 48 h",
+      "Bonus de " + fmtCoins(p.bonus) + " OC a l'achat",
+    ],
+    pied,
+  });
+}
+
+const ACCROCHES_MODULE = {
+  extra: "Pour une grande liste d'amis",
+  business: "Pour ceux qui echangent des cosmetiques",
+  trader: "Pour faire fructifier tes coins",
+};
+
+/** Les effets d'un module, un par ligne cochee. */
+function avantagesModule(m) {
+  const ef = (m && m.effets) || {};
+  const a = [];
+  if (ef.amis_bonus) a.push("+" + ef.amis_bonus + " amis", "Cumulable avec Oryven+");
+  if (ef.cosmetiques_mult) a.push("Cosmetiques envoyes x" + ef.cosmetiques_mult, "Cosmetiques recus x" + ef.cosmetiques_mult);
+  if (ef.epargne_pct) a.push("Epargne +" + ef.epargne_pct + " %");
+  if (ef.reception_pct) a.push("Reception d'argent +" + ef.reception_pct + " %");
+  if (!a.length && descriptionModule(m)) a.push(descriptionModule(m));
+  return a;
 }
 
 function bankModulesPeindre() {
@@ -5816,46 +5953,38 @@ function bankModulesPeindre() {
   const mods = Array.isArray(bankEtat.modules) ? bankEtat.modules : [];
   const gele = !!bankEtat.frozen;
   for (const m of mods) {
-    const prix = Array.isArray(m.engagements) && m.engagements.length ? m.engagements[0].prix : m.prix_mois;
-    const t = bankTuile(m.nom, m.active ? "Actif" : "des " + fmtCoins(prix) + " / mois", m.active ? "good" : "",
-      descriptionModule(m));
-    t.classList.add("bank-niv");
+    const prix = abPrix(m.engagements, m.prix_mois);
+    let pied, note = abNotePrix(prix), badge = "", classe = "ab-option ab-module";
     if (m.active) {
-      t.classList.add("actuel");
-      t.append(el("p", "hint", "Actif jusqu'au " + fmtDate(m.expires_at)
-        + (m.refund_estimate ? " · ≈ " + fmtCoins(m.refund_estimate) + " OC remboursables" : "")));
-      const row = el("div", "bank-acts");
-      const bPro = el("button", "btn ghost tight", "Prolonger…");
-      bPro.disabled = gele;
-      bPro.addEventListener("click", () => bankModuleAcheter(m));
-      const bAnn = el("button", "btn ghost tight", "Annuler…");
-      bAnn.disabled = gele;
-      bAnn.addEventListener("click", () => bankModuleAnnuler(m));
-      row.append(bPro, bAnn);
-      t.append(row);
-      const lab = el("label", "bank-case");
-      const chk = el("input", "");
-      chk.type = "checkbox";
-      chk.checked = !!m.auto_renew;
-      chk.disabled = gele;
-      chk.addEventListener("change", () => bankModuleAuto(m, chk.checked));
-      lab.append(chk, document.createTextNode(" Renouvellement automatique"));
-      t.append(lab);
+      classe += " ab-actuel";
+      badge = "Actif";
+      note = "Actif jusqu'au " + fmtDate(m.expires_at)
+        + (m.refund_estimate ? " · ≈ " + fmtCoins(m.refund_estimate) + " OC remboursables" : "");
+      pied = abPiedActif(gele, () => bankModuleAcheter(m), () => bankModuleAnnuler(m), m.auto_renew,
+        (actif) => bankModuleAuto(m, actif));
     } else if (m.locked) {
       /* Reserve a un forfait superieur (Trader -> Gold/Black) : cadenas,
          pas de bouton d'achat. Le verrou est aussi applique cote serveur. */
-      t.classList.add("verrou");
-      t.append(el("p", "hint", "🔒 Reserve aux forfaits " + (m.min_tier_nom || "Gold/Black") + " et superieurs."));
-      const b = el("button", "btn ghost tight", "Reserve " + (m.min_tier_nom || "Gold/Black"));
+      classe += " ab-verrou";
+      badge = "🔒 " + (m.min_tier_nom || "Gold/Black");
+      note = "Reserve aux forfaits " + (m.min_tier_nom || "Gold/Black") + " et superieurs.";
+      const b = el("button", "btn ghost ab-cta", "Reserve " + (m.min_tier_nom || "Gold/Black"));
       b.disabled = true;
-      t.append(b);
+      pied = [b];
     } else {
-      const b = el("button", "btn solid tight", "Prendre " + m.nom + "…");
+      const b = el("button", "btn solid ab-cta", "Prendre " + m.nom + "…");
       b.disabled = gele;
       b.addEventListener("click", () => bankModuleAcheter(m));
-      t.append(b);
+      pied = [b];
     }
-    box.append(t);
+    box.append(abCarte({
+      nom: m.nom, classe, badge, note,
+      montant: fmtCoins(prix.mensuel),
+      accroche: ACCROCHES_MODULE[m.id] || "",
+      titreListe: "Ce que ca ajoute",
+      avantages: avantagesModule(m),
+      pied,
+    }));
   }
 }
 
@@ -6608,7 +6737,7 @@ async function bankModuleAcheter(m) {
     : [{ mois: 1, prix: m.prix_mois, reduction_pm: 0 }];
   const titre = (m.active ? "Prolonger " + m.nom : "Prendre " + m.nom) + " ?";
   const lead = "Choisis la duree de ton engagement — les engagements longs donnent une reduction. " + descriptionModule(m);
-  const mois = await choisirEngagement(titre, lead, options, "", "Valider et payer");
+  const mois = await choisirEngagement(titre, lead, options, "", "Valider et payer", abMois);
   if (!mois) return;
   await bankOperation("module", { module: m.id, mois, idempotency_key: bankCle() },
     m.nom + (m.active ? " prolonge." : " actif."));
@@ -6638,7 +6767,7 @@ async function bankPlusAcheter() {
   const mois = await choisirEngagement("Prendre la Licence Oryven+ ?",
     "Choisis la duree de ton engagement. Le bonus de " + fmtCoins(p.bonus)
     + " Ory Coins est verse une fois, a l'achat (dans la limite de ton plafond).",
-    options, "", "Valider et payer");
+    options, "", "Valider et payer", abMois);
   if (!mois) return;
   await bankOperation("plus", { mois, idempotency_key: bankCle() }, "Licence Oryven+ active.");
 }

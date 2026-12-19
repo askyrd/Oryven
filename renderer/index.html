@@ -830,13 +830,19 @@
             </div>
 
             <div class="bk-pan" data-pan="abonnement" hidden>
-              <h3 class="sec">Mon forfait</h3>
-              <p class="hint" id="bankNiveauAide"></p>
-              <div class="board bank-niveaux" id="bankNiveaux"></div>
-              <label class="bank-case"><input type="checkbox" id="bankAuto"> Renouvellement automatique du forfait</label>
-              <h3 class="sec">Options &amp; avantages</h3>
-              <p class="hint" id="bankModulesAide">Des avantages cumulables entre eux et avec ton forfait. Choisis une duree a la souscription ; les engagements longs donnent une reduction.</p>
-              <div class="board bank-modules" id="bankModules"></div>
+              <div class="ab-tete">
+                <p class="ab-sur">Abonnements Oryven</p>
+                <h3 class="ab-titre">Le forfait qu'il te faut</h3>
+                <p class="ab-sous" id="bankNiveauAide"></p>
+                <div class="ab-durees" id="abDurees" role="radiogroup" aria-label="Duree d'engagement"></div>
+              </div>
+              <div class="ab-grille" id="bankNiveaux"></div>
+              <label class="bank-case ab-auto"><input type="checkbox" id="bankAuto"> Renouvellement automatique du forfait</label>
+              <div class="ab-tete ab-tete-options">
+                <h3 class="ab-titre2">Options &amp; avantages</h3>
+                <p class="ab-sous" id="bankModulesAide">Cumulables entre elles et avec ton forfait. Le prix suit la duree choisie plus haut.</p>
+              </div>
+              <div class="ab-options" id="bankModules"></div>
             </div>
 
             <div class="bk-pan" data-pan="parametres" hidden>
