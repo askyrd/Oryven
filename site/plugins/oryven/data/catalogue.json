@@ -3142,5 +3142,29 @@
   "slot": "cape",
   "style": "biscuit-anim",
   "rarity": "rarissime"
+ },
+ {
+  "id": "capesanim.abraprime-anim",
+  "name": "Cape Abra Prime",
+  "price": 10000,
+  "slot": "cape",
+  "style": "abraprime-anim",
+  "rarity": "rarissime"
+ },
+ {
+  "id": "capesanim.lokiprime-anim",
+  "name": "Cape Loki Prime",
+  "price": 10000,
+  "slot": "cape",
+  "style": "lokiprime-anim",
+  "rarity": "rarissime"
+ },
+ {
+  "id": "capesanim.meothicprime-anim",
+  "name": "Cape Meothic Prime",
+  "price": 10000,
+  "slot": "cape",
+  "style": "meothicprime-anim",
+  "rarity": "rarissime"
  }
 ]

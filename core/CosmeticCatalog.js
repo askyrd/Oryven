@@ -302,7 +302,7 @@ const SINGULAR = {
  * DEUX dimensions, pas seulement par ligne.
  *
  * Ce n'est pas une coquetterie. La boutique n'a pas de pagination : elle
- * affiche les 393 pieces, et se redessine a chaque frappe dans la recherche.
+ * affiche les 396 pieces, et se redessine a chaque frappe dans la recherche.
  * Avec une fusion ligne par ligne, les 84 capes illustrees apportaient a
  * elles seules plus de dix mille rectangles a reconstruire a chaque fois.
  * La fusion en deux dimensions les divise par trois, sans rien changer au

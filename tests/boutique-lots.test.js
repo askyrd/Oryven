@@ -137,7 +137,7 @@ async function ouvrirBoutique(w) {
 }
 
 (async () => {
-  console.log("\n=== Un premier lot, pas les 377 cartes ===");
+  console.log("\n=== Un premier lot, pas les 380 cartes ===");
   {
     const journal = { instances: [], observes: 0, disconnects: 0 };
     const { w, erreurs } = monter(pont({ shopList: async () => pieces(308) }), journal);

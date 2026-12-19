@@ -11,7 +11,8 @@
  * `node tools/make-cape-photo.js`, depuis les images de tools/capes-photo-src/
  * (hors de la livraison). tests/capes-photo.test.js echoue s'ils divergent.
  *
- * Prix fixes, de 3500 a 4785 Ory Coins (decision du proprietaire) : ils ne
+ * Prix fixes, de 3500 a 4785 Ory Coins (decision du proprietaire), et 10000
+ * pour les trois « Prime » (demande du 19/12/2026) : ils ne
  * passent PAS par la majoration par rarete du catalogue.
  *
  * Cadrage : fx, fy = point a garder au centre (0..1 dans l'image),
@@ -34,6 +35,9 @@ const PHOTOS = [
   { id: "canardtimide",     nom: "Canard timide",      mouvement: "balance", effet: "paillettes", couleur: [245, 160, 60],  prix: 3600, rarity: "epic",      fx: 0.5,  fy: 0.5,  cadrage: 1 },
   { id: "hamstercoucou",    nom: "Hamster coucou",     mouvement: "balance", effet: "reflet",     couleur: [210, 150, 90],  prix: 3550, rarity: "epic",      fx: 0.5,  fy: 0.5,  cadrage: 1 },
   { id: "biscuit",          nom: "Biscuit",            mouvement: "respire", effet: "paillettes", couleur: [140, 90, 50],   prix: 3500, rarity: "epic",      fx: 0.45, fy: 0.5,  cadrage: 1 },
+  { id: "abraprime",       nom: "Abra Prime",         mouvement: "respire", effet: "lueur",      couleur: [214, 120, 60],  prix: 10000, rarity: "legendary", fx: 0.5,  fy: 0.4,  cadrage: 1 },
+  { id: "lokiprime",       nom: "Loki Prime",         mouvement: "zoom",    effet: "reflet",     couleur: [70, 80, 110],   prix: 10000, rarity: "legendary", fx: 0.5,  fy: 0.45, cadrage: 1 },
+  { id: "meothicprime",    nom: "Meothic Prime",      mouvement: "balance", effet: "coeurs",     couleur: [240, 120, 170], prix: 10000, rarity: "legendary", fx: 0.5,  fy: 0.45, cadrage: 1, paillettes: [255, 95, 150] },
 ];
 
 const suffixe = "-anim";

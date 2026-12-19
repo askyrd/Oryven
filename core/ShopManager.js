@@ -592,7 +592,7 @@ const TRIS = ["price", "price-desc", "name", "rarity"];
  * montrer que ce qu'on peut s'offrir » etaient donc presents dans le
  * balisage, lus par le renderer, implementes dans le coeur, couverts par un
  * test — et inertes chez le joueur. Il choisissait « Actif dans le launcher »
- * et obtenait les 377 pieces au lieu de 16 ; « Dans mon budget » et obtenait
+ * et obtenait les 380 pieces au lieu de 16 ; « Dans mon budget » et obtenait
  * les 292 au lieu de 88. Sans message, puisqu'il ne s'etait rien passe.
  *
  * Le test ne pouvait pas le voir : il montait le vrai renderer et la vraie
