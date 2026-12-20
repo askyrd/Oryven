@@ -140,6 +140,7 @@ const { ShaderManager } = require("./core/ShaderManager");
 const { FabricInstaller, comparerVersionsLoader } = require("./core/FabricInstaller");
 const Profils = require("./core/Profils");
 const { Notifications } = require("./core/Notifications");
+const { Media } = require("./core/Media");
 const DossiersJeu = require("./core/DossiersJeu");
 
 /* --------------------------------------------------------------------
@@ -160,6 +161,10 @@ require("./core/Relais").surRelaisIndisponible(() => {
   notifs.ajouter("systeme", "Connexion impossible",
     "Les serveurs Oryven sont actuellement inaccessibles. Verifiez votre connexion puis reessayez.", "warn");
 });
+
+/* Lecteur multimedia de Windows pour le mod « Media Player » : ne demarre rien
+   tant que le jeu ne demande pas l'etat. */
+const media = new Media(DATA_DIR);
 
 const notifs = new Notifications(DATA_DIR, (n) => {
   if (win && !win.isDestroyed()) win.webContents.send("notif-nouvelle", n);
@@ -524,6 +529,8 @@ const localApi = new LocalApi(console, {
     return r;
   },
   onNotifs: (apres) => Object.assign(notifs.depuis(apres), { duree_s: dureeNotifs() }),
+  onMedia: (quoi) => (quoi === "cover" ? media.pochette() : media.etat()),
+  onMediaCmd: (cmd) => media.commande(cmd),
 });
 
 /** Duree d'affichage des notifications en jeu, en secondes : 3 a 15, 5 par defaut. */
@@ -1713,6 +1720,7 @@ app.on("activate", () => {
   }
 });
 app.on("before-quit", () => {
+  try { media.arreter(); } catch { /* rien a arreter */ }
   /* .kill() sur l'objet ChildProcess lui-meme, pas process.kill(pid) : Node
      sait deja si ce processus precis s'est termine (son gestionnaire interne
      devient nul) et n'envoie alors aucun signal a personne. Un pid nu, lui,

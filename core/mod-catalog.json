@@ -218,6 +218,11 @@
         "d": "Affiche ou masque les coeurs des autres joueurs (sous le pseudo et dans TAB)"
       },
       {
+        "id": "mediaplayer",
+        "n": "Media Player",
+        "d": "Morceau en cours (Spotify de bureau...) avec pochette, progression et touches"
+      },
+      {
         "id": "hitboxes",
         "n": "Hitboxes",
         "d": "Contour des joueurs, lisible et leger en PvP"

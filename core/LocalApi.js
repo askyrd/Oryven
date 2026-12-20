@@ -81,6 +81,8 @@ class LocalApi {
        rien, comme onServeurRetrait l'a deja ete. */
     this.onSocial = typeof opts.onSocial === "function" ? opts.onSocial : null;
     this.onNotifs = typeof opts.onNotifs === "function" ? opts.onNotifs : null;
+    this.onMedia = typeof opts.onMedia === "function" ? opts.onMedia : null;
+    this.onMediaCmd = typeof opts.onMediaCmd === "function" ? opts.onMediaCmd : null;
     this.onStatutServeurs = typeof opts.onStatutServeurs === "function" ? opts.onStatutServeurs : null;
     this.onProfilsHud = typeof opts.onProfilsHud === "function" ? opts.onProfilsHud : null;
     this.onProfilHud = typeof opts.onProfilHud === "function" ? opts.onProfilHud : null;
@@ -135,6 +137,8 @@ class LocalApi {
         onShaders: this.onShaders,
         onSocial: this.onSocial,
         onNotifs: this.onNotifs,
+        onMedia: this.onMedia,
+        onMediaCmd: this.onMediaCmd,
         onStatutServeurs: this.onStatutServeurs,
         onProfilsHud: this.onProfilsHud,
         onProfilHud: this.onProfilHud,

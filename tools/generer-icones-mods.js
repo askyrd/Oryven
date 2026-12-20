@@ -38,6 +38,7 @@ noblind:["........","..XXXX..",".X.oo.X.","X..oo..X",".X.oo.X.","..XXXX..","....
 glint:["...XX...","...XX...","..XXXX..","XXXooXXX","XXXooXXX","..XXXX..","...XX...","...XX..."],
 hudfond:["X.X.X.X.",".o.o.o.o","X.X.X.X.",".o.o.o.o","X.X.X.X.",".o.o.o.o","X.X.X.X.",".o.o.o.o"],
 playerhealth:[".XX..XX.","XXXXXXXX","XXXXXXXX","XXXXXXXX",".XXXXXX.","..XXXX..","...XX...","........"],
+mediaplayer:["........",".XXXXXX.",".X....X.",".X.XX.X.",".X.XX.X.",".XXXXXX.","XXXXXXXX","........"],
 hitboxes:["..XXXXXX","..X....X","XXXXXX.X","X....X.X","X....XXX","X....X..","X....X..","XXXXXX.."],
 invhud:["XX.XX.XX","XX.XX.XX","........","XX.XX.XX","XX.XX.XX","........","XX.XX.XX","XX.XX.XX"],
 potionhud:["..XXXX..","...XX...","..XXXX..",".XXXXXX.","XXooooXX","XXooooXX",".XXXXXX.","........"],

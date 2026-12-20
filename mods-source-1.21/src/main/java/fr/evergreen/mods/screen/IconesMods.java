@@ -59,6 +59,7 @@ public final class IconesMods {
         m.put("glint", new long[] { 0xA96A0AA002800280L, 0x028002800AA0A96AL });
         m.put("hudfond", new long[] { 0x4444222244442222L, 0x4444222244442222L });
         m.put("playerhealth", new long[] { 0xAAAAAAAAAAAA2828L, 0x000002800AA02AA8L });
+        m.put("mediaplayer", new long[] { 0x228820082AA80000L, 0x0000AAAA2AA82288L });
         m.put("hitboxes", new long[] { 0x88028AAA8020AAA0L, 0x0AAA08020802A802L });
         m.put("invhud", new long[] { 0xA28A0000A28AA28AL, 0xA28AA28A0000A28AL });
         m.put("potionhud", new long[] { 0x2AA80AA002800AA0L, 0x00002AA8A55AA55AL });

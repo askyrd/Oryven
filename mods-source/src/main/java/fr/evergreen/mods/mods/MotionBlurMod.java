@@ -61,6 +61,9 @@ public class MotionBlurMod extends HudMod {
 
     @Override
     public void render(DrawContext context, RenderTickCounter tickCounter) {
+        /* « flou » seul : pas de vignette, le vrai flou est dessine par
+           FlouMouvement (apres le monde, avant l'interface). */
+        if ("flou".equals(opt("mode", "flou"))) return;
         if (intensity < 0.02f) return;
 
         MinecraftClient client = MinecraftClient.getInstance();
@@ -89,11 +92,41 @@ public class MotionBlurMod extends HudMod {
         }
     }
 
+    /**
+     * Force du VRAI flou de mouvement, 0 a 0,9 : 0 quand le mod est eteint ou
+     * en mode « vignette ». Lue a chaque image par FlouMouvement.
+     */
+    public static float forceFlou() {
+        if (!fr.evergreen.mods.ModManager.isModEnabled("motionblur")) return 0f;
+        if ("vignette".equals(fr.evergreen.mods.ModManager.option("motionblur", "mode", "flou"))) return 0f;
+        int pct;
+        try {
+            pct = Integer.parseInt(fr.evergreen.mods.ModManager.option("motionblur", "flou", "50"));
+        } catch (NumberFormatException e) {
+            pct = 50;
+        }
+        float base = Math.max(0, Math.min(100, pct)) / 100f * 0.9f;
+        boolean tournant = "1".equals(fr.evergreen.mods.ModManager.option("motionblur", "tournant", "0"));
+        if (tournant) {
+            float i = instance == null ? 0f : instance.intensity;
+            base *= Math.min(1f, i * 1.5f);
+        }
+        return base;
+    }
+
     @Override
     public java.util.List<Reglage> reglages() {
         return Reglage.liste(
-            Reglage.curseur("force", "Intensite",
-                "En pourcents. Au-dela de la moitie, le flou se remarque", 10, 100, 10, 100),
+            Reglage.choix("mode", "Effet",
+                "Vrai flou de mouvement, vignette de vitesse, ou les deux",
+                new String[] { "flou", "vignette", "les deux" },
+                new String[] { "Flou de mouvement", "Vignette", "Les deux" }, "flou"),
+            Reglage.curseur("flou", "Intensite du flou",
+                "En pourcents. Plus haut, la trainee dure plus longtemps", 5, 100, 5, 50),
+            Reglage.bascule("tournant", "Seulement en tournant",
+                "Le flou n'apparait que pendant les mouvements de camera rapides", false),
+            Reglage.curseur("force", "Intensite de la vignette",
+                "En pourcents. Au-dela de la moitie, la vignette se remarque", 10, 100, 10, 100),
             Reglage.curseur("seuil", "Vitesse de declenchement",
                 "En degres par battement. Plus bas, le flou vient plus tot", 4, 40, 2, 14));
     }

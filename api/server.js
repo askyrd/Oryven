@@ -388,6 +388,9 @@ function createApi(options = {}) {
      notifications, relayes par le launcher pour la meme raison que la liste. */
   const onSocial = typeof options.onSocial === "function" ? options.onSocial : null;
   const onNotifs = typeof options.onNotifs === "function" ? options.onNotifs : null;
+  /* Lecteur multimedia de Windows (mod « Media Player ») : etat, pochette, commande. */
+  const onMedia = typeof options.onMedia === "function" ? options.onMedia : null;
+  const onMediaCmd = typeof options.onMediaCmd === "function" ? options.onMediaCmd : null;
 
   /* Ouvrir un dossier du jeu dans l'explorateur.
    *
@@ -705,6 +708,40 @@ function createApi(options = {}) {
       /* Le resultat part tel quel, ok:false compris : le jeu affiche le motif
          (« Vous n'etes plus amis », « trop de messages »...). */
       return json(res, 200, r && typeof r === "object" ? r : { ok: false, error: "indisponible" });
+    }
+
+    /* --- Lecteur multimedia (morceau en cours, pochette, commandes) --- */
+    if (req.method === "GET" && (url.pathname === "/v1/media" || url.pathname === "/v1/media/cover")) {
+      if (!jetonValide(req.headers["x-evergreen-local"])) {
+        store.stats.rejected++;
+        return json(res, 401, { error: "jeton local invalide" });
+      }
+      if (!onMedia) return json(res, 501, { error: "aucun launcher a l'ecoute" });
+      let r;
+      try { r = await onMedia(url.pathname === "/v1/media/cover" ? "cover" : "etat"); }
+      catch (e) { return json(res, 502, { error: "indisponible" }); }
+      return json(res, 200, r && typeof r === "object" ? r : { ok: false });
+    }
+    if (req.method === "POST" && url.pathname === "/v1/media/cmd") {
+      if (!jetonValide(req.headers["x-evergreen-local"])) {
+        store.stats.rejected++;
+        return json(res, 401, { error: "jeton local invalide" });
+      }
+      if (!onMediaCmd) return json(res, 501, { error: "aucun launcher a l'ecoute" });
+      let body;
+      try {
+        body = objetJson(await readBody(req, 256));
+      } catch (e) {
+        if (e && e.tooLarge) return json(res, 413, { error: "corps trop volumineux" });
+        return json(res, 400, { error: "corps illisible" });
+      }
+      /* Liste FERMEE : jamais une commande libre. */
+      const cmd = typeof body.cmd === "string" ? body.cmd : "";
+      if (!/^(toggle|play|pause|next|prev)$/.test(cmd)) return json(res, 400, { error: "commande invalide" });
+      let r;
+      try { r = await onMediaCmd(cmd); }
+      catch (e) { return json(res, 502, { error: "indisponible" }); }
+      return json(res, 200, { ok: !!(r && r.ok) });
     }
 
     /* --- Notifications destinees au jeu ---

@@ -36,7 +36,8 @@
     "VieJoueursMixin",
     "VieTabMixin",
     "HeldItemRendererMixin",
-    "PlayerListHudMixin"
+    "PlayerListHudMixin",
+    "FlouMouvementMixin"
   ],
   "injectors": {
     "defaultRequire": 1
