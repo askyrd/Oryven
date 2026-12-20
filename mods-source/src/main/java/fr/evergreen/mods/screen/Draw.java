@@ -173,6 +173,22 @@ public final class Draw {
 
     /** Decalage horizontal de la rangee i d'un coin de rayon r (cercle). */
     private static int insetCoin(int r, int i) {
+        if (r > 0 && r < 64 && i >= 0 && i < r) {
+            int[] t = CACHE_COIN[r];
+            if (t == null) {
+                t = new int[r];
+                for (int k = 0; k < r; k++) t[k] = calculerInset(r, k);
+                CACHE_COIN[r] = t;
+            }
+            return t[i];
+        }
+        return calculerInset(r, i);
+    }
+
+    /* Calcule une fois par rayon : appele des dizaines de fois par panneau et par image. */
+    private static final int[][] CACHE_COIN = new int[64][];
+
+    private static int calculerInset(int r, int i) {
         final double dy = r - i - 0.5;
         return r - (int) Math.round(Math.sqrt(Math.max(0, (double) r * r - dy * dy)));
     }

@@ -4405,6 +4405,14 @@ async function lancerPartie(versionId) {
     console.warn("Plein ecran non applique : " + (e && e.message));
   }
 
+  /* Preset « FPS max » : une seule fois par instance (voir OptionsJeu.poserPresetFps). */
+  try {
+    const r = OptionsJeu.poserPresetFps(gameDir);
+    if (!r.ok) console.warn("Preset FPS non applique : " + r.error);
+  } catch (e) {
+    console.warn("Preset FPS non applique : " + (e && e.message));
+  }
+
   let cosmeticResult = null;
   try {
     /* Le solde part avec les cosmetiques.
