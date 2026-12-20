@@ -2430,7 +2430,7 @@ body.en-jeu *:not(.toast):not(.toast *), body.en-jeu *::before, body.en-jeu *::a
    periodes) ; la Banque garde son identite : l'argent, les comptes. L'or
    reste un accent (Black, objectifs), jamais un fond. */
 
-.bk-dash, .bk-panneau { animation: bk-entree .28s ease both; }
+.bk-panneau { animation: bk-entree .28s ease both; }
 .bk-dash { display: flex; flex-direction: column; gap: 16px; }
 @keyframes bk-entree { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .bk-dash, .bk-panneau { animation: none; } }

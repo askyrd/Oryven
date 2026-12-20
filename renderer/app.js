@@ -5951,6 +5951,18 @@ async function renderBank() {
   bankPeindreSur();
   bankCadeauxPossibles();
   bkLireInvest();
+  /* Diagnostic : si le tableau de bord reste vide a l'ecran, on le dit avec
+     de quoi comprendre, au lieu de laisser une page blanche. */
+  requestAnimationFrame(() => {
+    const d = $("bkDash");
+    if (!d || $("bank").classList.contains("on") === false) return;
+    if (d.offsetHeight < 20) {
+      bankMessage("Diagnostic banque : tableau de bord vide (" + d.children.length + " blocs, vue "
+        + d.dataset.vue + ", corps " + ($("bankCorps").hidden ? "cache" : "visible")
+        + ", panneau " + ($("bkPanneau").hidden ? "ferme" : "ouvert")
+        + ", compte " + (bankEtat && bankEtat.tier) + ").", "bad");
+    }
+  });
 }
 
 /** Envoie une operation ; rend la reponse. Un seul envoi a la fois. */
