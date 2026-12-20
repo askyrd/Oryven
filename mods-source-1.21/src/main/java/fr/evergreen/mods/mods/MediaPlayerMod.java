@@ -206,8 +206,13 @@ public class MediaPlayerMod extends HudMod {
     /* Touches                                                              */
     /* ------------------------------------------------------------------ */
 
-    private static final String[] CLES = { "touche_pause", "touche_suivant", "touche_precedent" };
-    private static final String[] DEFAUTS = { "KP_5", "KP_6", "KP_4" };
+    /* Litteraux : le test des reglages cherche opt("cle", ...) tel quel. */
+    private String toucheDe(int i) {
+        return i == 0 ? opt("touche_pause", "KP_5")
+             : i == 1 ? opt("touche_suivant", "KP_6")
+             : opt("touche_precedent", "KP_4");
+    }
+
     private static final String[] COMMANDES = { "toggle", "next", "prev" };
 
     @Override
@@ -218,8 +223,8 @@ public class MediaPlayerMod extends HudMod {
             java.util.Arrays.fill(enfoncee, false);
             return;
         }
-        for (int i = 0; i < CLES.length; i++) {
-            final int code = Touches.code(Touches.nomDe(opt(CLES[i], DEFAUTS[i])));
+        for (int i = 0; i < COMMANDES.length; i++) {
+            final int code = Touches.code(Touches.nomDe(toucheDe(i)));
             final boolean bas = code >= 0 && touche(client, code);
             if (bas && !enfoncee[i] && actif) commande(COMMANDES[i]);
             enfoncee[i] = bas;

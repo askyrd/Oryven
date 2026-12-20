@@ -37,7 +37,8 @@
     "VieTabMixin",
     "HeldItemRendererMixin",
     "PlayerListHudMixin",
-    "FlouMouvementMixin"
+    "FlouMouvementMixin",
+    "NickHiderMixin"
   ],
   "injectors": {
     "defaultRequire": 1

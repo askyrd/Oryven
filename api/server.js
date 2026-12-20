@@ -720,7 +720,15 @@ function createApi(options = {}) {
       let r;
       try { r = await onMedia(url.pathname === "/v1/media/cover" ? "cover" : "etat"); }
       catch (e) { return json(res, 502, { error: "indisponible" }); }
-      return json(res, 200, r && typeof r === "object" ? r : { ok: false });
+      const m = r && typeof r === "object" ? r : {};
+      /* Cles explicites : ce que le mod lit est ce que la route rend, et rien d'autre. */
+      if (url.pathname === "/v1/media/cover") {
+        return json(res, 200, { ok: !!m.image, id: m.id || "", image: m.image || "" });
+      }
+      return json(res, 200, {
+        ok: true, actif: !!m.actif, app: m.app || "", titre: m.titre || "", artiste: m.artiste || "",
+        lecture: !!m.lecture, pos: m.pos || 0, duree: m.duree || 0, cover_id: m.cover_id || "",
+      });
     }
     if (req.method === "POST" && url.pathname === "/v1/media/cmd") {
       if (!jetonValide(req.headers["x-evergreen-local"])) {

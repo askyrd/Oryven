@@ -1359,6 +1359,7 @@ public final class ModManager {
         reg("playerhealth", VieJoueursMod::new);
         reg("hitboxes",     HitboxesMod::new);
         reg("mediaplayer",  MediaPlayerMod::new);
+        reg("nickhider",    NickHiderMod::new);
         reg("animations17", Animations17Mod::new);
         reg("itemphysics",  ItemPhysicsMod::new);
         reg("tabeditor",    TabEditorMod::new);

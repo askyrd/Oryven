@@ -29,10 +29,12 @@ public class PlayerListHudMixin {
         try {
             if (entry == null || entry.getProfile() == null) return;
             UUID id = entry.getProfile().id();
-            if (!EverGreenPresence.isBadged(id)) return;
             Text original = cir.getReturnValue();
             if (original == null) return;
-            cir.setReturnValue(BadgeOryven.devant(original));
+            /* Nick Hider : le faux pseudo aussi dans la liste TAB. */
+            original = fr.evergreen.mods.mods.NickHiderMod.remplacer(original);
+            if (EverGreenPresence.isBadged(id)) original = BadgeOryven.devant(original);
+            cir.setReturnValue(original);
         } catch (Throwable t) {
             // Appelee pour chaque joueur a chaque image : jamais d'exception ici.
         }

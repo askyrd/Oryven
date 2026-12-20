@@ -30,7 +30,9 @@
     "VieJoueursMixin",
     "VieTabMixin",
     "HitboxesMixin",
-    "HitboxesJoueursMixin"
+    "HitboxesJoueursMixin",
+    "NickHiderMixin",
+    "NickChatMixin"
   ],
   "injectors": {
     "defaultRequire": 1

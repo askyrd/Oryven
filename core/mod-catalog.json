@@ -223,6 +223,11 @@
         "d": "Morceau en cours (Spotify de bureau...) avec pochette, progression et touches"
       },
       {
+        "id": "nickhider",
+        "n": "Nick Hider",
+        "d": "Remplace ton pseudo par un faux nom dans le chat, le TAB et au-dessus de la tete (visuel, local)"
+      },
+      {
         "id": "hitboxes",
         "n": "Hitboxes",
         "d": "Contour des joueurs, lisible et leger en PvP"
