@@ -115,6 +115,7 @@ public class JsonElement {
     public JsonArray getAsJsonArray() { return null; }
     public String getAsString() { return ""; }
     public int getAsInt() { return 0; }
+    public double getAsDouble() { return 0; }
     public boolean getAsBoolean() { return false; }
     public boolean isJsonObject() { return false; }
     public boolean isJsonArray() { return false; }
@@ -231,6 +232,65 @@ public class Keyboard {
 }"""),
 
 # --- Mixin ---
+# --- Ajouts du 20/12/2026 : flou de mouvement, Media Player, Nick Hider,
+# Block Hit, hitboxes. Memes membres que dans le vrai jar 1.8.9. ---
+("org.lwjgl.opengl", "GL11", """
+public class GL11 {
+    public static final int GL_ALL_ATTRIB_BITS = 0, GL_ENABLE_BIT = 0, GL_COLOR_BUFFER_BIT = 0,
+        GL_CURRENT_BIT = 0, GL_TEXTURE_BIT = 0, GL_TRANSFORM_BIT = 0, GL_DEPTH_BUFFER_BIT = 0,
+        GL_TEXTURE_2D = 0, GL_TEXTURE_MIN_FILTER = 0, GL_TEXTURE_MAG_FILTER = 0, GL_LINEAR = 0,
+        GL_TEXTURE_WRAP_S = 0, GL_TEXTURE_WRAP_T = 0, GL_CLAMP = 0, GL_RGB = 0, GL_UNSIGNED_BYTE = 0,
+        GL_PROJECTION = 0, GL_MODELVIEW = 0, GL_DEPTH_TEST = 0, GL_ALPHA_TEST = 0, GL_LIGHTING = 0,
+        GL_FOG = 0, GL_CULL_FACE = 0, GL_BLEND = 0, GL_SRC_ALPHA = 0, GL_ONE_MINUS_SRC_ALPHA = 0,
+        GL_QUADS = 0;
+    public static void glPushAttrib(int mask) {}
+    public static void glPopAttrib() {}
+    public static int glGenTextures() { return 0; }
+    public static void glDeleteTextures(int t) {}
+    public static void glBindTexture(int target, int t) {}
+    public static void glTexParameteri(int target, int name, int value) {}
+    public static void glTexImage2D(int target, int level, int internal, int w, int h, int border,
+                                    int format, int type, java.nio.ByteBuffer pixels) {}
+    public static void glMatrixMode(int m) {}
+    public static void glPushMatrix() {}
+    public static void glPopMatrix() {}
+    public static void glLoadIdentity() {}
+    public static void glOrtho(double l, double r, double b, double t, double n, double f) {}
+    public static void glDisable(int cap) {}
+    public static void glEnable(int cap) {}
+    public static void glBlendFunc(int s, int d) {}
+    public static void glColor4f(float r, float g, float b, float a) {}
+    public static void glBegin(int mode) {}
+    public static void glEnd() {}
+    public static void glTexCoord2f(float s, float t) {}
+    public static void glVertex2f(float x, float y) {}
+    public static void glCopyTexSubImage2D(int target, int level, int xo, int yo, int x, int y, int w, int h) {}
+}"""),
+
+("org.spongepowered.asm.mixin", "Unique", """
+@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
+public @interface Unique {}"""),
+
+("org.spongepowered.asm.mixin.injection", "ModifyArg", """
+@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
+@java.lang.annotation.Target(java.lang.annotation.ElementType.METHOD)
+public @interface ModifyArg { String method(); At at(); int index() default -1; int require() default -1; }"""),
+
+("net.minecraft.client.render", "GameRenderer", """
+public class GameRenderer {}"""),
+
+("net.minecraft.client.render.item", "HeldItemRenderer", """
+public class HeldItemRenderer {}"""),
+
+("net.minecraft.client.render.entity", "PlayerEntityRenderer", """
+public class PlayerEntityRenderer {}"""),
+
+("net.minecraft.client.render.entity", "EntityRenderDispatcher", """
+public class EntityRenderDispatcher {
+    public void setRenderHitboxes(boolean b) {}
+    public boolean getRenderHitboxes() { return false; }
+}"""),
+
 ("org.spongepowered.asm.mixin", "Mixin", """
 @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
 @java.lang.annotation.Target(java.lang.annotation.ElementType.TYPE)
@@ -252,7 +312,7 @@ public @interface Shadow {}"""),
 # `ordinal` sert quand le meme appel figure plusieurs fois dans la methode.
 ("org.spongepowered.asm.mixin.injection", "At", """
 @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
-public @interface At { String value(); String target() default ""; int ordinal() default -1; int opcode() default -1; }"""),
+public @interface At { String value(); String target() default ""; int ordinal() default -1; int opcode() default -1; Shift shift() default Shift.NONE; public enum Shift { NONE, BEFORE, AFTER, BY } }"""),
 
 ("org.spongepowered.asm.mixin.injection", "Inject", """
 @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
@@ -788,6 +848,7 @@ public class TextRenderer {
        premier vrai build Gradle (reseau + Loom disponibles en local, voir
        le commentaire d'en-tete de Draw.java). */
     public int getStringWidth(String text) { return 0; }
+    public int drawWithShadow(String text, float x, float y, int color) { return 0; }
     public static final int fontHeight = 9;
     /* Forme d'origine (texte, x, y, couleur, ombre) que fr.evergreen.mods.
        compat.DrawContext.drawText relaie telle quelle. */
@@ -998,6 +1059,7 @@ public class ClientPlayerEntity extends net.minecraft.client.network.AbstractCli
        lui-meme commande et message. sendChatCommand(), separe, n'arrive
        qu'avec les commandes signees, bien plus tard. Voir AutoTextMod. */
     public void sendChatMessage(String text) {}
+    public float getHandSwingProgress(float partiel) { return 0f; }
 }"""),
 
 # --- Pile de transformation OpenGL ---
@@ -1300,6 +1362,7 @@ public class NativeImageBackedTexture extends AbstractTexture {
     public NativeImageBackedTexture(int largeur, int hauteur) {}
     public int[] getPixels() { return null; }
     public void upload() {}
+    public void clearGlId() {}
 }"""),
 
 # loadTexture()/close(), pas registerTexture()/destroyTexture() : ces
@@ -1387,6 +1450,8 @@ public class MinecraftClient {
        Loom — un clone neuf, la CI hors reseau — il echouait d entree. Un
        filet qui ne tient que lorsqu on n en a pas besoin ne sert a rien. */
     public static boolean isHudEnabled() { return true; }
+    public int width, height;
+    public net.minecraft.client.render.entity.EntityRenderDispatcher getEntityRenderManager() { return null; }
 
     public net.minecraft.entity.player.ClientPlayerEntity player;
     public net.minecraft.client.world.ClientWorld world;
