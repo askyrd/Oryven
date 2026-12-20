@@ -59,14 +59,14 @@ public final class StyleHud {
      * assez transparent pour ne pas masquer le jeu. Les clients de
      * reference tournent autour de cette valeur.
      */
-    public static int couleurFond = 0x8C000000;
+    public static int couleurFond = 0xB31C1C1E;   // gris iOS (1C1C1E), 70 %
 
     /** Espacement entre le texte et le bord du fond. */
-    public static int espaceH = 3;
-    public static int espaceV = 2;
+    public static int espaceH = 5;
+    public static int espaceV = 3;
 
     /** Coins arrondis. 0 rend un rectangle franc. */
-    public static int rayon = 2;
+    public static int rayon = 6;   // grands coins, facon iOS
 
     /**
      * Crochets autour de la valeur : « [ 120 ] ».
@@ -81,7 +81,7 @@ public final class StyleHud {
     public static boolean ombre = true;
 
     /** Liseré vert a gauche de chaque element (signature Oryven). Reglable dans le mod « Fond du HUD ». */
-    public static boolean accent = true;
+    public static boolean accent = false;
 
     /**
      * Couleur des libelles, quand un mod separe libelle et valeur.
@@ -90,7 +90,7 @@ public final class StyleHud {
      * nombre qu'on lit, le mot ne sert qu'a savoir de quoi il s'agit. Les
      * afficher de la meme facon oblige l'oeil a trier a chaque coup d'oeil.
      */
-    public static int couleurLibelle = 0xFF9CAEA7;
+    public static int couleurLibelle = 0xFF8E8E93;   // gris secondaire iOS
 
     private StyleHud() {
     }
@@ -109,6 +109,8 @@ public final class StyleHud {
         if (rayon > 0) Draw.roundRect(ctx, x, y, w, h, rayon, couleur);
         else           Draw.rect(ctx, x, y, w, h, couleur);
         if (accent && h > 4) Draw.rect(ctx, x, y + 1, 2, h - 2, Draw.ACCENT);
+        /* Liseré clair d'un pixel, comme les cartes d'iOS. */
+        if (couleur >>> 24 > 0x30 && h > 8) Draw.outline(ctx, x, y, w, h, Draw.alpha(0xFFFFFFFF, 26));
     }
 
     public static int hauteurLigne() {
