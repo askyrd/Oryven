@@ -681,7 +681,9 @@ public class EverGreenCosmetiquesScreen extends Screen {
         int y = ty + 22;
         final int tuile = 64, gap = 6, hTuile = tuile + 26;
         final int cols = Math.max(1, (w + gap) / (tuile + gap));
-        final int rangees = (pieces.size() + cols - 1) / cols;
+        /* Sections : Rarissime, Noel, puis le reste. */
+        final List<Object> cells = SectionsBoutique.cellules(pieces, cols);
+        final int rangees = (cells.size() + cols - 1) / cols;
         final int vis = Math.max(1, (bas - y) / (hTuile + gap));
         int max = Math.max(0, rangees - vis);
         if (offsetBoutique > max) offsetBoutique = max;
@@ -690,10 +692,19 @@ public class EverGreenCosmetiquesScreen extends Screen {
         for (int r = offsetBoutique; r < rangees && r < offsetBoutique + vis; r++) {
             for (int c = 0; c < cols; c++) {
                 int i = r * cols + c;
-                if (i >= pieces.size()) break;
-                final BoutiqueEverGreen.Piece p = pieces.get(i);
+                if (i >= cells.size()) break;
+                final Object cellule = cells.get(i);
                 int px = x + c * (tuile + gap);
                 int py = y + (r - offsetBoutique) * (hTuile + gap);
+                if (cellule instanceof String) {
+                    String cell = (String) cellule;
+                    int col = SectionsBoutique.couleurDe(cell);
+                    Draw.text(ctx, SectionsBoutique.texteDe(cell), px, py + hTuile / 2 - 8, col);
+                    Draw.rect(ctx, px, py + hTuile / 2 + 4, cols * (tuile + gap) - gap, 1, Draw.alpha(col, 160));
+                    continue;
+                }
+                if (!(cellule instanceof BoutiqueEverGreen.Piece)) continue;
+                final BoutiqueEverGreen.Piece p = (BoutiqueEverGreen.Piece) cellule;
                 boolean survol = Draw.hover(mouseX, mouseY, px, py, tuile, hTuile);
                 boolean sel = p.id.equals(choisi);
                 int rar = couleurRarete(p.rarete);
@@ -701,7 +712,8 @@ public class EverGreenCosmetiquesScreen extends Screen {
                 Draw.roundRect(ctx, px, py, tuile, hTuile, 3,
                     Draw.alpha(survol || sel ? Draw.SURFACE : Draw.BG2, sel ? 240 : 190));
                 Draw.outline(ctx, px, py, tuile, hTuile,
-                    sel ? Draw.ACCENT_T : survol ? Draw.TEXT2 : Draw.alpha(Draw.LINE, 150));
+                    sel ? Draw.ACCENT_T : p.equipee ? Draw.alpha(Draw.VERT, 200)
+                        : survol ? Draw.TEXT2 : Draw.alpha(Draw.LINE, 150));
                 Draw.vGradient(ctx, px + 3, py + 3, tuile - 6, tuile - 8,
                     Draw.alpha(0xFF000000, 80), Draw.alpha(rar, 50));
                 if (!dessinerVignette(ctx, CoffreEverGreen.piece(p.id), px + 10, py + 6, tuile - 20)) {

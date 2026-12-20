@@ -8360,6 +8360,8 @@ function resumeBoutique(items) {
 const LOT_BOUTIQUE = 48;
 
 let boutiquePieces = [];
+/* La grille a plat : titres de sections et pieces, dans l'ordre d'affichage. */
+let boutiqueEntrees = [];
 let boutiquePosees = 0;
 let boutiqueSentinelle = null;
 let boutiqueObservateur = null;
@@ -8369,28 +8371,68 @@ function arreterObservation() {
   if (boutiqueSentinelle) { boutiqueSentinelle.remove(); boutiqueSentinelle = null; }
 }
 
+/* --- Sections de la boutique : Rarissime (rouge) en tete, puis Noel, puis le reste --- */
+const RE_NOEL = /noel|neige|sapin|bonhomme|flocon|glace|golem de neige|snow|\bice\b|renne|houx|cadeau|santa|christmas|bonnet|polaire/i;
+
+function sectionDe(it) {
+  if (it.rarity === "rarissime") return "rarissime";
+  const cape = /^capes/.test(String(it.id || ""));
+  if (cape && RE_NOEL.test(String(it.id || "") + " " + String(it.name || ""))) return "noel";
+  return "autres";
+}
+
+const SECTIONS = [
+  { id: "rarissime", titre: "Rarissime", cls: "shop-section shop-section-rarissime" },
+  { id: "noel", titre: "Noel", cls: "shop-section shop-section-noel" },
+  { id: "autres", titre: "Les autres pieces", cls: "shop-section" },
+];
+
+function entreesParSection(items) {
+  const par = { rarissime: [], noel: [], autres: [] };
+  for (const it of Array.isArray(items) ? items : []) par[sectionDe(it)].push(it);
+  const sortie = [];
+  for (const s of SECTIONS) {
+    const liste = par[s.id];
+    if (!liste.length) continue;
+    sortie.push({ titre: s.titre, cls: s.cls, n: liste.length });
+    for (const it of liste) sortie.push(it);
+  }
+  return sortie;
+}
+
+function titreSection(e) {
+  return el("h3", e.cls, e.titre + " \u00b7 " + e.n);
+}
+
 function poserLotSuivant() {
   const grid = $("shopGrid");
   if (!grid) return;
 
-  const fin = Math.min(boutiquePosees + LOT_BOUTIQUE, boutiquePieces.length);
+  /* Un lot = LOT_BOUTIQUE pieces ; les titres de section ne comptent pas. */
+  let fin = boutiquePosees;
+  for (let n = 0; fin < boutiqueEntrees.length && n < LOT_BOUTIQUE; fin++) {
+    if (!boutiqueEntrees[fin].titre) n++;
+  }
 
   /* Un fragment : le document n'est touche qu'une fois pour tout le lot,
      au lieu d'une fois par carte. */
   const lot = document.createDocumentFragment();
-  for (let i = boutiquePosees; i < fin; i++) lot.appendChild(pieceCard(boutiquePieces[i]));
+  for (let i = boutiquePosees; i < fin; i++) {
+    const e = boutiqueEntrees[i];
+    lot.appendChild(e.titre ? titreSection(e) : pieceCard(e));
+  }
   boutiquePosees = fin;
 
   if (boutiqueSentinelle) grid.insertBefore(lot, boutiqueSentinelle);
   else grid.appendChild(lot);
 
-  if (boutiquePosees >= boutiquePieces.length) arreterObservation();
+  if (boutiquePosees >= boutiqueEntrees.length) arreterObservation();
 }
 
 function observerLaFin() {
   const grid = $("shopGrid");
   const vue = $("shop");
-  if (!grid || boutiquePosees >= boutiquePieces.length) return;
+  if (!grid || boutiquePosees >= boutiqueEntrees.length) return;
 
   boutiqueSentinelle = el("div", "shop-sentinelle");
   grid.appendChild(boutiqueSentinelle);
@@ -8399,7 +8441,7 @@ function observerLaFin() {
      ancien — on pose tout plutot que de laisser la grille amputee. Mieux
      vaut une page lourde qu'une page incomplete. */
   if (typeof IntersectionObserver !== "function") {
-    while (boutiquePosees < boutiquePieces.length) poserLotSuivant();
+    while (boutiquePosees < boutiqueEntrees.length) poserLotSuivant();
     return;
   }
 
@@ -8437,6 +8479,7 @@ async function renderShop() {
   grid.textContent = "";
 
   boutiquePieces = items;
+  boutiqueEntrees = entreesParSection(items);
   boutiquePosees = 0;
   resumeBoutique(items);
 
@@ -9450,3 +9493,69 @@ majWidgetLangue(false);
 eg.cfgGet().then((c) => {
   if (c && (c.langue === "en" || c.langue === "fr")) { cfg = Object.assign(cfg || {}, { langue: c.langue }); majWidgetLangue(); }
 }).catch(() => {});
+
+/* ------------------------------------------------------------------------
+ * Neige de Noel, dans le launcher seulement (jamais en jeu).
+ *
+ * Des carres blancs qui tombent, comme la neige de Minecraft, sur un canevas
+ * qui laisse passer les clics. Une centaine de flocons, un dessin par image,
+ * a l'arret quand la fenetre est cachee ou que le systeme demande moins
+ * d'animations.
+ * --------------------------------------------------------------------- */
+(function neigeDeNoel() {
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const toile = document.createElement("canvas");
+  toile.id = "neige";
+  toile.setAttribute("aria-hidden", "true");
+  document.body.appendChild(toile);
+  const ctx = toile.getContext("2d");
+  if (!ctx) return;
+
+  let L = 0, H = 0;
+  const flocons = [];
+  const NOMBRE = 110;
+
+  function taille() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    L = window.innerWidth; H = window.innerHeight;
+    toile.width = Math.round(L * dpr); toile.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function flocon(departHaut) {
+    const t = 2 + Math.floor(Math.random() * 3);           // 2 a 4 pixels
+    return {
+      x: Math.random() * L,
+      y: departHaut ? -t - Math.random() * 40 : Math.random() * H,
+      t,
+      v: 22 + t * 12 + Math.random() * 18,                // px par seconde : les gros tombent plus vite
+      d: Math.random() * Math.PI * 2,
+      a: 0.45 + Math.random() * 0.45,
+    };
+  }
+
+  taille();
+  for (let i = 0; i < NOMBRE; i++) flocons.push(flocon(false));
+  window.addEventListener("resize", taille);
+
+  let avant = 0;
+  function image(maintenant) {
+    if (document.hidden) { avant = 0; requestAnimationFrame(image); return; }
+    const dt = avant ? Math.min(0.05, (maintenant - avant) / 1000) : 0.016;
+    avant = maintenant;
+    ctx.clearRect(0, 0, L, H);
+    for (const f of flocons) {
+      f.y += f.v * dt;
+      f.d += dt * 1.2;
+      f.x += Math.sin(f.d) * 12 * dt;
+      if (f.y > H + 6) Object.assign(f, flocon(true));
+      if (f.x < -6) f.x = L + 4; else if (f.x > L + 6) f.x = -4;
+      ctx.globalAlpha = f.a;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(Math.round(f.x), Math.round(f.y), f.t, f.t);
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(image);
+  }
+  requestAnimationFrame(image);
+})();

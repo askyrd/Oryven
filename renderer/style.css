@@ -1170,6 +1170,9 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
   gap: 14px;
   padding-bottom: 28px;
 }
+.shop-section { grid-column: 1 / -1; margin: 10px 0 0; padding: 0 0 6px; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; border-bottom: 1px solid rgba(255,255,255,.12); }
+.shop-section-rarissime { color: #E5342F; border-bottom-color: rgba(229,52,47,.55); }
+.shop-section-noel { color: #7FD6E8; border-bottom-color: rgba(127,214,232,.45); }
 .shop-sentinelle { grid-column: 1 / -1; height: 1px; }
 .shopgrid > .empty { grid-column: 1 / -1; max-width: none; }
 
@@ -3154,3 +3157,6 @@ body.en-jeu *:not(.toast):not(.toast *), body.en-jeu *::before, body.en-jeu *::a
   .ab-grille { grid-template-columns: minmax(0, 420px); }
   .ab-options > .ab-option { flex-basis: 100%; }
 }
+
+/* Neige de Noel : par-dessus tout, sans jamais intercepter un clic. */
+#neige { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 2147483000; }

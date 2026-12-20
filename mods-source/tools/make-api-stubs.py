@@ -267,6 +267,11 @@ public class GL11 {
     public static void glCopyTexSubImage2D(int target, int level, int xo, int yo, int x, int y, int w, int h) {}
 }"""),
 
+("org.lwjgl.opengl", "Display", """
+public class Display {
+    public static int setIcon(java.nio.ByteBuffer[] icons) { return 0; }
+}"""),
+
 ("org.spongepowered.asm.mixin", "Unique", """
 @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)
 public @interface Unique {}"""),

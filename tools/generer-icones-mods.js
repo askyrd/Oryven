@@ -40,6 +40,7 @@ hudfond:["X.X.X.X.",".o.o.o.o","X.X.X.X.",".o.o.o.o","X.X.X.X.",".o.o.o.o","X.X.
 playerhealth:[".XX..XX.","XXXXXXXX","XXXXXXXX","XXXXXXXX",".XXXXXX.","..XXXX..","...XX...","........"],
 nickhider:["........","..XXXX..",".X....X.",".X.XX.X.",".X.XX.X.",".X....X.","..XXXX..","........"],
 mediaplayer:["........",".XXXXXX.",".X....X.",".X.XX.X.",".X.XX.X.",".XXXXXX.","XXXXXXXX","........"],
+nohitdelay:["XXXXXXXX",".X....X.","..X..X..","...XX...","...XX...","..X..X..",".X.XX.X.","XXXXXXXX"],
 hitboxes:["..XXXXXX","..X....X","XXXXXX.X","X....X.X","X....XXX","X....X..","X....X..","XXXXXX.."],
 invhud:["XX.XX.XX","XX.XX.XX","........","XX.XX.XX","XX.XX.XX","........","XX.XX.XX","XX.XX.XX"],
 potionhud:["..XXXX..","...XX...","..XXXX..",".XXXXXX.","XXooooXX","XXooooXX",".XXXXXX.","........"],
@@ -112,3 +113,6 @@ ${cases}    }
 }
 `;
 require('fs').writeFileSync(require('path').join(__dirname,'..','mods-source-1.21','src','main','java','fr','evergreen','mods','screen','IconesMods.java'),src.replace(/\n/g,'\r\n'));
+/* Meme fichier pour l'arbre 1.8.9 : seul l'import du contexte de dessin change. */
+require('fs').writeFileSync(require('path').join(__dirname,'..','mods-source','src','main','java','fr','evergreen','mods','screen','IconesMods.java'),
+  src.replace('import net.minecraft.client.gui.DrawContext;','import fr.evergreen.mods.compat.DrawContext;').replace(/\n/g,'\r\n'));

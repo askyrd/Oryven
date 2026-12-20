@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *
  * renderArmHoldingItem appelle applyEquipAndSwingOffset(equip, 0.0F) dans la
  * pose de blocage a l'epee (troisieme appel de la methode, ordinal 2 : pose
- * neutre, manger/boire, blocage, arc) : la progression du coup y est forcee
+ * neutre 0, manger/boire 1, blocage 2, arc 3) : la progression du coup y est forcee
  * a zero. On lui rend la vraie, lue en tete de methode.
  */
 @Mixin(HeldItemRenderer.class)
@@ -28,7 +28,8 @@ public class HeldItemRendererMixin {
     private void evergreen$lireCoup(float partiel, CallbackInfo ci) {
         try {
             final MinecraftClient c = MinecraftClient.getInstance();
-            if (c != null && c.player != null && Animations17Mod.blockHit()) {
+            if (c != null && c.player != null
+                && (Animations17Mod.blockHit() || Animations17Mod.arc() || Animations17Mod.manger())) {
                 this.evergreen$coup = c.player.getHandSwingProgress(partiel);
             }
         } catch (Throwable ignore) {
@@ -43,6 +44,34 @@ public class HeldItemRendererMixin {
     private float evergreen$blocEtCoup(float coup) {
         try {
             if (Animations17Mod.blockHit()) return this.evergreen$coup;
+        } catch (Throwable ignore) {
+        }
+        return coup;
+    }
+
+    /* Manger / boire : deuxieme appel (ordinal 1). */
+    @ModifyArg(method = "renderArmHoldingItem",
+               at = @At(value = "INVOKE",
+                        target = "Lnet/minecraft/client/render/item/HeldItemRenderer;applyEquipAndSwingOffset(FF)V",
+                        ordinal = 1),
+               index = 1, require = 0)
+    private float evergreen$mangerEtCoup(float coup) {
+        try {
+            if (Animations17Mod.manger()) return this.evergreen$coup;
+        } catch (Throwable ignore) {
+        }
+        return coup;
+    }
+
+    /* Arc : quatrieme appel (ordinal 3). */
+    @ModifyArg(method = "renderArmHoldingItem",
+               at = @At(value = "INVOKE",
+                        target = "Lnet/minecraft/client/render/item/HeldItemRenderer;applyEquipAndSwingOffset(FF)V",
+                        ordinal = 3),
+               index = 1, require = 0)
+    private float evergreen$arcEtCoup(float coup) {
+        try {
+            if (Animations17Mod.arc()) return this.evergreen$coup;
         } catch (Throwable ignore) {
         }
         return coup;

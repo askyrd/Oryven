@@ -156,8 +156,8 @@ console.log("\n=== Rien n'est proposable sans exister sur cette version ===");
      "le seul mod absent d'un arbre reste hitdelay : " + (trie(a.absents) || "aucun"));
   /* Animations 1.7 (Block Hit) n'a pas d'objet en 1.21 : l'epee n'y bloque
      plus. Il est declare absent plutot que propose sans effet. */
-  ok(trie(MPV.pourVersion("1.21.11").absents) === "animations17",
-     "et la 1.21.11 ne s'ecarte que d'animations17 : "
+  ok(trie(MPV.pourVersion("1.21.11").absents) === "animations17, nohitdelay",
+     "et la 1.21.11 ne s'ecarte que d'animations17 et nohitdelay : "
      + (trie(MPV.pourVersion("1.21.11").absents) || "aucun"));
 }
 

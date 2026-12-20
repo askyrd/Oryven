@@ -487,21 +487,30 @@ public class EverGreenBoutiqueScreen extends Screen {
 
         int n = visibles();
         int cols = colonnes();
-        int max = Math.max(0, ((pieces.size() - 1) / cols - rangees() + 1) * cols);
+        /* Sections : Rarissime, Noel, puis le reste. */
+        final List<Object> cells = SectionsBoutique.cellules(pieces, cols);
+        int max = Math.max(0, ((cells.size() - 1) / cols - rangees() + 1) * cols);
         if (offset > max) offset = max;
         if (offset < 0) offset = 0;
 
         int largeur = cols * TUILE_W + (cols - 1) * GAP;
         int x0 = gx + (gw - largeur) / 2;
-        for (int i = offset; i < pieces.size() && i < offset + n; i++) {
+        for (int i = offset; i < cells.size() && i < offset + n; i++) {
             int r = (i - offset) / cols;
             int c = (i - offset) % cols;
-            drawTuile(ctx, pieces.get(i), x0 + c * (TUILE_W + GAP), HAUT + r * (TUILE_H + GAP), mouseX, mouseY);
+            Object o = cells.get(i);
+            int cx = x0 + c * (TUILE_W + GAP), cy = HAUT + r * (TUILE_H + GAP);
+            if (o instanceof BoutiqueEverGreen.Piece) {
+                drawTuile(ctx, (BoutiqueEverGreen.Piece) o, cx, cy, mouseX, mouseY);
+            } else if (o instanceof String) {
+                String cell = (String) o;
+                int col = SectionsBoutique.couleurDe(cell);
+                Draw.text(ctx, SectionsBoutique.texteDe(cell), cx, cy + TUILE_H / 2 - 8, col);
+                Draw.rect(ctx, cx, cy + TUILE_H / 2 + 4, largeur, 1, Draw.alpha(col, 160));
+            }
         }
 
-        int premier = offset + 1;
-        int dernier = Math.min(offset + n, pieces.size());
-        String compte = premier + "-" + dernier + " sur " + pieces.size();
+        String compte = pieces.size() + " piece(s)";
         Draw.text(ctx, compte, gx, height - PIED + 6, Draw.MUTED);
         if (offset > 0) Draw.centered(ctx, "▲", gx + gw / 2, HAUT - 14, Draw.TEXT2);
         if (offset < max) Draw.centered(ctx, "▼", gx + gw / 2, height - PIED + 4, Draw.TEXT2);
@@ -558,7 +567,8 @@ public class EverGreenBoutiqueScreen extends Screen {
         Draw.roundRect(ctx, x, y, TUILE_W, TUILE_H, 3,
             survol || sel ? Draw.alpha(Draw.SURFACE, 245) : Draw.alpha(0xFF141417, 225));
         Draw.outline(ctx, x, y, TUILE_W, TUILE_H,
-            sel ? Draw.ACCENT : (survol ? Draw.alpha(Draw.ACCENT, 120) : Draw.alpha(Draw.LINE, 220)));
+            sel ? Draw.ACCENT : p.equipee ? Draw.alpha(Draw.VERT, 200)
+                : (survol ? Draw.alpha(Draw.ACCENT, 120) : Draw.alpha(Draw.LINE, 220)));
 
         /* La vignette : la texture si la piece en a une, sinon ses initiales
            dans la teinte de son emplacement. Un fond degrade de sa rarete. */
@@ -1066,7 +1076,7 @@ public class EverGreenBoutiqueScreen extends Screen {
             int cols = colonnes();
             offset -= crans * cols;
             if (offset < 0) offset = 0;
-            int total = visible().size();
+            int total = SectionsBoutique.cellules(visible(), cols).size();
             int max = Math.max(0, ((total - 1) / cols - rangees() + 1) * cols);
             if (offset > max) offset = max;
         } finally {

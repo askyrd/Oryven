@@ -359,7 +359,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   $("shopSort").value = "price"; $("shopSort").dispatchEvent(new w.Event("change"));
   await wait(320);
 
-  const first = $("shopGrid").children[0];
+  const first = $("shopGrid").querySelector(".piece");
   logs.push("1re carte (prix bas)   : " + first.querySelector(".piece-name").textContent
             + " / " + first.querySelector(".piece-price").textContent);
 
@@ -367,19 +367,19 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await wait(320);
   logs.push("apres achat, solde     : " + $("coinsN").textContent);
   logs.push("notification affichee  : " + ($("toasts").childElementCount > 0));
-  const c0 = $("shopGrid").children[0];
+  const c0 = $("shopGrid").querySelector(".piece");
   logs.push("bouton devenu          : " + c0.querySelector(".piece-act").textContent);
 
   c0.querySelector(".piece-act").click();
   await wait(300);
-  logs.push("apres equipement       : " + $("shopGrid").children[0].querySelector(".piece-act").textContent);
+  logs.push("apres equipement       : " + $("shopGrid").querySelector(".piece").querySelector(".piece-act").textContent);
 
   // --- Panneau Locker : sans le module 3D (non charge dans ce banc), la
   // boutique doit rester utilisable sans planter, et la selection doit
   // fonctionner en degrade. ---
   logs.push("panneau initial        : " + $("lockerName").textContent);
 
-  const firstCard = $("shopGrid").children[0];
+  const firstCard = $("shopGrid").querySelector(".piece");
   firstCard.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(150);
   logs.push("piece selectionnee     : " + $("lockerName").textContent);
@@ -462,7 +462,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   $("shopCat").value = "capesart"; $("shopCat").dispatchEvent(new w.Event("change"));
   await wait(320);
-  const capeArt = $("shopGrid").children[0];
+  const capeArt = $("shopGrid").querySelector(".piece");
   exige(!!capeArt, "la grille filtree sur les capes illustrees n'est pas vide");
   if (capeArt) {
     exige((capeArt.querySelector(".piece-name").textContent || "").trim().length > 0,

@@ -41,11 +41,27 @@ public class Animations17Mod extends HudMod {
             && !"0".equals(ModManager.option("animations17", "blockhit", "1"));
     }
 
+    /** Frapper (animation du coup) pendant qu'on bande l'arc, comme en 1.7. */
+    public static boolean arc() {
+        return ModManager.isModEnabled("animations17")
+            && !"0".equals(ModManager.option("animations17", "arc", "1"));
+    }
+
+    /** Frapper pendant qu'on mange ou boit, comme en 1.7. */
+    public static boolean manger() {
+        return ModManager.isModEnabled("animations17")
+            && !"0".equals(ModManager.option("animations17", "manger", "1"));
+    }
+
     @Override
     public java.util.List<Reglage> reglages() {
         return Reglage.liste(
             Reglage.bascule("blockhit", "Block Hit 1.7",
-                "L'epee bouge quand on frappe en bloquant, comme en 1.7", true));
+                "L'epee bouge quand on frappe en bloquant, comme en 1.7", true),
+            Reglage.bascule("arc", "Coup avec l'arc bande",
+                "Le bras frappe meme quand on tend l'arc, comme en 1.7", true),
+            Reglage.bascule("manger", "Coup en mangeant ou buvant",
+                "Le bras frappe meme quand on mange ou boit, comme en 1.7", true));
     }
 
     @Override

@@ -38,7 +38,9 @@
     "HeldItemRendererMixin",
     "PlayerListHudMixin",
     "FlouMouvementMixin",
-    "NickHiderMixin"
+    "NickHiderMixin",
+    "FenetreIconeMixin",
+    "NoHitDelayMixin"
   ],
   "injectors": {
     "defaultRequire": 1

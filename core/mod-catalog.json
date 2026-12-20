@@ -175,7 +175,12 @@
       {
         "id": "animations17",
         "n": "Animations 1.7",
-        "d": "Block Hit : l'epee bouge quand on frappe en bloquant (1.8.9)"
+        "d": "Block Hit, arc et manger avec coup : l'epee bouge quand on frappe en bloquant (1.8.9)"
+      },
+      {
+        "id": "nohitdelay",
+        "n": "No Hit Delay",
+        "d": "1.8.9 : plus de delai apres un coup dans le vide, on reclique tout de suite"
       },
       {
         "id": "hitdelay",
