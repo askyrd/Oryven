@@ -284,8 +284,8 @@ public class EverGreenModsScreen extends Screen {
         final int by = PAD + 30;
         final int bw = Math.min(260, width - PAD * 2);
         final int bh = 20;
-        Draw.roundRect(ctx, PAD, by, bw, bh, 3, Draw.BG2);
-        Draw.outline(ctx, PAD, by, bw, bh, recherche.length() > 0 ? Draw.ACCENT : Draw.LINE);
+        Draw.roundRect(ctx, PAD, by, bw, bh, 10, Draw.alpha(0xFFBEBEC8, 40));
+        Draw.outline(ctx, PAD, by, bw, bh, recherche.length() > 0 ? Draw.alpha(Draw.VERT, 200) : Draw.alpha(0xFFFFFFFF, 60));
         if (recherche.length() == 0) {
             Draw.textNoShadow(ctx, "Tape pour chercher un mod", PAD + 8, by + 6, Draw.MUTED);
         } else {
@@ -351,10 +351,10 @@ public class EverGreenModsScreen extends Screen {
         String n = String.valueOf(compte);
         final int w = Draw.width(libelle) + Draw.width(n) + 18;
         boolean survol = Draw.hover(mouseX, mouseY, x, y, w, 16);
-        Draw.roundRect(ctx, x, y, w, 16, 3,
-            choisie ? Draw.alpha(Draw.ACCENT_T, 70)
-                    : survol ? Draw.alpha(Draw.SURFACE, 200) : Draw.alpha(Draw.BG, 170));
-        Draw.outline(ctx, x, y, w, 16, choisie ? Draw.ACCENT_T : Draw.alpha(Draw.LINE, 140));
+        Draw.roundRect(ctx, x, y, w, 16, 8,
+            choisie ? Draw.alpha(0xFFFFFFFF, 80)
+                    : survol ? Draw.alpha(0xFFBEBEC8, 60) : Draw.alpha(0xFFBEBEC8, 30));
+        Draw.outline(ctx, x, y, w, 16, choisie ? Draw.alpha(0xFFFFFFFF, 160) : Draw.alpha(0xFFFFFFFF, 50));
         Draw.textNoShadow(ctx, libelle, x + 6, y + 4, choisie ? Draw.TEXT : Draw.TEXT2);
         Draw.textNoShadow(ctx, n, x + w - 6 - Draw.width(n), y + 4, Draw.MUTED);
         hotspots.add(new Hotspot(x, y, w, 16, action, "categorie-" + libelle));
@@ -440,8 +440,8 @@ public class EverGreenModsScreen extends Screen {
     /* La grille de cartes, facon Lunar                                     */
     /* ------------------------------------------------------------------ */
 
-    private static final int CARTE_MIN = 112;
-    private static final int CARTE_H = 124;
+    private static final int CARTE_MIN = 190;
+    private static final int CARTE_H = 52;
     private static final int CARTE_GAP = 8;
 
     private static final int[] TEINTES = {
@@ -541,67 +541,60 @@ public class EverGreenModsScreen extends Screen {
         final boolean reglable = ModManager.reglable(id);
         final boolean survol = Draw.hover(mouseX, mouseY, x, y, w, CARTE_H);
         final int teinte = teinte(id);
-        final int barreH = 18;
+        final boolean allume = actif || !reglable;
 
-        Draw.roundRect(ctx, x, y, w, CARTE_H, 4,
-            Draw.alpha(survol ? Draw.SURFACE : Draw.BG2, survol ? 235 : 205));
-        Draw.outline(ctx, x, y, w, CARTE_H,
-            survol ? Draw.alpha(teinte, 200) : Draw.alpha(Draw.LINE, 200));
+        /* Carte de verre : grise au repos, lavee de vert quand le mod tourne. */
+        final int fond = allume
+            ? Draw.alpha(Draw.VERT, survol ? 70 : 48)
+            : Draw.alpha(0xFFBEBEC8, survol ? 52 : 34);
+        Draw.roundRect(ctx, x, y, w, CARTE_H, 8, fond);
+        Draw.outline(ctx, x, y, w, CARTE_H, allume
+            ? Draw.alpha(Draw.VERT, survol ? 190 : 120) : Draw.alpha(0xFFFFFFFF, survol ? 90 : 48));
+        Draw.rect(ctx, x + 8, y + 1, w - 16, 1, Draw.alpha(0xFFFFFFFF, allume ? 70 : 50));
 
-        // L'icone : les initiales du mod sur une pastille a la teinte de sa categorie.
-        final int ic = 44;
-        final int ix = x + (w - ic) / 2;
-        final int iy = y + 10;
-        Draw.roundRect(ctx, ix, iy, ic, ic, 6, Draw.alpha(teinte, actif || !reglable ? 70 : 30));
-        Draw.outline(ctx, ix, iy, ic, ic, Draw.alpha(teinte, actif || !reglable ? 200 : 90));
-        final int teinteIcone = actif || !reglable ? teinte : Draw.MUTED;
+        /* La tuile de l'icone, arrondie. */
+        final int ic = 40;
+        final int ix = x + 7;
+        final int iy = y + (CARTE_H - ic) / 2;
+        Draw.roundRect(ctx, ix, iy, ic, ic, 8, allume ? Draw.alpha(Draw.VERT, 60) : Draw.alpha(0xFFFFFFFF, 30));
+        Draw.outline(ctx, ix, iy, ic, ic, Draw.alpha(0xFFFFFFFF, allume ? 70 : 40));
+        final int teinteIcone = allume ? 0xFFFFFFFF : Draw.alpha(0xFFFFFFFF, 190);
         if (!IconesMods.dessiner(ctx, id, ix + (ic - 32) / 2, iy + (ic - 32) / 2, 4, teinteIcone)) {
             String ini = initiales(ModManager.nomMod(id));
-            float k = 2.2f;
-            Draw.grand(ctx, ini, ix + (ic - Draw.largeurGrand(ini, k)) / 2, iy + 14, k, teinteIcone);
+            float k = 2.0f;
+            Draw.grand(ctx, ini, ix + (ic - Draw.largeurGrand(ini, k)) / 2, iy + 13, k, teinteIcone);
         }
 
-        Draw.centered(ctx, Draw.truncate(ModManager.nomMod(id), w - 10), x + w / 2, y + 62,
-                      reglable ? Draw.TEXT : Draw.MUTED);
+        /* L'interrupteur, a droite : vert allume, gris eteint. */
+        final int iw = 30, ih = 16;
+        final int sx = x + w - 8 - iw;
+        final int sy = y + 9;
+        final int tx = ix + ic + 8;
+        final int tl = sx - tx - 6;
+        Draw.text(ctx, Draw.truncate(ModManager.nomMod(id), tl), tx, y + 11, 0xFFFFFFFF);
         String desc = ModManager.descMod(id);
         if (desc.length() > 0) {
-            Draw.centered(ctx, Draw.truncate(desc, w - 10), x + w / 2, y + 76, Draw.MUTED);
+            Draw.textNoShadow(ctx, Draw.truncate(desc, w - (tx - x) - 8), tx, y + 28, Draw.alpha(0xFFFFFFFF, 175));
         }
-
-        // La barre d'etat, en bas.
-        final int by = y + CARTE_H - barreH - 4;
-        final int bx = x + 4;
-        final int bw = w - 8;
-        String etat;
-        int fond, texte;
-        if (!reglable) {
-            boolean inerte = ModManager.indisponible(id);
-            etat = inerte ? "SANS EFFET" : "TOUJOURS ACTIF";
-            fond = Draw.alpha(inerte ? Draw.WARN : Draw.LINE, inerte ? 45 : 160);
-            texte = inerte ? Draw.WARN : Draw.MUTED;
-        } else if (actif) {
-            etat = "ACTIVE";
-            fond = Draw.alpha(Draw.VERT, Draw.hover(mouseX, mouseY, bx, by, bw, barreH) ? 110 : 70);
-            texte = Draw.VERT;
+        if (reglable) {
+            Draw.roundRect(ctx, sx, sy, iw, ih, 8, actif ? 0xFF34C759 : Draw.alpha(0xFF78788C, 200));
+            Draw.roundRect(ctx, actif ? sx + iw - ih + 1 : sx + 1, sy + 1, ih - 2, ih - 2, 7, 0xFFFFFFFF);
         } else {
-            etat = "DESACTIVE";
-            fond = Draw.alpha(0xFFE06060, Draw.hover(mouseX, mouseY, bx, by, bw, barreH) ? 90 : 50);
-            texte = 0xFFFF8A8A;
+            final boolean inerte = ModManager.indisponible(id);
+            final String etat = inerte ? "SANS EFFET" : "TOUJOURS ACTIF";
+            Draw.textNoShadow(ctx, etat, x + w - 8 - Draw.width(etat), y + 5,
+                              inerte ? Draw.WARN : Draw.alpha(0xFFFFFFFF, 150));
         }
-        Draw.roundRect(ctx, bx, by, bw, barreH, 3, fond);
-        Draw.centered(ctx, etat, x + w / 2, by + 5, texte);
-
         if (survol && reglable) {
             String r = "Regler";
-            Draw.textNoShadow(ctx, r, x + w - 6 - Draw.width(r), y + 5, Draw.TEXT2);
+            Draw.textNoShadow(ctx, r, x + w - 8 - Draw.width(r), y + CARTE_H - 12, Draw.alpha(0xFFFFFFFF, 190));
         }
-
         hotspots.add(new Hotspot(x, y, w, CARTE_H, new Runnable() {
             public void run() { ouvrir(id); }
         }, id + "-detail"));
         if (reglable) {
             // Pose APRES la carte : le clic est distribue a l'envers.
-            hotspots.add(new Hotspot(bx, by, bw, barreH, new Runnable() {
+            hotspots.add(new Hotspot(sx - 4, sy - 3, iw + 8, ih + 6, new Runnable() {
                 public void run() { basculer(id); }
             }, id));
         }
