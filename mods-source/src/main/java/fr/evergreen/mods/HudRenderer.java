@@ -109,6 +109,18 @@ public final class HudRenderer {
     private static final int MARGE = 6;
     private static final int BANDE_BASSE = 70;
 
+    /** Les cartes du HUD, de haut en bas : chaque ligne est une carte de verre. */
+    private static final String[][] CARTES = {
+        { "playtime", "invhud", "memory" },
+        { "mediaplayer" },
+        { "tabeditor", "togglesprint", "itemcounter" },
+    };
+
+    private static boolean dansUneCarte(String id) {
+        for (String[] c : CARTES) for (String m : c) if (m.equals(id)) return true;
+        return false;
+    }
+
     /**
      * Place les mods que le joueur n a jamais deplaces, a chaque image.
      *
@@ -132,10 +144,28 @@ public final class HudRenderer {
         int largeurColonne = 0;
         final int bas = hauteurVue - BANDE_BASSE;
 
+        /* Les CARTES : ces mods s'empilent bord a bord, dans cet ordre, en haut a
+           gauche — StyleHud en fait un seul panneau de verre par groupe, comme
+           les cartes iOS. Leur place ne se retient pas : un rangement a la main
+           les separerait de leur carte. */
+        for (int g = 0; g < CARTES.length; g++) {
+            int dansLaCarte = 0;
+            for (int k = 0; k < CARTES[g].length; k++) {
+                HudMod mod = parId(CARTES[g][k]);
+                if (mod == null || !mod.isEnabled() || !mod.dessine()) continue;
+                mod.setPosition(colonneX, curseurY);
+                curseurY += Math.max(StyleHud.hauteurLigne(), mod.hauteur());
+                largeurColonne = Math.max(largeurColonne, Math.max(40, mod.largeur()));
+                dansLaCarte++;
+            }
+            if (dansLaCarte > 0) curseurY += MARGE;
+        }
+
         for (int i = 0; i < mods.size(); i++) {
             HudMod mod = mods.get(i);
             if (!mod.isEnabled()) continue;
             if (!mod.dessine() || !mod.rangeable()) continue;
+            if (dansUneCarte(mod.getModId())) continue;
             if (ModManager.positionRetenue(mod.getModId())) continue;
 
             int h = Math.max(10, mod.hauteur());

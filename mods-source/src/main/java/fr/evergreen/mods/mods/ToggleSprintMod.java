@@ -29,7 +29,7 @@ public class ToggleSprintMod extends HudMod {
 		   qu'elle disparaisse quand elle ne sert pas. */
 		final boolean actif = sprintToggled;
 		if (!actif && opt("masquer_inactif", false)) return;
-		StyleHud.pastille(context, this.x, this.y, "Sprint", actif);
+		StyleHud.paire(context, this.x, this.y, "Sprint", actif ? "ON" : "OFF", actif ? 0xFF34C759 : 0xFF9A9AA4);
 	}
 
 	/* Etat physique de la touche au battement precedent, pour le front

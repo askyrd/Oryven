@@ -92,6 +92,8 @@ public final class IconesMods {
     public static boolean dessiner(DrawContext ctx, String id, int x, int y, int pas, int couleur) {
         final long[] bits = id == null ? null : ICONES.get(id);
         if (bits == null || pas <= 0) return false;
+        /* Icone lisse (traits arrondis) : 24 unites sur les 32 de la case, centree. */
+        if (IconesVives.dessiner(ctx, id, x + pas, y + pas, pas * 6, couleur)) return true;
         final int attenue = Draw.alpha(couleur, 110);
         final int ombre = Draw.alpha(0xFF000000, 110);
         final int reflet = Draw.alpha(0xFFFFFFFF, 70);

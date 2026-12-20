@@ -45,7 +45,7 @@ public class TabEditorMod extends HudMod {
         int suivante = StyleHud.paire(context, this.x, this.y,
                                       "Connectes", String.valueOf(total),
                                       this.color) > 0
-            ? this.y + StyleHud.hauteurLigne() + 1
+            ? this.y + StyleHud.hauteurLigne()
             : this.y;
         /* La ligne de latence double la hauteur du bloc pour une
            information qu'on ne consulte pas en permanence. */
@@ -69,7 +69,7 @@ public class TabEditorMod extends HudMod {
      *  rangement doivent le savoir, sinon le mod du dessous est recouvert. */
     @Override
     public int hauteur() {
-        return (opt("latence", true) ? 2 : 1) * (StyleHud.hauteurLigne() + 1);
+        return (opt("latence", true) ? 2 : 1) * StyleHud.hauteurLigne();
     }
 
     @Override

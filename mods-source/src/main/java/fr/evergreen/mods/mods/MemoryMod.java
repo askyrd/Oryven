@@ -31,7 +31,19 @@ public class MemoryMod extends HudMod {
 		   colonne lisible et une colonne qui deborde. */
 		drawPair(context, "RAM", opt("pourcent", false)
 			? (max <= 0 ? "?" : Math.round(100.0 * used / max) + " %")
-			: used + "/" + max + " Mo");
+			: String.format(java.util.Locale.ROOT, "%.2f Go / %.2f Go", used / 1024.0, max / 1024.0));
+		/* La barre verte sous la ligne, comme les cartes iOS. */
+		final int bx = this.x + StyleHud.espaceH, by = this.y + StyleHud.hauteurLigne() - 1;
+		final int bl = 110;
+		StyleHud.reserver(this.x, by - 1, bl + StyleHud.espaceH * 2, 9);
+		Draw.roundRect(context, bx, by, bl, 5, 2, Draw.alpha(0xFFFFFFFF, 60));
+		final int rempli = max <= 0 ? 0 : (int) Math.round(bl * Math.min(1.0, (double) used / max));
+		if (rempli > 0) Draw.roundRect(context, bx, by, rempli, 5, 2, 0xFF34C759);
+	}
+
+	@Override
+	public int hauteur() {
+		return StyleHud.hauteurLigne() + 8;
 	}
 
 	@Override

@@ -407,6 +407,34 @@ public class MediaPlayerMod extends HudMod {
             if ((i == 0 && aleatoire) || (i == 4 && boucle > 0)) Draw.rect(context, cx[i] - 1, cyb + 9, 3, 2, 0xFFFFFFFF);
             if (survol && clic) commande(cmd[i]);
         }
+        pilule(context);
+    }
+
+    /** La pilule du haut de l'ecran : signal, pochette, titre, temps, pause. */
+    private void pilule(DrawContext context) {
+        if (!opt("pilule", true) || titre.isEmpty()) return;
+        double p = pos;
+        if (lecture) p += (System.currentTimeMillis() - recu) / 1000.0;
+        if (duree > 0) p = Math.min(p, duree);
+        final String t = Draw.truncate(titre, 96);
+        final String tps = temps(p);
+        final int h = 22;
+        final int w = 12 + 8 + 16 + 6 + Draw.width(t) + 10 + Draw.width(tps) + 10 + 10 + 10;
+        final int px = largeurVue(context) - w - 14, py = 8;
+        Draw.roundRect(context, px, py, w, h, 11, StyleHud.couleurFond);
+        Draw.outline(context, px, py, w, h, Draw.alpha(0xFFFFFFFF, 90));
+        Draw.rect(context, px + 11, py + 1, w - 22, 1, Draw.alpha(0xFFFFFFFF, 110));
+        int cx = px + 10;
+        for (int i = 0; i < 3; i++) Draw.rect(context, cx + i * 3, py + 14 - i * 3 - 3, 2, 3 + i * 3, 0xFFFFFFFF);
+        cx += 12;
+        if (!dessinerPochette(cx, py + 3, 16)) Draw.roundRect(context, cx, py + 3, 16, 16, 4, Draw.alpha(0xFFFFFFFF, 60));
+        cx += 22;
+        Draw.text(context, t, cx, py + 7, 0xFFFFFFFF);
+        cx += Draw.width(t) + 10;
+        Draw.textNoShadow(context, tps, cx, py + 7, Draw.alpha(0xFFFFFFFF, 210));
+        cx += Draw.width(tps) + 10;
+        if (lecture) { Draw.rect(context, cx, py + 6, 3, 10, 0xFFFFFFFF); Draw.rect(context, cx + 5, py + 6, 3, 10, 0xFFFFFFFF); }
+        else triangle(context, cx, py + 11, 8, 5, true, 0xFFFFFFFF);
     }
 
     @Override
@@ -422,6 +450,8 @@ public class MediaPlayerMod extends HudMod {
     @Override
     public java.util.List<Reglage> reglages() {
         return Reglage.liste(
+            Reglage.bascule("pilule", "Pilule en haut de l'ecran",
+                "Titre, temps et pause, en haut a droite", true),
             Reglage.bascule("progression", "Barre de progression",
                 "Barre et temps sous le titre", true),
             Reglage.touche("touche_pause", "Touche pause / lecture",

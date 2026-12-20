@@ -53,7 +53,7 @@ public class TabEditorMod extends HudMod {
         /* Deux lignes empilees par le style commun : l'interligne vient de
            StyleHud, il ne se decide plus ici. Le 13 code en dur ne
            correspondait a aucune autre pile du HUD. */
-        StyleHud.paire(context, this.x, this.y + StyleHud.hauteurLigne() + 1,
+        StyleHud.paire(context, this.x, this.y + StyleHud.hauteurLigne(),
                        "Latence", avg + " ms (max " + worst + ")", 0xFF8FA099);
     }
 
@@ -72,7 +72,7 @@ public class TabEditorMod extends HudMod {
      *  rangement doivent le savoir, sinon le mod du dessous est recouvert. */
     @Override
     public int hauteur() {
-        return (opt("latence", true) ? 2 : 1) * (StyleHud.hauteurLigne() + 1);
+        return (opt("latence", true) ? 2 : 1) * StyleHud.hauteurLigne();
     }
 
     @Override

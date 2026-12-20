@@ -253,7 +253,8 @@ console.log("\n=== Les bascules sont des pastilles, pas des phrases ===");
     ["mods/ToggleSneakMod.java", "Sneak"],
   ]) {
     const src = codeSeul(read(f));
-    ok(/StyleHud\.pastille\(/.test(src), mot + " est une pastille");
+    /* 20/12/2026 : Sprint est une ligne de carte (« Sprint : ON », verte), comme la maquette iOS. */
+    ok(mot === "Sprint" ? /StyleHud\.paire\(/.test(src) : /StyleHud\.pastille\(/.test(src), mot + " est une pastille ou une ligne de carte");
     /* La regression : revenir a « Sprint: ON » / « Sprint: OFF », qui
        gaspille la moitie de la largeur a repeter ce que la couleur dit.
 
