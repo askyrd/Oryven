@@ -72,6 +72,7 @@ public final class HudRenderer {
      * ecran existe precisement pour eviter.
      */
     public static void renderHud(DrawContext context, RenderTickCounter tickCounter) {
+        fr.evergreen.mods.perf.FrameStats.image();
         final float facteur = ModManager.facteurEchelle();
         couler(Echelle.virtuel(context.getScaledWindowWidth(), facteur),
                Echelle.virtuel(context.getScaledWindowHeight(), facteur));
@@ -81,8 +82,10 @@ public final class HudRenderer {
             for (int i = 0; i < mods.size(); i++) {
                 HudMod mod = mods.get(i);
                 if (!mod.isEnabled()) continue;
+                final long chrono = fr.evergreen.mods.perf.ModProfiler.debut();
                 try {
                     mod.render(context, tickCounter);
+                    fr.evergreen.mods.perf.ModProfiler.fin(mod.getModId(), chrono);
                 } catch (RuntimeException | LinkageError e) {
                     /* LinkageError aussi : une methode du jeu absente de cette
                        version (NoSuchMethodError) n'est pas une Exception, et
@@ -205,8 +208,10 @@ public final class HudRenderer {
                 try { mod.tickEteint(); } catch (RuntimeException | LinkageError ignore) { }
                 continue;
             }
+            final long chronoTick = fr.evergreen.mods.perf.ModProfiler.debut();
             try {
                 mod.tick();
+                fr.evergreen.mods.perf.ModProfiler.fin(mod.getModId(), chronoTick);
             } catch (RuntimeException | LinkageError e) {
                 fail(mod, "battement", e);
                 i--;

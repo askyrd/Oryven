@@ -62,6 +62,7 @@ public final class HudRenderer {
      * seraient a un endroit dans l'editeur et a un autre en partie.
      */
     public static void renderHud(DrawContext context, RenderTickCounter tickCounter) {
+        fr.evergreen.mods.perf.FrameStats.image();
         final float facteur = ModManager.facteurEchelle();
         final boolean echelle = facteur != 1.0f;
 
@@ -78,7 +79,9 @@ public final class HudRenderer {
                 HudMod mod = mods.get(i);
                 if (!mod.isEnabled()) continue;
                 try {
+                    final long chrono = fr.evergreen.mods.perf.ModProfiler.debut();
                     mod.render(context, tickCounter);
+                    fr.evergreen.mods.perf.ModProfiler.fin(mod.getModId(), chrono);
                 } catch (RuntimeException | LinkageError e) {
                     /* LinkageError aussi : une methode du jeu absente de cette
                        version (NoSuchMethodError) n'est pas une Exception, et
@@ -196,7 +199,9 @@ public final class HudRenderer {
                 continue;
             }
             try {
+                final long chronoTick = fr.evergreen.mods.perf.ModProfiler.debut();
                 mod.tick();
+                fr.evergreen.mods.perf.ModProfiler.fin(mod.getModId(), chronoTick);
             } catch (RuntimeException | LinkageError e) {
                 fail(mod, "battement", e);
                 i--;

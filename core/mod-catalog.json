@@ -113,6 +113,11 @@
         "d": "RAM utilisee"
       },
       {
+        "id": "perfmonitor",
+        "n": "Performance Monitor",
+        "d": "FPS, creux, cout de chaque mod"
+      },
+      {
         "id": "scoreboard",
         "n": "Scoreboard",
         "d": "Tableau de scores"
