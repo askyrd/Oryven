@@ -1323,6 +1323,32 @@ public class EverGreenModsScreen extends Screen {
      * Sans cette surcharge, defiler() n'etait jamais appele et la liste
      * restait figee sur ce qui tenait a l'ecran (voir Molette).
      */
+    /* Clavier : si le jeu n'appelle pas keyPressed (un autre mod, OptiFine...), on le fait ici.
+       Une trace d'une ligne dans evergreen/ecran-mods.log dit ce qui s'est passe. */
+    private boolean cleRecue = false;
+    private boolean traceClavier = false;
+
+    @Override
+    public void handleKeyboard() {
+        cleRecue = false;
+        super.handleKeyboard();
+        final boolean parSuper = cleRecue;
+        try {
+            if (org.lwjgl.input.Keyboard.getEventKeyState()) {
+                if (!parSuper) {
+                    keyPressed(org.lwjgl.input.Keyboard.getEventCharacter(), org.lwjgl.input.Keyboard.getEventKey());
+                }
+                if (!traceClavier) {
+                    traceClavier = true;
+                    final java.io.File dir = new java.io.File(this.client.runDirectory, "evergreen");
+                    dir.mkdirs();
+                    final java.io.FileWriter w = new java.io.FileWriter(new java.io.File(dir, "ecran-mods.log"), true);
+                    try { w.write("clavier : touche " + org.lwjgl.input.Keyboard.getEventKey() + ", keyPressed appele par le jeu = " + parSuper + "\n"); } finally { w.close(); }
+                }
+            }
+        } catch (Throwable ignore) { }
+    }
+
     @Override
     public void handleMouse() {
         super.handleMouse();
@@ -1359,6 +1385,7 @@ public class EverGreenModsScreen extends Screen {
      */
     @Override
     protected void keyPressed(char caractere, int touche) {
+        cleRecue = true;
         /* La capture de touche avant TOUT, y compris la saisie de texte :
            elle doit pouvoir recevoir Echap, Entree ou Alt sans qu'aucun
            autre bloc ne les interprete. */

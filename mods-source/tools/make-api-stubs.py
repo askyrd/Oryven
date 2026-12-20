@@ -209,6 +209,10 @@ public class Mouse {
 ("org.lwjgl.input", "Keyboard", """
 public class Keyboard {
     public static boolean isKeyDown(int keyCode) { return false; }
+    /* Evenement clavier courant (EverGreenModsScreen.handleKeyboard). */
+    public static boolean getEventKeyState() { return false; }
+    public static char getEventCharacter() { return 0; }
+    public static int getEventKey() { return 0; }
     public static final int KEY_C = 46;
     /* B : declenche l'emote (CosmeticEmoteMod). 0x30 en code d'analyse
        DirectInput, meme table que KEY_C au-dessus. */
@@ -1153,6 +1157,7 @@ public class Screen {
        CARACTERE puis le code de touche — l'ordre inverse de ce que suggere
        l'habitude, et sans valeur de retour. */
     public void handleMouse() {}
+    public void handleKeyboard() {}
     protected void keyPressed(char caractere, int touche) {}
     public void close() {}
     public boolean shouldPauseGame() { return true; }
