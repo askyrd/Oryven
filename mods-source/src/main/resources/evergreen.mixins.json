@@ -41,7 +41,8 @@
     "NickHiderMixin",
     "FenetreIconeMixin",
     "NoHitDelayMixin",
-    "SansParticulesMixin"
+    "SansParticulesMixin",
+    "EtiquetteBadgeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

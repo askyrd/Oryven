@@ -441,7 +441,7 @@ public class EverGreenModsScreen extends Screen {
     /* ------------------------------------------------------------------ */
 
     private static final int CARTE_MIN = 112;
-    private static final int CARTE_H = 98;
+    private static final int CARTE_H = 124;
     private static final int CARTE_GAP = 8;
 
     private static final int[] TEINTES = {
@@ -451,7 +451,8 @@ public class EverGreenModsScreen extends Screen {
     /** Nombre de colonnes de la grille. */
     private int colonnesGrille() {
         int w = width - PAD * 2;
-        return Math.max(1, (w + CARTE_GAP) / (CARTE_MIN + CARTE_GAP));
+        /* Au plus cinq cartes par rangee : plus grandes, plus lisibles. */
+        return Math.max(1, Math.min(5, (w + CARTE_GAP) / (CARTE_MIN + CARTE_GAP)));
     }
 
     /** Nombre de rangees de cartes qui tiennent a l'ecran. */
@@ -548,23 +549,23 @@ public class EverGreenModsScreen extends Screen {
             survol ? Draw.alpha(teinte, 200) : Draw.alpha(Draw.LINE, 200));
 
         // L'icone : les initiales du mod sur une pastille a la teinte de sa categorie.
-        final int ic = 30;
+        final int ic = 44;
         final int ix = x + (w - ic) / 2;
-        final int iy = y + 8;
+        final int iy = y + 10;
         Draw.roundRect(ctx, ix, iy, ic, ic, 6, Draw.alpha(teinte, actif || !reglable ? 70 : 30));
         Draw.outline(ctx, ix, iy, ic, ic, Draw.alpha(teinte, actif || !reglable ? 200 : 90));
         final int teinteIcone = actif || !reglable ? teinte : Draw.MUTED;
-        if (!IconesMods.dessiner(ctx, id, ix + (ic - 24) / 2, iy + (ic - 24) / 2, 3, teinteIcone)) {
+        if (!IconesMods.dessiner(ctx, id, ix + (ic - 32) / 2, iy + (ic - 32) / 2, 4, teinteIcone)) {
             String ini = initiales(ModManager.nomMod(id));
-            float k = 1.6f;
-            Draw.grand(ctx, ini, ix + (ic - Draw.largeurGrand(ini, k)) / 2, iy + 9, k, teinteIcone);
+            float k = 2.2f;
+            Draw.grand(ctx, ini, ix + (ic - Draw.largeurGrand(ini, k)) / 2, iy + 14, k, teinteIcone);
         }
 
-        Draw.centered(ctx, Draw.truncate(ModManager.nomMod(id), w - 10), x + w / 2, y + 44,
+        Draw.centered(ctx, Draw.truncate(ModManager.nomMod(id), w - 10), x + w / 2, y + 62,
                       reglable ? Draw.TEXT : Draw.MUTED);
         String desc = ModManager.descMod(id);
         if (desc.length() > 0) {
-            Draw.centered(ctx, Draw.truncate(desc, w - 10), x + w / 2, y + 56, Draw.MUTED);
+            Draw.centered(ctx, Draw.truncate(desc, w - 10), x + w / 2, y + 76, Draw.MUTED);
         }
 
         // La barre d'etat, en bas.

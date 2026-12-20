@@ -869,6 +869,7 @@ public class TextRenderer {
     /* Forme d'origine (texte, x, y, couleur, ombre) que fr.evergreen.mods.
        compat.DrawContext.drawText relaie telle quelle. */
     public int draw(String text, int x, int y, int color, boolean shadow) { return 0; }
+    public int draw(String text, int x, int y, int color) { return 0; }
 }"""),
 
 # Les deux classes ci-dessous — Window et DrawableHelper — sont les

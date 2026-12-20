@@ -196,7 +196,7 @@ console.log("\n=== Les mods arrivent groupes et expliques ===");
      facon Lunar, a la demande du joueur : l'icone du mod, son nom, ce qu'il
      fait, et une barre d'etat verte ou rouge qui bascule. Le reste de la
      carte ouvre les reglages. */
-  ok(/private void drawCarte\(/.test(ec189) && /CARTE_H = 98/.test(ec189),
+  ok(/private void drawCarte\(/.test(ec189) && /CARTE_H = 124/.test(ec189),
      "1.8.9 : l'ecran des mods est une grille de cartes");
   ok(/"ACTIVE"/.test(ec189) && /"DESACTIVE"/.test(ec189)
      && /"SANS EFFET"/.test(ec189) && /"TOUJOURS ACTIF"/.test(ec189),
@@ -223,7 +223,7 @@ console.log("\n=== Les mods arrivent groupes et expliques ===");
      "aucun caractere de controle ne traine dans le source");
 
   /* La meme grille de cartes en 1.21 qu'en 1.8.9. */
-  ok(/private void drawCarte\(/.test(ecran) && /CARTE_H = 98/.test(ecran),
+  ok(/private void drawCarte\(/.test(ecran) && /CARTE_H = 124/.test(ecran),
      "1.21 : les mods s'affichent en grille de cartes");
   ok(/"ACTIVE"/.test(ecran) && /"DESACTIVE"/.test(ecran)
      && /"SANS EFFET"/.test(ecran) && /"TOUJOURS ACTIF"/.test(ecran),

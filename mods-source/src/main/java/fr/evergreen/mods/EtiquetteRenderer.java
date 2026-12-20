@@ -75,6 +75,21 @@ public final class EtiquetteRenderer {
      * @return le texte enveloppe, ou le texte d'origine
      */
     public static String decorer(Entity entity, String texte) {
+        final String colore = decorerStyle(entity, texte);
+        try {
+            if (colore != null && !colore.isEmpty() && entity instanceof PlayerEntity
+                && ((PlayerEntity) entity).getGameProfile() != null
+                && EverGreenPresence.isBadged(((PlayerEntity) entity).getGameProfile().getId())) {
+                /* Place du badge : MARQUE (sans largeur) puis deux espaces, que le dessin remplace par l'icone. */
+                return BadgeOryven.MARQUE + "  " + colore;
+            }
+        } catch (Throwable ignore) {
+            /* Un badge manquant vaut mieux qu'un rendu interrompu. */
+        }
+        return colore;
+    }
+
+    private static String decorerStyle(Entity entity, String texte) {
         try {
             if (texte == null || texte.isEmpty()) return texte;
             if (!ModManager.isModEnabled("cosmeticfx")) return texte;
