@@ -114,6 +114,12 @@ public class MotionBlurMod extends HudMod {
         return base;
     }
 
+    /** Le traitement s'arrete tout seul quand rien ne bouge. */
+    public static boolean adaptatif() {
+        return fr.evergreen.mods.ModManager.isModEnabled("motionblur")
+            && !"false".equals(fr.evergreen.mods.ModManager.option("motionblur", "adaptatif", "true"));
+    }
+
     @Override
     public java.util.List<Reglage> reglages() {
         return Reglage.liste(
@@ -123,6 +129,8 @@ public class MotionBlurMod extends HudMod {
                 new String[] { "Flou de mouvement", "Vignette", "Les deux" }, "flou"),
             Reglage.curseur("flou", "Intensite du flou",
                 "En pourcents. Plus haut, la trainee dure plus longtemps", 5, 100, 5, 50),
+            Reglage.bascule("adaptatif", "Economie quand la camera est immobile",
+                "Ne fait aucun traitement quand ni la vue ni le joueur ne bougent (gain de FPS, sans difference visible)", true),
             Reglage.bascule("tournant", "Seulement en tournant",
                 "Le flou n'apparait que pendant les mouvements de camera rapides", false),
             Reglage.curseur("force", "Intensite de la vignette",

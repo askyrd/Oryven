@@ -305,8 +305,12 @@ public class HeldItemRenderer {}"""),
 ("net.minecraft.client.render.entity", "PlayerEntityRenderer", """
 public class PlayerEntityRenderer {}"""),
 
+("net.minecraft.client.render", "CameraView", """
+public interface CameraView {}"""),
+
 ("net.minecraft.client.render.entity", "EntityRenderDispatcher", """
 public class EntityRenderDispatcher {
+    public boolean shouldRender(net.minecraft.entity.Entity e, net.minecraft.client.render.CameraView v, double x, double y, double z) { return true; }
     public void setRenderHitboxes(boolean b) {}
     public boolean getRenderHitboxes() { return false; }
 }"""),

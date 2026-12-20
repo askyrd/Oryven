@@ -23,6 +23,7 @@ public class SansParticulesMixin {
             at = @At("HEAD"), cancellable = true, require = 0)
     private void evergreen$sansType(int type, double x, double y, double z, double vx, double vy, double vz,
                                     int[] donnees, CallbackInfoReturnable<Particle> cir) {
-        if (RemoveParticlesMod.actif()) cir.setReturnValue(null);
+        if (RemoveParticlesMod.actif()) { cir.setReturnValue(null); return; }
+        if (fr.evergreen.mods.perf.Budgets.refuserParticule(type, x, y, z)) cir.setReturnValue(null);
     }
 }

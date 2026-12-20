@@ -113,6 +113,11 @@
         "d": "RAM utilisee"
       },
       {
+        "id": "perfengine",
+        "n": "Oryven Performance Engine",
+        "d": "Budgets de particules et d'objets au sol, reglables"
+      },
+      {
         "id": "perfmonitor",
         "n": "Performance Monitor",
         "d": "FPS, creux, cout de chaque mod"

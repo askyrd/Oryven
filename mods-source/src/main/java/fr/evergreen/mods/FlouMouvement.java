@@ -29,6 +29,8 @@ public final class FlouMouvement {
     private static int largeur = 0, hauteur = 0;
     private static boolean prete = false;
     private static long derniere = 0;
+    private static double dernierYaw, dernierPitch, dernierX, dernierY, dernierZ;
+    private static int immobiles = 0;
 
     private FlouMouvement() { }
 
@@ -49,6 +51,22 @@ public final class FlouMouvement {
             if (c == null || c.world == null) { prete = false; return; }
             final int w = c.width, h = c.height;
             if (w <= 0 || h <= 0) return;
+            /* Camera immobile : melanger l'image avec la precedente (identique) ne change rien. On saute
+               la copie ET le dessin plein ecran ; la prochaine image en mouvement repart d'une copie neuve. */
+            if (c.player != null && MotionBlurMod.adaptatif()) {
+                final double dr = Math.abs(c.player.yaw - dernierYaw) + Math.abs(c.player.pitch - dernierPitch);
+                final double dp = (c.player.x - dernierX) * (c.player.x - dernierX)
+                    + (c.player.y - dernierY) * (c.player.y - dernierY)
+                    + (c.player.z - dernierZ) * (c.player.z - dernierZ);
+                dernierYaw = c.player.yaw; dernierPitch = c.player.pitch;
+                dernierX = c.player.x; dernierY = c.player.y; dernierZ = c.player.z;
+                if (dr < 0.05 && dp < 1.0e-6) {
+                    immobiles++;
+                    if (immobiles > 2) { prete = false; return; }
+                } else {
+                    immobiles = 0;
+                }
+            }
 
             final long maintenant = System.nanoTime();
             double k = derniere == 0 ? 1.0 : (maintenant - derniere) / 16666666.0;

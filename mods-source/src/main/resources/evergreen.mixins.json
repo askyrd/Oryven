@@ -12,6 +12,7 @@
     "ItemStackTooltipMixin",
     "ChatHudMixin",
     "TooltipAdapteMixin",
+    "ObjetsDistanceMixin",
     "PlayerCapeMixin",
     "LivingEntityRendererWingsMixin",
     "ScoreboardGuardMixin",

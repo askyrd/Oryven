@@ -1324,6 +1324,7 @@ public final class ModManager {
         reg("playtime",     PlaytimeMod::new);
         reg("memory",       MemoryMod::new);
         reg("perfmonitor",  PerfMoniteurMod::new);
+        reg("perfengine",   PerfEngineMod::new);
         reg("lightlevel",   LightLevelMod::new);
         reg("minimap",      MiniMapMod::new);
         reg("directionhud", DirectionHudMod::new);
