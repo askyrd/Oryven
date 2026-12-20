@@ -76,6 +76,8 @@ public class ChatMod extends HudMod {
         return Reglage.liste(
             Reglage.curseur("taille", "Taille du chat",
                 "En pourcents de la taille du jeu", 50, 100, 5, 75),
+            Reglage.curseur("historique", "Historique du chat",
+                "Lignes gardees en memoire (le maximum = illimite ; le jeu en garde 100)", 100, 5100, 100, 5100),
             Reglage.bascule("horodatage", "Horodater les messages",
                 "« [14:32] » devant chaque ligne du chat", true),
             Reglage.choix("format", "Format de l'heure",
@@ -90,6 +92,19 @@ public class ChatMod extends HudMod {
      * chat demande au jeu — dessin ET clics, qui passent par la meme
      * methode : un chat reduit reste cliquable la ou il est dessine.
      */
+    /** Nombre de lignes gardees : 100 mod eteint (le jeu), sinon le reglage ; 5100 et plus = illimite. */
+    public static int limiteHistorique() {
+        if (!fr.evergreen.mods.ModManager.isModEnabled("chat")) return 100;
+        int n;
+        try {
+            n = Integer.parseInt(fr.evergreen.mods.ModManager.option("chat", "historique", "5100"));
+        } catch (NumberFormatException e) {
+            n = 5100;
+        }
+        if (n >= 5100) return Integer.MAX_VALUE;
+        return Math.max(100, n);
+    }
+
     public static float facteurTaille() {
         if (!fr.evergreen.mods.ModManager.isModEnabled("chat")) return 1.0f;
         int pct;

@@ -11,6 +11,7 @@
     "ClientTickMixin",
     "ItemStackTooltipMixin",
     "ChatHudMixin",
+    "TooltipAdapteMixin",
     "PlayerCapeMixin",
     "LivingEntityRendererWingsMixin",
     "ScoreboardGuardMixin",

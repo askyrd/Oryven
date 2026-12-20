@@ -7,6 +7,8 @@ import net.minecraft.text.Text;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Constant;
+import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -50,6 +52,18 @@ public class ChatHudMixin {
         } catch (Throwable t) {
             // Le chat ne doit jamais tomber a cause d'une decoration.
             return message;
+        }
+    }
+
+    /* Historique : le jeu coupe l'historique ET les lignes affichees a 100 (deux « bipush 100 » dans
+       la methode privee, relevees dans le jar mappe). On les remplace par le reglage. */
+    @ModifyConstant(method = "addMessage(Lnet/minecraft/text/Text;IIZ)V",
+                    constant = @Constant(intValue = 100), require = 0)
+    private int evergreen$historique(int d) {
+        try {
+            return ChatMod.limiteHistorique();
+        } catch (Throwable t) {
+            return d;
         }
     }
 
