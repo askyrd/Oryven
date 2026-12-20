@@ -225,14 +225,47 @@ public final class CaptureEverGreen {
      * puisse pas diverger de ce que le jeu vient reellement d'ecrire.
      */
     public static Path fichierDe(Text message) {
+        return fichierDe(message, 0);
+    }
+
+    /* En 1.8.9 le message est une TranslatableText (« Capture d'ecran enregistree sous le nom de %s ») :
+       le lien OPEN_FILE est porte par son ARGUMENT, pas par le message. On cherche donc aussi dans
+       les arguments et les suites, sinon aucun bouton n'etait jamais ajoute. */
+    private static Path fichierDe(Object o, int profondeur) {
         try {
-            if (message == null || message.getStyle() == null) return null;
-            ClickEvent e = message.getStyle().getClickEvent();
-            if (e == null || e.getAction() != ClickEvent.Action.OPEN_FILE) return null;
-            String v = e.getValue();
-            if (v == null || v.isEmpty()) return null;
-            Path p = Paths.get(v);
-            return Files.isRegularFile(p) ? p : null;
+            if (o == null || profondeur > 6) return null;
+            if (o instanceof Text) {
+                Text message = (Text) o;
+                if (message.getStyle() != null) {
+                    ClickEvent e = message.getStyle().getClickEvent();
+                    if (e != null && e.getAction() == ClickEvent.Action.OPEN_FILE) {
+                        String v = e.getValue();
+                        if (v != null && !v.isEmpty()) {
+                            Path p = Paths.get(v);
+                            if (Files.isRegularFile(p)) return p;
+                        }
+                    }
+                }
+                try {
+                    Object args = message.getClass().getMethod("getArgs").invoke(message);
+                    if (args instanceof Object[]) {
+                        for (Object a : (Object[]) args) {
+                            Path p = fichierDe(a, profondeur + 1);
+                            if (p != null) return p;
+                        }
+                    }
+                } catch (Throwable ignore) { }
+                try {
+                    Object sibs = message.getClass().getMethod("getSiblings").invoke(message);
+                    if (sibs instanceof java.util.List) {
+                        for (Object s : (java.util.List<?>) sibs) {
+                            Path p = fichierDe(s, profondeur + 1);
+                            if (p != null) return p;
+                        }
+                    }
+                } catch (Throwable ignore) { }
+            }
+            return null;
         } catch (Throwable t) {
             return null;
         }

@@ -980,6 +980,7 @@ public class PlayerListEntry {
 ("net.minecraft.client.network", "ClientPlayNetworkHandler", """
 public class ClientPlayNetworkHandler {
     public net.minecraft.network.ClientConnection getConnection() { return null; }
+    public net.minecraft.network.ClientConnection getClientConnection() { return null; }
     public java.util.Collection<PlayerListEntry> getPlayerList() { return null; }
     public PlayerListEntry getPlayerListEntry(java.util.UUID uuid) { return null; }
     public PlayerListEntry getPlayerListEntry(String profileName) { return null; }
@@ -1042,7 +1043,10 @@ public class Session {
 }"""),
 
 ("net.minecraft.network", "ClientConnection", """
-public class ClientConnection {}"""),
+public class ClientConnection {
+    public java.net.SocketAddress getAddress() { return null; }
+    public boolean isLocal() { return false; }
+}"""),
 
 ("net.minecraft.client.util", "SkinTextures", """
 public record SkinTextures(net.minecraft.util.Identifier texture,

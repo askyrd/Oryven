@@ -223,13 +223,28 @@ public final class EverGreenPresence {
 
     /* ------------------------------------------------------------------ */
 
-    /** Adresse du serveur courant, ou null en solo. */
+/** Adresse du serveur courant, ou null en solo. */
     private static String currentServer() {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client == null) return null;
         ServerInfo info = client.getCurrentServerEntry();
-        if (info == null || info.address == null || info.address.isBlank()) return null;
-        return info.address;
+        if (info != null && info.address != null && !info.address.trim().isEmpty()) return info.address;
+        /* Le launcher lance le jeu avec « --server » : le jeu n'a alors AUCUNE fiche de serveur
+           (voir ServerListMixin), et on croyait toujours etre en solo — ni annonce, ni badge, ni
+           cosmetiques des autres. On lit donc l'adresse de la connexion elle-meme. */
+        try {
+            if (client.isInSingleplayer() || client.getNetworkHandler() == null) return null;
+            net.minecraft.network.ClientConnection c = client.getNetworkHandler().getConnection();
+            if (c == null || c.isLocal()) return null;
+            java.net.SocketAddress a = c.getAddress();
+            if (!(a instanceof java.net.InetSocketAddress)) return null;
+            java.net.InetSocketAddress isa = (java.net.InetSocketAddress) a;
+            String h = isa.getHostString();
+            if (h == null || h.trim().isEmpty()) return null;
+            return isa.getPort() == 25565 || isa.getPort() <= 0 ? h : h + ":" + isa.getPort();
+        } catch (Throwable e) {
+            return null;
+        }
     }
 
     private static void announce() {
