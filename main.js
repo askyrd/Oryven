@@ -4415,7 +4415,9 @@ async function lancerPartie(versionId) {
 
   /* Profil de performance (Qualite / Equilibre / PvP / Ultra) : applique une fois par changement de profil. */
   try {
-    const r = ProfilsPerf.appliquer(gameDir, ProfilsPerf.PROFILS.includes(cfg.perfProfil) ? cfg.perfProfil : (cfg.perfProfil === "manuel" ? "manuel" : "pvp"));
+    /* Seulement en 1.8.x : les cles d'options (ao, particles, mipmapLevels...) n'ont pas le meme format apres. */
+    const est18 = /(^|-)1\.8(\.\d+)?$/.test(String(versionId || ""));
+    const r = !est18 ? { ok: true, change: false } : ProfilsPerf.appliquer(gameDir, ProfilsPerf.PROFILS.includes(cfg.perfProfil) ? cfg.perfProfil : (cfg.perfProfil === "manuel" ? "manuel" : "pvp"));
     if (!r.ok) console.warn("Profil de performance non applique : " + r.error);
   } catch (e) {
     console.warn("Profil de performance non applique : " + (e && e.message));

@@ -121,6 +121,9 @@ public final class CompagnonRenderer {
         }
         CACHE.clear();
         ABSENTS.clear();
+        PNG_PRETS.clear();
+        PNG_ECHECS.clear();
+        PNG_EN_COURS.clear();
     }
 
     /**
@@ -221,7 +224,26 @@ public final class CompagnonRenderer {
             return null;
         }
 
-        InputStream in = null;
+        /* Le PNG se decode sur un fil a part ; tant qu'il n'est pas pret, le compagnon n'apparait pas
+           (quelques images), au lieu de bloquer le rendu le temps d'une lecture de disque. */
+        final BufferedImage image = PNG_PRETS.get(style);
+        if (image == null) {
+            if (PNG_ECHECS.contains(style)) { ABSENTS.put(style, Boolean.TRUE); return null; }
+            if (PNG_EN_COURS.add(style)) {
+                final String cle = style;
+                final Path fichier = png;
+                DECODEUR.execute(() -> {
+                    try (InputStream flux = Files.newInputStream(fichier)) {
+                        BufferedImage lu = ImageIO.read(flux);
+                        if (lu == null) PNG_ECHECS.add(cle); else PNG_PRETS.put(cle, lu);
+                    } catch (Throwable t) {
+                        PNG_ECHECS.add(cle);
+                    }
+                });
+            }
+            return null;
+        }
+
         try {
             String raw = new String(Files.readAllBytes(json), StandardCharsets.UTF_8);
             JsonObject root = new JsonParser().parse(raw).getAsJsonObject();
@@ -261,10 +283,6 @@ public final class CompagnonRenderer {
 
             if (parties.isEmpty()) { ABSENTS.put(style, Boolean.TRUE); return null; }
 
-            in = Files.newInputStream(png);
-            BufferedImage image = ImageIO.read(in);
-            if (image == null) { ABSENTS.put(style, Boolean.TRUE); return null; }
-
             MinecraftClient client = MinecraftClient.getInstance();
             if (client == null || client.getTextureManager() == null) return null;
 
@@ -273,6 +291,7 @@ public final class CompagnonRenderer {
 
             Modele m = new Modele(racine, id);
             CACHE.put(style, m);
+            PNG_PRETS.remove(style);
             EverGreenModsEntrypoint.LOGGER.info(
                 "Compagnon charge : " + style + " — " + parties.size() + " boites");
             return m;
@@ -285,10 +304,17 @@ public final class CompagnonRenderer {
                 "Modele de compagnon illisible (" + style + ") — particule conservee.");
             return null;
 
-        } finally {
-            if (in != null) {
-                try { in.close(); } catch (Exception ignored) { }
-            }
         }
     }
+
+    private static final java.util.concurrent.ExecutorService DECODEUR =
+        java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "Oryven-Compagnons");
+            t.setDaemon(true);
+            t.setPriority(Thread.MIN_PRIORITY);
+            return t;
+        });
+    private static final Map<String, BufferedImage> PNG_PRETS = new java.util.concurrent.ConcurrentHashMap<String, BufferedImage>();
+    private static final java.util.Set<String> PNG_ECHECS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final java.util.Set<String> PNG_EN_COURS = java.util.concurrent.ConcurrentHashMap.newKeySet();
 }

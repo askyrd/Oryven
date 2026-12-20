@@ -117,7 +117,7 @@ public class MotionBlurMod extends HudMod {
     /** Le traitement s'arrete tout seul quand rien ne bouge. */
     public static boolean adaptatif() {
         return fr.evergreen.mods.ModManager.isModEnabled("motionblur")
-            && !"false".equals(fr.evergreen.mods.ModManager.option("motionblur", "adaptatif", "true"));
+            && !"0".equals(fr.evergreen.mods.ModManager.option("motionblur", "adaptatif", "1"));
     }
 
     @Override

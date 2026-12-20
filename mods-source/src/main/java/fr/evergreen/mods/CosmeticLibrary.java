@@ -251,7 +251,7 @@ public final class CosmeticLibrary {
         }
 
         /* Budget d'envoi a la carte graphique, remis a zero a chaque image. */
-        final long numero = fr.evergreen.mods.perf.FrameStats.numero();
+        final long numero = System.nanoTime() / 8_000_000L;   // fenetre de 8 ms, independante du HUD (F1)
         if (numero != imageBudget) {
             imageBudget = numero;
             budgetRestant = BUDGET_PAR_IMAGE;

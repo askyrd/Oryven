@@ -22,8 +22,9 @@ public final class Budgets {
     private Budgets() {
     }
 
+    /* Les cases cochables sont rangees en « 1 » / « 0 » (voir HudMod.opt), pas en « true » / « false ». */
     private static boolean actif(String cle) {
-        return ModManager.isModEnabled("perfengine") && "true".equals(ModManager.option("perfengine", cle, "true"));
+        return ModManager.isModEnabled("perfengine") && "1".equals(ModManager.option("perfengine", cle, "1"));
     }
 
     private static int entier(String cle, int defaut) {
@@ -32,6 +33,22 @@ public final class Budgets {
         } catch (NumberFormatException e) {
             return defaut;
         }
+    }
+
+    /* Reglages relus une fois par fenetre de 50 ms, pas a chaque particule (il peut y en avoir des milliers par seconde). */
+    private static boolean parOn = false, objOn = false;
+    private static int parMax = 160, parDist = 32, objDist = 32;
+    private static long relu = -1;
+
+    private static void relire() {
+        final long f = System.nanoTime() / 50_000_000L;
+        if (f == relu) return;
+        relu = f;
+        parOn = actif("particules");
+        objOn = actif("objets");
+        parMax = entier("particulesMax", 160);
+        parDist = entier("particulesDist", 32);
+        objDist = entier("objetsDist", 32);
     }
 
     /**
@@ -45,7 +62,8 @@ public final class Budgets {
     /** Vrai si cette particule ne doit PAS etre creee. */
     public static boolean refuserParticule(int type, double x, double y, double z) {
         try {
-            if (!actif("particules")) return false;
+            relire();
+            if (!parOn) return false;
             final MinecraftClient c = MinecraftClient.getInstance();
             if (c == null || c.player == null) return false;
             final long f = System.nanoTime() / 50_000_000L;
@@ -56,9 +74,9 @@ public final class Budgets {
             }
             final boolean prio = prioritaire(type);
             final double dx = x - c.player.x, dy = y - c.player.y, dz = z - c.player.z;
-            final double portee = entier("particulesDist", 32) * (prio ? 2.0 : 1.0);
+            final double portee = parDist * (prio ? 2.0 : 1.0);
             if (dx * dx + dy * dy + dz * dz > portee * portee) return true;
-            final int max = entier("particulesMax", 160);
+            final int max = parMax;
             if (prio) return ++prioritaires > max * 3;
             return ++normales > max;
         } catch (Throwable t) {
@@ -69,8 +87,9 @@ public final class Budgets {
     /** Vrai si cet objet au sol est trop loin pour valoir son dessin. */
     public static boolean refuserObjet(double ex, double ey, double ez, double cx, double cy, double cz) {
         try {
-            if (!actif("objets")) return false;
-            final double max = entier("objetsDist", 32);
+            relire();
+            if (!objOn) return false;
+            final double max = objDist;
             final double dx = ex - cx, dy = ey - cy, dz = ez - cz;
             return dx * dx + dy * dy + dz * dz > max * max;
         } catch (Throwable t) {
