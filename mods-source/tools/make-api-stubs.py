@@ -197,6 +197,8 @@ public class GLFW {
 ("org.lwjgl.input", "Mouse", """
 public class Mouse {
     public static boolean isButtonDown(int button) { return false; }
+    public static int getX() { return 0; }
+    public static int getY() { return 0; }
     public static int getDWheel() { return 0; }
     /* getDWheel() CONSOMME l'accumulateur global : appele depuis un ecran,
        il vole la molette au jeu. La file d'evenements, elle, se lit sans
@@ -270,6 +272,15 @@ public class GL11 {
 ("org.lwjgl.opengl", "Display", """
 public class Display {
     public static int setIcon(java.nio.ByteBuffer[] icons) { return 0; }
+}"""),
+
+("net.minecraft.client.particle", "Particle", """
+public class Particle {}"""),
+
+("net.minecraft.client.particle", "ParticleManager", """
+public class ParticleManager {
+    public void addParticle(Particle p) {}
+    public Particle addParticle(int type, double x, double y, double z, double vx, double vy, double vz, int... d) { return null; }
 }"""),
 
 ("org.spongepowered.asm.mixin", "Unique", """

@@ -8,7 +8,7 @@ import fr.evergreen.mods.compat.DrawContext;
 import fr.evergreen.mods.compat.RenderTickCounter;
 
 /**
- * Vie des joueurs : afficher ou masquer les coeurs des AUTRES joueurs.
+ * Vie des joueurs : le nombre de coeurs sous le pseudo des AUTRES joueurs.
  *
  * Deux endroits les montrent : la ligne sous le pseudo (objectif « sous le
  * nom » du tableau des scores) et la colonne de la liste TAB. Deux mixins
@@ -31,19 +31,22 @@ public class VieJoueursMod extends HudMod {
     public void tick() {
     }
 
-    /** Vrai quand les coeurs des autres joueurs doivent etre caches. */
-    public static boolean masquer() {
-        /* Par defaut les coeurs sont caches, mod allume ou non (demande) :
-           seul le mod allume ET la case cochee les rend. */
-        if (!ModManager.isModEnabled("playerhealth")) return true;
-        return !"1".equals(ModManager.option("playerhealth", "afficher", "0"));
+    /** Vrai quand la vie sous le pseudo doit etre cachee : jamais par defaut, seulement si le mod est allume et la case decochee. */
+    public static boolean masquerSousPseudo() {
+        if (!ModManager.isModEnabled("playerhealth")) return false;
+        return "0".equals(ModManager.option("playerhealth", "afficher", "1"));
+    }
+
+    /** Aucun coeur dans la liste TAB, quoi qu'il arrive (demande). */
+    public static boolean masquerTab() {
+        return true;
     }
 
     @Override
     public java.util.List<Reglage> reglages() {
         return Reglage.liste(
-            Reglage.bascule("afficher", "Afficher la vie des joueurs",
-                "Decoche : plus aucun coeur sous les pseudos ni dans la liste TAB", false));
+            Reglage.bascule("afficher", "Vie sous les pseudos",
+                "Le nombre de coeurs sous le pseudo des joueurs (jamais dans la liste TAB)", true));
     }
 
     @Override

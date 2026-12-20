@@ -40,7 +40,8 @@
     "FlouMouvementMixin",
     "NickHiderMixin",
     "FenetreIconeMixin",
-    "NoHitDelayMixin"
+    "NoHitDelayMixin",
+    "SansParticulesMixin"
   ],
   "injectors": {
     "defaultRequire": 1

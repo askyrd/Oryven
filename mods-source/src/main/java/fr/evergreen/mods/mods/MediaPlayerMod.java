@@ -41,8 +41,8 @@ import java.util.Base64;
  */
 public class MediaPlayerMod extends HudMod {
 
-    private static final int LARGEUR = 190;
-    private static final int HAUTEUR = 48;
+    private static final int LARGEUR = 206;
+    private static final int HAUTEUR = 76;
     private static final int PAUSE_MS = 1000;
     private static final int TIMEOUT_MS = 2000;
 
@@ -288,39 +288,95 @@ public class MediaPlayerMod extends HudMod {
         return (t / 60) + ":" + (t % 60 < 10 ? "0" : "") + (t % 60);
     }
 
+    /* ---- Boutons cliquables (quand un ecran est ouvert : chat, pause, HUD) ---- */
+    private static boolean sourisAvant = false;
+
+    private static void triangle(DrawContext c, int x, int cy, int largeur, int demi, boolean droite, int couleur) {
+        for (int i = 0; i < largeur; i++) {
+            final int h = Math.max(1, Math.round(2f * demi * (1f - (float) i / largeur)));
+            final int xx = droite ? x + i : x + largeur - 1 - i;
+            Draw.rect(c, xx, cy - h / 2, 1, h, couleur);
+        }
+    }
+
+    private static void icone(DrawContext c, int sorte, int cx, int cy, int couleur) {
+        if (sorte == 0) {            // precedent : deux triangles vers la gauche
+            triangle(c, cx - 7, cy, 6, 5, false, couleur);
+            triangle(c, cx - 1, cy, 6, 5, false, couleur);
+        } else if (sorte == 1) {     // lecture : triangle
+            triangle(c, cx - 4, cy, 9, 6, true, couleur);
+        } else if (sorte == 2) {     // pause : deux barres
+            Draw.rect(c, cx - 5, cy - 6, 4, 12, couleur);
+            Draw.rect(c, cx + 1, cy - 6, 4, 12, couleur);
+        } else {                     // suivant : deux triangles vers la droite
+            triangle(c, cx - 5, cy, 6, 5, true, couleur);
+            triangle(c, cx + 1, cy, 6, 5, true, couleur);
+        }
+    }
+
     @Override
     public void render(DrawContext context, RenderTickCounter tickCounter) {
         if (!actif) return;
         chargerPochette();
 
         final int px = this.x, py = this.y;
-        Draw.roundRect(context, px, py, LARGEUR, HAUTEUR, 4, Draw.alpha(0xFF0B0F0D, 190));
-        Draw.outline(context, px, py, LARGEUR, HAUTEUR, Draw.alpha(0xFFFFFFFF, 40));
+        /* Style iOS : carte sombre translucide aux grands coins, liseré fin, texte blanc. */
+        Draw.roundRect(context, px, py, LARGEUR, HAUTEUR, 8, Draw.alpha(0xFF1C1C1E, 225));
+        Draw.outline(context, px, py, LARGEUR, HAUTEUR, Draw.alpha(0xFFFFFFFF, 28));
 
-        final int cote = 38;
-        if (!dessinerPochette(px + 5, py + 5, cote)) {
-            Draw.rect(context, px + 5, py + 5, cote, cote, Draw.alpha(0xFFFFFFFF, 20));
-            Draw.centered(context, "\u266a", px + 5 + cote / 2, py + 5 + cote / 2 - 4, Draw.alpha(this.color, 160));
+        final int cote = 44;
+        if (!dessinerPochette(px + 8, py + 8, cote)) {
+            Draw.roundRect(context, px + 8, py + 8, cote, cote, 6, Draw.alpha(0xFFFFFFFF, 24));
+            Draw.centered(context, "\u266a", px + 8 + cote / 2, py + 8 + cote / 2 - 4, Draw.alpha(0xFFFFFFFF, 160));
         }
 
-        final int tx = px + 5 + cote + 7;
-        final int tl = LARGEUR - (tx - px) - 6;
-        Draw.text(context, Draw.truncate(titre, tl), tx, py + 7, this.color | 0xFF000000);
-        Draw.textNoShadow(context, Draw.truncate(artiste, tl), tx, py + 18, Draw.alpha(0xFFFFFFFF, 130));
+        final int tx = px + 8 + cote + 9;
+        final int tl = LARGEUR - (tx - px) - 8;
+        Draw.text(context, Draw.truncate(titre, tl), tx, py + 9, 0xFFFFFFFF);
+        Draw.textNoShadow(context, Draw.truncate(artiste, tl), tx, py + 20, Draw.alpha(0xFFFFFFFF, 140));
 
         double p = pos;
         if (lecture) p += (System.currentTimeMillis() - recu) / 1000.0;
         if (duree > 0) p = Math.min(p, duree);
-        if (!opt("progression", true)) return;
-        final int by = py + 31;
-        Draw.rect(context, tx, by, tl, 3, Draw.alpha(0xFFFFFFFF, 40));
-        if (duree > 0) {
-            final int rempli = (int) Math.round(tl * Math.max(0, Math.min(1, p / duree)));
-            Draw.rect(context, tx, by, rempli, 3, 0xFF1ED760);
+        if (opt("progression", true)) {
+            final int by = py + 33;
+            Draw.roundRect(context, tx, by, tl, 3, 1, Draw.alpha(0xFFFFFFFF, 55));
+            if (duree > 0) {
+                final int rempli = (int) Math.round(tl * Math.max(0, Math.min(1, p / duree)));
+                if (rempli > 0) Draw.roundRect(context, tx, by, rempli, 3, 1, 0xFFFFFFFF);
+            }
+            Draw.textNoShadow(context, temps(p), tx, by + 5, Draw.alpha(0xFFFFFFFF, 110));
+            final String fin = duree > 0 ? "-" + temps(Math.max(0, duree - p)) : "";
+            Draw.textNoShadow(context, fin, tx + tl - Draw.width(fin), by + 5, Draw.alpha(0xFFFFFFFF, 110));
         }
-        Draw.textNoShadow(context, temps(p), tx, by + 6, Draw.alpha(0xFFFFFFFF, 110));
-        final String fin = duree > 0 ? temps(duree) : "";
-        Draw.textNoShadow(context, fin, tx + tl - Draw.width(fin), by + 6, Draw.alpha(0xFFFFFFFF, 110));
+
+        /* Les trois boutons, sous le titre : precedent, pause / lecture, suivant. */
+        final MinecraftClient client = MinecraftClient.getInstance();
+        int sx = -1000, sy = -1000;
+        boolean bas = false;
+        try {
+            if (client != null && client.currentScreen != null) {
+                sx = (int) (org.lwjgl.input.Mouse.getX() * (double) largeurVue(context) / client.width);
+                sy = (int) ((client.height - org.lwjgl.input.Mouse.getY()) * (double) hauteurVue(context) / client.height);
+                bas = org.lwjgl.input.Mouse.isButtonDown(0);
+            }
+        } catch (Throwable ignore) {
+            bas = false;
+        }
+        final boolean clic = bas && !sourisAvant;
+        sourisAvant = bas;
+
+        final int cyb = py + HAUTEUR - 14;
+        final int centre = tx + tl / 2;
+        final int[] cx = { centre - 26, centre, centre + 26 };
+        final String[] cmd = { "prev", "toggle", "next" };
+        for (int i = 0; i < 3; i++) {
+            final boolean survol = sx >= cx[i] - 11 && sx <= cx[i] + 11 && sy >= cyb - 9 && sy <= cyb + 9;
+            if (survol) Draw.roundRect(context, cx[i] - 11, cyb - 9, 22, 18, 5, Draw.alpha(0xFFFFFFFF, 38));
+            icone(context, i == 1 ? (lecture ? 2 : 1) : (i == 0 ? 0 : 3), cx[i], cyb,
+                  survol ? 0xFFFFFFFF : Draw.alpha(0xFFFFFFFF, 215));
+            if (survol && clic) commande(cmd[i]);
+        }
     }
 
     @Override

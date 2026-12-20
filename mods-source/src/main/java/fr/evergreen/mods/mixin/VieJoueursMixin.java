@@ -21,7 +21,7 @@ public class VieJoueursMixin {
               require = 0)
     private ScoreboardObjective evergreen$sansVie(Scoreboard tableau, int slot) {
         try {
-            if (VieJoueursMod.masquer()) return null;
+            if (VieJoueursMod.masquerSousPseudo()) return null;
         } catch (Throwable ignore) {
         }
         return tableau.getObjectiveForSlot(slot);

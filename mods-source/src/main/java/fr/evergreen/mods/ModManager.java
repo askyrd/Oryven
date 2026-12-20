@@ -1360,6 +1360,7 @@ public final class ModManager {
         reg("hitboxes",     HitboxesMod::new);
         reg("mediaplayer",  MediaPlayerMod::new);
         reg("nickhider",    NickHiderMod::new);
+        reg("removeparticles", RemoveParticlesMod::new);
         reg("nohitdelay",   NoHitDelayMod::new);
         reg("animations17", Animations17Mod::new);
         reg("itemphysics",  ItemPhysicsMod::new);

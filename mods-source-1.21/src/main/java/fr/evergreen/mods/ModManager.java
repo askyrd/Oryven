@@ -1160,6 +1160,7 @@ public final class ModManager {
         reg("hitboxes",     HitboxesMod::new);
         reg("mediaplayer",  MediaPlayerMod::new);
         reg("nickhider",    NickHiderMod::new);
+        reg("removeparticles", RemoveParticlesMod::new);
         reg("bossbar",      BossBarMod::new);
         reg("tabeditor",    TabEditorMod::new);
         reg("itemphysics",  ItemPhysicsMod::new);

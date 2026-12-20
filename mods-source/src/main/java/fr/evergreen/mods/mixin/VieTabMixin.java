@@ -20,7 +20,7 @@ public class VieTabMixin {
                     at = @At("HEAD"), argsOnly = true, require = 0)
     private ScoreboardObjective evergreen$sansVie(ScoreboardObjective objectif) {
         try {
-            if (VieJoueursMod.masquer()) return null;
+            if (VieJoueursMod.masquerTab()) return null;
         } catch (Throwable ignore) {
         }
         return objectif;

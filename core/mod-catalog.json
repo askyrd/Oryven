@@ -183,6 +183,11 @@
         "d": "1.8.9 : plus de delai apres un coup dans le vide, on reclique tout de suite"
       },
       {
+        "id": "removeparticles",
+        "n": "Remove Particles",
+        "d": "Supprime toutes les particules du jeu (fumee, coups, blocs casses...)"
+      },
+      {
         "id": "hitdelay",
         "n": "Hit Delay",
         "d": "Delai entre les coups"
@@ -220,7 +225,7 @@
       {
         "id": "playerhealth",
         "n": "Vie des joueurs",
-        "d": "Affiche ou masque les coeurs des autres joueurs (sous le pseudo et dans TAB)"
+        "d": "Nombre de coeurs sous le pseudo des autres joueurs (jamais dans TAB)"
       },
       {
         "id": "mediaplayer",

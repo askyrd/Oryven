@@ -32,7 +32,8 @@
     "HitboxesMixin",
     "HitboxesJoueursMixin",
     "NickHiderMixin",
-    "NickChatMixin"
+    "NickChatMixin",
+    "SansParticulesMixin"
   ],
   "injectors": {
     "defaultRequire": 1

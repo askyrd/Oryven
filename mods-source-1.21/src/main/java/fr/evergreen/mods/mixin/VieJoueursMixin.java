@@ -24,7 +24,7 @@ public class VieJoueursMixin {
     private void evergreen$sansVie(LivingEntity entite, LivingEntityRenderState etat,
                                    float delta, CallbackInfo ci) {
         try {
-            if (etat instanceof PlayerEntityRenderState && VieJoueursMod.masquer()) {
+            if (etat instanceof PlayerEntityRenderState && VieJoueursMod.masquerSousPseudo()) {
                 ((PlayerEntityRenderState) etat).playerName = null;
             }
         } catch (Throwable ignore) {

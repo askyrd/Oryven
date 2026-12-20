@@ -62,9 +62,22 @@ while ($true) {
     if ($s -ne $null) {
       $p = Await ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
       $tl = $s.GetTimelineProperties(); $pb = $s.GetPlaybackInfo()
+      $debut = [double]$tl.StartTime.TotalSeconds
+      $duree = [double]$tl.EndTime.TotalSeconds - $debut
+      $enCours = ($pb.PlaybackStatus.ToString() -eq 'Playing')
+      $position = [double]$tl.Position.TotalSeconds - $debut
+      if ($enCours) {
+        try {
+          $taux = 1.0; if ($pb.PlaybackRate -ne $null) { $taux = [double]$pb.PlaybackRate }
+          $ecoule = ([DateTimeOffset]::UtcNow - $tl.LastUpdatedTime).TotalSeconds
+          if ($ecoule -gt 0 -and $ecoule -lt 36000) { $position += $ecoule * $taux }
+        } catch { $position = $position }
+      }
+      if ($duree -gt 0 -and $position -gt $duree) { $position = $duree }
+      if ($position -lt 0) { $position = 0 }
       $id = ($p.Title + '|' + $p.Artist)
       $o = @{ actif = $true; app = [string]$s.SourceAppUserModelId; titre = [string]$p.Title; artiste = [string]$p.Artist;
-              lecture = ($pb.PlaybackStatus.ToString() -eq 'Playing'); pos = [double]$tl.Position.TotalSeconds; duree = [double]$tl.EndTime.TotalSeconds; id = $id }
+              lecture = ($pb.PlaybackStatus.ToString() -eq 'Playing'); pos = $position; duree = $duree; id = $id }
       if ($id -ne $derniere) {
         $derniere = $id
         $o.cover = ''
