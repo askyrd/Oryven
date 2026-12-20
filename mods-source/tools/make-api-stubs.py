@@ -1452,6 +1452,12 @@ public class ClientPlayNetworking {
         net.minecraft.network.packet.CustomPayload.Id<T> id, PlayPayloadHandler<T> handler) {}
 }"""),
 
+("net.minecraft.client.render.entity.feature", "CapeFeatureRenderer", """
+public class CapeFeatureRenderer {}"""),
+
+("net.minecraft.client.option", "ServerList", """
+public class ServerList {}"""),
+
 ("net.minecraft.client.network", "ServerInfo", """
 public class ServerInfo {
     public String address;

@@ -1776,7 +1776,25 @@ async function launch(opts, onProgress, onLog, onExit) {
      ecraser silencieusement -Dlog4j2.formatMsgNoLookups=true avec sa propre
      valeur — l'ecran de securite annoncait la protection active sans que ce
      soit garanti. */
-  const finalJvm = memArgs.concat(screened.kept, jvm, hardening);
+  /* Reglages de performance pour le PvP : des pauses du ramasse-miettes
+     courtes et regulieres (G1 vise 40 ms au plus) evitent les micro-gels qui
+     font rater un coup, et les plages de memoire plus larges reduisent le
+     nombre de cycles. Valides de Java 8 a 25, sans option experimentale.
+     Places AVANT les options du joueur : les siennes l'emportent, et si
+     elles choisissent un autre ramasse-miettes, les notres s'effacent (deux
+     ramasse-miettes feraient refuser le demarrage a la JVM). */
+  const autreGc = screened.kept.some((a) => /^-XX:\+Use\w*GC$/.test(a));
+  const perf = (autreGc ? [] : [
+    "-XX:+UseG1GC",
+    "-XX:MaxGCPauseMillis=40",
+    "-XX:G1HeapRegionSize=16M",
+    "-XX:InitiatingHeapOccupancyPercent=20",
+    "-XX:+ParallelRefProcEnabled",
+  ]).concat([
+    "-XX:+DisableExplicitGC",
+    "-XX:+PerfDisableSharedMem",
+  ]);
+  const finalJvm = memArgs.concat(perf, screened.kept, jvm, hardening);
 
   /* --- Arguments du jeu --- */
   let game = [];
@@ -1820,6 +1838,12 @@ async function launch(opts, onProgress, onLog, onExit) {
     stdio: ["ignore", "pipe", "pipe"],
     env: envJeu,
   });
+
+  /* Priorite haute pour le jeu : le systeme le sert avant les applications
+     de fond. Sans effet (et sans erreur) si Windows refuse. */
+  try {
+    require("os").setPriority(child.pid, require("os").constants.priority.PRIORITY_HIGH);
+  } catch (_) { /* la priorite normale reste correcte */ }
 
   child.stdout.setEncoding("utf8");
   child.stderr.setEncoding("utf8");

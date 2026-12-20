@@ -42,7 +42,9 @@
     "FenetreIconeMixin",
     "NoHitDelayMixin",
     "SansParticulesMixin",
-    "EtiquetteBadgeMixin"
+    "EtiquetteBadgeMixin",
+    "ServerListMixin",
+    "CapeMouvementMixin"
   ],
   "injectors": {
     "defaultRequire": 1
