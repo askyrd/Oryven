@@ -80,6 +80,9 @@ public final class StyleHud {
     /** Ombre portee sur le texte. Utile meme avec un fond. */
     public static boolean ombre = true;
 
+    /** Liseré vert a gauche de chaque element (signature Oryven). Reglable dans le mod « Fond du HUD ». */
+    public static boolean accent = true;
+
     /**
      * Couleur des libelles, quand un mod separe libelle et valeur.
      *
@@ -101,6 +104,13 @@ public final class StyleHud {
     }
 
     /** Hauteur d'une ligne, fond compris. */
+    /** Le fond d'un element : coins arrondis, et le liseré d'accent a gauche s'il est actif. */
+    private static void panneau(DrawContext ctx, int x, int y, int w, int h, int couleur) {
+        if (rayon > 0) Draw.roundRect(ctx, x, y, w, h, rayon, couleur);
+        else           Draw.rect(ctx, x, y, w, h, couleur);
+        if (accent && h > 4) Draw.rect(ctx, x, y + 1, 2, h - 2, Draw.ACCENT);
+    }
+
     public static int hauteurLigne() {
         return 8 + espaceV * 2;
     }
@@ -124,10 +134,7 @@ public final class StyleHud {
         int totalL = largeurTexte + espaceH * 2;
         int totalH = hauteurLigne();
 
-        if (fond) {
-            if (rayon > 0) Draw.roundRect(ctx, x, y, totalL, totalH, rayon, couleurFond);
-            else           Draw.rect(ctx, x, y, totalL, totalH, couleurFond);
-        }
+        if (fond) panneau(ctx, x, y, totalL, totalH, couleurFond);
 
         int tx = x + espaceH;
         int ty = y + espaceV;
@@ -165,10 +172,7 @@ public final class StyleHud {
         int totalL = lL + lS + lV + espaceH * 2;
         int totalH = hauteurLigne();
 
-        if (fond) {
-            if (rayon > 0) Draw.roundRect(ctx, x, y, totalL, totalH, rayon, couleurFond);
-            else           Draw.rect(ctx, x, y, totalL, totalH, couleurFond);
-        }
+        if (fond) panneau(ctx, x, y, totalL, totalH, couleurFond);
 
         int tx = x + espaceH;
         int ty = y + espaceV;
@@ -218,10 +222,7 @@ public final class StyleHud {
                    + largeurBarre + (lV > 0 ? ecart + lV : 0);
         int totalH = hauteurLigne();
 
-        if (fond) {
-            if (rayon > 0) Draw.roundRect(ctx, x, y, totalL, totalH, rayon, couleurFond);
-            else           Draw.rect(ctx, x, y, totalL, totalH, couleurFond);
-        }
+        if (fond) panneau(ctx, x, y, totalL, totalH, couleurFond);
 
         int tx = x + espaceH;
         int ty = y + espaceV;
@@ -264,10 +265,7 @@ public final class StyleHud {
             ? Draw.alpha(0xFF7ED67E, 46)
             : couleurFond;
 
-        if (fond || actif) {
-            if (rayon > 0) Draw.roundRect(ctx, x, y, totalL, totalH, rayon, teinteFond);
-            else           Draw.rect(ctx, x, y, totalL, totalH, teinteFond);
-        }
+        if (fond || actif) panneau(ctx, x, y, totalL, totalH, teinteFond);
         texte(ctx, mot, x + espaceH, y + espaceV, couleur);
         return totalL;
     }

@@ -50,6 +50,7 @@ public class HudFondMod extends HudMod {
         if (Math.abs(cible - courant) < 1f) courant = cible;
         final int a = Math.round(courant);
         StyleHud.fond = a >= 2;
+        StyleHud.accent = opt("accent", true);
         StyleHud.couleurFond = (a << 24);
         /* Sans fond, l'ombre du texte est ce qui le detache du decor. */
         if (transparent) StyleHud.ombre = true;
@@ -61,6 +62,7 @@ public class HudFondMod extends HudMod {
         if (!applique) return;
         applique = false;
         StyleHud.fond = true;
+        StyleHud.accent = true;
         StyleHud.couleurFond = FOND_D_ORIGINE;
     }
 
@@ -71,7 +73,9 @@ public class HudFondMod extends HudMod {
                 new String[] { "normal", "transparent" },
                 new String[] { "Normal", "Transparent" }, "normal"),
             Reglage.curseur("opacite", "Opacite du fond normal",
-                "En pourcents, quand le fond est normal", 0, 100, 5, 55));
+                "En pourcents, quand le fond est normal", 0, 100, 5, 55),
+            Reglage.bascule("accent", "Liseré d'accent",
+                "Fine barre verte a gauche de chaque element du HUD", true));
     }
 
     @Override

@@ -284,14 +284,15 @@ public class EverGreenHudScreen extends Screen {
      */
     private void etiquette(DrawContext ctx, HudMod m, int[] b, boolean vif) {
         String nom = ModManager.nomMod(m.getModId());
-        int w = Draw.width(nom) + 8;
+        int w = Draw.width(nom) + 8 + 10;
         int x = Math.max(0, Math.min(b[0], width - w));
         int y = b[1] - 11;
         if (y < 0) y = b[1] + b[3] + 1;
 
         Draw.roundRect(ctx, x, y, w, 10, 1,
             Draw.alpha(vif ? Draw.ACCENT_T : Draw.BG, vif ? 215 : 190));
-        Draw.text(ctx, nom, x + 4, y + 1, vif ? 0xFF0E1512 : Draw.TEXT2);
+        IconesMods.dessiner(ctx, m.getModId(), x + 2, y + 1, 1, vif ? 0xFF0E1512 : Draw.ACCENT_T);
+        Draw.text(ctx, nom, x + 12, y + 1, vif ? 0xFF0E1512 : Draw.TEXT2);
     }
 
     /** Les reperes d'accrochage du bloc en cours de deplacement. */
