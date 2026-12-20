@@ -4271,21 +4271,10 @@ async function lancerPartie(versionId) {
     scan.usurpateurs = [];
   }
 
-  if (scan.unknown.length) {
-    return {
-      ok: false,
-      blocked: true,
-      unknown: scan.unknown,
-      dir: path.join(gameDir, "mods"),
-      /* On nomme les fichiers et leur dossier : l'ancien message renvoyait
-         vers un onglet Mods qui ne les affiche pas, ce qui ne laissait
-         aucune facon de savoir de quels jars il s'agissait. */
-      error: "Lancement bloque : " + scan.unknown.length +
-             " fichier(s) .jar non reconnu(s) dans " + path.join(gameDir, "mods") +
-             " — " + scan.unknown.join(", ") +
-             ". Seuls les mods installes par le launcher sont acceptes : retire-les pour jouer.",
-    };
-  }
+  /* Decision du 20/12/2026 : un jar que le joueur a lui-meme pose dans mods/
+     (OptiFine, un mod telecharge) ne bloque plus le lancement. Il est signale
+     dans le journal par le launcher (voir launcher.js). Les usurpateurs, eux,
+     bloquent toujours : un faux jar EverGreen n'est pas un mod du joueur. */
 
   const extraJvm = String(cfg.extraJvm || "").split(/\s+/).filter(Boolean);
 
@@ -5925,7 +5914,7 @@ ipcMain.handle("security-audit", () => {
       { k: "Filtrage des agents Java", ok: screened.rejected.length === 0, v: screened.rejected.length ? "arguments refuses : " + screened.rejected.join(" ") : "aucun argument suspect" },
       { k: "Protection Log4Shell", ok: true, v: "formatMsgNoLookups actif" },
       { k: "Blocage des mods inconnus", ok: true, v: "toujours actif" },
-      { k: "Jars non reconnus dans mods/", ok: scan.unknown.length === 0, v: scan.unknown.length ? scan.unknown.join(", ") : "aucun" },
+      { k: "Jars poses par le joueur dans mods/", ok: true, v: scan.unknown.length ? scan.unknown.join(", ") : "aucun" },
       { k: "Integrite du launcher", ok: verifierIntegrite().ok, v: (() => {
           if (!app.isPackaged) return "developpement (non verifiee)";
           const i = verifierIntegrite();

@@ -35,11 +35,11 @@ const quiet = { info() {}, warn() {}, error() {} };
 
 const VRAI_JAR = path.join(ROOT, "assets", "mods", "evergreen-mods-1.0.0.jar");
 
-/* Le barrage reel, tel que main.js le pose : un usurpateur bloque TOUJOURS,
-   un jar inconnu bloque si le joueur n'a pas desactive le controle. */
-function bloque(scan, blocageActif = true) {
-  if (scan.usurpateurs && scan.usurpateurs.length) return true;
-  return blocageActif && scan.unknown.length > 0;
+/* Le barrage reel, tel que main.js le pose : un usurpateur bloque TOUJOURS ;
+   un jar pose par le joueur (OptiFine, un mod telecharge) ne bloque plus
+   (decision du 20/12/2026), il est seulement signale dans le journal. */
+function bloque(scan) {
+  return !!(scan.usurpateurs && scan.usurpateurs.length);
 }
 
 function terrain() {
@@ -122,7 +122,7 @@ console.log("\n=== Attaque : un jar de triche sous son vrai nom ===");
   fs.writeFileSync(path.join(modsDir, "killaura.jar"), "PK contenu de triche");
   const s = scan(gameDir);
   ok(s.unknown.includes("killaura.jar"), "il est vu comme inconnu");
-  ok(bloque(s), "et le lancement est bloque");
+  ok(!bloque(s), "mais il ne bloque plus le lancement : c'est un jar du joueur, signale au journal");
 }
 
 console.log("\n=== Attaque : le meme jar, renomme en evergreen-mods-* ===");
@@ -159,10 +159,10 @@ console.log("\n=== Attaque : desactiver le blocage des mods inconnus ===");
   fs.writeFileSync(path.join(modsDir, "evergreen-mods-killaura.jar"), "PK contenu de triche");
   const s = scan(gameDir);
 
-  ok(!bloque({ unknown: s.unknown, usurpateurs: [] }, false),
-    "blocage desactive : un mod tiers passe, comme le joueur l'a demande");
-  ok(bloque(s, false),
-    "mais l'usurpateur reste bloque MEME blocage desactive");
+  ok(!bloque({ unknown: s.unknown, usurpateurs: [] }),
+    "un mod tiers passe, comme le joueur l'a demande");
+  ok(bloque(s),
+    "mais l'usurpateur reste bloque");
 }
 
 console.log("\n=== Attaque : inscrire l'usurpateur dans la liste blanche ===");
