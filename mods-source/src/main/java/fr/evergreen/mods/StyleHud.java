@@ -59,14 +59,14 @@ public final class StyleHud {
      * assez transparent pour ne pas masquer le jeu. Les clients de
      * reference tournent autour de cette valeur.
      */
-    public static int couleurFond = 0xB31C1C1E;   // gris iOS (1C1C1E), 70 %
+    public static int couleurFond = 0xA62C2C2E;   // verre sombre facon iOS 26 (2C2C2E), 65 %
 
     /** Espacement entre le texte et le bord du fond. */
-    public static int espaceH = 5;
+    public static int espaceH = 6;
     public static int espaceV = 3;
 
     /** Coins arrondis. 0 rend un rectangle franc. */
-    public static int rayon = 6;   // grands coins, facon iOS
+    public static int rayon = 8;   // grands coins, facon iOS 26
 
     /**
      * Crochets autour de la valeur : « [ 120 ] ».
@@ -110,7 +110,11 @@ public final class StyleHud {
         else           Draw.rect(ctx, x, y, w, h, couleur);
         if (accent && h > 4) Draw.rect(ctx, x, y + 1, 2, h - 2, Draw.ACCENT);
         /* Liseré clair d'un pixel, comme les cartes d'iOS. */
-        if (couleur >>> 24 > 0x30 && h > 8) Draw.outline(ctx, x, y, w, h, Draw.alpha(0xFFFFFFFF, 26));
+        if (couleur >>> 24 > 0x30 && h > 8) {
+            Draw.outline(ctx, x, y, w, h, Draw.alpha(0xFFFFFFFF, 34));
+            /* Reflet de verre : un filet clair le long du bord haut, a l'interieur des coins. */
+            if (w > 2 * rayon + 2) Draw.rect(ctx, x + rayon, y + 1, w - 2 * rayon, 1, Draw.alpha(0xFFFFFFFF, 46));
+        }
     }
 
     public static int hauteurLigne() {

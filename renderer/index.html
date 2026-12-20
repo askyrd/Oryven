@@ -83,6 +83,8 @@
        haut, entre la cloche et le bouton « fermer ».
        Le nom de classe `rail` reste : le theme equipe (`.rail.themed`) et les
        tests de navigation le visent, et rien ne justifiait de les renommer. -->
+  <div class="neige-haut" aria-hidden="true"></div>
+  <div class="neige-coin" aria-hidden="true"></div>
   <nav class="rail" aria-label="Navigation principale">
 
     <!-- La marque Oryven : Saturne, aux couleurs de la vraie (bandes beige,
@@ -189,6 +191,9 @@
         <span class="nav-label">Options</span>
       </button>
     </div>
+
+    <!-- Un bonhomme de neige (golem de neige de Minecraft) pose sur le menu. -->
+    <div class="bonhomme" aria-hidden="true"><svg viewBox="0 0 16 27" width="38" height="64" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="9" width="4" height="1" fill="#6B4A2B"/><rect x="0" y="8" width="1" height="1" fill="#6B4A2B"/><rect x="12" y="10" width="4" height="1" fill="#6B4A2B"/><rect x="15" y="9" width="1" height="1" fill="#6B4A2B"/><rect x="4" y="0" width="8" height="8" fill="#D98324"/><rect x="4" y="7" width="8" height="1" fill="#B5651D"/><rect x="11" y="0" width="1" height="8" fill="#B5651D"/><rect x="5" y="2" width="2" height="2" fill="#3A1F0A"/><rect x="9" y="2" width="2" height="2" fill="#3A1F0A"/><rect x="5" y="5" width="6" height="1" fill="#3A1F0A"/><rect x="6" y="6" width="4" height="1" fill="#3A1F0A"/><rect x="3" y="8" width="10" height="8" fill="#F5F8FA"/><rect x="3" y="15" width="10" height="1" fill="#D3DEE5"/><rect x="12" y="8" width="1" height="8" fill="#D3DEE5"/><rect x="2" y="16" width="12" height="9" fill="#F5F8FA"/><rect x="2" y="24" width="12" height="1" fill="#D3DEE5"/><rect x="13" y="16" width="1" height="9" fill="#D3DEE5"/><rect x="1" y="25" width="14" height="2" fill="#E6EEF3"/></svg></div>
 
     <div class="acct-wrap">
       <button class="acct" id="acct" aria-haspopup="menu" aria-expanded="false">
@@ -1214,7 +1219,7 @@
             <input type="range" id="optRamMax" min="2" max="27" step="1" value="4">
           </div>
 
-          <div class="field">
+          <div class="field" hidden>
             <label for="optNotifDuree">Duree des notifications en jeu</label>
             <p class="hint">Combien de temps une notification Oryven reste affichee a l'ecran pendant une partie. Les notifications importantes restent plus longtemps.</p>
             <select id="optNotifDuree">

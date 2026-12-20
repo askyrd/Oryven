@@ -1531,6 +1531,7 @@ public class Tessellator {
 # --- Apercu 3D de la boutique : le modele du joueur, piece par piece. ---
 ("net.minecraft.client.render.entity.model", "PlayerEntityModel", """
 public class PlayerEntityModel extends EntityModel {
+    private net.minecraft.client.render.model.ModelPart cloak;
     public net.minecraft.client.render.model.ModelPart head, hat, body, rightArm, leftArm, rightLeg, leftLeg;
     public net.minecraft.client.render.model.ModelPart jacket, rightSleeve, leftSleeve, rightPants, leftPants;
     public PlayerEntityModel(float dilatation, boolean mince) {}

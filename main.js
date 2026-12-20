@@ -533,10 +533,9 @@ const localApi = new LocalApi(console, {
   onMediaCmd: (cmd) => media.commande(cmd),
 });
 
-/** Duree d'affichage des notifications en jeu, en secondes : 3 a 15, 5 par defaut. */
+/** Duree d'affichage des notifications en jeu : 8 secondes, pour tout le monde (decision du 20/12/2026, le reglage est retire de l'interface). */
 function dureeNotifs() {
-  const n = Number(cfg && cfg.notifsDuree);
-  return Number.isInteger(n) && n >= 3 && n <= 15 ? n : 5;
+  return 8;
 }
 
 /**

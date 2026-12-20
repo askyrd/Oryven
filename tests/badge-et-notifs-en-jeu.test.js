@@ -20,7 +20,7 @@ let opaques = 0; for (let i = 3; i < img.pixels.length; i += 4) if (img.pixels[i
 ok(img.largeur === img.hauteur && img.largeur >= 18 && opaques > 200 && img.pixels[3] === 0, "texture carree (pas deformee), la marque est dessinee, fond transparent (" + img.largeur + " px, " + opaques + " px opaques)");
 const badge = t(A + "java/fr/evergreen/mods/BadgeOryven.java");
 ok(/Identifier\.of\("evergreen", "oryven"\)/.test(badge) && /Formatting\.WHITE/.test(badge), "le glyphe est blanc, pour ne pas prendre la couleur du grade");
-ok(/icone\(\)\)\.append\(Text\.literal\(" "\)\)\.append\(nom\)/.test(badge), "icone A GAUCHE, nom et grade intacts apres");
+ok(/icone\(\)\)\.append\(Text\.literal\("  "\)\)\.append\(nom\)/.test(badge), "icone A GAUCHE, nom et grade intacts apres");
 for (const f of ["java/fr/evergreen/mods/mixin/PlayerListHudMixin.java", "java/fr/evergreen/mods/EtiquetteEverGreen.java"]) {
   const s = t(A + f);
   ok(/BadgeOryven\.devant/.test(s) && !/ORYVEN/.test(s.replace(/\/\*[\s\S]*?\*\//g, "")), f.split("/").pop() + " : icone devant, plus aucun texte « ORYVEN »");

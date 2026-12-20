@@ -20,7 +20,7 @@ import fr.evergreen.mods.compat.RenderTickCounter;
  */
 public class HudFondMod extends HudMod {
 
-    private static final int FOND_D_ORIGINE = 0xB31C1C1E;
+    private static final int FOND_D_ORIGINE = 0xA62C2C2E;
 
     /** Opacite actuellement appliquee, 0 a 255 (flottant pour la transition). */
     private float courant = 140f;
@@ -38,7 +38,7 @@ public class HudFondMod extends HudMod {
     @Override
     public void tick() {
         final boolean transparent = "transparent".equals(opt("mode", "normal"));
-        final int pct = Math.max(0, Math.min(100, opt("opacite", 70)));
+        final int pct = Math.max(0, Math.min(100, opt("opacite", 65)));
         final float cible = transparent ? 0f : pct * 255f / 100f;
         if (!applique) {
             /* On part de l'etat reel du fond, pas de la cible : sans cela,
@@ -51,7 +51,7 @@ public class HudFondMod extends HudMod {
         final int a = Math.round(courant);
         StyleHud.fond = a >= 2;
         StyleHud.accent = opt("accent", false);
-        StyleHud.couleurFond = (a << 24) | 0x1C1C1E;
+        StyleHud.couleurFond = (a << 24) | 0x2C2C2E;
         /* Sans fond, l'ombre du texte est ce qui le detache du decor. */
         if (transparent) StyleHud.ombre = true;
         applique = true;
@@ -73,7 +73,7 @@ public class HudFondMod extends HudMod {
                 new String[] { "normal", "transparent" },
                 new String[] { "Normal", "Transparent" }, "normal"),
             Reglage.curseur("opacite", "Opacite du fond normal",
-                "En pourcents, quand le fond est normal", 0, 100, 5, 70),
+                "En pourcents, quand le fond est normal", 0, 100, 5, 65),
             Reglage.bascule("accent", "Liseré d'accent",
                 "Fine barre verte a gauche de chaque element du HUD", false));
     }

@@ -105,6 +105,17 @@ public class NametagMod extends HudMod {
      * tick() vide et tout le travail dans render(). */
     private List<AbstractClientPlayerEntity> prets = java.util.Collections.emptyList();
 
+
+    /** Vrai pour un vrai joueur : les PNJ des serveurs (Citizens...) sont des entites « joueur » absentes de la liste TAB. */
+    private static boolean joueurReel(MinecraftClient client, AbstractClientPlayerEntity p) {
+        try {
+            if (client.getNetworkHandler() == null || p.getGameProfile() == null) return true;
+            return client.getNetworkHandler().getPlayerListEntry(p.getGameProfile().id()) != null;
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
     @Override
     public void tick() {
         final MinecraftClient client = MinecraftClient.getInstance();
@@ -118,6 +129,7 @@ public class NametagMod extends HudMod {
         for (AbstractClientPlayerEntity p : client.world.getPlayers()) {
             if (p == client.player) continue;
             if (p.isSpectator()) continue;
+            if (!joueurReel(client, p)) continue;
             if (client.player.distanceTo(p) > max) continue;
             near.add(p);
         }

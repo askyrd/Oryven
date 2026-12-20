@@ -31,6 +31,6 @@ public final class BadgeOryven {
 
     /** « [icone] nom » : l'icone a gauche, le nom (et son grade) intacts apres. */
     public static MutableText devant(Text nom) {
-        return Text.empty().append(icone()).append(Text.literal(" ")).append(nom);
+        return Text.empty().append(icone()).append(Text.literal("  ")).append(nom);
     }
 }

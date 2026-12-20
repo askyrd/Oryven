@@ -5901,6 +5901,18 @@ async function bankCadeauxPossibles() {
   $("bankCadeau").disabled = !possedes.length;
 }
 
+/* Si le premier volet de la page plante, le tableau de bord se peint quand
+   meme, et l'erreur est dite a l'ecran au lieu de laisser une page blanche. */
+function bankPeindreSur() {
+  try {
+    bankPeindre();
+  } catch (e) {
+    console.error("Banque : ", e);
+    bankMessage("Un element de la banque n'a pas pu s'afficher : " + (e && e.message ? e.message : "erreur"), "bad");
+    try { bkPeindre(); } catch (e2) { console.error("Banque (tableau de bord) : ", e2); }
+  }
+}
+
 async function renderBank() {
   /* La page s'affiche TOUT DE SUITE : avec le dernier etat connu s'il y en a
      un (prechargement au demarrage, ou ouverture precedente), sinon avec un
@@ -5909,7 +5921,7 @@ async function renderBank() {
      de plusieurs secondes a chaque ouverture. */
   if (bankEtat) {
     $("bankCorps").hidden = false;
-    bankPeindre();
+    bankPeindreSur();
   } else {
     bankMessage("Chargement de ta banque...", "");
   }
@@ -5936,7 +5948,7 @@ async function renderBank() {
      qui vient d'aboutir (« Envoye. ») doit rester lisible. */
   if ($("bankMsg").textContent === "Chargement de ta banque...") bankMessage("");
   $("bankCorps").hidden = false;
-  bankPeindre();
+  bankPeindreSur();
   bankCadeauxPossibles();
   bkLireInvest();
 }
@@ -6833,16 +6845,27 @@ function bkRepartition() {
   }
   return carte;
 }
+/* Un bloc du tableau de bord qui plante ne doit pas emporter toute la page :
+   il est remplace par une ligne qui dit pourquoi, les autres s'affichent. */
+function bkSur(nom, fabrique) {
+  try {
+    return fabrique();
+  } catch (e) {
+    console.error("Banque, bloc " + nom + " : ", e);
+    return el("p", "bk-vide", "Bloc « " + nom + " » indisponible : " + (e && e.message ? e.message : "erreur"));
+  }
+}
+
 function bkPeindrePatrimoine(box) {
   const haut = el("div", "bk-pat-haut");
-  haut.append(bkPatrimoineTotal(), bkRepartition());
-  box.append(haut, bkActions(true), bkBlocAnalyse(true));
+  haut.append(bkSur("patrimoine", bkPatrimoineTotal), bkSur("repartition", bkRepartition));
+  box.append(haut, bkSur("actions", () => bkActions(true)), bkSur("analyse", () => bkBlocAnalyse(true)));
   const bas = el("div", "bk-pat-bas");
   const milieu = el("div", "bk-colonne");
-  milieu.append(bkBlocEpargne(), bkBlocObjectifs(4));
+  milieu.append(bkSur("epargne", bkBlocEpargne), bkSur("objectifs", () => bkBlocObjectifs(4)));
   const col = el("div", "bk-colonne");
-  col.append(bkBlocAbonnement(), bkBlocLimites());
-  bas.append(bkBlocOperations(6, "Activite recente"), milieu, col);
+  col.append(bkSur("abonnement", bkBlocAbonnement), bkSur("limites", bkBlocLimites));
+  bas.append(bkSur("activite", () => bkBlocOperations(6, "Activite recente")), milieu, col);
   box.append(bas);
 }
 
@@ -6850,11 +6873,13 @@ function bkPeindrePatrimoine(box) {
 
 function bkPeindreStandard(box, premium) {
   const hero = el("div", "bk-hero");
-  hero.append(bkPrincipal(premium), bkCarteVirtuelle());
-  box.append(hero, bkActions(false));
+  hero.append(bkSur("compte", () => bkPrincipal(premium)), bkSur("carte", bkCarteVirtuelle));
+  box.append(hero, bkSur("actions", () => bkActions(false)));
   const g = el("div", "bk-grille");
-  g.append(bkBlocComptes(), bkBlocOperations(5), bkBlocEpargne(), bkBlocAbonnement(),
-    bkBlocAnalyse(false), bkBlocObjectifs(3), bkBlocLimites());
+  g.append(bkSur("comptes", bkBlocComptes), bkSur("activite", () => bkBlocOperations(5)),
+    bkSur("epargne", bkBlocEpargne), bkSur("abonnement", bkBlocAbonnement),
+    bkSur("analyse", () => bkBlocAnalyse(false)), bkSur("objectifs", () => bkBlocObjectifs(3)),
+    bkSur("limites", bkBlocLimites));
   box.append(g);
 }
 
@@ -6866,10 +6891,15 @@ function bkPeindre() {
   box.dataset.niveau = bkNiveau();
   $("bkParametres").hidden = bankEtat.tier !== "black";
   box.replaceChildren();
-  if (vue === "patrimoine") bkPeindrePatrimoine(box);
-  else bkPeindreStandard(box, vue === "classique");
-  bkPeindreObjectifsPanneau();
-  bkPeindreRecevoir();
+  try {
+    if (vue === "patrimoine") bkPeindrePatrimoine(box);
+    else bkPeindreStandard(box, vue === "classique");
+  } catch (e) {
+    console.error("Banque : ", e);
+    box.append(el("p", "bk-vide", "Affichage de la banque impossible : " + (e && e.message ? e.message : "erreur")));
+  }
+  bkSur("objectifs-panneau", bkPeindreObjectifsPanneau);
+  bkSur("recevoir", bkPeindreRecevoir);
   for (const r of document.querySelectorAll('input[name="bkApparence"]')) r.checked = r.value === vue;
   /* Un compte qui perd le Black ne garde pas les parametres ouverts. */
   if ($("bkPanneau").dataset.pan === "parametres" && bankEtat.tier !== "black") bkFermerPanneau();

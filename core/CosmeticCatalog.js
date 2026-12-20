@@ -164,7 +164,6 @@ const RARITIES = [
   { id: "rarissime", name: "Rarissime", max: Infinity, tint: "#E5342F" },
 ];
 
-const RARISSIME = RARITIES.find((r) => r.id === "rarissime");
 
 function rarityFor(price) {
   return RARITIES.find((r) => price <= r.max);
@@ -397,12 +396,12 @@ function buildAnimatedPack() {
       style,
       styleName: nom,
       description: `Cape animée : ${nom.toLowerCase()}.`,
-      /* Le prix suit l ancienne rarete (la hausse ne change pas) ; l affichage
-         est « Rarissime » pour TOUTES les capes animees (demande du 19/12/2026). */
+      /* Les capes animees ont leur propre rarete, comme les autres capes
+         (demande du 20/12/2026 : elles ne sont plus « Rarissime »). */
       price: majorer(a.prix, rarity.id),
-      rarity: RARISSIME.id,
-      rarityName: RARISSIME.name,
-      rarityTint: RARISSIME.tint,
+      rarity: rarity.id,
+      rarityName: rarity.name,
+      rarityTint: rarity.tint,
       colors: base.colors,
       /* La vignette est la cape de base : l'image 0 de chaque effet est celle
          d'une cape au repos, a peu de chose pres. Les images suivantes ne
@@ -416,8 +415,8 @@ function buildAnimatedPack() {
 /** Les capes photo animees : voir core/CapesPhoto.js. Prix fixes, sans majoration. */
 function buildPhotoPack() {
   return CapesPhoto.PHOTOS.map((p) => {
-    /* Toutes les capes animees sont « Rarissime » (demande du 19/12/2026). */
-    const rarity = RARISSIME;
+    /* Plus de « Rarissime » (demande du 20/12/2026) : la rarete suit le prix, comme pour les autres capes. */
+    const rarity = rarityFor(p.prix);
     const style = CapesPhoto.styleDe(p.id);
     const ap = CapesPhoto.apercu(style);
     return {

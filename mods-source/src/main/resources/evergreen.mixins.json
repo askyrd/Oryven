@@ -44,7 +44,8 @@
     "SansParticulesMixin",
     "EtiquetteBadgeMixin",
     "ServerListMixin",
-    "CapeMouvementMixin"
+    "CapeMouvementMixin",
+    "CapeOndeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

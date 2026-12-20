@@ -18,7 +18,8 @@ const cat = require("../core/CosmeticCatalog.js").buildCatalog();
 const items = cat.items || cat;
 const par = { rarissime: 0, noel: 0, autres: 0 };
 for (const it of items) par[sectionDe(it)]++;
-ok(par.rarissime >= 20, par.rarissime + " pieces rarissimes en tete");
+/* 20/12/2026 : plus aucune cape n'est « Rarissime » dans le catalogue ; la section reste prete, vide. */
+ok(par.rarissime === 0, par.rarissime + " piece rarissime (les capes animees sont rangees avec les autres)");
 ok(par.noel >= 8, par.noel + " capes de Noel");
 ok(sectionDe({ id: "capesart.sapinnoel", name: "Cape Sapin de Noel", rarity: "epic" }) === "noel", "une cape sapin est dans Noel");
 ok(sectionDe({ id: "hats.ice", name: "Chapeau Glace", rarity: "rare" }) === "autres", "un chapeau glace n'est pas une cape de Noel");

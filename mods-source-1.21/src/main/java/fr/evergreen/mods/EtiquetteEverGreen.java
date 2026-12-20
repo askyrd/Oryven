@@ -87,6 +87,7 @@ public final class EtiquetteEverGreen {
         try {
             if (t != null && entite instanceof PlayerEntity joueur
                 && joueur.getGameProfile() != null
+                && t.getString().contains(joueur.getGameProfile().name())
                 && EverGreenPresence.isBadged(joueur.getGameProfile().id())) {
                 return BadgeOryven.devant(t);
             }

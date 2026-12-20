@@ -79,9 +79,11 @@ public final class EtiquetteRenderer {
         try {
             if (colore != null && !colore.isEmpty() && entity instanceof PlayerEntity
                 && ((PlayerEntity) entity).getGameProfile() != null
+                && colore.contains(((PlayerEntity) entity).getGameProfile().getName())
                 && EverGreenPresence.isBadged(((PlayerEntity) entity).getGameProfile().getId())) {
+                /* Seulement la ligne du NOM : la ligne « 20 ♥ » (objectif sous le nom) passe par ici aussi et ne doit pas porter de badge. */
                 /* Place du badge : MARQUE (sans largeur) puis deux espaces, que le dessin remplace par l'icone. */
-                return BadgeOryven.MARQUE + "  " + colore;
+                return BadgeOryven.MARQUE + "   " + colore;   // 3 espaces : l'icone (8) + un jour avant le grade
             }
         } catch (Throwable ignore) {
             /* Un badge manquant vaut mieux qu'un rendu interrompu. */

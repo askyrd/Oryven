@@ -2965,7 +2965,7 @@
   "price": 2050,
   "slot": "cape",
   "style": "evergreen-anim",
-  "rarity": "rarissime"
+  "rarity": "legendary"
  },
  {
   "id": "capesanim.void-anim",
@@ -2973,7 +2973,7 @@
   "price": 2100,
   "slot": "cape",
   "style": "void-anim",
-  "rarity": "rarissime"
+  "rarity": "legendary"
  },
  {
   "id": "capesanim.nether-anim",
@@ -2981,7 +2981,7 @@
   "price": 1175,
   "slot": "cape",
   "style": "nether-anim",
-  "rarity": "rarissime"
+  "rarity": "epic"
  },
  {
   "id": "capesanim.galaxy-anim",
@@ -2989,7 +2989,7 @@
   "price": 2300,
   "slot": "cape",
   "style": "galaxy-anim",
-  "rarity": "rarissime"
+  "rarity": "legendary"
  },
  {
   "id": "capesanim.rainbow-anim",
@@ -2997,7 +2997,7 @@
   "price": 1025,
   "slot": "cape",
   "style": "rainbow-anim",
-  "rarity": "rarissime"
+  "rarity": "epic"
  },
  {
   "id": "capesanim.thunder-anim",
@@ -3005,7 +3005,7 @@
   "price": 1250,
   "slot": "cape",
   "style": "thunder-anim",
-  "rarity": "rarissime"
+  "rarity": "epic"
  },
  {
   "id": "capesanim.lava-anim",
@@ -3013,7 +3013,7 @@
   "price": 1225,
   "slot": "cape",
   "style": "lava-anim",
-  "rarity": "rarissime"
+  "rarity": "epic"
  },
  {
   "id": "capesanim.diamond-anim",
@@ -3021,7 +3021,7 @@
   "price": 1300,
   "slot": "cape",
   "style": "diamond-anim",
-  "rarity": "rarissime"
+  "rarity": "epic"
  },
  {
   "id": "capesanim.water-anim",
@@ -3029,7 +3029,7 @@
   "price": 1050,
   "slot": "cape",
   "style": "water-anim",
-  "rarity": "rarissime"
+  "rarity": "epic"
  },
  {
   "id": "capesanim.ender-anim",
@@ -3037,7 +3037,7 @@
   "price": 2350,
   "slot": "cape",
   "style": "ender-anim",
-  "rarity": "rarissime"
+  "rarity": "legendary"
  },
  {
   "id": "capesanim.phoenix-anim",
@@ -3045,7 +3045,7 @@
   "price": 2500,
   "slot": "cape",
   "style": "phoenix-anim",
-  "rarity": "rarissime"
+  "rarity": "legendary"
  },
  {
   "id": "capesanim.comet-anim",
@@ -3053,7 +3053,7 @@
   "price": 2450,
   "slot": "cape",
   "style": "comet-anim",
-  "rarity": "rarissime"
+  "rarity": "legendary"
  },
  {
   "id": "capesanim.hamsterexorciste-anim",
@@ -3061,7 +3061,7 @@
   "price": 4785,
   "slot": "cape",
   "style": "hamsterexorciste-anim",
-  "rarity": "rarissime"
+  "rarity": "legendary"
  },
  {
   "id": "capesanim.chihuahuacagoule-anim",
@@ -3069,7 +3069,7 @@
   "price": 4650,
   "slot": "cape",
   "style": "chihuahuacagoule-anim",
-  "rarity": "rarissime"
+  "rarity": "legendary"
  },
  {
   "id": "capesanim.oiseauhumain-anim",
@@ -3077,7 +3077,7 @@
   "price": 4450,
   "slot": "cape",
   "style": "oiseauhumain-anim",
-  "rarity": "rarissime"
+  "rarity": "legendary"
  },
  {
   "id": "capesanim.chatbisou-anim",
@@ -3085,7 +3085,7 @@
   "price": 4200,
   "slot": "cape",
   "style": "chatbisou-anim",
-  "rarity": "rarissime"
+  "rarity": "legendary"
  },
  {
   "id": "capesanim.sucette-anim",
@@ -3093,7 +3093,7 @@
   "price": 3900,
   "slot": "cape",
   "style": "sucette-anim",
-  "rarity": "rarissime"
+  "rarity": "legendary"
  },
  {
   "id": "capesanim.huskychut-anim",
@@ -3101,7 +3101,7 @@
   "price": 3800,
   "slot": "cape",
   "style": "huskychut-anim",
-  "rarity": "rarissime"
+  "rarity": "legendary"
  },
  {
   "id": "capesanim.chihuahuaserveur-anim",
@@ -3109,7 +3109,7 @@
   "price": 3750,
   "slot": "cape",
   "style": "chihuahuaserveur-anim",
-  "rarity": "rarissime"
+  "rarity": "legendary"
  },
  {
   "id": "capesanim.hamstercamera-anim",
@@ -3117,7 +3117,7 @@
   "price": 3650,
   "slot": "cape",
   "style": "hamstercamera-anim",
-  "rarity": "rarissime"
+  "rarity": "legendary"
  },
  {
   "id": "capesanim.canardtimide-anim",
@@ -3125,7 +3125,7 @@
   "price": 3600,
   "slot": "cape",
   "style": "canardtimide-anim",
-  "rarity": "rarissime"
+  "rarity": "legendary"
  },
  {
   "id": "capesanim.hamstercoucou-anim",
@@ -3133,7 +3133,7 @@
   "price": 3550,
   "slot": "cape",
   "style": "hamstercoucou-anim",
-  "rarity": "rarissime"
+  "rarity": "legendary"
  },
  {
   "id": "capesanim.biscuit-anim",
@@ -3141,7 +3141,7 @@
   "price": 3500,
   "slot": "cape",
   "style": "biscuit-anim",
-  "rarity": "rarissime"
+  "rarity": "legendary"
  },
  {
   "id": "capesanim.abraprime-anim",
@@ -3149,7 +3149,7 @@
   "price": 10000,
   "slot": "cape",
   "style": "abraprime-anim",
-  "rarity": "rarissime"
+  "rarity": "legendary"
  },
  {
   "id": "capesanim.lokiprime-anim",
@@ -3157,7 +3157,7 @@
   "price": 10000,
   "slot": "cape",
   "style": "lokiprime-anim",
-  "rarity": "rarissime"
+  "rarity": "legendary"
  },
  {
   "id": "capesanim.meothicprime-anim",
@@ -3165,6 +3165,6 @@
   "price": 10000,
   "slot": "cape",
   "style": "meothicprime-anim",
-  "rarity": "rarissime"
+  "rarity": "legendary"
  }
 ]

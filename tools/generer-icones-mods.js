@@ -102,12 +102,29 @@ ${cases}    }
         final long[] bits = id == null ? null : ICONES.get(id);
         if (bits == null || pas <= 0) return false;
         final int attenue = Draw.alpha(couleur, 110);
+        final int ombre = Draw.alpha(0xFF000000, 110);
+        final int reflet = Draw.alpha(0xFFFFFFFF, 70);
+        final int creux = Draw.alpha(0xFF000000, 55);
+        final int jeu = pas >= 3 ? 1 : 0;       // un filet entre les points : lecture nette
+        final int cote = pas - jeu;
+        /* Passe 1 : une ombre portee, pour detacher l'icone de la carte. */
+        for (int n = 0; n < 64; n++) {
+            final long mot = n < 32 ? bits[0] : bits[1];
+            if (((mot >>> (2 * (n & 31))) & 3L) == 0) continue;
+            Draw.rect(ctx, x + (n & 7) * pas + 1, y + (n >> 3) * pas + 1, cote, cote, ombre);
+        }
+        /* Passe 2 : les points, avec un reflet en haut et un creux en bas. */
         for (int n = 0; n < 64; n++) {
             final long mot = n < 32 ? bits[0] : bits[1];
             final int v = (int) ((mot >>> (2 * (n & 31))) & 3L);
             if (v == 0) continue;
-            Draw.rect(ctx, x + (n & 7) * pas, y + (n >> 3) * pas, pas, pas,
-                      v == 2 ? couleur : attenue);
+            final int px = x + (n & 7) * pas;
+            final int py = y + (n >> 3) * pas;
+            Draw.rect(ctx, px, py, cote, cote, v == 2 ? couleur : attenue);
+            if (pas >= 3) {
+                Draw.rect(ctx, px, py, cote, 1, reflet);
+                Draw.rect(ctx, px, py + cote - 1, cote, 1, creux);
+            }
         }
         return true;
     }

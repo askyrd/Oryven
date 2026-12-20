@@ -3158,5 +3158,15 @@ body.en-jeu *:not(.toast):not(.toast *), body.en-jeu *::before, body.en-jeu *::a
   .ab-options > .ab-option { flex-basis: 100%; }
 }
 
+/* Neige sur les bords du launcher et bonhomme de neige : decor de Noel, jamais interactif. */
+.neige-haut { position: fixed; top: 0; left: 0; right: 0; height: 10px; pointer-events: none; z-index: 2147482000;
+  background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2060%2010%27%20shape-rendering%3D%27crispEdges%27%3E%3Crect%20x%3D%270%27%20y%3D%270%27%20width%3D%2760%27%20height%3D%273%27%20fill%3D%27%23F5F8FA%27%2F%3E%3Crect%20x%3D%273%27%20y%3D%273%27%20width%3D%2714%27%20height%3D%272%27%20fill%3D%27%23F5F8FA%27%2F%3E%3Crect%20x%3D%2722%27%20y%3D%273%27%20width%3D%279%27%20height%3D%273%27%20fill%3D%27%23F5F8FA%27%2F%3E%3Crect%20x%3D%2736%27%20y%3D%273%27%20width%3D%2718%27%20height%3D%272%27%20fill%3D%27%23F5F8FA%27%2F%3E%3Crect%20x%3D%277%27%20y%3D%275%27%20width%3D%276%27%20height%3D%271%27%20fill%3D%27%23E6EEF3%27%2F%3E%3Crect%20x%3D%2725%27%20y%3D%276%27%20width%3D%273%27%20height%3D%271%27%20fill%3D%27%23E6EEF3%27%2F%3E%3Crect%20x%3D%2741%27%20y%3D%275%27%20width%3D%278%27%20height%3D%271%27%20fill%3D%27%23E6EEF3%27%2F%3E%3Crect%20x%3D%270%27%20y%3D%272%27%20width%3D%2760%27%20height%3D%271%27%20fill%3D%27%23E6EEF3%27%2F%3E%3C%2Fsvg%3E") repeat-x left top / 60px 10px; image-rendering: pixelated; }
+.neige-coin { position: fixed; right: 0; bottom: 18px; width: 192px; height: 56px; pointer-events: none; z-index: 2147482000;
+  background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2096%2028%27%20shape-rendering%3D%27crispEdges%27%3E%3Crect%20x%3D%270%27%20y%3D%2724%27%20width%3D%2796%27%20height%3D%274%27%20fill%3D%27%23F5F8FA%27%2F%3E%3Crect%20x%3D%276%27%20y%3D%2720%27%20width%3D%2734%27%20height%3D%274%27%20fill%3D%27%23F5F8FA%27%2F%3E%3Crect%20x%3D%2714%27%20y%3D%2716%27%20width%3D%2720%27%20height%3D%274%27%20fill%3D%27%23F5F8FA%27%2F%3E%3Crect%20x%3D%2722%27%20y%3D%2713%27%20width%3D%278%27%20height%3D%273%27%20fill%3D%27%23F5F8FA%27%2F%3E%3Crect%20x%3D%2750%27%20y%3D%2721%27%20width%3D%2730%27%20height%3D%273%27%20fill%3D%27%23F5F8FA%27%2F%3E%3Crect%20x%3D%2758%27%20y%3D%2718%27%20width%3D%2714%27%20height%3D%273%27%20fill%3D%27%23F5F8FA%27%2F%3E%3Crect%20x%3D%270%27%20y%3D%2727%27%20width%3D%2796%27%20height%3D%271%27%20fill%3D%27%23D3DEE5%27%2F%3E%3Crect%20x%3D%2710%27%20y%3D%2723%27%20width%3D%2726%27%20height%3D%271%27%20fill%3D%27%23E6EEF3%27%2F%3E%3C%2Fsvg%3E") no-repeat right bottom / 192px 56px; image-rendering: pixelated; }
+.bonhomme { position: absolute; right: 14px; bottom: 74px; pointer-events: none; opacity: 0.96; }
+.bonhomme svg { display: block; image-rendering: pixelated; }
+@media (max-height: 760px), (max-width: 1100px) { .bonhomme { display: none; } }
+.field[hidden] { display: none; }
+
 /* Neige de Noel : par-dessus tout, sans jamais intercepter un clic. */
 #neige { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 2147483000; }
