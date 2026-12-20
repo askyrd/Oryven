@@ -67,6 +67,69 @@ public final class AnimationTexture {
      *                « textures/cape » donne « textures/cape_0.png », etc.
      * @return l'animation, ou null si la fiche ou l'image sont inutilisables
      */
+    /** Ce qui se prepare hors du fil de rendu : planche decodee et decoupee, sans aucun appel OpenGL. */
+    public static final class Prep {
+        final BufferedImage[] cadres;
+        final int ms;
+        Identifier[] ids;
+        int fait = 0;
+        Prep(BufferedImage[] cadres, int ms) { this.cadres = cadres; this.ms = ms; }
+    }
+
+    /** Lit la fiche et decode/decoupe la planche. Peut tourner sur n'importe quel fil. Null si illisible. */
+    public static Prep preparer(Path png) {
+        InputStream in = null;
+        try {
+            String brut = new String(Files.readAllBytes(fiche(png)), StandardCharsets.UTF_8);
+            JsonObject o = new JsonParser().parse(brut).getAsJsonObject();
+            int n = Integer.parseInt(o.get("frames").getAsString());
+            int ms = Integer.parseInt(o.get("ms").getAsString());
+            if (n < 2 || n > IMAGES_MAX) return null;
+            if (ms < MS_MIN) ms = MS_MIN;
+            if (ms > MS_MAX) ms = MS_MAX;
+            in = Files.newInputStream(png);
+            BufferedImage planche = ImageIO.read(in);
+            if (planche == null) return null;
+            int l = planche.getWidth();
+            int h = planche.getHeight() / n;
+            if (l <= 0 || h <= 0 || h * n != planche.getHeight()) return null;
+            BufferedImage[] cadres = new BufferedImage[n];
+            for (int i = 0; i < n; i++) {
+                BufferedImage cadre = new BufferedImage(l, h, BufferedImage.TYPE_INT_ARGB);
+                cadre.setRGB(0, 0, l, h, planche.getRGB(0, i * h, l, h, null, 0, l), 0, l);
+                cadres[i] = cadre;
+            }
+            return new Prep(cadres, ms);
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (in != null) {
+                try { in.close(); } catch (Exception ignored) { }
+            }
+        }
+    }
+
+    /**
+     * Envoie au plus `max` cadres a la carte graphique (fil de rendu UNIQUEMENT). Rend la texture
+     * animee quand tous les cadres sont envoyes, sinon null : l'appelant revient a l'image suivante.
+     * Repartir l'envoi evite le gel qu'un seul envoi de soixante cadres provoquait.
+     */
+    public static AnimationTexture assembler(Prep p, String prefixe, int max) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.getTextureManager() == null) return null;
+        if (p.ids == null) p.ids = new Identifier[p.cadres.length];
+        int envoyes = 0;
+        while (p.fait < p.cadres.length && envoyes < max) {
+            Identifier id = new Identifier("evergreen", prefixe + "_" + p.fait + ".png");
+            client.getTextureManager().loadTexture(id, new NativeImageBackedTexture(p.cadres[p.fait]));
+            p.ids[p.fait] = id;
+            p.cadres[p.fait] = null;
+            p.fait++;
+            envoyes++;
+        }
+        return p.fait >= p.ids.length ? new AnimationTexture(p.ids, p.ms) : null;
+    }
+
     public static AnimationTexture charger(Path png, String prefixe) {
         InputStream in = null;
         try {

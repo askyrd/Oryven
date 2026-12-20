@@ -224,6 +224,18 @@ public final class CaptureEverGreen {
      * plutot que de reconstruire le chemin : c'est la seule source qui ne
      * puisse pas diverger de ce que le jeu vient reellement d'ecrire.
      */
+    /** Une ligne dans evergreen/capture.log : ce qui s'est passe a la derniere capture (aide au diagnostic). */
+    public static void trace(String ligne) {
+        try {
+            MinecraftClient c = MinecraftClient.getInstance();
+            if (c == null || c.runDirectory == null) return;
+            File dir = new File(c.runDirectory, "evergreen");
+            dir.mkdirs();
+            java.io.FileWriter w = new java.io.FileWriter(new File(dir, "capture.log"), false);
+            try { w.write(ligne + "\n"); } finally { w.close(); }
+        } catch (Throwable ignore) { }
+    }
+
     public static Path fichierDe(Text message) {
         return fichierDe(message, 0);
     }
@@ -246,24 +258,23 @@ public final class CaptureEverGreen {
                         }
                     }
                 }
-                try {
-                    Object args = message.getClass().getMethod("getArgs").invoke(message);
-                    if (args instanceof Object[]) {
-                        for (Object a : (Object[]) args) {
-                            Path p = fichierDe(a, profondeur + 1);
+                /* Appels DIRECTS : en jeu, les noms sont obfusques, une recherche par nom (reflexion) ne trouve rien. */
+                if (message instanceof net.minecraft.text.TranslatableText) {
+                    Object[] args = ((net.minecraft.text.TranslatableText) message).getArgs();
+                    if (args != null) {
+                        for (Object arg : args) {
+                            Path p = fichierDe(arg, profondeur + 1);
                             if (p != null) return p;
                         }
                     }
-                } catch (Throwable ignore) { }
-                try {
-                    Object sibs = message.getClass().getMethod("getSiblings").invoke(message);
-                    if (sibs instanceof java.util.List) {
-                        for (Object s : (java.util.List<?>) sibs) {
-                            Path p = fichierDe(s, profondeur + 1);
-                            if (p != null) return p;
-                        }
+                }
+                java.util.List<Text> suites = message.getSiblings();
+                if (suites != null) {
+                    for (int i = 0; i < suites.size(); i++) {
+                        Path p = fichierDe(suites.get(i), profondeur + 1);
+                        if (p != null) return p;
                     }
-                } catch (Throwable ignore) { }
+                }
             }
             return null;
         } catch (Throwable t) {

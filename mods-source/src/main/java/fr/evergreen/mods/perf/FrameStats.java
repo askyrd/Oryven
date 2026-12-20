@@ -51,7 +51,15 @@ public final class FrameStats {
         }
     }
 
+    private static long numeroImage = 0;
+
+    /** Numero de l'image en cours (pour repartir un travail lourd sur plusieurs images). */
+    public static long numero() {
+        return numeroImage;
+    }
+
     public static void image() {
+        numeroImage++;
         final long now = System.nanoTime();
         if (derniere != 0) {
             final long d = now - derniere;

@@ -141,7 +141,7 @@ for (const [arbre, p] of [["1.8.9", "mods-source/src/main/java/fr/evergreen/mods
   ok(/AnimationTexture\.aUneFiche\(/.test(tex) && /anim\.fermer\(\)/.test(tex), arbre + " : la cape portee s'anime, et se libere a l'invalidation");
   const bib = /CosmeticLibrary/.test(p) ? "" : "";
   const autres = arbre === "1.8.9" ? lireTexte(p + "CosmeticLibrary.java") : tex;
-  ok(/AnimationTexture\.charger\(/.test(autres) && /(animees|ANIMEES)\.put/.test(autres), arbre + " : les capes animees des autres joueurs aussi");
+  ok(/AnimationTexture\.(charger|preparer)\(/.test(autres) && /(animees|ANIMEES)\.put/.test(autres), arbre + " : les capes animees des autres joueurs aussi");
 }
 ok(/"capesanim", "cape"/.test(lireTexte("mods-source-1.21/src/main/java/fr/evergreen/mods/EverGreenPresence.java")), "1.21 : un joueur qui porte une cape animee est reconnu comme portant une cape");
 

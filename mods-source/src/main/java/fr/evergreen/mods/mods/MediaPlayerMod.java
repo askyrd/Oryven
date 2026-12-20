@@ -406,11 +406,11 @@ public class MediaPlayerMod extends HudMod {
             if ((i == 0 && aleatoire) || (i == 4 && boucle > 0)) Draw.rect(context, cx[i] - 1, cyb + 9, 3, 2, 0xFFFFFFFF);
             if (survol && clic) commande(cmd[i]);
         }
-        pilule(context);
+        pilule(context, sx, sy, clic);
     }
 
     /** La pilule du haut de l'ecran : signal, pochette, titre, temps, pause. */
-    private void pilule(DrawContext context) {
+    private void pilule(DrawContext context, int sx, int sy, boolean clic) {
         if (!opt("pilule", true) || titre.isEmpty()) return;
         double p = pos;
         if (lecture) p += (System.currentTimeMillis() - recu) / 1000.0;
@@ -431,6 +431,10 @@ public class MediaPlayerMod extends HudMod {
         cx += Draw.width(t) + 10;
         Draw.textNoShadow(context, tps, cx, py + 7, Draw.alpha(0xFFFFFFFF, 210));
         cx += Draw.width(tps) + 10;
+        /* Pause / lecture cliquable (ecran ouvert : chat, menu) : la zone deborde un peu de l'icone, c'est une cible a viser. */
+        final boolean survolPause = sx >= cx - 6 && sx <= cx + 16 && sy >= py && sy <= py + h;
+        if (survolPause) Draw.roundRect(context, cx - 6, py + 2, 20, h - 4, 8, Draw.alpha(0xFFFFFFFF, 50));
+        if (survolPause && clic) commande("toggle");
         if (lecture) { Draw.rect(context, cx, py + 6, 3, 10, 0xFFFFFFFF); Draw.rect(context, cx + 5, py + 6, 3, 10, 0xFFFFFFFF); }
         else triangle(context, cx, py + 11, 8, 5, true, 0xFFFFFFFF);
     }

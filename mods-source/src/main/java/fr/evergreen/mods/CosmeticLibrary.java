@@ -74,6 +74,29 @@ public final class CosmeticLibrary {
     /* Les capes animees des autres joueurs : leur planche est decoupee une fois. */
     private static final Map<String, AnimationTexture> animees = new HashMap<String, AnimationTexture>();
 
+    /* Chargement hors du fil de rendu : un fil de travail decode (PNG, planches animees), le fil de
+       rendu n'envoie a la carte graphique que par petits lots. Un joueur qui apparait avec une cape
+       neuve ne fait plus saccader l'image ; sa cape apparait quelques images plus tard. */
+    private static final java.util.concurrent.ExecutorService DECODEUR =
+        java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "Oryven-Textures");
+            t.setDaemon(true);
+            t.setPriority(Thread.MIN_PRIORITY);
+            return t;
+        });
+    private static final java.util.Set<String> enCours = new java.util.HashSet<String>();
+    private static final Map<String, BufferedImage> imagesPretes =
+        new java.util.concurrent.ConcurrentHashMap<String, BufferedImage>();
+    private static final Map<String, AnimationTexture.Prep> planchesPretes =
+        new java.util.concurrent.ConcurrentHashMap<String, AnimationTexture.Prep>();
+    private static final java.util.Set<String> echecsDecodage =
+        java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static long imageBudget = -1;
+    private static int budgetRestant = 0;
+
+    /** Cadres envoyes a la carte graphique par image, tous cosmetiques confondus. */
+    private static final int BUDGET_PAR_IMAGE = 6;
+
     private static boolean lu = false;
 
     private CosmeticLibrary() {
@@ -220,45 +243,89 @@ public final class CosmeticLibrary {
         if (animees.containsKey(p.tex)) return animees.get(p.tex).courant();
         if (chargees.containsKey(p.tex)) return chargees.get(p.tex);
 
-        Identifier resultat = null;
-        InputStream in = null;
-        try {
-            Path base = CosmeticState.cosmeticDir();
-            if (base != null) {
-                Path fichier = base.resolve("textures").resolve(p.tex);
-                if (Files.isReadable(fichier) && AnimationTexture.aUneFiche(fichier)) {
-                    AnimationTexture a = AnimationTexture.charger(
-                        fichier, "biblio/" + p.tex.replace('/', '_').replace(".png", ""));
-                    if (a != null) {
-                        animees.put(p.tex, a);
-                        return a.courant();
-                    }
-                } else if (Files.isReadable(fichier)) {
-                    in = Files.newInputStream(fichier);
-                    BufferedImage image = ImageIO.read(in);
-                    MinecraftClient client = MinecraftClient.getInstance();
-                    if (image != null && client != null && client.getTextureManager() != null) {
-                        Identifier nouvel = new Identifier(
-                            "evergreen", "biblio/" + p.tex.replace('/', '_'));
-                        client.getTextureManager().loadTexture(
-                            nouvel, new NativeImageBackedTexture(image));
-                        resultat = nouvel;
-                    }
-                }
-            }
-        } catch (Exception e) {
-            // Une texture illisible ne doit pas empecher de jouer : le joueur
-            // concerne s'affiche simplement sans sa cape.
-        } finally {
-            if (in != null) {
-                try { in.close(); } catch (Exception ignored) { }
-            }
+        final String cle = p.tex;
+        if (echecsDecodage.contains(cle)) {
+            /* On memorise l'echec (null) : sans cela, un fichier absent relancerait une tentative a chaque image. */
+            chargees.put(cle, null);
+            return null;
         }
 
-        /* On memorise meme l'echec (null) : sans cela, un fichier absent
-           relancerait une tentative d'ouverture a chaque image. */
-        chargees.put(p.tex, resultat);
-        return resultat;
+        /* Budget d'envoi a la carte graphique, remis a zero a chaque image. */
+        final long numero = fr.evergreen.mods.perf.FrameStats.numero();
+        if (numero != imageBudget) {
+            imageBudget = numero;
+            budgetRestant = BUDGET_PAR_IMAGE;
+        }
+
+        final java.awt.image.BufferedImage prete = imagesPretes.get(cle);
+        if (prete != null) {
+            if (budgetRestant <= 0) return null;
+            budgetRestant--;
+            imagesPretes.remove(cle);
+            enCours.remove(cle);
+            Identifier resultat = null;
+            try {
+                MinecraftClient client = MinecraftClient.getInstance();
+                if (client != null && client.getTextureManager() != null) {
+                    Identifier nouvel = new Identifier("evergreen", "biblio/" + cle.replace('/', '_'));
+                    client.getTextureManager().loadTexture(nouvel, new NativeImageBackedTexture(prete));
+                    resultat = nouvel;
+                }
+            } catch (Exception e) {
+                // Une texture illisible ne doit pas empecher de jouer.
+            }
+            chargees.put(cle, resultat);
+            return resultat;
+        }
+
+        final AnimationTexture.Prep planche = planchesPretes.get(cle);
+        if (planche != null) {
+            if (budgetRestant <= 0) return null;
+            AnimationTexture a = null;
+            try {
+                final int avant = planche.fait;
+                a = AnimationTexture.assembler(planche, "biblio/" + cle.replace('/', '_').replace(".png", ""), budgetRestant);
+                budgetRestant -= Math.max(1, planche.fait - avant);
+            } catch (Exception e) {
+                planchesPretes.remove(cle);
+                enCours.remove(cle);
+                chargees.put(cle, null);
+                return null;
+            }
+            if (a != null) {
+                planchesPretes.remove(cle);
+                enCours.remove(cle);
+                animees.put(cle, a);
+                return a.courant();
+            }
+            return null;
+        }
+
+        if (enCours.add(cle)) {
+            final Path base = CosmeticState.cosmeticDir();
+            DECODEUR.execute(() -> {
+                try {
+                    if (base == null) { echecsDecodage.add(cle); return; }
+                    final Path fichier = base.resolve("textures").resolve(cle);
+                    if (!Files.isReadable(fichier)) { echecsDecodage.add(cle); return; }
+                    if (AnimationTexture.aUneFiche(fichier)) {
+                        final AnimationTexture.Prep pr = AnimationTexture.preparer(fichier);
+                        if (pr == null) echecsDecodage.add(cle); else planchesPretes.put(cle, pr);
+                    } else {
+                        InputStream in = Files.newInputStream(fichier);
+                        try {
+                            BufferedImage image = ImageIO.read(in);
+                            if (image == null) echecsDecodage.add(cle); else imagesPretes.put(cle, image);
+                        } finally {
+                            try { in.close(); } catch (Exception ignored) { }
+                        }
+                    }
+                } catch (Throwable t) {
+                    echecsDecodage.add(cle);
+                }
+            });
+        }
+        return null;
     }
 
     /** Style d'une piece, ou null. C'est lui qui choisit la particule. */

@@ -42,9 +42,11 @@ import java.nio.file.Path;
 @Mixin(ScreenshotUtils.class)
 public class ScreenshotMixin {
 
-    @Inject(method = "saveScreenshot(Ljava/io/File;IILnet/minecraft/client/gl/Framebuffer;)Lnet/minecraft/text/Text;",
+    /* La variante a 5 arguments : c'est ELLE qui construit le message, la variante a 4 arguments ne fait
+       que l'appeler (octets releves dans le jar mappe). */
+    @Inject(method = "saveScreenshot(Ljava/io/File;Ljava/lang/String;IILnet/minecraft/client/gl/Framebuffer;)Lnet/minecraft/text/Text;",
             at = @At("RETURN"), cancellable = true, require = 0)
-    private static void evergreen$actions(File dossier, int largeur, int hauteur,
+    private static void evergreen$actions(File dossier, String nom, int largeur, int hauteur,
                                           Framebuffer tampon,
                                           CallbackInfoReturnable<Text> cir) {
         try {
@@ -54,7 +56,11 @@ public class ScreenshotMixin {
             if (original == null) return;
 
             Path fichier = CaptureEverGreen.fichierDe(original);
-            if (fichier == null) return;
+            if (fichier == null) {
+                CaptureEverGreen.trace("capture : message " + original.getClass().getName() + " sans lien de fichier");
+                return;
+            }
+            CaptureEverGreen.trace("capture : boutons ajoutes pour " + fichier.getFileName());
 
             cir.setReturnValue(CaptureEverGreen.enrichir(original, fichier));
 

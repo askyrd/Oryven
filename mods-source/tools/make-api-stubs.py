@@ -423,6 +423,18 @@ public interface Text {
     net.minecraft.text.Text append(String s);
     net.minecraft.text.Style getStyle();
     String getString();
+    default java.util.List<net.minecraft.text.Text> getSiblings() { return null; }
+}"""),
+
+("net.minecraft.text", "TranslatableText", """
+public class TranslatableText implements Text {
+    public TranslatableText(String key, Object... args) {}
+    public Object[] getArgs() { return null; }
+    public String asFormattedString() { return null; }
+    public net.minecraft.text.Text append(net.minecraft.text.Text t) { return this; }
+    public net.minecraft.text.Text append(String s) { return this; }
+    public net.minecraft.text.Style getStyle() { return null; }
+    public String getString() { return ""; }
 }"""),
 
 ("net.minecraft.text", "LiteralText", """
