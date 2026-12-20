@@ -1930,7 +1930,8 @@ input[type="range"] { accent-color: var(--accent); background: transparent; }
 }
 
 /* Mode leger : une partie tourne, plus aucune animation de fond (les notifications gardent la leur). */
-body.en-jeu *:not(.toast):not(.toast *), body.en-jeu *::before, body.en-jeu *::after { animation-play-state: paused !important; }
+/* 20/12/2026 : on ne met plus les animations en PAUSE (une animation d'entree en pause reste a son premier etat, souvent transparent : la Banque disparaissait des que le jeu tournait). Elles se terminent d'un coup, a leur etat final. */
+body.en-jeu *:not(.toast):not(.toast *), body.en-jeu *::before, body.en-jeu *::after { animation-duration: 0.001s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; animation-fill-mode: forwards !important; }
 
 /* Notifications transitoires. */
 .toasts {

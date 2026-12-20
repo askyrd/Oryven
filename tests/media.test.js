@@ -13,7 +13,7 @@ const m = new Media(os.tmpdir());
 
 ok(m.commande("rm -rf") .ok === false && m.commande("") .ok === false && m.commande("toggle; calc").ok === false,
    "une commande hors liste est refusee");
-ok([...COMMANDES].sort().join() === "next,pause,play,prev,toggle", "la liste de commandes est fermee : " + [...COMMANDES].sort().join());
+ok([...COMMANDES].sort().join() === "next,pause,play,prev,repeat,shuffle,toggle", "la liste de commandes est fermee : " + [...COMMANDES].sort().join());
 
 m._lire(JSON.stringify({ actif: true, app: "Spotify.exe", titre: "Titre\u00a7c\nligne", artiste: "A".repeat(500), lecture: true, pos: 12.5, duree: 200, id: "Titre|A", cover: "QUJD" }));
 ok(m.etatCourant.actif === true && !/[\u00a7\n]/.test(m.etatCourant.titre), "les codes § et retours a la ligne sont retires du titre");

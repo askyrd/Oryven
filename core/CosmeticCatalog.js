@@ -415,8 +415,8 @@ function buildAnimatedPack() {
 /** Les capes photo animees : voir core/CapesPhoto.js. Prix fixes, sans majoration. */
 function buildPhotoPack() {
   return CapesPhoto.PHOTOS.map((p) => {
-    /* Plus de « Rarissime » (demande du 20/12/2026) : la rarete suit le prix, comme pour les autres capes. */
-    const rarity = rarityFor(p.prix);
+    /* Les 14 capes photo sont « Rarissime » (demande du 20/12/2026), a leur prix d'origine. */
+    const rarity = RARITIES.find((r) => r.id === "rarissime");
     const style = CapesPhoto.styleDe(p.id);
     const ap = CapesPhoto.apercu(style);
     return {

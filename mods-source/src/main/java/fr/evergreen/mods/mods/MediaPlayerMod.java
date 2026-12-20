@@ -5,6 +5,7 @@ import com.google.gson.JsonParser;
 import fr.evergreen.mods.HudMod;
 import fr.evergreen.mods.ModManager;
 import fr.evergreen.mods.Reglage;
+import fr.evergreen.mods.StyleHud;
 import fr.evergreen.mods.Touches;
 import fr.evergreen.mods.screen.Draw;
 import com.mojang.blaze3d.platform.GlStateManager;
@@ -41,8 +42,8 @@ import java.util.Base64;
  */
 public class MediaPlayerMod extends HudMod {
 
-    private static final int LARGEUR = 206;
-    private static final int HAUTEUR = 76;
+    private static final int LARGEUR = 232;
+    private static final int HAUTEUR = 100;
     private static final int PAUSE_MS = 1000;
     private static final int TIMEOUT_MS = 2000;
 
@@ -51,6 +52,8 @@ public class MediaPlayerMod extends HudMod {
     private static volatile String titre = "";
     private static volatile String artiste = "";
     private static volatile boolean lecture = false;
+    private static volatile boolean aleatoire = false;
+    private static volatile int boucle = 0;   // 0 aucune, 1 playlist, 2 morceau
     private static volatile double pos = 0, duree = 0;
     private static volatile long recu = 0;
     private static volatile String coverId = "";
@@ -118,6 +121,9 @@ public class MediaPlayerMod extends HudMod {
             titre = texte(o, "titre");
             artiste = texte(o, "artiste");
             lecture = o.has("lecture") && o.get("lecture").getAsBoolean();
+            aleatoire = o.has("shuffle") && o.get("shuffle").getAsBoolean();
+            final String rep = texte(o, "repeat");
+            boucle = "List".equals(rep) ? 1 : "Track".equals(rep) ? 2 : 0;
             pos = o.has("pos") ? o.get("pos").getAsDouble() : 0;
             duree = o.has("duree") ? o.get("duree").getAsDouble() : 0;
             recu = System.currentTimeMillis();
@@ -308,9 +314,23 @@ public class MediaPlayerMod extends HudMod {
         } else if (sorte == 2) {     // pause : deux barres
             Draw.rect(c, cx - 5, cy - 6, 4, 12, couleur);
             Draw.rect(c, cx + 1, cy - 6, 4, 12, couleur);
-        } else {                     // suivant : deux triangles vers la droite
+        } else if (sorte == 3) {     // suivant : deux triangles vers la droite
             triangle(c, cx - 5, cy, 6, 5, true, couleur);
             triangle(c, cx + 1, cy, 6, 5, true, couleur);
+        } else if (sorte == 4) {     // aleatoire : deux fleches qui se croisent
+            for (int i = 0; i < 9; i++) {
+                Draw.rect(c, cx - 6 + i, cy + 3 - (i * 7) / 9, 2, 1, couleur);
+                Draw.rect(c, cx - 6 + i, cy - 4 + (i * 7) / 9, 2, 1, couleur);
+            }
+            triangle(c, cx + 3, cy - 4, 4, 3, true, couleur);
+            triangle(c, cx + 3, cy + 4, 4, 3, true, couleur);
+        } else {                     // boucle : un cadre fleche
+            Draw.rect(c, cx - 6, cy - 4, 8, 1, couleur);
+            Draw.rect(c, cx - 4, cy + 4, 9, 1, couleur);
+            Draw.rect(c, cx - 6, cy - 4, 1, 9, couleur);
+            Draw.rect(c, cx + 5, cy - 4, 1, 9, couleur);
+            triangle(c, cx + 2, cy - 4, 4, 3, true, couleur);
+            triangle(c, cx - 8, cy + 4, 4, 3, false, couleur);
         }
     }
 
@@ -320,37 +340,39 @@ public class MediaPlayerMod extends HudMod {
         chargerPochette();
 
         final int px = this.x, py = this.y;
-        /* Style iOS : carte sombre translucide aux grands coins, liseré fin, texte blanc. */
-        Draw.roundRect(context, px, py, LARGEUR, HAUTEUR, 8, Draw.alpha(0xFF1C1C1E, 225));
-        Draw.outline(context, px, py, LARGEUR, HAUTEUR, Draw.alpha(0xFFFFFFFF, 28));
+        /* Carte facon iOS : verre gris translucide (le meme que le reste du HUD), grands coins, liseré clair. */
+        Draw.roundRect(context, px, py, LARGEUR, HAUTEUR, 12, StyleHud.couleurFond);
+        Draw.outline(context, px, py, LARGEUR, HAUTEUR, Draw.alpha(0xFFFFFFFF, 90));
+        Draw.rect(context, px + 12, py + 1, LARGEUR - 24, 1, Draw.alpha(0xFFFFFFFF, 110));
 
-        final int cote = 44;
-        if (!dessinerPochette(px + 8, py + 8, cote)) {
-            Draw.roundRect(context, px + 8, py + 8, cote, cote, 6, Draw.alpha(0xFFFFFFFF, 24));
-            Draw.centered(context, "\u266a", px + 8 + cote / 2, py + 8 + cote / 2 - 4, Draw.alpha(0xFFFFFFFF, 160));
+        final int cote = 40;
+        if (!dessinerPochette(px + 10, py + 10, cote)) {
+            Draw.roundRect(context, px + 10, py + 10, cote, cote, 6, Draw.alpha(0xFFFFFFFF, 40));
+            Draw.centered(context, "\u266a", px + 10 + cote / 2, py + 10 + cote / 2 - 4, Draw.alpha(0xFFFFFFFF, 190));
         }
 
-        final int tx = px + 8 + cote + 9;
-        final int tl = LARGEUR - (tx - px) - 8;
-        Draw.text(context, Draw.truncate(titre, tl), tx, py + 9, 0xFFFFFFFF);
-        Draw.textNoShadow(context, Draw.truncate(artiste, tl), tx, py + 20, Draw.alpha(0xFFFFFFFF, 140));
+        final int tx = px + 10 + cote + 9;
+        final int tl = LARGEUR - (tx - px) - 10;
+        Draw.text(context, Draw.truncate(titre, tl), tx, py + 14, 0xFFFFFFFF);
+        Draw.textNoShadow(context, Draw.truncate(artiste, tl), tx, py + 27, Draw.alpha(0xFFFFFFFF, 200));
 
         double p = pos;
         if (lecture) p += (System.currentTimeMillis() - recu) / 1000.0;
         if (duree > 0) p = Math.min(p, duree);
         if (opt("progression", true)) {
-            final int by = py + 33;
-            Draw.roundRect(context, tx, by, tl, 3, 1, Draw.alpha(0xFFFFFFFF, 55));
+            final int bx = px + 10, bl = LARGEUR - 20, by = py + 56;
+            Draw.roundRect(context, bx, by, bl, 3, 1, Draw.alpha(0xFFFFFFFF, 70));
             if (duree > 0) {
-                final int rempli = (int) Math.round(tl * Math.max(0, Math.min(1, p / duree)));
-                if (rempli > 0) Draw.roundRect(context, tx, by, rempli, 3, 1, 0xFFFFFFFF);
+                final int rempli = (int) Math.round(bl * Math.max(0, Math.min(1, p / duree)));
+                if (rempli > 0) Draw.roundRect(context, bx, by, rempli, 3, 1, 0xFFFFFFFF);
+                Draw.roundRect(context, bx + Math.max(0, rempli - 3), by - 2, 6, 7, 3, 0xFFFFFFFF);
             }
-            Draw.textNoShadow(context, temps(p), tx, by + 5, Draw.alpha(0xFFFFFFFF, 110));
+            Draw.textNoShadow(context, temps(p), bx, by + 7, Draw.alpha(0xFFFFFFFF, 190));
             final String fin = duree > 0 ? "-" + temps(Math.max(0, duree - p)) : "";
-            Draw.textNoShadow(context, fin, tx + tl - Draw.width(fin), by + 5, Draw.alpha(0xFFFFFFFF, 110));
+            Draw.textNoShadow(context, fin, bx + bl - Draw.width(fin), by + 7, Draw.alpha(0xFFFFFFFF, 190));
         }
 
-        /* Les trois boutons, sous le titre : precedent, pause / lecture, suivant. */
+        /* Les cinq boutons : aleatoire, precedent, pause / lecture (rond), suivant, boucle. */
         final MinecraftClient client = MinecraftClient.getInstance();
         int sx = -1000, sy = -1000;
         boolean bas = false;
@@ -366,15 +388,23 @@ public class MediaPlayerMod extends HudMod {
         final boolean clic = bas && !sourisAvant;
         sourisAvant = bas;
 
-        final int cyb = py + HAUTEUR - 14;
-        final int centre = tx + tl / 2;
-        final int[] cx = { centre - 26, centre, centre + 26 };
-        final String[] cmd = { "prev", "toggle", "next" };
-        for (int i = 0; i < 3; i++) {
-            final boolean survol = sx >= cx[i] - 11 && sx <= cx[i] + 11 && sy >= cyb - 9 && sy <= cyb + 9;
-            if (survol) Draw.roundRect(context, cx[i] - 11, cyb - 9, 22, 18, 5, Draw.alpha(0xFFFFFFFF, 38));
-            icone(context, i == 1 ? (lecture ? 2 : 1) : (i == 0 ? 0 : 3), cx[i], cyb,
-                  survol ? 0xFFFFFFFF : Draw.alpha(0xFFFFFFFF, 215));
+        final int cyb = py + HAUTEUR - 16;
+        final int centre = px + LARGEUR / 2;
+        final int[] cx = { px + 22, centre - 32, centre, centre + 32, px + LARGEUR - 22 };
+        final String[] cmd = { "shuffle", "prev", "toggle", "next", "repeat" };
+        for (int i = 0; i < 5; i++) {
+            final boolean survol = sx >= cx[i] - 12 && sx <= cx[i] + 12 && sy >= cyb - 11 && sy <= cyb + 11;
+            if (i == 2) {
+                Draw.roundRect(context, cx[i] - 12, cyb - 12, 24, 24, 12, Draw.alpha(0xFFFFFFFF, survol ? 90 : 60));
+            } else if (survol) {
+                Draw.roundRect(context, cx[i] - 11, cyb - 9, 22, 18, 5, Draw.alpha(0xFFFFFFFF, 38));
+            }
+            int sorte = i == 0 ? 4 : i == 1 ? 0 : i == 2 ? (lecture ? 2 : 1) : i == 3 ? 3 : 5;
+            boolean allume = i == 0 ? aleatoire : i == 4 ? boucle > 0 : true;
+            int couleur = allume ? 0xFFFFFFFF : Draw.alpha(0xFFFFFFFF, 130);
+            icone(context, sorte, cx[i], cyb, couleur);
+            if (i == 4 && boucle == 2) Draw.textNoShadow(context, "1", cx[i] - 2, cyb - 3, 0xFFFFFFFF);
+            if ((i == 0 && aleatoire) || (i == 4 && boucle > 0)) Draw.rect(context, cx[i] - 1, cyb + 9, 3, 2, 0xFFFFFFFF);
             if (survol && clic) commande(cmd[i]);
         }
     }

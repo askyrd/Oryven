@@ -73,6 +73,7 @@ public final class HudRenderer {
             context.getMatrices().scale(facteur, facteur);
         }
         try {
+            StyleHud.debutImage();
             for (int i = 0; i < mods.size(); i++) {
                 HudMod mod = mods.get(i);
                 if (!mod.isEnabled()) continue;

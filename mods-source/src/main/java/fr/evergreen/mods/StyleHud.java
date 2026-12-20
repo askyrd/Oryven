@@ -125,6 +125,138 @@ public final class StyleHud {
     /* Dessin                                                           */
     /* --------------------------------------------------------------- */
 
+
+    /* ------------------------------------------------------------------ */
+    /* Cartes : les lignes empilees se fondent en UN panneau              */
+    /* ------------------------------------------------------------------ */
+
+    /* Chaque ligne se declare ici en se dessinant. A l'image suivante, les
+       lignes qui se touchent (meme x, bord a bord) forment un groupe : la
+       premiere dessinee peint le panneau de tout le groupe, les autres ne
+       peignent rien. Le groupe se lit sur l'image PRECEDENTE : un decalage
+       d'une image, invisible. */
+    private static final int MAXL = 48;
+    private static final int[][] cour = new int[MAXL][4];
+    private static int nCour = 0;
+    private static final int[][] prec = new int[MAXL][4];
+    private static final int[] precGroupe = new int[MAXL];
+    private static int nPrec = 0;
+    private static final int[][] groupes = new int[MAXL][4];
+    private static final int[] groupeProprio = new int[MAXL];
+
+    /** A appeler une fois par image, avant le premier mod du HUD. */
+    public static void debutImage() {
+        nPrec = nCour;
+        for (int i = 0; i < nPrec; i++) { prec[i][0] = cour[i][0]; prec[i][1] = cour[i][1]; prec[i][2] = cour[i][2]; prec[i][3] = cour[i][3]; precGroupe[i] = -1; }
+        nCour = 0;
+        int ng = 0;
+        for (int i = 0; i < nPrec; i++) {
+            if (precGroupe[i] >= 0) continue;
+            /* Les lignes de la meme colonne, dans l'ordre d'empilement. */
+            int g = ng;
+            int minY = prec[i][1], maxB = prec[i][1] + prec[i][3], maxW = prec[i][2], proprio = i, compte = 1;
+            precGroupe[i] = g;
+            boolean change = true;
+            while (change) {
+                change = false;
+                for (int j = 0; j < nPrec; j++) {
+                    if (precGroupe[j] >= 0 || prec[j][0] != prec[i][0]) continue;
+                    final int haut = prec[j][1], bas = prec[j][1] + prec[j][3];
+                    if (haut <= maxB + 4 && haut >= maxB - 1 || bas >= minY - 4 && bas <= minY + 1) {
+                        precGroupe[j] = g;
+                        minY = Math.min(minY, haut);
+                        maxB = Math.max(maxB, bas);
+                        maxW = Math.max(maxW, prec[j][2]);
+                        if (j < proprio) proprio = j;
+                        compte++;
+                        change = true;
+                    }
+                }
+            }
+            if (compte < 2) { precGroupe[i] = -1; continue; }
+            groupes[g][0] = prec[i][0]; groupes[g][1] = minY; groupes[g][2] = maxW; groupes[g][3] = maxB - minY;
+            groupeProprio[g] = proprio;
+            ng++;
+        }
+    }
+
+    /**
+     * Declare la ligne et peint son fond, seule ou au sein d'une carte.
+     * @return la largeur effective (celle de la carte, si la ligne en fait partie)
+     */
+    private static int fondGroupe(DrawContext ctx, int x, int y, int w, int h) {
+        if (nCour < MAXL) { cour[nCour][0] = x; cour[nCour][1] = y; cour[nCour][2] = w; cour[nCour][3] = h; nCour++; }
+        for (int k = 0; k < nPrec; k++) {
+            if (prec[k][0] != x || prec[k][1] != y || precGroupe[k] < 0) continue;
+            final int g = precGroupe[k];
+            if (groupeProprio[g] == k) panneau(ctx, groupes[g][0], groupes[g][1], groupes[g][2], groupes[g][3], couleurFond);
+            return Math.max(w, groupes[g][2]);
+        }
+        panneau(ctx, x, y, w, h, couleurFond);
+        return w;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Icones des lignes (9 x 9), choisies d'apres le libelle              */
+    /* ------------------------------------------------------------------ */
+
+    private static final int ICONE = 9;
+
+    private static int iconeDe(String libelle) {
+        if (libelle == null) return 0;
+        final String l = libelle.toLowerCase(java.util.Locale.ROOT);
+        if (l.startsWith("session") || l.startsWith("jeu")) return 1;
+        if (l.startsWith("inventaire")) return 2;
+        if (l.startsWith("ram") || l.startsWith("memoire") || l.startsWith("m\u00e9moire")) return 3;
+        if (l.startsWith("connect")) return 4;
+        if (l.startsWith("latence") || l.startsWith("ping")) return 5;
+        if (l.startsWith("sprint")) return 6;
+        if (l.startsWith("objets")) return 7;
+        if (l.startsWith("fps") || l.startsWith("cps")) return 1;
+        return 0;
+    }
+
+    private static void icone(DrawContext c, int sorte, int x, int y, int couleur) {
+        switch (sorte) {
+            case 1:      // barres
+                Draw.rect(c, x + 1, y + 6, 2, 3, couleur); Draw.rect(c, x + 4, y + 3, 2, 6, couleur); Draw.rect(c, x + 7, y, 2, 9, couleur);
+                break;
+            case 2:      // coffre
+                Draw.rect(c, x, y + 1, 9, 1, couleur); Draw.rect(c, x, y + 8, 9, 1, couleur);
+                Draw.rect(c, x, y + 1, 1, 8, couleur); Draw.rect(c, x + 8, y + 1, 1, 8, couleur);
+                Draw.rect(c, x + 4, y + 1, 1, 8, couleur); Draw.rect(c, x + 1, y, 7, 1, couleur);
+                break;
+            case 3:      // puce
+                Draw.rect(c, x + 1, y + 2, 7, 1, couleur); Draw.rect(c, x + 1, y + 6, 7, 1, couleur);
+                Draw.rect(c, x + 1, y + 2, 1, 5, couleur); Draw.rect(c, x + 7, y + 2, 1, 5, couleur);
+                for (int i = 0; i < 3; i++) { Draw.rect(c, x + 2 + i * 2, y, 1, 2, couleur); Draw.rect(c, x + 2 + i * 2, y + 7, 1, 2, couleur); }
+                break;
+            case 4:      // wifi
+                Draw.rect(c, x + 3, y + 7, 3, 2, couleur); Draw.rect(c, x + 2, y + 5, 5, 1, couleur);
+                Draw.rect(c, x + 1, y + 3, 7, 1, couleur); Draw.rect(c, x, y + 1, 9, 1, couleur);
+                break;
+            case 5:      // pouls
+                Draw.rect(c, x, y + 4, 3, 1, couleur); Draw.rect(c, x + 3, y + 1, 1, 4, couleur);
+                Draw.rect(c, x + 4, y + 5, 1, 4, couleur); Draw.rect(c, x + 5, y + 4, 1, 1, couleur);
+                Draw.rect(c, x + 6, y + 4, 3, 1, couleur);
+                break;
+            case 6:      // coureur
+                Draw.rect(c, x + 5, y, 2, 2, couleur); Draw.rect(c, x + 4, y + 2, 2, 3, couleur);
+                Draw.rect(c, x + 2, y + 3, 2, 1, couleur); Draw.rect(c, x + 6, y + 3, 2, 1, couleur);
+                Draw.rect(c, x + 2, y + 5, 2, 1, couleur); Draw.rect(c, x + 1, y + 6, 2, 2, couleur);
+                Draw.rect(c, x + 6, y + 5, 2, 1, couleur); Draw.rect(c, x + 7, y + 6, 2, 2, couleur);
+                break;
+            case 7:      // gemme
+                Draw.rect(c, x + 4, y, 1, 1, couleur); Draw.rect(c, x + 3, y + 1, 3, 1, couleur);
+                Draw.rect(c, x + 2, y + 2, 5, 1, couleur); Draw.rect(c, x + 1, y + 3, 7, 1, couleur);
+                Draw.rect(c, x + 2, y + 4, 5, 1, couleur); Draw.rect(c, x + 3, y + 5, 3, 1, couleur);
+                Draw.rect(c, x + 4, y + 6, 1, 1, couleur);
+                break;
+            default:
+                break;
+        }
+    }
+
     /**
      * Une ligne complete : fond, crochets eventuels, texte.
      *
@@ -140,7 +272,7 @@ public final class StyleHud {
         int totalL = largeurTexte + espaceH * 2;
         int totalH = hauteurLigne();
 
-        if (fond) panneau(ctx, x, y, totalL, totalH, couleurFond);
+        if (fond) totalL = fondGroupe(ctx, x, y, totalL, totalH);
 
         int tx = x + espaceH;
         int ty = y + espaceV;
@@ -170,18 +302,24 @@ public final class StyleHud {
      */
     public static int paire(DrawContext ctx, int x, int y,
                             String libelle, String valeur, int couleurValeur) {
-        String separateur = " ";
+        String separateur = " : ";
         int lL = largeur(libelle);
         int lS = largeur(separateur);
         int lV = largeur(valeur);
+        final int sorteIcone = iconeDe(libelle);
+        final int placeIcone = sorteIcone > 0 ? ICONE + 5 : 0;
 
-        int totalL = lL + lS + lV + espaceH * 2;
+        int totalL = lL + lS + lV + espaceH * 2 + placeIcone;
         int totalH = hauteurLigne();
 
-        if (fond) panneau(ctx, x, y, totalL, totalH, couleurFond);
+        if (fond) totalL = fondGroupe(ctx, x, y, totalL, totalH);
 
         int tx = x + espaceH;
         int ty = y + espaceV;
+        if (sorteIcone > 0) {
+            icone(ctx, sorteIcone, tx, y + (totalH - ICONE) / 2, 0xFFFFFFFF);
+            tx += placeIcone;
+        }
         texte(ctx, libelle, tx, ty, couleurLibelle);
         texte(ctx, valeur, tx + lL + lS, ty, couleurValeur);
 
@@ -228,7 +366,7 @@ public final class StyleHud {
                    + largeurBarre + (lV > 0 ? ecart + lV : 0);
         int totalH = hauteurLigne();
 
-        if (fond) panneau(ctx, x, y, totalL, totalH, couleurFond);
+        if (fond) totalL = fondGroupe(ctx, x, y, totalL, totalH);
 
         int tx = x + espaceH;
         int ty = y + espaceV;

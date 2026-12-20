@@ -8424,8 +8424,8 @@ function sectionDe(it) {
 }
 
 const SECTIONS = [
-  { id: "rarissime", titre: "Rarissime", cls: "shop-section shop-section-rarissime" },
   { id: "noel", titre: "Noel", cls: "shop-section shop-section-noel" },
+  { id: "rarissime", titre: "Rarissime", cls: "shop-section shop-section-rarissime" },
   { id: "autres", titre: "Les autres pieces", cls: "shop-section" },
 ];
 

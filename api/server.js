@@ -727,7 +727,8 @@ function createApi(options = {}) {
       }
       return json(res, 200, {
         ok: true, actif: !!m.actif, app: m.app || "", titre: m.titre || "", artiste: m.artiste || "",
-        lecture: !!m.lecture, pos: m.pos || 0, duree: m.duree || 0, cover_id: m.cover_id || "",
+        lecture: !!m.lecture, shuffle: !!m.shuffle, repeat: m.repeat || "None",
+        pos: m.pos || 0, duree: m.duree || 0, cover_id: m.cover_id || "",
       });
     }
     if (req.method === "POST" && url.pathname === "/v1/media/cmd") {

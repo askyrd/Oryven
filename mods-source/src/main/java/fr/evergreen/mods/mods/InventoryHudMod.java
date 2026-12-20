@@ -11,7 +11,7 @@ import fr.evergreen.mods.compat.RenderTickCounter;
 public class InventoryHudMod extends HudMod {
 	public InventoryHudMod() {
 		this.x = 10;
-		this.y = 310;
+		this.y = 101;
 		this.color = Draw.TEXT2 & 0xFFFFFF;   // un simple decompte
 	}
 

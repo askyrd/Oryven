@@ -22,7 +22,7 @@ const { spawn } = require("child_process");
 
 const POWERSHELL = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
 const INACTIF_MS = 20000;
-const COMMANDES = new Set(["toggle", "play", "pause", "next", "prev"]);
+const COMMANDES = new Set(["toggle", "play", "pause", "next", "prev", "shuffle", "repeat"]);
 const COVER_MAX = 400 * 1024;
 
 /* Le script, ecrit dans un fichier a part : powershell ne lit pas dans l'asar. */
@@ -32,6 +32,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
 $null = [Windows.Storage.Streams.DataReader, Windows.Storage.Streams, ContentType = WindowsRuntime]
+$null = [Windows.Media.MediaPlaybackAutoRepeatMode, Windows.Media, ContentType = WindowsRuntime]
 $asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation` + "`" + String.raw`1' })[0]
 function Await($op, $type) { $t = $asTask.MakeGenericMethod($type).Invoke($null, @($op)); $t.Wait(-1) | Out-Null; $t.Result }
 function Choisir($mgr) {
@@ -50,6 +51,17 @@ if ($Mode -eq 'cmd') {
       'pause'  { $null = Await ($s.TryPauseAsync()) ([bool]) }
       'next'   { $null = Await ($s.TrySkipNextAsync()) ([bool]) }
       'prev'   { $null = Await ($s.TrySkipPreviousAsync()) ([bool]) }
+      'shuffle' {
+        $actuel = ($s.GetPlaybackInfo().IsShuffleActive -eq $true)
+        $null = Await ($s.TryChangeShuffleActiveAsync(-not $actuel)) ([bool])
+      }
+      'repeat' {
+        $m = [string]$s.GetPlaybackInfo().AutoRepeatMode
+        $suite = [Windows.Media.MediaPlaybackAutoRepeatMode]::List
+        if ($m -eq 'List') { $suite = [Windows.Media.MediaPlaybackAutoRepeatMode]::Track }
+        elseif ($m -eq 'Track') { $suite = [Windows.Media.MediaPlaybackAutoRepeatMode]::None }
+        $null = Await ($s.TryChangeAutoRepeatModeAsync($suite)) ([bool])
+      }
     }
   }
   exit 0
@@ -77,7 +89,8 @@ while ($true) {
       if ($position -lt 0) { $position = 0 }
       $id = ($p.Title + '|' + $p.Artist)
       $o = @{ actif = $true; app = [string]$s.SourceAppUserModelId; titre = [string]$p.Title; artiste = [string]$p.Artist;
-              lecture = ($pb.PlaybackStatus.ToString() -eq 'Playing'); pos = $position; duree = $duree; id = $id }
+              lecture = ($pb.PlaybackStatus.ToString() -eq 'Playing'); pos = $position; duree = $duree; id = $id;
+              shuffle = ($pb.IsShuffleActive -eq $true); repeat = [string]$pb.AutoRepeatMode }
       if ($id -ne $derniere) {
         $derniere = $id
         $o.cover = ''
@@ -167,6 +180,8 @@ class Media {
       titre: t(o.titre, 120),
       artiste: t(o.artiste, 120),
       lecture: o.lecture === true,
+      shuffle: o.shuffle === true,
+      repeat: o.repeat === "List" || o.repeat === "Track" ? o.repeat : "None",
       pos: Number.isFinite(o.pos) ? Math.max(0, o.pos) : 0,
       duree: Number.isFinite(o.duree) ? Math.max(0, o.duree) : 0,
       cover_id: this.cover.id === id && this.cover.base64 ? id : "",

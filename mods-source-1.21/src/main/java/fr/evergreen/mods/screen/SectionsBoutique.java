@@ -41,7 +41,8 @@ final class SectionsBoutique {
     /** Cases de la grille : une piece, une chaine (titre de section, premiere case de sa rangee) ou null (vide). */
     static List<Object> cellules(List<BoutiqueEverGreen.Piece> pieces, int cols) {
         List<Object> out = new ArrayList<Object>();
-        for (int s = 0; s < 3; s++) {
+        final int[] ordre = { 1, 0, 2 };   // Noel, puis Rarissime, puis le reste
+        for (int s : ordre) {
             List<BoutiqueEverGreen.Piece> groupe = new ArrayList<BoutiqueEverGreen.Piece>();
             for (BoutiqueEverGreen.Piece p : pieces) if (de(p) == s) groupe.add(p);
             if (groupe.isEmpty()) continue;
