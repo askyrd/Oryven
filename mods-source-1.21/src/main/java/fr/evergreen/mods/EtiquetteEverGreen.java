@@ -87,12 +87,19 @@ public final class EtiquetteEverGreen {
         try {
             if (t != null && entite instanceof PlayerEntity joueur
                 && joueur.getGameProfile() != null
-                && t.getString().contains(joueur.getGameProfile().name())
+                && contientNom(t.getString(), joueur.getGameProfile().name())
                 && EverGreenPresence.isBadged(joueur.getGameProfile().id())) {
                 return BadgeOryven.devant(t);
             }
         } catch (Throwable ignore) { /* un badge manquant vaut mieux qu'un rendu interrompu */ }
         return t;
+    }
+
+    /** Le nom est-il dans la ligne ? Sans codes § ni casse : un serveur qui colore ou capitalise le pseudo reste reconnu. */
+    private static boolean contientNom(String ligne, String nom) {
+        if (ligne == null || nom == null) return false;
+        final String nu = ligne.replaceAll("§.", "").toLowerCase(java.util.Locale.ROOT);
+        return nu.contains(nom.toLowerCase(java.util.Locale.ROOT));
     }
 
     private static Text decorerStyle(Object entite, Text nom) {

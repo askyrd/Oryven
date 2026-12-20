@@ -88,7 +88,12 @@ public final class EverGreenPresence {
        le relais ignore desormais une annonce identique et recente, si bien
        que le launcher et le mod ne coutent plus qu'une ecriture par periode
        a eux deux. */
-    private static final long ANNOUNCE_SEC = 300;
+    /* 20/12/2026 : 45 s, comme en 1.21. A 300 s, un joueur qui rejoignait un
+       serveur apres le demarrage du jeu (la premiere annonce, a 3 s, tombait
+       au menu : pas de serveur, donc rien d'envoye) restait invisible pour les
+       autres pendant cinq minutes. Le relais ignore une annonce identique et
+       recente : la cadence ne coute presque rien. */
+    private static final long ANNOUNCE_SEC = 45;
 
     /* Rafraichissement de la liste des porteurs de badge.
 
@@ -107,7 +112,7 @@ public final class EverGreenPresence {
 
        Ce qu'on y perd : un badge peut mettre une minute a apparaitre.
        C'est une icone a cote d'un pseudo. */
-    private static final long REFRESH_SEC = 60;
+    private static final long REFRESH_SEC = 20;
 
     private static final int TIMEOUT_MS = 6000;
 
@@ -251,7 +256,7 @@ public final class EverGreenPresence {
             if (client == null || client.player == null) return;
 
             String server = currentServer();
-            if (server == null) return;   // solo : rien a annoncer
+            if (server == null) { trace("annonce : pas de serveur courant (menu ou solo)"); return; }
 
             UUID self = client.player.getGameProfile().getId();
             String name = client.player.getGameProfile().getName();
@@ -273,10 +278,14 @@ public final class EverGreenPresence {
                            + "\",\"version\":\"1.8.9\",\"server\":\"" + escape(server)
                            + "\",\"cos\":" + cos + "}";
 
-            post("/v1/presence", payload);
+            final String rep = post("/v1/presence", payload);
+            trace("annonce -> " + (rep == null ? "REFUSEE (code != 200)" : "ok") + ", serveur=" + server
+                + ", jeton=" + (ModManager.presenceToken().isEmpty() ? "ABSENT" : "present")
+                + ", cosmetiques=" + ids.size());
             noteSuccess();
 
         } catch (Exception e) {
+            trace("annonce ECHEC : " + cause(e));
             noteFailure("annonce", e);
         }
     }
@@ -342,9 +351,12 @@ public final class EverGreenPresence {
             // de rendu lit cet ensemble en continu.
             badged.retainAll(fresh);
             badged.addAll(fresh);
+            trace("lecture : " + uuids.size() + " joueurs demandes, " + fresh.size()
+                + " avec Oryven, " + portes.size() + " avec cosmetiques");
             noteSuccess();
 
         } catch (Exception e) {
+            trace("lecture ECHEC : " + cause(e));
             noteFailure("interrogation", e);
         }
     }
@@ -501,6 +513,31 @@ public final class EverGreenPresence {
             else sb.append(c);
         }
         return sb.toString();
+    }
+
+    /**
+     * Trace de diagnostic : evergreen/presence.log dans le dossier du jeu.
+     * Une ligne par annonce et par lecture, bornee a ~60 Ko. Aucun jeton n'y
+     * est ecrit, seulement des comptes et des codes de reponse.
+     */
+    static void trace(String ligne) {
+        try {
+            MinecraftClient client = MinecraftClient.getInstance();
+            if (client == null || client.runDirectory == null) return;
+            java.io.File dossier = new java.io.File(client.runDirectory, "evergreen");
+            if (!dossier.isDirectory() && !dossier.mkdirs()) return;
+            java.io.File f = new java.io.File(dossier, "presence.log");
+            if (f.length() > 60000) { if (!f.delete()) return; }
+            java.io.Writer w = new java.io.OutputStreamWriter(new java.io.FileOutputStream(f, true), StandardCharsets.UTF_8);
+            try {
+                w.write(new java.text.SimpleDateFormat("HH:mm:ss").format(new java.util.Date()) + " " + ligne + "\n");
+            } finally {
+                w.close();
+            }
+        } catch (Throwable t) {
+            /* Le diagnostic ne doit jamais gener le jeu : on se tait si le disque refuse. */
+            consecutiveFailures = consecutiveFailures;
+        }
     }
 
     private static void noteSuccess() {

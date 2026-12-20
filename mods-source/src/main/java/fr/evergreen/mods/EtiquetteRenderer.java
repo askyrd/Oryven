@@ -79,7 +79,7 @@ public final class EtiquetteRenderer {
         try {
             if (colore != null && !colore.isEmpty() && entity instanceof PlayerEntity
                 && ((PlayerEntity) entity).getGameProfile() != null
-                && colore.contains(((PlayerEntity) entity).getGameProfile().getName())
+                && contientNom(colore, ((PlayerEntity) entity).getGameProfile().getName())
                 && EverGreenPresence.isBadged(((PlayerEntity) entity).getGameProfile().getId())) {
                 /* Seulement la ligne du NOM : la ligne « 20 ♥ » (objectif sous le nom) passe par ici aussi et ne doit pas porter de badge. */
                 /* Place du badge : MARQUE (sans largeur) puis deux espaces, que le dessin remplace par l'icone. */
@@ -89,6 +89,13 @@ public final class EtiquetteRenderer {
             /* Un badge manquant vaut mieux qu'un rendu interrompu. */
         }
         return colore;
+    }
+
+    /** Le nom est-il dans la ligne ? Sans codes § ni casse : un serveur qui colore ou capitalise le pseudo reste reconnu. */
+    private static boolean contientNom(String ligne, String nom) {
+        if (ligne == null || nom == null) return false;
+        final String nu = ligne.replaceAll("§.", "").toLowerCase(java.util.Locale.ROOT);
+        return nu.contains(nom.toLowerCase(java.util.Locale.ROOT));
     }
 
     private static String decorerStyle(Entity entity, String texte) {

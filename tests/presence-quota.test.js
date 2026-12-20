@@ -257,7 +257,9 @@ const UUID_RE_TEST = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0
        a qu'une et on croit en avoir deux. */
     const P = 20;
     const lecturesParHeureSansCache = (3600 / refreshMod) * P * P;
-    ok(lecturesParHeureSansCache <= 100000 / 4,
+    /* 20/12/2026 : le relais est en MySQL depuis le 06/12 (plus de quota KV) ;
+       on garde seulement un garde-fou large (100 000/h) contre une cadence folle. */
+    ok(lecturesParHeureSansCache <= 100000,
        "a " + P + " joueurs et sans cache, " + lecturesParHeureSansCache
        + " lectures/h — soit " + (100000 / lecturesParHeureSansCache).toFixed(1) + " h de quota");
 
