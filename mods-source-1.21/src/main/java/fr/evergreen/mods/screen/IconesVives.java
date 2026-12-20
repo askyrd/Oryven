@@ -7,10 +7,10 @@ import net.minecraft.client.gui.DrawContext;
  * traits blancs arrondis generes par tools/generer-icones-vives.js. Un echec
  * de chargement rend faux, et IconesMods retombe sur ses points.
  */
-final class IconesVives {
+public final class IconesVives {
 
     private static final String FICHIER = "/assets/evergreen/textures/gui/modicons.png";
-    private static final String[] IDS = { "waypoints", "coords", "coordshud", "directionhud", "lightlevel", "minimap", "combo", "cps", "reach", "keystrokes", "crosshair", "potionfx", "armorstatus", "itemcounter", "fps", "ping", "clock", "playtime", "memory", "scoreboard", "bossbar", "tabeditor", "itemphysics", "togglesprint", "togglesneak", "freelook", "zoom", "autotext", "chat", "hitcolor", "hitdelay", "damagetint", "motionblur", "hurtcam", "noblind", "glint", "hudfond", "playerhealth", "nickhider", "mediaplayer", "nohitdelay", "removeparticles", "hitboxes", "invhud", "potionhud", "tooltip", "titlescreen", "cosmeticcape", "cosmeticfx", "cosmeticcrosshair", "cosmetickill", "cosmeticemote", "nametag", "selfnametag", "screenshot", "replay", "animations17" };
+    private static final String[] IDS = { "waypoints", "coords", "coordshud", "directionhud", "lightlevel", "minimap", "combo", "cps", "reach", "keystrokes", "crosshair", "potionfx", "armorstatus", "itemcounter", "fps", "ping", "clock", "playtime", "memory", "scoreboard", "bossbar", "tabeditor", "itemphysics", "togglesprint", "togglesneak", "freelook", "zoom", "autotext", "chat", "hitcolor", "hitdelay", "damagetint", "motionblur", "hurtcam", "noblind", "glint", "hudfond", "playerhealth", "nickhider", "mediaplayer", "nohitdelay", "removeparticles", "hitboxes", "invhud", "potionhud", "tooltip", "titlescreen", "cosmeticcape", "cosmeticfx", "cosmeticcrosshair", "cosmetickill", "cosmeticemote", "nametag", "selfnametag", "screenshot", "replay", "wifi", "pulse", "gem", "animations17" };
     private static boolean tente;
     private static boolean pret;
 
@@ -32,7 +32,7 @@ final class IconesVives {
     }
 
     /** Dessine l'icone dans un carre de `cote` (blanche, alpha repris de `couleur`). */
-    static boolean dessiner(net.minecraft.client.gui.DrawContext ctx, String id, int x, int y, int cote, int couleur) {
+    public static boolean dessiner(net.minecraft.client.gui.DrawContext ctx, String id, int x, int y, int cote, int couleur) {
         final int n = index(id);
         if (n < 0) return false;
         try {

@@ -29,12 +29,27 @@ public class ToggleSprintMod extends HudMod {
 		   qu'elle disparaisse quand elle ne sert pas. */
 		final boolean actif = sprintToggled;
 		if (!actif && opt("masquer_inactif", false)) return;
-		StyleHud.paire(context, this.x, this.y, "Sprint", actif ? "ON" : "OFF", actif ? 0xFF34C759 : 0xFF9A9AA4);
+		/* Allume : la ligne se detache sur une pilule verte, avec le temps ecoule a droite (maquette iOS). */
+		if (actif && depuisOn == 0) depuisOn = System.currentTimeMillis();
+		if (!actif) depuisOn = 0;
+		if (actif && largeurVue > 0) {
+			fr.evergreen.mods.screen.Draw.roundRect(context, this.x + 3, this.y + 1, largeurVue - 6, StyleHud.hauteurLigne() - 2, 6,
+				fr.evergreen.mods.screen.Draw.alpha(0xFF34C759, 55));
+		}
+		largeurVue = StyleHud.paire(context, this.x, this.y, "Sprint", actif ? "ON" : "OFF", actif ? 0xFF34C759 : 0xFFFFFFFF, actif);
+		if (actif) {
+			final long s = (System.currentTimeMillis() - depuisOn) / 1000;
+			final String tps = (s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60);
+			StyleHud.texte(context, tps, this.x + largeurVue - StyleHud.espaceH - fr.evergreen.mods.screen.Draw.width(tps),
+				this.y + StyleHud.espaceV, 0xFFFFFFFF);
+		}
 	}
 
 	/* Etat physique de la touche au battement precedent, pour le front
 	   montant. */
 	private boolean toucheAvant = false;
+	private long depuisOn = 0;
+	private int largeurVue = 0;
 
 	/* sprintToggled n'etait jamais mis a vrai : la pastille restait eteinte
 	   et la bascule ne faisait rien. On lit donc la touche de sprint du jeu

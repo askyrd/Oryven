@@ -46,7 +46,7 @@ public class TabEditorMod extends HudMod {
 
         int avg = total > 0 ? (int) (sumPing / total) : 0;
 
-        drawPair(context, "Connectes", String.valueOf(total));
+        drawPair(context, "Connect\u00e9", String.valueOf(total));
         /* La ligne de latence double la hauteur du bloc pour une
            information qu'on ne consulte pas en permanence. */
         if (!opt("latence", true)) return;

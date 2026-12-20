@@ -20,7 +20,7 @@ import fr.evergreen.mods.compat.RenderTickCounter;
  */
 public class HudFondMod extends HudMod {
 
-    private static final int FOND_D_ORIGINE = 0x806E6E73;
+    private static final int FOND_D_ORIGINE = 0x8C8A8A92;
 
     /** Opacite actuellement appliquee, 0 a 255 (flottant pour la transition). */
     private float courant = 140f;
@@ -51,7 +51,7 @@ public class HudFondMod extends HudMod {
         final int a = Math.round(courant);
         StyleHud.fond = a >= 2;
         StyleHud.accent = opt("accent", false);
-        StyleHud.couleurFond = (a << 24) | 0x6E6E73;
+        StyleHud.couleurFond = (a << 24) | 0x8A8A92;
         /* Sans fond, l'ombre du texte est ce qui le detache du decor. */
         if (transparent) StyleHud.ombre = true;
         applique = true;

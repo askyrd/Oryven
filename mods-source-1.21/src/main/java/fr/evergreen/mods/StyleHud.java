@@ -59,10 +59,10 @@ public final class StyleHud {
      * assez transparent pour ne pas masquer le jeu. Les clients de
      * reference tournent autour de cette valeur.
      */
-    public static int couleurFond = 0x806E6E73;   // verre depoli facon iOS 26 : gris moyen translucide, 50 %
+    public static int couleurFond = 0x8C8A8A92;   // verre depoli facon iOS 26 : gris moyen translucide, 50 %
 
     /** Espacement entre le texte et le bord du fond. */
-    public static int espaceH = 8;
+    public static int espaceH = 9;
     public static int espaceV = 5;
 
     /** Coins arrondis. 0 rend un rectangle franc. */
@@ -78,7 +78,7 @@ public final class StyleHud {
     public static int couleurCrochets = 0xFF6E7B75;
 
     /** Ombre portee sur le texte. Utile meme avec un fond. */
-    public static boolean ombre = true;
+    public static boolean ombre = false;
 
     /** Liseré vert a gauche de chaque element (signature Oryven). Reglable dans le mod « Fond du HUD ». */
     public static boolean accent = false;
@@ -167,7 +167,7 @@ public final class StyleHud {
                 for (int j = 0; j < nPrec; j++) {
                     if (precGroupe[j] >= 0 || prec[j][0] != prec[i][0]) continue;
                     final int haut = prec[j][1], bas = prec[j][1] + prec[j][3];
-                    if (haut <= maxB + 4 && haut >= maxB - 1 || bas >= minY - 4 && bas <= minY + 1) {
+                    if (haut <= maxB + 4 && bas >= minY - 4) {
                         precGroupe[j] = g;
                         minY = Math.min(minY, haut);
                         maxB = Math.max(maxB, bas);
@@ -206,6 +206,20 @@ public final class StyleHud {
     /* ------------------------------------------------------------------ */
 
     private static final int ICONE = 9;
+
+    /** L'icone lisse (planche modicons.png) d'un libelle, ou null. */
+    private static String iconeVive(String libelle) {
+        if (libelle == null) return null;
+        final String l = libelle.toLowerCase(java.util.Locale.ROOT);
+        if (l.startsWith("session") || l.startsWith("fps") || l.startsWith("cps")) return "ping";
+        if (l.startsWith("inventaire")) return "itemcounter";
+        if (l.startsWith("ram") || l.startsWith("memoire") || l.startsWith("m\u00e9moire")) return "memory";
+        if (l.startsWith("connect")) return "wifi";
+        if (l.startsWith("latence") || l.startsWith("ping")) return "pulse";
+        if (l.startsWith("sprint")) return "togglesprint";
+        if (l.startsWith("objets")) return "gem";
+        return null;
+    }
 
     private static int iconeDe(String libelle) {
         if (libelle == null) return 0;
@@ -307,6 +321,12 @@ public final class StyleHud {
      */
     public static int paire(DrawContext ctx, int x, int y,
                             String libelle, String valeur, int couleurValeur) {
+        return paire(ctx, x, y, libelle, valeur, couleurValeur, false);
+    }
+
+    /** Ligne de carte « Libelle : valeur ». Blanche ; `teintee` la colore toute (Sprint : ON, en vert). */
+    public static int paire(DrawContext ctx, int x, int y,
+                            String libelle, String valeur, int couleurValeur, boolean teintee) {
         String separateur = " : ";
         int lL = largeur(libelle);
         int lS = largeur(separateur);
@@ -314,19 +334,22 @@ public final class StyleHud {
         final int sorteIcone = iconeDe(libelle);
         final int placeIcone = sorteIcone > 0 ? ICONE + 5 : 0;
 
-        int totalL = lL + lS + lV + espaceH * 2 + placeIcone;
+        int totalL = lL + lS + lV + espaceH * 2 + placeIcone + 4;
         int totalH = hauteurLigne();
 
         if (fond) totalL = fondGroupe(ctx, x, y, totalL, totalH);
 
+        final int encre = teintee ? (couleurValeur | 0xFF000000) : couleurLibelle;
         int tx = x + espaceH;
         int ty = y + espaceV;
         if (sorteIcone > 0) {
-            icone(ctx, sorteIcone, tx, y + (totalH - ICONE) / 2, 0xFFFFFFFF);
+            final String vive = iconeVive(libelle);
+            if (vive == null || !fr.evergreen.mods.screen.IconesVives.dessiner(ctx, vive, tx - 1, y + (totalH - 11) / 2, 11, encre)) {
+                icone(ctx, sorteIcone, tx, y + (totalH - ICONE) / 2, encre);
+            }
             tx += placeIcone;
         }
-        texte(ctx, libelle, tx, ty, couleurLibelle);
-        texte(ctx, valeur, tx + lL + lS, ty, couleurValeur);
+        texte(ctx, libelle + separateur + valeur, tx, ty, encre);
 
         return totalL;
     }
@@ -338,7 +361,9 @@ public final class StyleHud {
         /* Draw.opaque : toute la chaine de couleurs du HUD arrive ici
            sans canal alpha, donc techniquement invisible. Voir la note
            sur opaque() dans Draw. */
-        ctx.drawText(client.textRenderer, s, x, y, Draw.opaque(couleur), ombre);
+        /* La police lisse du client (la meme que le lecteur), mesuree par largeur() : plus de debordement. */
+        if (ombre) Draw.text(ctx, s, x, y, Draw.opaque(couleur));
+        else Draw.textNoShadow(ctx, s, x, y, Draw.opaque(couleur));
     }
 
     /**

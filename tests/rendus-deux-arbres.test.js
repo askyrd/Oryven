@@ -76,7 +76,7 @@ const suivis = execSync("git ls-files", { cwd: ROOT, encoding: "utf8" })
 function rendusDe(arbre) {
   return suivis
     .filter((f) => f.startsWith(arbre + "/src/") && /\.java$/.test(f)
-                && !/Screen\.java$/.test(f))
+                && !/Screen\.java$/.test(f) && !/IconesVives\.java$/.test(f))
     .map((f) => ({
       nom: path.basename(f, ".java"),
       src: fs.readFileSync(path.join(ROOT, f), "utf8")

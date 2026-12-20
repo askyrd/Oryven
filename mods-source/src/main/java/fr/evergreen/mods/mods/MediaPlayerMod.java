@@ -395,7 +395,7 @@ public class MediaPlayerMod extends HudMod {
         for (int i = 0; i < 5; i++) {
             final boolean survol = sx >= cx[i] - 12 && sx <= cx[i] + 12 && sy >= cyb - 11 && sy <= cyb + 11;
             if (i == 2) {
-                Draw.roundRect(context, cx[i] - 12, cyb - 12, 24, 24, 12, Draw.alpha(0xFFFFFFFF, survol ? 90 : 60));
+                Draw.roundRect(context, cx[i] - 13, cyb - 13, 26, 26, 13, Draw.alpha(0xFFFFFFFF, survol ? 110 : 80));
             } else if (survol) {
                 Draw.roundRect(context, cx[i] - 11, cyb - 9, 22, 18, 5, Draw.alpha(0xFFFFFFFF, 38));
             }

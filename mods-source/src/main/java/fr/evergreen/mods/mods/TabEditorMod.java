@@ -43,7 +43,7 @@ public class TabEditorMod extends HudMod {
            StyleHud, il ne se decide plus ici. Le 13 code en dur d'avant ne
            correspondait a aucune autre pile du HUD. */
         int suivante = StyleHud.paire(context, this.x, this.y,
-                                      "Connectes", String.valueOf(total),
+                                      "Connect\u00e9", String.valueOf(total),
                                       this.color) > 0
             ? this.y + StyleHud.hauteurLigne()
             : this.y;

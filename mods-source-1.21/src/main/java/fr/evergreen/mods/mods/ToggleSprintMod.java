@@ -14,6 +14,8 @@ import fr.evergreen.mods.Reglage;
 
 public class ToggleSprintMod extends HudMod {
 	private boolean sprintToggled = false;
+	private long depuisOn = 0;
+	private int largeurVue = 0;
 
 	public ToggleSprintMod() {
 		this.x = 10;
@@ -28,7 +30,20 @@ public class ToggleSprintMod extends HudMod {
 		   a lire pour savoir. */
 		final boolean actif = sprintToggled;
 		if (!actif && opt("masquer_inactif", false)) return;
-		StyleHud.paire(context, this.x, this.y, "Sprint", actif ? "ON" : "OFF", actif ? 0xFF34C759 : 0xFF9A9AA4);
+		/* Allume : la ligne se detache sur une pilule verte, avec le temps ecoule a droite (maquette iOS). */
+		if (actif && depuisOn == 0) depuisOn = System.currentTimeMillis();
+		if (!actif) depuisOn = 0;
+		if (actif && largeurVue > 0) {
+			fr.evergreen.mods.screen.Draw.roundRect(context, this.x + 3, this.y + 1, largeurVue - 6, StyleHud.hauteurLigne() - 2, 6,
+				fr.evergreen.mods.screen.Draw.alpha(0xFF34C759, 55));
+		}
+		largeurVue = StyleHud.paire(context, this.x, this.y, "Sprint", actif ? "ON" : "OFF", actif ? 0xFF34C759 : 0xFFFFFFFF, actif);
+		if (actif) {
+			final long s = (System.currentTimeMillis() - depuisOn) / 1000;
+			final String tps = (s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60);
+			StyleHud.texte(context, tps, this.x + largeurVue - StyleHud.espaceH - fr.evergreen.mods.screen.Draw.width(tps),
+				this.y + StyleHud.espaceV, 0xFFFFFFFF);
+		}
 	}
 
 	/* L'etat PHYSIQUE de la touche au battement precedent, pour le front
