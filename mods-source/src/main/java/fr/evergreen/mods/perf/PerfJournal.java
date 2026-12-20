@@ -7,7 +7,6 @@ import java.io.FileWriter;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.ThreadFactory;
 
 /**
  * Une ligne par minute dans evergreen/perf.log : FPS, creux, pics, ramasse-miettes, RAM et les mods les
@@ -24,13 +23,11 @@ public final class PerfJournal {
     private static File fichier = null;
     private static boolean impossible = false;
 
-    private static final ExecutorService FIL = Executors.newSingleThreadExecutor(new ThreadFactory() {
-        public Thread newThread(Runnable r) {
-            Thread t = new Thread(r, "Oryven-PerfJournal");
-            t.setDaemon(true);
-            t.setPriority(Thread.MIN_PRIORITY);
-            return t;
-        }
+    private static final ExecutorService FIL = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "Oryven-PerfJournal");
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
+        return t;
     });
 
     private PerfJournal() {

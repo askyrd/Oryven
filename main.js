@@ -207,6 +207,7 @@ function observerNotifs(partiel) {
   }
 }
 const OptionsJeu = require("./core/OptionsJeu");
+const ProfilsPerf = require("./core/ProfilsPerf");
 const { CosmeticInstaller } = require("./core/CosmeticInstaller");
 const modelesCompagnons = require("./core/ModelesCompagnons");
 const { SkinInstaller } = require("./core/SkinInstaller");
@@ -1795,7 +1796,7 @@ const ALLOWED_KEYS = new Set([
   "winSize", "lastVersion", "servers", "mods", "extraJvm", "javaPath",
   "autoJava", "apiEndpoint", "langue", "notifsDuree",
   "statutPresence", "largeurJeu", "hauteurJeu", "pleinEcran",
-  "profils", "profilActif", "clientVersion", "bankTheme", "bankObjectifs",
+  "profils", "profilActif", "clientVersion", "bankTheme", "bankObjectifs", "perfProfil",
 ]);
 
 /* Themes de la page Banque. « oryven » est le defaut (tous les comptes) ;
@@ -1940,6 +1941,7 @@ function publicCfg() {
     winSize: TAILLES_FENETRE.has(cfg.winSize) ? cfg.winSize : "medium",
     bankTheme: THEMES_BANQUE.has(cfg.bankTheme) ? cfg.bankTheme : "oryven",
     bankObjectifs: nettoyerObjectifs(cfg.bankObjectifs),
+    perfProfil: (cfg.perfProfil === "manuel" || ProfilsPerf.PROFILS.includes(cfg.perfProfil)) ? cfg.perfProfil : "pvp",
     lastVersion: cfg.lastVersion || null,
     servers: Array.isArray(cfg.servers) ? cfg.servers : [],
     mods: cfg.mods || {},
@@ -2365,6 +2367,12 @@ ipcMain.handle("cfg-set", (_e, patch) => {
     /* Duree des notifications en jeu : un entier de 3 a 15 secondes. */
     if (k === "notifsDuree") {
       if (Number.isInteger(v) && v >= 3 && v <= 15) cfg.notifsDuree = v;
+      continue;
+    }
+
+    /* Profil de performance : une valeur connue, rien d'autre. */
+    if (k === "perfProfil") {
+      if (v === "manuel" || ProfilsPerf.PROFILS.includes(v)) cfg.perfProfil = v;
       continue;
     }
 
@@ -4405,12 +4413,12 @@ async function lancerPartie(versionId) {
     console.warn("Plein ecran non applique : " + (e && e.message));
   }
 
-  /* Preset « FPS max » : une seule fois par instance (voir OptionsJeu.poserPresetFps). */
+  /* Profil de performance (Qualite / Equilibre / PvP / Ultra) : applique une fois par changement de profil. */
   try {
-    const r = OptionsJeu.poserPresetFps(gameDir);
-    if (!r.ok) console.warn("Preset FPS non applique : " + r.error);
+    const r = ProfilsPerf.appliquer(gameDir, ProfilsPerf.PROFILS.includes(cfg.perfProfil) ? cfg.perfProfil : (cfg.perfProfil === "manuel" ? "manuel" : "pvp"));
+    if (!r.ok) console.warn("Profil de performance non applique : " + r.error);
   } catch (e) {
-    console.warn("Preset FPS non applique : " + (e && e.message));
+    console.warn("Profil de performance non applique : " + (e && e.message));
   }
 
   let cosmeticResult = null;

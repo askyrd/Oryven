@@ -162,40 +162,6 @@ function poserLignes(gameDir, lignes, nomFichier) {
  * @param {boolean} actif
  * @returns {{ok: boolean, change?: boolean, error?: string}}
  */
-/* Preset « FPS max » (OptiFine 1.8.9), pose UNE SEULE FOIS par instance : un marqueur dans
-   evergreen/ garde la trace, et le joueur reste libre de tout remettre ensuite. Ne touche
-   que des reglages de pure performance, pas la distance d'affichage ni le rendu des blocs.
-   Sans optionsof.txt (pas d'OptiFine : 1.21), on ne fait rien. */
-const PRESET_FPS_VERSION = 1;
-const PRESET_FPS_OF = {
-  ofFastRender: "true", ofSmartAnimations: "true", ofRenderRegions: "true", ofShowGlErrors: "false",
-  ofFastMath: "true", ofDynamicLights: "0", ofSmoothBiomes: "false",
-  ofAnimatedFire: "false", ofAnimatedPortal: "false", ofAnimatedRedstone: "false",
-  ofAnimatedExplosion: "false", ofAnimatedFlame: "false", ofAnimatedSmoke: "false",
-  ofVoidParticles: "false", ofWaterParticles: "false", ofPortalParticles: "false",
-  ofDrippingWaterLava: "false", ofRainSplash: "false", ofWeather: "false",
-  ofAnimatedTerrain: "false", ofAnimatedTextures: "false", ofLagometer: "false",
-};
-function poserPresetFps(gameDir) {
-  try {
-    if (typeof gameDir !== "string" || !gameDir) return { ok: false, error: "dossier de jeu inconnu" };
-    const of = path.join(gameDir, "optionsof.txt");
-    if (!fs.existsSync(of)) return { ok: true, change: false, raison: "pas d'OptiFine" };
-    const dossier = path.join(gameDir, "evergreen");
-    const marque = path.join(dossier, "preset-fps");
-    try { if (Number(fs.readFileSync(marque, "utf8")) >= PRESET_FPS_VERSION) return { ok: true, change: false, raison: "deja pose" }; } catch { /* jamais pose */ }
-    const a = poserLignes(gameDir, PRESET_FPS_OF, "optionsof.txt");
-    if (!a.ok) return a;
-    const b = poserLignes(gameDir, { useVbo: "true" });
-    if (!b.ok) return b;
-    fs.mkdirSync(dossier, { recursive: true });
-    fs.writeFileSync(marque, String(PRESET_FPS_VERSION));
-    return { ok: true, change: true };
-  } catch (e) {
-    return { ok: false, error: String(e && e.message || e) };
-  }
-}
-
 function poserPleinEcran(gameDir, actif) {
   return poserLignes(gameDir, { fullscreen: actif === true ? "true" : "false" });
 }
@@ -370,4 +336,4 @@ function lireOptions(gameDir) {
   return { ok: true, valeurs, existe: true };
 }
 
-module.exports = { poserPresetFps, poserPleinEcran, poserLignes, poserOptions, lireOptions, REGLAGES, TAILLE_MAX };
+module.exports = { poserPleinEcran, poserLignes, poserOptions, lireOptions, REGLAGES, TAILLE_MAX };

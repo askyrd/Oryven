@@ -14,6 +14,10 @@ public class CoordinatesMod extends HudMod {
 		this.color = Draw.ACCENT_T & 0xFFFFFF;   // une position est une information neutre
 	}
 
+	private String cachePos = null, cacheFmt = null;
+	private double cx, cy, cz;
+	private int cd;
+
 	@Override
 	public void render(DrawContext context, RenderTickCounter tickCounter) {
 		MinecraftClient client = MinecraftClient.getInstance();
@@ -35,7 +39,12 @@ public class CoordinatesMod extends HudMod {
 		/* Sans decimale, la case et non l arrondi : 127,6 est dans le bloc 127,
 		   comme le dit F3, et « 128 » envoyait le joueur un bloc trop loin. */
 		if (d == 0) { x = Math.floor(x); y = Math.floor(y); z = Math.floor(z); }
-		drawPair(context, "Pos", String.format(java.util.Locale.ROOT, fmt, x, y, z));
+		/* Cache : la chaine ne se refait que si une coordonnee (ou le format) a change. */
+		if (cachePos == null || x != cx || y != cy || z != cz || d != cd || !fmt.equals(cacheFmt)) {
+			cachePos = String.format(java.util.Locale.ROOT, fmt, x, y, z);
+			cx = x; cy = y; cz = z; cd = d; cacheFmt = fmt;
+		}
+		drawPair(context, "Pos", cachePos);
 
 		/* Le catalogue promet « coordonnees, biome et direction » : les deux
 		 * dernieres n'etaient jamais dessinees. Une ligne chacune, sous la

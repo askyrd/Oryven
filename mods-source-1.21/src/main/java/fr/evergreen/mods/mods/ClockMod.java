@@ -17,6 +17,10 @@ public class ClockMod extends HudMod {
 	private static final DateTimeFormatter H12_S = DateTimeFormatter.ofPattern("h:mm:ss a");
 	private static final DateTimeFormatter H12   = DateTimeFormatter.ofPattern("h:mm a");
 
+	private String cacheTexte = null;
+	private long cacheMaj = 0;
+	private Object cacheFormat = null;
+
 	public ClockMod() {
 		this.x = 10;
 		this.y = 55;
@@ -29,7 +33,13 @@ public class ClockMod extends HudMod {
 		final boolean secondes = opt("secondes", true);
 		DateTimeFormatter f = h24 ? (secondes ? H24_S : H24)
 							  : (secondes ? H12_S : H12);
-		drawString(context, LocalTime.now().format(f));
+		final long maintenant = System.currentTimeMillis();
+		if (cacheTexte == null || maintenant - cacheMaj >= 200 || cacheFormat != f) {
+			cacheTexte = LocalTime.now().format(f);
+			cacheMaj = maintenant;
+			cacheFormat = f;
+		}
+		drawString(context, cacheTexte);
 	}
 
 	@Override

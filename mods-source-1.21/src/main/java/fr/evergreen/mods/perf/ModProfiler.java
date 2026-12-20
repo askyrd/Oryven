@@ -42,7 +42,7 @@ public final class ModProfiler {
     private ModProfiler() {
     }
 
-    public static Compteur compteur(String id) {
+    private static Compteur compteur(String id) {
         Compteur c = TABLE.get(id);
         if (c == null) {
             synchronized (TABLE) {

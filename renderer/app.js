@@ -4909,8 +4909,10 @@ function majEtiquetteRam() {
       + " a-coups plus longs : plus de memoire ne veut pas dire plus fluide.";
     hint.classList.add("warn");
   } else {
+    const conseil = physique <= 6 ? 2 : physique <= 12 ? 3 : physique <= 20 ? 4 : 5;
     hint.textContent = "Tu as " + physique + " Go physiques. "
-      + go + " Go pour le jeu laisse " + resteAuSysteme + " Go au reste.";
+      + go + " Go pour le jeu laisse " + resteAuSysteme + " Go au reste."
+      + " Conseille pour Minecraft 1.8.9 : " + conseil + " Go (plus de memoire n'ajoute pas de FPS, et allonge les pauses du ramasse-miettes).";
     hint.classList.remove("warn");
   }
 }
@@ -5141,6 +5143,7 @@ function fillOptions() {
      absente de ses <option> l'affiche vide, sans rien dire. Le coeur filtre
      deja (TAILLES_FENETRE dans main.js) ; ceci couvre le cas d'une
      configuration deja sur le disque avec une ancienne valeur. */
+  $("optPerfProfil").value = [...$("optPerfProfil").options].some((o) => o.value === cfg.perfProfil) ? cfg.perfProfil : "pvp";
   const taillesConnues = [...$("optWin").options].map((o) => o.value);
   $("optWin").value      = taillesConnues.includes(cfg.winSize)
     ? cfg.winSize : "medium";
@@ -5219,6 +5222,7 @@ $("optSave").addEventListener("click", async () => {
     ramMax:   ramVersGo($("optRamMax").value) + "G",
     javaPath: $("optJava").value.trim(),
     winSize:  $("optWin").value,
+    perfProfil: $("optPerfProfil").value,
     authMode: $("optMode").value,
     autoJava: $("optAutoJava").value === "1",
     notifsDuree: Number($("optNotifDuree").value),

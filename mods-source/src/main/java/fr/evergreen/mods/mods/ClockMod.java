@@ -22,6 +22,10 @@ public class ClockMod extends HudMod {
 	private static final SimpleDateFormat H12_S = new SimpleDateFormat("h:mm:ss a");
 	private static final SimpleDateFormat H12   = new SimpleDateFormat("h:mm a");
 
+	private String cacheTexte = null;
+	private long cacheMaj = 0;
+	private SimpleDateFormat cacheFormat = null;
+
 	public ClockMod() {
 		this.x = 10;
 		this.y = 55;
@@ -36,7 +40,13 @@ public class ClockMod extends HudMod {
 		final boolean h24 = "24".equals(opt("format", "24"));
 		final boolean secondes = opt("secondes", true);
 		SimpleDateFormat f = h24 ? (secondes ? H24_S : H24) : (secondes ? H12_S : H12);
-		drawString(context, f.format(new Date()));
+		final long maintenant = System.currentTimeMillis();
+		if (cacheTexte == null || maintenant - cacheMaj >= 200 || cacheFormat != f) {
+			cacheTexte = f.format(new Date(maintenant));
+			cacheMaj = maintenant;
+			cacheFormat = f;
+		}
+		drawString(context, cacheTexte);
 	}
 
 	@Override

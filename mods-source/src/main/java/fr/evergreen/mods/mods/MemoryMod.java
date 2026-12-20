@@ -14,11 +14,23 @@ public class MemoryMod extends HudMod {
 		this.color = Draw.TEXT2 & 0xFFFFFF;   // ecrase par le seuil des la premiere image
 	}
 
+	private long relevePris = 0, releveMax = 0, releveUsed = 0;
+	private String texteCache = null;
+	private boolean texteCachePc = false;
+
 	@Override
 	public void render(DrawContext context, RenderTickCounter tickCounter) {
-		Runtime runtime = Runtime.getRuntime();
-		long max = runtime.maxMemory() / 1024 / 1024;
-		long used = (runtime.totalMemory() - runtime.freeMemory()) / 1024 / 1024;
+		/* Cache : la memoire est relevee deux fois par seconde, pas a chaque image. */
+		final long maintenant = System.currentTimeMillis();
+		if (maintenant - relevePris >= 500) {
+			Runtime runtime = Runtime.getRuntime();
+			releveMax = runtime.maxMemory() / 1024 / 1024;
+			releveUsed = (runtime.totalMemory() - runtime.freeMemory()) / 1024 / 1024;
+			relevePris = maintenant;
+			texteCache = null;
+		}
+		long max = releveMax;
+		long used = releveUsed;
 
 		/* La couleur suit la part LIBRE, pas la part utilisee : c'est le
 		   manque de memoire qui gene, et un pourcentage utilise eleve n'est
@@ -29,9 +41,14 @@ public class MemoryMod extends HudMod {
 		   « 1624/10923 Mo » en prend quinze. Sur un HUD ou chaque ligne
 		   dispute sa place aux autres, c'est la difference entre une
 		   colonne lisible et une colonne qui deborde. */
-		drawPair(context, "RAM", opt("pourcent", false)
-			? (max <= 0 ? "?" : Math.round(100.0 * used / max) + " %")
-			: String.format(java.util.Locale.ROOT, "%.2f Go / %.2f Go", used / 1024.0, max / 1024.0));
+		final boolean pc = opt("pourcent", false);
+		if (texteCache == null || pc != texteCachePc) {
+			texteCache = pc
+				? (max <= 0 ? "?" : Math.round(100.0 * used / max) + " %")
+				: String.format(java.util.Locale.ROOT, "%.2f Go / %.2f Go", used / 1024.0, max / 1024.0);
+			texteCachePc = pc;
+		}
+		drawPair(context, "RAM", texteCache);
 		/* La barre verte sous la ligne, comme les cartes iOS. */
 		final int bx = this.x + StyleHud.espaceH, by = this.y + StyleHud.hauteurLigne() - 1;
 		final int bl = 110;
