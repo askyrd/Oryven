@@ -56,7 +56,10 @@ public final class FlouMouvement {
             k = Math.max(0.2, Math.min(3.0, k));
             final float alpha = (float) (1.0 - Math.pow(1.0 - force, k));
 
-            GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
+            /* Seulement ce qu'on touche (activations, melange, couleur, texture,
+               matrices, profondeur) : GL_ALL_ATTRIB_BITS copie tout l'etat a chaque image. */
+            GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_CURRENT_BIT
+                | GL11.GL_TEXTURE_BIT | GL11.GL_TRANSFORM_BIT | GL11.GL_DEPTH_BUFFER_BIT);
             try {
                 if (texture == 0 || w != largeur || h != hauteur) {
                     if (texture != 0) GL11.glDeleteTextures(texture);

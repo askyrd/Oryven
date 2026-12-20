@@ -1,11 +1,9 @@
 package fr.evergreen.mods.mixin;
 
 import fr.evergreen.mods.mods.NickHiderMod;
-import net.minecraft.client.gui.hud.ChatHud;
 import net.minecraft.client.render.entity.LivingEntityRenderer;
 import net.minecraft.client.render.entity.state.LivingEntityRenderState;
 import net.minecraft.entity.LivingEntity;
-import net.minecraft.text.Text;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;

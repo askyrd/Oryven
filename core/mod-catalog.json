@@ -189,8 +189,8 @@
       },
       {
         "id": "motionblur",
-        "n": "Effet de vitesse",
-        "d": "Vignette liee a la vitesse de rotation"
+        "n": "Motion Blur",
+        "d": "1.8.9 : vrai flou de mouvement (reglable) ; 1.21 : vignette liee a la vitesse de rotation"
       },
       {
         "id": "hurtcam",
