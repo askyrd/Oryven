@@ -161,14 +161,39 @@ public final class Draw {
         rect(ctx, x, y + r, r, h - r * 2, colour);
         rect(ctx, x + w - r, y + r, r, h - r * 2, colour);
 
-        // Marches d'escalier aux coins : une ligne par pixel de rayon, de
-        // plus en plus courte. Sans elles, l'angle serait franc.
+        // Coins en vrai quart de cercle : une ligne par pixel de rayon.
         for (int i = 0; i < r; i++) {
-            int inset = r - i - 1;
+            int inset = insetCoin(r, i);
             rect(ctx, x + inset, y + i, r - inset, 1, colour);
             rect(ctx, x + w - r, y + i, r - inset, 1, colour);
             rect(ctx, x + inset, y + h - 1 - i, r - inset, 1, colour);
             rect(ctx, x + w - r, y + h - 1 - i, r - inset, 1, colour);
+        }
+    }
+
+    /** Decalage horizontal de la rangee i d'un coin de rayon r (cercle). */
+    private static int insetCoin(int r, int i) {
+        final double dy = r - i - 0.5;
+        return r - (int) Math.round(Math.sqrt(Math.max(0, (double) r * r - dy * dy)));
+    }
+
+    /** Contour d'un pixel qui suit les coins arrondis. */
+    public static void roundRing(DrawContext ctx, int x, int y, int w, int h, int radius, int colour) {
+        if (w <= 0 || h <= 0) return;
+        final int r = Math.min(radius, Math.min(w, h) / 2);
+        rect(ctx, x + r, y, w - r * 2, 1, colour);
+        rect(ctx, x + r, y + h - 1, w - r * 2, 1, colour);
+        rect(ctx, x, y + r, 1, h - r * 2, colour);
+        rect(ctx, x + w - 1, y + r, 1, h - r * 2, colour);
+        int avant = r;
+        for (int i = 0; i < r; i++) {
+            final int inset = insetCoin(r, i);
+            final int l = Math.max(1, avant - inset);
+            rect(ctx, x + inset, y + i, l, 1, colour);
+            rect(ctx, x + w - inset - l, y + i, l, 1, colour);
+            rect(ctx, x + inset, y + h - 1 - i, l, 1, colour);
+            rect(ctx, x + w - inset - l, y + h - 1 - i, l, 1, colour);
+            avant = inset;
         }
     }
 

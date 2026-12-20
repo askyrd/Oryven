@@ -59,7 +59,7 @@ public final class StyleHud {
      * assez transparent pour ne pas masquer le jeu. Les clients de
      * reference tournent autour de cette valeur.
      */
-    public static int couleurFond = 0x8C8A8A92;   // verre depoli facon iOS 26 : gris moyen translucide, 50 %
+    public static int couleurFond = 0xB4262630;   // verre depoli facon iOS 26 : gris moyen translucide, 50 %
 
     /** Espacement entre le texte et le bord du fond. */
     public static int espaceH = 9;
@@ -111,9 +111,7 @@ public final class StyleHud {
         if (accent && h > 4) Draw.rect(ctx, x, y + 1, 2, h - 2, Draw.ACCENT);
         /* Liseré clair d'un pixel, comme les cartes d'iOS. */
         if (couleur >>> 24 > 0x30 && h > 8) {
-            Draw.outline(ctx, x, y, w, h, Draw.alpha(0xFFFFFFFF, 90));
-            /* Reflet de verre : un filet clair le long du bord haut, a l'interieur des coins. */
-            if (w > 2 * rayon + 2) Draw.rect(ctx, x + rayon, y + 1, w - 2 * rayon, 1, Draw.alpha(0xFFFFFFFF, 110));
+            Draw.roundRing(ctx, x, y, w, h, rayon, Draw.alpha(0xFFFFFFFF, 80));
         }
     }
 

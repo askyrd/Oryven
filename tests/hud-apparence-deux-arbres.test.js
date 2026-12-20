@@ -190,6 +190,12 @@ for (const arbre of ARBRES) {
     ["StyleHud.java", codeSeul(fs.readFileSync(path.join(base, "StyleHud.java"), "utf8"))],
   ];
   for (const [nom, code] of PORTEES) {
+    /* StyleHud passe desormais par Draw.text / Draw.textNoShadow (police lisse), eux-memes gardes par opaque(). */
+    if (nom === "StyleHud.java") {
+      ok(/Draw\.text\(ctx,[^;]*opaque\(/.test(code) && /Draw\.textNoShadow\(ctx,[^;]*opaque\(/.test(code),
+         nom + " : le texte passe par Draw.text avec opaque()");
+      continue;
+    }
     const appels = code.match(/drawText\s*\([^;]*textRenderer[^;]*;/g) || [];
     ok(appels.length > 0, nom + " : " + appels.length + " dessin(s) de texte trouve(s)");
     const sansGarde = appels.filter((a) => !/opaque\s*\(/.test(a));

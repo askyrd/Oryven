@@ -342,8 +342,7 @@ public class MediaPlayerMod extends HudMod {
         final int px = this.x, py = this.y;
         /* Carte facon iOS : verre gris translucide (le meme que le reste du HUD), grands coins, liseré clair. */
         Draw.roundRect(context, px, py, LARGEUR, HAUTEUR, 12, StyleHud.couleurFond);
-        Draw.outline(context, px, py, LARGEUR, HAUTEUR, Draw.alpha(0xFFFFFFFF, 90));
-        Draw.rect(context, px + 12, py + 1, LARGEUR - 24, 1, Draw.alpha(0xFFFFFFFF, 110));
+        Draw.roundRing(context, px, py, LARGEUR, HAUTEUR, 12, Draw.alpha(0xFFFFFFFF, 80));
 
         final int cote = 40;
         if (!dessinerPochette(px + 10, py + 10, cote)) {
@@ -422,8 +421,7 @@ public class MediaPlayerMod extends HudMod {
         final int w = 12 + 8 + 16 + 6 + Draw.width(t) + 10 + Draw.width(tps) + 10 + 10 + 10;
         final int px = largeurVue(context) - w - 14, py = 8;
         Draw.roundRect(context, px, py, w, h, 11, StyleHud.couleurFond);
-        Draw.outline(context, px, py, w, h, Draw.alpha(0xFFFFFFFF, 90));
-        Draw.rect(context, px + 11, py + 1, w - 22, 1, Draw.alpha(0xFFFFFFFF, 110));
+        Draw.roundRing(context, px, py, w, h, 11, Draw.alpha(0xFFFFFFFF, 80));
         int cx = px + 10;
         for (int i = 0; i < 3; i++) Draw.rect(context, cx + i * 3, py + 14 - i * 3 - 3, 2, 3 + i * 3, 0xFFFFFFFF);
         cx += 12;

@@ -110,6 +110,7 @@ public final class HudRenderer {
         { "playtime", "invhud", "memory" },
         { "mediaplayer" },
         { "tabeditor", "togglesprint", "itemcounter" },
+        { "potionhud" },
     };
 
     private static boolean dansUneCarte(String id) {
