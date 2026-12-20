@@ -114,7 +114,7 @@ public final class HudRenderer {
 
     /** Les cartes du HUD, de haut en bas : chaque ligne est une carte de verre. */
     private static final String[][] CARTES = {
-        { "playtime", "invhud", "memory" },
+        { "fps", "playtime", "invhud", "memory" },
         { "mediaplayer" },
         { "tabeditor", "togglesprint", "itemcounter" },
         { "potionhud" },
