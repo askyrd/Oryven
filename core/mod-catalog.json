@@ -173,6 +173,11 @@
         "d": "Couleur des degats"
       },
       {
+        "id": "animations17",
+        "n": "Animations 1.7",
+        "d": "Block Hit : l'epee bouge quand on frappe en bloquant (1.8.9)"
+      },
+      {
         "id": "hitdelay",
         "n": "Hit Delay",
         "d": "Delai entre les coups"
@@ -201,6 +206,21 @@
         "id": "glint",
         "n": "Glint",
         "d": "Retire la brillance des objets enchantes"
+      },
+      {
+        "id": "hudfond",
+        "n": "Fond du HUD",
+        "d": "Fond normal ou transparent derriere les elements du HUD"
+      },
+      {
+        "id": "playerhealth",
+        "n": "Vie des joueurs",
+        "d": "Affiche ou masque les coeurs des autres joueurs (sous le pseudo et dans TAB)"
+      },
+      {
+        "id": "hitboxes",
+        "n": "Hitboxes",
+        "d": "Contour des joueurs, lisible et leger en PvP"
       }
     ]
   },
@@ -264,7 +284,7 @@
       {
         "id": "nametag",
         "n": "Joueurs proches",
-        "d": "Joueurs autour : distance et sante, jusqu'a 1000 m"
+        "d": "Joueurs autour : distance et sante, jusqu'a 500 m"
       },
       {
         "id": "selfnametag",

@@ -77,7 +77,7 @@ public class NametagMod extends HudMod {
                font pas, et la colonne affiche alors vingt coeurs pour tout
                le monde. La masquer vaut mieux qu'un chiffre qu'on croira
                vrai. */
-            String valeur = opt("vie", true)
+            String valeur = opt("vie", true) && !VieJoueursMod.masquer()
                 ? (dist + " m  " + hp + "\u2665")
                 : (dist + " m");
             StyleHud.paire(context, this.x, line, p.getGameProfile().name(),
@@ -116,10 +116,11 @@ public class NametagMod extends HudMod {
         }
 
         List<AbstractClientPlayerEntity> near = new ArrayList<>();
+        final double max = distanceMax();
         for (AbstractClientPlayerEntity p : client.world.getPlayers()) {
             if (p == client.player) continue;
             if (p.isSpectator()) continue;
-            if (client.player.distanceTo(p) > distanceMax()) continue;
+            if (client.player.distanceTo(p) > max) continue;
             near.add(p);
         }
 
@@ -130,9 +131,9 @@ public class NametagMod extends HudMod {
     @Override
     public java.util.List<Reglage> reglages() {
         return Reglage.liste(
-            Reglage.choix("distance", "Distance max",
-                "Au-dela, un joueur n'est plus liste (le serveur limite aussi)",
-                DISTANCES, DISTANCES_ETIQ, "100"),
+            Reglage.curseur("distance", "Distance max (m)",
+                "Jusqu'a 500 m. Au-dela de ce que le serveur envoie, un joueur n'existe pas cote client",
+                10, 500, 10, 100),
             Reglage.curseur("lignes", "Joueurs listes",
                 "Les suivants sont comptes sur une ligne « + N autres »", 2, 16, 1, 8),
             Reglage.bascule("vie", "Montrer la sante",
@@ -142,17 +143,13 @@ public class NametagMod extends HudMod {
     /* Les paliers de distance (1.27). Au-dela de ce que le serveur envoie
        — souvent sa distance d'affichage —, un joueur n'existe pas cote
        client et ne peut pas etre liste, quel que soit le palier. */
-    private static final String[] DISTANCES =
-        { "50", "100", "150", "200", "500", "750", "1000" };
-    private static final String[] DISTANCES_ETIQ =
-        { "50 m", "100 m", "150 m", "200 m", "500 m", "750 m", "1000 m" };
+    /** Plafond demande : 500 m. Un ancien reglage plus grand est ramene ici. */
+    private static final int DISTANCE_PLAFOND = 500;
 
+    /** Distance retenue, en blocs, ramenee dans [10, 500]. */
     private double distanceMax() {
-        try {
-            return Integer.parseInt(opt("distance", "100"));
-        } catch (NumberFormatException e) {
-            return RANGE;
-        }
+        int d = opt("distance", (int) RANGE);
+        return Math.max(10, Math.min(DISTANCE_PLAFOND, d));
     }
 
     @Override

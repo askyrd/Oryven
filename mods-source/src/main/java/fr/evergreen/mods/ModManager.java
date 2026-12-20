@@ -1355,6 +1355,10 @@ public final class ModManager {
         reg("invhud",       InventoryHudMod::new);
         reg("potionhud",    PotionHudMod::new);
         reg("scoreboard",   ScoreboardMod::new);
+        reg("hudfond",      HudFondMod::new);
+        reg("playerhealth", VieJoueursMod::new);
+        reg("hitboxes",     HitboxesMod::new);
+        reg("animations17", Animations17Mod::new);
         reg("itemphysics",  ItemPhysicsMod::new);
         reg("tabeditor",    TabEditorMod::new);
         reg("tooltip",      ItemTooltipMod::new);

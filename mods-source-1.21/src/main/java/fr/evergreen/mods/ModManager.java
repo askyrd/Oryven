@@ -1155,6 +1155,9 @@ public final class ModManager {
         reg("nametag",      NametagMod::new);
         reg("selfnametag",  EtiquetteSoiMod::new);
         reg("scoreboard",   ScoreboardMod::new);
+        reg("hudfond",      HudFondMod::new);
+        reg("playerhealth", VieJoueursMod::new);
+        reg("hitboxes",     HitboxesMod::new);
         reg("bossbar",      BossBarMod::new);
         reg("tabeditor",    TabEditorMod::new);
         reg("itemphysics",  ItemPhysicsMod::new);

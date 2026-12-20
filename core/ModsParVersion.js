@@ -94,7 +94,7 @@ const PAR_VERSION = {
     permanents: ["titlescreen"],
   },
   "1.21.11": {
-    absents: [],
+    absents: ["animations17"],
     permanents: [
       "titlescreen",
       "cosmeticcape", "cosmeticfx", "cosmeticcrosshair", "cosmetickill",

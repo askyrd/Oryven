@@ -32,7 +32,10 @@
     "NoBlindMixin",
     "GlintMixin",
     "LuminositeMixin",
-    "PacksServeurMixin"
+    "PacksServeurMixin",
+    "VieJoueursMixin",
+    "VieTabMixin",
+    "HeldItemRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

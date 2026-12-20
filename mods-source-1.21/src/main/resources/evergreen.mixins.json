@@ -26,7 +26,11 @@
     "HurtCamMixin",
     "NoBlindMixin",
     "GlintMixin",
-    "LuminositeMixin"
+    "LuminositeMixin",
+    "VieJoueursMixin",
+    "VieTabMixin",
+    "HitboxesMixin",
+    "HitboxesJoueursMixin"
   ],
   "injectors": {
     "defaultRequire": 1

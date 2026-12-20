@@ -840,10 +840,14 @@ public class EverGreenModsScreen extends Screen {
         final int iy = y + 8;
         Draw.roundRect(ctx, ix, iy, ic, ic, 6, Draw.alpha(teinte, actif || !reglable ? 70 : 30));
         Draw.outline(ctx, ix, iy, ic, ic, Draw.alpha(teinte, actif || !reglable ? 200 : 90));
-        String ini = initiales(ModManager.nomMod(id));
-        float k = 1.6f;
-        Draw.grand(ctx, ini, ix + (ic - Draw.largeurGrand(ini, k)) / 2, iy + 9, k,
-                   actif || !reglable ? teinte : Draw.MUTED);
+        final int teinteIcone = actif || !reglable ? teinte : Draw.MUTED;
+        /* Une vraie icone par mod (IconesMods) ; les initiales ne servent
+           plus que de secours pour un mod que le catalogue ne connait pas. */
+        if (!IconesMods.dessiner(ctx, id, ix + (ic - 24) / 2, iy + (ic - 24) / 2, 3, teinteIcone)) {
+            String ini = initiales(ModManager.nomMod(id));
+            float k = 1.6f;
+            Draw.grand(ctx, ini, ix + (ic - Draw.largeurGrand(ini, k)) / 2, iy + 9, k, teinteIcone);
+        }
 
         Draw.centered(ctx, Draw.truncate(ModManager.nomMod(id), w - 10), x + w / 2, y + 44,
                       reglable ? Draw.TEXT : Draw.MUTED);
