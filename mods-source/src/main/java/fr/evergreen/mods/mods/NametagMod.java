@@ -71,7 +71,6 @@ public class NametagMod extends HudMod {
         for (int i = 0; i < shown; i++) {
             PlayerEntity p = near.get(i);
             int dist = Math.round(client.player.distanceTo(p));
-            int hp = Math.round(p.getHealth());
 
             /* Aucune couleur propre au joueur : ni equipe, ni grade, ni
                alerte de proximite. Le pseudo brut du profil, dans la teinte
@@ -86,9 +85,8 @@ public class NametagMod extends HudMod {
                ne le font pas, et la colonne affiche alors vingt coeurs
                pour tout le monde. La masquer vaut mieux qu'un chiffre
                qu'on croira vrai. */
-            String valeur = opt("vie", true) && !VieJoueursMod.masquer()
-                ? (dist + " m  " + hp + "\u2665")
-                : (dist + " m");
+            /* Pseudo et distance, rien d'autre : plus aucun coeur (demande). */
+            String valeur = dist + " m";
             StyleHud.paire(context, this.x, line, p.getGameProfile().getName(),
                            valeur, tint | 0xFF000000);
             line += StyleHud.hauteurLigne() + 1;
@@ -150,9 +148,7 @@ public class NametagMod extends HudMod {
                 "Jusqu'a 500 m. Au-dela de ce que le serveur envoie, un joueur n'existe pas cote client",
                 10, 500, 10, 100),
             Reglage.curseur("lignes", "Joueurs listes",
-                "Les suivants sont comptes sur une ligne « + N autres »", 2, 16, 1, 8),
-            Reglage.bascule("vie", "Montrer la sante",
-                "Le coeur a cote de la distance", true));
+                "Les suivants sont comptes sur une ligne « + N autres »", 2, 16, 1, 8));
     }
 
     /* Les paliers de distance (1.27). Au-dela de ce que le serveur envoie

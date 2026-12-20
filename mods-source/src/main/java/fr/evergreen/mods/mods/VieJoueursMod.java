@@ -33,7 +33,9 @@ public class VieJoueursMod extends HudMod {
 
     /** Vrai quand les coeurs des autres joueurs doivent etre caches. */
     public static boolean masquer() {
-        if (!ModManager.isModEnabled("playerhealth")) return false;
+        /* Par defaut les coeurs sont caches, mod allume ou non (demande) :
+           seul le mod allume ET la case cochee les rend. */
+        if (!ModManager.isModEnabled("playerhealth")) return true;
         return !"1".equals(ModManager.option("playerhealth", "afficher", "0"));
     }
 

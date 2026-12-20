@@ -27,7 +27,10 @@ for (const f of ["java/fr/evergreen/mods/mixin/PlayerListHudMixin.java", "java/f
 }
 ok(/"PlayerListHudMixin"/.test(t(A + "resources/evergreen.mixins.json")), "mixin du TAB enregistre en 1.21.11");
 const e8 = t("mods-source/src/main/java/fr/evergreen/mods/EtiquetteRenderer.java");
-ok(!/ORYVEN/.test(e8) && !fs.existsSync(path.join(ROOT, "mods-source/src/main/java/fr/evergreen/mods/mixin/PlayerListHudMixin.java")), "1.8.9 : plus de badge texte (pas de police a images dans cette version)");
+/* 1.8.9 : pas de police a images, mais l'icone est dessinee a la main dans le TAB (BadgeOryven + PlayerListHudMixin). */
+const m8 = t("mods-source/src/main/java/fr/evergreen/mods/mixin/PlayerListHudMixin.java");
+ok(!/ORYVEN/.test(e8) && /BadgeOryven\.dessiner/.test(m8) && /BadgeOryven\.MARQUE/.test(m8), "1.8.9 : icone dessinee dans le TAB, plus aucun texte « ORYVEN »");
+ok(/"PlayerListHudMixin"/.test(t("mods-source/src/main/resources/evergreen.mixins.json")), "1.8.9 : mixin du TAB enregistre");
 
 console.log("\n=== Notifications en jeu ===");
 for (const arbre of ["mods-source", "mods-source-1.21"]) {

@@ -74,7 +74,7 @@ public class ChatMod extends HudMod {
     public java.util.List<Reglage> reglages() {
         return Reglage.liste(
             Reglage.curseur("taille", "Taille du chat",
-                "En pourcents de la taille du jeu", 50, 100, 10, 90),
+                "En pourcents de la taille du jeu", 50, 100, 5, 75),
             Reglage.bascule("horodatage", "Horodater les messages",
                 "« [14:32] » devant chaque ligne du chat", true),
             Reglage.choix("format", "Format de l'heure",
@@ -93,9 +93,9 @@ public class ChatMod extends HudMod {
         if (!fr.evergreen.mods.ModManager.isModEnabled("chat")) return 1.0f;
         int pct;
         try {
-            pct = Integer.parseInt(fr.evergreen.mods.ModManager.option("chat", "taille", "90"));
+            pct = Integer.parseInt(fr.evergreen.mods.ModManager.option("chat", "taille", "75"));
         } catch (NumberFormatException e) {
-            pct = 90;
+            pct = 75;
         }
         return Math.max(50, Math.min(100, pct)) / 100.0f;
     }

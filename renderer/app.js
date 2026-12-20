@@ -1882,8 +1882,12 @@ function vsOnglet(nom) {
    notre. Rien n'est ecrit tant que le joueur ne touche pas au reglage. */
 const OPTIONS_MC = [
   { cle: "renderDistance", nom: "Distance d'affichage", type: "plage", min: 2, max: 32, pas: 1, def: 12, fmt: (v) => v + " chunks" },
-  { cle: "maxFps", nom: "Images par seconde max.", type: "plage", min: 10, max: 260, pas: 10, def: 120, fmt: (v) => (v >= 260 ? "Illimite" : v + " FPS") },
-  { cle: "enableVsync", nom: "Synchronisation verticale", type: "case", def: true },
+  /* Une liste de paliers plutot qu'un curseur : on voit tout de suite qu'on peut
+     aller au-dela de 120, jusqu'a « Illimite » (260 pour le jeu). */
+  { cle: "maxFps", nom: "Images par seconde max.", type: "choix", def: 120,
+    choix: [[30, "30 FPS"], [60, "60 FPS"], [90, "90 FPS"], [120, "120 FPS"], [144, "144 FPS"], [165, "165 FPS"],
+            [180, "180 FPS"], [200, "200 FPS"], [240, "240 FPS"], [260, "Illimite"]] },
+  { cle: "enableVsync", nom: "Synchronisation verticale (plafonne les FPS au taux de ton ecran : decoche-la pour depasser)", type: "case", def: true },
   { cle: "fov", nom: "Champ de vision", type: "plage", min: 30, max: 110, pas: 1, def: 70, fmt: (v) => v + "°" },
   { cle: "guiScale", nom: "Taille de l'interface", type: "plage", min: 0, max: 4, pas: 1, def: 0, fmt: (v) => (v === 0 ? "Auto" : String(v)) },
   { cle: "gamma", nom: "Luminosite", type: "plage", min: 0, max: 1, pas: 0.05, def: 0.5, fmt: (v) => Math.round(v * 100) + " %" },
