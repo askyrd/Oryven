@@ -8,6 +8,7 @@ import net.minecraft.scoreboard.ScoreboardObjective;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
@@ -18,6 +19,24 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class TabTailleMixin {
 
     private boolean evergreen$empilee;
+
+    /**
+     * Le jeu borne la largeur des colonnes a (largeur de l'ecran - 50) : une liste
+     * reduite gardait cette borne en pixels reels et rognait les pseudos longs
+     * (grades de serveur). On annonce donc une largeur agrandie de 1/k : une fois
+     * la liste reduite de k, elle occupe la meme place mais les colonnes sont
+     * assez larges pour les noms entiers.
+     */
+    @ModifyVariable(method = "render(Lnet/minecraft/client/gui/DrawContext;ILnet/minecraft/scoreboard/Scoreboard;Lnet/minecraft/scoreboard/ScoreboardObjective;)V", at = @At("HEAD"), argsOnly = true, ordinal = 0, require = 0)
+    private int evergreen$largeurVirtuelle(int largeur) {
+        try {
+            final float k = TabEditorMod.facteurTaille();
+            if (k >= 0.999f) return largeur;
+            return Math.round(largeur / k);
+        } catch (Throwable ignore) {
+            return largeur;
+        }
+    }
 
     @Inject(method = "render(Lnet/minecraft/client/gui/DrawContext;ILnet/minecraft/scoreboard/Scoreboard;Lnet/minecraft/scoreboard/ScoreboardObjective;)V",
             at = @At("HEAD"), require = 0)
@@ -30,12 +49,12 @@ public class TabTailleMixin {
         try {
             final float k = TabEditorMod.facteurTaille();
             if (k >= 0.999f) return;
-            final float cx = largeur / 2.0f;
             context.getMatrices().pushMatrix();
             this.evergreen$empilee = true;
-            context.getMatrices().translate(cx, 0.0f);
+            /* Echelle depuis le coin haut gauche : la largeur annoncee au jeu est
+               largeur / k, donc le centre de la liste retombe au centre de l'ecran. */
+            context.getMatrices().translate(0.0f, 10.0f * (1.0f - k));
             context.getMatrices().scale(k, k);
-            context.getMatrices().translate(-cx, 0.0f);
         } catch (Throwable ignore) {
             this.evergreen$empilee = false;
         }
