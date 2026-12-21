@@ -435,7 +435,40 @@ public class EverGreenCosmetiquesScreen extends Screen {
            droite, pas la legere plongee du widget d'options. Le lacet vient du
            glisser. */
         float echelle = 0.97f * hPix / 2.125f;
+
+        /* La cape : addPlayerSkin ne dessine que le corps. On pose donc la cape en plan, dans le dos : derriere le
+           corps quand on le voit de face, devant quand on le voit de dos ; sa largeur suit le cosinus de l'angle,
+           ce qui donne l'impression qu'elle tourne avec lui. */
+        int cx0 = 0, cy0 = 0, cx1 = 0, cy1 = 0;
+        net.minecraft.util.Identifier capeTex = null;
+        boolean capeDevant = false;
+        try {
+            if (fr.evergreen.mods.CosmeticState.has("cape")) capeTex = fr.evergreen.mods.CapeTexture.get();
+            if (capeTex != null) {
+                final double rad = Math.toRadians(apercuYaw);
+                final float c = (float) Math.cos(rad);
+                final float hv = hauteur - 48;                 // hauteur du cadre, en pixels virtuels
+                final float mh = 0.97f * hv;                   // hauteur du modele
+                final float haut = y + 22 + 0.015f * hv;
+                final float demi = 5f / 32f * mh * Math.abs(c);
+                final float mid = x + largeur / 2f;
+                cx0 = Math.round(mid - demi); cx1 = Math.round(mid + demi);
+                cy0 = Math.round(haut + 8f / 32f * mh);
+                cy1 = Math.round(haut + 24f / 32f * mh);
+                if (Math.abs(c) < 0.08f || cx1 <= cx0) capeTex = null;
+                capeDevant = c < 0f;
+            }
+        } catch (Throwable ignore) {
+            capeTex = null;
+        }
+        if (capeTex != null && !capeDevant) {
+            ctx.drawTexturedQuad(capeTex, cx0, cy0, cx1, cy1, 1f / 64f, 11f / 64f, 1f / 32f, 17f / 32f);
+        }
         ctx.addPlayerSkin(apModele, skin, echelle, 0f, apercuYaw, -1.0625f, gx1, gy1, gx2, gy2);
+        if (capeTex != null && capeDevant) {
+            ctx.createNewRootLayer();
+            ctx.drawTexturedQuad(capeTex, cx0, cy0, cx1, cy1, 1f / 64f, 11f / 64f, 1f / 32f, 17f / 32f);
+        }
 
         String nom = "";
         try {
