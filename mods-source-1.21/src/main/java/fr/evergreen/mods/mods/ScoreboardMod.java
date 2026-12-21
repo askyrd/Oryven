@@ -181,14 +181,14 @@ public class ScoreboardMod extends HudMod {
     public static float facteurTaille() {
         ScoreboardMod mod = instance;
         if (mod == null || !mod.isEnabled()) return 1.0f;
-        return Math.max(40, Math.min(100, mod.opt("taille", 65))) / 100.0f;
+        return Math.max(40, Math.min(100, mod.opt("taille", 50))) / 100.0f;
     }
 
     @Override
     public java.util.List<fr.evergreen.mods.Reglage> reglages() {
         return fr.evergreen.mods.Reglage.liste(
             fr.evergreen.mods.Reglage.curseur("taille", "Taille",
-                "En pourcents de la taille du jeu", 40, 100, 5, 65));
+                "En pourcents de la taille du jeu", 40, 100, 5, 50));
     }
 
     @Override

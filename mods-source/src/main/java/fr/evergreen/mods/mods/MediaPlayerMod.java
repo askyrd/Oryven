@@ -334,10 +334,49 @@ public class MediaPlayerMod extends HudMod {
         }
     }
 
+    /** Carte complete (defaut) ou pilule en haut a droite : l'un OU l'autre, jamais les deux. */
+    private boolean carte() {
+        return !"pilule".equals(opt("affichage", "carte"));
+    }
+
+    @Override
+    public boolean dessine() {
+        return carte();
+    }
+
+    private int sxm = -1000, sym = -1000;
+    private boolean clicm = false;
+
+    /** Position de la souris dans le repere du HUD, et clic frais (menu ouvert seulement). */
+    private void lireSouris(DrawContext context) {
+        final MinecraftClient client = MinecraftClient.getInstance();
+        int sx = -1000, sy = -1000;
+        boolean bas = false;
+        try {
+            if (client != null && client.currentScreen != null) {
+                sx = (int) (org.lwjgl.input.Mouse.getX() * (double) largeurVue(context) / client.width);
+                sy = (int) ((client.height - org.lwjgl.input.Mouse.getY()) * (double) hauteurVue(context) / client.height);
+                bas = org.lwjgl.input.Mouse.isButtonDown(0);
+            }
+        } catch (Throwable ignore) {
+            bas = false;
+        }
+        clicm = bas && !sourisAvant;
+        sourisAvant = bas;
+        sxm = sx;
+        sym = sy;
+    }
+
     @Override
     public void render(DrawContext context, RenderTickCounter tickCounter) {
         if (!actif) return;
         chargerPochette();
+        if (!carte()) {
+            /* Mode pilule : la carte ne se dessine pas du tout. */
+            lireSouris(context);
+            pilule(context, sxm, sym, clicm);
+            return;
+        }
 
         final int px = this.x, py = this.y;
         /* Carte facon iOS : verre gris translucide (le meme que le reste du HUD), grands coins, liseré clair. */
@@ -372,20 +411,9 @@ public class MediaPlayerMod extends HudMod {
         }
 
         /* Les cinq boutons : aleatoire, precedent, pause / lecture (rond), suivant, boucle. */
-        final MinecraftClient client = MinecraftClient.getInstance();
-        int sx = -1000, sy = -1000;
-        boolean bas = false;
-        try {
-            if (client != null && client.currentScreen != null) {
-                sx = (int) (org.lwjgl.input.Mouse.getX() * (double) largeurVue(context) / client.width);
-                sy = (int) ((client.height - org.lwjgl.input.Mouse.getY()) * (double) hauteurVue(context) / client.height);
-                bas = org.lwjgl.input.Mouse.isButtonDown(0);
-            }
-        } catch (Throwable ignore) {
-            bas = false;
-        }
-        final boolean clic = bas && !sourisAvant;
-        sourisAvant = bas;
+        lireSouris(context);
+        final int sx = sxm, sy = sym;
+        final boolean clic = clicm;
 
         final int cyb = py + HAUTEUR - 16;
         final int centre = px + LARGEUR / 2;
@@ -406,12 +434,11 @@ public class MediaPlayerMod extends HudMod {
             if ((i == 0 && aleatoire) || (i == 4 && boucle > 0)) Draw.rect(context, cx[i] - 1, cyb + 9, 3, 2, 0xFFFFFFFF);
             if (survol && clic) commande(cmd[i]);
         }
-        pilule(context, sx, sy, clic);
     }
 
     /** La pilule du haut de l'ecran : signal, pochette, titre, temps, pause. */
     private void pilule(DrawContext context, int sx, int sy, boolean clic) {
-        if (!opt("pilule", true) || titre.isEmpty()) return;
+        if (titre.isEmpty()) return;
         double p = pos;
         if (lecture) p += (System.currentTimeMillis() - recu) / 1000.0;
         if (duree > 0) p = Math.min(p, duree);
@@ -441,19 +468,21 @@ public class MediaPlayerMod extends HudMod {
 
     @Override
     public int hauteur() {
-        return HAUTEUR;
+        return carte() ? HAUTEUR : 0;
     }
 
     @Override
     public int largeur() {
-        return LARGEUR;
+        return carte() ? LARGEUR : 0;
     }
 
     @Override
     public java.util.List<Reglage> reglages() {
         return Reglage.liste(
-            Reglage.bascule("pilule", "Pilule en haut de l'ecran",
-                "Titre, temps et pause, en haut a droite", true),
+            Reglage.choix("affichage", "Affichage du lecteur",
+                "Carte complete a gauche, OU pilule compacte en haut a droite (pas les deux)",
+                new String[] { "carte", "pilule" },
+                new String[] { "Carte complete", "Pilule en haut" }, "carte"),
             Reglage.bascule("progression", "Barre de progression",
                 "Barre et temps sous le titre", true),
             Reglage.touche("touche_pause", "Touche pause / lecture",

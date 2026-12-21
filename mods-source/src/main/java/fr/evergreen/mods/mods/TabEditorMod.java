@@ -64,7 +64,7 @@ public class TabEditorMod extends HudMod {
             Reglage.bascule("latence", "Montrer la latence",
                 "Moyenne et pire valeur de la partie", true),
             Reglage.curseur("taille", "Taille de la liste (Tab)",
-                "En pourcents : plus petit = la liste tient entiere a l'ecran", 40, 100, 5, 70));
+                "En pourcents : plus petit = la liste tient entiere a l'ecran", 40, 100, 5, 50));
     }
 
     /** Echelle de la liste des joueurs (Tab). */
@@ -72,9 +72,9 @@ public class TabEditorMod extends HudMod {
         if (!fr.evergreen.mods.ModManager.isModEnabled("tabeditor")) return 1.0f;
         int pct;
         try {
-            pct = Integer.parseInt(fr.evergreen.mods.ModManager.option("tabeditor", "taille", "70"));
+            pct = Integer.parseInt(fr.evergreen.mods.ModManager.option("tabeditor", "taille", "50"));
         } catch (NumberFormatException e) {
-            pct = 70;
+            pct = 50;
         }
         return Math.max(40, Math.min(100, pct)) / 100.0f;
     }

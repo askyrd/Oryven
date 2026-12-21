@@ -222,5 +222,26 @@ console.log("\n=== Les octets non ASCII ressortent intacts (Cp1252 comme UTF-8) 
   }
 }
 
+/* Echelle d'interface : 4 -> 3 une seule fois, sur grand ecran seulement. */
+{
+  const cas = (contenu, haut) => { const d = dossier(contenu); const r = O.poserEchelleInterface(d, haut); return { d, r }; };
+  let t = cas("guiScale:0\nfov:0.5\n", 1080);
+  ok(t.r.ok && t.r.change === true && /guiScale:3/.test(lire(t.d)) && /fov:0.5/.test(lire(t.d)), "auto sur 1080p : passe a 3, le reste intact");
+  fs.writeFileSync(path.join(t.d, "options.txt"), "guiScale:4\n");
+  const bis = O.poserEchelleInterface(t.d, 1080);
+  ok(bis.ok && bis.change === false && /guiScale:4/.test(lire(t.d)), "deja pose : le choix du joueur ensuite est respecte");
+  t = cas("guiScale:2\n", 1080);
+  ok(t.r.ok && t.r.change === false && /guiScale:2/.test(lire(t.d)), "un joueur deja a 2 n'est pas touche");
+  t = cas("guiScale:0\n", 720);
+  ok(t.r.ok && t.r.change === false && /guiScale:0/.test(lire(t.d)), "petit ecran (automatique = 3) : rien a faire");
+  t = cas("guiScale:4\n", 720);
+  ok(t.r.ok && t.r.change === true && /guiScale:3/.test(lire(t.d)), "echelle 4 choisie a la main sur petit ecran : ramenee a 3");
+  const neuf = dossier();
+  fs.unlinkSync && 0;
+  const rn = O.poserEchelleInterface(neuf, 1080);
+  ok(rn.ok && rn.change === true && /guiScale:3/.test(lire(neuf)), "sans options.txt : fichier cree avec guiScale 3");
+  ok(!O.poserEchelleInterface("", 1080).ok, "dossier inconnu : refuse");
+}
+
 console.log("\n" + (fails ? fails + " test(s) en echec" : "Tous les tests passent"));
 process.exitCode = fails ? 1 : 0;

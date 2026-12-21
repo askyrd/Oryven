@@ -6,6 +6,7 @@ import fr.evergreen.mods.HudRenderer;
 import fr.evergreen.mods.ModManager;
 import fr.evergreen.mods.ProfilsHud;
 import fr.evergreen.mods.compat.DrawContext;
+import com.mojang.blaze3d.platform.GlStateManager;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.util.Window;
 
@@ -216,13 +217,25 @@ public class EverGreenHudScreen extends Screen {
             Draw.outline(ctx, b[0], b[1], b[2], b[3],
                 vise ? Draw.WARN : (survol ? Draw.ACCENT_T : Draw.alpha(Draw.LINE, 170)));
 
-            /* Le mod dessine LUI-MEME, par le meme chemin qu'en partie. */
+            /* Le mod dessine LUI-MEME, par le meme chemin qu'en partie — et au MEME
+               facteur que HudRenderer : la boite est deja en coordonnees d'ecran,
+               echelle comprise. Sans ce facteur les blocs apparaissaient deux fois
+               trop grands (HUD a 50 %) et debordaient de l'ecran. */
+            final float facteurHud = ModManager.facteurEchelle();
+            boolean rendu = true;
+            GlStateManager.pushMatrix();
             try {
+                if (facteurHud != 1.0f) GlStateManager.scale(facteurHud, facteurHud, 1.0f);
                 m.render(ctx, null);
             } catch (Throwable t) {
                 /* `render` recoit ici un compteur nul : un mod qui s'en sert
                    levera, et c'est acceptable — on montre alors son nom a la
                    place, plutot que de perdre l'editeur entier. */
+                rendu = false;
+            } finally {
+                GlStateManager.popMatrix();
+            }
+            if (!rendu) {
                 Draw.text(ctx, ModManager.nomMod(m.getModId()), b[0] + 4, b[1] + 3, Draw.TEXT2);
             }
 

@@ -157,7 +157,11 @@ public final class HudRenderer {
             for (int k = 0; k < CARTES[g].length; k++) {
                 HudMod mod = parId(CARTES[g][k]);
                 if (mod == null || !mod.isEnabled() || !mod.dessine()) continue;
-                if (ModManager.positionRetenue(mod.getModId())) continue;   // place a la main : il quitte la carte
+                /* Place a la main HORS de la colonne : il quitte la carte. Une position retenue
+                   sur la colonne elle-meme (le coin 6,6 d'un ancien enregistrement) n'est pas un
+                   choix : le mod resterait a cet endroit, derriere la carte qui s'y dessine. */
+                if (ModManager.positionRetenue(mod.getModId())
+                    && Math.abs(mod.getX() - colonneX) > 3) continue;
                 mod.setPosition(colonneX, curseurY);
                 curseurY += Math.max(StyleHud.hauteurLigne(), mod.hauteur());
                 largeurColonne = Math.max(largeurColonne, Math.max(40, mod.largeur()));

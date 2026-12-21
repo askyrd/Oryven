@@ -162,6 +162,40 @@ function poserLignes(gameDir, lignes, nomFichier) {
  * @param {boolean} actif
  * @returns {{ok: boolean, change?: boolean, error?: string}}
  */
+/* Echelle d'interface : sur un grand ecran, l'echelle automatique de Minecraft vaut 4 et tout
+   (inventaire, barre de vie, chat) parait enorme. On la ramene a 3 (-25 %), UNE SEULE FOIS par
+   instance : un marqueur dans evergreen/ garde la trace, et le joueur reste libre de la changer
+   ensuite dans les options du jeu. Ne touche pas aux joueurs deja a 1, 2 ou 3, ni aux petits
+   ecrans (l'automatique y vaut deja 3 ou moins). */
+const ECHELLE_UI_VERSION = 1;
+function poserEchelleInterface(gameDir, hauteurEcran) {
+  try {
+    if (typeof gameDir !== "string" || !gameDir) return { ok: false, error: "dossier de jeu inconnu" };
+    const dossier = path.join(gameDir, "evergreen");
+    const marque = path.join(dossier, "gui-echelle");
+    try { if (Number(fs.readFileSync(marque, "utf8")) >= ECHELLE_UI_VERSION) return { ok: true, change: false, raison: "deja pose" }; } catch { /* jamais pose */ }
+    const fichier = path.join(gameDir, "options.txt");
+    let actuel = 0;
+    try {
+      const m = /^guiScale:(\d+)\s*$/m.exec(fs.readFileSync(fichier, "utf8"));
+      if (m) actuel = parseInt(m[1], 10);
+    } catch { /* pas encore de options.txt : automatique */ }
+    const auto = Math.floor((Number(hauteurEcran) || 0) / 240);
+    const grand = actuel >= 4 || (actuel === 0 && auto >= 4);
+    let change = false;
+    if (grand) {
+      const r = poserLignes(gameDir, { guiScale: "3" });
+      if (!r.ok) return r;
+      change = true;
+    }
+    fs.mkdirSync(dossier, { recursive: true });
+    fs.writeFileSync(marque, String(ECHELLE_UI_VERSION));
+    return { ok: true, change };
+  } catch (e) {
+    return { ok: false, error: String(e && e.message || e) };
+  }
+}
+
 function poserPleinEcran(gameDir, actif) {
   return poserLignes(gameDir, { fullscreen: actif === true ? "true" : "false" });
 }
@@ -336,4 +370,4 @@ function lireOptions(gameDir) {
   return { ok: true, valeurs, existe: true };
 }
 
-module.exports = { poserPleinEcran, poserLignes, poserOptions, lireOptions, REGLAGES, TAILLE_MAX };
+module.exports = { poserEchelleInterface, poserPleinEcran, poserLignes, poserOptions, lireOptions, REGLAGES, TAILLE_MAX };

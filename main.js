@@ -4429,6 +4429,15 @@ async function lancerPartie(versionId) {
     console.warn("Plein ecran non applique : " + (e && e.message));
   }
 
+  /* Echelle d'interface 4 -> 3 (grand ecran), une seule fois par instance (voir OptionsJeu.poserEchelleInterface). */
+  try {
+    const hauteur = screen.getPrimaryDisplay().size.height;
+    const r = OptionsJeu.poserEchelleInterface(gameDir, hauteur);
+    if (!r.ok) console.warn("Echelle d'interface non appliquee : " + r.error);
+  } catch (e) {
+    console.warn("Echelle d'interface non appliquee : " + (e && e.message));
+  }
+
   /* Profil de performance (Qualite / Equilibre / PvP / Ultra) : applique une fois par changement de profil. */
   try {
     /* Seulement en 1.8.x : les cles d'options (ao, particles, mipmapLevels...) n'ont pas le meme format apres. */
