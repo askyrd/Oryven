@@ -515,6 +515,9 @@ body[data-tier="black"] .shell::after { border-color: rgba(120, 120, 132, .40); 
   border-radius: 999px;
 }
 .view::-webkit-scrollbar-thumb:hover { background: var(--line2); background-clip: content-box; }
+/* Accueil : le fond (image de la version) passe sous la piste du defilement et montrait une bande de feuillage a droite.
+   Pas de bande : la molette defile toujours. */
+#home::-webkit-scrollbar { width: 0; }
 
 /* ------------------------------ Typographie ----------------------------- */
 
