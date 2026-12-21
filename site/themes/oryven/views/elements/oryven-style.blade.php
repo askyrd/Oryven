@@ -172,8 +172,14 @@ h1, h2, h3, h4, h5, h6 { color: #fff; font-weight: 600; letter-spacing: -0.02em;
 }
 
 /* Contenu generique (pages, articles, extensions) */
-main.content { max-width: 1240px; }
-body.oryven .card { background: var(--o-bg2); border: 0; border-radius: 20px; color: var(--o-text); }
+main.content { max-width: 1144px; }
+/* Changelog, Telecharger... : la page et le conteneur sont le meme element ; l'image doit quand meme tenir toute la largeur */
+main.o-container.o-page-wrap { padding: 96px 32px 110px; }
+main.o-container.o-page-wrap::before { left: 50%; right: auto; width: 100vw; margin-left: -50vw; }
+@media (max-width: 600px) { main.o-container.o-page-wrap { padding: 64px 20px 80px; } }
+body.oryven .list-group { --bs-list-group-bg: var(--o-bg2); --bs-list-group-color: var(--o-muted); --bs-list-group-border-color: transparent; --bs-list-group-border-radius: 16px; --bs-list-group-item-padding-y: 13px; --bs-list-group-active-bg: var(--o-surface2); --bs-list-group-active-border-color: transparent; --bs-list-group-active-color: #fff; }
+body.oryven .badge.bg-primary { background: var(--o-line2) !important; color: #f5f5f7; font-weight: 500; border-radius: 999px; padding: .45em .8em; }
+body.oryven .card { --bs-card-spacer-x: 26px; --bs-card-spacer-y: 24px; background: var(--o-bg2); border: 0; border-radius: 20px; color: var(--o-text); }
 body.oryven .card-header, body.oryven .card-footer { background: transparent; border-color: var(--o-line); color: var(--o-muted); }
 body.oryven .btn-primary { background: #fff; border-color: #fff; color: #000; font-weight: 600; }
 body.oryven .btn-primary:hover { background: #ececea; border-color: #ececea; color: #000; }
