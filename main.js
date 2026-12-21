@@ -120,6 +120,8 @@ delete cfg.discordPresence; /* ancien reglage : ignore, la presence Discord est 
    voyait plus rien ; le mod retire ce noir. Pose UNE fois : un joueur qui le
    desactive ensuite garde son choix (la cle existe alors, a false). */
 if (!cfg.mods || typeof cfg.mods !== "object" || Array.isArray(cfg.mods)) cfg.mods = {};
+/* Boost FPS pour tout le monde : le Performance Engine est allume d'office (le profil PvP l'est deja). */
+if (cfg.mods.perfengine === undefined) { cfg.mods.perfengine = true; try { writeCfg(cfg); } catch { /* ecrit au prochain enregistrement */ } }
 if (cfg.mods.noblind === undefined) { cfg.mods.noblind = true; try { writeCfg(cfg); } catch { /* ecrit au prochain enregistrement */ } }
 if (cfg.authMode !== "msa" && !(!app.isPackaged && process.env.EVERGREEN_DEV_OFFLINE === "1")) {
   cfg.authMode = "msa";
