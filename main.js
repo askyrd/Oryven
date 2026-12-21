@@ -2691,6 +2691,22 @@ ipcMain.handle("optifine-import", async () => {
   return r;
 });
 
+/* Meme rangement, pour un fichier GLISSE sur la page Graphismes. Le chemin vient de
+   l'interface : on ne lit que s'il s'agit d'un jar de ce nom, tout le reste est refuse
+   par importerOptiFine (nom officiel, version, archive, installeur present). */
+ipcMain.handle("optifine-depose", (_e, chemin) => {
+  const v = cfg.lastVersion || null;
+  if (!IrisInstaller.optifinePossible(v)) {
+    return { ok: false, error: "OptiFine ne s'installe pas ici pour Minecraft " + (v || "?") + "." };
+  }
+  if (typeof chemin !== "string" || !chemin || chemin.length > 600 || !path.isAbsolute(chemin)) {
+    return { ok: false, error: "Depose le fichier OptiFine (un .jar)." };
+  }
+  const r = new IrisInstaller(gameDirPour(v), console).importerOptiFine(chemin, v);
+  if (r.ok) autoriserMods(r.fichiers);
+  return r;
+});
+
 /* La page officielle d'OptiFine, et elle seule. */
 ipcMain.handle("optifine-site", () => {
   shell.openExternal("https://optifine.net/downloads");

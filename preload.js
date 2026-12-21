@@ -2,7 +2,33 @@
  * Pont securise entre le processus principal et l'interface.
  * L'interface n'a AUCUN acces direct a Node : uniquement les fonctions ci-dessous.
  */
-const { contextBridge, ipcRenderer: ipcBrut } = require("electron");
+const { contextBridge, ipcRenderer: ipcBrut, webUtils } = require("electron");
+
+/* Depot d'un fichier OptiFine sur la page Graphismes. Hors de la zone marquee, un fichier
+   lache ne doit jamais faire naviguer la fenetre vers lui. */
+let rappelDepotOptifine = null;
+document.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  const zone = e.target && e.target.closest ? e.target.closest("[data-depot-optifine]") : null;
+  if (zone) zone.classList.add("sur");
+});
+document.addEventListener("dragleave", (e) => {
+  const zone = e.target && e.target.closest ? e.target.closest("[data-depot-optifine]") : null;
+  if (zone) zone.classList.remove("sur");
+});
+document.addEventListener("drop", async (e) => {
+  e.preventDefault();
+  const zone = e.target && e.target.closest ? e.target.closest("[data-depot-optifine]") : null;
+  if (!zone) return;
+  zone.classList.remove("sur");
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (!f || !rappelDepotOptifine) return;
+  let chemin = "";
+  try { chemin = webUtils.getPathForFile(f); } catch { chemin = ""; }
+  let r;
+  try { r = await ipcBrut.invoke("optifine-depose", chemin); } catch { r = { ok: false, error: "Import impossible." }; }
+  try { rappelDepotOptifine(r); } catch { /* l'interface a change de page */ }
+});
 
 /* =========================================================================
    Cache des lectures
@@ -258,6 +284,9 @@ contextBridge.exposeInMainWorld("eg", {
   optifabricInstall: ()  => ipcRenderer.invoke("optifabric-install"),
   optifineImport: ()     => ipcRenderer.invoke("optifine-import"),
   optifineSite:  ()      => ipcRenderer.invoke("optifine-site"),
+  /* La zone « glisse OptiFine ici » : le chemin du fichier depose n'est lisible que
+     d'ici (webUtils) ; l'interface recoit seulement le resultat du rangement. */
+  surDepotOptifine: (fn) => { rappelDepotOptifine = typeof fn === "function" ? fn : null; },
   onIrisProgress: (fn)   => ipcRenderer.on("iris-progress", (_e, d) => fn(typeof d === "string" ? d : "")),
   /* Le renderer NOMME un dossier (« captures », « mods », « jeu »), il n'en
      decrit jamais le chemin — voir le rappel cote main. */

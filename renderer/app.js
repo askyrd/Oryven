@@ -8981,6 +8981,20 @@ async function renderShaders() {
       }
       board.appendChild(act);
       if (!st.optifineFound) {
+        /* Glisser-deposer : le fichier est verifie puis range dans le bon dossier mods. */
+        const zone = el("div", "depot-optifine", "Glisse ici le fichier « OptiFine_" + (st.version || "") + "_HD_U_….jar » : il sera range au bon endroit.");
+        zone.setAttribute("data-depot-optifine", "1");
+        board.appendChild(zone);
+        eg.surDepotOptifine((r) => {
+          if (r && r.ok) {
+            notify("OptiFine ajoute", "Relance le jeu puis choisis un pack ci-dessous.", "good");
+            renderShaders();
+          } else {
+            notify("OptiFine refuse", (r && r.error) || "", "bad");
+          }
+        });
+      }
+      if (!st.optifineFound) {
         row("OptiFine", "prends « OptiFine " + st.version + " HD U M5 » sur optifine.net, puis « Ajouter OptiFine... »", "warn");
       }
     } else if (irisManque && st.version) {
