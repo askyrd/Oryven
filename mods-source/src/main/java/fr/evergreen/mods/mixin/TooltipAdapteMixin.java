@@ -33,6 +33,7 @@ public abstract class TooltipAdapteMixin {
 
     @Inject(method = "renderTooltip(Ljava/util/List;II)V", at = @At("HEAD"), cancellable = true, require = 0)
     private void evergreen$tenirEntiere(List<String> lignes, int x, int y, CallbackInfo ci) {
+        fr.evergreen.mods.TooltipVu.marquer();
         if (evergreen$enCours || lignes == null || lignes.isEmpty() || textRenderer == null) return;
         try {
             int larg = 0;
@@ -41,7 +42,7 @@ public abstract class TooltipAdapteMixin {
                 if (w > larg) larg = w;
             }
             final int haut = 8 + (lignes.size() > 1 ? 2 + (lignes.size() - 1) * 10 : 0);
-            float s = 1.0f;
+            float s = 0.85f;   // infobulles un peu plus petites que celles du jeu
             s = Math.min(s, (float) this.height / (haut + 12));
             s = Math.min(s, (float) this.width / (larg + 40));
             if (s >= 0.999f || s < 0.2f) return;

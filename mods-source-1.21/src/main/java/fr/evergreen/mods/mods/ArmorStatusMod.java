@@ -60,36 +60,25 @@ public class ArmorStatusMod extends HudMod {
             ItemStack stack = player.getEquippedStack(SLOTS[i]);
             if (stack.isEmpty()) continue;
 
+            String texte = TIRET;
+            int encre = 0xFF8B9A93;
             if (stack.isDamageable()) {
                 int max = stack.getMaxDamage();
                 int left = max - stack.getDamage();
                 double part = max > 0 ? (double) left / max : 0;
                 int pct = (int) Math.round(part * 100);
-
-                /* Une BARRE, pas un pourcentage seul.
-
-                   « 34 % » demande de lire un nombre puis de le situer ; une
-                   barre au tiers se comprend sans lecture — et la durabilite
-                   est precisement ce qu'on surveille du coin de l'oeil pendant
-                   qu'il se passe autre chose.
-
-                   Les seuils viennent de StyleHud : ce fichier avait les siens,
-                   donc la meme usure n'avait pas la meme couleur ici et dans
-                   l'arbre 1.8.9. */
-                StyleHud.barre(context, this.x, line, 34, LABELS[i], part,
-                               pourcent ? (pct + "%") : String.valueOf(left),
-                               StyleHud.selonSeuil(pct, 50, 25));
-            } else {
-                StyleHud.paire(context, this.x, line, LABELS[i], TIRET, 0xFF8B9A93);
+                texte = pourcent ? (pct + "%") : String.valueOf(left);
+                encre = StyleHud.selonSeuil(pct, 50, 25);
             }
-            line += StyleHud.hauteurLigne() + 1;
+            StyleHud.ligneObjet(context, this.x, line, stack, texte, encre);
+            line += StyleHud.HAUTEUR_OBJET + 1;
         }
 
         /* Deduite du dessin plutot que recomptee : line a avance d un pas
            par piece reellement affichee, quelle que soit la branche prise.
            Recompter les pieces ailleurs ferait une seconde regle, qui
            finirait par diverger de celle qui dessine. */
-        this.lignesDessinees = (line - this.y) / (StyleHud.hauteurLigne() + 1);
+        this.lignesDessinees = (line - this.y) / (StyleHud.HAUTEUR_OBJET + 1);
     }
 
     @Override
@@ -117,6 +106,6 @@ public class ArmorStatusMod extends HudMod {
 
     @Override
     public int hauteur() {
-        return Math.max(1, lignesDessinees) * (StyleHud.hauteurLigne() + 1);
+        return Math.max(1, lignesDessinees) * (StyleHud.HAUTEUR_OBJET + 1);
     }
 }

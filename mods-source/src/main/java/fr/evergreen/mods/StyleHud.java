@@ -352,6 +352,33 @@ public final class StyleHud {
         return totalL;
     }
 
+    /** Hauteur d'une ligne portant une icone d'objet. */
+    public static final int HAUTEUR_OBJET = 20;
+
+    /** Ligne de carte : icone d'un objet (armure...) puis un texte. */
+    public static int ligneObjet(DrawContext ctx, int x, int y, net.minecraft.item.ItemStack pile, String texte, int couleur) {
+        int totalL = largeur(texte) + espaceH * 2 + 22;
+        final int totalH = HAUTEUR_OBJET;
+        if (fond) totalL = fondGroupe(ctx, x, y, totalL, totalH);
+        try {
+            final MinecraftClient c = MinecraftClient.getInstance();
+            com.mojang.blaze3d.platform.GlStateManager.pushMatrix();
+            net.minecraft.client.render.DiffuseLighting.enable();
+            com.mojang.blaze3d.platform.GlStateManager.enableRescaleNormal();
+            c.getItemRenderer().renderInGuiWithOverrides(pile, x + espaceH - 2, y + (totalH - 16) / 2);
+            com.mojang.blaze3d.platform.GlStateManager.disableRescaleNormal();
+            net.minecraft.client.render.DiffuseLighting.disable();
+            com.mojang.blaze3d.platform.GlStateManager.disableLighting();
+            com.mojang.blaze3d.platform.GlStateManager.enableBlend();
+            com.mojang.blaze3d.platform.GlStateManager.blendFunc(770, 771);
+            com.mojang.blaze3d.platform.GlStateManager.color(1.0f, 1.0f, 1.0f, 1.0f);
+            com.mojang.blaze3d.platform.GlStateManager.popMatrix();
+        } catch (Throwable ignore) {
+        }
+        texte(ctx, texte, x + espaceH + 18, y + (totalH - 8) / 2, couleur);
+        return totalL;
+    }
+
     /** Texte nu, sans fond — pour les mods qui composent leur propre boite. */
     public static void texte(DrawContext ctx, String s, int x, int y, int couleur) {
         MinecraftClient client = MinecraftClient.getInstance();

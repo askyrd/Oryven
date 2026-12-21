@@ -75,7 +75,7 @@ public class ChatMod extends HudMod {
     public java.util.List<Reglage> reglages() {
         return Reglage.liste(
             Reglage.curseur("taille", "Taille du chat",
-                "En pourcents de la taille du jeu", 50, 100, 5, 75),
+                "En pourcents de la taille du jeu", 40, 100, 5, 60),
             Reglage.curseur("historique", "Historique du chat",
                 "Lignes gardees en memoire (le maximum = illimite ; le jeu en garde 100)", 100, 5100, 100, 5100),
             Reglage.bascule("horodatage", "Horodater les messages",
@@ -109,11 +109,11 @@ public class ChatMod extends HudMod {
         if (!fr.evergreen.mods.ModManager.isModEnabled("chat")) return 1.0f;
         int pct;
         try {
-            pct = Integer.parseInt(fr.evergreen.mods.ModManager.option("chat", "taille", "75"));
+            pct = Integer.parseInt(fr.evergreen.mods.ModManager.option("chat", "taille", "60"));
         } catch (NumberFormatException e) {
-            pct = 75;
+            pct = 60;
         }
-        return Math.max(50, Math.min(100, pct)) / 100.0f;
+        return Math.max(40, Math.min(100, pct)) / 100.0f;
     }
 
     @Override

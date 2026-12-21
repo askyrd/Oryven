@@ -213,12 +213,16 @@ console.log("\n=== Ce qui se surveille du coin de l'oeil est une barre ===");
      durabilite, de la vie d'un boss et d'une duree d'effet : on les
      surveille pendant qu'il se passe autre chose. */
   for (const [f, quoi] of [
-    ["mods/ArmorStatusMod.java", "la durabilite de l'armure"],
     ["mods/BossBarMod.java", "la vie du boss"],
     ["mods/PotionEffectsMod.java", "la duree des effets"],
   ]) {
     ok(/StyleHud\.barre\(/.test(codeSeul(read(f))), quoi + " est une barre");
   }
+
+  /* L'armure : l'icone de la piece et son pourcentage coloré par seuil (choix du joueur, 21/12). */
+  ok(/StyleHud\.ligneObjet\(/.test(codeSeul(read("mods/ArmorStatusMod.java")))
+     && /StyleHud\.selonSeuil\(/.test(codeSeul(read("mods/ArmorStatusMod.java"))),
+     "la durabilite de l'armure : icone + pourcentage colore");
 
   /* La part passee a la barre est bornee DANS StyleHud, pas chez l'appelant :
      une valeur hors bornes dessinerait une barre plus large que son fond. */

@@ -302,6 +302,15 @@ public class GameRenderer {}"""),
 ("net.minecraft.client.render.item", "HeldItemRenderer", """
 public class HeldItemRenderer {}"""),
 
+("net.minecraft.client.gui.screen.ingame", "InventoryScreen", """
+public abstract class InventoryScreen extends net.minecraft.client.gui.screen.Screen {
+}"""),
+
+("net.minecraft.client.render.item", "ItemRenderer", """
+public class ItemRenderer {
+    public void renderInGuiWithOverrides(net.minecraft.item.ItemStack stack, int x, int y) {}
+}"""),
+
 ("net.minecraft.client.render.entity", "PlayerEntityRenderer", """
 public class PlayerEntityRenderer {}"""),
 
@@ -918,6 +927,7 @@ public class I18n { public static String translate(String cle, Object... args) {
 ("net.minecraft.client.render", "DiffuseLighting", """
 /* L'apercu 3D de la boutique eclaire le modele comme le fait l'inventaire. */
 public class DiffuseLighting {
+    public static void enable() {}
     public static void enableNormally() {}
     public static void disable() {}
 }"""),
@@ -1139,6 +1149,8 @@ public class GlStateManager {
     public static void disableColorMaterial() {}
     public static void enableDepthTest() {}
     public static void disableDepthTest() {}
+    public static void enableRescaleNormal() {}
+    public static void disableRescaleNormal() {}
 }"""),
 
 ("net.minecraft.client.gui.screen", "Screen", """
@@ -1518,6 +1530,7 @@ public class MinecraftClient {
     public net.minecraft.client.network.ClientPlayNetworkHandler getNetworkHandler() { return null; }
     public net.minecraft.client.network.ServerInfo getCurrentServerEntry() { return null; }
     public net.minecraft.client.texture.TextureManager getTextureManager() { return null; }
+    public net.minecraft.client.render.item.ItemRenderer getItemRenderer() { return null; }
     public void setScreen(net.minecraft.client.gui.screen.Screen screen) {}
     public void scheduleStop() {}
     public String getGameVersion() { return ""; }

@@ -12,6 +12,8 @@
     "ItemStackTooltipMixin",
     "ChatHudMixin",
     "TooltipAdapteMixin",
+    "EffetsSousInfobulleMixin",
+    "TabTailleMixin",
     "ObjetsDistanceMixin",
     "PlayerCapeMixin",
     "LivingEntityRendererWingsMixin",
