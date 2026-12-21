@@ -54,7 +54,33 @@ const BASE_VANILLA = {
   ultra:     { useVbo: "true", ao: "0", particles: "2", entityShadows: "false", fancyGraphics: "false", renderClouds: "false", mipmapLevels: "0" },
 };
 
-/** Applique le profil, une fois par changement. Sans OptiFine (pas d'optionsof.txt, ex. 1.21) : rien. */
+/* 1.21 : memes profils, dialecte de la 1.21 (booleens, graphicsMode, nuages entre guillemets). Pas d'OptiFine. */
+const BASE_VANILLA_121 = {
+  qualite:   { graphicsMode: "1", ao: "true",  particles: "0", entityShadows: "true",  cloudRenderMode: '"true"',  mipmapLevels: "4", vignette: "true" },
+  equilibre: { graphicsMode: "0", ao: "true",  particles: "1", entityShadows: "true",  cloudRenderMode: '"false"', mipmapLevels: "4", vignette: "true" },
+  pvp:       { graphicsMode: "0", ao: "false", particles: "2", entityShadows: "false", cloudRenderMode: '"false"', mipmapLevels: "2", vignette: "false", biomeBlendRadius: "0" },
+  ultra:     { graphicsMode: "0", ao: "false", particles: "2", entityShadows: "false", cloudRenderMode: '"false"', mipmapLevels: "0", vignette: "false", biomeBlendRadius: "0", entityDistanceScaling: "0.5" },
+};
+
+/** Profil 1.21 : options.txt seulement, repere par un fichier a part (le dossier de jeu est partage avec la 1.8). */
+function appliquer121(gameDir, nom) {
+  try {
+    if (!PROFILS.includes(nom)) return { ok: true, change: false, raison: "manuel" };
+    if (typeof gameDir !== "string" || !gameDir) return { ok: false, error: "dossier de jeu inconnu" };
+    const dossier = path.join(gameDir, "evergreen");
+    const marque = path.join(dossier, "profil-perf-121");
+    try { if (fs.readFileSync(marque, "utf8").trim() === nom) return { ok: true, change: false, raison: "deja pose" }; } catch { /* jamais pose */ }
+    const b = OptionsJeu.poserLignes(gameDir, BASE_VANILLA_121[nom]);
+    if (!b.ok) return b;
+    fs.mkdirSync(dossier, { recursive: true });
+    fs.writeFileSync(marque, nom);
+    return { ok: true, change: true };
+  } catch (e) {
+    return { ok: false, error: String(e && e.message || e) };
+  }
+}
+
+/** Applique le profil, une fois par changement. Sans OptiFine (pas d'optionsof.txt) : rien. */
 function appliquer(gameDir, nom) {
   try {
     if (!PROFILS.includes(nom)) return { ok: true, change: false, raison: "manuel" };
@@ -89,4 +115,4 @@ function ramConseilleeGo(physiqueGo) {
   return 5;
 }
 
-module.exports = { PROFILS, appliquer, ramConseilleeGo, BASE_OF, BASE_VANILLA };
+module.exports = { PROFILS, appliquer, appliquer121, BASE_VANILLA_121, ramConseilleeGo, BASE_OF, BASE_VANILLA };

@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mods;
 
 import fr.evergreen.mods.HudMod;
+import fr.evergreen.mods.ModManager;
 import fr.evergreen.mods.Reglage;
 import fr.evergreen.mods.StyleHud;
 import net.minecraft.client.MinecraftClient;
@@ -65,7 +66,21 @@ public class TabEditorMod extends HudMod {
     public java.util.List<Reglage> reglages() {
         return Reglage.liste(
             Reglage.bascule("latence", "Montrer la latence",
-                "Moyenne et pire valeur de la partie", true));
+                "Moyenne et pire valeur de la partie", true),
+            Reglage.curseur("taille", "Taille de la liste (Tab)",
+                "En pourcents : plus petit = la liste tient entiere a l'ecran", 40, 100, 5, 70));
+    }
+
+    /** Echelle de la liste des joueurs (Tab). */
+    public static float facteurTaille() {
+        if (!ModManager.isModEnabled("tabeditor")) return 1.0f;
+        int pct;
+        try {
+            pct = Integer.parseInt(ModManager.option("tabeditor", "taille", "70"));
+        } catch (NumberFormatException e) {
+            pct = 70;
+        }
+        return Math.max(40, Math.min(100, pct)) / 100.0f;
     }
 
     /** Deux lignes quand la seconde est allumee : l'editeur HUD et le

@@ -1258,6 +1258,9 @@ function renderNews() {
    les demandes et les actions restent dans l'onglet.
    ------------------------------------------------------------------------- */
 
+let homeAmisEssais = 0;
+let homeAmisRelance = null;
+
 async function renderHomeFriends() {
   const box = $("homeAmis");
   const compte = $("homeAmisN");
@@ -1271,9 +1274,20 @@ async function renderHomeFriends() {
   box.textContent = "";
   if (!res || res.ok !== true) {
     compte.textContent = "";
-    box.appendChild(el("p", "home-fr-vide", "Liste indisponible pour l'instant."));
+    box.appendChild(el("p", "home-fr-vide", "Chargement de la liste..."));
+    /* Au demarrage la session ou le relais n'est pas encore pret : on reessaie tout seul (3 s, 6 s, 10 s...)
+       au lieu d'attendre que le joueur passe par l'onglet Amis. */
+    if (homeAmisEssais < 8) {
+      homeAmisEssais++;
+      clearTimeout(homeAmisRelance);
+      homeAmisRelance = setTimeout(renderHomeFriends, Math.min(10000, 1500 + homeAmisEssais * 1500));
+    } else {
+      box.textContent = "";
+      box.appendChild(el("p", "home-fr-vide", "Liste indisponible pour l'instant."));
+    }
     return;
   }
+  homeAmisEssais = 0;
   chatRelancer();
   const amis = (res.friends || []).slice()
     .sort((a, b) => frRang(a) - frRang(b)

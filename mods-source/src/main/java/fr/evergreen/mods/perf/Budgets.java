@@ -63,6 +63,7 @@ public final class Budgets {
     public static boolean refuserParticule(int type, double x, double y, double z) {
         try {
             relire();
+            if (fr.evergreen.mods.mods.PvpModeMod.actif() && !prioritaire(type)) return true;
             if (!parOn) return false;
             final MinecraftClient c = MinecraftClient.getInstance();
             if (c == null || c.player == null) return false;
@@ -88,8 +89,9 @@ public final class Budgets {
     public static boolean refuserObjet(double ex, double ey, double ez, double cx, double cy, double cz) {
         try {
             relire();
-            if (!objOn) return false;
-            final double max = objDist;
+            final boolean pvp = fr.evergreen.mods.mods.PvpModeMod.actif();
+            if (!objOn && !pvp) return false;
+            final double max = pvp ? Math.min(objDist, 16) : objDist;
             final double dx = ex - cx, dy = ey - cy, dz = ez - cz;
             return dx * dx + dy * dy + dz * dz > max * max;
         } catch (Throwable t) {

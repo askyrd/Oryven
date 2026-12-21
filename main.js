@@ -4417,7 +4417,14 @@ async function lancerPartie(versionId) {
   try {
     /* Seulement en 1.8.x : les cles d'options (ao, particles, mipmapLevels...) n'ont pas le meme format apres. */
     const est18 = /(^|-)1\.8(\.\d+)?$/.test(String(versionId || ""));
-    const r = !est18 ? { ok: true, change: false } : ProfilsPerf.appliquer(gameDir, ProfilsPerf.PROFILS.includes(cfg.perfProfil) ? cfg.perfProfil : (cfg.perfProfil === "manuel" ? "manuel" : "pvp"));
+    const est121 = /(^|-)1\.21(\.\d+)?$/.test(String(versionId || ""));
+    /* Le mod « Mode PvP » allume = graphismes au minimum (profil Ultra), quel que soit le profil choisi. */
+    const modePvp = !!(cfg.mods && cfg.mods.pvpmode === true);
+    const choisi = modePvp ? "ultra"
+      : (ProfilsPerf.PROFILS.includes(cfg.perfProfil) ? cfg.perfProfil : (cfg.perfProfil === "manuel" ? "manuel" : "pvp"));
+    const r = est18 ? ProfilsPerf.appliquer(gameDir, choisi)
+      : est121 ? ProfilsPerf.appliquer121(gameDir, choisi)
+      : { ok: true, change: false };
     if (!r.ok) console.warn("Profil de performance non applique : " + r.error);
   } catch (e) {
     console.warn("Profil de performance non applique : " + (e && e.message));

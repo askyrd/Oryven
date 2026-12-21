@@ -25,6 +25,18 @@ public class SansParticulesMixin {
     private void evergreen$sansEffet(ParticleEffect effet, double x, double y, double z,
                                      double vx, double vy, double vz,
                                      CallbackInfoReturnable<Particle> cir) {
-        if (RemoveParticlesMod.actif()) cir.setReturnValue(null);
+        if (RemoveParticlesMod.actif()) { cir.setReturnValue(null); return; }
+        if (fr.evergreen.mods.mods.PvpModeMod.actif() && !evergreen$important(effet)) cir.setReturnValue(null);
+    }
+
+    /* Les particules qui informent sur le combat restent. */
+    private static boolean evergreen$important(ParticleEffect effet) {
+        final Object t = effet == null ? null : effet.getType();
+        return t == net.minecraft.particle.ParticleTypes.CRIT
+            || t == net.minecraft.particle.ParticleTypes.ENCHANTED_HIT
+            || t == net.minecraft.particle.ParticleTypes.DAMAGE_INDICATOR
+            || t == net.minecraft.particle.ParticleTypes.SWEEP_ATTACK
+            || t == net.minecraft.particle.ParticleTypes.EXPLOSION
+            || t == net.minecraft.particle.ParticleTypes.EXPLOSION_EMITTER;
     }
 }

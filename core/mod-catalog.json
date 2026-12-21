@@ -193,6 +193,11 @@
         "d": "1.8.9 : plus de delai apres un coup dans le vide, on reclique tout de suite"
       },
       {
+        "id": "pvpmode",
+        "n": "Mode PvP",
+        "d": "Graphismes au minimum pour le combat : particules decoratives, objets au sol, ombres, nuages (profil Ultra au prochain lancement)"
+      },
+      {
         "id": "removeparticles",
         "n": "Remove Particles",
         "d": "Supprime toutes les particules du jeu (fumee, coups, blocs casses...)"

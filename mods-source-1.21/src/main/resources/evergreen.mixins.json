@@ -29,6 +29,7 @@
     "LuminositeMixin",
     "VieJoueursMixin",
     "VieTabMixin",
+    "TabTailleMixin",
     "HitboxesMixin",
     "HitboxesJoueursMixin",
     "NickHiderMixin",
