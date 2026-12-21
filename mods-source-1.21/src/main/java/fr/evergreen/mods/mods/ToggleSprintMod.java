@@ -37,10 +37,21 @@ public class ToggleSprintMod extends HudMod {
 			fr.evergreen.mods.screen.Draw.roundRect(context, this.x + 3, this.y + 1, largeurVue - 6, StyleHud.hauteurLigne() - 2, 6,
 				fr.evergreen.mods.screen.Draw.alpha(0xFF34C759, 55));
 		}
-		largeurVue = StyleHud.paire(context, this.x, this.y, "Sprint", actif ? "ON" : "OFF", actif ? 0xFF34C759 : 0xFFFFFFFF, actif);
+		/* Le temps ecoule se pose dans une place RESERVEE a droite de « ON » (des espaces dans la valeur) :
+		   sans elle, une pastille seule etait trop etroite et le temps s'ecrasait sur « ON ». */
+		String tps = "";
+		String valeur = actif ? "ON" : "OFF";
 		if (actif) {
 			final long s = (System.currentTimeMillis() - depuisOn) / 1000;
-			final String tps = (s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60);
+			tps = (s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60);
+			final int reserve = fr.evergreen.mods.screen.Draw.width("00:00") + 14;
+			final int espace = Math.max(1, fr.evergreen.mods.screen.Draw.width(" "));
+			StringBuilder sb = new StringBuilder(valeur);
+			for (int i = 0; i * espace < reserve; i++) sb.append(' ');
+			valeur = sb.toString();
+		}
+		largeurVue = StyleHud.paire(context, this.x, this.y, "Sprint", valeur, actif ? 0xFF34C759 : 0xFFFFFFFF, actif);
+		if (actif) {
 			StyleHud.texte(context, tps, this.x + largeurVue - StyleHud.espaceH - fr.evergreen.mods.screen.Draw.width(tps),
 				this.y + StyleHud.espaceV, 0xFFFFFFFF);
 		}
