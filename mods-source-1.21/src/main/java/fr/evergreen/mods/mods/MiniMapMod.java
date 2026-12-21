@@ -307,7 +307,7 @@ public class MiniMapMod extends HudMod {
             }
             imagePrete = false;
         }
-        context.drawTexturedQuad(ID, x, y, x + cote, y + cote, 0f, 0f, 1f, 1f);
+        context.drawTexturedQuad(ID, x, y, x + cote, y + cote, 0f, 1f, 0f, 1f);
     }
 
     @Override

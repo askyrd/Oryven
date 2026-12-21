@@ -249,8 +249,8 @@ public final class SkinEverGreen {
                                 int u, int v, int w, int h, int x, int y, int k) {
         if (k <= 0 || w <= 0 || h <= 0) return;
         ctx.drawTexturedQuad(tex, x, y, x + w * k, y + h * k,
-                             u / 64f, v / (float) hauteurImage,
-                             (u + w) / 64f, (v + h) / (float) hauteurImage);
+                             u / 64f, (u + w) / 64f,
+                             v / (float) hauteurImage, (v + h) / (float) hauteurImage);
     }
 
     private static void morceau(DrawContext ctx, Identifier tex,

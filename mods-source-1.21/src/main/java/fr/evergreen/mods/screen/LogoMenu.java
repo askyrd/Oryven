@@ -42,7 +42,7 @@ public final class LogoMenu {
                 }
                 charge = true;
             }
-            ctx.drawTexturedQuad(ID, x, y, x + cote, y + cote, 0f, 0f, 1f, 1f);
+            ctx.drawTexturedQuad(ID, x, y, x + cote, y + cote, 0f, 1f, 0f, 1f);
             return true;
         } catch (Throwable e) {
             return false;

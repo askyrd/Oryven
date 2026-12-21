@@ -490,7 +490,7 @@ public class EverGreenCosmetiquesScreen extends Screen {
             if (cape != null) {
                 ctx.drawTexturedQuad(cape,
                     cx - 5 * k, sy + 7 * k, cx + 5 * k, sy + 23 * k,
-                    1f / 64f, 1f / 32f, 11f / 64f, 17f / 32f);
+                    1f / 64f, 11f / 64f, 1f / 32f, 17f / 32f);
                 quelqueChose = true;
             }
 
@@ -899,7 +899,7 @@ public class EverGreenCosmetiquesScreen extends Screen {
             int dy = by + (cote - lh) / 2;
 
             ctx.drawTexturedQuad(tex, dx, dy, dx + lw, dy + lh,
-                                 su / tw, sv / th, (su + sw) / tw, (sv + sh) / th);
+                                 su / tw, (su + sw) / tw, sv / th, (sv + sh) / th);
             return true;
 
         } catch (Throwable t) {

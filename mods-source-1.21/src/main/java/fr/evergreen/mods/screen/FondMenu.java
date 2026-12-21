@@ -82,7 +82,8 @@ public final class FondMenu {
             float u0 = 0, v0 = 0, u1 = 1, v1 = 1;
             if (re > ri) { float k = ri / re; v0 = (1 - k) / 2; v1 = 1 - v0; }
             else { float k = re / ri; u0 = (1 - k) / 2; u1 = 1 - u0; }
-            ctx.drawTexturedQuad(ID, 0, 0, w, h, u0, v0, u1, v1);
+            /* drawTexturedQuad prend (u1, u2, v1, v2) : gauche, droite, haut, bas — PAS (u0, v0, u1, v1). */
+            ctx.drawTexturedQuad(ID, 0, 0, w, h, u0, u1, v0, v1);
             return true;
         } catch (Throwable e) {
             return false;

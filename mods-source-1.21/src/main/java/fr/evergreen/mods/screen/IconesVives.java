@@ -47,7 +47,7 @@ public final class IconesVives {
                 pret = true;
             }
             final float u0 = (n % 8) / 8f, v0 = (n / 8) / 8f;
-            ctx.drawTexturedQuad(ID, x, y, x + cote, y + cote, u0, v0, u0 + 1 / 8f, v0 + 1 / 8f);
+            ctx.drawTexturedQuad(ID, x, y, x + cote, y + cote, u0, u0 + 1 / 8f, v0, v0 + 1 / 8f);
             return true;
         } catch (Throwable e) {
             return false;

@@ -274,7 +274,7 @@ public class MediaPlayerMod extends HudMod {
     private boolean dessinerPochette(DrawContext ctx, int px, int py, int cote) {
         if (texture == null || !coverChargee.equals(coverId)) return false;
         try {
-            ctx.drawTexturedQuad(ID, px, py, px + cote, py + cote, 0f, 0f, 1f, 1f);
+            ctx.drawTexturedQuad(ID, px, py, px + cote, py + cote, 0f, 1f, 0f, 1f);
             return true;
         } catch (Throwable e) {
             return false;

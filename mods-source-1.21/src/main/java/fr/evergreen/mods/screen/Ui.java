@@ -204,7 +204,7 @@ public final class Ui {
         Draw.roundRect(ctx, x + 3, y + 3, t - 6, t - 6, 2, teinte);
         if (icone != null) {
             try {
-                ctx.drawTexturedQuad(icone, x + 2, y + 2, x + t - 2, y + t - 2, 0f, 0f, 1f, 1f);
+                ctx.drawTexturedQuad(icone, x + 2, y + 2, x + t - 2, y + t - 2, 0f, 1f, 0f, 1f);
                 dessinee = true;
             } catch (Throwable ignore) {
                 dessinee = false;   // l'initiale prend le relais
