@@ -41,6 +41,18 @@ public final class IconesServeurs {
             if (!pngValide(png)) return null;
             NativeImage image = NativeImage.read(new ByteArrayInputStream(png));
             if (image == null) return null;
+            /* Une icone entierement noire ou transparente ferait une tuile vide : l'initiale prend le relais. */
+            int vus = 0, total = 0;
+            for (int py = 0; py < image.getHeight(); py += 2) {
+                for (int px = 0; px < image.getWidth(); px += 2) {
+                    total++;
+                    final int argb = image.getColorArgb(px, py);
+                    final int a = argb >>> 24;
+                    final int lum = ((argb >> 16 & 255) + (argb >> 8 & 255) + (argb & 255)) / 3;
+                    if (a > 40 && lum > 24) vus++;
+                }
+            }
+            if (total == 0 || vus * 20 < total) return null;
             MinecraftClient client = MinecraftClient.getInstance();
             if (client == null || client.getTextureManager() == null) return null;
             final String nom = "serveur/" + (suivant++);

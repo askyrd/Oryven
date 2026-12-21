@@ -200,6 +200,8 @@ public final class Ui {
         Draw.roundRect(ctx, x, y, t, t, 3, survol ? Draw.alpha(0xFF2A2A30, 240) : Draw.alpha(0xFF141417, 225));
         net.minecraft.util.Identifier icone = fr.evergreen.mods.IconesServeurs.texture(adresse);
         boolean dessinee = false;
+        /* Le fond de l'initiale est toujours pose : une icone qui ne se dessine pas laisse au moins la tuile coloree. */
+        Draw.roundRect(ctx, x + 3, y + 3, t - 6, t - 6, 2, teinte);
         if (icone != null) {
             try {
                 ctx.drawTexturedQuad(icone, x + 2, y + 2, x + t - 2, y + t - 2, 0f, 0f, 1f, 1f);
