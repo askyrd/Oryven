@@ -116,7 +116,7 @@ public final class HudRenderer {
     private static final String[][] CARTES = {
         { "fps", "playtime", "invhud", "memory" },
         { "mediaplayer" },
-        { "tabeditor", "togglesprint", "itemcounter" },
+        { "tabeditor", "togglesprint", "togglesneak", "itemcounter" },
         { "potionhud" },
     };
 

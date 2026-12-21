@@ -120,6 +120,20 @@ delete cfg.discordPresence; /* ancien reglage : ignore, la presence Discord est 
    voyait plus rien ; le mod retire ce noir. Pose UNE fois : un joueur qui le
    desactive ensuite garde son choix (la cle existe alors, a false). */
 if (!cfg.mods || typeof cfg.mods !== "object" || Array.isArray(cfg.mods)) cfg.mods = {};
+/* HUD en cartes : d'anciennes positions enregistrees (6,6 / 6,151...) sortaient les mods de leur carte. Remises a zero UNE fois
+   (marqueur a part, pour ne jamais effacer ce que le joueur place ensuite). */
+try {
+  const marqueHud = path.join(DATA_DIR, "hud-cartes-ok");
+  if (!fs.existsSync(marqueHud)) {
+    if (cfg.modsHud && typeof cfg.modsHud === "object" && !Array.isArray(cfg.modsHud)) {
+      for (const id of ["fps", "playtime", "invhud", "memory", "mediaplayer", "tabeditor", "togglesprint", "togglesneak", "itemcounter", "potionhud"]) {
+        delete cfg.modsHud[id];
+      }
+      writeCfg(cfg);
+    }
+    fs.writeFileSync(marqueHud, "1");
+  }
+} catch { /* sans gravite : la disposition automatique reste utilisee */ }
 /* Boost FPS pour tout le monde : le Performance Engine est allume d'office (le profil PvP l'est deja). */
 if (cfg.mods.perfengine === undefined) { cfg.mods.perfengine = true; try { writeCfg(cfg); } catch { /* ecrit au prochain enregistrement */ } }
 if (cfg.mods.noblind === undefined) { cfg.mods.noblind = true; try { writeCfg(cfg); } catch { /* ecrit au prochain enregistrement */ } }

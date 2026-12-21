@@ -24,7 +24,8 @@ public class ToggleSneakMod extends HudMod {
 		   a lire pour savoir. */
 		final boolean actif = sneakToggled;
 		if (!actif && opt("masquer_inactif", false)) return;
-		StyleHud.pastille(context, this.x, this.y, "Sneak", actif);
+		/* Une ligne de la carte, sous Sprint : meme forme, meme panneau. */
+		StyleHud.paire(context, this.x, this.y, "Sneak", actif ? "ON" : "OFF", actif ? 0xFF34C759 : 0xFFFFFFFF, actif);
 	}
 
 	/* L'etat PHYSIQUE de la touche au battement precedent (front montant). */
