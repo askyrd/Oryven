@@ -34,6 +34,8 @@ try {
   P[f121](dir, "pvp");
   v = lire();
   ok(v.ao === "false" && v.renderClouds === '"false"' && v.cutoutLeaves === "false", "1.21 : reglages perdus reposes");
+  ok(v.graphicsMode === "0", "1.21 : graphicsMode repose, sinon le jeu remet le mode detaille");
+  ok(v.biomeBlendRadius === "0", "1.21 : fondu des biomes repose");
   ok(v.particles === "0", "1.21 : le choix du joueur est garde");
   ok(P[f121](dir, "pvp").change === false, "1.21 : rien a reposer la fois suivante");
 

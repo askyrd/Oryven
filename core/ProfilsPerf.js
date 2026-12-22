@@ -72,7 +72,8 @@ const BASE_VANILLA_121 = {
    on les repose sans toucher a ceux que le joueur a pu changer. */
 const DIALECTE_18 = { useVbo: /^(true|false)$/, ao: /^[0-2]$/, fancyGraphics: /^(true|false)$/, renderClouds: /^(true|false|fast)$/ };
 const DIALECTE_121 = { ao: /^(true|false)$/, renderClouds: /^"(true|false|fast)"$/, graphicsPreset: /^"/, cutoutLeaves: /^(true|false)$/,
-  weatherRadius: /^\d+$/, improvedTransparency: /^(true|false)$/, vignette: /^(true|false)$/ };
+  weatherRadius: /^\d+$/, improvedTransparency: /^(true|false)$/, vignette: /^(true|false)$/,
+  biomeBlendRadius: /^\d+$/, entityDistanceScaling: /^\d+(\.\d+)?$/ };
 
 function reposerPerdues(gameDir, profil, dialecte) {
   let texte;
@@ -83,6 +84,11 @@ function reposerPerdues(gameDir, profil, dialecte) {
     if (!(cle in profil)) continue;
     const m = new RegExp("^" + cle + ":(.*)$", "m").exec(texte);
     if (!m || !forme.test(m[1].trim())) perdues[cle] = profil[cle];
+  }
+  /* Sans ligne « version » (fichier ecrit par la 1.8.9), la 1.21 convertit options.txt a la lecture et
+     deduit feuilles, meteo et vignette de graphicsMode : absent, elle les remet en « detaille ». */
+  if (profil.graphicsMode !== undefined && !/^version:/m.test(texte) && !/^graphicsMode:/m.test(texte)) {
+    perdues.graphicsMode = profil.graphicsMode;
   }
   if (!Object.keys(perdues).length) return { ok: true, change: false, raison: "deja pose" };
   return OptionsJeu.poserLignes(gameDir, perdues);

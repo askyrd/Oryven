@@ -136,14 +136,19 @@ try {
   /* Second passage : changer une couleur ou l'echelle du HUD enregistrait la place de la colonne
      (x = 6) comme un choix. Ramenees au coin 6,6, que le jeu lit comme « non deplace » ; la
      couleur choisie est gardee. */
-  if (fs.readFileSync(marqueHud, "utf8").trim() !== "2") {
+  if (fs.readFileSync(marqueHud, "utf8").trim() !== "3") {
     let change = false;
+    /* Les profils enregistres portent une copie des positions : les appliquer ramenerait le defaut. */
+    const profils = cfg.modsProfils && typeof cfg.modsProfils === "object" ? Object.values(cfg.modsProfils) : [];
+    const huds = [cfg.modsHud, ...profils.map((p) => p && p.hud)];
     for (const id of ["fps", "playtime", "invhud", "memory", "mediaplayer", "tabeditor", "togglesprint", "togglesneak", "itemcounter", "potionhud"]) {
-      const p = cfg.modsHud && cfg.modsHud[id];
-      if (p && typeof p === "object" && Math.abs(p.x - 6) <= 3 && p.y !== 6) { p.x = 6; p.y = 6; change = true; }
+      for (const hud of huds) {
+        const p = hud && typeof hud === "object" ? hud[id] : null;
+        if (p && typeof p === "object" && Math.abs(p.x - 6) <= 3 && p.y !== 6) { p.x = 6; p.y = 6; change = true; }
+      }
     }
     if (change) writeCfg(cfg);
-    fs.writeFileSync(marqueHud, "2");
+    fs.writeFileSync(marqueHud, "3");
   }
 } catch { /* sans gravite : la disposition automatique reste utilisee */ }
 /* Boost FPS pour tout le monde : le Performance Engine est allume d'office (le profil PvP l'est deja). */

@@ -774,37 +774,13 @@ public class EverGreenHudScreen extends Screen {
      * reviendrait a le deplacer de la moitie de l ecran.
      */
     private void ranger() {
-        final int MARGE = 6;
-        /* La bande du bas appartient au chat et a la barre d objets. */
-        final int bas = height - 70;
-
-        int colonneX = MARGE;
-        int curseurY = MARGE;
-        int largeurColonne = 0;
         int n = 0;
-
         for (HudMod m : placables()) {
             if (!m.rangeable()) continue;
-
-            int h = Math.max(10, m.hauteur());
-            int l = Math.max(40, m.largeur());
-
-            if (curseurY + h > bas && curseurY > MARGE) {
-                colonneX += largeurColonne + MARGE;
-                curseurY = MARGE;
-                largeurColonne = 0;
-            }
-
-            /* En BOITE, comme le glissement : le mod sait ce que cela veut
-               dire pour lui. */
-            int[] b = boite(m);
-            m.deplacerBoite(colonneX - b[0], curseurY - b[1]);
-            /* En arriere-plan : une requete synchrone par bloc figeait le
-               jeu le temps de toutes les enregistrer. */
-            ModManager.setPositionEnArriere(m.getModId(), m.getX(), m.getY());
-
-            curseurY += h + MARGE;
-            largeurColonne = Math.max(largeurColonne, l);
+            /* Rendu au rangement automatique (coin 6,6 = non deplace) : HudRenderer.couler empile
+               a chaque image selon la hauteur reelle, garde les cartes entieres et evite le chat.
+               Figer ici une place par bloc sortait les mods de leur carte. */
+            ModManager.setPositionEnArriere(m.getModId(), 6, 6);
             n++;
         }
         montrer(n + " bloc(s) ranges, sans chevauchement.");
