@@ -61,6 +61,7 @@ const ALLOWED_HOSTS = new Set([
 ]);
 
 const runtime = require("./runtime");
+const ConfigLog4j = require("./core/ConfigLog4j");
 
 /* Meme garde que pour les runtimes Java (runtime.js) : un chemin issu d'un
    document distant ne doit jamais sortir du dossier auquel il est destine.
@@ -1767,7 +1768,8 @@ async function launch(opts, onProgress, onLog, onExit) {
   const memArgs = ["-Xms" + ramMin, "-Xmx" + ramMax];
   const hardening = [
     "-Djdk.attach.allowAttachSelf=false",
-    "-Dlog4j2.formatMsgNoLookups=true", // Log4Shell
+    "-Dlog4j2.formatMsgNoLookups=true", // Log4Shell, log4j 2.10 et suivants
+    ...ConfigLog4j.arguments(gameDir, vj.libraries), // Log4Shell, avant 2.10
   ];
 
   /* Le durcissement vient APRES les arguments du profil, pas avant : pour

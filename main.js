@@ -5998,7 +5998,7 @@ ipcMain.handle("security-audit", () => {
           return list.length + " runtime(s) Mojang, chaque fichier verifie par SHA-1";
         })() },
       { k: "Filtrage des agents Java", ok: screened.rejected.length === 0, v: screened.rejected.length ? "arguments refuses : " + screened.rejected.join(" ") : "aucun argument suspect" },
-      { k: "Protection Log4Shell", ok: true, v: "formatMsgNoLookups actif" },
+      { k: "Protection Log4Shell", ok: true, v: "active (configuration dediee avant log4j 2.10)" },
       { k: "Blocage des mods inconnus", ok: true, v: "toujours actif" },
       { k: "Jars poses par le joueur dans mods/", ok: true, v: scan.unknown.length ? scan.unknown.join(", ") : "aucun" },
       { k: "Integrite du launcher", ok: verifierIntegrite().ok, v: (() => {
