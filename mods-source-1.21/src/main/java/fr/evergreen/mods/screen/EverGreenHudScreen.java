@@ -818,7 +818,8 @@ public class EverGreenHudScreen extends Screen {
                de plusieurs mods posent leur champ statique `instance`, et le
                nouvel exemplaire — jamais appele par le jeu — remplacait le
                vrai (CPS, zoom, combo... ne repondaient plus). */
-            int[] o = m.positionOrigine();
+            /* Un mod rangeable revient dans le rangement automatique (coin 6,6 = non deplace). */
+            int[] o = m.rangeable() ? new int[] { 6, 6 } : m.positionOrigine();
             if (ModManager.setPositionEnArriere(m.getModId(), o[0], o[1])) n++;
             else m.setPosition(o[0], o[1]);
         }

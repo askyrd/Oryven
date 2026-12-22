@@ -206,9 +206,10 @@ public final class NotifsEverGreen {
 
     /** Le titre, tronque pour tenir en largeur une fois agrandi. */
     private static String titreFit(String titre, int largeur) {
+        if (Draw.largeurGrand(titre, K_TITRE) <= largeur) return titre;
         String s = titre;
-        while (s.length() > 1 && Draw.largeurGrand(s, K_TITRE) > largeur) s = s.substring(0, s.length() - 1);
-        return s.length() < titre.length() ? s.substring(0, Math.max(0, s.length() - 1)) + "..." : s;
+        while (s.length() > 1 && Draw.largeurGrand(s + "...", K_TITRE) > largeur) s = s.substring(0, s.length() - 1);
+        return s + "...";
     }
 
     /**

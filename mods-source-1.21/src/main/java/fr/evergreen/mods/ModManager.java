@@ -448,7 +448,9 @@ public final class ModManager {
                         JsonObject o = h.getAsJsonObject(cle);
                         int x = o.get("x").getAsInt();
                         int y = o.get("y").getAsInt();
-                        if (x < 0 || y < 0 || x > HUD_MAX || y > HUD_MAX) continue;
+                        /* Le tableau des scores se range par ecart, negatif permis (ScoreboardMod.positionMin). */
+                        final int min = "scoreboard".equals(cle) ? -HUD_MAX : 0;
+                        if (x < min || y < min || x > HUD_MAX || y > HUD_MAX) continue;
                         positionsHud.put(cle, new int[] { x, y });
 
                         if (o.has("c")) {
@@ -838,6 +840,13 @@ public final class ModManager {
     public static boolean positionRetenue(String modId) {
         return positionsHud.containsKey(modId);
     }
+
+    /** Position enregistree au coin haut gauche, la ou se dessine la premiere carte du HUD. */
+    public static boolean retenueAuCoin(String modId) {
+        final int[] p = positionsHud.get(modId);
+        return p != null && Math.abs(p[0] - 6) <= 3 && Math.abs(p[1] - 6) <= 3;
+    }
+
     /** L echelle du HUD, en pourcents. */
     public static int echelle() {
         return echelleHud;
@@ -866,7 +875,8 @@ public final class ModManager {
         for (String id : connus) {
             HudMod m = HudRenderer.parId(id);
             if (m == null) continue;
-            return persisterHud(id, m.getX(), m.getY(), couleursHud.get(id), Integer.valueOf(pourcents));
+            final int[] place = positionAEnvoyer(id, m);
+            return persisterHud(id, place[0], place[1], couleursHud.get(id), Integer.valueOf(pourcents));
         }
         return false;
     }
@@ -889,7 +899,8 @@ public final class ModManager {
 
         mod.setColor(couleur);
         couleursHud.put(modId, couleur);
-        return persisterHud(modId, mod.getX(), mod.getY(), couleur);
+        final int[] place = positionAEnvoyer(modId, mod);
+        return persisterHud(modId, place[0], place[1], couleur);
     }
 
     /**
@@ -940,8 +951,9 @@ public final class ModManager {
     private static int[] poserPosition(String modId, int x, int y) {
         HudMod mod = HudRenderer.parId(modId);
         if (mod == null) return null;
-        if (x < 0) x = 0;
-        if (y < 0) y = 0;
+        final int min = mod.positionMin();
+        if (x < min) x = min;
+        if (y < min) y = min;
         if (x > HUD_MAX) x = HUD_MAX;
         if (y > HUD_MAX) y = HUD_MAX;
 
@@ -1064,10 +1076,23 @@ public final class ModManager {
         for (String id : connus) {
             HudMod m = HudRenderer.parId(id);
             if (m == null) continue;
-            return persisterHud(id, m.getX(), m.getY(), couleursHud.get(id),
+            final int[] place = positionAEnvoyer(id, m);
+            return persisterHud(id, place[0], place[1], couleursHud.get(id),
                                 null, Integer.valueOf(pose));
         }
         return false;
+    }
+
+    /**
+     * La position a transmettre au launcher quand on change AUTRE CHOSE qu'elle (couleur, echelle).
+     *
+     * Un mod jamais deplace est range par le HUD : envoyer sa place du moment en ferait un choix du
+     * joueur, et il quitterait sa carte au lancement suivant. Le coin 6,6 se relit « non deplace ».
+     */
+    private static int[] positionAEnvoyer(String modId, HudMod m) {
+        final int[] p = positionsHud.get(modId);
+        if (p != null) return p;
+        return m.rangeable() ? new int[] { 6, 6 } : new int[] { m.getX(), m.getY() };
     }
 
     private static boolean persisterHud(String modId, int x, int y, Integer couleur) {

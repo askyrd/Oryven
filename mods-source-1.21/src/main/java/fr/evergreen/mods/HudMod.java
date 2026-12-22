@@ -37,6 +37,11 @@ public abstract class HudMod {
         return this.y;
     }
 
+    /** Plus petite coordonnee admise : zero, sauf pour un mod place par ecart. */
+    public int positionMin() {
+        return 0;
+    }
+
     public void setPosition(int x, int y) {
         this.x = x;
         this.y = y;

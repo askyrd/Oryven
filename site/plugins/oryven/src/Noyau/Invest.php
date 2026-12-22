@@ -197,6 +197,27 @@ final class Invest
         return $retires;
     }
 
+    /**
+     * Effacement des donnees d'un joueur (RGPD). Ses actions reviennent au pool
+     * sans paiement, sinon elles resteraient en circulation pour toujours et
+     * leur createur ne pourrait plus retirer l'actif. Les actifs qu'il a crees
+     * perdent leur proprietaire ; ceux que personne ne detient disparaissent.
+     */
+    public static function effacer(Depot $d, string $uuid): void
+    {
+        foreach ($d->tous('SELECT actif_id, actions FROM invest_positions WHERE uuid = ? AND actions > 0', [$uuid]) as $p) {
+            $d->executer('UPDATE invest_actifs SET reserve_actions = reserve_actions + ? WHERE id = ?',
+                [(int) $p['actions'], (int) $p['actif_id']]);
+        }
+        $d->executer('DELETE FROM invest_positions WHERE uuid = ?', [$uuid]);
+        $d->executer('DELETE FROM invest_ordres WHERE uuid = ?', [$uuid]);
+        foreach ($d->tous('SELECT id FROM invest_actifs WHERE owner_uuid = ? AND reserve_actions >= actions_total', [$uuid]) as $a) {
+            $d->executer('DELETE FROM invest_prix WHERE actif_id = ?', [(int) $a['id']]);
+            $d->executer('DELETE FROM invest_actifs WHERE id = ?', [(int) $a['id']]);
+        }
+        $d->executer("UPDATE invest_actifs SET owner_uuid = 'efface' WHERE owner_uuid = ?", [$uuid]);
+    }
+
     /* ------------------------------------------------------------------ */
     /* Prix (AMM, arithmetique entiere sans debordement)                  */
     /* ------------------------------------------------------------------ */
@@ -934,6 +955,9 @@ final class Invest
         return $this->d->transaction(function () use ($id, $uuid, $symbole, $nom, $description, $logo, $actions, $prix) {
             $t = $this->maintenant();
             $this->banque->verrouiller([$uuid => $id['name']]);
+            if ($this->banque->estGele($uuid)) {
+                return self::refus(403, 'compte_gele');
+            }
             $droit = $this->peutCreer($uuid, $t);
             if (! $droit['autorise']) {
                 return self::refus(403, $droit['possede'] >= $droit['max'] ? 'creation_limite' : 'creation_reservee',

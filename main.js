@@ -133,6 +133,18 @@ try {
     }
     fs.writeFileSync(marqueHud, "1");
   }
+  /* Second passage : changer une couleur ou l'echelle du HUD enregistrait la place de la colonne
+     (x = 6) comme un choix. Ramenees au coin 6,6, que le jeu lit comme « non deplace » ; la
+     couleur choisie est gardee. */
+  if (fs.readFileSync(marqueHud, "utf8").trim() !== "2") {
+    let change = false;
+    for (const id of ["fps", "playtime", "invhud", "memory", "mediaplayer", "tabeditor", "togglesprint", "togglesneak", "itemcounter", "potionhud"]) {
+      const p = cfg.modsHud && cfg.modsHud[id];
+      if (p && typeof p === "object" && Math.abs(p.x - 6) <= 3 && p.y !== 6) { p.x = 6; p.y = 6; change = true; }
+    }
+    if (change) writeCfg(cfg);
+    fs.writeFileSync(marqueHud, "2");
+  }
 } catch { /* sans gravite : la disposition automatique reste utilisee */ }
 /* Boost FPS pour tout le monde : le Performance Engine est allume d'office (le profil PvP l'est deja). */
 if (cfg.mods.perfengine === undefined) { cfg.mods.perfengine = true; try { writeCfg(cfg); } catch { /* ecrit au prochain enregistrement */ } }
@@ -4076,7 +4088,7 @@ function verifierIntegrite() {
  * La valeur de verite est la config du relais (`instances_max` par niveau,
  * exposee par bank.etat().tiers) ; cette table n'est qu'un repli hors ligne.
  */
-const INSTANCES_SIMULTANEES = { basic: 1, gold: 2, black: 6 };
+const INSTANCES_SIMULTANEES = { basic: 1, gold: 3, black: 7 };   // comme config/banque.php
 
 async function instancesDuForfait() {
   try {
@@ -4131,7 +4143,8 @@ async function lancerPartie(versionId) {
     const { max, nom } = await instancesDuForfait();
     if (parties.size >= max) {
       return { ok: false, error: max === 1
-        ? "Forfait " + (nom || "Basic") + " : une seule partie a la fois. Passe en Gold (2 parties) ou Black (6) pour en lancer plusieurs en meme temps."
+        ? "Forfait " + (nom || "Basic") + " : une seule partie a la fois. Passe en Gold ("
+          + INSTANCES_SIMULTANEES.gold + " parties) ou Black (" + INSTANCES_SIMULTANEES.black + ") pour en lancer plusieurs en meme temps."
         : "Forfait " + nom + " : jusqu'a " + max + " parties en meme temps, et " + parties.size + " sont deja ouvertes." };
     }
   }
@@ -4447,7 +4460,9 @@ async function lancerPartie(versionId) {
 
   /* Echelle d'interface 4 -> 3 (grand ecran), une seule fois par instance (voir OptionsJeu.poserEchelleInterface). */
   try {
-    const hauteur = screen.getPrimaryDisplay().size.height;
+    /* Electron rend des pixels LOGIQUES : en 1080p avec Windows a 125 %, 864. Minecraft compte en pixels reels. */
+    const ecran = screen.getPrimaryDisplay();
+    const hauteur = Math.round(ecran.size.height * (ecran.scaleFactor || 1));
     const r = OptionsJeu.poserEchelleInterface(gameDir, hauteur);
     if (!r.ok) console.warn("Echelle d'interface non appliquee : " + r.error);
   } catch (e) {

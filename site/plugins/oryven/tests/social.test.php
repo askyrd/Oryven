@@ -13,6 +13,7 @@
 
 use Azuriom\Plugin\Oryven\Noyau\Banque;
 use Azuriom\Plugin\Oryven\Noyau\Depot;
+use Azuriom\Plugin\Oryven\Noyau\Gestion;
 use Azuriom\Plugin\Oryven\Noyau\Social;
 
 spl_autoload_register(function ($classe) {
@@ -168,6 +169,24 @@ egal(0, (int) $v->un('SELECT COUNT(*) AS n FROM messages')['n'], 'table messages
 /* « § » (code de couleur du jeu) et espaces de largeur nulle : retires, pas de fausse alerte ni de texte invisible. */
 [$st, $c] = $s->envoyer(id(2), ['to_uuid' => uuid(1), 'text' => "\u{00A7}cALERTE\u{200B} \u{00A7}4banni"]);
 egal([200, 'cALERTE 4banni'], [$st, $c['message']['text'] ?? null], 'le code « § » et les espaces de largeur nulle sont retires');
+
+/* Effacement RGPD : la bourse et les modules partent aussi, les actions reviennent au pool. */
+$e = new Depot(new PDO('sqlite::memory:'));
+$e->installerSchema();
+$actif = fn (string $s, int $prop, int $reserve) => $e->inserer('invest_actifs', ['symbole' => $s, 'nom' => $s, 'owner_uuid' => uuid($prop),
+    'actions_total' => 1000, 'reserve_actions' => $reserve, 'reserve_oc' => 1000, 'suspendu' => 0, 'cree_le' => 1]);
+$autre = $actif('AAA', 21, 900);
+$tenu = $actif('BBB', 20, 950);
+$actif('CCC', 20, 1000);
+$e->inserer('invest_positions', ['uuid' => uuid(20), 'actif_id' => $autre, 'actions' => 100, 'cout_total' => 100]);
+$e->inserer('invest_positions', ['uuid' => uuid(21), 'actif_id' => $tenu, 'actions' => 50, 'cout_total' => 50]);
+$e->inserer('account_modules', ['uuid' => uuid(20), 'module' => 'trader', 'expires_at' => 9, 'auto_renew' => 0, 'debut_ms' => 1, 'periode_ms' => 8]);
+Gestion::effacerDonnees($e, uuid(20), false);
+egal(1000, (int) $e->un('SELECT reserve_actions FROM invest_actifs WHERE id = ?', [$autre])['reserve_actions'], 'effacement : ses actions reviennent au pool');
+egal('efface', $e->un('SELECT owner_uuid FROM invest_actifs WHERE id = ?', [$tenu])['owner_uuid'], 'effacement : un actif detenu par un autre survit, sans proprietaire');
+egal(null, $e->un("SELECT id FROM invest_actifs WHERE symbole = 'CCC'"), 'effacement : un actif sans detenteur disparait');
+egal(1, (int) $e->un('SELECT COUNT(*) AS n FROM invest_positions')['n'], 'effacement : la position de l\'autre joueur reste');
+egal(0, (int) $e->un('SELECT COUNT(*) AS n FROM account_modules')['n'], 'effacement : modules supprimes');
 
 echo $passes.' verifications, '.$echecs." echec(s)\n";
 exit($echecs === 0 ? 0 : 1);

@@ -155,13 +155,6 @@ function poserLignes(gameDir, lignes, nomFichier) {
   }
 }
 
-/**
- * Pose `fullscreen:true|false` dans options.txt.
- *
- * @param {string} gameDir  dossier .minecraft
- * @param {boolean} actif
- * @returns {{ok: boolean, change?: boolean, error?: string}}
- */
 /* Echelle d'interface : sur un grand ecran, l'echelle automatique de Minecraft vaut 4 et tout
    (inventaire, barre de vie, chat) parait enorme. On la ramene a 3 (-25 %), UNE SEULE FOIS par
    instance : un marqueur dans evergreen/ garde la trace, et le joueur reste libre de la changer
@@ -196,6 +189,13 @@ function poserEchelleInterface(gameDir, hauteurEcran) {
   }
 }
 
+/**
+ * Pose `fullscreen:true|false` dans options.txt.
+ *
+ * @param {string} gameDir  dossier .minecraft
+ * @param {boolean} actif
+ * @returns {{ok: boolean, change?: boolean, error?: string}}
+ */
 function poserPleinEcran(gameDir, actif) {
   return poserLignes(gameDir, { fullscreen: actif === true ? "true" : "false" });
 }

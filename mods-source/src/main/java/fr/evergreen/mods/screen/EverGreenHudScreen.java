@@ -906,7 +906,8 @@ public class EverGreenHudScreen extends Screen {
                publient dans un champ statique `instance` a la construction,
                et le double ecrasait l exemplaire vivant (le tableau des
                scores restait fige sur un objet que plus rien ne deplacait). */
-            int[] o = m.origine();
+            /* Un mod rangeable revient dans le rangement automatique (coin 6,6 = non deplace). */
+            int[] o = m.rangeable() ? new int[] { 6, 6 } : m.origine();
             if (o == null) {
                 /* Origine jamais relevee : le mod garde sa position, on ne
                    peut pas la deviner autrement. */

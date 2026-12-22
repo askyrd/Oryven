@@ -385,6 +385,11 @@ final class Gestion
             'portefeuille' => $this->d->un('SELECT uuid, pseudo, coins, playtime_ms, last_claim_at FROM portefeuilles WHERE uuid = ?', [$id]),
             'banque_compte' => $this->d->un('SELECT * FROM accounts WHERE uuid = ?', [$id]),
             'banque_journal' => $this->d->tous('SELECT type, compte, amount, balance_after, detail, created_at FROM ledger WHERE account_uuid = ? ORDER BY id', [$id]),
+            'banque_modules' => $this->d->tous('SELECT * FROM account_modules WHERE uuid = ? ORDER BY module', [$id]),
+            'invest_positions' => $this->d->tous('SELECT actif_id, actions, cout_total FROM invest_positions WHERE uuid = ? ORDER BY actif_id', [$id]),
+            'invest_ordres' => $this->d->tous('SELECT symbole, sens, actions, montant, frais, statut, cree_le FROM invest_ordres WHERE uuid = ? ORDER BY id', [$id]),
+            'messages' => $this->d->tous('SELECT de_uuid, a_uuid, texte, cree_ms FROM messages WHERE de_uuid = ? OR a_uuid = ? ORDER BY id', [$id, $id]),
+            'groupes' => $this->d->tous('SELECT groupe_id, pseudo, rejoint_ms FROM groupe_membres WHERE uuid = ? ORDER BY groupe_id', [$id]),
             'mouvements_ory_coins' => $this->d->tous('SELECT montant, type, description, cree_le FROM transactions WHERE uuid = ? ORDER BY id', [$id]),
             'cosmetiques' => $this->d->tous('SELECT cosmetic_id, origine, acquis_le FROM cosmetiques WHERE uuid = ? ORDER BY acquis_le', [$id]),
             'amities' => $this->d->tous('SELECT requester_id, requester_pseudo, addressee_id, addressee_pseudo, status, cree_le FROM amities WHERE requester_id = ? OR addressee_id = ?', [$id, $id]),
@@ -405,10 +410,12 @@ final class Gestion
         $d->executer('DELETE FROM amities WHERE requester_id = ? OR addressee_id = ?', [$uuid, $uuid]);
         $d->mettreANiveau();
         Social::effacer($d, $uuid);
+        Invest::effacer($d, $uuid);
         /* Le journal de la Banque est immuable, SAUF devant l'effacement
            demande par le joueur (RGPD) : la loi passe avant. */
         $d->mettreANiveau();
         $d->executer('DELETE FROM accounts WHERE uuid = ?', [$uuid]);
+        $d->executer('DELETE FROM account_modules WHERE uuid = ?', [$uuid]);
         $d->executer('DELETE FROM ledger WHERE account_uuid = ?', [$uuid]);
 
         if ($garderBan) {

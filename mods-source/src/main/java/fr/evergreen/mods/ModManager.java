@@ -768,6 +768,13 @@ public final class ModManager {
     public static boolean positionRetenue(String modId) {
         return positionsHud.containsKey(modId);
     }
+
+    /** Position enregistree au coin haut gauche, la ou se dessine la premiere carte du HUD. */
+    public static boolean retenueAuCoin(String modId) {
+        final int[] p = positionsHud.get(modId);
+        return p != null && Math.abs(p[0] - 6) <= 3 && Math.abs(p[1] - 6) <= 3;
+    }
+
     /** L echelle du HUD, en pourcents. */
     public static int echelle() {
         return echelleHud;
@@ -803,7 +810,8 @@ public final class ModManager {
             final HudMod m = HudRenderer.parId(id);
             if (m == null) continue;
             final String fid = id;
-            final int fx = m.getX(), fy = m.getY();
+            final int[] place = positionAEnvoyer(id, m);
+            final int fx = place[0], fy = place[1];
             envoyer("echelle-menus", new java.util.concurrent.Callable<Boolean>() {
                 public Boolean call() {
                     return Boolean.valueOf(persisterHud(fid, fx, fy, couleursHud.get(fid),
@@ -828,7 +836,8 @@ public final class ModManager {
             final HudMod m = HudRenderer.parId(id);
             if (m == null) continue;
             final String fid = id;
-            final int fx = m.getX(), fy = m.getY();
+            final int[] place = positionAEnvoyer(id, m);
+            final int fx = place[0], fy = place[1];
             envoyer("echelle", new java.util.concurrent.Callable<Boolean>() {
                 public Boolean call() {
                     return Boolean.valueOf(persisterHud(fid, fx, fy, couleursHud.get(fid),
@@ -859,14 +868,12 @@ public final class ModManager {
 
         mod.setColor(couleur);
         couleursHud.put(modId, Integer.valueOf(couleur));
-        final HudMod fmod = mod;
+        final int[] place = positionAEnvoyer(modId, mod);
         final int fcouleur = couleur;
         envoyer("couleur", new java.util.concurrent.Callable<Boolean>() {
             public Boolean call() {
-                final HudMod mod = fmod;
-                final int couleur = fcouleur;
                 return Boolean.valueOf(
-                    persisterHud(modId, mod.getX(), mod.getY(), Integer.valueOf(couleur)));
+                    persisterHud(modId, place[0], place[1], Integer.valueOf(fcouleur)));
             }
         }, retour);
         return true;
@@ -1021,6 +1028,18 @@ public final class ModManager {
         } finally {
             if (conn != null) conn.disconnect();
         }
+    }
+
+    /**
+     * La position a transmettre au launcher quand on change AUTRE CHOSE qu'elle (couleur, echelle).
+     *
+     * Un mod jamais deplace est range par le HUD : envoyer sa place du moment en ferait un choix du
+     * joueur, et il quitterait sa carte au lancement suivant. Le coin 6,6 se relit « non deplace ».
+     */
+    private static int[] positionAEnvoyer(String modId, HudMod m) {
+        final int[] p = positionsHud.get(modId);
+        if (p != null) return p;
+        return m.rangeable() ? new int[] { 6, 6 } : new int[] { m.getX(), m.getY() };
     }
 
     private static boolean persisterHud(String modId, int px, int py, Integer couleur) {

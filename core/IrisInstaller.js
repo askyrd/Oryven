@@ -165,11 +165,17 @@ class IrisInstaller {
       return { ok: false, error: "Ce jar ne ressemble pas a OptiFine." };
     }
     const dossier = path.join(this.gameDir, "mods");
-    fs.mkdirSync(dossier, { recursive: true });
     const cible = path.join(dossier, nom);
     const tmp = cible + ".tmp";
-    fs.writeFileSync(tmp, octets);
-    fs.renameSync(tmp, cible);
+    try {
+      fs.mkdirSync(dossier, { recursive: true });
+      fs.writeFileSync(tmp, octets);
+      fs.renameSync(tmp, cible);
+    } catch {
+      /* Le jeu ouvert verrouille le jar deja en place. */
+      try { fs.rmSync(tmp, { force: true }); } catch { /* sans importance */ }
+      return { ok: false, error: "Impossible de ranger le fichier : ferme Minecraft, puis reessaie." };
+    }
     for (const autre of fs.readdirSync(dossier)) {
       if (autre !== nom && NOM_OPTIFINE.test(autre)) {
         try { fs.unlinkSync(path.join(dossier, autre)); } catch { /* verrouille : on laisse */ }

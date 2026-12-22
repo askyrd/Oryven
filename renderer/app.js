@@ -578,7 +578,17 @@ if (eg.onAllerA) {
  * ecran que personne ne regarde coute du travail pour rien, et `cfg` suffit
  * a ce qu'il soit juste quand on y reviendra. */
 if (eg.onModsChanged) {
-  eg.onModsChanged((d) => {
+  eg.onModsChanged(async (d) => {
+    /* Un PROFIL applique en jeu change toute la liste. Sans la relire, la
+       bascule suivante renvoyait l'ancienne et effacait le profil. */
+    if (d && typeof d.profil === "string") {
+      const lu = await Promise.resolve(eg.cfgGet()).catch(() => null);
+      if (!lu || typeof lu !== "object") return;
+      if (lu.mods && typeof lu.mods === "object") cfg.mods = lu.mods;
+      if (currentView() === "mods") renderMods();
+      renderBoard();
+      return;
+    }
     if (!d || typeof d.id !== "string") return;
     if (!cfg.mods || typeof cfg.mods !== "object") cfg.mods = {};
     cfg.mods[d.id] = d.enabled === true;
@@ -9001,7 +9011,7 @@ async function renderShaders() {
       row("Iris", "non disponible en " + st.version + " (shaders reserves aux versions 1.16+)", "warn");
     }
   } else {
-    row("Pre-requis", "Fabric et Iris detectes", "good");
+    row("Pre-requis", st.optifinePossible ? "Fabric et OptiFine detectes" : "Fabric et Iris detectes", "good");
   }
 
   row("Pack actif", st.current && st.current.pack ? st.current.pack : "aucun",

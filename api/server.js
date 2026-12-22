@@ -973,8 +973,12 @@ function createApi(options = {}) {
       if (!id || id.length >= 64 || !/^[a-z0-9_]+$/.test(id)) {
         return json(res, 400, { error: "identifiant invalide" });
       }
+      /* Le tableau des scores se range par ECART : negatif permis, comme dans
+         main.js (plancherHud). Refuse ici, un deplacement vers la gauche ou le
+         haut n'etait jamais retenu. */
+      const plancher = id === "scoreboard" ? -8192 : 0;
       if (!Number.isInteger(body.x) || !Number.isInteger(body.y)
-          || body.x < 0 || body.y < 0 || body.x > 8192 || body.y > 8192) {
+          || body.x < plancher || body.y < plancher || body.x > 8192 || body.y > 8192) {
         return json(res, 400, { error: "position invalide" });
       }
 

@@ -8205,3 +8205,24 @@ sur le site.
 
 `npm run test:base` : vert, sauf `livraison-a-jour`, en retard de
 `core/Relais.js` par choix. Relais PHP : 106/106.
+
+---
+
+# Cinquante-neuvième passe — revue des changements récents, corrigée au fil de la lecture
+
+*22 décembre 2026.*
+
+- **Publication 1.36.5 arrêtée par la CI** : `preload.js` écoutait le glisser-déposer sans
+  vérifier que `document` existe. La suite s'arrêtait là ; la version n'est jamais sortie.
+- **Relais** : l'effacement RGPD oubliait les modules et la bourse (les actions du joueur
+  restaient en circulation) ; un compte gelé pouvait créer un actif ; un Gold renouvelé
+  touchait ses intérêts au plafond Basic.
+- **Profils de performance** : `cloudRenderMode` n'existe pas en 1.21, c'est `renderClouds`.
+  `options.txt` est partagé par les deux versions : les réglages perdus sont reposés.
+- **HUD** : changer une couleur ou l'échelle figeait la place du mod et le sortait de sa carte ;
+  l'écart négatif du tableau des scores était refusé par l'API locale et par la 1.21.
+- **Launcher** : profil appliqué en jeu effacé par la bascule suivante ; limite de parties
+  simultanées alignée sur le relais (1, 3, 7).
+
+Non relu ligne à ligne : le reste de `renderer/app.js`, les parties anciennes de `main.js`
+et la plupart des écrans Java. Rien n'a été essayé en jeu.

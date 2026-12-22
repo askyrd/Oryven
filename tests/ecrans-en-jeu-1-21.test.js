@@ -404,7 +404,9 @@ console.log("\n=== La disposition du HUD se regle en jeu, et se retient ===");
 
   /* La position voyage AVEC la couleur, et inversement : la route ecrit
      l'entree entiere, donc n'envoyer qu'une moitie effacerait l'autre. */
-  ok(/persisterHud\(modId, mod\.getX\(\), mod\.getY\(\), couleur\)/.test(mm),
+  /* La place ENREGISTREE d'abord : envoyer la place du rangement automatique en ferait un choix. */
+  const placeSure = /positionAEnvoyer\(String modId, HudMod m\) \{\s*final int\[\] p = positionsHud\.get\(modId\);\s*if \(p != null\) return p;/;
+  ok(placeSure.test(mm) && /final int\[\] place = positionAEnvoyer\(modId, mod\);\s*return persisterHud\(modId, place\[0\], place\[1\], couleur\)/.test(mm),
      "1.21 : poser une couleur n'efface pas la position");
   /* Deux chemins de deplacement en 1.21 : immediat (glissement) et en
      arriere-plan (Ranger, Remettre). Les deux emportent la couleur. */
@@ -412,7 +414,7 @@ console.log("\n=== La disposition du HUD se regle en jeu, et se retient ===");
      "1.21 : et deplacer n'efface pas la couleur");
   ok(/final Integer couleur = couleursHud\.get\(modId\);[\s\S]{0,200}persisterHud\(modId, p\[0\], p\[1\], couleur\)/.test(mm),
      "1.21 : ni ranger en arriere-plan");
-  ok(/persisterHud\(modId, mod\.getX\(\), mod\.getY\(\), Integer\.valueOf\(couleur\)\)/.test(m189),
+  ok(placeSure.test(m189) && /persisterHud\(modId, place\[0\], place\[1\], Integer\.valueOf\(fcouleur\)\)/.test(m189),
      "1.8.9 : poser une couleur n'efface pas la position");
   ok(/persisterHud\(modId, px, py, couleursHud\.get\(modId\)\)/.test(m189),
      "1.8.9 : et deplacer n'efface pas la couleur");

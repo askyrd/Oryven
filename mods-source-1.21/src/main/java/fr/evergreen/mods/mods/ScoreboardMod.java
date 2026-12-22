@@ -126,6 +126,12 @@ public class ScoreboardMod extends HudMod {
         return "Couleurs envoyees par le serveur";
     }
 
+    /** Sa position est un ECART autour du neutre, pas une adresse : negatif permis. */
+    @Override
+    public int positionMin() {
+        return -fr.evergreen.mods.ModManager.HUD_MAX;
+    }
+
     /** Vanilla le place ; le ranger en colonne le deplacerait de la
         moitie de l ecran. */
     @Override

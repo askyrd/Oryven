@@ -560,6 +560,10 @@ final class Banque
             return false;
         }
         $epargne = (int) $a['balance_savings'];
+        /* Relu : l'etape 1 a pu renouveler l'abonnement. Avec l'ancienne echeance,
+           un compte Gold ou Black tout juste renouvele passait pour Basic et ses
+           interets etaient calcules sur le plafond d'epargne Basic. */
+        $a = $this->compte($uuid);
         /* Trader releve le plafond d'epargne : les interets suivent. Le
            plafond du compte courant, lui, ne bouge pas avec les modules. */
         $capE = (int) $this->limitesEffectives($uuid, $a, $t)['epargne_max'];

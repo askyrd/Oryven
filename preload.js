@@ -7,28 +7,38 @@ const { contextBridge, ipcRenderer: ipcBrut, webUtils } = require("electron");
 /* Depot d'un fichier OptiFine sur la page Graphismes. Hors de la zone marquee, un fichier
    lache ne doit jamais faire naviguer la fenetre vers lui. */
 let rappelDepotOptifine = null;
-document.addEventListener("dragover", (e) => {
-  e.preventDefault();
-  const zone = e.target && e.target.closest ? e.target.closest("[data-depot-optifine]") : null;
-  if (zone) zone.classList.add("sur");
-});
-document.addEventListener("dragleave", (e) => {
-  const zone = e.target && e.target.closest ? e.target.closest("[data-depot-optifine]") : null;
-  if (zone) zone.classList.remove("sur");
-});
-document.addEventListener("drop", async (e) => {
-  e.preventDefault();
-  const zone = e.target && e.target.closest ? e.target.closest("[data-depot-optifine]") : null;
-  if (!zone) return;
-  zone.classList.remove("sur");
-  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-  if (!f || !rappelDepotOptifine) return;
-  let chemin = "";
-  try { chemin = webUtils.getPathForFile(f); } catch { chemin = ""; }
-  let r;
-  try { r = await ipcRenderer.invoke("optifine-depose", chemin); } catch { r = { ok: false, error: "Import impossible." }; }
-  try { rappelDepotOptifine(r); } catch { /* l'interface a change de page */ }
-});
+/* Seuls les FICHIERS sont concernes : glisser du texte dans un champ reste normal. */
+const zoneDepot = (e) => (e.target && e.target.closest ? e.target.closest("[data-depot-optifine]") : null);
+const porteFichiers = (e) => !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files"));
+
+/* Les tests chargent ce pont hors d'une page : sans document, rien a ecouter. */
+if (typeof document !== "undefined") {
+  document.addEventListener("dragover", (e) => {
+    if (!porteFichiers(e)) return;
+    e.preventDefault();
+    const zone = zoneDepot(e);
+    e.dataTransfer.dropEffect = zone ? "copy" : "none";
+    if (zone) zone.classList.add("sur");
+  });
+  document.addEventListener("dragleave", (e) => {
+    const zone = zoneDepot(e);
+    if (zone) zone.classList.remove("sur");
+  });
+  document.addEventListener("drop", async (e) => {
+    if (!porteFichiers(e)) return;
+    e.preventDefault();
+    const zone = zoneDepot(e);
+    if (!zone) return;
+    zone.classList.remove("sur");
+    const f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!f || !rappelDepotOptifine) return;
+    let chemin = "";
+    try { chemin = webUtils.getPathForFile(f); } catch { chemin = ""; }
+    let r;
+    try { r = await ipcRenderer.invoke("optifine-depose", chemin); } catch { r = { ok: false, error: "Import impossible." }; }
+    try { rappelDepotOptifine(r); } catch { /* l'interface a change de page */ }
+  });
+}
 
 /* =========================================================================
    Cache des lectures
@@ -66,10 +76,12 @@ const PERIME = {
   "bank-op": ["shop-list"],
   "invest-op": ["shop-list"],
   "shader-select": ["shader-status"], "shader-remove": ["shader-status"],
+  "iris-install": ["shader-status"], "optifabric-install": ["shader-status"],
+  "optifine-import": ["shader-status"], "optifine-depose": ["shader-status"],
   "fabric-install": ["fabric-status"],
-  "cfg-set": ["java-status", "fabric-status", "security-audit"],
+  "cfg-set": ["java-status", "fabric-status", "security-audit", "shader-status"],
   "profil-set": ["java-status"],
-  "profil-choisir": ["java-status", "fabric-status", "security-audit"],
+  "profil-choisir": ["java-status", "fabric-status", "security-audit", "shader-status"],
   "profil-creer": ["java-status", "fabric-status", "security-audit"],
   "profil-supprimer": ["java-status", "fabric-status", "security-audit"],
   "mods-profil-appliquer": ["fabric-status", "security-audit"],

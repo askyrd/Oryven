@@ -314,6 +314,18 @@ egal(15000, $e['savings'] ?? null, 'comptes pleins : epargne au plafond, pas au-
 egal(true, $e['interest_paused'] ?? null, 'comptes pleins : interets en pause annonces');
 journalCoherent($d, 'comptes pleins');
 
+/* Renouvellement et interets dans le meme releve : c'est le plafond Gold qui compte. */
+[$d, $r] = monde();
+crediter($d, ALICE, 30500);
+appel($r, '/bank/tier', ['tier' => 'gold', 'idempotency_key' => cle()], 'jeton-alice');
+$d->executer('UPDATE accounts SET balance_savings = 20000, auto_renew = 1, savings_last_interest_at = ? WHERE uuid = ?', [$horloge + 30 * J - 72 * H + 1, ALICE]);
+$d->inserer('ledger', ['type' => 'test', 'account_uuid' => ALICE, 'compte' => 'epargne', 'amount' => 20000,
+    'balance_after' => 20000, 'created_at' => $horloge]);
+$horloge += 30 * J + 1;
+[, $e] = appel($r, '/bank/state', [], 'jeton-alice');
+egal('gold', $e['tier'] ?? null, 'renouvellement automatique : toujours Gold');
+egal(true, ($e['savings'] ?? 0) > 20000, 'renouvele puis interets : verses sur l\'epargne, plafond Gold');
+
 /* ================================================================ */
 /* 8. Expiration Gold au-dessus du plafond Basic : rien retire        */
 /* ================================================================ */

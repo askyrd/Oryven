@@ -54,13 +54,39 @@ const BASE_VANILLA = {
   ultra:     { useVbo: "true", ao: "0", particles: "2", entityShadows: "false", fancyGraphics: "false", renderClouds: "false", mipmapLevels: "0" },
 };
 
-/* 1.21 : memes profils, dialecte de la 1.21 (booleens, graphicsMode, nuages entre guillemets). Pas d'OptiFine. */
+/* 1.21 : memes profils, dialecte de la 1.21 (booleens, nuages entre guillemets). Pas d'OptiFine.
+   La 1.21.11 ne lit plus graphicsMode : elle l'a eclate en cutoutLeaves, weatherRadius et
+   improvedTransparency. graphicsMode reste pour les fichiers sans numero de version (ecrits
+   par la 1.8.9), que le jeu convertit a la lecture. */
+const RAPIDE_121 = { graphicsMode: "0", graphicsPreset: '"custom"', cutoutLeaves: "false", weatherRadius: "5", improvedTransparency: "false" };
+const DETAILLE_121 = { graphicsMode: "1", graphicsPreset: '"custom"', cutoutLeaves: "true", weatherRadius: "10", improvedTransparency: "false" };
 const BASE_VANILLA_121 = {
-  qualite:   { graphicsMode: "1", ao: "true",  particles: "0", entityShadows: "true",  cloudRenderMode: '"true"',  mipmapLevels: "4", vignette: "true" },
-  equilibre: { graphicsMode: "0", ao: "true",  particles: "1", entityShadows: "true",  cloudRenderMode: '"false"', mipmapLevels: "4", vignette: "true" },
-  pvp:       { graphicsMode: "0", ao: "false", particles: "2", entityShadows: "false", cloudRenderMode: '"false"', mipmapLevels: "2", vignette: "false", biomeBlendRadius: "0" },
-  ultra:     { graphicsMode: "0", ao: "false", particles: "2", entityShadows: "false", cloudRenderMode: '"false"', mipmapLevels: "0", vignette: "false", biomeBlendRadius: "0", entityDistanceScaling: "0.5" },
+  qualite:   { ...DETAILLE_121, ao: "true",  particles: "0", entityShadows: "true",  renderClouds: '"true"',  mipmapLevels: "4", vignette: "true" },
+  equilibre: { ...RAPIDE_121, ao: "true",  particles: "1", entityShadows: "true",  renderClouds: '"false"', mipmapLevels: "4", vignette: "true" },
+  pvp:       { ...RAPIDE_121, ao: "false", particles: "2", entityShadows: "false", renderClouds: '"false"', mipmapLevels: "2", vignette: "false", biomeBlendRadius: "0" },
+  ultra:     { ...RAPIDE_121, ao: "false", particles: "2", entityShadows: "false", renderClouds: '"false"', mipmapLevels: "0", vignette: "false", biomeBlendRadius: "0", entityDistanceScaling: "0.5" },
 };
+
+/* Le dossier de jeu est partage : chaque version reecrit options.txt dans SON dialecte et jette les
+   cles qu'elle ne connait pas. Apres une partie dans l'autre version, ces reglages-la sont perdus ;
+   on les repose sans toucher a ceux que le joueur a pu changer. */
+const DIALECTE_18 = { useVbo: /^(true|false)$/, ao: /^[0-2]$/, fancyGraphics: /^(true|false)$/, renderClouds: /^(true|false|fast)$/ };
+const DIALECTE_121 = { ao: /^(true|false)$/, renderClouds: /^"(true|false|fast)"$/, graphicsPreset: /^"/, cutoutLeaves: /^(true|false)$/,
+  weatherRadius: /^\d+$/, improvedTransparency: /^(true|false)$/, vignette: /^(true|false)$/ };
+
+function reposerPerdues(gameDir, profil, dialecte) {
+  let texte;
+  try { texte = fs.readFileSync(path.join(gameDir, "options.txt"), "latin1"); }
+  catch { return { ok: true, change: false, raison: "deja pose" }; }
+  const perdues = {};
+  for (const [cle, forme] of Object.entries(dialecte)) {
+    if (!(cle in profil)) continue;
+    const m = new RegExp("^" + cle + ":(.*)$", "m").exec(texte);
+    if (!m || !forme.test(m[1].trim())) perdues[cle] = profil[cle];
+  }
+  if (!Object.keys(perdues).length) return { ok: true, change: false, raison: "deja pose" };
+  return OptionsJeu.poserLignes(gameDir, perdues);
+}
 
 /** Profil 1.21 : options.txt seulement, repere par un fichier a part (le dossier de jeu est partage avec la 1.8). */
 function appliquer121(gameDir, nom) {
@@ -69,7 +95,9 @@ function appliquer121(gameDir, nom) {
     if (typeof gameDir !== "string" || !gameDir) return { ok: false, error: "dossier de jeu inconnu" };
     const dossier = path.join(gameDir, "evergreen");
     const marque = path.join(dossier, "profil-perf-121");
-    try { if (fs.readFileSync(marque, "utf8").trim() === nom) return { ok: true, change: false, raison: "deja pose" }; } catch { /* jamais pose */ }
+    let pose = "";
+    try { pose = fs.readFileSync(marque, "utf8").trim(); } catch { /* jamais pose */ }
+    if (pose === nom) return reposerPerdues(gameDir, BASE_VANILLA_121[nom], DIALECTE_121);
     const b = OptionsJeu.poserLignes(gameDir, BASE_VANILLA_121[nom]);
     if (!b.ok) return b;
     fs.mkdirSync(dossier, { recursive: true });
@@ -89,7 +117,9 @@ function appliquer(gameDir, nom) {
     if (!fs.existsSync(of)) return { ok: true, change: false, raison: "pas d'OptiFine" };
     const dossier = path.join(gameDir, "evergreen");
     const marque = path.join(dossier, "profil-perf");
-    try { if (fs.readFileSync(marque, "utf8").trim() === nom) return { ok: true, change: false, raison: "deja pose" }; } catch { /* jamais pose */ }
+    let pose = "";
+    try { pose = fs.readFileSync(marque, "utf8").trim(); } catch { /* jamais pose */ }
+    if (pose === nom) return reposerPerdues(gameDir, BASE_VANILLA[nom], DIALECTE_18);
     const a = OptionsJeu.poserLignes(gameDir, BASE_OF[nom], "optionsof.txt");
     if (!a.ok) return a;
     const b = OptionsJeu.poserLignes(gameDir, BASE_VANILLA[nom]);
