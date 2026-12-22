@@ -26,7 +26,7 @@ document.addEventListener("drop", async (e) => {
   let chemin = "";
   try { chemin = webUtils.getPathForFile(f); } catch { chemin = ""; }
   let r;
-  try { r = await ipcBrut.invoke("optifine-depose", chemin); } catch { r = { ok: false, error: "Import impossible." }; }
+  try { r = await ipcRenderer.invoke("optifine-depose", chemin); } catch { r = { ok: false, error: "Import impossible." }; }
   try { rappelDepotOptifine(r); } catch { /* l'interface a change de page */ }
 });
 
