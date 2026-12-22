@@ -1,7 +1,7 @@
 {
   "name": "evergreen-client",
   "productName": "Oryven Client",
-  "version": "1.36.6",
+  "version": "1.36.7",
   "description": "Launcher Minecraft custom - Oryven Client",
   "main": "main.js",
   "scripts": {
