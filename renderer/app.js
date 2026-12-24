@@ -8973,7 +8973,7 @@ async function renderShaders() {
         act.appendChild(b1);
       }
       if (!st.optifineFound) {
-        const b2 = el("button", "btn", "Telecharger OptiFine");
+        const b2 = el("button", "btn", "Telecharger OptiFine " + (st.version || ""));
         b2.addEventListener("click", () => { eg.optifineSite(); });
         const b3 = el("button", "btn solid", "Ajouter OptiFine...");
         b3.addEventListener("click", async () => {
@@ -9005,7 +9005,7 @@ async function renderShaders() {
         });
       }
       if (!st.optifineFound) {
-        row("OptiFine", "prends « OptiFine " + st.version + " HD U M5 » sur optifine.net, puis « Ajouter OptiFine... »", "warn");
+        row("OptiFine", "1. Telecharger OptiFine " + st.version + ". 2. Sur la page, clique sur « Download » sous le nom OptiFine " + st.version + ", jamais sur les pubs. 3. Glisse le fichier ici.", "warn");
       }
     } else if (irisManque && st.version) {
       row("Iris", "non disponible en " + st.version + " (shaders reserves aux versions 1.16+)", "warn");

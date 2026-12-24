@@ -53,6 +53,9 @@ const PROJETS_OPTIFABRIC = [
 
 /* Un OptiFine pour CETTE version : « OptiFine_1.8.9_HD_U_M5.jar ». */
 const NOM_OPTIFINE = /^(preview_)?OptiFine_(\d+(?:\.\d+)+)_HD_U_[A-Za-z0-9_]+\.jar$/i;
+/* La page de telechargement du BON fichier. La page generale montre la version la plus
+   recente de Minecraft tout en haut : des joueurs prenaient OptiFine 26.3 pour la 1.8.9. */
+const PAGES_OPTIFINE = { "1.8.9": "https://optifine.net/adloadx?f=OptiFine_1.8.9_HD_U_M5.jar" };
 const LIMITE_OPTIFINE = 16 * 1024 * 1024;
 
 function obtenir(url, enJson) {
@@ -118,6 +121,10 @@ class IrisInstaller {
     return !!m && Number(m[1]) >= 8 && Number(m[1]) <= 13;
   }
 
+  static pageOptifine(mcVersion) {
+    return PAGES_OPTIFINE[mcVersion] || "https://optifine.net/downloads";
+  }
+
   /**
    * Installe ou met a jour Sodium puis Iris.
    * @returns {Promise<{ok:boolean, fichiers?:string[], error?:string}>}
@@ -146,10 +153,11 @@ class IrisInstaller {
    * l'archive. Les anciens OptiFine sont retires une fois le nouveau en place.
    */
   importerOptiFine(source, mcVersion) {
-    const nom = path.basename(String(source || ""));
+    /* Telecharge deux fois, le navigateur l'appelle « ..._M5 (1).jar » : c'est le meme. */
+    const nom = path.basename(String(source || "")).replace(/ ?\(\d+\)(?=\.jar$)/i, "");
     const m = NOM_OPTIFINE.exec(nom);
     if (!m) return { ok: false, error: "Ce fichier ne porte pas le nom d'un OptiFine (OptiFine_" + mcVersion + "_HD_U_....jar)." };
-    if (m[2] !== mcVersion) return { ok: false, error: "Cet OptiFine est pour Minecraft " + m[2] + ", pas " + mcVersion + "." };
+    if (m[2] !== mcVersion) return { ok: false, error: "Cet OptiFine est pour Minecraft " + m[2] + ", pas " + mcVersion + ". Reclique sur « Telecharger OptiFine " + mcVersion + " »." };
     let octets;
     try {
       const st = fs.statSync(source);

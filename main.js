@@ -2726,7 +2726,7 @@ ipcMain.handle("optifine-depose", (_e, chemin) => {
 
 /* La page officielle d'OptiFine, et elle seule. */
 ipcMain.handle("optifine-site", () => {
-  shell.openExternal("https://optifine.net/downloads");
+  shell.openExternal(IrisInstaller.pageOptifine(cfg.lastVersion || null));
   return { ok: true };
 });
 

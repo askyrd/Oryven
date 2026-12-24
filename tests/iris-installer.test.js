@@ -57,6 +57,11 @@ console.log("\n=== OptiFine en 1.8.9 (Legacy OptiFabric) ===");
   ok(!inst.importerOptiFine(path.join(src, "OptiFine_1.8.9_HD_U_M6.jar"), "1.8.9").ok, "un jar sans l'installeur d'OptiFine est refuse");
   const r = inst.importerOptiFine(path.join(src, "OptiFine_1.8.9_HD_U_M5.jar"), "1.8.9");
   ok(r.ok && fs.existsSync(path.join(jeu, "mods", "OptiFine_1.8.9_HD_U_M5.jar")), "le bon OptiFine est range dans mods/");
+  fs.writeFileSync(path.join(src, "OptiFine_1.8.9_HD_U_M5 (1).jar"), fs.readFileSync(path.join(src, "OptiFine_1.8.9_HD_U_M5.jar")));
+  const r2 = inst.importerOptiFine(path.join(src, "OptiFine_1.8.9_HD_U_M5 (1).jar"), "1.8.9");
+  ok(r2.ok && r2.fichiers[0] === "OptiFine_1.8.9_HD_U_M5.jar", "un second telechargement « (1) » est accepte sous le vrai nom");
+  ok(/OptiFine_1\.8\.9_HD_U_M5\.jar$/.test(IrisInstaller.pageOptifine("1.8.9")), "le bouton ouvre la page du fichier 1.8.9, pas la liste generale");
+  ok(IrisInstaller.pageOptifine("1.12.2") === "https://optifine.net/downloads", "les autres versions gardent la page generale");
 
   fs.writeFileSync(path.join(jeu, "mods", "optifabric-2.3.6+1.3.1-1.13.2.jar"), "x");
   const sm = new ShaderManager(jeu, { error() {}, info() {} });
