@@ -8226,3 +8226,22 @@ sur le site.
 
 Non relu ligne à ligne : le reste de `renderer/app.js`, les parties anciennes de `main.js`
 et la plupart des écrans Java. Rien n'a été essayé en jeu.
+
+---
+
+# Soixantième passe — mise à jour automatique bloquée chez les joueurs
+
+*24 décembre 2026.*
+
+- **Panne** : « rm returned EISDIR … app.asar ». Le `fs` d'Electron prend une archive `.asar` pour
+  un dossier. Une mise à jour préparée mais pas appliquée rendait tous les essais suivants
+  impossibles. `core/Updater.js` passe par `original-fs`.
+- **Même cause** : `app.asar` était retéléchargé en entier à chaque version, et la sauvegarde
+  laissée par une mise à jour réussie n'était jamais effacée.
+- **Aussi corrigé** : un double clic sur « Redémarrer » lançait deux échanges ; après une erreur,
+  des téléchargements continuaient en fond ; le message montrait le chemin, donc le nom de
+  session ; un fichier tenu par l'antivirus faisait échouer l'assemblage au premier essai.
+- **Test** : `tests/mise-a-jour-electron.test.js` tourne sous le vrai Electron.
+
+Les versions 1.28 à 1.36.7 gardent le défaut : un joueur déjà bloqué doit vider le dossier
+`%APPDATA%\EverGreen Client\maj`, launcher fermé, ou réinstaller.

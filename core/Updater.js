@@ -47,11 +47,18 @@
  *   - l'application remplace les fichiers un a un en gardant l'ancien, et
  *     remet tout en place au moindre echec (voir ecrireScriptApplication).
  *
- * Ce module n'ouvre aucune fenetre et ne depend pas d'Electron : il se teste
- * seul.
+ * Ce module n'ouvre aucune fenetre et se teste seul, sous Node comme sous
+ * Electron.
  */
 
-const fs = require("fs");
+/* Sous Electron, le `fs` ordinaire prend tout fichier `.asar` pour un DOSSIER.
+   Un app.asar laisse par une preparation precedente ne pouvait plus etre efface
+   (« rm returned EISDIR ») : la mise a jour echouait a chaque essai, pour
+   toujours. Et l'app.asar installe, illisible comme fichier, etait retelecharge
+   en entier a chaque version. `original-fs` est le `fs` sans cette magie. Tout
+   ce qui touche au dossier de preparation DOIT passer par ce module : un seul
+   acces par le `fs` d'Electron garde l'archive ouverte, donc verrouillee. */
+const fs = process.versions.electron ? require("original-fs") : require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const zlib = require("zlib");
@@ -442,6 +449,32 @@ function telechargerPetit(url, max, options = {}) {
 
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Un antivirus tient souvent un exe ou une dll neufs quelques instants : on insiste. */
+async function renommer(de, vers) {
+  for (let essai = 0; ; essai++) {
+    try { return fs.renameSync(de, vers); }
+    catch (e) {
+      if (essai >= 10 || !["EPERM", "EACCES", "EBUSY"].includes(e && e.code)) throw e;
+      await dormir(150);
+    }
+  }
+}
+
+/** Efface le dossier de preparation. Rend faux s'il en reste (repris plus tard). */
+function nettoyer(staging) {
+  try {
+    fs.rmSync(staging, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Reste-t-il la sauvegarde d'un echange termine ? */
+function aNettoyer(staging) {
+  return fs.existsSync(path.join(staging, "sauvegarde"));
+}
+
 /** Regroupe des blocs voisins dans la charge en requetes de 8 Mio au plus. */
 function grouper(blocs, max) {
   const tries = [...blocs].sort((a, b) => a.o - b.o);
@@ -528,8 +561,9 @@ async function preparer(plan, manifesteOctets, staging, options = {}) {
 
   const groupes = grouper(manquants, options.groupeMax || 8 * 1024 * 1024);
   let suivant = 0;
+  let arret = false;
   const travailleur = async () => {
-    while (suivant < groupes.length) {
+    while (!arret && suivant < groupes.length) {
       verifierAnnulation();
       const g = groupes[suivant++];
       let brut = null;
@@ -539,6 +573,7 @@ async function preparer(plan, manifesteOctets, staging, options = {}) {
           break;
         } catch (e) {
           if (e && e.code === "transport_refuse") throw e;
+          if (arret) return;
           if (essai >= 3) throw (e instanceof ErreurMaj ? e : new ErreurMaj("reseau", "Telechargement interrompu : " + (e && e.message)));
           await dormir(400 * (essai + 1));
           verifierAnnulation();
@@ -553,7 +588,12 @@ async function preparer(plan, manifesteOctets, staging, options = {}) {
       emettre("telechargement");
     }
   };
-  await Promise.all(Array.from({ length: Math.min(parallele, groupes.length) }, travailleur));
+  /* On attend TOUS les travailleurs, meme apres un echec : rendre la main plus
+     tot laissait les autres ecrire dans le dossier pendant l'essai suivant. */
+  let premierEchec = null;
+  await Promise.all(Array.from({ length: Math.min(parallele, groupes.length) }, () =>
+    travailleur().catch((e) => { arret = true; premierEchec = premierEchec || e; })));
+  if (premierEchec) throw premierEchec;
 
   /* Assemblage : chaque fichier est reconstruit bloc par bloc, puis verifie en
      entier avant de prendre sa place dans `fichiers/`. */
@@ -595,7 +635,7 @@ async function preparer(plan, manifesteOctets, staging, options = {}) {
       throw new ErreurMaj("hash_incorrect", f.chemin + " ne correspond pas a l'empreinte du manifeste.");
     }
     fs.rmSync(cible, { force: true });
-    fs.renameSync(partiel, cible);
+    await renommer(partiel, cible);
     faits++;
     emettre("assemblage", faits);
   }
@@ -807,5 +847,5 @@ module.exports = {
   validerManifeste, lireManifeste, construireCharge, signer,
   empreintesFichier, planifier, fournisseurHttp, telechargerPetit, preparer, MAX_MANIFESTE,
   fichiersSupprimes, lireManifesteInstalle, dossierModifiable,
-  scriptApplication, lancerApplication, lireResultat,
+  scriptApplication, lancerApplication, lireResultat, nettoyer, aNettoyer,
 };

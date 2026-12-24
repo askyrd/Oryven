@@ -3252,6 +3252,7 @@ const MAJ_URL_LIEN = relais.url("/v1/maj/lien");
 let majEtat = { phase: "inactif" };
 let majAnnule = false;
 let majEnCours = null;
+let majEchangeLance = false;
 
 function majDiffuser() {
   for (const w of BrowserWindow.getAllWindows()) {
@@ -3274,7 +3275,13 @@ function majMessage(e) {
     reseau: "Le serveur de mises a jour ne repond pas : reessaie plus tard.",
     relais: "Le serveur de mises a jour ne repond pas : reessaie plus tard.",
   };
-  return t[code] || "La mise a jour a echoue : " + String((e && e.message) || e).slice(0, 160);
+  if (t[code]) return t[code];
+  if (code === "ENOSPC") return "Le disque est plein : libere de la place, puis reessaie.";
+  if (["EPERM", "EACCES", "EBUSY"].includes(code)) return "Un fichier de la mise a jour est bloque, souvent par l'antivirus : attends un instant, puis reessaie.";
+  /* Un message systeme porte le chemin, donc le nom de session du joueur : seul
+     le code est montre, le detail reste dans le journal. */
+  const detail = e instanceof MAJ.ErreurMaj ? e.message : (code || "erreur inconnue");
+  return "La mise a jour a echoue : " + String(detail).slice(0, 160);
 }
 
 function majInstallable() {
@@ -3297,8 +3304,9 @@ ipcMain.handle("maj-etat", () => {
      le rend une fois, puis on libere le dossier de preparation (le script y
      vivait jusqu'a la fin). */
   const res = MAJ.lireResultat(MAJ_RESULTAT);
+  /* Par MAJ.nettoyer et jamais par le `fs` d'ici : voir l'en-tete d'Updater.js. */
+  if (!majEnCours && !majEchangeLance && (res || MAJ.aNettoyer(MAJ_STAGING))) MAJ.nettoyer(MAJ_STAGING);
   if (res) {
-    try { fs.rmSync(MAJ_STAGING, { recursive: true, force: true }); } catch { /* sera repris au prochain lancement */ }
     majEtat = res.ok
       ? { phase: "termine", version: res.version }
       : { phase: "echec", message: "La mise a jour n'a pas pu etre installee (" + String(res.raison).slice(0, 120) + "). Ta version precedente a ete remise en place." };
@@ -3309,7 +3317,7 @@ ipcMain.handle("maj-etat", () => {
 ipcMain.handle("maj-installer", async () => {
   const non = majInstallable();
   if (non) return non;
-  if (majEnCours) return { ok: true, deja: true };
+  if (majEnCours || majEchangeLance) return { ok: true, deja: true };
   majAnnule = false;
   majPoser({ phase: "preparation", octets: 0, total: 0, vitesse: 0, reste: null, fichiers: 0, totalFichiers: 0, etape: "verification" });
 
@@ -3359,6 +3367,8 @@ ipcMain.handle("maj-annuler", () => {
 });
 
 ipcMain.handle("maj-redemarrer", () => {
+  /* Un second clic lancerait un second script, qui effacerait la sauvegarde du premier. */
+  if (majEchangeLance) return { ok: true, deja: true };
   if (majEtat.phase !== "pret") return { ok: false, error: "pas_prete", message: "Aucune mise a jour n'est prete." };
   if (parties.size > 0) {
     return { ok: false, error: "partie_en_cours", message: "Une partie est ouverte : ferme-la, puis redemarre." };
@@ -3373,6 +3383,7 @@ ipcMain.handle("maj-redemarrer", () => {
       resultat: MAJ_RESULTAT,
       supprimes: majEtat.supprimes || [],
     });
+    majEchangeLance = true;
   } catch (e) {
     console.warn("Mise a jour : " + (e && e.stack || e));
     majPoser({ phase: "erreur", message: majMessage(e) });

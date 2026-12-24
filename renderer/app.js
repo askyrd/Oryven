@@ -9410,6 +9410,7 @@ function majDuree(s) {
   return Math.floor(s / 60) + " min " + String(s % 60).padStart(2, "0") + " s";
 }
 
+let majPhase = "inactif"; // la phase, pas le texte du bouton, qui change avec la langue
 let majVersionAnnoncee = null; // { derniere, courante, obsolete, url }
 
 /* Le bandeau suit l'etat que le processus principal tient (main.js) : annonce,
@@ -9417,6 +9418,7 @@ let majVersionAnnoncee = null; // { derniere, courante, obsolete, url }
 function majAfficherEtat(e) {
   const b = $("majBandeau");
   if (!b || !e) return;
+  majPhase = e.phase;
   const txt = $("majTxt"), barre = $("majBarre"), rempli = $("majRempli");
   const inst = $("majInstaller"), annuler = $("majAnnuler"), ouvrir = $("majOuvrir");
   const v = majVersionAnnoncee;
@@ -9478,7 +9480,7 @@ function afficherBandeauMaj(v) {
   $("majFermer").onclick = () => { b.hidden = true; };
   $("majAnnuler").onclick = () => { eg.majAnnuler().catch(() => {}); };
   $("majInstaller").onclick = async () => {
-    const pret = $("majInstaller").textContent === "Redemarrer";
+    const pret = majPhase === "pret";
     const r = await (pret ? eg.majRedemarrer() : eg.majInstaller()).catch(() => null);
     /* Pas de session, partie ouverte, version de dev… : le message du processus principal. */
     if (r && r.ok === false) pushLog(r.message || "Mise a jour impossible.", "err");
