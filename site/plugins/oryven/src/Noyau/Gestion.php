@@ -445,14 +445,14 @@ final class Gestion
             $w = $this->d->un('SELECT * FROM portefeuilles WHERE uuid = ?'.$this->d->pourMaj(), [$j['uuid']]);
             $avant = (int) $w['coins'];
             $apres = $avant + $montant;
-            $this->exiger($apres >= 0, 'Solde insuffisant : le joueur n\'a que '.$avant.' Ory Coins.');
+            $this->exiger($apres >= 0, 'Solde insuffisant : le joueur n\'a que '.number_format($avant, 0, '.', ',').' Ory Coins.');
             $apres = min($apres, Relais::MAX_BALANCE);
 
             $this->d->executer('UPDATE portefeuilles SET coins = ? WHERE uuid = ?', [$apres, $j['uuid']]);
             $this->d->mettreANiveau();
             Banque::journaliserCourant($this->d, $j['uuid'], $avant, $apres, 'ajustement_admin', '', $t);
             Relais::ecrireMouvement($this->d, $j['uuid'], $j['pseudo'], $apres - $avant, 'admin', $motif, $this->admin, $t);
-            $this->tracer('coins', $j, sprintf('%+d Ory Coins (%d -> %d)', $apres - $avant, $avant, $apres), $motif);
+            $this->tracer('coins', $j, sprintf('%s%s Ory Coins (%s -> %s)', $apres >= $avant ? '+' : '-', number_format(abs($apres - $avant), 0, '.', ','), number_format($avant, 0, '.', ','), number_format($apres, 0, '.', ',')), $motif);
 
             return $apres;
         });

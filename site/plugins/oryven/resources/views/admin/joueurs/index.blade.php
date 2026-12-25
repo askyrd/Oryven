@@ -68,7 +68,7 @@
                                 @if((int) ($l['admin'] ?? 0) === 1) <span class="badge bg-info">admin</span> @endif
                                 @if(!empty($l['date_expiration'])) <div class="small text-muted">jusqu'au {{ $l['date_expiration'] }}</div> @endif
                             </td>
-                            <td class="text-end">{{ number_format($l['coins'], 0, ',', ' ') }}</td>
+                            <td class="text-end">{{ number_format($l['coins'], 0, '.', ',') }}</td>
                             <td>{{ $l['derniere_vue'] ? str_replace(['T', 'Z'], [' ', ''], $l['derniere_vue']) : '-' }}</td>
                             <td class="text-end">{{ (int) $l['tentatives'] }}</td>
                         </tr>

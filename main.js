@@ -1,3 +1,4 @@
+const { montant } = require("./core/Montants");
 const { app, BrowserWindow, ipcMain, screen, shell, safeStorage, session, dialog } = require("electron");
 const path = require("path");
 const fs = require("fs");
@@ -153,6 +154,8 @@ try {
 } catch { /* sans gravite : la disposition automatique reste utilisee */ }
 /* Boost FPS pour tout le monde : le Performance Engine est allume d'office (le profil PvP l'est deja). */
 if (cfg.mods.perfengine === undefined) { cfg.mods.perfengine = true; try { writeCfg(cfg); } catch { /* ecrit au prochain enregistrement */ } }
+/* Les reperes : allumes d'office, sans quoi les touches B et N ne repondent pas. */
+if (cfg.mods.waypoints === undefined) { cfg.mods.waypoints = true; try { writeCfg(cfg); } catch { /* ecrit au prochain enregistrement */ } }
 /* La souris lue au capteur, comme Lunar. Le joueur choisit « Vanilla » dans les reglages du mod, ou l'eteint. */
 if (cfg.mods.souris === undefined) { cfg.mods.souris = true; try { writeCfg(cfg); } catch { /* ecrit au prochain enregistrement */ } }
 if (cfg.mods.noblind === undefined) { cfg.mods.noblind = true; try { writeCfg(cfg); } catch { /* ecrit au prochain enregistrement */ } }
@@ -565,7 +568,7 @@ const localApi = new LocalApi(console, {
     }
     return r;
   },
-  onNotifs: (apres) => Object.assign(notifs.depuis(apres), { duree_s: dureeNotifs() }),
+  onNotifs: (apres) => Object.assign(notifs.depuis(apres), { duree_s: dureeNotifs(), position: positionNotifs() }),
   onMedia: (quoi) => (quoi === "cover" ? media.pochette() : media.etat()),
   onMediaCmd: (cmd) => media.commande(cmd),
 });
@@ -573,6 +576,11 @@ const localApi = new LocalApi(console, {
 /** Duree d'affichage des notifications en jeu : 8 secondes, pour tout le monde (decision du 20/12/2026, le reglage est retire de l'interface). */
 function dureeNotifs() {
   return 8;
+}
+
+/** Haut a droite par defaut, comme une notification systeme. */
+function positionNotifs() {
+  return cfg.notifsPosition === "gauche" || cfg.notifsPosition === "centre" ? cfg.notifsPosition : "droite";
 }
 
 /**
@@ -1830,7 +1838,7 @@ ipcMain.on("win-size", (_e, preset) => {
 const ALLOWED_KEYS = new Set([
   "clientId", "authMode", "ramMin", "ramMax", "gameDir",
   "winSize", "lastVersion", "servers", "mods", "extraJvm", "javaPath",
-  "autoJava", "apiEndpoint", "langue", "notifsDuree",
+  "autoJava", "apiEndpoint", "langue", "notifsDuree", "notifsPosition",
   "statutPresence", "largeurJeu", "hauteurJeu", "pleinEcran",
   "profils", "profilActif", "clientVersion", "bankTheme", "bankObjectifs", "perfProfil",
 ]);
@@ -1986,6 +1994,7 @@ function publicCfg() {
     autoJava: cfg.autoJava !== false,
     langue: cfg.langue === "en" ? "en" : "fr",
     notifsDuree: dureeNotifs(),
+    notifsPosition: positionNotifs(),
     account: cfg.account || null,
     compteJeu: cfg.account && cfg.account.mode === "msa" ? compteJeuValide() : null,
 
@@ -2397,6 +2406,12 @@ ipcMain.handle("cfg-set", (_e, patch) => {
       /* Effet immediat : passer Invisible retire l'annonce tout de suite,
          revenir En ligne la republie, sans attendre le prochain lancement. */
       if (change) setImmediate(majPresence);
+      continue;
+    }
+
+    /* Coin des notifications en jeu : trois valeurs, rien d'autre. */
+    if (k === "notifsPosition") {
+      if (v === "droite" || v === "centre" || v === "gauche") cfg.notifsPosition = v;
       continue;
     }
 
@@ -2939,7 +2954,7 @@ async function acheterPiece(id) {
       deja_possede: "Tu possèdes déjà cette pièce.",
       piece_inconnue: "Cette pièce n'existe pas.",
       solde_insuffisant: r.missing != null
-        ? `Il te manque ${r.missing.toLocaleString("fr-FR")} Ory Coins.`
+        ? `Il te manque ${montant(r.missing)} Ory Coins.`
         : "Solde insuffisant.",
     }[r.error] || "L'achat a échoué.";
     return { ok: false, error: r.error, missing: r.missing, message };
@@ -3165,7 +3180,7 @@ ipcMain.handle("promo-redeem", async (_e, code) => {
       ok: true,
       coins: r.credited,
       balance: r.coins,
-      message: `+${Number(r.credited).toLocaleString("fr-FR")} Ory Coins`,
+      message: `+${montant(r.credited)} Ory Coins`,
     };
   }
 

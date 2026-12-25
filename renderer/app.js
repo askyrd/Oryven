@@ -2865,7 +2865,7 @@ eg.onCosmetiquesResync((d) => {
       horsLigne.length + (horsLigne.length > 1 ? " pieces achetees" : " piece achetee")
       + " hors ligne " + (horsLigne.length > 1 ? "ne sont" : "n'est")
       + " pas rattachee" + (horsLigne.length > 1 ? "s" : "") + " a ton compte."
-      + (rendu > 0 ? " " + rendu.toLocaleString("fr-FR")
+      + (rendu > 0 ? " " + fmtCoins(rendu)
                      + " Ory Coins rendus a ton portefeuille hors ligne." : ""));
     pushLog("Achats hors ligne non rattaches au compte : "
       + horsLigne.map((x) => x && x.id).join(", ")
@@ -5210,6 +5210,7 @@ function fillOptions() {
   $("optAutoJava").value = cfg.autoJava === false ? "0" : "1";
   const dn = String(cfg.notifsDuree || 5);
   $("optNotifDuree").value = [...$("optNotifDuree").options].some((o) => o.value === dn) ? dn : "5";
+  $("optNotifPosition").value = cfg.notifsPosition || "droite";
 }
 
 const MB = 1024 * 1024;
@@ -5285,6 +5286,7 @@ $("optSave").addEventListener("click", async () => {
     authMode: $("optMode").value,
     autoJava: $("optAutoJava").value === "1",
     notifsDuree: Number($("optNotifDuree").value),
+    notifsPosition: $("optNotifPosition").value,
   };
   const rep = await eg.cfgSet(patch);
   /* La memoire se range aussi dans le profil de la version choisie : c'est lui
@@ -5731,7 +5733,7 @@ let soldeVu = false;
 function paintCoins(bump) {
   const n = $("coinsN");
   if (!n) return;
-  n.textContent = wallet.balance.toLocaleString("fr-FR");
+  n.textContent = fmtCoins(wallet.balance);
 
   if (bump) {
     const b = $("coinsBtn");
@@ -5782,11 +5784,12 @@ function prixRemise(prix) {
 }
 function prixAffiche(prix) {
   const r = prixRemise(prix);
-  return r.toLocaleString("fr-FR") + " OC" + (r < prix ? " (-" + bankEtat.shop_discount_pct + " %)" : "");
+  return fmtCoins(r) + " OC" + (r < prix ? " (-" + bankEtat.shop_discount_pct + " %)" : "");
 }
 let bankOccupe = false;
 
-const fmtCoins = (n) => Number(n || 0).toLocaleString("fr-FR");
+/* Les montants : « 1,250,000 », comme partout (core/Montants.js). */
+const fmtCoins = (n) => Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 0 });
 const fmtDate = (ms) => (ms ? new Date(ms).toLocaleString("fr-FR", {
   day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
 }) : "—");
@@ -7258,7 +7261,7 @@ function invSigne(n) {
 function invCompact(n) {
   const v = Number(n || 0);
   const a = Math.abs(v);
-  const f = (x, d) => x.toLocaleString("fr-FR", { maximumFractionDigits: d });
+  const f = (x, d) => x.toLocaleString("en-US", { maximumFractionDigits: d });
   if (a >= 1e9) return f(v / 1e9, 2) + " Md";
   if (a >= 1e6) return f(v / 1e6, 2) + " M";
   if (a >= 1e4) return f(v / 1e3, 1) + " k";
@@ -8438,7 +8441,7 @@ function resumeBoutique(items) {
   if (possedees) morceaux.push(possedees + " deja a toi");
   if (aAcquerir.length) {
     morceaux.push(abordables + " dans ton budget");
-    morceaux.push("reste " + cout.toLocaleString("fr-FR") + " OC");
+    morceaux.push("reste " + fmtCoins(cout) + " OC");
   }
   cible.textContent = morceaux.join("  ·  ");
 }

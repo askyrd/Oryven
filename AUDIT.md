@@ -8267,3 +8267,16 @@ Les versions 1.28 à 1.36.7 gardent le défaut : un joueur déjà bloqué doit v
   touche à aucun réglage de souris de Windows.
 
 Pas vérifié : la comparaison côte à côte avec Lunar, souris en main. Le code de Lunar n'a pas été lu.
+
+---
+
+# Soixante-deuxième passe — repères, notifications, montants
+
+*25 décembre 2026.*
+
+- **Repères** : ils se tapaient à la main (« nom, x, y, z ») dans une liste qui ne défile pas et coupait
+  les cases. Touche B pour poser, N pour gérer, marques à l’écran, fichier evergreen/waypoints.json.
+- **Notifications en jeu** : carte sombre et neutre, sans vert ni rouge, en haut à droite (réglable).
+- **Montants** : virgule ASCII partout ; l’éspace fine du format français s’écrivait « 10*000 » en jeu.
+- **Construction GitHub 1.37.0 échouée** : les déclarations de tools/make-api-stubs.py ne connaissaient
+  pas les appels de la souris. Python est absent de ce PC : test:java ne tourne que sur GitHub.

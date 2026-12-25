@@ -31,8 +31,8 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * Ce qui se voit
  * ------------------------------------------------------------------------
  *
- * Un bandeau arrondi qui descend du haut, reste quatre secondes et demie,
- * remonte. Un seul a la fois, les suivants attendent leur tour.
+ * Une carte sombre et discrete en haut de l'ecran (a droite par defaut), qui
+ * glisse et s'efface. Trois au plus, les suivantes attendent leur tour.
  *
  * Le temps d'affichage ne commence qu'au PREMIER DESSIN : une notification
  * arrivee pendant que le joueur est dans un menu (ou le HUD n'est pas dessine)
@@ -48,8 +48,11 @@ public final class NotifsEverGreen {
     private static final long ENTREE_MS = 320;
     private static final long SORTIE_MS = 300;
 
-    private static final int L = 262;      // largeur de la carte, repere du HUD
-    private static final int ECART = 8;    // entre deux cartes empilees
+    private static final int L = 224;      // largeur : environ 390 px a l'ecran en 1080p
+    private static final int ECART = 6;    // entre deux cartes empilees
+
+    /** « droite » (defaut), « centre » ou « gauche » : reglage du launcher. */
+    private static volatile String position = "droite";
 
     /** Duree de base, en secondes : reglage du launcher (Options > Duree des notifications). */
     private static volatile int dureeS = 5;
@@ -140,16 +143,17 @@ public final class NotifsEverGreen {
         if (!demarre) demarrer();
         long maintenant = System.currentTimeMillis();
         int rang = 0;
-        float yCible = 10;
+        float yCible = 8;
+        final int l = Math.min(L, largeurVue - 16);
         for (Toast t : FILE) {
             if (rang >= VISIBLES) break;
             if (t.debut == 0) {
                 t.debut = maintenant;
                 t.tenueMs = tenue(t);
-                int tw = L - 57;
+                int tw = l - 47;
                 /* Un message d'ami se lit en entier (trois lignes) : c'est ce qu'on veut voir. */
                 t.lignes = t.note.length() > 0 ? lignes(t.note, tw, "message".equals(t.type) ? 3 : 2) : new java.util.ArrayList<String>();
-                t.hauteur = Math.max(48, t.lignes.isEmpty() ? 46 : 38 + 10 * t.lignes.size() + 9);
+                t.hauteur = t.lignes.isEmpty() ? 42 : Math.max(42, 33 + 10 * t.lignes.size() + 5);
             }
             long ecoule = maintenant - t.debut;
             if (ecoule >= ENTREE_MS + t.tenueMs + SORTIE_MS) { FILE.remove(t); continue; }
@@ -164,29 +168,14 @@ public final class NotifsEverGreen {
             /* La position suit la cible en douceur : quand une carte part, les autres remontent sans saut. */
             if (Float.isNaN(t.yAff)) t.yAff = -t.hauteur - 4;
             t.yAff += (yCible - t.yAff) * 0.22f;
-            float decalage = (1f - k) * -14f;           // la glissade propre a l'entree et a la sortie
-            int x = (largeurVue - L) / 2;
+            float decalage = (1f - k) * -9f;           // la glissade propre a l'entree et a la sortie
+            int x = "gauche".equals(position) ? 8 : "centre".equals(position) ? (largeurVue - l) / 2 : largeurVue - l - 8;
             int y = Math.round(t.yAff + decalage);
-            dessiner(ctx, t, x, y, k);
+            dessiner(ctx, t, x, y, l, k);
 
             yCible += t.hauteur + ECART;
             rang++;
         }
-    }
-
-    /** La teinte d'une notification : une couleur par famille, comme les apps d'un telephone. */
-    private static int teinte(Toast t) {
-        if ("critique".equals(t.niveau)) return 0xFFEF4444;
-        if ("coins".equals(t.type)) return "bad".equals(t.ton) ? 0xFFFB7185 : "good".equals(t.ton) ? 0xFF4ADE80 : 0xFFFBBF24;
-        if ("achat".equals(t.type)) return 0xFF4ADE80;
-        if ("cadeau".equals(t.type)) return 0xFFF472B6;
-        if ("message".equals(t.type)) return 0xFF60A5FA;
-        if ("ami".equals(t.type)) return 0xFF4ADE80;
-        if ("groupe".equals(t.type)) return 0xFFA78BFA;
-        if ("licence".equals(t.type)) return "bad".equals(t.ton) ? 0xFFEF4444 : 0xFF38BDF8;
-        if ("avertissement".equals(t.niveau)) return 0xFFFBBF24;
-        if ("erreur".equals(t.niveau)) return 0xFFFB7185;
-        return 0xFFA1A1AA;
     }
 
     /** La pastille de categorie, a cote du nom de l'application. */
@@ -202,64 +191,56 @@ public final class NotifsEverGreen {
         return "Info";
     }
 
-    private static final float K_TITRE = 1.12f;
+    /* Une seule palette, neutre, quelle que soit la nature de l'evenement :
+       ni vert pour un gain, ni rouge pour une depense. */
+    private static final int FOND = 0xFF141417;
+    private static final int BORD = 0xFFFFFFFF;
+    private static final int TEXTE = 0xFFF2F2F0;
+    private static final int SECONDAIRE = 0xFFB4B4BA;
+    private static final int DISCRET = 0xFF85858D;
 
-    /** Le titre, tronque pour tenir en largeur une fois agrandi. */
-    private static String titreFit(String titre, int largeur) {
-        if (Draw.largeurGrand(titre, K_TITRE) <= largeur) return titre;
-        String s = titre;
-        while (s.length() > 1 && Draw.largeurGrand(s + "...", K_TITRE) > largeur) s = s.substring(0, s.length() - 1);
-        return s + "...";
+    private static int fondu(int couleur, float k) {
+        /* Sous 8, la police 1.8.9 dessine opaque : on ne descend jamais plus bas. */
+        return Draw.alpha(couleur, Math.max(8, Math.round((couleur >>> 24) * k)));
     }
 
-    /**
-     * Carte facon notification iPhone : verre sombre teinte, coins tres arrondis, pastille d'application,
-     * nom + etiquette + heure, titre en gras et texte dessous.
-     */
-    private static void dessiner(DrawContext ctx, Toast t, int x, int y, float k) {
-        final int ton = teinte(t);
+    /** Carte sombre et translucide : icone, application, categorie, heure, titre, texte. */
+    private static void dessiner(DrawContext ctx, Toast t, int x, int y, int l, float k) {
         final int h = t.hauteur;
-        final int rayon = 12;
+        final int rayon = 10;
 
-        /* Ombre, verre sombre, voile de teinte, lueur du bas, filet teinte et reflet du haut. */
-        Draw.roundRect(ctx, x + 1, y + 4, L, h, rayon, Draw.alpha(0xFF000000, Math.round(90 * k)));
-        Draw.roundRect(ctx, x, y, L, h, rayon, Draw.alpha(0xFF111116, Math.round(232 * k)));
-        Draw.roundRect(ctx, x, y, L, h, rayon, Draw.alpha(ton, Math.round(30 * k)));
-        Draw.vGradient(ctx, x + rayon, y + h / 2, L - 2 * rayon, h / 2 - 1,
-            Draw.alpha(ton, 0), Draw.alpha(ton, Math.round(36 * k)));
-        Draw.roundRing(ctx, x, y, L, h, rayon, Draw.alpha(ton, Math.round(125 * k)));
-        Draw.rect(ctx, x + rayon, y + 1, L - 2 * rayon, 1, Draw.alpha(0xFFFFFFFF, Math.round(46 * k)));
+        /* Deux ombres decalees : plus douce qu'un seul bord franc. */
+        Draw.roundRect(ctx, x - 1, y + 1, l + 2, h + 2, rayon + 1, Draw.alpha(0xFF000000, Math.round(30 * k)));
+        Draw.roundRect(ctx, x, y + 3, l, h, rayon, Draw.alpha(0xFF000000, Math.round(45 * k)));
+        Draw.roundRect(ctx, x, y, l, h, rayon, Draw.alpha(FOND, Math.round(218 * k)));
+        Draw.roundRing(ctx, x, y, l, h, rayon, Draw.alpha(BORD, Math.round(30 * k)));
+        Draw.rect(ctx, x + rayon, y + 1, l - 2 * rayon, 1, Draw.alpha(BORD, Math.round(18 * k)));
 
-        if (k < 0.35f) return;          // le texte n'a pas de fondu : il n'apparait que sur un fond deja visible
+        if (k < 0.2f) return;
 
-        /* Pastille d'application, arrondie et teintee, avec son reflet. */
-        final int ix = x + 10, iy = y + 10;
-        Draw.roundRect(ctx, ix, iy, 28, 28, 8, Draw.alpha(ton, 175));
-        Draw.roundRect(ctx, ix + 1, iy + 1, 26, 13, 7, Draw.alpha(0xFFFFFFFF, 34));
-        Draw.roundRing(ctx, ix, iy, 28, 28, 8, Draw.alpha(0xFFFFFFFF, 70));
-        IconeNotif.dessiner(ctx, t.type, 0xFFFFFFFF, ix + 2, iy + 2);
+        final int ix = x + 8, iy = y + 9;
+        Draw.roundRect(ctx, ix, iy, 24, 24, 7, Draw.alpha(BORD, Math.round(22 * k)));
+        IconeNotif.dessiner(ctx, t.type, fondu(TEXTE, k), ix, iy);
 
-        final int tx = x + 47;
-        final int tw = L - 57;
-        final int ly = y + 9;
+        final int tx = x + 39;
+        final int tw = l - 47;
+        final int ly = y + 8;
 
-        /* Ligne du haut : application, etiquette de categorie, heure a droite. */
-        final String app = appDe(t.type).toUpperCase();
-        Draw.text(ctx, Draw.truncate(app, tw - 60), tx, ly, Draw.TEXT);
         final int hw = Draw.width(t.heure);
-        Draw.textNoShadow(ctx, t.heure, x + L - 10 - hw, ly, Draw.MUTED);
+        Draw.textNoShadow(ctx, t.heure, x + l - 8 - hw, ly, fondu(DISCRET, k));
+        final String app = Draw.truncate(appDe(t.type).toUpperCase(), tw - hw - 6);
+        Draw.textNoShadow(ctx, app, tx, ly, fondu(SECONDAIRE, k));
         final String tag = etiquette(t.type);
-        final int ax = tx + Draw.width(Draw.truncate(app, tw - 60)) + 6;
-        final int tgw = Draw.width(tag) + 9;
-        if (ax + tgw < x + L - 10 - hw - 6) {
-            Draw.roundRect(ctx, ax, ly - 2, tgw, 12, 6, Draw.alpha(ton, 75));
-            Draw.textNoShadow(ctx, tag, ax + 4, ly, Draw.opaque(ton));
+        final int ax = tx + Draw.width(app) + 5;
+        final int tgw = Draw.width(tag) + 8;
+        if (ax + tgw < x + l - 8 - hw - 4) {
+            Draw.roundRect(ctx, ax, ly - 2, tgw, 12, 4, Draw.alpha(BORD, Math.round(18 * k)));
+            Draw.textNoShadow(ctx, tag, ax + 4, ly, fondu(DISCRET, k));
         }
 
-        /* Titre en gras (agrandi), puis le texte. */
-        Draw.grand(ctx, titreFit(t.titre, tw), tx, y + 23, K_TITRE, Draw.TEXT);
+        Draw.textNoShadow(ctx, Draw.truncate(t.titre, tw), tx, y + 21, fondu(TEXTE, k));
         for (int i = 0; i < t.lignes.size(); i++) {
-            Draw.text(ctx, t.lignes.get(i), tx, y + 38 + i * 10, 0xFFB9B9C3);
+            Draw.textNoShadow(ctx, t.lignes.get(i), tx, y + 33 + i * 10, fondu(SECONDAIRE, k));
         }
     }
 
@@ -324,6 +305,10 @@ public final class NotifsEverGreen {
                     /* Une duree illisible ne doit pas empecher de mettre le repere a jour : sinon la meme
                        liste serait relue, et reaffichee, a chaque releve. */
                 }
+            }
+            if (o.has("position") && o.get("position").isJsonPrimitive()) {
+                final String p = o.get("position").getAsString();
+                if ("gauche".equals(p) || "centre".equals(p) || "droite".equals(p)) position = p;
             }
             if (o.has("dernier") && o.get("dernier").isJsonPrimitive()) {
                 String d = o.get("dernier").getAsString();

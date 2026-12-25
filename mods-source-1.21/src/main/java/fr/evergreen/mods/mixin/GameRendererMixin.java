@@ -1,6 +1,7 @@
 package fr.evergreen.mods.mixin;
 
 import fr.evergreen.mods.ModManager;
+import fr.evergreen.mods.mods.WaypointsMod;
 import fr.evergreen.mods.mods.ZoomMod;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.GameRenderer;
@@ -22,6 +23,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(GameRenderer.class)
 public class GameRendererMixin {
+
+    /* Le champ FINAL de l'image du monde, zoom compris : les marques des
+       reperes se placent avec lui. TAIL passe apres le zoom (RETURN). */
+    @Inject(method = "getFov", at = @At("TAIL"), require = 0)
+    private void evergreen$champ(Camera camera, float tickDelta, boolean changing,
+                                 CallbackInfoReturnable<Float> cir) {
+        if (changing) WaypointsMod.champ = cir.getReturnValue();
+    }
 
     /**
      * getFov renvoie un double en 1.21.1.

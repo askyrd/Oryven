@@ -12,6 +12,7 @@
  * Aucune identite n'est envoyee : le relais la tire de la session prouvee.
  */
 
+const { montant } = require("./Montants");
 const { appel } = require("./Relais");
 
 const CLE = /^[A-Za-z0-9_-]{16,64}$/;
@@ -95,7 +96,7 @@ const ROUTES = {
 };
 
 function oc(n) {
-  return Number(n || 0).toLocaleString("fr-FR") + " OC";
+  return montant(n || 0) + " OC";
 }
 
 /** Les refus du serveur, en phrases precises. `r` porte les details utiles. */
@@ -113,12 +114,12 @@ function message(code, r) {
     actif_inconnu: "Cet actif n'existe plus sur le marche.",
     actif_suspendu: "Cet actif est suspendu par son createur : aucun achat pour le moment.",
     liquidite_insuffisante: "Pas assez d'actions disponibles sur le marche"
-      + (d.disponible !== undefined ? " (" + Number(d.disponible).toLocaleString("fr-FR") + " au plus)." : "."),
+      + (d.disponible !== undefined ? " (" + montant(d.disponible) + " au plus)." : "."),
     portefeuille_plein: "Limite atteinte : ton portefeuille detient deja " + (d.max || 3)
       + " actifs differents. Vends-en un pour en acheter un nouveau.",
     solde_insuffisant: "Solde insuffisant" + (d.manque ? " — il te manque " + oc(d.manque) + "." : "."),
     rien_a_vendre: "Tu ne detiens aucune action de cet actif.",
-    actions_insuffisantes: "Tu ne detiens que " + Number(d.detenu || 0).toLocaleString("fr-FR") + " actions de cet actif.",
+    actions_insuffisantes: "Tu ne detiens que " + montant(d.detenu || 0) + " actions de cet actif.",
     symbole_invalide: "Symbole invalide : 3 a 6 lettres majuscules (ex. ORY).",
     nom_invalide: "Nom invalide : 1 a 48 caracteres.",
     champ_trop_long: "Un champ est trop long.",

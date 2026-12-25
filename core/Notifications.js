@@ -1,5 +1,6 @@
 "use strict";
 
+const { montant } = require("./Montants");
 const fs = require("fs");
 const path = require("path");
 
@@ -535,7 +536,7 @@ class Notifications {
          ajout d'administrateur, meme de quelques pieces. */
       const seuil = vu.source === "serveur" ? 1 : SEUIL_CREDIT;
       if (gagne >= seuil) {
-        this.ajouter("coins", gagne.toLocaleString("fr-FR") + " Ory Coins recus",
+        this.ajouter("coins", montant(gagne) + " Ory Coins recus",
           Notifications.origineDuGain(vu.source === "serveur" ? etat.origine : null), "good");
       }
     }
@@ -551,7 +552,7 @@ class Notifications {
       const perdu = avant.coins - vu.coins;
       /* Achat, virement envoye, investissement : le joueur l a fait lui-meme. */
       const parLui = etat.baisse && ["purchase", "transfer", "invest"].includes(etat.baisse.type);
-      this.ajouter("coins", perdu.toLocaleString("fr-FR") + " Ory Coins retires",
+      this.ajouter("coins", montant(perdu) + " Ory Coins retires",
         Notifications.origineDeLaBaisse(etat.baisse), parLui ? "" : "bad");
     }
 

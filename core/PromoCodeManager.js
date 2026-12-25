@@ -34,6 +34,7 @@
  * active, donc le passage a une API ne touche aucune logique metier.
  */
 
+const { montant } = require("./Montants");
 const crypto = require("crypto");
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -259,7 +260,7 @@ class PromoCodeManager {
       ok: true,
       coins: result.coins,
       balance: credited.balance,
-      message: `+${result.coins.toLocaleString("fr-FR")} Ory Coins`,
+      message: `+${montant(result.coins)} Ory Coins`,
     };
   }
 

@@ -43,6 +43,15 @@ HEADER = ("// Declaration generee — surface d'API seulement, aucun comportemen
 
 STUBS = [
 
+("net.minecraft.client", "MouseInput", "public class MouseInput { public int x, y; public void updateMouse() { } public void lockMouse() { } }"),
+
+("net.java.games.input", "Component", "public interface Component { float getPollData(); }"),
+("net.java.games.input", "Controller", "public interface Controller { boolean poll(); void setEventQueueSize(int n); EventQueue getEventQueue(); }"),
+("net.java.games.input", "Mouse", "public abstract class Mouse implements Controller { public Component getX() { return null; } public Component getY() { return null; } }"),
+("net.java.games.input", "Event", "public final class Event { public Component getComponent() { return null; } public long getNanos() { return 0L; } }"),
+("net.java.games.input", "EventQueue", "public final class EventQueue { public boolean getNextEvent(Event e) { return false; } }"),
+("net.java.games.input", "RawInputEnvironmentPlugin", "public class RawInputEnvironmentPlugin { public Controller[] getControllers() { return null; } }"),
+
 # --- Ce que le portage des captures en 1.8.9 a demande (03/10) -------------
 #
 # Meme lecon que la fois precedente : ces classes existent dans le vrai jar
@@ -128,6 +137,7 @@ public class JsonElement {
 
 ("com.google.gson", "JsonArray", """
 public class JsonArray extends JsonElement implements Iterable<JsonElement> {
+    public void add(JsonElement e) { }
     public java.util.Iterator<JsonElement> iterator() { return null; }
     public int size() { return 0; }
     public JsonElement get(int i) { return null; }
@@ -561,6 +571,7 @@ public class ItemStack {
 # --- Minecraft : entites ---
 ("net.minecraft.entity", "Entity", """
 public class Entity {
+    public float getEyeHeight() { return 0f; }
     /* Ajoutes apres que le filet de secours a cesse de compiler le code
        reel : ces membres existent dans le vrai jar 1.8.9 mais manquaient
        ici. Tant que Gradle avait compile recemment, le controle sur stubs
@@ -865,6 +876,10 @@ public enum Perspective { FIRST_PERSON, THIRD_PERSON_BACK, THIRD_PERSON_FRONT }"
 
 ("net.minecraft.client.option", "GameOptions", """
 public class GameOptions {
+    /* Lus par SourisMod et les reperes. */
+    public float sensitivity, fov;
+    public int maxFramerate;
+    public boolean vsync;
     public net.minecraft.client.option.KeyBinding forwardKey;
     public net.minecraft.client.option.KeyBinding backKey;
     public net.minecraft.client.option.KeyBinding leftKey;
@@ -1503,6 +1518,8 @@ public class ServerInfo {
 
 ("net.minecraft.client", "MinecraftClient", """
 public class MinecraftClient {
+    public boolean isIntegratedServerRunning() { return false; }
+    public net.minecraft.entity.Entity getCameraEntity() { return null; }
     /* Ajoutes apres que le filet de secours a cesse de compiler le code
        reel : ces membres existent dans le vrai jar 1.8.9 mais manquaient
        ici. Tant que Gradle avait compile recemment, le controle sur stubs

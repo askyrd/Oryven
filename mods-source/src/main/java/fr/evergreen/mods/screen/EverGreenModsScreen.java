@@ -666,6 +666,17 @@ public class EverGreenModsScreen extends Screen {
                          ModManager.reglable(id),
                          new Runnable() { public void run() { basculer(id); } });
 
+        /* --- Les reperes ont leur propre ecran --- */
+        if ("waypoints".equals(id)) {
+            final int h = cadreLigne(ctx, PAD, y, larg, mouseX, mouseY, "Mes reperes",
+                "Voir, creer, renommer, masquer, supprimer", true);
+            Draw.text(ctx, "Ouvrir >", PAD + larg - 10 - Draw.width("Ouvrir >"), y + 11, Draw.TEXT);
+            hotspots.add(new Hotspot(PAD, y, larg, h, new Runnable() {
+                public void run() { client.setScreen(new ReperesScreen(EverGreenModsScreen.this, null)); }
+            }, "Mes reperes"));
+            y += h + 4;
+        }
+
         /* --- Puis ce que le mod declare --- */
         java.util.List<Reglage> rs = mod == null
             ? java.util.Collections.<Reglage>emptyList() : mod.reglages();

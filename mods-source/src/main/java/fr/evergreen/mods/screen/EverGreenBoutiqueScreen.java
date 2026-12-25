@@ -343,7 +343,7 @@ public class EverGreenBoutiqueScreen extends Screen {
 
         /* Le solde, en haut a droite. */
         if (etat != null) {
-            String solde = String.format(java.util.Locale.FRANCE, "%,d", etat.coins).replace(' ', ' ') + " Ory Coins";
+            String solde = String.format(java.util.Locale.US, "%,d", etat.coins) + " Ory Coins";
             int w = Draw.width(solde) + 20;
             int sx = width - PAD - w;
             Draw.roundRect(ctx, sx, 14, w, 20, 3, Draw.alpha(0xFF141417, 225));
@@ -589,7 +589,7 @@ public class EverGreenBoutiqueScreen extends Screen {
         int cb;
         if (p.equipee) { bas = "EQUIPEE"; cb = Draw.VERT; }
         else if (p.possedee) { bas = coffre ? "Equiper" : "POSSEDEE"; cb = Draw.ACCENT_T; }
-        else { bas = p.prix + " OC"; cb = Draw.GOLD; }
+        else { bas = String.format(java.util.Locale.US, "%,d", p.prix) + " OC"; cb = Draw.GOLD; }
         if (p.equipee) Draw.rect(ctx, x + 5, y + TUILE_H - 11, 3, 3, Draw.VERT);
         Draw.text(ctx, bas, x + (p.equipee ? 11 : 5), y + TUILE_H - 13, cb);
 
@@ -659,7 +659,7 @@ public class EverGreenBoutiqueScreen extends Screen {
                 Draw.centered(ctx, "Il manque " + manque + " OC", bx + bw / 2, by + 6, Draw.MUTED);
             } else {
                 Ui.boutonAccent(ctx, null, bx, by, bw, bh, null,
-                    confirmer ? "CONFIRMER - " + p.prix + " OC" : "ACHETER - " + p.prix + " OC", mouseX, mouseY, null);
+                    confirmer ? "CONFIRMER - " + String.format(java.util.Locale.US, "%,d", p.prix) + " OC" : "ACHETER - " + String.format(java.util.Locale.US, "%,d", p.prix) + " OC", mouseX, mouseY, null);
                 hotspots.add(new Hotspot(bx, by, bw, bh, new Runnable() {
                     public void run() {
                         if (piece.id.equals(arme) && System.currentTimeMillis() < armeJusqua) {

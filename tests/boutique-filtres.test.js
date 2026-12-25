@@ -203,7 +203,7 @@ function boutique(solde) {
     champ.value = "";
     champ.dispatchEvent(new w.Event("change", { bubbles: true }));
     await new Promise((r) => setTimeout(r, 200));
-    ok(/dans ton budget/.test(resume()) && /reste [\d   ]+ OC/.test(resume()),
+    ok(/dans ton budget/.test(resume()) && /reste [\d,   ]+ OC/.test(resume()),
        "il annonce le budget et le reste a payer : " + resume());
 
     ok(erreurs.length === 0, "aucune erreur : " + erreurs.join(" | "));

@@ -1,5 +1,6 @@
 "use strict";
 
+const { montant } = require("./Montants");
 const Animees = require("./CapesAnimees");
 const CapesPhoto = require("./CapesPhoto");
 const { svgPhoto } = require("./cape-photo");
@@ -495,7 +496,7 @@ class ShopManager {
         ok: false,
         error: "solde",
         missing: debited.missing,
-        message: `Il te manque ${debited.missing.toLocaleString("fr-FR")} Ory Coins.`,
+        message: `Il te manque ${montant(debited.missing)} Ory Coins.`,
       };
     }
 

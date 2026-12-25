@@ -245,7 +245,7 @@ public class EverGreenCosmetiquesScreen extends Screen {
            lu, sinon celui depose au lancement. */
         BoutiqueEverGreen.Etat e = etat;
         int coins = e != null ? e.coins : CosmeticState.coins();
-        String solde = String.format(java.util.Locale.FRANCE, "%,d", coins).replace('\u00a0', ' ').replace('\u202f', ' ') + " Ory Coins";
+        String solde = String.format(java.util.Locale.US, "%,d", coins) + " Ory Coins";
         int sw = Draw.width(solde) + 20;
         int sx = width - PAD - sw;
         Draw.roundRect(ctx, sx, PAD - 5, sw, 18, 3, Draw.alpha(Draw.BG2, 225));
@@ -757,7 +757,7 @@ public class EverGreenCosmetiquesScreen extends Screen {
                 Draw.rect(ctx, px + 3, py + tuile - 6, tuile - 6, 2, rar);
                 Draw.text(ctx, Draw.truncate(p.nom, tuile - 6), px + 3, py + tuile - 1,
                           p.possedee ? Draw.TEXT : Draw.TEXT2);
-                String etiquette = p.equipee ? "EQUIPEE" : p.possedee ? "POSSEDEE" : p.prix + " OC";
+                String etiquette = p.equipee ? "EQUIPEE" : p.possedee ? "POSSEDEE" : String.format(java.util.Locale.US, "%,d", p.prix) + " OC";
                 Draw.text(ctx, etiquette, px + 3, py + tuile + 10,
                           p.equipee ? Draw.ACCENT_T : p.possedee ? Draw.TEXT2 : Draw.GOLD);
                 hotspots.add(new Hotspot(px, py, tuile, hTuile, () -> {
@@ -819,7 +819,7 @@ public class EverGreenCosmetiquesScreen extends Screen {
                 Draw.centered(ctx, "Il manque " + manque + " OC", bx + bw / 2, by + 6, Draw.MUTED);
             } else {
                 Ui.boutonAccent(ctx, null, bx, by, bw, bh, null,
-                    (confirmer ? "CONFIRMER - " : "ACHETER - ") + p.prix + " OC", mouseX, mouseY, null);
+                    (confirmer ? "CONFIRMER - " : "ACHETER - ") + String.format(java.util.Locale.US, "%,d", p.prix) + " OC", mouseX, mouseY, null);
                 hotspots.add(new Hotspot(bx, by, bw, bh, () -> {
                     if (piece.id.equals(arme) && System.currentTimeMillis() < armeJusqua) {
                         arme = null;

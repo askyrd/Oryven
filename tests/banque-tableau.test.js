@@ -144,7 +144,7 @@ async function ouvrirBanque(m) {
     ok(dash.dataset.vue === "standard", "Basic : interface standard, meme si la config demande le patrimoine");
     ok(d.getElementById("bkParametres").hidden, "Basic : pas de parametres d'apparence (reserves au Black)");
     ok(!d.getElementById("pwn") && w.PWN === undefined, "un pseudo ou un detail piege n'est pas du balisage");
-    ok(/20\s000/.test(d.querySelector(".bk-pr-montant").textContent), "le solde principal est celui du relais");
+    ok(/20,000/.test(d.querySelector(".bk-pr-montant").textContent), "le solde principal est celui du relais");
     const ref = ((20000 - (10000 + 59 * 100)) * 100) / (10000 + 59 * 100);
     const attendu = "↗ +" + ref.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " %";
     ok(d.querySelector(".bk-principal .inv-var").textContent === attendu,
@@ -206,7 +206,7 @@ async function ouvrirBanque(m) {
     ok(dernier && dernier[1].bankObjectifs.length === 2 && dernier[1].bankObjectifs[1].cible === 5000
        && /^[a-z0-9]{6,24}$/.test(dernier[1].bankObjectifs[0].id), "un objectif ajoute est enregistre dans la config");
     const lignes = [...d.querySelectorAll("#bkObjListe .bk-obj-chiffres")].map((x) => x.textContent);
-    ok(/^2\s000 \/ 2\s000 OC · 100 %$/.test(lignes[0]) && /^1\s000 \/ 5\s000 OC · 20 %$/.test(lignes[1]),
+    ok(/^2,000 \/ 2,000 OC · 100 %$/.test(lignes[0]) && /^1,000 \/ 5,000 OC · 20 %$/.test(lignes[1]),
        "l'epargne (3 000) remplit les objectifs dans l'ordre : 2 000 puis 1 000");
     ok(m.erreurs.length === 0, "aucune erreur dans la page" + (m.erreurs.length ? " : " + m.erreurs.join(" | ") : ""));
   }
@@ -230,7 +230,7 @@ async function ouvrirBanque(m) {
     clic(w, d.getElementById("bkRetour"));
     ok(!!d.querySelector(".bk-pat-total") && !!d.querySelector(".bk-rep") && !d.querySelector(".bk-principal"),
        "l'interface patrimoine a sa propre disposition (total, repartition), pas la meme page recoloree");
-    ok(/27\s000/.test(d.querySelector(".bk-pat-total .bk-pr-montant").textContent),
+    ok(/27,000/.test(d.querySelector(".bk-pat-total .bk-pr-montant").textContent),
        "patrimoine total = courant + epargne + investissements (20 000 + 3 000 + 4 000)");
     ok(d.querySelectorAll(".bk-rep-ligne").length === 3, "repartition en trois comptes");
     ok(m.erreurs.length === 0, "aucune erreur dans la page" + (m.erreurs.length ? " : " + m.erreurs.join(" | ") : ""));

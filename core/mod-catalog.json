@@ -7,7 +7,7 @@
         "id": "waypoints",
         "n": "Waypoints",
         "star": true,
-        "d": "Marquer base, farms, coffres"
+        "d": "B pose un repere, N les gere"
       },
       {
         "id": "coords",

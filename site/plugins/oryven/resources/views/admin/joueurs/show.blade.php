@@ -122,7 +122,7 @@
                 <div class="card-header"><h3 class="h6 mb-0"><i class="bi bi-coin"></i> Ory Coins</h3></div>
                 <div class="card-body">
                     <p class="mb-2">
-                        Solde : <strong>{{ number_format((int) ($w['coins'] ?? 0), 0, ',', ' ') }}</strong> OC
+                        Solde : <strong>{{ number_format((int) ($w['coins'] ?? 0), 0, '.', ',') }}</strong> OC
                         <span class="small text-muted">&middot; temps de jeu credite : {{ intdiv((int) ($w['playtime_ms'] ?? 0), 3600000) }} h</span>
                     </p>
                     <form method="POST" action="{{ route('oryven.admin.joueurs.coins', $j['uuid']) }}" class="row g-2">
