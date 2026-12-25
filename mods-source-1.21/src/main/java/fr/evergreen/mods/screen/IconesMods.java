@@ -62,6 +62,7 @@ public final class IconesMods {
         m.put("nickhider", new long[] { 0x228820080AA00000L, 0x00000AA020082288L });
         m.put("mediaplayer", new long[] { 0x228820082AA80000L, 0x0000AAAA2AA82288L });
         m.put("nohitdelay", new long[] { 0x028008202008AAAAL, 0xAAAA228808200280L });
+        m.put("souris", new long[] { 0x2AA8228822880AA0L, 0x0AA0200820082008L });
         m.put("removeparticles", new long[] { 0x0808222000800000L, 0x0000202022028220L });
         m.put("hitboxes", new long[] { 0x88028AAA8020AAA0L, 0x0AAA08020802A802L });
         m.put("invhud", new long[] { 0xA28A0000A28AA28AL, 0xA28AA28A0000A28AL });
@@ -92,8 +93,6 @@ public final class IconesMods {
     public static boolean dessiner(DrawContext ctx, String id, int x, int y, int pas, int couleur) {
         final long[] bits = id == null ? null : ICONES.get(id);
         if (bits == null || pas <= 0) return false;
-        /* Icone lisse (traits arrondis) : 24 unites sur les 32 de la case, centree. */
-        if (IconesVives.dessiner(ctx, id, x + pas, y + pas, pas * 6, couleur)) return true;
         final int attenue = Draw.alpha(couleur, 110);
         final int ombre = Draw.alpha(0xFF000000, 110);
         final int reflet = Draw.alpha(0xFFFFFFFF, 70);

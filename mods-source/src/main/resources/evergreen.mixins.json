@@ -45,6 +45,7 @@
     "NickHiderMixin",
     "FenetreIconeMixin",
     "NoHitDelayMixin",
+    "SourisMixin",
     "SansParticulesMixin",
     "EtiquetteBadgeMixin",
     "ServerListMixin",

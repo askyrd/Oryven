@@ -31,8 +31,10 @@ const BASE_OF = {
     ofAnimatedTextures: "true",
   },
 };
+/* ofFastMath reste a "false" partout : sa table de sinus passe de 65536 a 4096 pas, et le rayon de
+   visee avance alors par crans de 0,088 degre. Lunar Client le laisse eteint. */
 BASE_OF.equilibre = Object.assign({}, BASE_OF.qualite, {
-  ofSmartAnimations: "true", ofRenderRegions: "true", ofShowGlErrors: "false", ofFastMath: "true",
+  ofSmartAnimations: "true", ofRenderRegions: "true", ofShowGlErrors: "false",
   ofDynamicLights: "3", ofRainSplash: "false",
 });
 BASE_OF.pvp = Object.assign({}, BASE_OF.equilibre, {
@@ -114,6 +116,14 @@ function appliquer121(gameDir, nom) {
   }
 }
 
+/** Nos profils allumaient ofFastMath jusqu'a la 1.36.9. Eteint UNE fois : un joueur qui le rallume le garde. */
+function retirerFastMath(gameDir, dossier) {
+  const fait = path.join(dossier, "visee-precise");
+  if (fs.existsSync(fait)) return;
+  const r = OptionsJeu.poserLignes(gameDir, { ofFastMath: "false" }, "optionsof.txt");
+  if (r.ok) fs.writeFileSync(fait, "1");
+}
+
 /** Applique le profil, une fois par changement. Sans OptiFine (pas d'optionsof.txt) : rien. */
 function appliquer(gameDir, nom) {
   try {
@@ -125,6 +135,7 @@ function appliquer(gameDir, nom) {
     const marque = path.join(dossier, "profil-perf");
     let pose = "";
     try { pose = fs.readFileSync(marque, "utf8").trim(); } catch { /* jamais pose */ }
+    if (pose) retirerFastMath(gameDir, dossier);
     if (pose === nom) return reposerPerdues(gameDir, BASE_VANILLA[nom], DIALECTE_18);
     const a = OptionsJeu.poserLignes(gameDir, BASE_OF[nom], "optionsof.txt");
     if (!a.ok) return a;
@@ -132,6 +143,7 @@ function appliquer(gameDir, nom) {
     if (!b.ok) return b;
     fs.mkdirSync(dossier, { recursive: true });
     fs.writeFileSync(marque, nom);
+    fs.writeFileSync(path.join(dossier, "visee-precise"), "1");
     return { ok: true, change: true };
   } catch (e) {
     return { ok: false, error: String(e && e.message || e) };

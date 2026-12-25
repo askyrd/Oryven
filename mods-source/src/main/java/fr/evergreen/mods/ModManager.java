@@ -1384,6 +1384,7 @@ public final class ModManager {
         reg("removeparticles", RemoveParticlesMod::new);
         reg("pvpmode", PvpModeMod::new);
         reg("nohitdelay",   NoHitDelayMod::new);
+        reg("souris",       SourisMod::new);
         reg("animations17", Animations17Mod::new);
         reg("itemphysics",  ItemPhysicsMod::new);
         reg("tabeditor",    TabEditorMod::new);

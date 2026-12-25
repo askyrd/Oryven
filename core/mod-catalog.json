@@ -193,6 +193,11 @@
         "d": "1.8.9 : plus de delai apres un coup dans le vide, on reclique tout de suite"
       },
       {
+        "id": "souris",
+        "n": "Souris (Raw Input)",
+        "d": "1.8.9 : lit le capteur de la souris comme Lunar, sans acceleration Windows. Outil de calibration dans ses reglages"
+      },
+      {
         "id": "pvpmode",
         "n": "Mode PvP",
         "d": "Graphismes au minimum pour le combat : particules decoratives, objets au sol, ombres, nuages (profil Ultra au prochain lancement)"

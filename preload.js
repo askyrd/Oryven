@@ -362,6 +362,7 @@ contextBridge.exposeInMainWorld("eg", {
 
   /* Mise a jour du launcher (voir main.js, « Mise a jour du launcher »). */
   optionsMcLire:  (v)    => ipcRenderer.invoke("options-mc-lire", v),
+  sourisLunar:    ()     => ipcRenderer.invoke("souris-lunar"),
   optionsMcPoser: (v, p) => ipcRenderer.invoke("options-mc-poser", v, p),
   majEtat:       ()      => ipcRenderer.invoke("maj-etat"),
   majInstaller:  ()      => ipcRenderer.invoke("maj-installer"),

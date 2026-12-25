@@ -3041,6 +3041,9 @@ body.en-jeu *:not(.toast):not(.toast *), body.en-jeu *::before, body.en-jeu *::a
 .vs-opt input[type="checkbox"] { justify-self: start; grid-column: 2; }
 .vs-opt input[type="range"] { width: 100%; accent-color: var(--accent); }
 .vs-opt-nom { color: inherit; }
+.vs-opt[hidden] { display: none; }
+.vs-opt-lunar .vs-opt-nom { color: var(--dim); padding-left: 14px; }
+.vs-opt-lunar-txt { color: var(--dim); line-height: 1.45; }
 .vs-opt-titre { margin: 18px 0 2px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
 .vs-opt select { grid-column: 2; justify-self: start; max-width: 100%; }
 .vs-opt-val { color: var(--dim); text-align: right; font-variant-numeric: tabular-nums; }

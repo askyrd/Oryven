@@ -8245,3 +8245,25 @@ et la plupart des écrans Java. Rien n'a été essayé en jeu.
 
 Les versions 1.28 à 1.36.7 gardent le défaut : un joueur déjà bloqué doit vider le dossier
 `%APPDATA%\EverGreen Client\maj`, launcher fermé, ou réinstaller.
+
+---
+
+# Soixante-et-unième passe — souris de la 1.8.9 comparée à Lunar Client
+
+*25 décembre 2026.*
+
+- **Mesuré sur ce PC** : la sensibilité enregistrée n'est pas la même (0,36619717 ici, 0,26056337
+  dans Lunar), soit 63 % de rotation en plus par compte de souris. Et Windows accélère le pointeur :
+  LWJGL 2 lit le curseur, donc l'accélération arrivait dans la vue. Lunar a une option Raw Mouse Input,
+  activée dans ses réglages.
+- **Mod « Souris »** (1.8.9, allumé d'office) : lit le capteur par Raw Input (JInput, livré avec le
+  jeu). Mode « Vanilla Minecraft » au choix. Si le capteur se tait, le curseur reprend la main.
+- **Outil de calibration** dans ses réglages : lecture, polling, DPI déduit d'un geste, FOV, V-Sync,
+  FPS, comptes et angle du dernier geste.
+- **Launcher** : la page Options Minecraft montre la valeur exacte de Lunar et permet de la reprendre.
+  Le pourcentage affiché est maintenant celui du jeu (il était deux fois trop petit).
+- **ofFastMath** : nos profils l'allumaient, ce qui rend le rayon de visée moins fin. Éteint partout.
+- **Rien à corriger** : formule de rotation, inversion Y, FOV, zoom, regard libre ; le launcher ne
+  touche à aucun réglage de souris de Windows.
+
+Pas vérifié : la comparaison côte à côte avec Lunar, souris en main. Le code de Lunar n'a pas été lu.

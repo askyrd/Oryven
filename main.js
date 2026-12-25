@@ -153,6 +153,8 @@ try {
 } catch { /* sans gravite : la disposition automatique reste utilisee */ }
 /* Boost FPS pour tout le monde : le Performance Engine est allume d'office (le profil PvP l'est deja). */
 if (cfg.mods.perfengine === undefined) { cfg.mods.perfengine = true; try { writeCfg(cfg); } catch { /* ecrit au prochain enregistrement */ } }
+/* La souris lue au capteur, comme Lunar. Le joueur choisit « Vanilla » dans les reglages du mod, ou l'eteint. */
+if (cfg.mods.souris === undefined) { cfg.mods.souris = true; try { writeCfg(cfg); } catch { /* ecrit au prochain enregistrement */ } }
 if (cfg.mods.noblind === undefined) { cfg.mods.noblind = true; try { writeCfg(cfg); } catch { /* ecrit au prochain enregistrement */ } }
 if (cfg.authMode !== "msa" && !(!app.isPackaged && process.env.EVERGREEN_DEV_OFFLINE === "1")) {
   cfg.authMode = "msa";
@@ -240,6 +242,7 @@ function observerNotifs(partiel) {
   }
 }
 const OptionsJeu = require("./core/OptionsJeu");
+const LunarReglages = require("./core/LunarReglages");
 const ProfilsPerf = require("./core/ProfilsPerf");
 const { CosmeticInstaller } = require("./core/CosmeticInstaller");
 const modelesCompagnons = require("./core/ModelesCompagnons");
@@ -5626,6 +5629,8 @@ ipcMain.handle("options-mc-lire", (_e, version) => {
   const v = typeof version === "string" && version.length <= 64 ? version : null;
   return OptionsJeu.lireOptions(gameDirPour(v));
 });
+/* La souris de Lunar Client sur ce PC, en lecture seule : la page des options montre l'ecart. */
+ipcMain.handle("souris-lunar", () => LunarReglages.lireLunar());
 ipcMain.handle("options-mc-poser", (_e, version, patch) => {
   const v = typeof version === "string" && version.length <= 64 ? version : null;
   if (parties.size > 0) {

@@ -223,7 +223,8 @@ const REGLAGES = {
   fov:               { type: "degres",   min: 30, max: 110 },          // stocke (deg - 70) / 40
   guiScale:          { type: "entier",   min: 0,  max: 4 },            // 0 = auto
   gamma:             { type: "reel",     min: 0,  max: 1 },
-  mouseSensitivity:  { type: "reel",     min: 0,  max: 1 },
+  /* Huit decimales : reprendre 0.26056337 de Lunar en l'arrondissant ne donnerait pas la meme rotation. */
+  mouseSensitivity:  { type: "reel",     min: 0,  max: 1, decimales: 8 },
   soundCategory_master: { type: "reel",  min: 0,  max: 1 },
   bobView:           { type: "bool" },                                 // « viewBobbing » etait une cle morte : le fichier dit bobView
   fullscreen:        { type: "bool" },
@@ -294,8 +295,10 @@ const REGLAGES = {
 };
 
 /** Un flottant tel que Java l'ecrit : « 0.5 », « 1.0 », jamais « 1 » ni « 0.30000001 ». */
-function ecrireReel(x) {
-  const s = String(Number(x.toFixed(4)));
+function ecrireReel(x, decimales = 4) {
+  const n = Number(x.toFixed(decimales));
+  /* Sous un millionieme, JavaScript ecrirait « 1e-7 ». */
+  const s = n !== 0 && Math.abs(n) < 1e-6 ? "0.0" : String(n);
   return s.includes(".") ? s : s + ".0";
 }
 
@@ -313,7 +316,7 @@ function formater(cle, v) {
   if (typeof v !== "number" || !Number.isFinite(v) || v < r.min || v > r.max) return null;
   if (r.type === "entier") return Number.isInteger(v) ? String(v) : null;
   if (r.type === "degres") return ecrireReel((Math.round(v) - 70) / 40);
-  return ecrireReel(v);
+  return ecrireReel(v, r.decimales);
 }
 
 /** Pose plusieurs reglages du panneau. Une valeur invalide fait tout refuser. */

@@ -1902,6 +1902,9 @@ function vsOnglet(nom) {
    Options Minecraft (options.txt de la version du panneau)
    -------------------------------------------------------------------- */
 
+/** La sensibilite comme le jeu l'affiche : x 200, tronquee. 0.5 s'y lit « 100 % ». */
+const pourcentSouris = (v) => Math.floor(v * 200 + 1e-6) + " %";
+
 /* La valeur affichee tant que le fichier n'a pas la cle : celle du jeu, pas la
    notre. Rien n'est ecrit tant que le joueur ne touche pas au reglage. */
 const OPTIONS_MC = [
@@ -1915,7 +1918,7 @@ const OPTIONS_MC = [
   { cle: "fov", nom: "Champ de vision", type: "plage", min: 30, max: 110, pas: 1, def: 70, fmt: (v) => v + "°" },
   { cle: "guiScale", nom: "Taille de l'interface", type: "plage", min: 0, max: 4, pas: 1, def: 0, fmt: (v) => (v === 0 ? "Auto" : String(v)) },
   { cle: "gamma", nom: "Luminosite", type: "plage", min: 0, max: 1, pas: 0.05, def: 0.5, fmt: (v) => Math.round(v * 100) + " %" },
-  { cle: "mouseSensitivity", nom: "Sensibilite de la souris", type: "plage", min: 0, max: 1, pas: 0.01, def: 0.5, fmt: (v) => Math.round(v * 100) + " %" },
+  { cle: "mouseSensitivity", nom: "Sensibilite de la souris", type: "plage", min: 0, max: 1, pas: 0.005, def: 0.5, fmt: pourcentSouris },
   { cle: "soundCategory_master", nom: "Volume principal", type: "plage", min: 0, max: 1, pas: 0.05, def: 1, fmt: (v) => Math.round(v * 100) + " %" },
   { cle: "particles", nom: "Particules", type: "plage", min: 0, max: 2, pas: 1, def: 0, fmt: (v) => ["Toutes", "Reduites", "Minimales"][v] },
   { cle: "bobView", nom: "Balancement de la vue", type: "case", def: true },
@@ -2060,8 +2063,40 @@ async function peindreOptionsMc(cible) {
     const liste = rub.options.filter(visible);
     if (!liste.length) continue;
     if (rub.titre) zone.appendChild(el("h4", "vs-opt-titre", rub.titre));
-    for (const o of liste) peindreOptionMc(zone, o, r, poser, mineur);
+    for (const o of liste) {
+      peindreOptionMc(zone, o, r, poser, mineur);
+      if (o.cle === "mouseSensitivity") peindreSourisLunar(zone, o, r, poser, cible);
+    }
   }
+}
+
+/** Degres tournes pour un compte de la souris : la formule du jeu, la meme en 1.8.9 et en 1.21. */
+const degresParCompte = (s) => 8 * Math.pow(s * 0.6 + 0.2, 3) * 0.15;
+
+/** Sous la sensibilite : celle de Lunar sur ce PC, l'ecart reel, et de quoi la reprendre a l'identique. */
+function peindreSourisLunar(zone, o, r, poser, cible) {
+  const ligne = el("div", "vs-opt vs-opt-lunar");
+  ligne.hidden = true;
+  zone.appendChild(ligne);
+  eg.sourisLunar().then((l) => {
+    if (!l || !l.installe || typeof l.sensibilite !== "number") return;
+    const ici = Number(r.valeurs[o.cle] !== undefined ? r.valeurs[o.cle] : o.def);
+    const memes = Math.fround(ici) === Math.fround(l.sensibilite);
+    const ecart = Math.round((degresParCompte(ici) / degresParCompte(l.sensibilite) - 1) * 100);
+    ligne.appendChild(el("span", "vs-opt-nom", "Dans Lunar Client"));
+    ligne.appendChild(el("span", "vs-opt-lunar-txt", pourcentSouris(l.sensibilite) + " (" + l.sensibilite + "). "
+      + (memes ? "Meme valeur ici." : ecart === 0 ? "Ecart infime avec la tienne."
+        : "Ici, la vue tourne " + Math.abs(ecart) + " % " + (ecart > 0 ? "plus" : "moins") + " pour le meme geste.")));
+    if (!memes) {
+      const b = el("button", "btn ghost tight", "Reprendre");
+      b.type = "button";
+      b.addEventListener("click", async () => {
+        if (await poser(o.cle, l.sensibilite, "Sensibilite de Lunar")) peindreOptionsMc(cible);
+      });
+      ligne.appendChild(b);
+    }
+    ligne.hidden = false;
+  }).catch(() => { /* Lunar absent ou illisible : rien a comparer */ });
 }
 
 function peindreOptionMc(zone, o, r, poser, mineur) {

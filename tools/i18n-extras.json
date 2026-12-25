@@ -443,5 +443,14 @@
   "Infos de debogage reduites": "Reduced debug info",
   "Pause quand la fenetre perd le focus": "Pause when the window loses focus",
   "Police Unicode": "Unicode font",
-  "Notifications Realms": "Realms notifications"
+  "Notifications Realms": "Realms notifications",
+  "Dans Lunar Client": "In Lunar Client",
+  "Reprendre": "Use this value",
+  "Sensibilite de Lunar : enregistre.": "Lunar sensitivity: saved.",
+  "{p} % ({v}). Meme valeur ici.": "{p}% ({v}). Same value here.",
+  "{p} % ({v}). Ecart infime avec la tienne.": "{p}% ({v}). Tiny difference from yours.",
+  "{p} % ({v}). Ici, la vue tourne {n} % plus pour le meme geste.": "{p}% ({v}). Here, the view turns {n}% more for the same movement.",
+  "{p} % ({v}). Ici, la vue tourne {n} % moins pour le meme geste.": "{p}% ({v}). Here, the view turns {n}% less for the same movement.",
+  "Souris (Raw Input)": "Mouse (Raw Input)",
+  "1.8.9 : lit le capteur de la souris comme Lunar, sans acceleration Windows. Outil de calibration dans ses reglages": "1.8.9: reads the mouse sensor like Lunar, without Windows acceleration. Calibration tool in its settings"
 }
