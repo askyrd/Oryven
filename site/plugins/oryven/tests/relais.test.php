@@ -355,26 +355,38 @@ $A = bearer('jeton-alice');
 egal([true, 0], [$c['ok'] ?? null, $c['coins'] ?? null], 'portefeuille neuf');
 $horloge += 2 * 3600 * 1000;
 [, $c] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => 3 * 3600 * 1000], $A);
-egal([60, 60], [$c['credited'] ?? null, $c['coins'] ?? null], 'temps de jeu plafonne par l horloge serveur (2 h a 30 par heure = 60)');
+egal(0, $c['credited'] ?? null, 'sans annonce depuis un serveur, le temps declare ne rapporte rien');
+
+/** Le mod annonce toutes les 45 s tant que le jeu est sur un serveur. */
+$surServeur = function (int $ms) use ($r, &$horloge) {
+    $jeton = \Azuriom\Plugin\Oryven\Noyau\Jetons::frapper($r->secret(), \Azuriom\Plugin\Oryven\Noyau\Jetons::PRESENCE,
+        ['u' => ALICE, 'n' => 'Alice', 'x' => $horloge + $ms + 60000]);
+    $annoncer = fn () => appel($r, 'POST', '/v1/presence', ['server' => 'play.exemple.fr'], ['x-evergreen-presence' => $jeton]);
+    $annoncer();
+    for ($reste = $ms; $reste > 0; $reste -= 45000) {
+        $horloge += min(45000, $reste);
+        $annoncer();
+    }
+};
+$surServeur(2 * 3600 * 1000);
+[, $c] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => 1000], $A);
+egal([120, 120], [$c['credited'] ?? null, $c['coins'] ?? null], '2 h sur un serveur a 1 par minute = 120');
 [, $c] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => 3 * 3600 * 1000], $A);
 egal(0, $c['credited'] ?? null, 'rien de plus en rappelant aussitot');
-$horloge += 3600 * 1000;
-[, $c] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => 1800 * 1000], $A);
-egal(15, $c['credited'] ?? null, 'le temps declare ne fait que reduire (30 min = 15)');
 [$st] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => -5], $A);
 egal(400, $st, 'temps negatif refuse');
-/* Attaque du 07/12/2026 : un mois sans jouer se vidait en rafale, un jour
-   par appel. Le reliquat au-dela d'un jour est desormais perdu. */
 $horloge += 30 * 86400000;
-$rafale = 0;
-for ($i = 0; $i < 10; $i++) {
-    [, $c] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => 1e15], $A);
-    $rafale += $c['credited'] ?? 0;
-}
-egal(720, $rafale, 'un mois d absence ne rapporte qu un jour, meme en rafale');
-$horloge += 3600 * 1000;
-[, $c] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => 3600 * 1000], $A);
-egal(30, $c['credited'] ?? null, 'le versement suivant repart normalement (1 h = 30)');
+[, $c] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => 1e15], $A);
+egal(0, $c['credited'] ?? null, 'un mois d absence ne rapporte rien');
+$surServeur(10 * 60000);
+[, $c] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => 1], $A);
+egal(10, $c['credited'] ?? null, 'apres une coupure, seul le temps annonce compte (10 min = 10)');
+$surServeur(665 * 60000);
+[, $c] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => 1], $A);
+egal(665, $c['credited'] ?? null, 'une longue session est payee en entier');
+$surServeur(30 * 60000);
+[, $c] = appel($r, 'POST', '/wallet/claim-playtime', ['played_ms' => 1], $A);
+egal(30, $c['credited'] ?? null, 'le versement suivant repart normalement (30 min = 30)');
 $g->ajusterCoins(ALICE, -750, 'annule la rafale de test');
 
 [$st, $c] = appel($r, 'POST', '/promo/redeem', ['code' => 'pas-un-code'], $A);
@@ -500,7 +512,7 @@ $vieille->executer('CREATE TABLE reglages (cle VARCHAR(64) NOT NULL PRIMARY KEY,
 $vieille->mettreANiveau();
 $cols = array_column($vieille->tous('PRAGMA table_info(presences)'), 'name');
 verifier(in_array('etat', $cols, true) && in_array('depuis', $cols, true), 'mise a niveau : etat et depuis ajoutes');
-egal('8', $vieille->reglage('schema'), 'niveau de schema note (derniere migration : 8)');
+egal('9', $vieille->reglage('schema'), 'niveau de schema note (derniere migration : 9)');
 (new Depot($vieille->pdo()))->mettreANiveau();
 [$st] = appel($r, 'POST', '/friends/remove', ['friendship_id' => $idAmitie], $A);
 egal(200, $st, 'retrait');
@@ -642,7 +654,8 @@ egal([1, 'test', ''], [(int) $b['banni'], $b['motif_ban'], $b['pseudo']], 'ban, 
 egal(true, $c['banned'] ?? null, 'il reste banni apres effacement');
 
 /* Durees de conservation appliquees */
-$tp = $horloge + 10 * 86400000;
+/* Midi : une heure plus tard reste le meme jour, quelle que soit l horloge du test. */
+$tp = intdiv($horloge, 86400000) * 86400000 + 10 * 86400000 + 43200000;
 $vieux = Regles::iso($tp - 4 * 365 * 86400000);
 $recent = Regles::iso($tp - 30 * 86400000);
 $inactif = '11111111-2222-4333-8444-555555555555';

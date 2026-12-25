@@ -6334,7 +6334,7 @@ function avantagesModule(m) {
   const ef = (m && m.effets) || {};
   const a = [];
   if (ef.amis_bonus) a.push("+" + ef.amis_bonus + " amis (" + (10 + ef.amis_bonus) + " au total)");
-  if (ef.coins_heure) a.push(ef.coins_heure + " OC par heure de jeu au lieu de " + ((bankEtat && bankEtat.coins_heure) || 30));
+  if (ef.coins_heure) a.push(ef.coins_heure + " OC par heure sur un serveur au lieu de " + ((bankEtat && bankEtat.coins_heure) || 60));
   if (ef.cosmetiques_mult) a.push("Cosmetiques envoyes x" + ef.cosmetiques_mult, "Cosmetiques recus x" + ef.cosmetiques_mult);
   if (ef.epargne_pct) a.push("Epargne +" + ef.epargne_pct + " %");
   if (ef.reception_pct) a.push("Reception d'argent +" + ef.reception_pct + " %");

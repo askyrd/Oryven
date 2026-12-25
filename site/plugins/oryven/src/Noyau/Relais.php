@@ -852,7 +852,7 @@ final class Relais
     public static function msParCoin(bool $trader): int
     {
         $c = Banque::config();
-        $parHeure = $trader ? (int) ($c['modules']['trader']['coins_heure'] ?? 40) : (int) ($c['coins_heure'] ?? 30);
+        $parHeure = $trader ? (int) ($c['modules']['trader']['coins_heure'] ?? 120) : (int) ($c['coins_heure'] ?? 60);
 
         return intdiv(self::MS_PAR_HEURE, max(1, $parHeure));
     }
@@ -874,28 +874,14 @@ final class Relais
             $w = $this->portefeuilleVerrouille($id['uuid']);
             $avant = (int) $w['coins'];
 
-            if ($w['last_claim_at'] === null) {
-                $this->d->executer('UPDATE portefeuilles SET last_claim_at = ? WHERE uuid = ?', [$t, $id['uuid']]);
-
-                return [200, ['ok' => true, 'credited' => 0, 'coins' => $avant, 'reason' => 'reference_posee']];
-            }
-
-            /* Au-dela d'un jour, le reliquat est PERDU, pas mis de cote. Sans
-               ce recalage, `last_claim_at` n'avancait que du temps consomme :
-               un mois sans jouer se vidait en trente appels d'affilee (3600
-               coins), et le plafond « un jour par versement » ne plafonnait
-               rien. Le launcher verse en cours de partie : un joueur reel ne
-               laisse jamais un jour entier en attente. Attaque du 07/12/2026. */
-            $dernier = max((int) $w['last_claim_at'], $t - self::MAX_CLAIM_MS);
-            $ecoule = min(max(0, $t - $dernier), self::MAX_CLAIM_MS);
-            $accorde = min($ecoule, (int) floor((float) $declare));
-            /* 30 par heure, 40 avec Trader : un coin toutes les 2 min, ou toutes
-               les 90 s. Le temps consomme est celui des coins entiers verses ;
-               le reste attend le versement suivant. Au plafond du compte
-               courant, le temps passe n'est pas mis de cote : il est perdu
-               (« Compte plein »), sinon il retomberait d'un coup plus tard. */
+            /* La duree declaree par le launcher n'est plus qu'un declencheur :
+               seul compte le temps que le RELAIS a lui-meme releve, d'annonce
+               en annonce, pendant que le jeu etait sur un serveur. Le reste
+               d'un coin entame attend le versement suivant. Au plafond du
+               compte courant, le temps n'est pas mis de cote : il est perdu
+               (« Compte plein »). */
             $msParCoin = self::msParCoin($this->banque->moduleActifPour($id['uuid'], 'trader'));
-            $coins = intdiv($accorde, $msParCoin);
+            $coins = intdiv((int) $w['serveur_ms'], $msParCoin);
             if ($coins <= 0) {
                 return [200, ['ok' => true, 'credited' => 0, 'coins' => $avant]];
             }
@@ -904,12 +890,12 @@ final class Relais
             $plafond = $this->banque->plafondCourant($id['uuid']);
             $apres = max($avant, min($avant + $coins, $plafond));
             $this->d->executer(
-                'UPDATE portefeuilles SET coins = ?, playtime_ms = playtime_ms + ?, last_claim_at = ?, pseudo = ? WHERE uuid = ?',
-                [$apres, $consomme, $dernier + $consomme, $id['name'], $id['uuid']]);
+                'UPDATE portefeuilles SET coins = ?, playtime_ms = playtime_ms + ?, serveur_ms = serveur_ms - ?, last_claim_at = ?, pseudo = ? WHERE uuid = ?',
+                [$apres, $consomme, $consomme, $t, $id['name'], $id['uuid']]);
             Banque::journaliserCourant($this->d, $id['uuid'], $avant, $apres, 'temps_de_jeu', '', $t);
             /* Le gain du module Trader a sa propre notification cote launcher. */
             self::ecrireMouvement($this->d, $id['uuid'], $id['name'], $apres - $avant, 'reward',
-                $msParCoin < intdiv(self::MS_PAR_HEURE, max(1, (int) (Banque::config()['coins_heure'] ?? 30))) ? 'temps de jeu (Trader)' : 'temps de jeu',
+                $msParCoin < intdiv(self::MS_PAR_HEURE, max(1, (int) (Banque::config()['coins_heure'] ?? 60))) ? 'temps de jeu (Trader)' : 'temps de jeu',
                 'relais', $t);
 
             $r = ['ok' => true, 'credited' => $apres - $avant, 'coins' => $apres];
@@ -1283,9 +1269,31 @@ final class Relais
             'seen' => $t, 'expire' => $t + self::PRESENCE_TTL_SEC * 1000,
             'etat' => $etat, 'depuis' => $depuis,
         ], ['uuid']);
+        /* Le serveur ANNONCE, pas celui qu'on a garde : le launcher et le menu
+           n'en envoient aucun, ils ne rapportent donc rien. */
+        if ($etat === 'jeu' && trim((string) ($b['server'] ?? '')) !== '') {
+            $this->compterTempsServeur($id, $t);
+        }
         $this->peutEtrePurger();
 
         return [200, ['ok' => true, 'ttl' => self::PRESENCE_TTL_SEC, 'refreshed' => true]];
+    }
+
+    /** Le mod annonce toutes les 45 s : au-dela de cet ecart, il y a eu une coupure. */
+    private const ECART_ANNONCE_MAX_MS = 120000;
+
+    private function compterTempsServeur(array $id, int $t): void
+    {
+        $this->d->transaction(function () use ($id, $t) {
+            self::creerPortefeuille($this->d, $id['uuid'], $id['name'], $t);
+            $w = $this->portefeuilleVerrouille($id['uuid']);
+            $ecart = $w['serveur_vu'] === null ? 0 : $t - (int) $w['serveur_vu'];
+            if ($ecart < 0 || $ecart > self::ECART_ANNONCE_MAX_MS) {
+                $ecart = 0;
+            }
+            $this->d->executer('UPDATE portefeuilles SET serveur_ms = ?, serveur_vu = ? WHERE uuid = ?',
+                [min((int) $w['serveur_ms'] + $ecart, self::MAX_CLAIM_MS), $t, $id['uuid']]);
+        });
     }
 
     private function presenceDepart(string $corps, array $e): array

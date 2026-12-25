@@ -720,10 +720,10 @@ final class Banque
             ],
             'tiers' => $niveaux,
             'subscription_days' => (int) $this->c['abonnement_jours'],
-            'coins_heure' => (int) ($this->c['coins_heure'] ?? 30),
+            'coins_heure' => (int) ($this->c['coins_heure'] ?? 60),
             /* Gain horaire reel du joueur (Trader : 40). */
             'coins_heure_effectif' => (int) (in_array('trader', $this->modulesActifs($uuid, $t), true)
-                ? ($this->c['modules']['trader']['coins_heure'] ?? 40) : ($this->c['coins_heure'] ?? 30)),
+                ? ($this->c['modules']['trader']['coins_heure'] ?? 120) : ($this->c['coins_heure'] ?? 60)),
             'history' => $this->historique($uuid, 40),
             'analysis' => $this->analyseSure($uuid, $coins, $epargne, $t),
         ];

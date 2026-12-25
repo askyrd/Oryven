@@ -163,7 +163,7 @@ $v->installerSchema();
 $v->executer('DROP TABLE messages');
 $v->poserReglage('schema', '7');
 $v->mettreANiveau();
-egal('8', $v->reglage('schema'), 'niveau 7 -> 8');
+egal('9', $v->reglage('schema'), 'niveau 7 -> 9');
 egal(0, (int) $v->un('SELECT COUNT(*) AS n FROM messages')['n'], 'table messages creee');
 
 /* « § » (code de couleur du jeu) et espaces de largeur nulle : retires, pas de fausse alerte ni de texte invisible. */

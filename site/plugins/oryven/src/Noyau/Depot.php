@@ -162,6 +162,8 @@ final class Depot
 
     private bool $schemaAJour = false;
 
+    private bool $tempsServeurAJour = false;
+
     /**
      * Met une base deja installee au niveau du code, sans migration a lancer.
      *
@@ -171,6 +173,37 @@ final class Depot
      * reglages pour ne plus jamais relire la structure.
      */
     public function mettreANiveau(): void
+    {
+        if ($this->tempsServeurAJour) {
+            return;
+        }
+        if ((int) ($this->reglage('schema') ?? '1') < 9) {
+            $this->niveauHuit();
+            $this->ajouterTempsServeur();
+            $this->poserReglage('schema', '9');
+        }
+        $this->tempsServeurAJour = true;
+    }
+
+    /** Niveau 9 : le temps de jeu se compte sur les annonces « sur un serveur ». */
+    private function ajouterTempsServeur(): void
+    {
+        $existantes = [];
+        foreach ($this->tous($this->mysql() ? 'SHOW COLUMNS FROM portefeuilles' : 'PRAGMA table_info(portefeuilles)') as $c) {
+            $existantes[] = strtolower((string) ($c['Field'] ?? $c['name']));
+        }
+        /* Aucune colonne : la table n'existe pas encore, rien a completer. */
+        if ($existantes === []) {
+            return;
+        }
+        foreach (['serveur_ms' => 'BIGINT NOT NULL DEFAULT 0', 'serveur_vu' => 'BIGINT NULL'] as $nom => $type) {
+            if (! in_array($nom, $existantes, true)) {
+                $this->pdo->exec('ALTER TABLE portefeuilles ADD COLUMN '.$nom.' '.$type);
+            }
+        }
+    }
+
+    private function niveauHuit(): void
     {
         if ($this->schemaAJour) {
             return;
@@ -389,6 +422,10 @@ final class Depot
                 'playtime_ms BIGINT NOT NULL DEFAULT 0',
                 'last_claim_at BIGINT NULL',
                 'codes TEXT NULL',
+                /* Temps passe sur un serveur, pas encore verse, et derniere
+                   annonce du jeu comptee (voir Relais::compterTempsServeur). */
+                'serveur_ms BIGINT NOT NULL DEFAULT 0',
+                'serveur_vu BIGINT NULL',
             ], []],
             'transactions' => [[
                 $id,

@@ -224,9 +224,9 @@ function oublierReperes() {
   try { notifs.oublier(); } catch (e) { console.warn("Notifications : " + (e && e.message)); }
 }
 
-function noterMouvementPropre(coins, source) {
+function noterMouvementPropre(coins, source, origine) {
   mouvementPropreA = Date.now();
-  observerNotifs({ coins, source });
+  observerNotifs({ coins, source, origine });
 }
 
 function observerNotifs(partiel) {
@@ -3856,7 +3856,9 @@ async function claimPlaytime(reason) {
 
   /* Le temps de jeu verse est un gain que le joueur connait : on le porte
      au repere pour que la synchronisation ne l'annonce pas comme un credit. */
-  if (Number.isFinite(r.coins)) noterMouvementPropre(r.coins, "serveur");
+  if (Number.isFinite(r.coins)) {
+    noterMouvementPropre(r.coins, "serveur", { type: "reward", description: "temps de jeu" });
+  }
   if (r.credited > 0) {
     for (const w of BrowserWindow.getAllWindows()) {
       if (!w.isDestroyed()) {

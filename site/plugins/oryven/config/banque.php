@@ -90,8 +90,8 @@ return [
         'modules' => [1 => 0, 3 => 24, 6 => 33, 12 => 45],
     ],
 
-    /* Ory Coins gagnes par heure de jeu (Trader : modules.trader.coins_heure). */
-    'coins_heure' => 30,
+    /* Ory Coins gagnes par heure passee sur un serveur (Trader : modules.trader.coins_heure). */
+    'coins_heure' => 60,
 
     /* Une periode d'interets. */
     'interets_periode_h' => 72,
@@ -105,7 +105,7 @@ return [
      *
      *  - extra    : +75 amis (10 + 75 = 85).
      *  - business : cosmetiques envoyes ET recus x2 (selon l'offre de compte).
-     *  - trader   : 40 OC par heure de jeu au lieu de 30, epargne +35 %,
+     *  - trader   : 120 OC par heure sur un serveur au lieu de 60, epargne +35 %,
      *               reception d'argent +15 %.
      *
      * Les pourcentages sont en pour-cent (35 = +35 %) ; le multiplicateur est
@@ -133,7 +133,7 @@ return [
             'prix_mois' => 600,
             'epargne_pct' => 35,
             'reception_pct' => 15,
-            'coins_heure' => 40,
+            'coins_heure' => 120,
             'min_tier' => 'gold',
         ],
     ],

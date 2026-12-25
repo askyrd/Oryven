@@ -108,6 +108,23 @@ function appel(Relais $r, string $chemin, array $corps, string $jeton): array
 
     return [$statut, json_decode(json_encode($donnees), true)];
 }
+/** Le jeu sur un serveur pendant $ms : une annonce toutes les 45 s, comme le mod. */
+function jouer(Relais $r, string $uuid, string $nom, int $ms, string $serveur = 'play.exemple.fr'): void
+{
+    global $horloge;
+    $jeton = \Azuriom\Plugin\Oryven\Noyau\Jetons::frapper($r->secret(), \Azuriom\Plugin\Oryven\Noyau\Jetons::PRESENCE,
+        ['u' => $uuid, 'n' => $nom, 'x' => $horloge + $ms + 60000]);
+    $annoncer = function () use ($r, $jeton, $serveur) {
+        static $i = 0;
+        $r->traiter('POST', '/v1/presence', ['x-evergreen-presence' => $jeton],
+            json_encode(['server' => $serveur, 'version' => '1.8.9']), '10.9.'.intdiv(++$i, 200).'.'.($i % 200));
+    };
+    $annoncer();
+    for ($reste = $ms; $reste > 0; $reste -= 45000) {
+        $horloge += min(45000, $reste);
+        $annoncer();
+    }
+}
 function cle(): string
 {
     return bin2hex(random_bytes(12));
@@ -246,7 +263,7 @@ journalCoherent($d, 'plafond');
 
 /* Temps de jeu au plafond : plus rien, « Compte plein » */
 [$s, $b] = appel($r, '/wallet/claim-playtime', ['played_ms' => 0], 'jeton-bob');
-$horloge += 2 * H;
+jouer($r, BOB, 'Bob_2', 2 * H);
 [$s, $b] = appel($r, '/wallet/claim-playtime', ['played_ms' => 2 * H], 'jeton-bob');
 egal(0, $b['credited'] ?? null, 'compte plein : temps de jeu sans credit');
 egal('compte_plein', $b['reason'] ?? null, 'compte plein : motif annonce');
@@ -503,20 +520,31 @@ journalCoherent($d, 'cosmetiques');
 /* ================================================================ */
 [$d, $r] = monde();
 crediter($d, ALICE, 3000);
-appel($r, '/wallet/claim-playtime', ['played_ms' => 0], 'jeton-alice');
 $horloge += H;
 [, $b] = appel($r, '/wallet/claim-playtime', ['played_ms' => H], 'jeton-alice');
-egal(30, $b['credited'] ?? null, 'sans Trader : 30 par heure de jeu');
+egal(0, $b['credited'] ?? null, 'launcher ouvert sans serveur : rien, quoi qu il declare');
+jouer($r, ALICE, 'Alice', H, '');
+[, $b] = appel($r, '/wallet/claim-playtime', ['played_ms' => H], 'jeton-alice');
+egal(0, $b['credited'] ?? null, 'menu ou solo (aucun serveur annonce) : rien');
+jouer($r, ALICE, 'Alice', 90000);
+[, $b] = appel($r, '/wallet/claim-playtime', ['played_ms' => 1], 'jeton-alice');
+egal(1, $b['credited'] ?? null, '90 s sur un serveur : 1 coin, meme si le launcher declare peu');
+jouer($r, ALICE, 'Alice', 30000);
+[, $b] = appel($r, '/wallet/claim-playtime', ['played_ms' => 1], 'jeton-alice');
+egal(1, $b['credited'] ?? null, 'le reste d un coin entame n est pas perdu');
+jouer($r, ALICE, 'Alice', H);
+[, $b] = appel($r, '/wallet/claim-playtime', ['played_ms' => H], 'jeton-alice');
+egal(60, $b['credited'] ?? null, 'sans Trader : 1 coin par minute sur un serveur');
 appel($r, '/bank/tier', ['tier' => 'gold', 'idempotency_key' => cle()], 'jeton-alice');
 [$s] = appel($r, '/bank/module', ['module' => 'trader', 'idempotency_key' => cle()], 'jeton-alice');
 egal(200, $s, 'Trader achete');
-appel($r, '/wallet/claim-playtime', ['played_ms' => 0], 'jeton-alice');
 $horloge += H;
+jouer($r, ALICE, 'Alice', H);
 [, $b] = appel($r, '/wallet/claim-playtime', ['played_ms' => H], 'jeton-alice');
-egal(40, $b['credited'] ?? null, 'Trader : 40 par heure de jeu (30 sans)');
+egal(120, $b['credited'] ?? null, 'Trader : 2 coins par minute sur un serveur');
 [, $e] = appel($r, '/bank/state', [], 'jeton-alice');
-egal(40, $e['coins_heure_effectif'] ?? null, 'Trader : le gain horaire annonce est 40');
-egal(30, $e['coins_heure'] ?? null, 'le gain de base reste 30');
+egal(120, $e['coins_heure_effectif'] ?? null, 'Trader : le gain horaire annonce est 120');
+egal(60, $e['coins_heure'] ?? null, 'le gain de base reste 60');
 journalCoherent($d, 'Trader horaire');
 
 /* Amis : 10 sans Extra+, 85 avec (+75) */
