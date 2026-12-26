@@ -157,18 +157,18 @@ console.log("\n=== Un jar PERIME est remplace, pas conserve ===");
   const jar = path.join(ROOT, "assets", "mods", "evergreen-mods-mc1.21.11-1.0.0.jar");
   const inst = new FabricInstaller(d, muet);
 
-  ok(inst.modsAJour(jar) === false, "un jar absent n'est pas a jour");
+  ok(inst.modsAJour(jar, "1.21.11") === false, "un jar absent n'est pas a jour");
 
   inst.installMods(jar, "1.21.11");
-  ok(inst.modsAJour(jar) === true, "apres installation, il l'est");
+  ok(inst.modsAJour(jar, "1.21.11") === true, "apres installation, il l'est");
 
   /* Meme nom, contenu different : c'est exactement le cas qui passait. */
-  fs.writeFileSync(path.join(d, "mods", path.basename(jar)), "un vieux jar");
-  ok(inst.modsAJour(jar) === false,
+  fs.writeFileSync(path.join(d, "mods-1.21.11", path.basename(jar)), "un vieux jar");
+  ok(inst.modsAJour(jar, "1.21.11") === false,
      "un jar au bon nom mais perime est reconnu comme perime");
 
   inst.installMods(jar, "1.21.11");
-  ok(inst.modsAJour(jar) === true, "et le remplacement le remet a jour");
+  ok(inst.modsAJour(jar, "1.21.11") === true, "et le remplacement le remet a jour");
 
   fs.rmSync(d, { recursive: true, force: true });
 }
@@ -180,7 +180,7 @@ console.log("\n=== Le lancement verifie la fraicheur du jar ===");
   const i = main.indexOf("async function lancerPartie");
   const bloc = main.slice(i, i + 40000);
 
-  ok(/modsAJour\(jarLivre\)/.test(bloc),
+  ok(/modsAJour\(jarLivre, versionId\)/.test(bloc),
      "lancerPartie interroge modsAJour avant de lancer");
   ok(/Jar de mods perime/.test(bloc),
      "et le remplacement est journalise — un jar echange en silence se cherche longtemps");

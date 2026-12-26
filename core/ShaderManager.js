@@ -36,6 +36,8 @@
 
 const fs = require("fs");
 const path = require("path");
+const { dossierMods } = require("./DossierMods");
+const { convient } = require("./RangementMods");
 
 /** Extensions reconnues comme packs de shaders. */
 const PACK_EXTENSIONS = new Set([".zip"]);
@@ -52,8 +54,9 @@ class ShaderManager {
    * @param {string} gameDir  dossier .minecraft utilise par le launcher
    * @param {object} logger
    */
-  constructor(gameDir, logger = console) {
+  constructor(gameDir, logger = console, mcVersion = null) {
     this.gameDir = gameDir;
+    this.mcVersion = mcVersion;
     this.log = logger;
   }
 
@@ -77,7 +80,7 @@ class ShaderManager {
   }
 
   get modsDir() {
-    return path.join(this.gameDir, "mods");
+    return dossierMods(this.gameDir, this.mcVersion);
   }
 
   /* ------------------------------------------------------------------ */
@@ -119,7 +122,8 @@ class ShaderManager {
        (core/RangementMods.js) et revient avec sa version : il reste installe.
        Sans cela, une partie en 1.21.11 faisait croire OptiFabric desinstalle. */
     try {
-      files = files.concat(fs.readdirSync(path.join(this.gameDir, "mods-autres-versions")));
+      files = files.concat(fs.readdirSync(path.join(this.gameDir, "mods-autres-versions"))
+        .filter((f) => !this.mcVersion || convient(f, this.mcVersion) !== false));
     } catch { /* rien de cote */ }
 
     for (const f of files) {

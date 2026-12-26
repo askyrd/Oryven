@@ -31,6 +31,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { dossierMods, assurer } = require("./DossierMods");
 const https = require("https");
 const crypto = require("crypto");
 
@@ -172,7 +173,7 @@ class IrisInstaller {
     if (!octets.includes(Buffer.from("optifine/Installer", "latin1"))) {
       return { ok: false, error: "Ce jar ne ressemble pas a OptiFine." };
     }
-    const dossier = path.join(this.gameDir, "mods");
+    const dossier = dossierMods(this.gameDir, mcVersion);
     const cible = path.join(dossier, nom);
     const tmp = cible + ".tmp";
     try {
@@ -194,8 +195,7 @@ class IrisInstaller {
   }
 
   async _installerProjets(mcVersion, projets, chargeur, progression) {
-    const dossier = path.join(this.gameDir, "mods");
-    fs.mkdirSync(dossier, { recursive: true });
+    const dossier = assurer(this.gameDir, mcVersion);
     const fichiers = [];
 
     for (const p of projets) {

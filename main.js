@@ -23,7 +23,7 @@ gameLauncher.surFichierCorrompu((etape, nom) => {
 });
 
 let win;
-/* Les parties en cours : processus du jeu -> dossier de jeu.
+/* Les parties en cours : processus du jeu -> { gameDir, mods } (dossiers).
  *
  * Plusieurs instances peuvent tourner ensemble (deux versions, ou deux
  * comptes). Le temps de jeu, lui, ne compte qu'UNE fois tant qu'au moins une
@@ -34,13 +34,15 @@ const parties = new Map();
    sortie du processus le sait ainsi et ne la traite pas comme un plantage. */
 const partiesRevoquees = new WeakSet();
 
-/** Arrete toutes les parties, sur l'objet ChildProcess reel (jamais un pid nu). */
-function tuerParties() {
+/** Arrete les parties, sur l'objet ChildProcess reel (jamais un pid nu).
+ *  Avec un dossier de mods : seulement celles qui s'en servent. */
+function tuerParties(modsDir) {
   let tuees = 0;
-  for (const proc of parties.keys()) {
+  for (const [proc, p] of [...parties]) {
+    if (modsDir !== undefined && p.mods !== modsDir) continue;
     try { proc.kill(); tuees++; } catch { /* deja ferme */ }
+    parties.delete(proc);
   }
-  parties.clear();
   return tuees;
 }
 let cancelAuth = false;
@@ -598,7 +600,7 @@ async function ouvrirDossierJeu(quoi, versionId) {
      pas de chemin generique a detourner. */
   const DOSSIERS = {
     captures: path.join(gameDir, "screenshots"),
-    mods:     path.join(gameDir, "mods"),
+    mods:     dossierMods(gameDir, versionId || cfg.lastVersion),
     /* Le dossier ou deposer un pack. L'ecran Shaders en jeu ne sait
        qu'activer ce qui est deja la ; sans porte vers ce dossier, il fallait
        quitter la partie pour en ajouter un. */
@@ -2039,6 +2041,7 @@ ipcMain.handle("mod-catalog", () => MOD_CATALOG);
  * tout. Voir core/ModsParVersion.js pour le detail des ecarts. */
 const ModsParVersion = require("./core/ModsParVersion");
 const RangementMods = require("./core/RangementMods");
+const { dossierMods, assurer: assurerMods } = require("./core/DossierMods");
 
 ipcMain.handle("mods-versions", () => ModsParVersion.table());
 
@@ -2503,7 +2506,7 @@ ipcMain.handle("java-status", async () => {
    est modifiable dans les options, et un gestionnaire garde en cache un
    chemin qui pourrait ne plus etre le bon. */
 function shaderMgr(versionId) {
-  return new ShaderManager(gameDirPour(versionId), console);
+  return new ShaderManager(gameDirPour(versionId), console, versionId || cfg.lastVersion || null);
 }
 
 /* ------------------------------------------------------------------ */
@@ -2651,7 +2654,7 @@ function autoriserMods(fichiers) {
   /* On retient l'EMPREINTE du fichier pose, pas son nom : un jar renomme
      ou remplace apres coup redevient inconnu. Les entrees d'un autre
      format (anciennes « nom: true ») sont abandonnees au passage. */
-  const modsDir = path.join(gameDirPour(cfg.lastVersion || null), "mods");
+  const modsDir = dossierMods(gameDirPour(cfg.lastVersion || null), cfg.lastVersion);
   const liste = {};
   for (const [nom, h] of Object.entries(modsAutorises())) {
     if (typeof h === "string" && /^[0-9a-f]{64}$/.test(h)) liste[nom] = h;
@@ -4327,7 +4330,11 @@ async function lancerPartie(versionId) {
 
   /* --- Controle des mods avant lancement --- */
   const allow = modsAutorises();
-  const scan = gameLauncher.scanModsFolder(gameDir, allow);
+  /* Cree le dossier de mods de CETTE version, avec ce que le joueur y avait. */
+  const modsDir = dossierMods(gameDir, versionId);
+  try { assurerMods(gameDir, versionId); }
+  catch (e) { console.warn("Dossier de mods non prepare : " + (e && e.message)); }
+  const scan = gameLauncher.scanModsFolder(gameDir, allow, undefined, versionId);
 
   /* Un jar qui porte le NOM du mod EverGreen sans en avoir le contenu.
    *
@@ -4352,28 +4359,28 @@ async function lancerPartie(versionId) {
         ok: false,
         blocked: true,
         usurpateurs: scan.usurpateurs,
-        dir: path.join(gameDir, "mods"),
+        dir: modsDir,
         error: "Lancement bloque : " + scan.usurpateurs.join(", ")
              + " porte le nom du mod Oryven mais n'est pas celui que ce "
              + "launcher installe, et le remplacer a echoue (" + rep.motif
-             + "). Dossier : " + path.join(gameDir, "mods"),
+             + "). Dossier : " + modsDir,
       };
     }
 
     /* Re-controle apres reparation : on ne se fie pas au fait d'avoir
        copie, on verifie que le dossier est redevenu propre. Un jar verrouille
        par un autre processus se serait laisse « copier » sans changer. */
-    const apres = gameLauncher.scanModsFolder(gameDir, allow);
+    const apres = gameLauncher.scanModsFolder(gameDir, allow, undefined, versionId);
     if (apres.usurpateurs && apres.usurpateurs.length) {
       return {
         ok: false,
         blocked: true,
         usurpateurs: apres.usurpateurs,
-        dir: path.join(gameDir, "mods"),
+        dir: modsDir,
         error: "Lancement bloque : " + apres.usurpateurs.join(", ")
              + " porte le nom du mod Oryven sans en avoir le contenu, et "
              + "resiste au remplacement. Ferme le jeu s'il tourne, ou retire "
-             + "le fichier a la main. Dossier : " + path.join(gameDir, "mods"),
+             + "le fichier a la main. Dossier : " + modsDir,
       };
     }
 
@@ -4631,7 +4638,7 @@ async function lancerPartie(versionId) {
        * plantage apres la mise a jour censee le corriger. Les deux fichiers
        * portent le meme nom, rien ne le signalait. */
       const jarLivre = jarModsEmbarque(versionId);
-      if (dejaLa && jarLivre && !fabricInst(versionId).modsAJour(jarLivre)) {
+      if (dejaLa && jarLivre && !fabricInst(versionId).modsAJour(jarLivre, versionId)) {
         console.log("Jar de mods perime pour " + versionId + " — remplacement.");
         try {
           fabricInst(versionId).installMods(jarLivre, versionId);
@@ -4669,7 +4676,13 @@ async function lancerPartie(versionId) {
        cote (jamais supprime) et revient au lancement d'une version qui lui
        va. Voir core/RangementMods.js. */
     try {
-      RangementMods.ranger(gameDir, versionId, console);
+      /* Jamais pendant qu'une partie s'en sert : deplacer un jar la ferait
+         fermer par la surveillance. Et rien a ranger pour une version lancee
+         sans chargeur, ni pour une version qui a son propre dossier. */
+      const occupe = [...parties.values()].some((p) => p.mods === modsDir);
+      if (!occupe && FabricInstaller.modsWorkOn(versionId) && path.basename(modsDir) === "mods") {
+        RangementMods.ranger(gameDir, versionId, console);
+      }
     } catch (e) {
       console.warn("Rangement des mods impossible : " + (e && e.message));
     }
@@ -4723,7 +4736,7 @@ async function lancerPartie(versionId) {
     (code) => {
       fini = true;
       if (proc) parties.delete(proc);
-      finDePartie(gameDir);
+      finDePartie(gameDir, modsDir);
       win && win.webContents.send("game-exit", { code, restantes: parties.size });
     });
 
@@ -4737,7 +4750,7 @@ async function lancerPartie(versionId) {
       return { ok: false, error: "Le jeu s'est ferme des son demarrage. Voir le Journal." };
     }
     const premiere = parties.size === 0;
-    parties.set(proc, gameDir);
+    parties.set(proc, { gameDir, mods: modsDir });
     if (premiere) {
       playtime.start();
       startPlaytimeClaims();
@@ -4753,7 +4766,7 @@ async function lancerPartie(versionId) {
      * Elle ne rend rien impenetrable — le joueur reste administrateur de sa
      * machine et peut lancer Minecraft sans nous. Elle gene serieusement
      * l'opportuniste, et c'est ce qu'on peut honnetement en attendre. */
-    demarrerSurveillance(gameDir);
+    demarrerSurveillance(modsDir);
 
     /* « Invisible » coupe l'annonce a la source.
      *
@@ -4787,7 +4800,7 @@ async function lancerPartie(versionId) {
     /* Le lancement a echoue APRES l'ecriture des cosmetiques : le dossier a
        ete retenu pour une partie qui n'existera pas. */
     if (proc) parties.delete(proc);
-    finDePartie(gameDir);
+    finDePartie(gameDir, modsDir);
     return { ok: false, error: err.message };
   }
 }
@@ -4797,13 +4810,13 @@ async function lancerPartie(versionId) {
  * dossier s'arrete si plus aucune partie ne l'utilise ; le temps de jeu et
  * la presence « en jeu » s'arretent avec la DERNIERE partie.
  */
-function finDePartie(gameDir) {
-  const dossierEncoreUtilise = [...parties.values()].includes(gameDir);
-  if (!dossierEncoreUtilise) {
-    /* Plus de partie dans ce dossier : plus rien a y reecrire. */
+function finDePartie(gameDir, modsDir) {
+  const enCours = [...parties.values()];
+  /* Plus de partie dans ce dossier : plus rien a y reecrire. */
+  if (!enCours.some((p) => p.gameDir === gameDir)) {
     dossiersCosmetiquesEnJeu.delete(gameDir);
-    arreterSurveillance(gameDir);
   }
+  if (!enCours.some((p) => p.mods === modsDir)) arreterSurveillance(modsDir);
   if (parties.size === 0) {
     // Le temps de jeu ne se compte que pendant que Minecraft tourne :
     // laisser le launcher ouvert la nuit ne doit rien rapporter.
@@ -4818,25 +4831,24 @@ function finDePartie(gameDir) {
  * Surveillance anti-triche pendant la partie
  * ------------------------------------------------------------------------ */
 
-/* Une surveillance par dossier de jeu : deux parties dans deux dossiers ont
-   chacune leur dossier mods. */
+/* Une surveillance par dossier de mods : chaque version a le sien. */
 const surveillances = new Map();
 
-function demarrerSurveillance(gameDir) {
-  if (surveillances.has(gameDir)) return;   // deja surveille par une autre partie
+function demarrerSurveillance(modsDir) {
+  if (surveillances.has(modsDir)) return;   // deja surveille par une autre partie
 
   const surveillance = new SurveillanceMods(
-    path.join(gameDir, "mods"),
-    (detail) => reagirAnomalie(detail),
+    modsDir,
+    (detail) => reagirAnomalie(detail, modsDir),
     console);
-  surveillances.set(gameDir, surveillance);
+  surveillances.set(modsDir, surveillance);
   surveillance.demarrer();
 }
 
 /** Arrete la surveillance d'un dossier, ou de tous sans argument. */
-function arreterSurveillance(gameDir) {
+function arreterSurveillance(modsDir) {
   for (const [dossier, surveillance] of surveillances) {
-    if (gameDir !== undefined && dossier !== gameDir) continue;
+    if (modsDir !== undefined && dossier !== modsDir) continue;
     surveillance.arreter();
     surveillances.delete(dossier);
   }
@@ -4850,20 +4862,18 @@ function arreterSurveillance(gameDir) {
  * innocente, comme un antivirus qui met un jar en quarantaine ou un
  * gestionnaire de mods lance a cote.
  */
-function reagirAnomalie(detail) {
+function reagirAnomalie(detail, modsDir) {
   console.warn("Arret du jeu — " + detail.resume);
 
-  /* Toutes les parties : un dossier mods altere ne dit pas laquelle triche. */
+  /* Les parties de CE dossier. Une autre version, qui a le sien, continue. */
+  const dossiers = [...parties.values()].filter((p) => p.mods === modsDir).map((p) => p.gameDir);
   try {
-    tuerParties();
+    tuerParties(modsDir);
   } catch (e) {
     console.error("Arret du jeu impossible :", e.message);
   }
-  dossiersCosmetiquesEnJeu.clear();
-  arreterSurveillance();
-  playtime.stop();
-  stopPlaytimeClaims();
-  majPresence();
+  arreterSurveillance(modsDir);
+  for (const g of new Set(dossiers)) finDePartie(g, modsDir);
 
   for (const w of BrowserWindow.getAllWindows()) {
     if (!w.isDestroyed()) {
@@ -6023,7 +6033,7 @@ ipcMain.handle("friends-remove", (_e, friendshipId) => {
 ipcMain.handle("security-audit", () => {
   const wc = win ? win.webContents.getLastWebPreferences() : {};
   const gameDir = gameDirPour(null);
-  const scan = gameLauncher.scanModsFolder(gameDir, modsAutorises());
+  const scan = gameLauncher.scanModsFolder(gameDir, modsAutorises(), undefined, cfg.lastVersion);
   const extra = String(cfg.extraJvm || "").split(/\s+/).filter(Boolean);
   const screened = gameLauncher.screenJvmArgs(extra);
 

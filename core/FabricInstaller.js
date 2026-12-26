@@ -41,6 +41,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 const https = require("https");
 const path = require("path");
+const { dossierMods, assurer } = require("./DossierMods");
 const { URL } = require("url");
 
 /** Hotes autorises. Meme discipline que pour les telechargements Mojang. */
@@ -274,11 +275,11 @@ class FabricInstaller {
    *
    * @returns {boolean} vrai si le jar en place est identique au livre
    */
-  modsAJour(jarPath) {
+  modsAJour(jarPath, mcVersion) {
     if (!jarPath) return false;
     try {
       const attendu = fs.statSync(jarPath).size;
-      const pose = path.join(this.gameDir, "mods", path.basename(jarPath));
+      const pose = path.join(dossierMods(this.gameDir, mcVersion), path.basename(jarPath));
       if (!fs.existsSync(pose)) return false;
       if (fs.statSync(pose).size !== attendu) return false;
       const empreinte = (f) =>
@@ -553,9 +554,9 @@ class FabricInstaller {
       return { ok: false, error: "jar introuvable", path: jarPath };
     }
 
-    const modsDir = path.join(this.gameDir, "mods");
+    const modsDir = dossierMods(this.gameDir, mcVersion);
     try {
-      fs.mkdirSync(modsDir, { recursive: true });
+      assurer(this.gameDir, mcVersion);
 
       // On retire les versions precedentes avant de copier : laisser deux
       // jars EverGreen cote a cote ferait charger deux fois les memes mods,
@@ -614,7 +615,7 @@ class FabricInstaller {
 
     let modsJar = null;
     try {
-      const modsDir = path.join(this.gameDir, "mods");
+      const modsDir = dossierMods(this.gameDir, mcVersion);
       modsJar = fs.readdirSync(modsDir)
         .find((f) => /^evergreen-mods.*\.jar$/i.test(f)) || null;
     } catch { /* dossier absent */ }

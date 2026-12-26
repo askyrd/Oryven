@@ -9,6 +9,7 @@
 const https = require("https");
 const fs = require("fs");
 const path = require("path");
+const { dossierMods } = require("./core/DossierMods");
 const os = require("os");
 const crypto = require("crypto");
 const { spawn, execFile } = require("child_process");
@@ -1239,8 +1240,8 @@ function empreinteFichier(chemin) {
  *                que le joueur veut, un usurpateur est soit une tentative
  *                deliberee, soit un jar perime d'une version anterieure.
  */
-function scanModsFolder(gameDir, allowlist, racineAssets) {
-  const dir = path.join(gameDir, "mods");
+function scanModsFolder(gameDir, allowlist, racineAssets, mcVersion) {
+  const dir = dossierMods(gameDir, mcVersion);
   const vide = { jars: [], unknown: [], usurpateurs: [] };
   if (!fs.existsSync(dir)) return vide;
 
@@ -1706,7 +1707,7 @@ async function launch(opts, onProgress, onLog, onExit) {
   );
 
   /* --- Controle des mods presents --- */
-  const mods = scanModsFolder(gameDir, modsAllowlist);
+  const mods = scanModsFolder(gameDir, modsAllowlist, undefined, versionAffichee || versionId);
 
   /* --- Classpath --- */
   const cp = prep.classpath.concat([prep.clientJar]).join(process.platform === "win32" ? ";" : ":");
@@ -1770,6 +1771,8 @@ async function launch(opts, onProgress, onLog, onExit) {
     "-Djdk.attach.allowAttachSelf=false",
     "-Dlog4j2.formatMsgNoLookups=true", // Log4Shell, log4j 2.10 et suivants
     ...ConfigLog4j.arguments(gameDir, vj.libraries), // Log4Shell, avant 2.10
+    /* Chaque version a son dossier de mods (core/DossierMods.js). */
+    "-Dfabric.modsFolder=" + dossierMods(gameDir, versionAffichee || versionId),
   ];
 
   /* Le durcissement vient APRES les arguments du profil, pas avant : pour
