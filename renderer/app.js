@@ -6022,6 +6022,9 @@ async function renderBank() {
   requestAnimationFrame(() => {
     const d = $("bkDash");
     if (!d || $("bank").classList.contains("on") === false) return;
+    /* Une rubrique ouverte (Epargne, virement...) masque le tableau de bord :
+       il est alors vide a l'ecran et c'est normal. */
+    if (!$("bkPanneau").hidden) return;
     if (d.offsetHeight < 20) {
       bankMessage("Diagnostic banque : tableau de bord vide (" + d.children.length + " blocs, vue "
         + d.dataset.vue + ", corps " + ($("bankCorps").hidden ? "cache" : "visible")
