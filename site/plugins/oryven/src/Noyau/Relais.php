@@ -85,6 +85,21 @@ final class Relais
         '/invest/sell' => ['normal', true, ['POST' => 'investVendre']],
         '/invest/create' => ['normal', true, ['POST' => 'investCreer']],
         '/invest/manage' => ['normal', true, ['POST' => 'investGerer']],
+        '/dgfo/etat' => ['lecture', true, ['POST' => 'dgfoEtat']],
+        '/dgfo/recherche' => ['lecture', true, ['POST' => 'dgfoRecherche']],
+        '/dgfo/joueur' => ['lecture', true, ['POST' => 'dgfoJoueur']],
+        '/dgfo/historique' => ['lecture', true, ['POST' => 'dgfoHistorique']],
+        '/dgfo/achats' => ['lecture', true, ['POST' => 'dgfoAchats']],
+        '/dgfo/abonnements' => ['lecture', true, ['POST' => 'dgfoAbonnements']],
+        '/dgfo/virements' => ['lecture', true, ['POST' => 'dgfoVirements']],
+        '/dgfo/cosmetiques' => ['lecture', true, ['POST' => 'dgfoCosmetiques']],
+        '/dgfo/investissements' => ['lecture', true, ['POST' => 'dgfoInvestissements']],
+        '/dgfo/compte' => ['lecture', true, ['POST' => 'dgfoCompte']],
+        '/dgfo/journal' => ['lecture', true, ['POST' => 'dgfoJournal']],
+        '/dgfo/retirer' => ['normal', true, ['POST' => 'dgfoRetirer']],
+        '/dgfo/geler' => ['normal', true, ['POST' => 'dgfoGeler']],
+        '/dgfo/degeler' => ['normal', true, ['POST' => 'dgfoDegeler']],
+        '/dgfo/cosmetique-retirer' => ['normal', true, ['POST' => 'dgfoCosmetiqueRetirer']],
         '/chat/send' => ['normal', true, ['POST' => 'chatEnvoyer']],
         '/chat/thread' => ['normal', true, ['POST' => 'chatFil']],
         '/chat/unread' => ['normal', true, ['POST' => 'chatNonLus']],
@@ -126,10 +141,13 @@ final class Relais
         $this->banque = new Banque($this->d, fn () => $this->maintenant(), fn (string $p) => ($this->mojangNom)($p),
             $options['banque'] ?? null);
         $this->invest = new Invest($this->d, fn () => $this->maintenant(), $this->banque, $options['invest'] ?? null);
+        $this->dgfo = new Dgfo($this->d, fn () => $this->maintenant(), $this->banque, $this->catalogue, $options['dgfo'] ?? null);
         $this->social = new Social($this->d, fn () => $this->maintenant(), $this->banque);
     }
 
     private Social $social;
+
+    private Dgfo $dgfo;
 
     private Banque $banque;
 
@@ -807,7 +825,7 @@ final class Relais
     }
 
     public static function ecrireMouvement(Depot $d, string $uuid, string $pseudo, int $montant, string $type,
-        string $description, string $auteur, int $maintenant): void
+        string $description, string $auteur, int $maintenant, ?string $uid = null): void
     {
         if ($montant === 0) {
             return;
@@ -815,13 +833,15 @@ final class Relais
         $d->inserer('transactions', [
             'uuid' => $uuid, 'pseudo' => $pseudo, 'montant' => $montant, 'type' => $type,
             'description' => mb_substr($description, 0, 200), 'auteur' => mb_substr($auteur, 0, 64),
-            'cree_le' => Regles::iso($maintenant),
+            'cree_le' => Regles::iso($maintenant), 'uid' => $uid ?? Depot::uuid(),
         ]);
     }
 
     private function portefeuille(string $corps, array $e, array $id): array
     {
         $this->offrirAction($id);
+        $b = self::json($corps) ?? [];
+        $this->dgfo->avisLus($id['uuid'], $b['avis_lu'] ?? null);
         self::creerPortefeuille($this->d, $id['uuid'], $id['name'], $this->maintenant());
         $w = $this->d->un('SELECT * FROM portefeuilles WHERE uuid = ?', [$id['uuid']]);
         /* D'ou vient le dernier gain : le launcher le dit dans sa notification
@@ -840,6 +860,11 @@ final class Relais
             'redeemed_codes' => count(json_decode((string) $w['codes'], true) ?: []),
             'dernier_gain' => $g ? ['type' => (string) $g['type'], 'description' => mb_substr((string) $g['description'], 0, 80)] : null,
             'derniere_baisse' => $p ? ['type' => (string) $p['type'], 'description' => mb_substr((string) $p['description'], 0, 80)] : null,
+            /* Operations administratives a annoncer au joueur. */
+            'avis' => $this->dgfo->avisNonLus($id['uuid']),
+            /* Affiche ou non la section DGFO. Ce n'est qu'un affichage : chaque
+               route /dgfo/ verifie elle-meme la permission. */
+            'dgfo' => $this->dgfo->permissionsDe($id['uuid']) !== [],
         ]];
     }
 
@@ -971,6 +996,9 @@ final class Relais
             $t = $this->maintenant();
             self::creerPortefeuille($this->d, $id['uuid'], $id['name'], $t);
             $w = $this->portefeuilleVerrouille($id['uuid']);
+            if ($this->banque->estGele($id['uuid'])) {
+                return [403, ['ok' => false, 'error' => 'compte_gele']];
+            }
 
             if ($this->d->un('SELECT 1 AS x FROM cosmetiques WHERE uuid = ? AND cosmetic_id = ?', [$id['uuid'], $piece['id']])) {
                 return [409, ['ok' => false, 'error' => 'deja_possede']];
@@ -984,13 +1012,14 @@ final class Relais
             }
 
             $apres = $avant - $prix;
+            $achat = Depot::uuid();
             $this->d->executer('UPDATE portefeuilles SET coins = ? WHERE uuid = ?', [$apres, $id['uuid']]);
-            Banque::journaliserCourant($this->d, $id['uuid'], $avant, $apres, 'achat_boutique', $piece['id'], $t);
+            Banque::journaliserCourant($this->d, $id['uuid'], $avant, $apres, 'achat_boutique', $piece['id'], $t, null, $achat);
             $this->d->inserer('cosmetiques', [
                 'uuid' => $id['uuid'], 'cosmetic_id' => $piece['id'], 'pseudo' => $id['name'],
                 'origine' => 'achat', 'acquis_le' => Regles::iso($t),
             ]);
-            self::ecrireMouvement($this->d, $id['uuid'], $id['name'], -$prix, 'purchase', 'achat '.$piece['id'], 'relais', $t);
+            self::ecrireMouvement($this->d, $id['uuid'], $id['name'], -$prix, 'purchase', 'achat '.$piece['id'], 'relais', $t, $achat);
 
             return [200, ['ok' => true, 'item' => $piece, 'coins' => $apres]];
         });
@@ -1078,6 +1107,92 @@ final class Relais
         $b = $this->banqueCorps($corps);
 
         return $b === null ? self::mauvaisJson() : $this->banque->reglages($id, $b);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* DGFO (voir Dgfo.php : la permission y est verifiee a chaque appel)   */
+    /* ------------------------------------------------------------------ */
+
+    private function dgfo(string $action, string $corps, array $id): array
+    {
+        $b = $this->banqueCorps($corps);
+
+        return $b === null ? self::mauvaisJson() : $this->dgfo->traiter($action, $id, $b);
+    }
+
+    private function dgfoEtat(string $corps, array $e, array $id): array
+    {
+        return $this->dgfo('etat', $corps, $id);
+    }
+
+    private function dgfoRecherche(string $corps, array $e, array $id): array
+    {
+        return $this->dgfo('recherche', $corps, $id);
+    }
+
+    private function dgfoJoueur(string $corps, array $e, array $id): array
+    {
+        return $this->dgfo('joueur', $corps, $id);
+    }
+
+    private function dgfoHistorique(string $corps, array $e, array $id): array
+    {
+        return $this->dgfo('historique', $corps, $id);
+    }
+
+    private function dgfoAchats(string $corps, array $e, array $id): array
+    {
+        return $this->dgfo('achats', $corps, $id);
+    }
+
+    private function dgfoAbonnements(string $corps, array $e, array $id): array
+    {
+        return $this->dgfo('abonnements', $corps, $id);
+    }
+
+    private function dgfoVirements(string $corps, array $e, array $id): array
+    {
+        return $this->dgfo('virements', $corps, $id);
+    }
+
+    private function dgfoCosmetiques(string $corps, array $e, array $id): array
+    {
+        return $this->dgfo('cosmetiques', $corps, $id);
+    }
+
+    private function dgfoInvestissements(string $corps, array $e, array $id): array
+    {
+        return $this->dgfo('investissements', $corps, $id);
+    }
+
+    private function dgfoCompte(string $corps, array $e, array $id): array
+    {
+        return $this->dgfo('compte', $corps, $id);
+    }
+
+    private function dgfoJournal(string $corps, array $e, array $id): array
+    {
+        return $this->dgfo('journal', $corps, $id);
+    }
+
+    private function dgfoRetirer(string $corps, array $e, array $id): array
+    {
+        return $this->dgfo('retirer', $corps, $id);
+    }
+
+    private function dgfoGeler(string $corps, array $e, array $id): array
+    {
+        return $this->dgfo('geler', $corps, $id);
+    }
+
+    private function dgfoDegeler(string $corps, array $e, array $id): array
+    {
+        return $this->dgfo('degeler', $corps, $id);
+    }
+
+    private function dgfoCosmetiqueRetirer(string $corps, array $e, array $id): array
+    {
+        return $this->dgfo('cosmetique-retirer', $corps, $id);
     }
 
     /* ------------------------------------------------------------------ */

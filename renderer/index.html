@@ -185,6 +185,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v3H4z M4 9h16v2H4z M4 13h11v2H4z M4 17h11v2H4z"/></svg>
         <span class="nav-label">Journal</span>
       </button>
+      <button class="nav" data-go="dgfo" data-label="DGFO" aria-label="DGFO, Direction Générale des Fonds Oryven" title="DGFO" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l9 5v2H3V7z M5 11h2v6H5z M9 11h2v6H9z M13 11h2v6h-2z M17 11h2v6h-2z M3 19h18v3H3z"/></svg>
+        <span class="nav-label">DGFO</span>
+      </button>
       <button class="nav" data-go="security" data-label="Securite" aria-label="Securite" title="Securite" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 5v7c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V5z"/></svg>
         <span class="nav-label">Securite</span>
@@ -721,7 +725,9 @@
 
         <div id="bankCorps" hidden>
           <div class="bank-gel" id="bankGel" hidden>
+            <strong class="bank-gel-titre">COMPTE GELÉ</strong>
             <p>Ton compte en banque est <strong>gele</strong> par un administrateur : aucune operation (envoi, reception, epargne, abonnement) n'est acceptee pour le moment.</p>
+            <p class="bank-gel-motif" id="bankGelMotif" data-no-i18n hidden></p>
           </div>
 
           <!-- Le tableau de bord : construit par le script (bkPeindre), en
@@ -756,6 +762,8 @@
               </div>
               <h3 class="sec">Mes limites</h3>
               <div class="board bank-limites" id="bankLimites"></div>
+              <h3 class="sec">Identifiants</h3>
+              <div class="board" id="bankIdentifiants"></div>
             </div>
 
             <div class="bk-pan" data-pan="epargne" hidden>
@@ -874,6 +882,36 @@
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- DGFO : visible seulement avec une permission accordee depuis le site.
+           Le contenu est construit par renderer/dgfo.js. -->
+      <section id="dgfo" class="view" data-no-i18n>
+        <div class="head">
+          <div>
+            <span class="eyebrow">Direction Générale des Fonds Oryven</span>
+            <h1>DGFO</h1>
+            <p class="lead">Comptes, opérations et économie d'Oryven. Chaque action est enregistrée.</p>
+          </div>
+          <div class="head-tools">
+            <button class="btn ghost tight" id="dgRelire">Actualiser</button>
+          </div>
+        </div>
+        <p class="bank-msg bad" id="dgMsg" role="status" hidden></p>
+        <div id="dgCorps" hidden>
+          <form class="dg-recherche" id="dgForme" role="search">
+            <input type="search" class="inv-recherche" id="dgRecherche" maxlength="80" placeholder="Rechercher un joueur, UUID, transaction..." aria-label="Rechercher un joueur, UUID, transaction" spellcheck="false" autocomplete="off">
+            <button class="btn tight" type="submit">Rechercher</button>
+          </form>
+          <div class="dg-propositions" id="dgPropositions"></div>
+          <div class="inv-onglets" role="tablist" aria-label="Sections de la DGFO">
+            <button class="inv-onglet on" role="tab" data-dg-tab="vue">Vue d'ensemble</button>
+            <button class="inv-onglet" role="tab" data-dg-tab="fiche" hidden>Fiche</button>
+            <button class="inv-onglet" role="tab" data-dg-tab="compte">Compte DGFO</button>
+            <button class="inv-onglet" role="tab" data-dg-tab="journal">Journal</button>
+          </div>
+          <div class="dg-zone" id="dgZone"></div>
         </div>
       </section>
 
@@ -1419,6 +1457,24 @@
   </div>
 </div>
 
+<div class="modal" id="dgModal" hidden data-no-i18n>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="dgQuestion">
+    <h2 id="dgQuestion"></h2>
+    <p class="modal-lead" id="dgAide"></p>
+    <label class="dg-champ" id="dgMontantBloc">Montant
+      <input type="text" id="dgMontant" class="claim-input" inputmode="numeric" autocomplete="off" placeholder="25,000">
+    </label>
+    <label class="dg-champ">Raison (obligatoire)
+      <input type="text" id="dgMotif" class="claim-input" maxlength="200" autocomplete="off">
+    </label>
+    <p class="dg-erreur" id="dgErreur" role="alert"></p>
+    <div class="modal-actions">
+      <button class="btn ghost tight" id="dgNon">Annuler</button>
+      <button class="btn tight" id="dgOui">Confirmer</button>
+    </div>
+  </div>
+</div>
+
 <!--
   Choix de la duree d'engagement (1, 3, 6, 12 mois). Les prix viennent du
   relais, jamais calcules ici. Un bandeau d'avertissement s'affiche quand on
@@ -1737,6 +1793,7 @@
 <script src="i18n-en.js"></script>
 <script src="i18n.js"></script>
 <script src="app.js"></script>
+<script src="dgfo.js"></script>
 
 </body>
 </html>

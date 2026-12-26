@@ -101,6 +101,7 @@ const TYPES = new Set([
   "achat",      // confirmation d'achat
   "cadeau",     // cosmetique offert par un administrateur
   "systeme",
+  "banque",     // operation administrative sur le compte (DGFO)
 ]);
 
 class Notifications {
@@ -549,7 +550,9 @@ class Notifications {
        Meme condition de source que la hausse — le portefeuille local n'est
        pas celui du serveur. */
     if (memeSource && vu.source === "serveur" && vu.coins != null
-        && avant.coins != null && vu.coins < avant.coins) {
+        && avant.coins != null && vu.coins < avant.coins
+        /* Un retrait de la DGFO a son propre avis, avec le montant exact. */
+        && !(etat.baisse && etat.baisse.type === "dgfo")) {
       const perdu = avant.coins - vu.coins;
       /* Achat, virement envoye, investissement : le joueur l a fait lui-meme. */
       const parLui = etat.baisse && ["purchase", "transfer", "invest"].includes(etat.baisse.type);

@@ -117,6 +117,15 @@ class JoueursController extends Controller
             'Compte banque degele.');
     }
 
+    /** Permissions DGFO : la seule porte par laquelle elles s'accordent. */
+    public function dgfo(Request $request, string $uuid)
+    {
+        $choisies = array_filter((array) $request->input('permissions', []), 'is_string');
+
+        return $this->agir($uuid, fn (Gestion $g) => $g->reglerDgfo($uuid, $choisies, (string) $request->input('motif', '')),
+            $choisies ? 'Permissions DGFO enregistrees.' : 'Acces DGFO retire.');
+    }
+
     /** Telecharge toutes les donnees du joueur en JSON (demande d'acces RGPD). */
     public function exporter(string $uuid)
     {

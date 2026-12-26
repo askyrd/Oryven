@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Lance les tests PHP du relais (banque, relais, social) et l'injection de
+ * Lance les tests PHP du relais (banque, relais, social, dgfo) et l'injection de
  * fautes, avec un PHP trouve tout seul.
  *
  *   node tools/test-php.js          npm run test:php
@@ -26,7 +26,7 @@ const { php, env } = p;
 
 let echecs = 0;
 const T = path.join(ROOT, "site", "plugins", "oryven", "tests");
-for (const f of ["banque.test.php", "relais.test.php", "social.test.php"]) {
+for (const f of ["banque.test.php", "relais.test.php", "social.test.php", "dgfo.test.php"]) {
   const r = spawnSync(php, [path.join(T, f)], { env, encoding: "utf8" });
   const fin = (r.stdout + r.stderr).trim().split(/\r?\n/).filter((l) => /verifications|ECHEC|Fatal/.test(l)).slice(-6);
   console.log((r.status === 0 ? "ok     " : "ECHEC  ") + f + " — " + (fin.pop() || "").trim());

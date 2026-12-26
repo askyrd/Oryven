@@ -211,11 +211,26 @@ final class Invest
         }
         $d->executer('DELETE FROM invest_positions WHERE uuid = ?', [$uuid]);
         $d->executer('DELETE FROM invest_ordres WHERE uuid = ?', [$uuid]);
-        foreach ($d->tous('SELECT id FROM invest_actifs WHERE owner_uuid = ? AND reserve_actions >= actions_total', [$uuid]) as $a) {
-            $d->executer('DELETE FROM invest_prix WHERE actif_id = ?', [(int) $a['id']]);
-            $d->executer('DELETE FROM invest_actifs WHERE id = ?', [(int) $a['id']]);
+        foreach ($d->tous('SELECT * FROM invest_actifs WHERE owner_uuid = ? AND reserve_actions >= actions_total', [$uuid]) as $a) {
+            self::archiver($d, ['owner_uuid' => 'efface'] + $a, Jetons::maintenantMs());
         }
+        $d->executer("UPDATE invest_actifs_archives SET owner_uuid = 'efface' WHERE owner_uuid = ?", [$uuid]);
         $d->executer("UPDATE invest_actifs SET owner_uuid = 'efface' WHERE owner_uuid = ?", [$uuid]);
+    }
+
+    /**
+     * Retire un actif du marche en gardant sa trace : la fiche part aux
+     * archives, les prix et les ordres restent en base.
+     */
+    private static function archiver(Depot $d, array $a, int $t): void
+    {
+        $d->inserer('invest_actifs_archives', [
+            'actif_id' => (int) $a['id'], 'uid' => (string) ($a['uid'] ?? ''), 'symbole' => $a['symbole'], 'nom' => $a['nom'],
+            'description' => $a['description'], 'owner_uuid' => $a['owner_uuid'], 'actions_total' => (int) $a['actions_total'],
+            'prix_final' => self::prix((int) $a['reserve_oc'], (int) $a['reserve_actions']),
+            'cree_le' => (int) $a['cree_le'], 'supprime_le' => $t,
+        ]);
+        $d->executer('DELETE FROM invest_actifs WHERE id = ?', [(int) $a['id']]);
     }
 
     /* ------------------------------------------------------------------ */
@@ -223,7 +238,7 @@ final class Invest
     /* ------------------------------------------------------------------ */
 
     /** Prix instantane affiche : reserve_oc / reserve_actions, arrondi. */
-    private static function prix(int $ro, int $ra): int
+    public static function prix(int $ro, int $ra): int
     {
         if ($ra <= 0) {
             return 0;
@@ -1169,8 +1184,7 @@ final class Invest
                     if ($circulation > 0) {
                         return self::refus(409, 'actif_detenu', ['circulation' => $circulation]);
                     }
-                    $this->d->executer('DELETE FROM invest_prix WHERE actif_id = ?', [$actifId]);
-                    $this->d->executer('DELETE FROM invest_actifs WHERE id = ?', [$actifId]);
+                    self::archiver($this->d, $a, $this->maintenant());
 
                     return [200, ['ok' => true, 'supprime' => true]];
 

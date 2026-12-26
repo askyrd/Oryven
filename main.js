@@ -256,6 +256,7 @@ const { DiscordRpc, activite: activiteDiscord } = require("./core/DiscordRpc");
 const { createWalletClient } = require("./core/WalletManager");
 const { createBankClient, droitHorsLigne } = require("./core/Banque");
 const { createInvestClient } = require("./core/Invest");
+const { createDgfoClient, OPERATIONS: OPERATIONS_DGFO } = require("./core/Dgfo");
 const { createSocialClient, ROUTES: ROUTES_SOCIAL } = require("./core/Social");
 const MAJ = require("./core/Updater");
 const { preparerMiseAJour } = require("./core/MajLanceur");
@@ -2852,6 +2853,21 @@ ipcMain.handle("shader-open-folder", async () => {
  * produit. Les deux portes passent desormais par les fonctions ci-dessous.
  */
 
+/* Avis administratifs (DGFO) : montres une fois, puis confirmes au relais au
+   releve suivant. Un avis que le relais n'a pas encore su lu ne se remontre pas. */
+const avisMontres = new Set();
+let avisAConfirmer = [];
+function montrerAvis(liste) {
+  for (const a of Array.isArray(liste) ? liste : []) {
+    if (!a || typeof a.uid !== "string" || typeof a.texte !== "string") continue;
+    if (!avisMontres.has(a.uid)) {
+      avisMontres.add(a.uid);
+      notifs.ajouter("banque", "ORYVEN BANQUE", a.texte);
+    }
+    if (!avisAConfirmer.includes(a.uid)) avisAConfirmer.push(a.uid);
+  }
+}
+
 /** Solde et codes consommes, de la source qui fait foi dans le mode courant. */
 async function portefeuille() {
   if (!liveSession) {
@@ -2860,11 +2876,14 @@ async function portefeuille() {
        auquel on n'a plus acces. */
     shop.soldeServeur = null;
     return { balance: currency.balance, redeemedCodes: promo.redeemedCount(),
-             source: "local" };
+             source: "local", dgfo: false };
   }
 
-  const w = await walletRelay.get();
+  const lus = avisAConfirmer.slice(0, 10);
+  const w = await walletRelay.get(lus);
   if (w.ok) {
+    avisAConfirmer = avisAConfirmer.filter((u) => !lus.includes(u));
+    montrerAvis(w.avis);
     /* Retenu pour la boutique : c'est sur ce solde-la qu'elle decide ce qui
        est abordable, et non sur `currency` qui ne bouge plus dans ce mode. */
     shop.soldeServeur = w.coins;
@@ -2872,7 +2891,7 @@ async function portefeuille() {
     // installation : c'est ce compteur-la qui fait foi ici.
     return { balance: w.coins, redeemedCodes: w.redeemed_codes || 0,
              source: "serveur", origine: w.dernier_gain || null,
-             baisse: w.derniere_baisse || null };
+             baisse: w.derniere_baisse || null, dgfo: w.dgfo === true };
   }
 
   /* Relais muet, mais session bien vivante.
@@ -2982,7 +3001,7 @@ async function acheterPiece(id) {
    a un portefeuille serveur. */
 ipcMain.handle("wallet-get", async () => {
   const depart = Date.now();
-  const { balance, redeemedCodes, source, origine, baisse } = await portefeuille();
+  const { balance, redeemedCodes, source, origine, baisse, dgfo } = await portefeuille();
   /* La SOURCE compte autant que le chiffre. Le launcher a deux
      portefeuilles, et au demarrage le premier releve tombe avant que la
      session relais existe : il rend le local, le suivant rend le serveur.
@@ -3002,6 +3021,8 @@ ipcMain.handle("wallet-get", async () => {
     collection: cosmetics.stats(),
     redeemedCodes,
     totalCodes: promoHashes.entries.length,
+    /* undefined quand le relais n'a pas repondu : l'interface garde ce qu'elle sait. */
+    dgfo,
   };
 });
 
@@ -5179,6 +5200,21 @@ ipcMain.handle("invest-op", async (_e, op, donnees) => {
     }
   }
   return r;
+});
+
+/* DGFO : le relais verifie permission, limites et soldes a chaque appel. Le
+   launcher n'envoie que des demandes de forme verifiee (core/Dgfo.js). */
+const dgfo = createDgfoClient(relayPost);
+ipcMain.handle("dgfo-op", async (_e, op, donnees) => {
+  if (typeof op !== "string" || !Object.prototype.hasOwnProperty.call(OPERATIONS_DGFO, op)) {
+    return { ok: false, error: "forme", message: "Opération inconnue." };
+  }
+  if (!donnees || typeof donnees !== "object" || Array.isArray(donnees)) {
+    return { ok: false, error: "forme", message: "Demande invalide." };
+  }
+  const ferme = banqueFermee();
+  if (ferme) return { ...ferme, message: "La DGFO demande un compte Microsoft avec une licence Minecraft valide." };
+  return await dgfo.operation(op, donnees);
 });
 
 /* ================================================================== */

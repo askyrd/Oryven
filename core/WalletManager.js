@@ -37,8 +37,9 @@ function createWalletClient(postJson, baseUrl = DEFAULT_BASE_URL) {
   const call = appel(postJson, baseUrl);
 
   return {
-    get() {
-      return call("/wallet/get", {});
+    /** @param {string[]} [avisLus] avis administratifs deja montres au joueur */
+    get(avisLus) {
+      return call("/wallet/get", Array.isArray(avisLus) && avisLus.length ? { avis_lu: avisLus.slice(0, 10) } : {});
     },
 
     /**

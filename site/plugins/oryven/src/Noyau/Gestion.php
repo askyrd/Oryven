@@ -42,6 +42,8 @@ final class Gestion
     private function joueurExistant(string $uuid): array
     {
         $this->exiger(Regles::estUuid($uuid), 'UUID invalide.');
+        /* Avant toute transaction : une mise a niveau de table la fermerait. */
+        $this->d->mettreANiveau();
         $j = $this->d->un('SELECT * FROM joueurs WHERE uuid = ?', [strtolower($uuid)]);
         $this->exiger($j !== null, 'Joueur inconnu.');
 
@@ -168,6 +170,7 @@ final class Gestion
             'actions' => $this->d->tous('SELECT * FROM actions_admin WHERE cible_uuid = ? ORDER BY id DESC LIMIT 50', [$uuid]),
             'amis' => (int) ($this->d->un("SELECT COUNT(*) AS n FROM amities WHERE status = 'accepted' AND (requester_id = ? OR addressee_id = ?)",
                 [$uuid, $uuid])['n'] ?? 0),
+            'dgfo' => Dgfo::permissionsBrutes($this->d, $uuid),
             'en_ligne' => $this->d->un('SELECT version, server FROM presences WHERE uuid = ? AND expire > ?', [$uuid, $t]),
         ];
     }
@@ -180,6 +183,7 @@ final class Gestion
     public function ajouterParPseudo(string $pseudo): string
     {
         $pseudo = trim($pseudo);
+        $this->d->mettreANiveau();
         $this->exiger(Regles::estPseudo($pseudo), 'Pseudo Minecraft invalide (3 a 16 lettres, chiffres ou _).');
         $r = ($this->mojangNom)($pseudo);
         $this->exiger($r['statut'] !== 204 && $r['statut'] !== 404, 'Aucun compte Minecraft ne porte ce pseudo.');
@@ -324,7 +328,7 @@ final class Gestion
             /* Ouvre le compte (ligne « ouverture ») s'il ne l'etait pas, sans
                mouvement puisque le solde ne change pas. */
             Banque::journaliserCourant($this->d, $j['uuid'], $coins, $coins, 'ouverture', '', $t);
-            $this->d->executer('UPDATE accounts SET gele = 1 WHERE uuid = ?', [$j['uuid']]);
+            Dgfo::appliquerGel($this->d, $j, true, $motif, $t, ['agent_pseudo' => $this->admin]);
             $this->tracer('gel', $j, 'compte banque gele', $motif);
         });
     }
@@ -333,8 +337,26 @@ final class Gestion
     {
         $j = $this->joueurExistant($uuid);
         $this->d->mettreANiveau();
-        $this->d->executer('UPDATE accounts SET gele = 0 WHERE uuid = ?', [$j['uuid']]);
-        $this->tracer('degel', $j, 'compte banque degele', $motif);
+        $this->d->transaction(function () use ($j, $motif) {
+            Dgfo::appliquerGel($this->d, $j, false, $motif, $this->maintenant(), ['agent_pseudo' => $this->admin]);
+            $this->tracer('degel', $j, 'compte banque degele', $motif);
+        });
+    }
+
+    /**
+     * Permissions DGFO d'un joueur (voir Dgfo.php). Seul ce panneau les
+     * accorde : aucune route du relais ne permet de les modifier.
+     */
+    public function reglerDgfo(string $uuid, array $permissions, string $motif = ''): void
+    {
+        $j = $this->joueurExistant($uuid);
+        $choisies = array_values(array_intersect(Dgfo::PERMISSIONS, array_map('strval', $permissions)));
+        $this->d->transaction(function () use ($j, $choisies, $motif) {
+            $avant = Dgfo::permissionsBrutes($this->d, $j['uuid']);
+            Dgfo::accorder($this->d, $j, $choisies, $this->admin, trim($motif), $this->maintenant());
+            $this->tracer('dgfo', $j, 'permissions DGFO : '.($choisies ? implode(', ', $choisies) : 'aucune')
+                .' (avant : '.($avant ? implode(', ', $avant) : 'aucune').')', $motif);
+        });
     }
 
     /**
@@ -394,6 +416,7 @@ final class Gestion
             'cosmetiques' => $this->d->tous('SELECT cosmetic_id, origine, acquis_le FROM cosmetiques WHERE uuid = ? ORDER BY acquis_le', [$id]),
             'amities' => $this->d->tous('SELECT requester_id, requester_pseudo, addressee_id, addressee_pseudo, status, cree_le FROM amities WHERE requester_id = ? OR addressee_id = ?', [$id, $id]),
             'lancements' => $this->d->tous('SELECT horodatage, resultat, licence_au_moment FROM connexions WHERE uuid = ? ORDER BY id', [$id]),
+            'operations_dgfo' => $this->d->tous('SELECT uid, type, montant, detail, motif, cree_le FROM dgfo_operations WHERE cible_uuid = ? ORDER BY id', [$id]),
             'presence' => $this->d->un('SELECT name, version, server, seen FROM presences WHERE uuid = ?', [$id]),
         ];
     }
@@ -423,6 +446,7 @@ final class Gestion
         } else {
             $d->executer('DELETE FROM joueurs WHERE uuid = ?', [$uuid]);
         }
+        Dgfo::effacer($d, $uuid);
         $d->executer("UPDATE actions_admin SET cible_pseudo = '' WHERE cible_uuid = ?", [$uuid]);
     }
 

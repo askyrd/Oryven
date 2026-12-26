@@ -3191,3 +3191,80 @@ body.en-jeu *:not(.toast):not(.toast *), body.en-jeu *::before, body.en-jeu *::a
 
 /* Neige de Noel : par-dessus tout, sans jamais intercepter un clic. */
 #neige { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 2147483000; }
+
+/* ==========================================================================
+   DGFO : administratif et sobre. Gris et blanc ; la couleur ne sert qu'aux
+   etats (actif, gele).
+   ========================================================================== */
+#dgfo .inv-onglet.on { border-bottom-color: var(--text); }
+#dgfo .inv-filtre.on { color: var(--text); border-color: var(--dim); background: var(--surface2); }
+.dg-recherche { display: flex; gap: 10px; }
+.dg-recherche .inv-recherche { flex: 1; min-width: 0; margin: 0; padding: 12px 14px; }
+.dg-recherche .inv-recherche:focus { border-color: var(--accent); }
+.dg-propositions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.dg-propositions:not(:empty) { margin-top: 12px; }
+.dg-propositions .dg-carte { width: 100%; }
+.dg-zone, .dg-sous { display: flex; flex-direction: column; gap: 14px; }
+.dg-zone { margin-top: 16px; }
+.dg-deux { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.dg-carte { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.dg-titre { margin: 0; font-size: 14px; font-weight: 650; color: var(--text); }
+.dg-carte .hint { margin: 0; }
+.dg-discret { color: var(--muted); }
+.dg-central-ligne { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
+.dg-valeur { font-size: 16px; font-weight: 650; color: var(--text); font-variant-numeric: tabular-nums; }
+.dg-tuiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+.dg-tuile { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.dg-jauge { height: 6px; overflow: hidden; background: var(--surface2); border-radius: 999px; }
+.dg-jauge > span { display: block; height: 100%; background: var(--text2); border-radius: inherit; }
+.dg-faits { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 18px; margin: 0; font-size: 13.5px; }
+.dg-faits dt { color: var(--muted); }
+.dg-faits dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.dg-table { overflow-x: auto; }
+.dg-table table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.dg-table th { padding: 8px 18px 8px 0; font-weight: 600; text-align: left; white-space: nowrap; color: var(--muted); border-bottom: 1px solid var(--line2); }
+.dg-table td { padding: 9px 18px 9px 0; color: var(--text2); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.dg-table td:first-child { white-space: nowrap; }
+.dg-table tr:last-child td { border-bottom: 0; }
+.dg-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dg-table td.num { color: var(--text); }
+.dg-badge { display: inline-block; padding: 2px 9px; font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--text2); background: var(--surface2); border: 1px solid var(--line2); border-radius: 999px; }
+.dg-badge.ok { color: var(--ok); }
+.dg-badge.alerte { color: var(--danger); }
+.dg-uuid, .dg-lien { padding: 0; font: inherit; text-align: left; color: var(--text); background: none; border: 0; cursor: pointer; }
+.dg-uuid { font-family: var(--data); font-size: 12px; color: var(--text2); }
+.dg-uuid:hover, .dg-lien:hover { color: var(--accent-t); text-decoration: underline; }
+.dg-vide { margin: 0; padding: 10px 0; color: var(--muted); font-size: 13.5px; }
+.dg-pages { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.dg-tete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+.dg-tete-nom { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dg-tete-nom h2 { margin: 0 6px 0 0; font-family: var(--display); font-size: 22px; font-weight: 700; color: var(--text); }
+.dg-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.dg-gel { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 12px 16px; font-size: 13.5px; color: var(--text2); background: color-mix(in srgb, var(--danger) 8%, var(--surface)); border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--line)); border-radius: var(--radius); }
+.dg-gel strong { color: var(--text); }
+.dg-parts { display: flex; gap: 2px; height: 10px; overflow: hidden; background: var(--surface2); border-radius: 999px; }
+.dg-part { flex: 1 1 0; min-width: 3px; }
+.dg-part-a { background: var(--text); }
+.dg-part-b { background: var(--accent); }
+.dg-part-c { background: var(--dim); }
+.dg-legende { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 13px; color: var(--text2); }
+.dg-leg { display: inline-flex; align-items: center; gap: 7px; }
+.dg-leg i { width: 9px; height: 9px; border-radius: 3px; }
+.dg-leg strong { color: var(--text); }
+.dg-champ { display: block; margin-top: 14px; font-size: 13px; color: var(--text2); }
+.dg-champ[hidden] { display: none; }
+.dg-champ input { display: block; width: 100%; margin-top: 6px; }
+.dg-erreur { margin: 12px 0 0; font-size: 13px; color: var(--danger); }
+.dg-erreur:empty { display: none; }
+
+/* Banque : raison du gel, identifiants. */
+.bank-gel-titre { display: block; margin-bottom: 4px; letter-spacing: .04em; }
+.bank-gel-motif { margin-top: 6px; }
+.board-val.bk-uuid { font-family: var(--data); font-size: 12.5px; user-select: text; overflow-wrap: anywhere; }
+
+/* Avis de la banque : gris et blanc, sans couleur d'alerte. */
+.toast.toast-banque { background: rgba(18, 18, 20, .82); border-color: rgba(255, 255, 255, .16); }
+.toast-banque .toast-ic { font-family: var(--display); font-weight: 800; color: #0D0D0E; background: #F4F4F5; }
+.toast-banque .toast-title { font-size: 12px; letter-spacing: .08em; }
+.toast-entete { margin-top: 3px; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.toast-banque .toast-note { color: var(--text); }

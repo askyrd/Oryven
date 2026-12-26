@@ -261,6 +261,9 @@ contextBridge.exposeInMainWorld("eg", {
   investState:   ()      => ipcRenderer.invoke("invest-state"),
   investOp:      (op, d) => ipcRenderer.invoke("invest-op", op, d),
 
+  /* DGFO : jamais en cache. Le relais verifie la permission a chaque appel. */
+  dgfoOp:        (op, d) => ipcRenderer.invoke("dgfo-op", op, d),
+
   /* Combien de joueurs utilisent le launcher, la maintenant. */
   enLigne:       ()      => ipcRenderer.invoke("en-ligne"),
 

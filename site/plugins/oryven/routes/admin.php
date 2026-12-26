@@ -17,6 +17,7 @@ Route::prefix('joueurs')->name('joueurs.')->controller(JoueursController::class)
     Route::post('/{uuid}/debannir', 'debannir')->name('debannir');
     Route::post('/{uuid}/geler', 'geler')->name('geler');
     Route::post('/{uuid}/degeler', 'degeler')->name('degeler');
+    Route::post('/{uuid}/dgfo', 'dgfo')->name('dgfo');
     Route::post('/{uuid}/coins', 'coins')->name('coins');
     Route::post('/{uuid}/effacer', 'effacer')->name('effacer');
     Route::post('/{uuid}/exporter', 'exporter')->name('exporter');

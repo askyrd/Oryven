@@ -116,7 +116,7 @@ console.log("\n=== Chaque eg.X() appele est expose ===");
    * que personne n'appelle est de la surface offerte pour rien. Ce qu'il
    * fallait corriger, c'est la definition du renderer, pas le code. Les deux
    * fichiers tournent dans la meme fenetre et atteignent le meme `window.eg`. */
-  const appeles = jeu(/\beg\.([A-Za-z_$][\w$]*)/g, app + "\n" + bridge);
+  const appeles = jeu(/\beg\.([A-Za-z_$][\w$]*)/g, app + "\n" + bridge + "\n" + lire("renderer/dgfo.js"));
 
   const absents = manquants(appeles, exposes);
   ok(absents.length === 0,

@@ -456,5 +456,18 @@
   "Commission sur ton actif (Invest)": "Commission on your asset (Invest)",
   "Commission sur ton actif (Invest).": "Commission on your asset (Invest).",
   "Frais ({total} dont {part} au createur)": "Fees ({total} including {part} to the creator)",
-  "{total} dont {part} au createur": "{total} including {part} to the creator"
+  "{total} dont {part} au createur": "{total} including {part} to the creator",
+  "Une opération administrative a été effectuée sur votre compte.": "An administrative operation was carried out on your account.",
+  "{n} Ory Coins ont été retirés de votre compte.": "{n} Ory Coins were removed from your account.",
+  "Votre compte bancaire a été temporairement gelé. Raison : {motif}": "Your bank account has been temporarily frozen. Reason: {motif}",
+  "Votre compte bancaire a été dégelé.": "Your bank account has been unfrozen.",
+  "Le cosmétique {nom} a été retiré de votre compte.": "The cosmetic {nom} was removed from your account.",
+  "COMPTE GELÉ": "ACCOUNT FROZEN",
+  "Identifiants": "Identifiers",
+  "UUID du compte": "Account UUID",
+  "UUID de la carte": "Card UUID",
+  "Operation administrative (DGFO)": "Administrative operation (DGFO)",
+  "Remboursement": "Refund",
+  "Module": "Module",
+  "Fin d'abonnement": "Subscription ended"
 }

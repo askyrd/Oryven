@@ -182,7 +182,19 @@ function majAccesAdmin(v) {
   if (!estAdmin && currentView() === "security") go("home");
 }
 
+/* La section DGFO n'existe que pour qui a une permission, accordee depuis le
+   panneau du site. Ceci n'est que l'affichage : le relais verifie la
+   permission a chaque demande. */
+let accesDgfo = false;
+function majAccesDgfo(v) {
+  accesDgfo = !!v;
+  const btn = document.querySelector('.nav[data-go="dgfo"]');
+  if (btn) btn.hidden = !accesDgfo;
+  if (!accesDgfo && currentView() === "dgfo") go("home");
+}
+
 function go(id) {
+  if (id === "dgfo" && !accesDgfo) id = "home";
   /* Acces direct interdit aux non-admins, meme par un data-go ou une vue
      restauree au demarrage. */
   if (id === "security" && !estAdmin) id = "home";
@@ -199,6 +211,7 @@ function go(id) {
   if (id === "friends") renderFriends();
   if (id === "bank") { bkFermerPanneau(); renderBank(); }
   if (id === "invest") renderInvest();
+  if (id === "dgfo") renderDgfo();
   if (id === "skins") renderSkins();
   if (id === "home") renderHomeFriends();
   majVideoAccueil();
@@ -5589,6 +5602,7 @@ const NOTIF_ICONES = {
   achat: "\u{1F6CD}",
   cadeau: "\u{1F381}",
   systeme: "ℹ",
+  banque: "\u{1F3DB}",
 };
 
 function notifDate(iso) {
@@ -5667,8 +5681,10 @@ eg.onNotifNouvelle((n) => {
   /* Le toast en plus du journal : une notification qui arrive pendant qu'on
      regarde l'ecran doit se voir sans ouvrir de menu. */
   /* Un clic ouvre ce que la notification annonce. */
-  const ouvrir = n && { ami: "friends", message: "friends", groupe: "friends", coins: "bank", achat: "bank" }[n.type];
-  if (n && n.titre) notify(n.titre, n.note || "", n.ton || "", ouvrir ? { action: () => go(ouvrir) } : undefined);
+  const ouvrir = n && { ami: "friends", message: "friends", groupe: "friends", coins: "bank", achat: "bank", banque: "bank" }[n.type];
+  const opts = ouvrir ? { action: () => go(ouvrir) } : {};
+  if (n && n.type === "banque") { opts.banque = true; opts.entete = "Une opération administrative a été effectuée sur votre compte."; }
+  if (n && n.titre) notify(n.titre, n.note || "", n.ton || "", opts);
   rafraichirNotifs();
 });
 
@@ -5696,13 +5712,14 @@ function notify(title, note, kind, opts) {
   if (!box) return;
   const action = opts && typeof opts.action === "function" ? opts.action : null;
 
-  const el0 = el("div", "toast" + (kind ? " " + kind : "") + (action ? " cliquable" : ""));
+  const el0 = el("div", "toast" + (kind ? " " + kind : "") + (action ? " cliquable" : "") + (opts && opts.banque ? " toast-banque" : ""));
   el0.setAttribute("role", kind === "bad" ? "alert" : "status");
-  el0.appendChild(el("div", "toast-ic", (opts && opts.icone) || iconeNotif(title, note, kind)));
+  el0.appendChild(el("div", "toast-ic", opts && opts.banque ? "O" : (opts && opts.icone) || iconeNotif(title, note, kind)));
   const txt = el("div", "toast-txt");
   const tete = el("div", "toast-tete");
   tete.append(el("span", "toast-title", title), el("span", "toast-heure", "maintenant"));
   txt.appendChild(tete);
+  if (opts && opts.entete) txt.appendChild(el("div", "toast-entete", opts.entete));
   if (note) txt.appendChild(el("div", "toast-note", note));
   el0.appendChild(txt);
   box.appendChild(el0);
@@ -5749,6 +5766,7 @@ async function refreshWallet() {
   try {
     const avant = soldeVu ? wallet.balance : null;
     wallet = await eg.walletGet();
+    if (typeof wallet.dgfo === "boolean") majAccesDgfo(wallet.dgfo);
     soldeVu = true;
     const delta = Number.isFinite(avant) ? wallet.balance - avant : 0;
     paintCoins(delta > 0);
@@ -5834,6 +5852,10 @@ const LIBELLES_OPERATION = {
   code_promo: "Code promotionnel",
   achat_boutique: "Achat en boutique",
   ajustement_admin: "Ajustement de l'administration",
+  dgfo_retrait: "Operation administrative (DGFO)",
+  remboursement: "Remboursement",
+  module: "Module",
+  abonnement_fin: "Fin d'abonnement",
   invest_achat: "Achat d'actions (Invest)",
   invest_vente: "Vente d'actions (Invest)",
   invest_commission: "Commission sur ton actif (Invest)",
@@ -5913,6 +5935,11 @@ function bankPeindre() {
   /* Gel administratif : banniere visible, operations verrouillees. */
   $("bankGel").hidden = !e.frozen;
   bankGelAppliquer(!!e.frozen);
+  $("bankGelMotif").hidden = !(e.frozen && e.frozen_reason);
+  $("bankGelMotif").textContent = "Raison : " + (e.frozen_reason || "");
+  $("bankIdentifiants").replaceChildren(
+    bankTuile("UUID du compte", e.account_uid || "—", "bk-uuid"),
+    bankTuile("UUID de la carte", e.card_uid || "—", "bk-uuid"));
 
   bankFluxPeindre();
   bkPeindre();
@@ -6480,7 +6507,7 @@ const BK_PERIODES = [7, 30, 90];
 const BK_ICONES = {
   ouverture: "●", transfert_envoye: "⇄", transfert_recu: "⇄", cosmetique_envoye: "◆", cosmetique_recu: "◆",
   epargne_depot: "◎", epargne_retrait: "◎", interets: "%", abonnement: "★", oryven_plus: "★", bonus_plus: "✦",
-  temps_de_jeu: "▶", code_promo: "✦", achat_boutique: "◆", ajustement_admin: "⚙", invest_achat: "↗", invest_vente: "↘", invest_commission: "✦",
+  temps_de_jeu: "▶", code_promo: "✦", achat_boutique: "◆", ajustement_admin: "⚙", dgfo_retrait: "⚙", abonnement_fin: "○", invest_achat: "↗", invest_vente: "↘", invest_commission: "✦",
 };
 
 /* -- Les donnees --------------------------------------------------------- */

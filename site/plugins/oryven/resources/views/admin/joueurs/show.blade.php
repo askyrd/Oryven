@@ -146,6 +146,35 @@
                 </div>
             </div>
 
+            {{-- DGFO --}}
+            <div class="card shadow mb-4">
+                <div class="card-header"><h3 class="h6 mb-0"><i class="bi bi-bank"></i> DGFO : permissions</h3></div>
+                <div class="card-body">
+                    <p class="small text-muted">Ouvre la section DGFO du launcher a ce joueur. Aucune case cochee : la section n'existe pas pour lui. Chaque permission est verifiee par le serveur a chaque demande.</p>
+                    <form method="POST" action="{{ route('oryven.admin.joueurs.dgfo', $j['uuid']) }}">
+                        @csrf
+                        @foreach([
+                            'DGFO_VIEW' => 'Consulter les joueurs, comptes et operations (ajoutee d\'office avec les autres)',
+                            'DGFO_TRANSACTIONS' => 'Detail des virements, achats et abonnements',
+                            'DGFO_FREEZE' => 'Geler et degeler un compte',
+                            'DGFO_WITHDRAW' => 'Retirer des Ory Coins',
+                            'DGFO_COSMETICS' => 'Consulter et retirer des cosmetiques',
+                            'DGFO_INVEST' => 'Detail des investissements et des actifs',
+                            'DGFO_ADMIN' => 'Toutes les permissions, et le journal de tous les agents',
+                        ] as $perm => $role)
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="{{ $perm }}" name="permissions[]" value="{{ $perm }}" @checked(in_array($perm, $f['dgfo'], true))>
+                                <label class="form-check-label" for="{{ $perm }}"><code>{{ $perm }}</code> <span class="small text-muted">{{ $role }}</span></label>
+                            </div>
+                        @endforeach
+                        <div class="d-flex gap-2 mt-3">
+                            <input type="text" name="motif" class="form-control" placeholder="Note (facultatif)" maxlength="200">
+                            <button class="btn btn-primary" type="submit">Enregistrer</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
             {{-- Gel du compte banque --}}
             <div class="card shadow mb-4 @if(!empty($f['gele'])) border-warning @endif">
                 <div class="card-header"><h3 class="h6 mb-0"><i class="bi bi-snow"></i> Compte banque</h3></div>

@@ -87,6 +87,15 @@ verifier("le relais PHP sert toutes les routes du Worker, avec les memes methode
     assert.deepStrictEqual(routesP[k], ["POST"], k + " en POST seulement");
     delete routesP[k];
   }
+  /* DGFO (26/12/2026) : toutes en POST, authentifiees (voir Dgfo.php). */
+  const DGFO = ["/dgfo/abonnements", "/dgfo/achats", "/dgfo/compte", "/dgfo/cosmetique-retirer", "/dgfo/cosmetiques", "/dgfo/degeler", "/dgfo/etat",
+    "/dgfo/geler", "/dgfo/historique", "/dgfo/investissements", "/dgfo/joueur", "/dgfo/journal", "/dgfo/recherche", "/dgfo/retirer", "/dgfo/virements"];
+  const dgfo = Object.keys(routesP).filter((k) => k.startsWith("/dgfo/")).sort();
+  assert.deepStrictEqual(dgfo, DGFO, "routes de la DGFO");
+  for (const k of dgfo) {
+    assert.deepStrictEqual(routesP[k], ["POST"], k + " en POST seulement");
+    delete routesP[k];
+  }
   /* Chat prive et groupes d'amis (15/12/2026), apres le Worker aussi. */
   const SOCIAL = ["/chat/send", "/chat/thread", "/chat/unread", "/groups/create", "/groups/invite", "/groups/leave",
     "/groups/list", "/groups/manage", "/groups/respond"];

@@ -56,8 +56,36 @@ final class Depot
         return $st->rowCount();
     }
 
+    /** Les tables dont chaque ligne porte un UUID unique (colonne `uid`). */
+    private const AVEC_UID = ['ledger', 'transactions', 'cosmetiques', 'invest_ordres', 'invest_actifs', 'joueurs', 'accounts'];
+
+    /** UUID version 4, tire au sort par le serveur. */
+    public static function uuid(): string
+    {
+        $o = random_bytes(16);
+        $o[6] = chr((ord($o[6]) & 0x0F) | 0x40);
+        $o[8] = chr((ord($o[8]) & 0x3F) | 0x80);
+        $h = bin2hex($o);
+
+        return substr($h, 0, 8).'-'.substr($h, 8, 4).'-'.substr($h, 12, 4).'-'.substr($h, 16, 4).'-'.substr($h, 20);
+    }
+
+    /** Pose l'UUID d'une ligne nouvelle, sauf si l'appelant en impose un. */
+    private static function avecUid(string $table, array $ligne): array
+    {
+        if (in_array($table, self::AVEC_UID, true)) {
+            $ligne['uid'] ??= self::uuid();
+            if ($table === 'accounts') {
+                $ligne['carte_uid'] ??= self::uuid();
+            }
+        }
+
+        return $ligne;
+    }
+
     public function inserer(string $table, array $ligne): int
     {
+        $ligne = self::avecUid($table, $ligne);
         $cols = array_keys($ligne);
         $sql = 'INSERT INTO '.$table.' ('.implode(', ', $cols).') VALUES ('
             .implode(', ', array_fill(0, count($cols), '?')).')';
@@ -69,6 +97,7 @@ final class Depot
     /** INSERT qui ne fait rien si la cle existe deja. Rend vrai si une ligne est nee. */
     public function insererSiAbsent(string $table, array $ligne): bool
     {
+        $ligne = self::avecUid($table, $ligne);
         $cols = array_keys($ligne);
         $verbe = $this->mysql() ? 'INSERT IGNORE INTO ' : 'INSERT OR IGNORE INTO ';
         $sql = $verbe.$table.' ('.implode(', ', $cols).') VALUES ('
@@ -182,7 +211,119 @@ final class Depot
             $this->ajouterTempsServeur();
             $this->poserReglage('schema', '9');
         }
+        if ((int) ($this->reglage('schema') ?? '1') < 10) {
+            $this->ajouterDgfo();
+            $this->poserReglage('schema', '10');
+        }
         $this->tempsServeurAJour = true;
+    }
+
+    /**
+     * Niveau 10 : la DGFO (Noyau/Dgfo.php). Un UUID par operation, par compte,
+     * par carte et par cosmetique ; les lignes deja en base en recoivent un.
+     * Rejouable : rien n'est ecrase.
+     */
+    private function ajouterDgfo(): void
+    {
+        $uid = ['uid' => "VARCHAR(36) NOT NULL DEFAULT ''"];
+        $colonnes = array_fill_keys(self::AVEC_UID, $uid);
+        $colonnes['ledger']['lien'] = "VARCHAR(36) NOT NULL DEFAULT ''";
+        $colonnes['accounts'] += [
+            'carte_uid' => "VARCHAR(36) NOT NULL DEFAULT ''",
+            'gel_motif' => "VARCHAR(255) NOT NULL DEFAULT ''",
+            'gel_le' => 'BIGINT NULL',
+        ];
+        $manque = false;
+        foreach ($colonnes as $table => $cols) {
+            /* Table pas encore nee : rien a completer. */
+            if (! $this->ajouterColonnes($table, $cols)) {
+                $manque = true;
+
+                continue;
+            }
+            $this->indexer($table, 'uid');
+            $this->remplirUuid($table, 'uid');
+        }
+        $this->creerTables(Dgfo::tables($this->mysql()));
+        $this->insererSiAbsent('dgfo_compte', ['id' => 1, 'solde' => 0]);
+        if (! $manque) {
+            $this->indexer('ledger', 'lien');
+            $this->remplirUuid('accounts', 'carte_uid');
+            $this->lierAnciennesOperations();
+        }
+    }
+
+    /** Ajoute les colonnes qui manquent ; faux si la table n'existe pas. */
+    private function ajouterColonnes(string $table, array $colonnes): bool
+    {
+        $existantes = [];
+        foreach ($this->tous($this->mysql() ? 'SHOW COLUMNS FROM '.$table : 'PRAGMA table_info('.$table.')') as $c) {
+            $existantes[] = strtolower((string) ($c['Field'] ?? $c['name']));
+        }
+        if ($existantes === []) {
+            return false;
+        }
+        foreach ($colonnes as $nom => $type) {
+            if (! in_array($nom, $existantes, true)) {
+                $this->pdo->exec('ALTER TABLE '.$table.' ADD COLUMN '.$nom.' '.$type);
+            }
+        }
+
+        return true;
+    }
+
+    private function indexer(string $table, string $col): void
+    {
+        $nom = 'idx_'.$table.'_'.$col;
+        if (! $this->mysql()) {
+            $this->pdo->exec('CREATE INDEX IF NOT EXISTS '.$nom.' ON '.$table.' ('.$col.')');
+        } elseif ($this->tous('SHOW INDEX FROM '.$table.' WHERE Key_name = ?', [$nom]) === []) {
+            $this->pdo->exec('CREATE INDEX '.$nom.' ON '.$table.' ('.$col.')');
+        }
+    }
+
+    private function remplirUuid(string $table, string $col): void
+    {
+        if ($this->mysql()) {
+            /* Une seule requete, quelle que soit la taille de la table. MD5(sel
+               tire au sort + cle de la ligne) mis en forme d'UUID : UUID() dans
+               un UPDATE peut rendre la meme valeur a toutes les lignes. */
+            $cle = ['joueurs' => 'uuid', 'accounts' => 'uuid', 'cosmetiques' => "CONCAT(uuid, '|', cosmetic_id)"][$table] ?? 'id';
+            $this->executer('UPDATE '.$table.' SET '.$col." = INSERT(INSERT(INSERT(INSERT(MD5(CONCAT(?, ".$cle.")), 21, 0, '-'), 17, 0, '-'), 13, 0, '-'), 9, 0, '-') WHERE ".$col." = ''",
+                [bin2hex(random_bytes(16)).'|']);
+
+            return;
+        }
+        foreach ($this->tous('SELECT rowid AS r FROM '.$table.' WHERE '.$col." = ''") as $l) {
+            $this->executer('UPDATE '.$table.' SET '.$col.' = ? WHERE rowid = ?', [self::uuid(), $l['r']]);
+        }
+    }
+
+    /**
+     * Les operations d'avant la DGFO : les deux faces d'un virement ou d'un
+     * depot partagent un seul UUID, et un achat retrouve son mouvement.
+     */
+    private function lierAnciennesOperations(): void
+    {
+        foreach ($this->tous("SELECT id, idempotency_key FROM ledger WHERE idempotency_key LIKE '%:recu' OR idempotency_key LIKE '%:e'") as $l) {
+            $base = preg_replace('/:(recu|e)$/', '', (string) $l['idempotency_key']);
+            $e = $this->un('SELECT uid FROM ledger WHERE idempotency_key = ?', [$base]);
+            if ($e !== null) {
+                $this->executer('UPDATE ledger SET uid = ? WHERE id = ?', [$e['uid'], $l['id']]);
+            }
+        }
+        $pris = [];
+        foreach ($this->tous("SELECT id, account_uuid, detail FROM ledger WHERE type = 'achat_boutique' AND lien = '' ORDER BY id") as $l) {
+            $achats = $this->tous("SELECT uid FROM transactions WHERE uuid = ? AND type = 'purchase' AND description = ? ORDER BY id",
+                [$l['account_uuid'], 'achat '.$l['detail']]);
+            foreach ($achats as $a) {
+                if (! isset($pris[$a['uid']])) {
+                    $pris[$a['uid']] = true;
+                    $this->executer('UPDATE ledger SET lien = ? WHERE id = ?', [$a['uid'], $l['id']]);
+                    break;
+                }
+            }
+        }
     }
 
     /** Niveau 9 : le temps de jeu se compte sur les annonces « sur un serveur ». */
@@ -513,6 +654,7 @@ final class Depot
         ];
 
         $this->creerTables($tables + Banque::tables($this->mysql()) + Invest::tables($this->mysql()) + Distribution::tables($this->mysql()) + Social::tables($this->mysql()));
+        $this->ajouterDgfo();
     }
 
     /** Les tables du chat prive et des groupes. Idempotent. */

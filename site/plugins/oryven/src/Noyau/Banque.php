@@ -372,12 +372,13 @@ final class Banque
     }
 
     private function ecrire(string $type, string $uuid, string $compte, int $montant, int $apres, int $t,
-        string $de = '', string $vers = '', string $detail = '', ?string $cle = null): void
+        string $de = '', string $vers = '', string $detail = '', ?string $cle = null, ?string $uid = null, string $lien = ''): void
     {
         $this->d->inserer('ledger', [
             'type' => $type, 'account_uuid' => $uuid, 'compte' => $compte,
             'from_uuid' => $de, 'to_uuid' => $vers, 'amount' => $montant, 'balance_after' => $apres,
             'detail' => mb_substr($detail, 0, 64), 'created_at' => $t, 'idempotency_key' => $cle,
+            'uid' => $uid ?? Depot::uuid(), 'lien' => $lien,
         ]);
     }
 
@@ -388,7 +389,7 @@ final class Banque
      * Le portefeuille doit deja etre verrouille par l'appelant.
      */
     public static function journaliserCourant(Depot $d, string $uuid, int $avant, int $apres, string $type,
-        string $detail, int $t): void
+        string $detail, int $t, ?string $uid = null, string $lien = ''): void
     {
         if ($d->insererSiAbsent('accounts', [
             'uuid' => $uuid, 'tier' => 'basic', 'balance_savings' => 0,
@@ -403,7 +404,7 @@ final class Banque
             $d->inserer('ledger', [
                 'type' => $type, 'account_uuid' => $uuid, 'compte' => 'courant', 'from_uuid' => '', 'to_uuid' => '',
                 'amount' => $apres - $avant, 'balance_after' => $apres, 'detail' => mb_substr($detail, 0, 64),
-                'created_at' => $t, 'idempotency_key' => null,
+                'created_at' => $t, 'idempotency_key' => null, 'uid' => $uid ?? Depot::uuid(), 'lien' => $lien,
             ]);
         }
     }
@@ -482,7 +483,10 @@ final class Banque
                 $n++;
             }
             if ($expire <= $t) {
-                /* Fin d'abonnement : retour en Basic, RIEN n'est retire. */
+                /* Fin d'abonnement : retour en Basic, RIEN n'est retire. La fin
+                   est tracee (montant nul) : echeance, ou paiement echoue. */
+                $this->ecrire('abonnement_fin', $uuid, 'objet', 0, $coins, $expire, '', '',
+                    $tier.((int) $a['auto_renew'] === 1 ? ' paiement echoue' : ' expire'));
                 $tier = 'basic';
                 $expire = null;
             }
@@ -540,6 +544,8 @@ final class Banque
                 $n++;
             }
             if ($exp <= $t) {
+                $this->ecrire('abonnement_fin', $uuid, 'objet', 0, $coins, $exp, '', '',
+                    $module.((int) $mrow['auto_renew'] === 1 ? ' paiement echoue' : ' expire'));
                 $this->d->executer('DELETE FROM account_modules WHERE uuid = ? AND module = ?', [$uuid, $module]);
             } else {
                 $this->d->executer(
@@ -706,6 +712,9 @@ final class Banque
             'next_interest_estimate' => $dansE + $dansC,
             'interest_paused' => $pause || $pleins,
             'frozen' => (int) ($a['gele'] ?? 0) === 1,
+            'frozen_reason' => (int) ($a['gele'] ?? 0) === 1 ? (string) ($a['gel_motif'] ?? '') : '',
+            'account_uid' => (string) ($a['uid'] ?? ''),
+            'card_uid' => (string) ($a['carte_uid'] ?? ''),
             'modules' => $modules,
             /* Reductions du forfait en cours (boutique et modules). */
             'shop_discount_pct' => (int) ($niv['reduc_boutique_pct'] ?? 0),
@@ -973,10 +982,11 @@ final class Banque
 
             $this->poserCourant($id['uuid'], $avant - $montant);
             $this->poserCourant($dest['uuid'], $chezLui + $montant);
+            $uid = Depot::uuid();    // une seule operation, deux faces
             $this->ecrire('transfert_envoye', $id['uuid'], 'courant', -$montant, $avant - $montant, $t,
-                $id['uuid'], $dest['uuid'], '', $cle);
+                $id['uuid'], $dest['uuid'], '', $cle, $uid);
             $this->ecrire('transfert_recu', $dest['uuid'], 'courant', $montant, $chezLui + $montant, $t,
-                $id['uuid'], $dest['uuid'], '', $cle.':recu');
+                $id['uuid'], $dest['uuid'], '', $cle.':recu', $uid);
             Relais::ecrireMouvement($this->d, $id['uuid'], $id['name'], -$montant, 'transfer', 'envoi a '.$dest['pseudo'], 'banque', $t);
             Relais::ecrireMouvement($this->d, $dest['uuid'], $dest['pseudo'], $montant, 'transfer', 'recu de '.$id['name'], 'banque', $t);
 
@@ -1017,7 +1027,8 @@ final class Banque
             if ($this->estGele($dest['uuid'])) {
                 return self::refus(409, 'destinataire_indisponible');
             }
-            if (! $this->d->un('SELECT 1 AS x FROM cosmetiques WHERE uuid = ? AND cosmetic_id = ?', [$id['uuid'], $piece['id']])) {
+            $possede = $this->d->un('SELECT uid FROM cosmetiques WHERE uuid = ? AND cosmetic_id = ?', [$id['uuid'], $piece['id']]);
+            if ($possede === null) {
                 return self::refus(409, 'cosmetique_non_possede');
             }
             /* Equipe = annonce dans la presence encore valide du joueur. */
@@ -1044,12 +1055,13 @@ final class Banque
             $this->d->executer('DELETE FROM cosmetiques WHERE uuid = ? AND cosmetic_id = ?', [$id['uuid'], $piece['id']]);
             $this->d->inserer('cosmetiques', [
                 'uuid' => $dest['uuid'], 'cosmetic_id' => $piece['id'], 'pseudo' => $dest['pseudo'],
-                'origine' => 'cadeau', 'acquis_le' => Regles::iso($t),
+                'origine' => 'cadeau', 'acquis_le' => Regles::iso($t), 'uid' => $possede['uid'],
             ]);
+            $uid = Depot::uuid();
             $this->ecrire('cosmetique_envoye', $id['uuid'], 'objet', 0, $this->courant($id['uuid']), $t,
-                $id['uuid'], $dest['uuid'], $piece['id'], $cle);
+                $id['uuid'], $dest['uuid'], $piece['id'], $cle, $uid, (string) $possede['uid']);
             $this->ecrire('cosmetique_recu', $dest['uuid'], 'objet', 0, $this->courant($dest['uuid']), $t,
-                $id['uuid'], $dest['uuid'], $piece['id'], $cle.':recu');
+                $id['uuid'], $dest['uuid'], $piece['id'], $cle.':recu', $uid, (string) $possede['uid']);
 
             return [200, ['ok' => true, 'to' => $dest['pseudo'], 'cosmetic_id' => $piece['id']]];
         });
@@ -1087,6 +1099,7 @@ final class Banque
             $niv = $this->limitesEffectives($id['uuid'], $a, $t);
             $coins = $this->courant($id['uuid']);
             $epargne = (int) $a['balance_savings'];
+            $uid = Depot::uuid();
 
             if ($action === 'deposit') {
                 if ($coins < $montant) {
@@ -1097,8 +1110,8 @@ final class Banque
                 }
                 $coins -= $montant;
                 $epargne += $montant;
-                $this->ecrire('epargne_depot', $id['uuid'], 'courant', -$montant, $coins, $t, '', '', '', $cle);
-                $this->ecrire('epargne_depot', $id['uuid'], 'epargne', $montant, $epargne, $t, '', '', '', $cle.':e');
+                $this->ecrire('epargne_depot', $id['uuid'], 'courant', -$montant, $coins, $t, '', '', '', $cle, $uid);
+                $this->ecrire('epargne_depot', $id['uuid'], 'epargne', $montant, $epargne, $t, '', '', '', $cle.':e', $uid);
             } else {
                 if ($epargne < $montant) {
                     return self::refus(409, 'epargne_insuffisante', ['savings' => $epargne]);
@@ -1108,8 +1121,8 @@ final class Banque
                 }
                 $coins += $montant;
                 $epargne -= $montant;
-                $this->ecrire('epargne_retrait', $id['uuid'], 'epargne', -$montant, $epargne, $t, '', '', '', $cle.':e');
-                $this->ecrire('epargne_retrait', $id['uuid'], 'courant', $montant, $coins, $t, '', '', '', $cle);
+                $this->ecrire('epargne_retrait', $id['uuid'], 'epargne', -$montant, $epargne, $t, '', '', '', $cle.':e', $uid);
+                $this->ecrire('epargne_retrait', $id['uuid'], 'courant', $montant, $coins, $t, '', '', '', $cle, $uid);
             }
             $this->poserCourant($id['uuid'], $coins);
             $this->d->executer('UPDATE accounts SET balance_savings = ? WHERE uuid = ?', [$epargne, $id['uuid']]);

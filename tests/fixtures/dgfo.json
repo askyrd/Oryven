@@ -1,0 +1,1051 @@
+{
+ "etat": {
+  "ok": true,
+  "permissions": [
+   "DGFO_VIEW",
+   "DGFO_TRANSACTIONS",
+   "DGFO_FREEZE",
+   "DGFO_WITHDRAW",
+   "DGFO_COSMETICS",
+   "DGFO_INVEST",
+   "DGFO_ADMIN"
+  ],
+  "limites": {
+   "retrait": {
+    "utilise": 20000,
+    "max": 75000,
+    "reste": 55000,
+    "prochaine": 1797478800000
+   },
+   "cosmetiques": {
+    "utilise": 0,
+    "max": 5,
+    "reste": 5,
+    "prochaine": null
+   },
+   "maintenant": 1797255600000
+  },
+  "compte": {
+   "solde": 20000,
+   "plafond": 15000000,
+   "disponible": 14980000,
+   "total_recu": 20000,
+   "retraits": 1,
+   "jour": {
+    "nombre": 0,
+    "total": 0
+   },
+   "h72": {
+    "nombre": 1,
+    "total": 20000
+   }
+  },
+  "dernieres": [
+   {
+    "uid": "665cfd86-7eb4-479e-b56f-719fce1edd00",
+    "type": "retrait",
+    "agent": "Alice",
+    "agent_uuid": "11111111-2222-4333-8444-555555555555",
+    "joueur": "Bob_2",
+    "joueur_uuid": "66666666-7777-4888-8999-aaaaaaaaaaaa",
+    "montant": 20000,
+    "objet": "",
+    "objet_uid": "",
+    "detail": "",
+    "motif": "Coins obtenus par un bug",
+    "solde_avant": 353563,
+    "solde_apres": 333563,
+    "dgfo_avant": 0,
+    "dgfo_apres": 20000,
+    "quand": 1797176400000
+   }
+  ]
+ },
+ "compte": {
+  "ok": true,
+  "compte": {
+   "solde": 20000,
+   "plafond": 15000000,
+   "disponible": 14980000,
+   "total_recu": 20000,
+   "retraits": 1,
+   "jour": {
+    "nombre": 0,
+    "total": 0
+   },
+   "h72": {
+    "nombre": 1,
+    "total": 20000
+   }
+  },
+  "operations": [
+   {
+    "uid": "665cfd86-7eb4-479e-b56f-719fce1edd00",
+    "type": "retrait",
+    "agent": "Alice",
+    "agent_uuid": "11111111-2222-4333-8444-555555555555",
+    "joueur": "Bob_2",
+    "joueur_uuid": "66666666-7777-4888-8999-aaaaaaaaaaaa",
+    "montant": 20000,
+    "objet": "",
+    "objet_uid": "",
+    "detail": "",
+    "motif": "Coins obtenus par un bug",
+    "solde_avant": 353563,
+    "solde_apres": 333563,
+    "dgfo_avant": 0,
+    "dgfo_apres": 20000,
+    "quand": 1797176400000
+   }
+  ],
+  "suite": false
+ },
+ "journal": {
+  "ok": true,
+  "tous": true,
+  "operations": [
+   {
+    "uid": "12e6f306-b42c-4036-a8be-7c6e3582690c",
+    "type": "gel",
+    "agent": "Alice",
+    "agent_uuid": "11111111-2222-4333-8444-555555555555",
+    "joueur": "Bob_2",
+    "joueur_uuid": "66666666-7777-4888-8999-aaaaaaaaaaaa",
+    "montant": 0,
+    "objet": "",
+    "objet_uid": "",
+    "detail": "",
+    "motif": "<img src=x id=pwn onerror=\"window.PWN=1\">",
+    "solde_avant": null,
+    "solde_apres": null,
+    "dgfo_avant": null,
+    "dgfo_apres": null,
+    "quand": 1797252000000
+   },
+   {
+    "uid": "665cfd86-7eb4-479e-b56f-719fce1edd00",
+    "type": "retrait",
+    "agent": "Alice",
+    "agent_uuid": "11111111-2222-4333-8444-555555555555",
+    "joueur": "Bob_2",
+    "joueur_uuid": "66666666-7777-4888-8999-aaaaaaaaaaaa",
+    "montant": 20000,
+    "objet": "",
+    "objet_uid": "",
+    "detail": "",
+    "motif": "Coins obtenus par un bug",
+    "solde_avant": 353563,
+    "solde_apres": 333563,
+    "dgfo_avant": 0,
+    "dgfo_apres": 20000,
+    "quand": 1797176400000
+   },
+   {
+    "uid": "9964ab57-c5b9-4338-9301-bcc03c07d203",
+    "type": "permissions",
+    "agent": "proprio",
+    "agent_uuid": "",
+    "joueur": "Alice",
+    "joueur_uuid": "11111111-2222-4333-8444-555555555555",
+    "montant": 0,
+    "objet": "",
+    "objet_uid": "",
+    "detail": "DGFO_ADMIN, DGFO_VIEW",
+    "motif": "",
+    "solde_avant": null,
+    "solde_apres": null,
+    "dgfo_avant": null,
+    "dgfo_apres": null,
+    "quand": 1797000000000
+   }
+  ],
+  "suite": false
+ },
+ "joueur": {
+  "ok": true,
+  "joueur": {
+   "pseudo": "Bob_2",
+   "uuid": "66666666-7777-4888-8999-aaaaaaaaaaaa",
+   "uid": "6aa52655-b577-4eaf-b34a-8cc859d30bc1",
+   "banni": false,
+   "cree_le": 1767225600000,
+   "vu_le": null,
+   "en_ligne": false
+  },
+  "compte": {
+   "uid": "6b7e55be-8747-4bfc-a384-2df7c264d388",
+   "carte_uid": "92946bc4-cf6c-4cf9-998e-5a13eb9531f5",
+   "carte": "7416328900422314",
+   "courant": 333563,
+   "epargne": 40000,
+   "plafond": 45000,
+   "tier": "gold",
+   "tier_nom": "Oryven Gold",
+   "gele": true,
+   "gel_motif": "<img src=x id=pwn onerror=\"window.PWN=1\">",
+   "gel_le": 1797252000000,
+   "ouvert_le": 1797000000000,
+   "activite": 1797176400000
+  },
+  "courant": 333563,
+  "nombres": {
+   "transactions": 12,
+   "achats": 5
+  },
+  "bilan": {
+   "courant": 333563,
+   "epargne": 40000,
+   "investissements": 2160,
+   "valeur_totale": 375723,
+   "gagne": 0,
+   "perdu": 20023,
+   "envoye": 1200,
+   "recu": 0,
+   "achats": 3022,
+   "rembourse": 0,
+   "investi": 2192,
+   "latent": -32
+  }
+ },
+ "historique:tout": {
+  "ok": true,
+  "suite": false,
+  "lignes": [
+   {
+    "source": "dgfo",
+    "uid": "12e6f306-b42c-4036-a8be-7c6e3582690c",
+    "quand": 1797252000000,
+    "type": "gel",
+    "montant": 0,
+    "apres": null,
+    "quantite": 0,
+    "detail": "",
+    "de": "",
+    "vers": "",
+    "lien": "",
+    "agent": "Alice",
+    "motif": "<img src=x id=pwn onerror=\"window.PWN=1\">"
+   },
+   {
+    "source": "ledger",
+    "uid": "fe5998b7-6604-4cb2-994f-0e7cb281a4e7",
+    "quand": 1797176400000,
+    "type": "invest_vente",
+    "montant": 1073,
+    "apres": 353563,
+    "quantite": 0,
+    "detail": "TST",
+    "de": "",
+    "vers": "",
+    "lien": "",
+    "agent": "",
+    "motif": ""
+   },
+   {
+    "source": "dgfo",
+    "uid": "665cfd86-7eb4-479e-b56f-719fce1edd00",
+    "quand": 1797176400000,
+    "type": "retrait",
+    "montant": -20000,
+    "apres": 333563,
+    "quantite": 0,
+    "detail": "",
+    "de": "",
+    "vers": "",
+    "lien": "",
+    "agent": "Alice",
+    "motif": "Coins obtenus par un bug"
+   },
+   {
+    "source": "ledger",
+    "uid": "ced53654-17b0-4ddd-9135-c89f3cddead0",
+    "quand": 1797172800000,
+    "type": "invest_achat",
+    "montant": -3288,
+    "apres": 352490,
+    "quantite": 0,
+    "detail": "TST",
+    "de": "",
+    "vers": "",
+    "lien": "",
+    "agent": "",
+    "motif": ""
+   },
+   {
+    "source": "ledger",
+    "uid": "a0f0ead6-8335-497d-8b2b-25ba3eecca03",
+    "quand": 1797086400000,
+    "type": "cosmetique_envoye",
+    "montant": 0,
+    "apres": 355778,
+    "quantite": 0,
+    "detail": "Cape Émeraude",
+    "de": "Bob_2",
+    "vers": "Carol",
+    "lien": "5dca1375-b62c-41dc-b26a-c54b799e1ea3",
+    "agent": "",
+    "motif": ""
+   },
+   {
+    "source": "ledger",
+    "uid": "3634fe87-c9fb-4524-b3fd-83ac95e5d7a1",
+    "quand": 1797086400000,
+    "type": "achat_boutique",
+    "montant": -495,
+    "apres": 355778,
+    "quantite": 0,
+    "detail": "Cape Feu",
+    "de": "",
+    "vers": "",
+    "lien": "f9ca6505-258e-4582-a666-78ebbc7846b3",
+    "agent": "",
+    "motif": ""
+   },
+   {
+    "source": "ledger",
+    "uid": "785eebdd-7b5c-4b72-8955-4da2847102f1",
+    "quand": 1797086400000,
+    "type": "achat_boutique",
+    "montant": -247,
+    "apres": 356273,
+    "quantite": 0,
+    "detail": "Cape Forêt",
+    "de": "",
+    "vers": "",
+    "lien": "24fee393-84fe-4823-876c-6722ea1b23e1",
+    "agent": "",
+    "motif": ""
+   },
+   {
+    "source": "ledger",
+    "uid": "8c52e44d-9a27-4f06-84db-b85fd14bcf75",
+    "quand": 1797086400000,
+    "type": "achat_boutique",
+    "montant": -267,
+    "apres": 356520,
+    "quantite": 0,
+    "detail": "Cape Émeraude",
+    "de": "",
+    "vers": "",
+    "lien": "33b62b34-3f18-4ea4-ab5a-0d4f1fdce3dc",
+    "agent": "",
+    "motif": ""
+   },
+   {
+    "source": "ledger",
+    "uid": "f5f9b09f-82c2-4e34-81fc-f3bbbe0655a9",
+    "quand": 1797086400000,
+    "type": "transfert_envoye",
+    "montant": -1200,
+    "apres": 356787,
+    "quantite": 0,
+    "detail": "",
+    "de": "Bob_2",
+    "vers": "Carol",
+    "lien": "",
+    "agent": "",
+    "motif": ""
+   },
+   {
+    "source": "ledger",
+    "uid": "724c8780-79b9-498f-8f0a-342225d0586b",
+    "quand": 1797086400000,
+    "type": "epargne_depot",
+    "montant": -40000,
+    "apres": 357987,
+    "quantite": 0,
+    "detail": "",
+    "de": "",
+    "vers": "",
+    "lien": "",
+    "agent": "",
+    "motif": ""
+   },
+   {
+    "source": "ledger",
+    "uid": "f21f96c7-1268-41de-9202-5590b2c72734",
+    "quand": 1797000000000,
+    "type": "module",
+    "montant": -588,
+    "apres": 397987,
+    "quantite": 0,
+    "detail": "trader 1m",
+    "de": "",
+    "vers": "",
+    "lien": "",
+    "agent": "",
+    "motif": ""
+   },
+   {
+    "source": "ledger",
+    "uid": "b176ca67-f557-4e31-9976-f52a3fdff3a5",
+    "quand": 1797000000000,
+    "type": "abonnement",
+    "montant": -1425,
+    "apres": 398575,
+    "quantite": 0,
+    "detail": "gold 3m",
+    "de": "",
+    "vers": "",
+    "lien": "",
+    "agent": "",
+    "motif": ""
+   },
+   {
+    "source": "ledger",
+    "uid": "094df1b8-afea-418d-9b44-94cd713201b9",
+    "quand": 1797000000000,
+    "type": "ouverture",
+    "montant": 400000,
+    "apres": 400000,
+    "quantite": 0,
+    "detail": "",
+    "de": "",
+    "vers": "",
+    "lien": "",
+    "agent": "",
+    "motif": ""
+   }
+  ]
+ },
+ "historique:banque": {
+  "ok": true,
+  "suite": false,
+  "lignes": [
+   {
+    "source": "ledger",
+    "uid": "665cfd86-7eb4-479e-b56f-719fce1edd00",
+    "quand": 1797176400000,
+    "type": "dgfo_retrait",
+    "montant": -20000,
+    "apres": 333563,
+    "quantite": 0,
+    "detail": "DGFO",
+    "de": "",
+    "vers": "",
+    "lien": "",
+    "agent": "",
+    "motif": ""
+   },
+   {
+    "source": "ledger",
+    "uid": "724c8780-79b9-498f-8f0a-342225d0586b",
+    "quand": 1797086400000,
+    "type": "epargne_depot",
+    "montant": -40000,
+    "apres": 357987,
+    "quantite": 0,
+    "detail": "",
+    "de": "",
+    "vers": "",
+    "lien": "",
+    "agent": "",
+    "motif": ""
+   },
+   {
+    "source": "ledger",
+    "uid": "094df1b8-afea-418d-9b44-94cd713201b9",
+    "quand": 1797000000000,
+    "type": "ouverture",
+    "montant": 400000,
+    "apres": 400000,
+    "quantite": 0,
+    "detail": "",
+    "de": "",
+    "vers": "",
+    "lien": "",
+    "agent": "",
+    "motif": ""
+   }
+  ]
+ },
+ "historique:achats": {
+  "ok": true,
+  "suite": false,
+  "lignes": [
+   {
+    "source": "ledger",
+    "uid": "3634fe87-c9fb-4524-b3fd-83ac95e5d7a1",
+    "quand": 1797086400000,
+    "type": "achat_boutique",
+    "montant": -495,
+    "apres": 355778,
+    "quantite": 0,
+    "detail": "Cape Feu",
+    "de": "",
+    "vers": "",
+    "lien": "f9ca6505-258e-4582-a666-78ebbc7846b3",
+    "agent": "",
+    "motif": ""
+   },
+   {
+    "source": "ledger",
+    "uid": "785eebdd-7b5c-4b72-8955-4da2847102f1",
+    "quand": 1797086400000,
+    "type": "achat_boutique",
+    "montant": -247,
+    "apres": 356273,
+    "quantite": 0,
+    "detail": "Cape Forêt",
+    "de": "",
+    "vers": "",
+    "lien": "24fee393-84fe-4823-876c-6722ea1b23e1",
+    "agent": "",
+    "motif": ""
+   },
+   {
+    "source": "ledger",
+    "uid": "8c52e44d-9a27-4f06-84db-b85fd14bcf75",
+    "quand": 1797086400000,
+    "type": "achat_boutique",
+    "montant": -267,
+    "apres": 356520,
+    "quantite": 0,
+    "detail": "Cape Émeraude",
+    "de": "",
+    "vers": "",
+    "lien": "33b62b34-3f18-4ea4-ab5a-0d4f1fdce3dc",
+    "agent": "",
+    "motif": ""
+   }
+  ]
+ },
+ "historique:virements": {
+  "ok": true,
+  "suite": false,
+  "lignes": [
+   {
+    "source": "ledger",
+    "uid": "f5f9b09f-82c2-4e34-81fc-f3bbbe0655a9",
+    "quand": 1797086400000,
+    "type": "transfert_envoye",
+    "montant": -1200,
+    "apres": 356787,
+    "quantite": 0,
+    "detail": "",
+    "de": "Bob_2",
+    "vers": "Carol",
+    "lien": "",
+    "agent": "",
+    "motif": ""
+   }
+  ]
+ },
+ "historique:cosmetiques": {
+  "ok": true,
+  "suite": false,
+  "lignes": [
+   {
+    "source": "ledger",
+    "uid": "a0f0ead6-8335-497d-8b2b-25ba3eecca03",
+    "quand": 1797086400000,
+    "type": "cosmetique_envoye",
+    "montant": 0,
+    "apres": 355778,
+    "quantite": 0,
+    "detail": "Cape Émeraude",
+    "de": "Bob_2",
+    "vers": "Carol",
+    "lien": "5dca1375-b62c-41dc-b26a-c54b799e1ea3",
+    "agent": "",
+    "motif": ""
+   },
+   {
+    "source": "ledger",
+    "uid": "3634fe87-c9fb-4524-b3fd-83ac95e5d7a1",
+    "quand": 1797086400000,
+    "type": "achat_boutique",
+    "montant": -495,
+    "apres": 355778,
+    "quantite": 0,
+    "detail": "Cape Feu",
+    "de": "",
+    "vers": "",
+    "lien": "f9ca6505-258e-4582-a666-78ebbc7846b3",
+    "agent": "",
+    "motif": ""
+   },
+   {
+    "source": "ledger",
+    "uid": "785eebdd-7b5c-4b72-8955-4da2847102f1",
+    "quand": 1797086400000,
+    "type": "achat_boutique",
+    "montant": -247,
+    "apres": 356273,
+    "quantite": 0,
+    "detail": "Cape Forêt",
+    "de": "",
+    "vers": "",
+    "lien": "24fee393-84fe-4823-876c-6722ea1b23e1",
+    "agent": "",
+    "motif": ""
+   },
+   {
+    "source": "ledger",
+    "uid": "8c52e44d-9a27-4f06-84db-b85fd14bcf75",
+    "quand": 1797086400000,
+    "type": "achat_boutique",
+    "montant": -267,
+    "apres": 356520,
+    "quantite": 0,
+    "detail": "Cape Émeraude",
+    "de": "",
+    "vers": "",
+    "lien": "33b62b34-3f18-4ea4-ab5a-0d4f1fdce3dc",
+    "agent": "",
+    "motif": ""
+   }
+  ]
+ },
+ "historique:investissements": {
+  "ok": true,
+  "suite": false,
+  "lignes": [
+   {
+    "source": "ledger",
+    "uid": "fe5998b7-6604-4cb2-994f-0e7cb281a4e7",
+    "quand": 1797176400000,
+    "type": "invest_vente",
+    "montant": 1073,
+    "apres": 353563,
+    "quantite": 0,
+    "detail": "TST",
+    "de": "",
+    "vers": "",
+    "lien": "",
+    "agent": "",
+    "motif": ""
+   },
+   {
+    "source": "ledger",
+    "uid": "ced53654-17b0-4ddd-9135-c89f3cddead0",
+    "quand": 1797172800000,
+    "type": "invest_achat",
+    "montant": -3288,
+    "apres": 352490,
+    "quantite": 0,
+    "detail": "TST",
+    "de": "",
+    "vers": "",
+    "lien": "",
+    "agent": "",
+    "motif": ""
+   }
+  ]
+ },
+ "historique:abonnements": {
+  "ok": true,
+  "suite": false,
+  "lignes": [
+   {
+    "source": "ledger",
+    "uid": "f21f96c7-1268-41de-9202-5590b2c72734",
+    "quand": 1797000000000,
+    "type": "module",
+    "montant": -588,
+    "apres": 397987,
+    "quantite": 0,
+    "detail": "trader 1m",
+    "de": "",
+    "vers": "",
+    "lien": "",
+    "agent": "",
+    "motif": ""
+   },
+   {
+    "source": "ledger",
+    "uid": "b176ca67-f557-4e31-9976-f52a3fdff3a5",
+    "quand": 1797000000000,
+    "type": "abonnement",
+    "montant": -1425,
+    "apres": 398575,
+    "quantite": 0,
+    "detail": "gold 3m",
+    "de": "",
+    "vers": "",
+    "lien": "",
+    "agent": "",
+    "motif": ""
+   }
+  ]
+ },
+ "historique:dgfo": {
+  "ok": true,
+  "suite": false,
+  "lignes": [
+   {
+    "source": "dgfo",
+    "uid": "12e6f306-b42c-4036-a8be-7c6e3582690c",
+    "quand": 1797252000000,
+    "type": "gel",
+    "montant": 0,
+    "apres": null,
+    "quantite": 0,
+    "detail": "",
+    "de": "",
+    "vers": "",
+    "lien": "",
+    "agent": "Alice",
+    "motif": "<img src=x id=pwn onerror=\"window.PWN=1\">"
+   },
+   {
+    "source": "dgfo",
+    "uid": "665cfd86-7eb4-479e-b56f-719fce1edd00",
+    "quand": 1797176400000,
+    "type": "retrait",
+    "montant": -20000,
+    "apres": 333563,
+    "quantite": 0,
+    "detail": "",
+    "de": "",
+    "vers": "",
+    "lien": "",
+    "agent": "Alice",
+    "motif": "Coins obtenus par un bug"
+   }
+  ]
+ },
+ "achats": {
+  "ok": true,
+  "achats": [
+   {
+    "uid": "f9ca6505-258e-4582-a666-78ebbc7846b3",
+    "transaction": "3634fe87-c9fb-4524-b3fd-83ac95e5d7a1",
+    "quand": 1797086400000,
+    "montant": 495,
+    "produit": "Cape Feu",
+    "categorie": "Cosmetique",
+    "moyen": "Ory Coins",
+    "statut": "Paye",
+    "compte": "6b7e55be-8747-4bfc-a384-2df7c264d388"
+   },
+   {
+    "uid": "24fee393-84fe-4823-876c-6722ea1b23e1",
+    "transaction": "785eebdd-7b5c-4b72-8955-4da2847102f1",
+    "quand": 1797086400000,
+    "montant": 247,
+    "produit": "Cape Forêt",
+    "categorie": "Cosmetique",
+    "moyen": "Ory Coins",
+    "statut": "Paye",
+    "compte": "6b7e55be-8747-4bfc-a384-2df7c264d388"
+   },
+   {
+    "uid": "33b62b34-3f18-4ea4-ab5a-0d4f1fdce3dc",
+    "transaction": "8c52e44d-9a27-4f06-84db-b85fd14bcf75",
+    "quand": 1797086400000,
+    "montant": 267,
+    "produit": "Cape Émeraude",
+    "categorie": "Cosmetique",
+    "moyen": "Ory Coins",
+    "statut": "Paye",
+    "compte": "6b7e55be-8747-4bfc-a384-2df7c264d388"
+   },
+   {
+    "uid": "f21f96c7-1268-41de-9202-5590b2c72734",
+    "transaction": "f21f96c7-1268-41de-9202-5590b2c72734",
+    "quand": 1797000000000,
+    "montant": 588,
+    "produit": "trader 1m",
+    "categorie": "Module",
+    "moyen": "Ory Coins",
+    "statut": "Paye",
+    "compte": "6b7e55be-8747-4bfc-a384-2df7c264d388"
+   },
+   {
+    "uid": "b176ca67-f557-4e31-9976-f52a3fdff3a5",
+    "transaction": "b176ca67-f557-4e31-9976-f52a3fdff3a5",
+    "quand": 1797000000000,
+    "montant": 1425,
+    "produit": "gold 3m",
+    "categorie": "Abonnement",
+    "moyen": "Ory Coins",
+    "statut": "Paye",
+    "compte": "6b7e55be-8747-4bfc-a384-2df7c264d388"
+   }
+  ],
+  "suite": false
+ },
+ "abonnements": {
+  "ok": true,
+  "actuels": [
+   {
+    "nom": "Oryven Gold",
+    "niveau": "gold",
+    "prix": 500,
+    "debut": 1797000000000,
+    "fin": 1804776000000,
+    "auto": false
+   },
+   {
+    "nom": "Trader",
+    "niveau": "module",
+    "prix": 600,
+    "debut": 1797000000000,
+    "fin": 1799592000000,
+    "auto": false
+   }
+  ],
+  "historique": [
+   {
+    "uid": "f21f96c7-1268-41de-9202-5590b2c72734",
+    "nom": "trader",
+    "mois": 1,
+    "montant": -588,
+    "quand": 1797000000000,
+    "statut": "Paye"
+   },
+   {
+    "uid": "b176ca67-f557-4e31-9976-f52a3fdff3a5",
+    "nom": "gold",
+    "mois": 3,
+    "montant": -1425,
+    "quand": 1797000000000,
+    "statut": "Paye"
+   }
+  ],
+  "compte": {
+   "tier": "gold"
+  }
+ },
+ "cosmetiques": {
+  "ok": true,
+  "possedes": [
+   {
+    "uid": "4d6137e6-9167-40b3-968b-02f48117ba7e",
+    "id": "capes.fire",
+    "nom": "Cape Feu",
+    "type": "cape",
+    "acquis_le": 1797086400000,
+    "origine": "achat",
+    "prix": 495,
+    "equipe": null
+   },
+   {
+    "uid": "6081e18a-c6fe-40b3-b8d3-c3fb3b089d2e",
+    "id": "capes.forest",
+    "nom": "Cape Forêt",
+    "type": "cape",
+    "acquis_le": 1797086400000,
+    "origine": "achat",
+    "prix": 247,
+    "equipe": null
+   },
+   {
+    "uid": "d1743082-7167-49e1-814c-83f984965ac5",
+    "id": "capes.galaxy",
+    "nom": "Cape Galaxie",
+    "type": "cape",
+    "acquis_le": 1797086400000,
+    "origine": "admin",
+    "prix": 1600,
+    "equipe": null
+   }
+  ],
+  "achats": [
+   {
+    "nom": "Cape Feu",
+    "id": "capes.fire",
+    "prix": 495,
+    "quand": 1797086400000,
+    "achat": "f9ca6505-258e-4582-a666-78ebbc7846b3",
+    "transaction": "3634fe87-c9fb-4524-b3fd-83ac95e5d7a1",
+    "moyen": "Ory Coins"
+   },
+   {
+    "nom": "Cape Forêt",
+    "id": "capes.forest",
+    "prix": 247,
+    "quand": 1797086400000,
+    "achat": "24fee393-84fe-4823-876c-6722ea1b23e1",
+    "transaction": "785eebdd-7b5c-4b72-8955-4da2847102f1",
+    "moyen": "Ory Coins"
+   },
+   {
+    "nom": "Cape Émeraude",
+    "id": "capes.emerald",
+    "prix": 267,
+    "quand": 1797086400000,
+    "achat": "33b62b34-3f18-4ea4-ab5a-0d4f1fdce3dc",
+    "transaction": "8c52e44d-9a27-4f06-84db-b85fd14bcf75",
+    "moyen": "Ory Coins"
+   }
+  ],
+  "envoyes": [
+   {
+    "nom": "Cape Émeraude",
+    "uid": "5dca1375-b62c-41dc-b26a-c54b799e1ea3",
+    "prix": 270,
+    "joueur": {
+     "uuid": "cccccccc-dddd-4eee-8fff-000000000000",
+     "pseudo": "Carol"
+    },
+    "quand": 1797086400000,
+    "transaction": "a0f0ead6-8335-497d-8b2b-25ba3eecca03"
+   }
+  ],
+  "recus": [],
+  "retires": []
+ },
+ "investissements": {
+  "ok": true,
+  "detail": true,
+  "positions": [
+   {
+    "uid": "2fb49771-dad1-418b-9fef-4e80ea8cd675",
+    "symbole": "TST",
+    "nom": "Actif de test",
+    "quantite": 40,
+    "investi": 2192,
+    "prix_achat": 55,
+    "prix": 54,
+    "valeur": 2160,
+    "resultat": -32,
+    "pour_mille": -14,
+    "depuis": 1797172800000,
+    "statut": "Ouvert"
+   }
+  ],
+  "valeur": 2160,
+  "investi": 2192,
+  "gains_realises": 0,
+  "pertes_realisees": 23,
+  "ordres": [
+   {
+    "uid": "b318c649-d23e-4bac-a46c-952c66802c72",
+    "transaction": "fe5998b7-6604-4cb2-994f-0e7cb281a4e7",
+    "sens": "vente",
+    "symbole": "TST",
+    "actions": 20,
+    "prix": 54,
+    "total": 1073,
+    "frais": 35,
+    "resultat": -23,
+    "quand": 1797176400000,
+    "statut": "execute"
+   },
+   {
+    "uid": "cdf029b4-5bd1-4f8d-be75-23f37fe95b9d",
+    "transaction": "ced53654-17b0-4ddd-9135-c89f3cddead0",
+    "sens": "achat",
+    "symbole": "TST",
+    "actions": 60,
+    "prix": 55,
+    "total": 3288,
+    "frais": 96,
+    "resultat": null,
+    "quand": 1797172800000,
+    "statut": "execute"
+   }
+  ],
+  "crees": [
+   {
+    "uid": "5fce0cb6-9a28-41ae-bba3-e4ff2104755c",
+    "symbole": "BOB",
+    "nom": "Bob SA",
+    "cree_le": 1797172800000,
+    "supprime_le": null,
+    "investisseurs": 0,
+    "prix": 20,
+    "valeur": 0,
+    "operations": 0,
+    "statut": "En vente"
+   }
+  ]
+ },
+ "virements:envoyes": {
+  "ok": true,
+  "sens": "envoyes",
+  "nombre": 1,
+  "total": 1200,
+  "par_joueur": [
+   {
+    "joueur": {
+     "uuid": "cccccccc-dddd-4eee-8fff-000000000000",
+     "pseudo": "Carol"
+    },
+    "nombre": 1,
+    "total": 1200,
+    "dernier": 1797086400000
+   }
+  ],
+  "virements": [
+   {
+    "uid": "f5f9b09f-82c2-4e34-81fc-f3bbbe0655a9",
+    "de": {
+     "uuid": "66666666-7777-4888-8999-aaaaaaaaaaaa",
+     "pseudo": "Bob_2"
+    },
+    "vers": {
+     "uuid": "cccccccc-dddd-4eee-8fff-000000000000",
+     "pseudo": "Carol"
+    },
+    "montant": 1200,
+    "quand": 1797086400000,
+    "statut": "Execute"
+   }
+  ],
+  "suite": false
+ },
+ "virements:recus": {
+  "ok": true,
+  "sens": "recus",
+  "nombre": 0,
+  "total": 0,
+  "par_joueur": [],
+  "virements": [],
+  "suite": false
+ },
+ "recherche:pseudo": {
+  "ok": true,
+  "resultat": {
+   "nature": "joueur",
+   "joueur": {
+    "uuid": "66666666-7777-4888-8999-aaaaaaaaaaaa",
+    "pseudo": "Bob_2"
+   },
+   "operation": "",
+   "montant": null,
+   "quand": null,
+   "produit": "",
+   "compte": "6b7e55be-8747-4bfc-a384-2df7c264d388",
+   "statut": "",
+   "agent": ""
+  },
+  "joueurs": []
+ },
+ "recherche:debut": {
+  "ok": true,
+  "resultat": null,
+  "joueurs": [
+   {
+    "uuid": "66666666-7777-4888-8999-aaaaaaaaaaaa",
+    "pseudo": "Bob_2"
+   }
+  ]
+ },
+ "recherche:operation": {
+  "ok": true,
+  "resultat": {
+   "uid": "665cfd86-7eb4-479e-b56f-719fce1edd00",
+   "operation": "retrait",
+   "montant": 20000,
+   "quand": 1797176400000,
+   "produit": "",
+   "statut": "executee",
+   "agent": "Alice",
+   "motif": "Coins obtenus par un bug",
+   "nature": "operation_dgfo",
+   "joueur": {
+    "uuid": "66666666-7777-4888-8999-aaaaaaaaaaaa",
+    "pseudo": "Bob_2"
+   },
+   "compte": "6b7e55be-8747-4bfc-a384-2df7c264d388"
+  },
+  "joueurs": []
+ },
+ "recherche:rien": {
+  "ok": false,
+  "error": "introuvable"
+ }
+}
