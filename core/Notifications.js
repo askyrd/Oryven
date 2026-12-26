@@ -436,6 +436,7 @@ class Notifications {
     if (type === "reward" && /rembours|annulation/i.test(desc)) return "Remboursement : " + desc + ".";
     if (type === "admin") return "Votre solde a ete modifie par un administrateur.";
     if (type === "transfer") return "Vous avez recu un virement en votre faveur.";
+    if (type === "invest" && /^commission/i.test(desc)) return "Commission sur ton actif (Invest).";
     if (type === "invest") return "Gain d'investissement.";
     if (type === "promo") return "Code promo.";
     if (desc) return desc.charAt(0).toUpperCase() + desc.slice(1) + ".";

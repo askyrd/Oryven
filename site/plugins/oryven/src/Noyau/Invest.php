@@ -248,12 +248,65 @@ final class Invest
         return intdiv($ro * $q, $ra + $q);
     }
 
-    private function frais(int $base): int
+    private function frais(int $base, ?int $pb = null): int
     {
-        $pb = (int) $this->c['frais_pb'];
+        $pb ??= (int) $this->c['frais_pb'];
 
         // ceil(base*pb/10000)
         return $pb <= 0 ? 0 : intdiv($base * $pb + 9999, 10000);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Commission du createur                                             */
+    /* ------------------------------------------------------------------ */
+
+    /** Taux verse au createur quand `$uuid` passe un ordre, en points de base. */
+    private function commissionPb(string $createur, string $uuid): int
+    {
+        if ($createur === '' || $createur === 'efface' || $createur === $uuid || $this->banque->estGele($createur)) {
+            return 0;
+        }
+
+        return max(0, (int) ($this->c['commission_createur_pb'] ?? 0));
+    }
+
+    /**
+     * Le createur d'un actif, lu AVANT la transaction : une lecture ordinaire
+     * au debut d'une transaction MySQL figerait ce qu'elle voit ensuite. Le
+     * proprietaire d'un actif ne change jamais.
+     */
+    private function createur(int $actifId): string
+    {
+        return (string) ($this->d->un('SELECT owner_uuid FROM invest_actifs WHERE id = ?', [$actifId])['owner_uuid'] ?? '');
+    }
+
+    private function pseudoDe(string $uuid): string
+    {
+        return (string) ($this->d->un('SELECT pseudo FROM portefeuilles WHERE uuid = ?', [$uuid])['pseudo'] ?? '');
+    }
+
+    /** Les portefeuilles a verrouiller : celui du joueur, et celui du createur. */
+    private function aVerrouiller(array $id, string $createur, string $pseudoCreateur): array
+    {
+        $joueurs = [$id['uuid'] => $id['name']];
+        if ($createur !== '' && $createur !== 'efface' && $createur !== $id['uuid']) {
+            $joueurs[$createur] = $pseudoCreateur;
+        }
+
+        return $joueurs;
+    }
+
+    private function verserCommission(string $createur, int $montant, int $t, string $cle, string $symbole): void
+    {
+        if ($montant < 1) {
+            return;
+        }
+        /* Ajout relatif puis relecture verrouillee : jamais un solde perime. */
+        $this->d->executer('UPDATE portefeuilles SET coins = coins + ? WHERE uuid = ?', [$montant, $createur]);
+        $w = $this->d->un('SELECT coins, pseudo FROM portefeuilles WHERE uuid = ?'.$this->d->pourMaj(), [$createur]);
+        $this->ligneLedger('invest_commission', $createur, $montant, (int) $w['coins'], $t, $symbole, $cle.':c');
+        Relais::ecrireMouvement($this->d, $createur, (string) $w['pseudo'], $montant, 'invest',
+            'commission '.$symbole, 'invest', $t);
     }
 
     /**
@@ -261,7 +314,7 @@ final class Invest
      * borne par le pool et par max_par_operation. Recherche dichotomique : le
      * cout total croit avec q, donc la frontiere se trouve en log(n).
      */
-    private function maxAchat(int $ro, int $ra, int $solde): int
+    private function maxAchat(int $ro, int $ra, int $solde, int $com = 0): int
     {
         $plafondPool = $ra - (int) $this->c['actions_pool_min'];
         $haut = min($plafondPool, (int) $this->c['max_par_operation']);
@@ -272,7 +325,7 @@ final class Invest
         while ($bas < $haut) {
             $m = intdiv($bas + $haut + 1, 2);
             $base = self::coutAchat($ro, $m, $ra);
-            $total = $base + $this->frais($base);
+            $total = $base + $this->frais($base) + $this->frais($base, $com);
             if ($total <= $solde) {
                 $bas = $m;
             } else {
@@ -317,7 +370,7 @@ final class Invest
     }
 
     /** Vue publique d'un actif (sans l'etat du joueur). */
-    private function vueActif(array $a, int $t): array
+    private function vueActif(array $a, int $t, string $pour = ''): array
     {
         $ro = (int) $a['reserve_oc'];
         $ra = (int) $a['reserve_actions'];
@@ -330,6 +383,8 @@ final class Invest
             'description' => (string) $a['description'],
             'logo' => (string) $a['logo'],
             'systeme' => (string) $a['owner_uuid'] === '',
+            /* Ce que CE joueur paiera au createur, en plus des frais. */
+            'commission_pb' => $this->commissionPb((string) $a['owner_uuid'], $pour),
             'suspendu' => (int) $a['suspendu'] === 1,
             'cree_le' => (int) $a['cree_le'],
             'prix' => $prix,
@@ -414,7 +469,7 @@ final class Invest
             $valeurPortefeuille = 0;
             $coutPortefeuille = 0;
             foreach ($this->d->tous('SELECT * FROM invest_actifs ORDER BY symbole ASC') as $a) {
-                $vue = $this->vueActif($a, $t);
+                $vue = $this->vueActif($a, $t, $uuid);
                 $vue['spark'] = $this->courbe((int) $a['id'], '24h', $t, 32);
                 $pos = $this->vuePosition($positions[(int) $a['id']] ?? null, $vue['prix']);
                 if ($pos !== null) {
@@ -430,11 +485,11 @@ final class Invest
                de detenteurs, combien d'ordres. Jamais qui. */
             $mesActifs = [];
             foreach ($this->d->tous('SELECT * FROM invest_actifs WHERE owner_uuid = ? ORDER BY symbole ASC', [$uuid]) as $a) {
-                $vue = $this->vueActif($a, $t);
+                $vue = $this->vueActif($a, $t, $uuid);
                 $vue['detenteurs'] = (int) ($this->d->un(
                     'SELECT COUNT(*) AS n FROM invest_positions WHERE actif_id = ? AND actions > 0', [(int) $a['id']])['n'] ?? 0);
                 $vue['ordres_total'] = (int) ($this->d->un(
-                    'SELECT COUNT(*) AS n FROM invest_ordres WHERE actif_id = ?', [(int) $a['id']])['n'] ?? 0);
+                    "SELECT COUNT(*) AS n FROM invest_ordres WHERE actif_id = ? AND sens <> 'don'", [(int) $a['id']])['n'] ?? 0);
                 $mesActifs[] = $vue;
             }
 
@@ -443,6 +498,7 @@ final class Invest
                 'solde' => $solde,
                 'config' => [
                     'frais_pb' => (int) $this->c['frais_pb'],
+                    'commission_createur_pb' => (int) ($this->c['commission_createur_pb'] ?? 0),
                     'portefeuille_max_actifs' => (int) $this->c['portefeuille_max_actifs'],
                     'max_par_operation' => (int) $this->c['max_par_operation'],
                     'actions_pool_min' => (int) $this->c['actions_pool_min'],
@@ -454,7 +510,8 @@ final class Invest
                     'plus_value' => $valeurPortefeuille - $coutPortefeuille,
                     'performance' => $coutPortefeuille > 0
                         ? intdiv(($valeurPortefeuille - $coutPortefeuille) * 1000, $coutPortefeuille) : 0,
-                    'utilises' => count($portefeuille),
+                    'utilises' => $this->placesPrises($uuid),
+                    'offert' => $this->symboleOffert(),
                     'max' => (int) $this->c['portefeuille_max_actifs'],
                     'actifs' => $portefeuille,
                 ],
@@ -516,7 +573,7 @@ final class Invest
             }
         }
         $gros = $this->d->tous(
-            'SELECT actif_id, sens, actions, montant, cree_le FROM invest_ordres WHERE cree_le >= ? '
+            "SELECT actif_id, sens, actions, montant, cree_le FROM invest_ordres WHERE cree_le >= ? AND sens <> 'don' "
             .'ORDER BY montant DESC LIMIT 5', [$t - 86400000]);
         foreach ($gros as $o) {
             $a = $parId[(int) $o['actif_id']] ?? null;
@@ -547,7 +604,7 @@ final class Invest
             if ($a === null) {
                 return self::refus(404, 'actif_inconnu');
             }
-            $vue = $this->vueActif($a, $t);
+            $vue = $this->vueActif($a, $t, $id['uuid']);
             $pos = $this->d->un('SELECT actif_id, actions, cout_total FROM invest_positions WHERE uuid = ? AND actif_id = ?',
                 [$id['uuid'], $actifId]);
             $vue['position'] = $this->vuePosition($pos, $vue['prix']);
@@ -685,10 +742,13 @@ final class Invest
             return self::refus(429, 'trop_d_operations');
         }
 
-        return $this->d->transaction(function () use ($id, $q, $actifId, $cle, $partiel) {
+        $createur = $this->createur($actifId);
+        $joueurs = $this->aVerrouiller($id, $createur, $this->pseudoDe($createur));
+
+        return $this->d->transaction(function () use ($id, $q, $actifId, $cle, $partiel, $createur, $joueurs) {
             $t = $this->maintenant();
             $uuid = $id['uuid'];
-            $this->banque->verrouiller([$uuid => $id['name']]);
+            $this->banque->verrouiller($joueurs);
             $rejoue = $this->dejaFait($cle);
             if ($rejoue !== null) {
                 return [200, $rejoue + ['solde' => $this->banque->courant($uuid)]];
@@ -714,14 +774,15 @@ final class Invest
             // Limite d'actifs detenus : un actif NON encore detenu prend une place.
             $pos = $this->d->un('SELECT actions, cout_total FROM invest_positions WHERE uuid = ? AND actif_id = ?', [$uuid, $actifId]);
             $dejaDetenu = $pos !== null && (int) $pos['actions'] > 0;
-            if (! $dejaDetenu) {
-                $distincts = (int) ($this->d->un('SELECT COUNT(*) AS n FROM invest_positions WHERE uuid = ? AND actions > 0', [$uuid])['n'] ?? 0);
+            if (! $dejaDetenu && (string) $a['symbole'] !== $this->symboleOffert()) {
+                $distincts = $this->placesPrises($uuid);
                 if ($distincts >= (int) $this->c['portefeuille_max_actifs']) {
                     return self::refus(409, 'portefeuille_plein', ['max' => (int) $this->c['portefeuille_max_actifs']]);
                 }
             }
 
             $solde = $this->banque->courant($uuid);
+            $com = $this->commissionPb($createur, $uuid);
             $qExec = $q;
             $statut = 'execute';
             if ($q > $dispoPool) {
@@ -735,27 +796,30 @@ final class Invest
 
             $base = self::coutAchat($ro, $qExec, $ra);
             $frais = $this->frais($base);
-            $total = $base + $frais;
+            $commission = $this->frais($base, $com);
+            $total = $base + $frais + $commission;
             if ($total > $solde) {
                 if (! $partiel) {
                     return self::refus(409, 'solde_insuffisant', ['manque' => $total - $solde, 'solde' => $solde]);
                 }
-                $qExec = $this->maxAchat($ro, $ra, $solde);
+                $qExec = $this->maxAchat($ro, $ra, $solde, $com);
                 if ($qExec < 1) {
                     return self::refus(409, 'solde_insuffisant', ['manque' => $total - $solde, 'solde' => $solde]);
                 }
                 $statut = 'partiel';
                 $base = self::coutAchat($ro, $qExec, $ra);
                 $frais = $this->frais($base);
-                $total = $base + $frais;
+                $commission = $this->frais($base, $com);
+                $total = $base + $frais + $commission;
             }
 
-            $nouveauRo = $ro + $total;      // le cout ET les frais entrent dans le pool
+            $nouveauRo = $ro + $total - $commission;  // cout et frais ; la commission va au createur
             $nouveauRa = $ra - $qExec;
             $prixApres = self::prix($nouveauRo, $nouveauRa);
 
             // Debit du compte courant + ligne de grand livre (idempotente).
             $this->debiter($uuid, $total, $t, $cle, 'invest_achat', (string) $a['symbole']);
+            $this->verserCommission($createur, $commission, $t, $cle, (string) $a['symbole']);
 
             $this->d->executer('UPDATE invest_actifs SET reserve_oc = ?, reserve_actions = ? WHERE id = ?',
                 [$nouveauRo, $nouveauRa, $actifId]);
@@ -767,13 +831,14 @@ final class Invest
                 ['uuid', 'actif_id']);
 
             $prixUnit = intdiv($total + intdiv($qExec, 2), $qExec);
-            $this->journaliserOrdre($uuid, $id['name'], $a, 'achat', $qExec, $prixUnit, $base, $frais, $prixApres, $statut, $t, $cle);
+            $this->journaliserOrdre($uuid, $id['name'], $a, 'achat', $qExec, $prixUnit, $base, $frais + $commission, $prixApres, $statut, $t, $cle);
             $this->d->inserer('invest_prix', ['actif_id' => $actifId, 'prix' => $prixApres, 'horodatage' => $t]);
             Relais::ecrireMouvement($this->d, $uuid, $id['name'], -$total, 'invest',
                 'achat '.$qExec.' '.$a['symbole'], 'invest', $t);
 
             return [200, [
-                'ok' => true, 'actions' => $qExec, 'montant' => $base, 'frais' => $frais, 'total' => $total,
+                'ok' => true, 'actions' => $qExec, 'montant' => $base, 'frais' => $frais + $commission,
+                'commission' => $commission, 'total' => $total,
                 'prix_unitaire' => $prixUnit, 'prix_apres' => $prixApres, 'statut' => $statut,
                 'solde' => $solde - $total,
             ]];
@@ -800,10 +865,13 @@ final class Invest
             return self::refus(429, 'trop_d_operations');
         }
 
-        return $this->d->transaction(function () use ($id, $q, $actifId, $cle, $partiel) {
+        $createur = $this->createur($actifId);
+        $joueurs = $this->aVerrouiller($id, $createur, $this->pseudoDe($createur));
+
+        return $this->d->transaction(function () use ($id, $q, $actifId, $cle, $partiel, $createur, $joueurs) {
             $t = $this->maintenant();
             $uuid = $id['uuid'];
-            $this->banque->verrouiller([$uuid => $id['name']]);
+            $this->banque->verrouiller($joueurs);
             $rejoue = $this->dejaFait($cle);
             if ($rejoue !== null) {
                 return [200, $rejoue + ['solde' => $this->banque->courant($uuid)]];
@@ -835,20 +903,19 @@ final class Invest
             $ra = (int) $a['reserve_actions'];
             $base = self::produitVente($ro, $qExec, $ra);
             $frais = $this->frais($base);
-            $net = $base - $frais;
-            if ($net < 0) {
-                $net = 0;
-            }
+            $commission = min($this->frais($base, $this->commissionPb($createur, $uuid)), max(0, $base - $frais));
+            $net = max(0, $base - $frais - $commission);
 
             /* Le pool ne rend que ce que le joueur touche : les frais y
                restent. Solde du joueur + reserve du pool est donc conserve,
                a l'OC pres, dans les deux sens. */
-            $nouveauRo = $ro - $net;
+            $nouveauRo = $ro - $net - $commission;
             $nouveauRa = $ra + $qExec;
             $prixApres = self::prix($nouveauRo, $nouveauRa);
 
             $solde = $this->banque->courant($uuid);
             $this->crediter($uuid, $net, $t, $cle, 'invest_vente', (string) $a['symbole']);
+            $this->verserCommission($createur, $commission, $t, $cle, (string) $a['symbole']);
 
             $this->d->executer('UPDATE invest_actifs SET reserve_oc = ?, reserve_actions = ? WHERE id = ?',
                 [$nouveauRo, $nouveauRa, $actifId]);
@@ -865,13 +932,14 @@ final class Invest
             }
 
             $prixUnit = intdiv($net + intdiv($qExec, 2), $qExec);
-            $this->journaliserOrdre($uuid, $id['name'], $a, 'vente', $qExec, $prixUnit, $base, $frais, $prixApres, $statut, $t, $cle);
+            $this->journaliserOrdre($uuid, $id['name'], $a, 'vente', $qExec, $prixUnit, $base, $frais + $commission, $prixApres, $statut, $t, $cle);
             $this->d->inserer('invest_prix', ['actif_id' => $actifId, 'prix' => $prixApres, 'horodatage' => $t]);
             Relais::ecrireMouvement($this->d, $uuid, $id['name'], $net, 'invest',
                 'vente '.$qExec.' '.$a['symbole'], 'invest', $t);
 
             return [200, [
-                'ok' => true, 'actions' => $qExec, 'montant' => $base, 'frais' => $frais, 'net' => $net,
+                'ok' => true, 'actions' => $qExec, 'montant' => $base, 'frais' => $frais + $commission,
+                'commission' => $commission, 'net' => $net,
                 'prix_unitaire' => $prixUnit, 'prix_apres' => $prixApres, 'statut' => $statut,
                 'solde' => $solde + $net,
             ]];
@@ -914,6 +982,62 @@ final class Invest
             'prix_unitaire' => $prixUnit, 'montant' => $base, 'frais' => $frais, 'prix_marche_apres' => $prixApres,
             'statut' => $statut, 'cree_le' => $t, 'idempotency_key' => $cle,
         ]);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Actions offertes                                                   */
+    /* ------------------------------------------------------------------ */
+
+    /** L'actif offert chaque mois, ou '' s'il n'y en a pas. */
+    private function symboleOffert(): string
+    {
+        return (string) ($this->c['action_offerte']['actif'] ?? '');
+    }
+
+    /**
+     * Verse au joueur son action du mois si elle ne l'a pas encore ete. Les
+     * mois sans connexion ne se rattrapent pas. L'action sort du pool sans OC.
+     */
+    public function offrir(array $id): void
+    {
+        $symbole = $this->symboleOffert();
+        $q = (int) ($this->c['action_offerte']['actions'] ?? 0);
+        if ($symbole === '' || $q < 1) {
+            return;
+        }
+        $uuid = $id['uuid'];
+        $t = $this->maintenant();
+        $cle = 'don:'.$symbole.':'.$uuid.':'.gmdate('Y-m', intdiv($t, 1000));
+        if ($this->dejaFait($cle) !== null
+            || $this->d->un('SELECT id FROM invest_actifs WHERE symbole = ?', [$symbole]) === null) {
+            return;
+        }
+        $this->d->transaction(function () use ($id, $uuid, $symbole, $q, $t, $cle) {
+            $this->banque->verrouiller([$uuid => $id['name']]);
+            $a = $this->d->un('SELECT * FROM invest_actifs WHERE symbole = ?'.$this->d->pourMaj(), [$symbole]);
+            if ($a === null || $this->dejaFait($cle) !== null || $this->banque->estGele($uuid)
+                || (int) $a['suspendu'] === 1
+                || (int) $a['reserve_actions'] - $q < (int) $this->c['actions_pool_min']) {
+                return;
+            }
+            $actifId = (int) $a['id'];
+            $ra = (int) $a['reserve_actions'] - $q;
+            $prix = self::prix((int) $a['reserve_oc'], $ra);
+            $pos = $this->d->un('SELECT actions, cout_total FROM invest_positions WHERE uuid = ? AND actif_id = ?', [$uuid, $actifId]);
+            $this->d->executer('UPDATE invest_actifs SET reserve_actions = ? WHERE id = ?', [$ra, $actifId]);
+            $this->d->remplacer('invest_positions', ['uuid' => $uuid, 'actif_id' => $actifId,
+                'actions' => (int) ($pos['actions'] ?? 0) + $q, 'cout_total' => (int) ($pos['cout_total'] ?? 0)],
+                ['uuid', 'actif_id']);
+            $this->journaliserOrdre($uuid, $id['name'], $a, 'don', $q, 0, 0, 0, $prix, 'execute', $t, $cle);
+            $this->d->inserer('invest_prix', ['actif_id' => $actifId, 'prix' => $prix, 'horodatage' => $t]);
+        });
+    }
+
+    /** Actifs qui prennent une place dans le portefeuille (l'actif offert n'en prend pas). */
+    private function placesPrises(string $uuid): int
+    {
+        return (int) ($this->d->un('SELECT COUNT(*) AS n FROM invest_positions p JOIN invest_actifs a ON a.id = p.actif_id '
+            .'WHERE p.uuid = ? AND p.actions > 0 AND a.symbole <> ?', [$uuid, $this->symboleOffert()])['n'] ?? 0);
     }
 
     /* ------------------------------------------------------------------ */

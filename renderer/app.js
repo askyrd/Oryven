@@ -5836,6 +5836,7 @@ const LIBELLES_OPERATION = {
   ajustement_admin: "Ajustement de l'administration",
   invest_achat: "Achat d'actions (Invest)",
   invest_vente: "Vente d'actions (Invest)",
+  invest_commission: "Commission sur ton actif (Invest)",
 };
 
 function bankPeindre() {
@@ -6479,7 +6480,7 @@ const BK_PERIODES = [7, 30, 90];
 const BK_ICONES = {
   ouverture: "●", transfert_envoye: "⇄", transfert_recu: "⇄", cosmetique_envoye: "◆", cosmetique_recu: "◆",
   epargne_depot: "◎", epargne_retrait: "◎", interets: "%", abonnement: "★", oryven_plus: "★", bonus_plus: "✦",
-  temps_de_jeu: "▶", code_promo: "✦", achat_boutique: "◆", ajustement_admin: "⚙", invest_achat: "↗", invest_vente: "↘",
+  temps_de_jeu: "▶", code_promo: "✦", achat_boutique: "◆", ajustement_admin: "⚙", invest_achat: "↗", invest_vente: "↘", invest_commission: "✦",
 };
 
 /* -- Les donnees --------------------------------------------------------- */
@@ -7231,14 +7232,14 @@ function invFrais(base, pb) {
   return Number((BigInt(base) * BigInt(pb) + 9999n) / 10000n);
 }
 /* Plus grand nombre d'actions achetables avec `solde`, frais compris. */
-function invMaxAchat(ro, ra, solde, pb, poolMin, maxOp) {
+function invMaxAchat(ro, ra, solde, pb, poolMin, maxOp, com) {
   let haut = Math.min(ra - poolMin, maxOp);
   if (haut < 1 || solde < 1) return 0;
   let bas = 0;
   while (bas < haut) {
     const m = Math.floor((bas + haut + 1) / 2);
     const base = invCoutAchat(ro, m, ra);
-    if (base + invFrais(base, pb) <= solde) bas = m;
+    if (base + invFrais(base, pb) + invFrais(base, com) <= solde) bas = m;
     else haut = m - 1;
   }
   return bas;
@@ -7270,9 +7271,15 @@ function invCompact(n) {
   if (a >= 1e4) return f(v / 1e3, 1) + " k";
   return f(v, 0);
 }
-function invFraisTexte() {
-  const pb = (invEtat && invEtat.config && invEtat.config.frais_pb) || 0;
+function invPourcent(pb) {
   return (pb / 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " %";
+}
+/* Frais d'un ordre sur cet actif : ceux du marche, plus la commission de son
+   createur (nulle sur ton propre actif). */
+function invFraisTexte(a) {
+  const pb = (invEtat && invEtat.config && invEtat.config.frais_pb) || 0;
+  const com = (a && a.commission_pb) || 0;
+  return invPourcent(pb + com) + (com ? " dont " + invPourcent(com) + " au createur" : "");
 }
 function invTeinte(sym) {
   let h = 0;
@@ -7561,7 +7568,7 @@ function invPeindrePositions() {
     c.appendChild(act);
     box.appendChild(c);
   }
-  for (let i = actifs.length; i < (pf.max || 3); i++) {
+  for (let i = pf.utilises || 0; i < (pf.max || 3); i++) {
     const v = el("div", "inv-carte inv-slot-vide");
     v.appendChild(el("strong", "", "Emplacement libre"));
     v.appendChild(el("span", "hint", "Choisis un actif dans le marche pour l'occuper."));
@@ -7571,8 +7578,8 @@ function invPeindrePositions() {
 
 function invLigneOrdre(o, avecSymbole) {
   const r = el("div", "inv-ordre");
-  r.appendChild(el("span", o.sens === "achat" ? "inv-sens inv-up" : "inv-sens inv-down",
-    o.sens === "achat" ? "Achat" : "Vente"));
+  r.appendChild(el("span", o.sens === "vente" ? "inv-sens inv-down" : "inv-sens inv-up",
+    o.sens === "don" ? "Offerte" : o.sens === "achat" ? "Achat" : "Vente"));
   const corps = el("span", "inv-nom-txt");
   corps.appendChild(el("strong", "", (avecSymbole ? o.symbole + " · " : "") + fmtCoins(o.actions)
     + " actions a " + fmtOC(o.prix_unitaire)));
@@ -7747,7 +7754,7 @@ function invPeindreDetail(a, complet) {
     invStat("Capitalisation", fmtOC(a.capitalisation)),
     invStat("Volume 24 h", fmtOC(a.volume_24h)),
     invStat("Actions en circulation", fmtCoins(a.actions_circulation) + " / " + fmtCoins(a.actions_total)),
-    invStat("Frais par ordre", invFraisTexte()),
+    invStat("Frais par ordre", invFraisTexte(a)),
   );
   document.querySelectorAll("#invDPeriodes .inv-periode").forEach((b) => {
     b.classList.toggle("on", b.dataset.invPeriode === invPeriode);
@@ -7821,7 +7828,7 @@ function invQuantiteRapide(v) {
   if (v === "max") {
     q = o.sens === "achat"
       ? invMaxAchat(o.actif.reserve_oc, o.actif.reserve_actions, invEtat.solde || 0,
-        c.frais_pb || 0, c.actions_pool_min || 1, maxOp)
+        c.frais_pb || 0, c.actions_pool_min || 1, maxOp, o.actif.commission_pb || 0)
       : Math.min(o.actif.position ? o.actif.position.actions : 0, maxOp);
     q = Math.max(1, q);
   } else {
@@ -7838,6 +7845,7 @@ function invRecalculer() {
   const a = o.actif;
   const c = invEtat.config || {};
   const pb = c.frais_pb || 0;
+  const com = a.commission_pb || 0;
   const maxOp = c.max_par_operation || 100000;
   const solde = invEtat.solde || 0;
   const pf = invEtat.portefeuille || {};
@@ -7857,7 +7865,8 @@ function invRecalculer() {
   if (!valide) {
     probleme = "Quantite invalide : un nombre entier d'actions entre 1 et " + fmtCoins(maxOp) + ".";
   } else if (o.sens === "achat") {
-    const detenu = !!(a.position && a.position.actions > 0);
+    /* L'actif offert chaque mois ne prend pas de place. */
+    const detenu = !!(a.position && a.position.actions > 0) || a.symbole === pf.offert;
     const dispo = a.reserve_actions - (c.actions_pool_min || 1);
     if (!detenu && pf.utilises >= pf.max) {
       probleme = "Limite atteinte : ton portefeuille detient deja " + pf.max
@@ -7867,21 +7876,21 @@ function invRecalculer() {
       partielPossible = dispo >= 1;
     } else {
       const base = invCoutAchat(a.reserve_oc, q, a.reserve_actions);
-      const frais = invFrais(base, pb);
+      const frais = invFrais(base, pb) + invFrais(base, com);
       const total = base + frais;
       ligne("Montant estime", fmtOC(base));
-      ligne("Frais (" + invFraisTexte() + ")", fmtOC(frais));
+      ligne("Frais (" + invFraisTexte(a) + ")", fmtOC(frais));
       ligne("Total a payer", fmtOC(total), "inv-total");
       ligne("Prix moyen paye", fmtOC(Math.round(total / q)) + " / action");
       ligne("Solde avant", fmtOC(solde));
       ligne("Solde apres", fmtOC(solde - total), total > solde ? "inv-down" : "");
       if (total > solde) {
         probleme = "Solde insuffisant — il te manque " + fmtOC(total - solde) + ".";
-        partielPossible = invMaxAchat(a.reserve_oc, a.reserve_actions, solde, pb, c.actions_pool_min || 1, maxOp) >= 1;
+        partielPossible = invMaxAchat(a.reserve_oc, a.reserve_actions, solde, pb, c.actions_pool_min || 1, maxOp, com) >= 1;
       }
     }
     if (probleme && partielPossible && partiel) {
-      const n = Math.min(q, invMaxAchat(a.reserve_oc, a.reserve_actions, solde, pb, c.actions_pool_min || 1, maxOp));
+      const n = Math.min(q, invMaxAchat(a.reserve_oc, a.reserve_actions, solde, pb, c.actions_pool_min || 1, maxOp, com));
       ligne("Execution partielle estimee", fmtCoins(n) + " actions sur " + fmtCoins(q), "inv-or");
     }
   } else {
@@ -7896,12 +7905,12 @@ function invRecalculer() {
       }
       const n = q > detenu ? qv : q;
       const base = invProduitVente(a.reserve_oc, n, a.reserve_actions);
-      const frais = invFrais(base, pb);
-      const net = Math.max(0, base - frais);
+      const frais = Math.min(base, invFrais(base, pb) + invFrais(base, com));
+      const net = base - frais;
       const coutVendu = Math.trunc((a.position.cout_total * n) / detenu);
       if (q > detenu) ligne("Vente partielle estimee", fmtCoins(n) + " actions sur " + fmtCoins(q), "inv-or");
       ligne("Montant estime", fmtOC(base));
-      ligne("Frais (" + invFraisTexte() + ")", fmtOC(frais));
+      ligne("Frais (" + invFraisTexte(a) + ")", fmtOC(frais));
       ligne("Tu recois", fmtOC(net), "inv-total");
       ligne("Resultat sur ces actions", invSigne(net - coutVendu), invVarClasse(net - coutVendu));
       ligne("Solde avant", fmtOC(solde));
@@ -8012,6 +8021,8 @@ function invApercuCreation() {
   $("invCApercu").textContent = (ok
     ? "Capitalisation de depart : " + fmtOC(d.actions_total * d.prix_initial) + ". "
     : "Indique un nombre d'actions et un prix entiers. ")
+    + (invEtat && invEtat.config && invEtat.config.commission_createur_pb
+      ? "Tu toucheras " + invPourcent(invEtat.config.commission_createur_pb) + " sur les achats et ventes des autres joueurs. " : "")
     + "Bornes : " + fmtCoins(cr.actions_total_min) + " a " + fmtCoins(cr.actions_total_max) + " actions, "
     + fmtOC(cr.prix_initial_min) + " a " + fmtOC(cr.prix_initial_max) + " par action.";
 }

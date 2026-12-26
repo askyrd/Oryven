@@ -107,9 +107,9 @@ console.log("\n=== 2. L'estimation livree egale le PHP, y compris au-dela de 2^5
 console.log("\n=== 3. L'economie : rien ne se cree, les prix bougent dans le bon sens ===");
 {
   /* Regles de mise a jour du pool, telles qu'ecrites dans le PHP. */
-  ok(php.includes("$nouveauRo = $ro + $total;") && php.includes("$nouveauRa = $ra - $qExec;"),
+  ok(php.includes("$nouveauRo = $ro + $total - $commission;") && php.includes("$nouveauRa = $ra - $qExec;"),
      "PHP achat : le cout ET les frais entrent dans le pool, les actions en sortent");
-  ok(php.includes("$nouveauRo = $ro - $net;") && php.includes("$nouveauRa = $ra + $qExec;"),
+  ok(php.includes("$nouveauRo = $ro - $net - $commission;") && php.includes("$nouveauRa = $ra + $qExec;"),
      "PHP vente : le pool ne rend que ce que le joueur touche (les frais restent), les actions reviennent");
 
   const pb = 100;
@@ -182,7 +182,7 @@ console.log("\n=== 4. MAX est exactement la frontiere de ce que le solde permet 
   }
   ok(faux === 0, "2 000 cas : MAX tient dans le solde, MAX + 1 non (ou le plafond est atteint)");
   ok(invMaxAchat(1000, 10, 0, 100, 1, 100000) === 0, "solde nul : MAX vaut 0");
-  ok(php.includes("private function maxAchat(int $ro, int $ra, int $solde): int"),
+  ok(php.includes("private function maxAchat(int $ro, int $ra, int $solde, int $com = 0): int"),
      "le serveur a sa propre recherche du maximum (execution partielle)");
 }
 
@@ -210,7 +210,7 @@ console.log("\n=== 5. Les invariants du serveur, dans le bon ordre ===");
     "estGele(", "actifVerrou(", "actif_suspendu", "portefeuille_plein", "solde_insuffisant",
     "$this->debiter(", "UPDATE invest_actifs", "invest_positions", "journaliserOrdre("]);
   ok(e1 === null, "achat : cle, debit-limite, transaction, verrou, idempotence, controles, PUIS debit et ecritures" + (e1 ? " — " + e1 : ""));
-  ok(/if \(! \$dejaDetenu\) \{[\s\S]{0,400}portefeuille_plein/.test(achat),
+  ok(/if \(! \$dejaDetenu && [^\n]*symboleOffert\(\)\) \{[\s\S]{0,400}portefeuille_plein/.test(achat),
      "achat : la limite de 3 actifs ne joue que pour un actif PAS encore detenu");
   ok(/if \(\$q > \$dispoPool\) \{\s*\/\/[^\n]*\n\s*if \(! \$partiel\) \{\s*return self::refus\(409, 'liquidite_insuffisante'/.test(achat),
      "achat : pas d'execution partielle par liquidite sans l'accord du joueur");

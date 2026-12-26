@@ -747,5 +747,70 @@ journalCoherent($d, 'double depense');
 unset($d);
 @unlink($fichier);
 
+/* ================================================================ */
+/* Invest : la commission de 2 % du createur                          */
+/* ================================================================ */
+[$d, $r] = monde();
+foreach ([ALICE, BOB, CAROL] as $u) {
+    crediter($d, $u, 100000);
+}
+$actif = $d->inserer('invest_actifs', ['symbole' => 'ORY', 'nom' => 'Ory', 'owner_uuid' => ALICE,
+    'actions_total' => 100000, 'reserve_actions' => 100000, 'reserve_oc' => 5000000, 'cree_le' => $horloge]);
+$reserve = fn () => (int) $d->un('SELECT reserve_oc FROM invest_actifs WHERE id = ?', [$actif])['reserve_oc'];
+$total = fn () => solde($d, ALICE) + solde($d, BOB) + solde($d, CAROL) + $reserve();
+$avant = $total();
+
+[$s, $b] = appel($r, '/invest/asset', ['actif_id' => $actif], 'jeton-bob');
+egal(200, $b['actif']['commission_pb'], 'commission : affichee a un autre joueur');
+[$s, $b] = appel($r, '/invest/asset', ['actif_id' => $actif], 'jeton-alice');
+egal(0, $b['actif']['commission_pb'], 'commission : rien pour le createur sur son actif');
+
+$k = cle();
+[$s, $b] = appel($r, '/invest/buy', ['actif_id' => $actif, 'actions' => 1000, 'idempotency_key' => $k], 'jeton-bob');
+egal(200, $s, 'commission : achat accepte');
+egal(1011, $b['commission'], 'commission : 2 % de 50 506');
+egal(52023, $b['total'], 'commission : montant + 1 % + 2 %');
+egal(101011, solde($d, ALICE), 'commission : versee au createur');
+egal(5051012, $reserve(), 'commission : elle ne reste pas dans le pool');
+appel($r, '/invest/buy', ['actif_id' => $actif, 'actions' => 1000, 'idempotency_key' => $k], 'jeton-bob');
+egal(101011, solde($d, ALICE), 'commission : un ordre rejoue ne la verse pas deux fois');
+
+[$s, $b] = appel($r, '/invest/sell', ['actif_id' => $actif, 'actions' => 1000, 'idempotency_key' => cle()], 'jeton-bob');
+egal(200, $s, 'commission : vente acceptee');
+egal($b['montant'] - $b['frais'], $b['net'], 'commission : retiree du produit de la vente');
+egal(101011 + $b['commission'], solde($d, ALICE), 'commission : versee aussi a la vente');
+egal($avant, $total(), 'commission : aucun OC cree ni perdu');
+
+$a = solde($d, ALICE);
+[$s, $b] = appel($r, '/invest/buy', ['actif_id' => $actif, 'actions' => 10, 'idempotency_key' => cle()], 'jeton-alice');
+egal(0, $b['commission'], 'commission : le createur ne s\'en paie pas');
+egal($a - $b['total'], solde($d, ALICE), 'commission : il paie montant et frais');
+
+crediter($d, CAROL, 1000);
+[$s, $b] = appel($r, '/invest/buy', ['actif_id' => $actif, 'actions' => 5000, 'partiel' => true, 'idempotency_key' => cle()], 'jeton-carol');
+egal(200, $s, 'commission : achat partiel');
+verifier($b['total'] <= 1000 && $b['total'] > 940, 'commission : le maximum achetable la compte (' . $b['total'] . ')');
+verifier(solde($d, CAROL) >= 0, 'commission : solde jamais negatif');
+
+/* ================================================================ */
+/* Invest : l'action ORY offerte, a la premiere visite puis par mois  */
+/* ================================================================ */
+[$d, $r] = monde();
+crediter($d, BOB, 1000);
+$ory = $d->inserer('invest_actifs', ['symbole' => 'ORY', 'nom' => 'Ory', 'owner_uuid' => ALICE,
+    'actions_total' => 1000, 'reserve_actions' => 1000, 'reserve_oc' => 50000, 'cree_le' => $horloge]);
+$detenu = fn () => (int) ($d->un('SELECT actions FROM invest_positions WHERE uuid = ? AND actif_id = ?', [BOB, $ory])['actions'] ?? 0);
+[$s, $b] = appel($r, '/invest/state', [], 'jeton-bob');
+egal(200, $s, 'offerte : etat lu');
+egal(1, $detenu(), 'offerte : une action a la premiere visite');
+egal(0, $b['portefeuille']['utilises'], 'offerte : elle ne prend pas de place');
+egal(1000, solde($d, BOB), 'offerte : aucun OC debite');
+appel($r, '/invest/state', [], 'jeton-bob');
+egal(1, $detenu(), 'offerte : une seule par mois');
+$horloge += 32 * J;
+appel($r, '/invest/state', [], 'jeton-bob');
+egal(2, $detenu(), 'offerte : une de plus le mois suivant');
+egal(998, (int) $d->un('SELECT reserve_actions FROM invest_actifs WHERE id = ?', [$ory])['reserve_actions'], 'offerte : prise dans le pool');
+
 echo "$passes verifications, $echecs echec(s)\n";
 exit($echecs === 0 ? 0 : 1);

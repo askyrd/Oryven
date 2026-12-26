@@ -821,6 +821,7 @@ final class Relais
 
     private function portefeuille(string $corps, array $e, array $id): array
     {
+        $this->offrirAction($id);
         self::creerPortefeuille($this->d, $id['uuid'], $id['name'], $this->maintenant());
         $w = $this->d->un('SELECT * FROM portefeuilles WHERE uuid = ?', [$id['uuid']]);
         /* D'ou vient le dernier gain : le launcher le dit dans sa notification
@@ -1107,9 +1108,20 @@ final class Relais
         $this->d->poserReglage('invest_seme', '1');
     }
 
+    /** L'action offerte du mois. Une panne ne doit jamais bloquer le solde ni Invest. */
+    private function offrirAction(array $id): void
+    {
+        try {
+            $this->invest->offrir($id);
+        } catch (\Throwable $x) {
+            error_log('Oryven, action offerte : '.$x->getMessage());
+        }
+    }
+
     private function investEtat(string $corps, array $e, array $id): array
     {
         $this->assurerInvest();
+        $this->offrirAction($id);
 
         return $this->invest->consulter($id);
     }

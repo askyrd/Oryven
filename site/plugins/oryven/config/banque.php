@@ -165,6 +165,16 @@ return [
         /* Frais pris sur chaque ordre, en points de base (100 = 1 %). */
         'frais_pb' => 100,
 
+        /* Commission du createur d'un actif, EN PLUS des frais : prise a celui
+           qui achete ou vend et versee au createur (200 = 2 %). Rien sur les
+           ordres du createur lui-meme. */
+        'commission_createur_pb' => 200,
+
+        /* Actions offertes : chaque joueur recoit cette quantite de cet actif
+           a sa premiere visite, puis une fois par mois civil. Elles sortent du
+           pool et ne prennent pas une des places du portefeuille. */
+        'action_offerte' => ['actif' => 'ORY', 'actions' => 1],
+
         /* Portefeuille : nombre maximum d'actifs DIFFERENTS detenus a la fois.
            Absolu, identique pour Basic, Gold et Black. Acheter davantage d'un
            actif deja detenu ne prend pas de nouvelle place. */
